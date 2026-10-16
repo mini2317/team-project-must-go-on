@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {graphSlice,withMissingElements,layoutGraph,edgeRoute,fitGraph,NODE_WIDTH,NODE_HEIGHT} from '../public/graph.mjs';
+import {graphSlice,withMissingElements,layoutGraph,dragPosition,edgeRoute,fitGraph,NODE_WIDTH,NODE_HEIGHT} from '../public/graph.mjs';
 
 const nodes=[{id:'p1',type:'problem'},{id:'p2',type:'problem'},{id:'who',type:'subject'},{id:'where',type:'context'},{id:'what',type:'observation'},{id:'solution',type:'solution'},{id:'evidence',type:'evidence'},{id:'decision',type:'decision'}];
 const edges=[{from:'p1',to:'who',relation:'has_subject'},{from:'p2',to:'who',relation:'has_subject'},{from:'p1',to:'where',relation:'occurs_in'},{from:'p1',to:'what',relation:'manifests_as'},{from:'p1',to:'solution',relation:'considers'},{from:'solution',to:'decision',relation:'selected_by'},{from:'evidence',to:'who',relation:'supports'},{from:'evidence',to:'solution',relation:'supports'}];
@@ -48,4 +48,28 @@ test('empty graphs still have finite layout and fit values',()=>{
   const layout=layoutGraph([],[]),view=fitGraph(layout,350,440);
   assert.equal(layout.positions.size,0);
   assert.ok(Number.isFinite(view.zoom) && Number.isFinite(view.x) && Number.isFinite(view.y));
+});
+
+test('automatic alignment follows every directed connection left to right',()=>{
+  const layout=layoutGraph(nodes,edges);
+  for(const e of edges)assert.ok(layout.positions.get(e.from).x+NODE_WIDTH<layout.positions.get(e.to).x);
+  assert.deepEqual(layoutGraph(nodes,edges),layout);
+});
+
+test('drag distances use canvas zoom and preserve moved, backwards and vertical connections',()=>{
+  assert.deepEqual(dragPosition({x:62,y:62},100,50,.5),{x:262,y:162});
+  assert.deepEqual(dragPosition({x:62,y:62},-100,-100,1),{x:24,y:24});
+  for(const p of [{x:1200,y:24},{x:422,y:500},{x:62,y:700}]) {
+    const layout=layoutGraph(nodes,edges,{p1:p});assert.deepEqual(layout.positions.get('p1'),p);
+    let index=0;
+    for(const e of edges) {
+      const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),index,layout);if(route.long)index++;
+      for(const [,command,values] of route.path.matchAll(/([MHVCQ])([^MHVCQ]+)/g)) {
+        const coordinates=values.match(/-?\d+(?:\.\d+)?/g).map(Number);
+        coordinates.forEach((value,i)=>assert.ok(value>=0&&value<=(command==='V'||command!=='H'&&i%2?layout.height:layout.width)));
+      }
+      assert.ok(route.label.x<=layout.width&&route.label.y<=layout.height);
+    }
+  }
+  assert.doesNotThrow(()=>layoutGraph(nodes,[...edges,{from:'who',to:'p1',relation:'cycle'}]));
 });

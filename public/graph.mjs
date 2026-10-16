@@ -1,5 +1,4 @@
 export const NODE_WIDTH = 248, NODE_HEIGHT = 146;
-const ranks = {evidence:0,subject:1,context:1,observation:1,problem:2,solution:3,decision:4};
 
 export function graphSlice(nodes, edges, problemId = 'all') {
   if (problemId === 'all' || !nodes.some(n=>n.id===problemId && n.type==='problem')) return {nodes,edges};
@@ -13,10 +12,17 @@ export function graphSlice(nodes, edges, problemId = 'all') {
   return {nodes:nodes.filter(n=>ids.has(n.id)),edges:edges.filter(e=>ids.has(e.from) && ids.has(e.to))};
 }
 
-export function layoutGraph(nodes, edges) {
-  // shortcut: 유형별 고정 배치다. 실제 팀의 밀집 그래프에서 선이 복잡해지면 배치 알고리즘을 교체한다.
+export function layoutGraph(nodes, edges, saved = {}) {
+  const ranks=new Map(nodes.map(n=>[n.id,0]));
+  const incoming=new Map(nodes.map(n=>[n.id,0])),outgoing=new Map(nodes.map(n=>[n.id,[]]));
+  for(const e of edges) if(ranks.has(e.from)&&ranks.has(e.to)){incoming.set(e.to,incoming.get(e.to)+1);outgoing.get(e.from).push(e.to);}
+  const queue=nodes.filter(n=>!incoming.get(n.id)).map(n=>n.id);
+  for(let i=0;i<queue.length;i++) for(const id of outgoing.get(queue[i])) {
+    ranks.set(id,Math.max(ranks.get(id),ranks.get(queue[i])+1));
+    incoming.set(id,incoming.get(id)-1);if(!incoming.get(id))queue.push(id);
+  }
   const groups=new Map();
-  for(const n of nodes) {const rank=ranks[n.type]??2;if(!groups.has(rank)) groups.set(rank,[]);groups.get(rank).push(n);}
+  for(const n of nodes) {const rank=ranks.get(n.id);if(!groups.has(rank)) groups.set(rank,[]);groups.get(rank).push(n);}
   const columns=[...groups.keys()].sort((a,b)=>a-b);
   const order=new Map(nodes.map((n,i)=>[n.id,i]));
   const problemOrder=new Map(nodes.filter(n=>n.type==='problem').map((n,i)=>[n.id,i]));
@@ -32,18 +38,39 @@ export function layoutGraph(nodes, edges) {
     const start=padding+(contentHeight-(group.length*(NODE_HEIGHT+gap)-gap))/2;
     group.forEach((n,i)=>positions.set(n.id,{x:padding+column*(NODE_WIDTH+112),y:start+i*(NODE_HEIGHT+gap)}));
   });
-  const routes=edges.filter(e=>positions.has(e.from)&&positions.has(e.to)&&Math.abs(positions.get(e.from).x-positions.get(e.to).x)>NODE_WIDTH+113).length;
-  return {positions,width:Math.max(500,columns.length*(NODE_WIDTH+112)-112+padding*2),height:contentHeight+padding*2+routes*26};
+  for(const n of nodes) {const p=saved[n.id];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0)positions.set(n.id,{x:p.x,y:p.y});}
+  return resizeGraph({positions},edges);
+}
+
+export function resizeGraph(layout,edges) {
+  const points=[...layout.positions.values()];let bottom=0,side=0;
+  for(const e of edges) {
+    const a=layout.positions.get(e.from),b=layout.positions.get(e.to);if(!a||!b)continue;
+    if(Math.abs(a.x-b.x)<NODE_WIDTH+48)side++;
+    else if(Math.abs(a.x-b.x)>NODE_WIDTH+113)bottom++;
+  }
+  layout.width=Math.max(500,...points.map(p=>p.x+NODE_WIDTH+62))+(side?(bottom+side)*26:0);
+  layout.height=Math.max(270,...points.map(p=>p.y+NODE_HEIGHT+62))+(bottom+side)*26;
+  return layout;
+}
+
+export function dragPosition(start,dx,dy,zoom) {
+  return {x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
 }
 
 export function edgeRoute(a,b,index,layout) {
-  if(Math.abs(a.x-b.x)>NODE_WIDTH+113) {
-    const start={x:a.x+NODE_WIDTH,y:a.y+NODE_HEIGHT/2},end={x:b.x-5,y:b.y+NODE_HEIGHT/2};
-    const left=start.x+36,right=end.x-36;
-    const bottom=Math.max(...[...layout.positions.values()].map(p=>p.y+NODE_HEIGHT))+38+index*26;
-    return {path:`M ${start.x} ${start.y} H ${left-12} Q ${left} ${start.y} ${left} ${start.y+12} V ${bottom-12} Q ${left} ${bottom} ${left+12} ${bottom} H ${right-12} Q ${right} ${bottom} ${right} ${bottom-12} V ${end.y+12} Q ${right} ${end.y} ${right+12} ${end.y} H ${end.x}`,label:{x:(left+right)/2,y:bottom},long:true};
+  if(Math.abs(a.x-b.x)<NODE_WIDTH+48) {
+    const start={x:a.x+NODE_WIDTH,y:a.y+NODE_HEIGHT/2},end={x:b.x+NODE_WIDTH+5,y:b.y+NODE_HEIGHT/2};
+    const side=Math.max(a.x,b.x)+NODE_WIDTH+38+index*26;
+    return {path:`M ${start.x} ${start.y} C ${side} ${start.y}, ${side} ${end.y}, ${end.x} ${end.y}`,label:{x:side-8,y:(start.y+end.y)/2},long:true};
   }
   const direction=b.x>a.x?1:-1;
+  if(Math.abs(a.x-b.x)>NODE_WIDTH+113) {
+    const start={x:a.x+(direction===1?NODE_WIDTH:0),y:a.y+NODE_HEIGHT/2},end={x:b.x+(direction===1?0:NODE_WIDTH)-direction*5,y:b.y+NODE_HEIGHT/2};
+    const left=start.x+direction*36,right=end.x-direction*36;
+    const bottom=Math.max(...[...layout.positions.values()].map(p=>p.y+NODE_HEIGHT))+38+index*26;
+    return {path:`M ${start.x} ${start.y} H ${left-direction*12} Q ${left} ${start.y} ${left} ${start.y+12} V ${bottom-12} Q ${left} ${bottom} ${left+direction*12} ${bottom} H ${right-direction*12} Q ${right} ${bottom} ${right} ${bottom-12} V ${end.y+12} Q ${right} ${end.y} ${right+direction*12} ${end.y} H ${end.x}`,label:{x:(left+right)/2,y:bottom},long:true};
+  }
   const start={x:a.x+(direction===1?NODE_WIDTH:0),y:a.y+NODE_HEIGHT/2};
   const end={x:b.x+(direction===1?0:NODE_WIDTH)-direction*5,y:b.y+NODE_HEIGHT/2};
   const middle=(start.x+end.x)/2;

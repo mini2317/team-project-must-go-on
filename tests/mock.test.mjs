@@ -42,6 +42,44 @@ test('exclusion makes no problem and does not need a definition',async()=>{
   await f.act('publish',{sessionId:s.id});await f.act('review',{sessionId:s.id,answerId:s.answers[0].id,status:'exclude',reason:'다른 경험을 검토'});
   const r=await f.act('finish',{sessionId:s.id});assert.deepEqual(r.nodes,[]);assert.equal(r.sessions[0].reviews[0].reason,'다른 경험을 검토');
 });
+test('confirmed inconvenience becomes the default problem; manual changes remain intact',async()=>{
+  const f=await fixture();await f.prepare();let s=(await f.get()).sessions[0];
+  let r=await f.act('publish',{sessionId:s.id});s=r.sessions[0];
+  assert.equal(s.reviews[0].problemTitle,s.answers[0].candidate.fields.what);
+  await f.act('review',{sessionId:s.id,answerId:s.answers[0].id,status:'keep',reason:'이 불편을 다루기로 함'});
+  await f.act('finalize',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});
+  assert.equal(r.nodes[0].title,r.nodes.find(n=>n.type==='observation').title);
+  const p=r.nodes[0];
+  await f.act(`nodes/${p.id}`,{title:'직접 다듬은 문제',detail:p.detail,targetIds:[]},'PATCH');
+  r=await f.get();assert.equal(r.nodes[0].title,'직접 다듬은 문제');assert.equal(r.nodes[0].reason,'이 불편을 다루기로 함');
+});
+test('each node keeps its own editable reason without changing the original session review',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const p=r.nodes[0],who=r.nodes.find(n=>n.type==='subject');
+  r=await f.act(`nodes/${who.id}`,{title:who.title,detail:who.detail,reason:'이용자 범위를 팀원으로 한정함',targetIds:[p.id]},'PATCH');
+  assert.equal(r.nodes.find(n=>n.id===who.id).reason,'이용자 범위를 팀원으로 한정함');assert.equal(r.nodes[0].reason,'체험용 예시');
+  assert.equal(r.sessions[0].reviews[0].reason,'체험용 예시');
+  r=await f.act('nodes',{type:'solution',title:'회의 질문 제시',detail:'빠진 논의를 안내',reason:'다음 행동을 고르기 위해',targetIds:[p.id]});
+  assert.equal(r.nodes.at(-1).reason,'다음 행동을 고르기 위해');
+  await assert.rejects(f.act(`nodes/${who.id}`,{title:who.title,detail:who.detail,reason:123,targetIds:[p.id]},'PATCH'));
+  assert.equal((await f.get()).nodes.find(n=>n.id===who.id).reason,'이용자 범위를 팀원으로 한정함');
+});
+test('node positions survive reopening; alignment resets only its visible nodes and invalid moves roll back',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const [a,b]=r.nodes;
+  r=await f.act('positions',{positions:{[a.id]:{x:900,y:140},[b.id]:{x:62,y:320}}});
+  assert.deepEqual((await createMock(f.saved).request('',undefined,'POST',f.id)).positions,r.positions);
+  for(const positions of [{missing:{x:2,y:3}},{[a.id]:{x:NaN,y:1}},{[a.id]:{x:-1,y:3}},{[a.id]:{x:Infinity,y:3}},{[a.id]:{x:100001,y:2}},{[a.id]:{x:50,y:60},missing:null}]) {
+    await assert.rejects(f.act('positions',{positions}));assert.deepEqual((await f.get()).positions,r.positions);
+  }
+  r=await f.act('positions',{positions:{[a.id]:null}});assert.deepEqual(r.positions,{[b.id]:{x:62,y:320}});
+  r=await f.act('positions',{positions:{[b.id]:null}});assert.deepEqual(r.positions,{});
+});
+test('a followup session carries its confirmed reason into the new node',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const p=r.nodes[0];
+  r=await f.act('sessions',{type:'solution',targetId:p.id});const s=r.sessions.at(-1);
+  await f.act('answers',{sessionId:s.id,raw:'다음 질문을 제시한다.'});await f.act('summarize',{sessionId:s.id});
+  await f.act('confirm',{sessionId:s.id,title:'다음 질문 제시',detail:'빠진 논의에서 질문을 고른다.',reason:'다음 행동 선택을 돕기 위해'});
+  r=await f.act('publish',{sessionId:s.id});assert.equal(r.nodes.at(-1).reason,'다음 행동 선택을 돕기 위해');
+});
 test('evidence attaches to the exact observation, then solution branches from the problem',async()=>{
   const f=await fixture();let r=await f.finishFirst();const p=r.nodes[0],o=r.nodes.find(n=>n.type==='observation');
   const rec=r.recommendations[0];assert.equal(rec.targetId,o.id);assert.equal(rec.type,'evidence');

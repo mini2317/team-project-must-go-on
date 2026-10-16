@@ -40,3 +40,15 @@ test('evidence draft belongs to its answer version',()=>{
   assert.ok(stale.includes('value="현재 자료"'));
   assert.ok(!stale.includes('작성 중 출처'));
 });
+test('fitting an already mounted graph does not multiply its input handlers',()=>{
+  const viewport=Object.assign(new EventTarget(),{clientWidth:1000,clientHeight:600,closest:()=>null});
+  const context={AbortController,graphEvents:null,graphResize:null,graphView:null,graphScope:'all',graphSelection:null,busy:false,
+    room:{id:'r'},graphData:{nodes:[{id:'p',type:'problem'}],edges:[]},graphLayout:{positions:new Map([['p',{x:62,y:62}]])},
+    document:{querySelector:()=>viewport},placeGraph(){},applyGraphView(){},fitGraph:()=>({x:0,y:0,zoom:1}),ResizeObserver:class{observe(){}disconnect(){}}};
+  const mount=source.slice(source.indexOf('function mountGraph('),source.indexOf('function placeGraph('));
+  runInNewContext(mount+'\nmountGraph();mountGraph(true);',context);
+  const arrow=new Event('keydown');Object.defineProperty(arrow,'key',{value:'ArrowRight'});viewport.dispatchEvent(arrow);
+  assert.equal(context.graphView.x,-40);
+  context.document.querySelector=()=>null;runInNewContext(mount+'\nmountGraph();',context);
+  viewport.dispatchEvent(arrow);assert.equal(context.graphView.x,-40);
+});
