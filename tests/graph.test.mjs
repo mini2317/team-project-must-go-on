@@ -73,3 +73,16 @@ test('drag distances use canvas zoom and preserve moved, backwards and vertical 
   }
   assert.doesNotThrow(()=>layoutGraph(nodes,[...edges,{from:'who',to:'p1',relation:'cycle'}]));
 });
+
+test('dragged edges use the facing card sides and do not change when unrelated nodes move',()=>{
+  const a={x:62,y:62};
+  for(const x of [290,294,298,359,361,363,900]) {
+    const route=edgeRoute(a,{x:a.x+x,y:a.y});
+    assert.ok(route.path.startsWith(`M ${a.x+NODE_WIDTH} ${a.y+NODE_HEIGHT/2} C`));
+    assert.equal(route.label.y,a.y+NODE_HEIGHT/2);
+    assert.deepEqual(route,edgeRoute(a,{x:a.x+x,y:a.y},9,{positions:new Map([['unrelated',{x:999,y:9000}]])}));
+  }
+  assert.ok(edgeRoute(a,{x:62,y:500}).path.startsWith('M 186 208 C'));
+  assert.ok(edgeRoute({x:62,y:500},a).path.endsWith('186 208'));
+  assert.ok(edgeRoute({x:600,y:62},a).path.endsWith('310 135'));
+});

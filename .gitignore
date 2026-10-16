@@ -36,3 +36,5 @@ tests/bert-integration.test.mjs
 tests/collaboration.test.mjs
 
 .env.example
+
+.venv-study/

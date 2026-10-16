@@ -35,3 +35,5 @@
 
 .graph-toolbar-actions{display:flex;gap:8px;flex-shrink:0}.graph-node:not(.is-empty){cursor:grab;user-select:none}.graph-node.is-dragging{cursor:grabbing;z-index:2;opacity:1;box-shadow:0 8px 24px #26365525}.inspector-reason{margin-top:18px;padding:14px;background:#f6f7fb;border-radius:8px}.inspector-reason h4{font-size:12px;margin:0 0 8px;color:#5e6d87}.inspector-reason p{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 @media(max-width:600px){.graph-toolbar{flex-wrap:wrap}.graph-scope{width:100%}.graph-scope select{max-width:none}.graph-toolbar-actions{width:100%;justify-content:flex-end}.graph-toolbar-actions button{font-size:11px}.graph-help{max-width:180px;line-height:1.6}}
+
+.port-top{top:-5px;left:calc(50% - 4px)}.port-bottom{bottom:-5px;left:calc(50% - 4px)}
