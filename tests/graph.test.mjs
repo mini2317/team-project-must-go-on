@@ -1,0 +1,51 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {graphSlice,withMissingElements,layoutGraph,edgeRoute,fitGraph,NODE_WIDTH,NODE_HEIGHT} from '../public/graph.mjs';
+
+const nodes=[{id:'p1',type:'problem'},{id:'p2',type:'problem'},{id:'who',type:'subject'},{id:'where',type:'context'},{id:'what',type:'observation'},{id:'solution',type:'solution'},{id:'evidence',type:'evidence'},{id:'decision',type:'decision'}];
+const edges=[{from:'p1',to:'who',relation:'has_subject'},{from:'p2',to:'who',relation:'has_subject'},{from:'p1',to:'where',relation:'occurs_in'},{from:'p1',to:'what',relation:'manifests_as'},{from:'p1',to:'solution',relation:'considers'},{from:'solution',to:'decision',relation:'selected_by'},{from:'evidence',to:'who',relation:'supports'},{from:'evidence',to:'solution',relation:'supports'}];
+
+test('a shared node appears once and a problem view retains exact evidence links',()=>{
+  const graph=graphSlice(nodes,edges,'p1');
+  assert.equal(graph.nodes.filter(n=>n.id==='who').length,1);
+  assert.ok(!graph.nodes.some(n=>n.id==='p2'));
+  assert.ok(graph.nodes.some(n=>n.id==='evidence'));
+  assert.equal(graph.edges.filter(e=>e.from==='evidence').length,2);
+  assert.deepEqual(graphSlice(nodes,edges),{nodes,edges});
+});
+
+test('missing elements are visible prompts and never alter stored nodes or connections',()=>{
+  const original=structuredClone({nodes,edges});
+  const graph=withMissingElements({nodes,edges});
+  const prompts=graph.nodes.filter(n=>n.temporary);
+  assert.deepEqual(prompts.map(n=>n.type),['context','observation']);
+  assert.ok(prompts.every(n=>n.parentId==='p2'));
+  assert.deepEqual({nodes,edges},original);
+  assert.equal(withMissingElements(graph).nodes.length,graph.nodes.length);
+});
+
+test('graph layout has no overlapping cards and every drawn route fits its canvas',()=>{
+  const graph=withMissingElements({nodes,edges}),layout=layoutGraph(graph.nodes,graph.edges);
+  const positions=[...layout.positions.values()];
+  assert.equal(positions.length,graph.nodes.length);
+  for(let i=0;i<positions.length;i++) for(let j=i+1;j<positions.length;j++) {
+    const a=positions[i],b=positions[j];
+    assert.ok(a.x+NODE_WIDTH<=b.x || b.x+NODE_WIDTH<=a.x || a.y+NODE_HEIGHT<=b.y || b.y+NODE_HEIGHT<=a.y);
+  }
+  let long=0;
+  for(const e of graph.edges) {
+    const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),long,layout);
+    if(route.long)long++;
+    assert.ok(!route.path.includes('NaN'));
+    assert.ok(route.label.x>=0 && route.label.x<=layout.width && route.label.y>=0 && route.label.y<=layout.height);
+  }
+  const view=fitGraph(layout,1200,800);
+  assert.ok(view.zoom>0 && view.zoom<=1);
+  assert.ok(Number.isFinite(view.x) && Number.isFinite(view.y));
+});
+
+test('empty graphs still have finite layout and fit values',()=>{
+  const layout=layoutGraph([],[]),view=fitGraph(layout,350,440);
+  assert.equal(layout.positions.size,0);
+  assert.ok(Number.isFinite(view.zoom) && Number.isFinite(view.x) && Number.isFinite(view.y));
+});

@@ -1,0 +1,67 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {createMock,sampleAnalysis,DEMO_EXPERIENCE} from '../public/mock.mjs';
+
+function storage(){const data=new Map();return {data,getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};}
+async function fixture(){
+  const saved=storage(),mock=createMock(saved),created=await mock.request('projects',{}),id=created.room.id;
+  const get=()=>mock.request('',undefined,'POST',id);
+  const act=(action,input,method)=>mock.request(action,input,method,id);
+  async function prepare(raw=DEMO_EXPERIENCE){
+    const s=(await get()).sessions.find(s=>s.status==='open');
+    await act('answers',{sessionId:s.id,raw});await act('summarize',{sessionId:s.id});
+    const a=(await get()).sessions.find(n=>n.id===s.id).answers[0];
+    return act('confirm',{sessionId:s.id,fields:a.candidate.fields,title:raw.slice(0,50),detail:raw,sourceRef:'목업 자료',sourceExcerpt:'가상 관찰'});
+  }
+  async function finishFirst(){
+    await prepare();const s=(await get()).sessions[0];await act('publish',{sessionId:s.id});
+    await act('review',{sessionId:s.id,answerId:s.answers[0].id,status:'keep',reason:'체험용 예시',problemTitle:'다음 논의할 질문을 정하기 어렵다'});
+    await act('finalize',{sessionId:s.id});return act('finish',{sessionId:s.id});
+  }
+  return {mock,saved,id,get,act,prepare,finishFirst};
+}
+
+test('sample is explicitly prepared data; custom input requires manual fields',()=>{
+  const sample=sampleAnalysis(DEMO_EXPERIENCE);assert.equal(sample.method,'sample');assert.deepEqual(sample.missing,[]);
+  for(const span of sample.spans)assert.equal(DEMO_EXPERIENCE.slice(span.start,span.end),span.text);
+  const manual=sampleAnalysis('아무 문장이나 입력했다.');assert.equal(manual.method,'manual');assert.deepEqual(manual.spans,[]);assert.equal(manual.missing.length,3);
+});
+test('first session previews without storing nodes and persists only after confirmation',async()=>{
+  const f=await fixture();await f.prepare();let r=await f.get();const s=r.sessions[0];
+  await assert.rejects(f.act('finish',{sessionId:s.id}));assert.equal((await f.get()).nodes.length,0);
+  await f.act('publish',{sessionId:s.id});assert.equal((await f.get()).nodes.length,0);
+  await f.act('review',{sessionId:s.id,answerId:s.answers[0].id,status:'keep',reason:'체험 이유',problemTitle:'논의가 반복됨'});
+  r=await f.act('finalize',{sessionId:s.id});assert.equal(r.sessions[0].preview.nodes.length,4);assert.equal(r.nodes.length,0);
+  const persisted=JSON.parse(f.saved.data.get('teamflow.mock.v1'));assert.equal(persisted.rooms[0].nodes.length,0);assert.ok(!persisted.rooms[0].sessions[0].preview);
+  r=await f.act('finish',{sessionId:s.id});assert.equal(r.nodes.length,4);assert.equal(r.edges.length,3);assert.ok(!r.nodes.some(n=>['solution','evidence','decision'].includes(n.type)));
+  const restored=await createMock(f.saved).request('',undefined,'POST',f.id);assert.deepEqual(restored,r);
+});
+test('exclusion makes no problem and does not need a definition',async()=>{
+  const f=await fixture();await f.prepare();const s=(await f.get()).sessions[0];
+  await f.act('publish',{sessionId:s.id});await f.act('review',{sessionId:s.id,answerId:s.answers[0].id,status:'exclude',reason:'다른 경험을 검토'});
+  const r=await f.act('finish',{sessionId:s.id});assert.deepEqual(r.nodes,[]);assert.equal(r.sessions[0].reviews[0].reason,'다른 경험을 검토');
+});
+test('evidence attaches to the exact observation, then solution branches from the problem',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const p=r.nodes[0],o=r.nodes.find(n=>n.type==='observation');
+  const rec=r.recommendations[0];assert.equal(rec.targetId,o.id);assert.equal(rec.type,'evidence');
+  r=await f.act('sessions',{type:rec.type,targetId:rec.targetId});let s=r.sessions.at(-1);assert.equal(s.question,rec.question);
+  await f.prepare('목업용 관찰 기록');r=await f.act('publish',{sessionId:s.id});const e=r.nodes.at(-1);assert.ok(r.edges.some(edge=>edge.from===e.id&&edge.to===o.id&&edge.relation==='supports'));
+  assert.equal(r.recommendations[0].type,'solution');r=await f.act('sessions',{type:'solution',targetId:p.id});s=r.sessions.at(-1);
+  await f.prepare('비어 있는 다음 질문을 제시한다.');r=await f.act('publish',{sessionId:s.id});assert.ok(r.edges.some(edge=>edge.from===p.id&&edge.to===r.nodes.at(-1).id&&edge.relation==='considers'));
+});
+test('example map has separate alternatives, exact evidence and a decision',async()=>{
+  const mock=createMock(storage());const {room}=await mock.request('projects',{example:true});
+  assert.equal(room.nodes.filter(n=>n.type==='solution').length,2);assert.equal(room.nodes.filter(n=>n.type==='decision').length,1);
+  assert.ok(room.edges.some(e=>e.relation==='challenges'));assert.ok(room.nodes.filter(n=>n.type==='evidence').every(n=>n.sourceRef==='목업 예시 자료'));
+});
+test('invalid links and failed storage do not destroy the previous state',async()=>{
+  const f=await fixture();const before=await f.get();await assert.rejects(f.act('nodes',{type:'evidence',title:'잘못된 연결',detail:'설명',targetIds:['missing']}));assert.deepEqual(await f.get(),before);
+  f.saved.setItem=()=>{throw new Error('storage full');};await assert.rejects(f.act('answers',{sessionId:before.sessions[0].id,raw:'보존할 답변'}));assert.deepEqual(await f.get(),before);
+});
+test('published artifact contains only static mock files and relative entry assets',async()=>{
+  await import('../scripts/build.mjs');
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','graph.mjs','index.html','mock.mjs','style.css']);
+  const html=await readFile('dist/index.html','utf8');assert.ok(html.includes('src="./app.js"'));assert.ok(html.includes('href="./style.css"'));
+  const app=await readFile('dist/app.js','utf8');assert.ok(app.includes("from './mock.mjs'"));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+});

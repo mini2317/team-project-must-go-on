@@ -1,0 +1,15 @@
+{
+  "name": "team-project-must-go-on",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/graph.test.mjs tests/session-ui.test.mjs tests/mock.test.mjs",
+    "check": "node --check public/app.js && node --check public/mock.mjs && node --check public/graph.mjs && node --check scripts/build.mjs && node --check scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

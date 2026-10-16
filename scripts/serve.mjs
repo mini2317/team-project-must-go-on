@@ -1,0 +1,12 @@
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {assets} from './build.mjs';
+const types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css'};
+const port=Number(process.env.PORT||4317);
+http.createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  const name=url.pathname.endsWith('/')?'index.html':url.pathname.split('/').at(-1);
+  if(!['GET','HEAD'].includes(req.method)||!assets.includes(name)){res.writeHead(404);res.end('Not found');return;}
+  try{const data=await readFile(new URL(`../dist/${name}`,import.meta.url));res.writeHead(200,{'Content-Type':`${types[name.split('.').at(-1)]}; charset=utf-8`,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);}
+  catch{res.writeHead(500);res.end('Build failed');}
+}).listen(port,'127.0.0.1',()=>console.log(`목업: http://127.0.0.1:${port}/`));
