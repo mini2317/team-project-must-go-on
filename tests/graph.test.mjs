@@ -34,7 +34,7 @@ test('graph layout has no overlapping cards and every drawn route fits its canva
   }
   let long=0;
   for(const e of graph.edges) {
-    const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),long,layout);
+    const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout);
     if(route.long)long++;
     assert.ok(!route.path.includes('NaN'));
     assert.ok(route.label.x>=0 && route.label.x<=layout.width && route.label.y>=0 && route.label.y<=layout.height);
@@ -63,8 +63,8 @@ test('drag distances use canvas zoom and preserve moved, backwards and vertical 
     const layout=layoutGraph(nodes,edges,{p1:p});assert.deepEqual(layout.positions.get('p1'),p);
     let index=0;
     for(const e of edges) {
-      const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),index,layout);if(route.long)index++;
-      for(const [,command,values] of route.path.matchAll(/([MHVCQ])([^MHVCQ]+)/g)) {
+      const route=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout);if(route.long)index++;
+      for(const [,command,values] of route.path.matchAll(/([MLHVCQ])([^MLHVCQ]+)/g)) {
         const coordinates=values.match(/-?\d+(?:\.\d+)?/g).map(Number);
         coordinates.forEach((value,i)=>assert.ok(value>=0&&value<=(command==='V'||command!=='H'&&i%2?layout.height:layout.width)));
       }
@@ -80,9 +80,30 @@ test('dragged edges use the facing card sides and do not change when unrelated n
     const route=edgeRoute(a,{x:a.x+x,y:a.y});
     assert.ok(route.path.startsWith(`M ${a.x+NODE_WIDTH} ${a.y+NODE_HEIGHT/2} C`));
     assert.equal(route.label.y,a.y+NODE_HEIGHT/2);
-    assert.deepEqual(route,edgeRoute(a,{x:a.x+x,y:a.y},9,{positions:new Map([['unrelated',{x:999,y:9000}]])}));
+    assert.deepEqual(route,edgeRoute(a,{x:a.x+x,y:a.y},{positions:new Map([['unrelated',{x:999,y:9000}]])}));
   }
   assert.ok(edgeRoute(a,{x:62,y:500}).path.startsWith('M 186 208 C'));
   assert.ok(edgeRoute({x:62,y:500},a).path.endsWith('186 208'));
   assert.ok(edgeRoute({x:600,y:62},a).path.endsWith('310 135'));
+});
+
+test('a dragged edge detours around a card between its endpoints',()=>{
+  const a={x:810,y:254},b={x:62,y:24},blocker={x:422,y:254};
+  const layout={positions:new Map([['a',a],['b',b],['blocker',blocker]])};
+  const route=edgeRoute(a,b,layout);
+  assert.ok(route.path.includes(' Q '));
+  assert.ok(!route.path.includes(' C '));
+  assert.ok(route.path.startsWith('M 810 327'));
+  assert.ok(route.path.endsWith('L 310 97'));
+  assert.ok(Number.isFinite(route.label.x)&&Number.isFinite(route.label.y));
+  let previous;
+  for(const [,command,args] of route.path.matchAll(/([MLQ])([^MLQ]+)/g)) {
+    const v=args.match(/-?\d+(?:\.\d+)?/g).map(Number),end={x:v.at(-2),y:v.at(-1)};
+    if(command!=='M')for(let i=0;i<=20;i++){
+      const t=i/20,u=1-t;
+      const p=command==='Q'?{x:u*u*previous.x+2*u*t*v[0]+t*t*end.x,y:u*u*previous.y+2*u*t*v[1]+t*t*end.y}:{x:previous.x+(end.x-previous.x)*t,y:previous.y+(end.y-previous.y)*t};
+      assert.ok(!(p.x>blocker.x&&p.x<blocker.x+NODE_WIDTH&&p.y>blocker.y&&p.y<blocker.y+NODE_HEIGHT));
+    }
+    previous=end;
+  }
 });

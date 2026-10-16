@@ -53,7 +53,7 @@ export function dragPosition(start,dx,dy,zoom) {
   return {x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
 }
 
-export function edgeRoute(a,b) {
+export function edgeRoute(a,b,layout) {
   const dx=b.x-a.x,dy=b.y-a.y;
   const horizontal=Math.abs(dx)/(NODE_WIDTH+40)>=Math.abs(dy)/(NODE_HEIGHT+40);
   const direction=(horizontal?dx:dy)>=0?1:-1;
@@ -64,8 +64,40 @@ export function edgeRoute(a,b) {
   const bend=Math.max(0,Math.min(80,(Math.abs(horizontal?dx:dy)-half*2)/2));
   const c1={...start,[axis]:Math.max(0,start[axis]+direction*bend)};
   const c2={...end,[axis]:Math.max(0,end[axis]-direction*bend)};
-  return {path:`M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`,
+  const curve={path:`M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`,
     label:{x:(start.x+3*c1.x+3*c2.x+end.x)/8,y:(start.y+3*c1.y+3*c2.y+end.y)/8}};
+  if(!layout)return curve;
+  const cards=[...layout.positions.values()].map(p=>({left:p.x-(p===a||p===b?0:12),right:p.x+NODE_WIDTH+(p===a||p===b?0:12),top:p.y-(p===a||p===b?0:12),bottom:p.y+NODE_HEIGHT+(p===a||p===b?0:12),endpoint:p===a||p===b}));
+  const inside=(p,r)=>p.x>r.left+.001&&p.x<r.right-.001&&p.y>r.top+.001&&p.y<r.bottom-.001;
+  const samples=Array.from({length:41},(_,i)=>{const t=i/40,u=1-t;return {x:u*u*u*start.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*end.x,y:u*u*u*start.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*end.y};});
+  if(!cards.some(r=>!r.endpoint&&samples.some(p=>inside(p,r))))return curve;
+  const out={...start,[axis]:Math.max(8,start[axis]+direction*52)},into={...end,[axis]:Math.max(8,end[axis]-direction*52)};
+  const candidates=[];
+  for(const x of [(out.x+into.x)/2,...cards.flatMap(r=>[Math.max(8,r.left-44),r.right+44])])candidates.push([start,out,{x,y:out.y},{x,y:into.y},into,end]);
+  for(const y of [(out.y+into.y)/2,...cards.flatMap(r=>[Math.max(8,r.top-44),r.bottom+44])])candidates.push([start,out,{x:out.x,y},{x:into.x,y},into,end]);
+  const distance=(p,q)=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y);
+  const clear=points=>points.every((p,i)=>!i||cards.every(r=>{
+    const q=points[i-1];
+    return p.x===q.x ? !(p.x>r.left+.001&&p.x<r.right-.001&&Math.max(p.y,q.y)>r.top+.001&&Math.min(p.y,q.y)<r.bottom-.001)
+      : !(p.y>r.top+.001&&p.y<r.bottom-.001&&Math.max(p.x,q.x)>r.left+.001&&Math.min(p.x,q.x)<r.right-.001);
+  }));
+  const valid=candidates.filter(clear).map(points=>({points,cost:points.reduce((sum,p,i)=>sum+(i?distance(points[i-1],p):0),0)})).sort((a,b)=>a.cost-b.cost);
+  if(!valid.length)return curve; // shortcut: 겹친 카드 사이에 통로가 없으면 원래 연결을 유지한다.
+  const unique=valid[0].points.filter((p,i,all)=>!i||distance(p,all[i-1])>.001);
+  const points=unique.filter((p,i,all)=>!i||i===all.length-1||!((p.x===all[i-1].x&&p.x===all[i+1].x)||(p.y===all[i-1].y&&p.y===all[i+1].y)));
+  let path=`M ${points[0].x} ${points[0].y}`;
+  for(let i=1;i<points.length-1;i++){
+    const p=points[i],prev=points[i-1],next=points[i+1],radius=Math.min(10,distance(p,prev)/2,distance(p,next)/2);
+    const before={x:p.x+Math.sign(prev.x-p.x)*radius,y:p.y+Math.sign(prev.y-p.y)*radius},after={x:p.x+Math.sign(next.x-p.x)*radius,y:p.y+Math.sign(next.y-p.y)*radius};
+    path+=` L ${before.x} ${before.y} Q ${p.x} ${p.y} ${after.x} ${after.y}`;
+  }
+  path+=` L ${end.x} ${end.y}`;
+  let remaining=points.reduce((sum,p,i)=>sum+(i?distance(points[i-1],p):0),0)/2,label=start;
+  for(let i=1;i<points.length;i++){
+    const prev=points[i-1],p=points[i],length=distance(prev,p);
+    if(remaining<=length){label={x:prev.x+(p.x-prev.x)*remaining/length,y:prev.y+(p.y-prev.y)*remaining/length};break;}remaining-=length;
+  }
+  return {path,label};
 }
 
 export function fitGraph(layout,width,height) {
