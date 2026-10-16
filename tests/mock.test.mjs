@@ -100,6 +100,6 @@ test('invalid links and failed storage do not destroy the previous state',async(
 test('published artifact contains only static mock files and relative entry assets',async()=>{
   await import('../scripts/build.mjs');
   assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','graph.mjs','index.html','mock.mjs','style.css']);
-  const html=await readFile('dist/index.html','utf8');assert.ok(html.includes('src="./app.js"'));assert.ok(html.includes('href="./style.css"'));
-  const app=await readFile('dist/app.js','utf8');assert.ok(app.includes("from './mock.mjs'"));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+  const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
+  const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
 });
