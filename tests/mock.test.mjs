@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations} from '../public/mock.mjs';
+import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,toggleSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
 
 function storage(){const data=new Map();return {data,getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};}
 async function fixture(){
@@ -202,4 +202,74 @@ test('legacy shortened labels display their stored full source without rewriting
   const f=await fixture();await f.finishFirst();const store=JSON.parse(f.saved.getItem('teamflow.mock.v1')),room=store.rooms[0],n=room.nodes.find(n=>n.type==='observation');
   n.detail='긴 불편을 설명하는 문장입니다. '.repeat(10);room.sessions[0].answers[0].candidate.fields.what=n.detail;n.title=n.detail.slice(0,79)+'…';f.saved.setItem('teamflow.mock.v1',JSON.stringify(store));
   const before=f.saved.getItem('teamflow.mock.v1'),r=await f.get();assert.equal(r.nodes.find(x=>x.id===n.id).title,n.detail);assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});
+
+test('pen selection uses exact offsets, toggles off and preserves partial selections',()=>{
+  const raw='학생은 학생을 도왔다.';
+  let spans=toggleSpan(raw,[],'who',4,6);assert.equal(spans[0].text,'학생');assert.equal(spans[0].start,4);
+  assert.deepEqual(fieldsFromSpans(raw,spans),{who:'학생',when:'',what:''});
+  assert.deepEqual(toggleSpan(raw,spans,'when',4,6),[]);
+  spans=toggleSpan(raw,[],'who',0,6);spans=toggleSpan(raw,spans,'who',1,5);
+  assert.deepEqual(spans.map(s=>[s.start,s.end]),[[0,1],[5,6]]);
+  spans=toggleSpan(raw,spans,'what',0,6);assert.equal(spans.length,1);assert.equal(spans[0].label,'what');
+  assert.equal(raw,'학생은 학생을 도왔다.');
+  for(const input of [[{label:'bad',start:0,end:1}],[{label:'who',start:-1,end:2}],[{label:'who',start:0,end:99}],[{label:'who',start:0,end:3},{label:'what',start:2,end:4}]])assert.throws(()=>normalizeSpans(raw,input));
+});
+test('multiple experiences in one agenda retain individual source ranges and produce separate candidates',async()=>{
+  const f=await fixture();await f.prepare();let r=await f.get(),s=r.sessions[0],first=s.answers[0];
+  r=await f.act('answers',{sessionId:s.id,append:true,raw:'학생은 회의에서 질문을 정하지 못했다.'});const second=r.sessions[0].answers.at(-1);
+  r=await f.act('summarize',{sessionId:s.id,answerId:second.id});
+  await assert.rejects(f.act('publish',{sessionId:s.id}));
+  const spans=[{label:'who',start:0,end:2},{label:'when',start:4,end:7},{label:'what',start:9,end:21}];
+  r=await f.act('confirm',{sessionId:s.id,answerId:second.id,fields:{who:'학생',when:'회의에서',what:'질문을 정하지 못했다'},spans});
+  assert.equal(r.sessions[0].answers.length,2);assert.deepEqual(r.sessions[0].answers[0],first);assert.equal(r.sessions[0].answers[1].candidate.analysis.spans[0].text,'학생');
+  await assert.rejects(f.act('answers',{sessionId:s.id,answerId:'missing',raw:'잘못된 수정'}));
+  r=await f.act('publish',{sessionId:s.id});assert.equal(r.sessions[0].reviews.length,2);
+  for(const a of r.sessions[0].answers)await f.act('review',{sessionId:s.id,answerId:a.id,status:'keep',reason:'독립 경험 유지'});
+  await f.act('finalize',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});assert.equal(r.nodes.length,8);
+  const traces=sourceTraces(r);assert.equal(traces.length,2);assert.ok(traces.every(t=>t.nodeIds.length===4));
+});
+test('a session is planned before progress and unfinished agendas can continue after completion',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0],m=r.meetings[0];assert.equal(m.phase,'planning');
+  r=await f.act('start-session',{meetingId:m.id});assert.equal(r.meetings[0].phase,'active');
+  await f.act('answers',{sessionId:s.id,raw:'계속 이어갈 경험'});await f.act('wrap-session',{meetingId:m.id});
+  r=await f.act('close-meeting',{meetingId:m.id,carry:true});assert.equal(r.sessions[0].status,'deferred');assert.equal(r.sessions[0].archivedAt,undefined);assert.deepEqual(r.nodes,[]);
+  await assert.rejects(f.act('answers',{sessionId:s.id,raw:'보류 중 변경'}));
+  r=await f.act('resume-agenda',{sessionId:s.id});assert.equal(r.sessions[0].id,s.id);assert.equal(r.sessions[0].answers[0].raw,'계속 이어갈 경험');assert.notEqual(r.sessions[0].meetingId,m.id);assert.equal(r.meetings.at(-1).phase,'planning');
+});
+test('one solution agenda can preview and publish several distinct alternatives',async()=>{
+  const f=await fixture();let r=await f.finishFirst(),p=r.nodes[0];r=await f.act('sessions',{type:'solution',targetId:p.id});const s=r.sessions.at(-1),before=r.nodes.length;
+  for(const title of ['질문을 먼저 고른다','사전 자료를 비교한다']){
+    r=await f.act('answers',{sessionId:s.id,append:true,raw:title});const a=r.sessions.at(-1).answers.at(-1);
+    await f.act('summarize',{sessionId:s.id,answerId:a.id});await f.act('confirm',{sessionId:s.id,answerId:a.id,title,detail:title});
+  }
+  r=await f.act('finalize',{sessionId:s.id});assert.equal(r.nodes.length,before);assert.equal(r.sessions.at(-1).preview.nodes.length,2);
+  r=await f.act('publish',{sessionId:s.id});assert.equal(r.nodes.length,before+2);assert.equal(r.edges.filter(e=>e.from===p.id&&e.relation==='considers').length,2);
+});
+
+
+test('manual fields do not claim source ranges and invalid annotations cannot change saved data',async()=>{
+  const f=await fixture();await f.prepare();let r=await f.get(),s=r.sessions[0],a=s.answers[0];
+  const fields={...a.candidate.fields,who:'직접 보완한 대상'};
+  r=await f.act('confirm',{sessionId:s.id,answerId:a.id,fields,spans:a.candidate.analysis.spans});
+  assert.ok(!r.sessions[0].answers[0].candidate.analysis.spans.some(s=>s.label==='who'));
+  const before=f.saved.getItem('teamflow.mock.v1');
+  await assert.rejects(f.act('confirm',{sessionId:s.id,answerId:a.id,fields,spans:[{label:'who',start:0,end:99999}]}));
+  assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+  await assert.rejects(f.act('close-meeting',{meetingId:s.meetingId,carry:'yes'}));
+  assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});
+test('a followup node can keep its original content without an extra description',async()=>{
+  const f=await fixture();let r=await f.finishFirst();r=await f.act('sessions',{type:'solution',targetId:r.nodes[0].id});const s=r.sessions.at(-1);
+  await f.act('answers',{sessionId:s.id,raw:'질문을 먼저 고른다'});await f.act('summarize',{sessionId:s.id});
+  r=await f.act('confirm',{sessionId:s.id,title:'질문을 먼저 고른다',detail:''});
+  assert.equal(r.sessions.at(-1).answers[0].candidate.detail,'질문을 먼저 고른다');
+  const before=f.saved.getItem('teamflow.mock.v1');await assert.rejects(f.act('confirm',{sessionId:s.id,title:'질문',detail:{}}));assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});
+
+
+test('a session can return from wrap-up when all its agendas were deferred',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];await f.act('start-session',{meetingId:s.meetingId});
+  await f.act('defer-agenda',{sessionId:s.id});await f.act('wrap-session',{meetingId:s.meetingId});
+  r=await f.act('start-session',{meetingId:s.meetingId});assert.equal(r.meetings[0].phase,'active');assert.equal(r.sessions[0].status,'deferred');
 });

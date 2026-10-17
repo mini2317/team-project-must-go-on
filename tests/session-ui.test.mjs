@@ -6,12 +6,13 @@ import {layoutGraph,edgeRoute} from '../public/graph.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const renderer=source.slice(source.indexOf('function sessionContent()'),source.indexOf('function historyContent()'));
+const helpers=source.slice(source.indexOf('function answerPicker('),source.indexOf('function previewGraph('));
+const renderer=helpers+source.slice(source.indexOf('function sessionContent()'),source.indexOf('function historyContent()'));
 function render({type='evidence',draft=null,answer=null}={}) {
   const session={id:'session',type,targetId:'target',question:'이 불편을 확인할 경험이나 자료는 무엇인가요?',answers:answer?[answer]:[],submittedCount:answer?1:0,confirmedCount:0};
   const room={id:'room',sessions:[session],nodes:[{id:'target',type:'observation',title:'다음 질문을 정하기 어렵다'}],members:[{id:'me',name:'팀원',preparation:'waiting'}],me:{id:'me',isOwner:true},llmEnabled:false};
   return runInNewContext(renderer+'\nsessionContent()',{
-    room,TYPES:{evidence:'근거',solution:'해결안',decision:'결정'},openSession:()=>session,
+    room,annotationField:null,inputAnswer:()=>answer,icon:()=>'',markedSource:x=>String(x??''),TYPES:{evidence:'근거',solution:'해결안',decision:'결정'},openSession:()=>session,
     readLocal:()=>draft,draftKey:()=>'draft',pendingDraft:()=>false,
     heading:(title,subtitle)=>`<h1>${title}</h1><p>${subtitle}</p>`,badge:type=>type,esc:value=>String(value??''),
     evidenceInputs:value=>`<input name="sourceRef" value="${value?.sourceRef||''}">`
@@ -65,10 +66,10 @@ test('recommendation diagram uses actual context and keeps long Korean labels wi
   const heights=[...html.matchAll(/class="mini-node"[^>]*height="(\d+)"/g)].map(m=>Number(m[1]));assert.ok(heights.some(h=>h>146));
 });
 test('session hub shows multiple agendas and retains the selected agenda',()=>{
-  const code=source.slice(source.indexOf('function sessionHubContent('),source.indexOf('function sourcePanel('));
+  const code=source.slice(source.indexOf('const agendaTitle='),source.indexOf('function sourcePanel('));
   const room={sessions:[{id:'one',meetingId:'m',status:'open',flow:'problem-selection',question:'첫 질문'},{id:'two',meetingId:'m',status:'open',flow:'problem-selection',question:'둘째 질문'}],nodes:[]};
   const html=runInNewContext(code+'\nsessionHubContent()',{room,selectedAgendaId:'two',activeMeeting:()=>({id:'m',title:'세션'}),heading:(t,_subtitle,action)=>t+action,icon:()=>'',esc:x=>String(x??''),TYPES:{},sessionContent:()=>'<p>선택한 안건 입력</p>',recs:()=>'<section>추천 카드</section>'});
-  assert.ok(html.includes('data-id="one"'));assert.ok(html.includes('data-id="two" class="selected"'));assert.ok(html.includes('세션 마치기</button>'));assert.ok(html.includes('선택한 안건 입력'));
+  assert.ok(html.includes('value="one"'));assert.ok(html.includes('value="two" selected'));assert.ok(html.includes('세션 정리</button>'));assert.ok(html.includes('선택한 안건 입력'));
 });
 
 test('selected-node panel shows equal title and description once, with a readable source',()=>{
@@ -77,4 +78,19 @@ test('selected-node panel shows equal title and description once, with a readabl
   const room={nodes:[node],edges:[],meetings:[{id:'m',title:'세션 1'}],sessions:[]};
   const html=runInNewContext(code+'\nnodeInspector(node)',{node,room,sourceTraces:()=>[],TYPES:{subject:'대상'},icon:()=>'',esc:x=>String(x??''),markedSource:x=>x});
   assert.equal(html.split('대학생 팀원들').length-1,1);assert.ok(html.includes('첫 문단.\n\n둘째 문단.'));assert.ok(html.includes('범위를 확인하려고'));assert.ok(!html.includes('<details>'));
+});
+
+test('first experience uses one source document and a right-hand pen guide',()=>{
+  const code=source.slice(source.indexOf('function steps('),source.indexOf('function previewGraph('))+source.slice(source.indexOf('function prepareContent('),source.indexOf('function reviewContent('));
+  const answer={id:'a',version:'v',raw:'학생은 회의에서 질문을 못 정했다.',candidate:{fields:{who:'학생',when:'회의',what:'질문을 못 정했다'},analysis:{spans:[]}}};
+  const session={flow:'problem-selection',answers:[answer],confirmedCount:0};
+  const html=runInNewContext(code+'\nprepareContent(session)',{session,room:{},inputAnswer:()=>answer,readLocal:()=>null,draftKey:()=>'',pendingDraft:()=>false,icon:()=>'',esc:x=>String(x??''),markedSource:x=>x,annotationField:null,FIELD_LABELS:{who:'누가',when:'언제',what:'불편'},FOLLOW_UP:{who:'누구?',when:'언제?',what:'무엇?'}});
+  assert.equal(html.split(answer.raw).length-1,1);assert.ok(html.includes('id="source-editor"'));assert.equal((html.match(/data-action="annotation-pen"/g)||[]).length,3);assert.ok(html.includes('session-navigator'));assert.ok(!html.includes('id="raw-answer"'));
+});
+
+
+test('followup editor does not repeat equal node content in the optional description',()=>{
+  const answer={memberId:'me',version:'v',raw:'질문을 먼저 고른다',candidate:{title:'질문을 먼저 고른다',detail:'질문을 먼저 고른다'}};
+  const html=render({type:'solution',answer});
+  assert.ok(html.includes('name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요."></textarea>'));
 });

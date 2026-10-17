@@ -118,3 +118,127 @@
 .recommendation-diagram{width:auto;max-width:none}
 @media(max-width:1100px){.graph-workspace.with-panel{grid-template-columns:minmax(0,1fr) 290px}.session-workspace{grid-template-columns:180px minmax(0,1fr);gap:16px}.source-panel{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:800px){.graph-workspace.with-panel{grid-template-columns:minmax(0,1fr)}.graph-inspector{border-left:0;border-top:1px solid var(--line);max-height:none}.session-workspace{grid-template-columns:minmax(0,1fr)}.agenda-list{border:1px solid var(--line);border-radius:8px;background:#fff;padding:14px 8px}.agenda-list h2{padding-bottom:4px}.agenda-header{padding:14px 16px}.agenda-editor>.session-steps,.agenda-editor>.prepare-layout,.agenda-editor>.review-intro,.agenda-editor>.review-layout,.agenda-editor>.finalize-content,.agenda-editor>.session-grid,.agenda-editor>.completed-agenda{margin:18px}.source-panel{grid-template-columns:minmax(0,1fr)}}
+
+/* A persistent document and its guide share one workspace throughout an agenda. */
+.session-content{max-width:none;padding:28px 32px 50px}
+.session-hub .page-heading{margin-bottom:24px;gap:24px;align-items:flex-start}
+.session-hub .page-heading h1{font-size:27px;letter-spacing:-.8px}
+.session-hub .page-heading p{max-width:650px;font-size:12px;line-height:1.8;margin-top:8px}
+.session-hub .page-heading>.row{flex-shrink:0}
+.session-route{display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid #e2e3e9;padding:0 0 20px;margin-bottom:24px}
+.session-route ol,.guided-steps{list-style:none;display:flex;margin:0;padding:0;gap:22px}
+.session-route li,.guided-steps li{font-size:11px;color:#9a9da8;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.session-route li>span{font-size:10px}
+.session-route li[aria-current],.guided-steps li[aria-current]{color:#4f5fbd;font-weight:650}
+.agenda-switch{display:flex;gap:10px;align-items:center;min-width:0;max-width:65%}
+.agenda-switch label{margin:0;font-size:11px;color:#7e8290;white-space:nowrap}
+.agenda-switch select{margin:0;min-width:0;max-width:390px;font-size:12px;padding:8px 30px 8px 12px;background-color:#fff}
+.agenda-switch button{flex-shrink:0}
+.session-hub .agenda-editor{border:0;background:none;border-radius:0;overflow:visible}
+.guided-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
+.document-column{min-width:0;border:1px solid #e1e3e9;border-radius:9px;background:white;box-shadow:0 4px 14px #282a3e04;overflow:hidden}
+.document-toolbar{display:flex;align-items:center;gap:12px;border-bottom:1px solid #ececf1;padding:13px 22px;min-height:60px;background:#fcfcfd}
+.document-toolbar label{font-size:12px;font-weight:600;margin:0;white-space:nowrap}
+.document-toolbar select{font-size:11px;padding:5px 24px 5px 9px;margin:0;width:auto;min-width:0;max-width:230px;border-color:transparent;background-color:transparent}
+.document-toolbar button{margin-left:auto;white-space:nowrap}
+.document-heading{padding:34px 36px 24px}
+.document-heading>p,.eyebrow{font-size:10px;letter-spacing:1px;color:#8e94a7;font-weight:600;margin-bottom:10px}
+.document-heading h2{font-size:24px;line-height:1.6;letter-spacing:-.7px;margin:0 0 9px;overflow-wrap:anywhere;word-break:keep-all}
+.document-heading>span{display:block;font-size:12px;color:#8b8f9d;line-height:1.9}
+.document-input,.document-paper{display:block;width:100%;min-height:540px;margin:0;border:0;border-radius:0;padding:10px 36px 50px;font-family:inherit;font-size:17px;line-height:2.1;font-weight:400;color:#303543;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;box-shadow:none}
+.document-input{resize:vertical;outline:none}
+.document-input:focus{box-shadow:none;border:0;outline:none}
+.document-input::placeholder{color:#c0c4cf}
+.document-paper{user-select:text;cursor:text;outline:none}
+.document-paper:focus-visible{box-shadow:inset 0 0 0 2px #9aa8e3}
+.document-paper .source-span,.source-document .source-span{font-weight:780;background:none;color:inherit}
+.document-paper.pen-active{background:#fdfdff}
+.document-paper::selection,.document-paper *::selection{background:#dce3ff;color:#1e2d62}
+.document-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:70px;padding:16px 22px;border-top:1px solid #ececf1;background:#fcfcfd}
+.document-footer>span{font-size:11px;color:#969bab;line-height:1.6}
+.document-footer>div{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.session-navigator{position:sticky;top:24px;min-width:0;background:#fafafe;border:1px solid #e4e5ed;border-radius:9px;padding:22px}
+.guided-steps{gap:12px;justify-content:space-between;border-bottom:1px solid #e5e7ef;padding-bottom:19px;margin-bottom:24px}
+.guided-steps li{font-size:10px;gap:4px}
+.guided-steps li>span{font-size:9px}
+.navigator-heading>span{font-size:10px;color:#7785bf;letter-spacing:.5px}
+.navigator-heading h2{font-size:17px;line-height:1.6;margin:9px 0 10px;letter-spacing:-.4px}
+.navigator-heading p{font-size:12px;color:#828798;line-height:1.85}
+.navigator-fields{margin-top:24px}
+.writing-guide{list-style:none;padding:0;margin:0;display:grid;gap:26px}
+.writing-guide li{display:flex;flex-direction:column;gap:8px}
+.writing-guide strong{font-size:12px;font-weight:600;color:#60687c}
+.writing-guide span{font-size:12px;color:#9298a9;line-height:1.8}
+.navigator-field{margin:0 -10px 14px;padding:12px 10px;border:1px solid transparent;border-radius:7px}
+.navigator-field.is-active{border-color:#a9b5e8;background:#f0f3ff}
+.navigator-field>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.navigator-field label{font-size:13px;margin:0;color:#424b60}
+.navigator-field p{font-size:11px;line-height:1.7;color:#9298a8;margin:3px 0 9px}
+.annotation-pen{display:flex;align-items:center;justify-content:center;width:34px;height:34px;padding:7px;border-color:#e0e4f0;background:#fff;border-radius:6px;color:#8e99b1}
+.annotation-pen .icon{width:15px;height:15px;margin:0}
+.annotation-pen.active{border-color:#7d8edb;background:#6578ce;color:#fff}
+.session-navigator textarea{font-size:12px;line-height:1.8;padding:10px;min-height:78px;margin-bottom:15px;background:#fff}
+.session-navigator .navigator-field textarea{min-height:68px;margin-bottom:0}
+.session-navigator label{font-size:12px;margin:16px 0 7px}
+.session-navigator .navigator-field label{margin:0}
+.session-navigator select,.session-navigator input{font-size:12px;min-width:0}
+.annotation-help{font-size:11px;color:#8790a6;line-height:1.8;margin:8px 0 18px}
+.navigator-footer{display:grid;gap:12px;border-top:1px solid #e3e5ed;padding-top:22px;margin-top:24px}
+.navigator-footer p,.navigator-footer small{font-size:11px;color:#9198aa;line-height:1.8}
+.navigator-footer button{font-size:12px;white-space:normal;line-height:1.7}
+.navigator-note,.navigator-targets{padding:18px 0 0;margin-top:20px;border-top:1px solid #e5e7ef}
+.navigator-note h3,.navigator-targets h3{font-size:11px;margin-bottom:10px;color:#697387}
+.navigator-note p,.navigator-targets p{font-size:12px;line-height:1.9;overflow-wrap:anywhere;color:#80899c}
+.navigator-targets p{margin-bottom:10px}
+.navigator-targets .icon{width:14px;height:14px;margin-right:6px}
+.preview-document .preview-scroll{padding:0 14px 30px}
+.preview-document .problem-preview{max-height:none;min-width:500px}
+.result-visual{overflow:auto;padding:0 20px 25px}
+.review-elements{margin:0;padding:0 36px 30px;display:grid;gap:18px}
+.review-elements dt{font-size:11px;color:#8c95ac;margin-bottom:7px}
+.review-elements dd{font-size:13px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:#667187}
+.planning-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;margin-bottom:40px;align-items:start}
+.planning-agendas{background:#fff;border:1px solid #e1e3e9;border-radius:9px;padding:28px}
+.planning-agendas>h2{font-size:19px;margin-bottom:10px}
+.planning-agendas>p{font-size:12px;color:#9499a7;line-height:1.8}
+.planning-agendas .agenda-list{margin:20px 0 0;padding:0;border:0}
+.planning-agenda-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.planning-agenda-row>button:first-child{flex:1;min-width:0}
+.planning-agenda-row .agenda-remove{padding:8px;color:#8c95aa;flex-shrink:0}
+.planning-agendas .agenda-list .planning-agenda-row>button:first-child{padding:20px 14px;border:1px solid #e9eaf0;border-radius:7px;margin-bottom:0;background:#fff;align-items:flex-start;gap:18px}
+.planning-agendas .agenda-list button.selected{background:#f7f8fe;border-color:#cbd3ee}
+.agenda-number{font-size:11px;color:#9da5b8;padding-top:4px}
+.planning-agendas .agenda-label{flex:1}
+.planning-agendas .agenda-label strong{font-size:15px;font-weight:500;line-height:1.8}
+.planning-agendas .agenda-list button>.icon{width:16px;height:16px;margin-top:5px;color:#a8b0c1}
+.planning-guide{padding:26px;border:1px solid #e4e5ed;border-radius:9px;background:#fafafe}
+.planning-guide ol{padding-left:17px;margin:22px 0;font-size:12px;color:#858d9e;line-height:2.2}
+.planning-guide button{width:100%;font-size:12px}
+.session-wrapup{padding:36px;background:#fff;border:1px solid #e1e3e9;border-radius:9px;margin-bottom:40px}
+.session-wrapup h2{font-size:24px;margin-bottom:12px}
+.session-wrapup>div>p:last-child{font-size:13px;color:#9197a6;line-height:1.9}
+.wrapup-list{margin:30px 0}
+.wrapup-list article,.backlog article{display:flex;align-items:flex-start;gap:16px;padding:20px 0;border-top:1px solid #eceef3}
+.wrapup-list small,.backlog small{font-size:11px;color:#8b94a8}
+.wrapup-list h3,.backlog h3{font-size:14px;font-weight:500;line-height:1.8;margin:7px 0 0;overflow-wrap:anywhere}
+.wrapup-list .icon{width:17px;height:17px;color:#8798c1;margin-top:4px}
+.session-wrapup footer{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.backlog{padding:26px;border:1px solid #e3e5ed;border-radius:9px;background:#fff;margin:30px 0}
+.backlog>h2{font-size:17px;margin-bottom:10px}
+.backlog>p{font-size:12px;color:#959cab;margin-bottom:18px;line-height:1.8}
+.backlog article{align-items:center;justify-content:space-between}
+.backlog article>div{min-width:0}
+.backlog article>button{flex-shrink:0;font-size:12px}
+.session-hub .session-recommendations{margin-top:42px}
+.session-hub .session-recommendations>header p{font-size:12px;line-height:1.9;max-width:780px}
+.session-empty{margin-bottom:30px;background:#fff;border:1px dashed #d8ddea;padding:60px 30px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1100px){.session-content{padding:24px}.guided-layout,.planning-layout{grid-template-columns:minmax(0,1fr) 270px;gap:18px}.session-navigator{padding:18px}.document-heading{padding:26px 26px 22px}.document-input,.document-paper{padding:10px 26px 35px}.session-route{flex-wrap:wrap;gap:16px}.agenda-switch{max-width:100%;width:100%}.agenda-switch select{max-width:none;flex:1}.document-heading h2{font-size:21px}.document-toolbar{padding:12px 18px;gap:6px}.document-toolbar button{font-size:10px}}
+@media(max-width:850px){.guided-layout,.planning-layout{grid-template-columns:minmax(0,1fr)}.session-navigator{position:static}.document-input,.document-paper{min-height:400px}.session-hub .page-heading{flex-wrap:wrap}.planning-guide{padding:22px}.guided-steps{justify-content:flex-start;gap:24px}.backlog article{flex-wrap:wrap}.document-toolbar select{max-width:none;flex:1}.navigator-fields{margin-top:20px}.writing-guide{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}}
+@media(max-width:600px){.session-content{padding:22px 16px}.session-route{padding-bottom:16px;margin-bottom:18px}.session-route ol{gap:28px}.agenda-switch{gap:7px;flex-wrap:wrap}.agenda-switch select{flex:1;max-width:calc(100% - 55px);font-size:11px}.agenda-switch label{display:none}.document-heading{padding:28px 22px 20px}.document-heading h2{font-size:22px}.document-input,.document-paper{padding:8px 22px 35px;min-height:400px;font-size:16px;line-height:2}.document-toolbar{padding:12px 14px}.document-toolbar select{max-width:140px}.document-toolbar button{font-size:10px;padding:5px}.document-footer{padding:14px;flex-wrap:wrap;gap:12px}.document-footer>span{font-size:10px}.document-footer>div{margin-left:auto}.session-navigator{padding:22px}.writing-guide{grid-template-columns:minmax(0,1fr)}.planning-agendas{padding:22px}.planning-agendas .agenda-list button{gap:10px;padding:16px 12px}.session-wrapup{padding:24px}.session-wrapup h2{font-size:21px}.backlog{padding:22px}}
+
+.session-hub[data-phase=planning] .agenda-switch{display:none}
+
+.navigator-next{margin-top:22px;font-size:12px}.document-footer:has(>div:empty)>div{display:none}
+
+.review-document .document-paper{min-height:260px}
