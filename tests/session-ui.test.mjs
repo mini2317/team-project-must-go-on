@@ -125,18 +125,26 @@ test('final confirmation opens the actual graph, while an empty excluded result 
 });
 
 
-test('missing values are highlighted once and a repeated attempt can proceed without filling them',()=>{
-  const code=source.slice(source.indexOf('function warnIncomplete('),source.indexOf('async function saveSource('));
-  const classes=new Set(),sectionClasses=new Set();
-  const empty={value:'',classList:{add:name=>classes.add(name)},closest:()=>({classList:{add:name=>sectionClasses.add(name)}})};
-  const filled={value:'누가 이야기할지 모르겠다.'};
-  const note={textContent:'',scrollIntoView(){},setAttribute(){}};
-  const form={id:'fields-form',dataset:{answerId:'a'},elements:{who:empty,when:empty,what:filled},querySelector:()=>note};
-  const context={room:{id:'r'},openSession:()=>({id:'s'}),warnedSteps:new Set(),form};
+test('missing values show information below each field and the clicked button, then allow proceeding',()=>{
+  const code=source.slice(source.indexOf('function showInfoBelow('),source.indexOf('async function saveSource('));
+  const element=(id,value='')=>({id,value,attributes:{},className:'',classList:{add(){},contains(){return false;}},
+    closest:()=>({classList:{add(){}}}),getAttribute(name){return this.attributes[name]||null;},setAttribute(name,value){this.attributes[name]=value;},
+    after(note){this.nextElementSibling=note;},scrollIntoView(){}});
+  const who=element('field-who'),when=element('field-when'),button=element('next');
+  const form={id:'fields-form',dataset:{answerId:'a'},elements:{who,when,what:element('field-what','말하기 어렵다.')}};
+  const context={room:{id:'r'},openSession:()=>({id:'s'}),warnedSteps:new Set(),document:{createElement:()=>element('')},icon:name=>`<svg data-icon="${name}"></svg>`,esc:String};
   const warn=runInNewContext(code+';warnIncomplete',context);
-  assert.equal(warn(form),true);assert.ok(classes.has('needs-attention'));assert.ok(sectionClasses.has('needs-attention'));
-  assert.ok(note.textContent.includes('같은 버튼을 한 번 더'));assert.equal(warn(form),false);
-  form.dataset.answerId='b';assert.equal(warn(form),true);
+  assert.equal(warn(form,button),true);
+  for(const field of [who,when]){
+    assert.equal(field.nextElementSibling.className,'inline-info field-notice');
+    assert.ok(field.nextElementSibling.innerHTML.includes('data-icon="info"'));
+    assert.ok(field.nextElementSibling.innerHTML.includes('다음 논의'));
+    assert.equal(field.attributes['aria-describedby'],field.nextElementSibling.id);
+  }
+  const note=button.nextElementSibling;
+  assert.equal(note.className,'inline-info button-notice');assert.ok(note.innerHTML.includes('한 번 더 누르면'));assert.equal(note.attributes.role,'status');
+  assert.equal(warn(form,button),false);assert.equal(button.nextElementSibling,note);
+  form.dataset.answerId='b';assert.equal(warn(form,button),true);
 });
 
 

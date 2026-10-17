@@ -24,6 +24,7 @@ const ICONS = {
   edit:'<path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14v6Z"/>',
   highlighter:'<path d="m14 3 7 7-9 9H5v-7l9-9ZM5 16l3 3m-5 2h8m3-14 3 3"/>',
   next:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
   check:'<path d="m5 12 4 4L20 5"/>',alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v.1"/>',
   spark:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/>'
 };
@@ -358,7 +359,21 @@ async function openRoom(id) {
 async function update(action, data, method) {
   const next = await request(action, data, method); room = next; dirty = false; render(); return next;
 }
-function warnIncomplete(form) {
+function showInfoBelow(target,kind,message) {
+  if(!target)return null;
+  const next=target.nextElementSibling;
+  const note=next?.classList.contains(kind)?next:document.createElement('p');
+  note.className=`inline-info ${kind}`;
+  note.innerHTML=`${icon('info')}<span>${esc(message)}</span>`;
+  if(target.id){
+    note.id=target.id+'-info';
+    const ids=(target.getAttribute('aria-describedby')||'').split(' ').filter(Boolean);
+    target.setAttribute('aria-describedby',[...new Set([...ids,note.id])].join(' '));
+  }
+  if(kind==='button-notice')note.setAttribute('role','status');
+  target.after(note);return note;
+}
+function warnIncomplete(form,button) {
   const checks={
     'answer-form':[['raw','경험 원문']],
     'fields-form':[['who','대상'],['when','상황'],['what','불편']],
@@ -370,11 +385,14 @@ function warnIncomplete(form) {
   const key=JSON.stringify([room.id,openSession().id,form.dataset.answerId,form.id,missing.map(([name])=>name)]);
   if(warnedSteps.has(key))return false;
   warnedSteps.add(key);
-  for(const [name] of missing){const field=form.elements[name];field.classList.add('needs-attention');field.closest('.navigator-field')?.classList.add('needs-attention');}
-  let note=form.querySelector('.incomplete-notice');
-  if(!note){note=document.createElement('p');note.className='incomplete-notice';note.setAttribute('role','status');form.prepend(note);}
-  note.textContent=`비어 있는 항목: ${missing.map(([,label])=>label).join(' · ')}. 적어 주시면 논의를 이어가기 좋아요. 그대로 진행하려면 같은 버튼을 한 번 더 눌러 주세요.`;
-  note.scrollIntoView({block:'nearest'});return true;
+  let firstNote;
+  for(const [name] of missing){
+    const field=form.elements[name];field.classList.add('needs-attention');field.closest('.navigator-field')?.classList.add('needs-attention');
+    const note=showInfoBelow(field,'field-notice','내용을 적어 두면 다음 논의에 도움이 돼요.');
+    firstNote??=note;
+  }
+  const buttonNote=showInfoBelow(button,'button-notice','한 번 더 누르면 빈 항목을 두고 진행해요.');
+  (buttonNote||firstNote)?.scrollIntoView({block:'nearest'});return true;
 }
 async function saveSource(s,raw) {
   const mine=inputAnswer(s),oldKey=draftKey(s),latest=readLocal(oldKey,null);
@@ -425,24 +443,24 @@ async function saveOtherDrafts(s) {
     if(!a)writeLocal(key,null);
   }
 }
-async function prepareToProceed(s) {
+async function prepareToProceed(s,button) {
   const source=document.getElementById('answer-form');
   if(source){
     const raw=source.elements.raw.value;
-    if(raw.trim()){await saveSource(s,raw);render();}
+    if(raw.trim()){await saveSource(s,raw);render();if(button)button=document.querySelector(`button[data-action="${button.dataset.action}"]`);}
     else if(!s.answers.length||inputAnswer(s)){
-      if(warnIncomplete(source))return false;
+      if(warnIncomplete(source,button))return false;
       await skipEmptyAgenda(s);return false;
     }
   }
   const form=document.getElementById(s.flow?'fields-form':'candidate-form');
-  if(form){if(warnIncomplete(form))return false;await saveCandidate(openSession(),form);}
+  if(form){if(warnIncomplete(form,button))return false;await saveCandidate(openSession(),form);}
   await saveOtherDrafts(openSession());return true;
 }
-async function saveCurrentReview() {
+async function saveCurrentReview(button) {
   const form=document.getElementById('review-form');
   if(!form)return true;
-  if(warnIncomplete(form))return false;
+  if(warnIncomplete(form,button))return false;
   room=await request('review',{...Object.fromEntries(new FormData(form)),sessionId:openSession().id,answerId:form.dataset.answerId,version:Number(form.dataset.version),revision:room.revision});dirty=false;return true;
 }
 function syncSourceFields(spans) {
@@ -591,10 +609,11 @@ document.addEventListener('change',async e=>{
 });
 document.addEventListener('submit', async e => {
   const form = e.target; if (!['answer-form','candidate-form','node-form','fields-form','review-form'].includes(form.id)) return;
-  e.preventDefault(); if (busy||warnIncomplete(form)) return;
+  e.preventDefault(); if (busy) return;
   const formData = new FormData(form);
   const fields = Object.fromEntries(formData);
-  const button = form.querySelector('button[type="submit"]')||document.querySelector(`button[form="${form.id}"]`);
+  const button = e.submitter||form.querySelector('button[type="submit"]')||document.querySelector(`button[form="${form.id}"]`);
+  if(warnIncomplete(form,button))return;
   const buttonText=button.textContent;
   busy = true; button.disabled = true;
   if (form.id==='answer-form') button.textContent='내용 점검 중…';
@@ -663,14 +682,14 @@ document.addEventListener('click', async e => {
   busy = true;
   try {
     if (action === 'publish') {
-      const current=openSession();if(!await prepareToProceed(current))return;
+      const current=openSession();if(!await prepareToProceed(current,button))return;
       room=await request('publish',{sessionId:current.id,revision:room.revision});selectedAgendaId=current.id;
       if(room.sessions.find(s=>s.id===current.id)?.stage==='review')selectedAgendaId=current.id;
       writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);if(current.flow)tab='session';else showPublishedGraph(current.id);dirty=false;render();window.scrollTo(0,0);toast(current.flow?'지금 문제를 살펴보세요. 아직 확정하지 않아도 됩니다.':'지금 의견을 맵에 연결했습니다.');
-    } else if(action==='review-candidate'){if(!await saveCurrentReview())return;selectedAnswer=id;render();}
-    else if (action === 'finalize' || action === 'back-review') { const s=openSession();if(action==='finalize'&&!(s.flow?await saveCurrentReview():await prepareToProceed(s)))return;await update(action,{sessionId:s.id,revision:room.revision}); window.scrollTo(0,0); }
+    } else if(action==='review-candidate'){if(!await saveCurrentReview(button))return;selectedAnswer=id;render();}
+    else if (action === 'finalize' || action === 'back-review') { const s=openSession();if(action==='finalize'&&!(s.flow?await saveCurrentReview(button):await prepareToProceed(s,button)))return;await update(action,{sessionId:s.id,revision:room.revision}); window.scrollTo(0,0); }
     else if (action === 'finish') {
-      if(!await saveCurrentReview())return;
+      if(!await saveCurrentReview(button))return;
       const sessionId=openSession().id;room=await request('finish',{sessionId,revision:room.revision});selectedAgendaId=sessionId;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);showPublishedGraph(sessionId);dirty=false;render();window.scrollTo(0,0);toast(tab==='map'?'지금 내용을 맵에 연결했습니다.':'모든 후보를 제외했습니다. 다른 안건을 이어갈 수 있습니다.');
     } else if(action==='start-session'||action==='wrap-session') {
       room=await request(action,{meetingId:activeMeeting().id});dirty=false;render();

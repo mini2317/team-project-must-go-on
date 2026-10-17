@@ -257,6 +257,14 @@
 .session-navigator .source-field{overflow:hidden;resize:none}
 @media(max-width:600px){.document-toolbar{flex-wrap:wrap}.document-toolbar .answer-add{width:100%;margin:4px 0 0;padding:10px;font-size:12px}}
 
-.incomplete-notice{padding:13px 15px;margin:0 0 18px;border:1px solid #e2bc6e;border-radius:7px;background:#fff7e4;color:#75521d;font-size:12px;line-height:1.9}
 .navigator-field.needs-attention{border-color:#d5a548;background:#fffbef}
 textarea.needs-attention{border-color:#c99531;box-shadow:0 0 0 2px #f1d59950}
+
+.inline-info{display:flex;align-items:flex-start;gap:6px;font-size:11px;line-height:1.7;margin:8px 0 14px;color:#826c3d}
+.inline-info>.icon{flex:0 0 14px;width:14px;height:14px;margin:2px 0 0}
+.navigator-field .field-notice{margin:8px 0 0;color:#826c3d}
+.session-navigator textarea:has(+.field-notice){margin-bottom:0}
+.navigator-footer .button-notice,.button-notice{margin:6px 0 0;color:#737e96;font-size:11px}
+.navigator-footer .button-notice{margin-top:-6px}
+.document-column .field-notice{margin:0;padding:10px 36px 16px}
+@media(max-width:600px){.document-column .field-notice{padding:10px 22px 16px}}
