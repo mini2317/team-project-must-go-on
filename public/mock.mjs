@@ -92,6 +92,17 @@ export function sourceTraces(room) {
   }).map(n=>n.id)}));
 }
 
+function closeFinishedSessions(room) {
+  let changed=false;
+  for(const meeting of room.meetings) {
+    if(meeting.status!=='open')continue;
+    const agendas=room.sessions.filter(s=>s.meetingId===meeting.id);
+    if(!agendas.length||agendas.some(s=>s.status==='open'&&!s.archivedAt))continue;
+    if(meeting.phase==='planning'&&!agendas.some(s=>s.status==='published'))continue;
+    meeting.status='published';meeting.publishedAt=new Date().toISOString();changed=true;
+  }
+  return changed;
+}
 function migrateMeetings(room) {
   if(room.meetings)return;
   room.meetings=room.sessions.map((s,i)=>{s.meetingId=s.id;return {id:s.id,title:`세션 ${i+1}`,status:s.status,createdAt:s.createdAt,publishedAt:s.publishedAt};});
@@ -254,7 +265,8 @@ export function createMock(storage) {
       const room=store.rooms.find(r=>r.id===id);
       if(!room)fail('체험을 찾을 수 없습니다. 새 체험을 시작해 주세요.',404);
       migrateMeetings(room);
-      if(input===undefined)return roomView(room);
+      if(input===undefined){if(closeFinishedSessions(room)){room.revision++;save(store);}return roomView(room);}
+      closeFinishedSessions(room);
       const session=input.sessionId?room.sessions.find(s=>s.id===input.sessionId):null;
       const sessionActions=['answers','summarize','confirm','publish','review','finalize','back-review','finish'];
       if(sessionActions.includes(action)&&(!session||(session.status!=='open'||session.archivedAt)))fail('진행 중인 세션을 선택해 주세요.');
@@ -392,7 +404,7 @@ export function createMock(storage) {
         if(!recommendations(room).some(r=>r.key===input.key))fail('현재 추천을 선택해 주세요.');
         room.deferred=room.deferred.filter(k=>k!==input.key);if(input.deferred)room.deferred.push(input.key);
       } else fail('지원하지 않는 목업 동작입니다.');
-      room.revision++;save(store);return roomView(room);
+      closeFinishedSessions(room);room.revision++;save(store);return roomView(room);
     }
   };
 }

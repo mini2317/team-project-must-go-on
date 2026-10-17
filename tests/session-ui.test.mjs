@@ -176,8 +176,8 @@ test('without an active session the hub prepares agendas before opening any edit
   const html=renderHub(room,'a');assert.ok(html.includes('<h1>다음 세션 준비</h1>'));assert.ok(html.includes('이 안건으로 세션 시작'));assert.ok(html.includes('준비한 안건'));assert.ok(!html.includes('<p>입력 화면</p>'));assert.ok(!html.includes('data-action="open-agenda"'));assert.ok(!html.includes('세션 정리'));
   room.sessions=[];assert.ok(renderHub(room).includes('data-action="start-session" disabled'));
 });
-test('completed and legacy wrap-up sessions show a compact receipt immediately before next topics',()=>{
-  const room={meetings:[{id:'m',title:'세션 1',status:'open',phase:'wrapup'}],sessions:[{id:'a',meetingId:'m',status:'published',type:'problem',flow:true}],nodes:[{sessionId:'a'}]};
+test('a completed agenda keeps its receipt while another agenda is still open',()=>{
+  const room={meetings:[{id:'m',title:'세션 1',status:'open',phase:'active'}],sessions:[{id:'a',meetingId:'m',status:'published',type:'problem',flow:true},{id:'pending',meetingId:'m',status:'open',type:'problem',flow:true}],nodes:[{sessionId:'a'}]};
   const html=renderHub(room,'a');assert.ok(html.includes('agenda-receipt'));assert.ok(html.includes('맵에 연결했습니다'));assert.ok(html.includes('세션 마치기'));assert.ok(html.includes('이어서 살펴볼 주제'));assert.ok(!html.includes('guided-layout'));assert.ok(!html.includes('다음 논의를 선택'));assert.ok(!html.includes('wrap-session'));
 });
 test('selecting a missing node and assigning it leaves the map and current agenda in place',async()=>{
@@ -259,4 +259,11 @@ test('moving an edited attachment note back to review keeps the prepared node an
   const context={s,attachment,inputAnswer:()=>mine,draftKey:()=> 'draft',inputKey:()=> 'input',readLocal:()=>latest,writeLocal:(key,value)=>{if(key==='draft')stored=value;},document:{getElementById:()=>null},getEvidenceFile:async()=>({}),request:async()=>({sessions:[{...s,answers:[saved]}]}),dirty:true,annotationField:null};
   await runInNewContext(code+';saveSource(s,"수정한 설명")',context);
   assert.equal(stored.raw,'수정한 설명');assert.equal(stored.title,'준비한 근거');assert.equal(stored.reason,'선택한 이유');assert.equal(stored.answerVersion,'new');
+});
+
+test('a session completed with its final agenda shows next preparation and completed history',()=>{
+  const room={meetings:[{id:'done',title:'세션 1',status:'published',phase:'active'}],sessions:[{id:'a',meetingId:'done',status:'published',type:'problem',flow:true,answers:[]}],nodes:[]};
+  const html=renderHub(room);assert.ok(html.includes('<h1>다음 세션 준비</h1>'));assert.ok(!html.includes('data-action="close-meeting"'));assert.ok(!html.includes('id="agenda-picker"'));
+  const history=source.slice(source.indexOf('function historyContent('),source.indexOf('function render('));
+  const rendered=runInNewContext(history+';historyContent()',{room,heading:()=>'',esc:x=>String(x??''),TYPES:{}});assert.ok(rendered.includes('세션 1 · 완료'));assert.ok(!rendered.includes('진행 중'));
 });

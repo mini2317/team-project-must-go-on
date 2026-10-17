@@ -118,7 +118,7 @@ test('multiple agendas share a meeting and keep their own drafts and confirmatio
     await f.act('publish',{sessionId:session.id});const answer=(await f.get()).sessions.find(s=>s.id===session.id).answers[0];
     await f.act('review',{sessionId:session.id,answerId:answer.id,status:'exclude',reason:'이번에 다루지 않음'});await f.act('finish',{sessionId:session.id});
   }
-  r=await f.act('close-meeting',{meetingId:meeting.id});assert.equal(r.meetings[0].status,'published');assert.equal(r.nodes.length,0);
+  r=await f.get();assert.equal(r.meetings[0].status,'published');assert.equal(r.nodes.length,0);
   r=await f.act('sessions',{type:'problem'});assert.equal(r.meetings.length,2);assert.notEqual(r.sessions.at(-1).meetingId,meeting.id);
 });
 test('old sessions migrate without changing original IDs, sources, positions or draft keys',async()=>{
@@ -183,7 +183,7 @@ test('excluded agendas retain answers, drafts and graph provenance, and restore 
   r=await f.act('archive-agenda',{sessionId:pending.id});assert.ok(r.sessions.at(-1).archivedAt);
   await assert.rejects(f.act('answers',{sessionId:pending.id,raw:'덮어쓰기'}));
   r=await f.act('archive-agenda',{sessionId:completed.id});assert.deepEqual(r.nodes,originalNodes);assert.equal(sourceTraces(r)[0].nodeIds.length,4);
-  r=await f.act('close-meeting',{meetingId:completed.meetingId});assert.equal(r.meetings[0].status,'published');
+  r=await f.act('close-meeting',{meetingId:pending.meetingId});assert.equal(r.meetings.at(-1).status,'published');
   r=await f.act('restore-agenda',{sessionId:pending.id});const restored=r.sessions.find(s=>s.id===pending.id);
   assert.equal(restored.answers[0].raw,'작성한 경험');assert.notEqual(restored.meetingId,pending.meetingId);assert.equal(restored.previousMeetingId,pending.meetingId);assert.equal(restored.archivedAt,undefined);
   assert.equal(JSON.parse(f.saved.getItem(draftKey)).raw,'저장 전 초안');
@@ -400,12 +400,12 @@ test('a whitespace-only selected fragment never becomes an empty component card'
 });
 
 test('assigning a graph gap queues an agenda without changing the current session or graph',async()=>{
-  const f=await fixture();let r=await f.finishFirst(),current=r.sessions[0],meeting=r.meetings[0];
-  r=await f.act('sessions',{type:'problem'});await f.act('start-session',{meetingId:meeting.id});const inProgress=r.sessions.at(-1);
+  const f=await fixture();let r=await f.finishFirst(),current=r.sessions[0];
+  r=await f.act('sessions',{type:'problem'});const meeting=r.meetings.at(-1);await f.act('start-session',{meetingId:meeting.id});const inProgress=r.sessions.at(-1);
   await f.act('answers',{sessionId:inProgress.id,raw:'진행 중인 경험'});r=await f.get();
   const rec=r.recommendations[0],graph=structuredClone({nodes:r.nodes,edges:r.edges});
   r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const queued=r.sessions.at(-1);
-  assert.equal(queued.meetingId,meeting.id);assert.equal(queued.answers.length,0);assert.equal(r.meetings.length,1);assert.equal(r.meetings[0].phase,'active');
+  assert.equal(queued.meetingId,meeting.id);assert.equal(queued.answers.length,0);assert.equal(r.meetings.length,2);assert.equal(r.meetings.at(-1).phase,'active');
   assert.deepEqual({nodes:r.nodes,edges:r.edges},graph);assert.equal(r.sessions.find(s=>s.id===inProgress.id).answers[0].raw,'진행 중인 경험');assert.equal(r.sessions[0].id,current.id);
   const before=f.saved.getItem('teamflow.mock.v1');await assert.rejects(f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key}));assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
   r=await f.act('close-meeting',{meetingId:meeting.id,carry:true});assert.ok(r.sessions.filter(s=>s.status==='deferred').length===2);
@@ -452,4 +452,41 @@ test('an unselected file-only answer never creates an empty graph node',async()=
   const f=await fixture();let r=await f.finishFirst();r=await f.act('sessions',{type:'evidence',targetId:r.nodes[0].id});const s=r.sessions.at(-1);
   await f.act('answers',{sessionId:s.id,raw:'',attachment:{id:'file',name:'자료.pdf',kind:'pdf'}});await f.act('summarize',{sessionId:s.id});const count=(await f.get()).nodes.length;
   r=await f.act('publish',{sessionId:s.id});assert.equal(r.nodes.length,count);assert.ok(r.sessions.at(-1).answers[0].attachment);
+});
+
+test('finishing the final problem and followup automatically completes each parent session',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const first=r.meetings[0],graph=structuredClone({nodes:r.nodes,edges:r.edges});
+  assert.equal(first.status,'published');assert.ok(first.publishedAt);assert.deepEqual((await f.get()).meetings[0],first);
+  r=await f.act('sessions',{type:'solution',targetId:r.nodes[0].id});const next=r.meetings.at(-1),agenda=r.sessions.at(-1);
+  assert.notEqual(next.id,first.id);assert.equal(next.phase,'planning');assert.equal(next.status,'open');assert.deepEqual({nodes:r.nodes,edges:r.edges},graph);
+  await f.act('start-session',{meetingId:next.id});await f.prepare('다음 질문을 고르는 화면');
+  r=await f.act('publish',{sessionId:agenda.id});assert.equal(r.meetings.at(-1).status,'published');assert.ok(r.meetings.at(-1).publishedAt);assert.equal(r.sessions.at(-1).answers[0].raw,'다음 질문을 고르는 화면');
+});
+test('completing one of several agendas keeps the session open until the last one finishes',async()=>{
+  const f=await fixture();let r=await f.get();const meeting=r.meetings[0];await f.act('start-session',{meetingId:meeting.id});
+  r=await f.act('sessions',{type:'problem'});const second=r.sessions.at(-1);r=await f.finishFirst();
+  assert.equal(r.meetings[0].status,'open');assert.equal(r.sessions.find(s=>s.id===second.id).status,'open');
+  await f.prepare('팀원들이 회의에서 방향을 정하지 못했다.');await f.act('publish',{sessionId:second.id});
+  r=await f.act('finish',{sessionId:second.id});assert.equal(r.meetings[0].status,'published');assert.ok(r.sessions.every(s=>s.status==='published'));
+});
+test('removing or deferring the final active agenda ends the session and preserves resumable data',async()=>{
+  for(const action of ['archive-agenda','defer-agenda']){
+    const f=await fixture();let r=await f.get();const agenda=r.sessions[0],meeting=r.meetings[0];await f.act('start-session',{meetingId:meeting.id});
+    await f.act('answers',{sessionId:agenda.id,raw:'보관할 원문\n둘째 줄'});f.saved.setItem('draft-sentinel','원래 초안');
+    r=await f.act(action,{sessionId:agenda.id});assert.equal(r.meetings[0].status,'published');assert.equal(r.sessions[0].answers[0].raw,'보관할 원문\n둘째 줄');assert.equal(f.saved.getItem('draft-sentinel'),'원래 초안');
+    r=await f.act(action==='archive-agenda'?'restore-agenda':'resume-agenda',{sessionId:agenda.id});
+    assert.equal(r.sessions[0].id,agenda.id);assert.notEqual(r.sessions[0].meetingId,meeting.id);assert.equal(r.meetings.at(-1).phase,'planning');assert.equal(r.meetings.at(-1).status,'open');
+  }
+});
+test('opening an already finished legacy session repairs only parent completion and persists once',async()=>{
+  const f=await fixture();const before=await f.finishFirst(),stored=JSON.parse(f.saved.getItem('teamflow.mock.v1')),legacy=stored.rooms[0];
+  legacy.meetings[0].status='open';legacy.meetings[0].phase='active';delete legacy.meetings[0].publishedAt;
+  f.saved.setItem('teamflow.mock.v1',JSON.stringify(stored));f.saved.setItem('draft-sentinel','기존 초안');
+  const r=await f.get();assert.equal(r.meetings[0].status,'published');assert.ok(Number.isFinite(Date.parse(r.meetings[0].publishedAt))); assert.equal(r.revision,legacy.revision+1);
+  assert.deepEqual(r.sessions,before.sessions);assert.deepEqual(r.nodes,before.nodes);assert.deepEqual(r.edges,before.edges);assert.equal(f.saved.getItem('draft-sentinel'),'기존 초안');
+  const bytes=f.saved.getItem('teamflow.mock.v1');await f.get();assert.equal(f.saved.getItem('teamflow.mock.v1'),bytes);
+});
+test('an empty or excluded-only planning session stays ready for preparation',async()=>{
+  const f=await fixture();let r=await f.get();const meeting=r.meetings[0];r=await f.act('archive-agenda',{sessionId:r.sessions[0].id});
+  assert.equal(r.meetings[0].id,meeting.id);assert.equal(r.meetings[0].status,'open');assert.equal(r.meetings[0].phase,'planning');assert.equal((await f.get()).meetings[0].status,'open');
 });

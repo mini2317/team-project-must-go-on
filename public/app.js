@@ -776,12 +776,12 @@ document.addEventListener('click', async e => {
       const current=openSession();if(!await prepareToProceed(current,button))return;
       room=await request('publish',{sessionId:current.id,revision:room.revision});selectedAgendaId=current.id;
       if(room.sessions.find(s=>s.id===current.id)?.stage==='review')selectedAgendaId=current.id;
-      writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);if(current.flow)tab='session';else showPublishedGraph(current.id);dirty=false;render();window.scrollTo(0,0);toast(current.flow?'지금 문제를 살펴보세요. 아직 확정하지 않아도 됩니다.':'지금 의견을 맵에 연결했습니다.');
+      writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);if(current.flow)tab='session';else showPublishedGraph(current.id);dirty=false;render();window.scrollTo(0,0);toast(current.flow?'지금 문제를 살펴보세요. 아직 확정하지 않아도 됩니다.':room.meetings.find(m=>m.id===current.meetingId)?.status==='published'?'모든 안건을 마쳐 세션을 종료했습니다. 맵에 결과를 연결했습니다.':'지금 의견을 맵에 연결했습니다.');
     } else if(action==='review-candidate'){if(!await saveCurrentReview(button))return;selectedAnswer=id;render();}
     else if (action === 'finalize' || action === 'back-review') { const s=openSession();if(action==='finalize'&&!(s.flow?await saveCurrentReview(button):await prepareToProceed(s,button)))return;await update(action,{sessionId:s.id,revision:room.revision}); window.scrollTo(0,0); }
     else if (action === 'finish') {
       if(!await saveCurrentReview(button))return;
-      const sessionId=openSession().id;room=await request('finish',{sessionId,revision:room.revision});selectedAgendaId=sessionId;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);showPublishedGraph(sessionId);dirty=false;render();window.scrollTo(0,0);toast(tab==='map'?'지금 내용을 맵에 연결했습니다.':'모든 후보를 제외했습니다. 다른 안건을 이어갈 수 있습니다.');
+      const {id:sessionId,meetingId}=openSession();room=await request('finish',{sessionId,revision:room.revision});selectedAgendaId=sessionId;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);showPublishedGraph(sessionId);dirty=false;render();window.scrollTo(0,0);toast(room.meetings.find(m=>m.id===meetingId)?.status==='published'?'모든 안건을 마쳐 세션을 종료했습니다.':tab==='map'?'지금 내용을 맵에 연결했습니다.':'모든 후보를 제외했습니다. 다른 안건을 이어갈 수 있습니다.');
     } else if(action==='start-session') {
       room=await request(action,{meetingId:preparingMeeting().id});selectedAgendaId=room.sessions.find(s=>s.meetingId===activeMeeting().id&&s.status==='open'&&!s.archivedAt)?.id;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);dirty=false;render();window.scrollTo(0,0);
     } else if(action==='defer-agenda'||action==='resume-agenda'){
