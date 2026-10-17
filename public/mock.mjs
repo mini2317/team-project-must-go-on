@@ -1,4 +1,4 @@
-import {citation} from './evidence-file.mjs';
+import {citation,attachment} from './evidence-file.mjs';
 const randomUUID = () => crypto.randomUUID();
 
 export const TYPES = { problem: '문제 정의', subject: '대상', context: '상황', observation: '불편', solution: '해결안', evidence: '근거', decision: '결정' };
@@ -183,7 +183,8 @@ export function paintSpan(raw,spans,label,start,end,erase=false) {
 function followupGraph(session,room) {
   const graph={nodes:[],edges:[]};
   for(const answer of session.answers){
-    const c=answer.candidate,node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt,sourceFile:c.sourceFile}:{})};
+    const c=answer.candidate;if(!c.title?.trim())continue;
+    const node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt,sourceFile:c.sourceFile,attachment:answer.attachment}:{})};
     graph.nodes.push(node);
     for(const targetId of session.targetIds||[session.targetId].filter(Boolean))graph.edges.push(nodeEdge(node,room.nodes.find(n=>n.id===targetId),c.relation));
   }
@@ -261,9 +262,10 @@ export function createMock(storage) {
       if(input.answerId&&!mine)fail('수정할 답변을 찾을 수 없습니다.');
       if(['answers','summarize','confirm'].includes(action)&&session.flow&&session.stage!=='prepare')fail('후보 검토 단계에서 논의해 주세요.');
       if(action==='answers') {
-        const raw=sourceText(input.raw,'답변');
-        if(!mine){session.answers.push({id:randomUUID(),memberId:'local',author:'체험자',raw,candidate:null,version:randomUUID()});}
-        else Object.assign(mine,{raw,candidate:null,error:null,version:randomUUID()});
+        const file=session.type==='evidence'?attachment(input.attachment):null;
+        const raw=file?optionalSourceText(input.raw,'답변'):sourceText(input.raw,'답변');
+        if(!mine){session.answers.push({id:randomUUID(),memberId:'local',author:'체험자',raw,...(file?{attachment:file}:{}),candidate:null,version:randomUUID()});}
+        else Object.assign(mine,{raw,attachment:file,candidate:null,error:null,version:randomUUID()});
       } else if(action==='summarize') {
         if(!mine)fail('먼저 경험을 저장해 주세요.');
         if(session.flow){const analysis=sampleAnalysis(mine.raw);mine.candidate={title:analysis.fields.what||candidateFromText(mine.raw).title,detail:mine.raw,method:analysis.method,fields:analysis.fields,analysis,confirmed:false};}

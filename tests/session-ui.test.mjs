@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {layoutGraph,edgeRoute,withRecommendedGaps} from '../public/graph.mjs';
 import {createMock} from '../public/mock.mjs';
+import {attachment} from '../public/evidence-file.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -111,7 +112,7 @@ test('pointer hit testing finds text and ignores blank space',()=>{
 
 test('confirmed opinions offer a visible next-action invitation to add another opinion',()=>{
   const answer={id:'a',memberId:'me',version:'v',raw:'의견 원문',candidate:{title:'의견',confirmed:true}};
-  const html=render({answer});
+  const html=render({type:'solution',answer});
   assert.ok(html.includes('다른 의견도 있나요?'));assert.equal((html.match(/다른 의견 추가/g)||[]).length,2);
   assert.ok(html.includes('class="answer-add full"'));assert.ok(!render().includes('다른 의견도 있나요?'));
 });
@@ -225,10 +226,37 @@ test('prepared agenda footer offers map browsing immediately above the start act
   const room={sessions:[],meetings:[],nodes:[]};const html=renderHub(room);
   assert.ok(html.includes('data-action="browse-agendas"'));assert.ok(html.indexOf('data-action="browse-agendas"')<html.indexOf('data-action="start-session"'));
 });
-test('file evidence offers source selection in writing and preserves citation fields in review',()=>{
+test('file evidence keeps upload in the composer and citation fields in review',()=>{
   const code=source.slice(source.indexOf('function evidenceInputs('),source.indexOf('let evidenceFile='));
   const excerpt='  인용\n다음  ',node={sourceFile:{id:'file',name:'자료.txt',kind:'text',page:1,start:0,end:excerpt.length},sourceRef:'자료.txt',sourceExcerpt:excerpt};
   const html=runInNewContext(code+';evidenceInputs(node)',{node,icon:()=>'',esc:x=>String(x??'').replaceAll('"','&quot;')});
   assert.ok(html.includes('type="file"'));assert.ok(html.includes('name="sourceFile"'));assert.ok(html.includes('data-action="preview-evidence-file"'));assert.ok(html.includes('인용·관찰 내용'));assert.ok(html.includes('readonly'));assert.ok(html.includes(excerpt));
-  const writing=render({type:'evidence'});assert.ok(writing.includes('name="sourceRef"'));
+  const writing=render({type:'evidence'});assert.ok(writing.includes('근거 파일 첨부'));assert.ok(writing.includes('설명 <span class="muted">선택'));assert.ok(!writing.includes('name="sourceRef"'));assert.ok(!writing.includes('파일에서 추출한 내용'));assert.ok(!writing.includes('id="file-preview"'));
+});
+
+test('file-only answers reach review with an independent source viewer and no writing form',()=>{
+  const file={id:'file-one',name:'자료.pdf',kind:'pdf'},answer={id:'answer',version:'v',raw:'',attachment:file,candidate:{title:'',detail:''}};
+  const writing=render({draft:{raw:'내가 남긴 설명',attachment:file}});
+  assert.ok(writing.includes('자료.pdf'));assert.ok(writing.includes('>내가 남긴 설명</textarea>'));assert.ok(writing.includes('첨부 파일 빼기'));assert.ok(!writing.includes('id="file-preview"'));
+  const review=render({answer});assert.ok(review.includes('파일에서 추출한 내용'));assert.ok(review.includes('data-file-id="file-one"'));assert.ok(review.includes('id="candidate-form"'));assert.ok(!review.includes('id="raw-answer"'));assert.ok(!review.includes('id="answer-form"'));
+  const legacy=render({answer:{...answer,attachment:undefined,candidate:{title:'이전 근거',sourceFile:{...file,page:1,start:0,end:2}}}});assert.ok(legacy.includes('data-file-id="file-one"'));
+});
+
+test('editing an attachment note preserves the selected citation without copying it into the note',()=>{
+  const code=source.slice(source.indexOf('function saveDraft('),source.indexOf('function chooseAgenda('));
+  const file={id:'file',name:'자료.txt',kind:'text'},quote='  파일 인용\n다음 줄  ',ref={...file,page:1,start:0,end:quote.length};
+  const mine={raw:'내 설명',version:'v',candidate:{title:'검토한 주장',sourceFile:ref,sourceExcerpt:quote,sourceRef:'자료.txt'}};
+  const elements={'raw-answer':{value:'내 설명 수정'},'evidence-attachment':{value:JSON.stringify(file)}};let stored;
+  runInNewContext(code+';saveDraft({target:{id:"raw-answer",closest:()=>null}})',{room:{},dirty:false,storageAvailable:true,openSession:()=>({id:'s'}),inputAnswer:()=>mine,readLocal:()=>({raw:mine.raw,attachment:file,...mine.candidate}),draftKey:()=>'',writeLocal:(_key,value)=>stored=value,document:{getElementById:id=>elements[id]},attachment:JSON.parse});
+  assert.equal(stored.raw,'내 설명 수정');assert.equal(stored.sourceExcerpt,quote);assert.equal(stored.sourceFile.id,'file');assert.equal(stored.title,'검토한 주장');
+});
+
+test('moving an edited attachment note back to review keeps the prepared node and reason',async()=>{
+  const code=source.slice(source.indexOf('async function saveSource('),source.indexOf('async function saveCandidate('));
+  const file={id:'file',name:'자료.txt',kind:'text'},mine={id:'a',raw:'이전 설명',version:'old',candidate:{title:'준비한 근거',reason:'선택한 이유'}};
+  const s={id:'s',type:'evidence',answers:[mine]},saved={...mine,raw:'수정한 설명',version:'new',attachment:file,candidate:{title:'새 분석 제목'}};
+  const latest={raw:'수정한 설명',attachment:file,title:'준비한 근거',reason:'선택한 이유',sourceFile:null};let stored;
+  const context={s,attachment,inputAnswer:()=>mine,draftKey:()=> 'draft',inputKey:()=> 'input',readLocal:()=>latest,writeLocal:(key,value)=>{if(key==='draft')stored=value;},document:{getElementById:()=>null},getEvidenceFile:async()=>({}),request:async()=>({sessions:[{...s,answers:[saved]}]}),dirty:true,annotationField:null};
+  await runInNewContext(code+';saveSource(s,"수정한 설명")',context);
+  assert.equal(stored.raw,'수정한 설명');assert.equal(stored.title,'준비한 근거');assert.equal(stored.reason,'선택한 이유');assert.equal(stored.answerVersion,'new');
 });

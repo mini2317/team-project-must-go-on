@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {citation,originalOffset,quoteFrom,readEvidenceFile,FILE_LIMIT} from '../public/evidence-file.mjs';
+import {attachment,citation,originalOffset,quoteFrom,readEvidenceFile,FILE_LIMIT} from '../public/evidence-file.mjs';
 const input=(name,text)=>new File([text],name);
 test('text files keep exact spaces, newlines and independent quote ranges',async()=>{
   const file=await readEvidenceFile(input('조사.txt','  첫 인용\r\n둘째 줄  \n다른 주장'));
@@ -44,4 +44,10 @@ test('textarea selection offsets map back to the original CRLF and CR text',asyn
   const quote=quoteFrom(file,1,originalOffset(raw,start),originalOffset(raw,end));
   assert.equal(quote.sourceExcerpt,'  인용\r다음  ');assert.equal(raw.slice(quote.sourceFile.start,quote.sourceFile.end),quote.sourceExcerpt);
   for(const offset of [-1,100,.5])assert.throws(()=>originalOffset(raw,offset));
+});
+
+test('attachments carry file identity without requiring or inventing an excerpt',()=>{
+  const file={id:'local-file',name:'자료.pdf',kind:'pdf'};
+  assert.deepEqual(attachment(JSON.stringify({...file,untrusted:'ignored'})),file);assert.equal(attachment(''),null);
+  for(const value of ['bad',{...file,id:12},{...file,name:''},{...file,kind:'html'}])assert.throws(()=>attachment(value));
 });

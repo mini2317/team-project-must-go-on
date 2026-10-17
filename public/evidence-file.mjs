@@ -1,3 +1,9 @@
+export function attachment(value) {
+  if(value==null||value==='')return null;
+  if(typeof value==='string'){try{value=JSON.parse(value);}catch{throw new Error('첨부 파일 정보가 올바르지 않습니다.');}}
+  if(!value||typeof value.id!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(value.id)||typeof value.name!=='string'||!value.name.trim()||value.name.length>255||!['pdf','text'].includes(value.kind))throw new Error('첨부 파일 정보가 올바르지 않습니다.');
+  return {id:value.id,name:value.name,kind:value.kind};
+}
 export const FILE_LIMIT=10*1024*1024;
 const TEXT_LIMIT=200000;
 export function citation(value,excerpt) {

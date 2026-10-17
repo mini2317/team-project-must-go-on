@@ -435,3 +435,21 @@ test('file evidence preserves exact citation and supports direct edit and sessio
   r=await f.act('publish',{sessionId:s.id});node=r.nodes.at(-1);assert.deepEqual(node.sourceFile,sourceFile);assert.equal(node.sourceExcerpt,excerpt);
   const before=await f.get();await assert.rejects(f.act('nodes',{type:'evidence',title:'잘못된 근거',detail:'x',targetIds:[target.id],sourceExcerpt:excerpt,sourceFile:{...sourceFile,end:999}}));assert.deepEqual(await f.get(),before);
 });
+
+test('file-only evidence keeps the attachment separate from the note, quote and generated node',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const target=r.nodes[0];
+  r=await f.act('sessions',{type:'evidence',targetId:target.id});const session=r.sessions.at(-1),file={id:'attached-file',name:'관찰.txt',kind:'text'};
+  r=await f.act('answers',{sessionId:session.id,raw:'',attachment:file});assert.equal(r.sessions.at(-1).answers[0].raw,'');assert.deepEqual(r.sessions.at(-1).answers[0].attachment,file);
+  r=await f.act('summarize',{sessionId:session.id});assert.equal(r.sessions.at(-1).answers[0].candidate.title,'');assert.equal(r.nodes.length,4);
+  const quote='  실제 인용\n다음 줄  ',sourceFile={...file,page:1,start:5,end:5+quote.length};
+  r=await f.act('confirm',{sessionId:session.id,title:'인용에서 확인한 관찰',sourceRef:file.name,sourceExcerpt:quote,sourceFile});assert.equal(r.sessions.at(-1).answers[0].raw,'');
+  r=await f.act('publish',{sessionId:session.id});const node=r.nodes.at(-1);assert.equal(node.source,'');assert.equal(node.title,'인용에서 확인한 관찰');assert.equal(node.sourceExcerpt,quote);assert.deepEqual(node.attachment,file);
+  r=await f.act('sessions',{type:'evidence',targetId:target.id});const second=r.sessions.at(-1);await f.act('answers',{sessionId:second.id,raw:'내가 직접 쓴 설명',attachment:file});
+  r=await f.act('answers',{sessionId:second.id,raw:'내가 직접 쓴 설명',attachment:null});assert.equal(r.sessions.at(-1).answers[0].raw,'내가 직접 쓴 설명');assert.equal(r.sessions.at(-1).answers[0].attachment,null);
+  const before=await f.get();await assert.rejects(f.act('answers',{sessionId:second.id,raw:'',attachment:null}));assert.deepEqual(await f.get(),before);
+});
+test('an unselected file-only answer never creates an empty graph node',async()=>{
+  const f=await fixture();let r=await f.finishFirst();r=await f.act('sessions',{type:'evidence',targetId:r.nodes[0].id});const s=r.sessions.at(-1);
+  await f.act('answers',{sessionId:s.id,raw:'',attachment:{id:'file',name:'자료.pdf',kind:'pdf'}});await f.act('summarize',{sessionId:s.id});const count=(await f.get()).nodes.length;
+  r=await f.act('publish',{sessionId:s.id});assert.equal(r.nodes.length,count);assert.ok(r.sessions.at(-1).answers[0].attachment);
+});
