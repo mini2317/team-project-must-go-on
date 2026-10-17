@@ -288,3 +288,29 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .graph-toolbar-actions button.has-gaps,button:has(+.button-notice),button.primary:has(+.button-notice){background:#fff5df;color:#8a5a13;border-color:#cda65f}
 .graph-toolbar-actions button.has-gaps:hover,button:has(+.button-notice):hover,button.primary:has(+.button-notice):hover{background:#ffedc3;color:#744909;border-color:#bb8f3c}
 .graph-toolbar-actions button.has-gaps[aria-pressed=true]{background:#ffedc3;box-shadow:0 0 0 2px #f0d7a14d}
+
+/* 시작은 준비 목록의 끝에, 보류·제외는 맥락을 설명하는 관리 메뉴에 둔다. */
+.session-start{border-top:1px solid #e5e8f0;margin-top:24px;padding-top:22px}
+.session-start p{margin:0 0 12px;font-size:12px;line-height:1.8;color:var(--muted)}
+.session-start button.primary{width:100%;min-height:56px;justify-content:center;font-size:16px;font-weight:600;gap:12px}
+.planning-agenda-row{grid-template-columns:minmax(0,1fr) auto;border:1px solid #e3e7ef;border-radius:8px;padding:16px;gap:18px;background:#fff}
+.queued-agenda{border:0;padding:0;border-radius:0}
+.planning-agendas .agenda-list .agenda-remove{width:auto;height:auto;min-height:38px;padding:8px 12px;gap:6px;border:1px solid #d9c5c9;color:#8a4955;background:#fff;font-size:12px;white-space:nowrap}
+.planning-agendas .agenda-list .agenda-remove:hover{background:#fff2f2;border-color:#c4929a;color:#843746}
+.agenda-switch{width:100%;max-width:100%}
+.agenda-switch select{flex:1;max-width:none}
+.agenda-management{position:relative;flex-shrink:0;margin:0}
+.agenda-management summary{display:flex;align-items:center;gap:7px;list-style:none;padding:9px 12px;border:1px solid #dce1eb;border-radius:7px;background:#fff;color:#536079;font-size:12px;white-space:nowrap}
+.agenda-management summary::-webkit-details-marker{display:none}
+.agenda-management summary:hover,.agenda-management[open] summary{background:#f1f4fb;border-color:#aebbd2}
+.agenda-management summary:focus-visible{outline:2px solid #657acb;outline-offset:3px}
+.agenda-management summary>.icon{width:15px;height:15px}
+.agenda-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:8;width:290px;max-width:calc(100vw - 40px);padding:6px;background:#fff;border:1px solid #dce1eb;border-radius:9px;box-shadow:0 8px 28px #2636551f}
+.agenda-menu button{display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px;border:0;border-radius:5px;background:#fff;text-align:left;white-space:normal}
+.agenda-menu button:hover{background:#f4f6fa}
+.agenda-menu button>.icon{width:17px;height:17px;flex-shrink:0;margin-top:2px;color:#76839b}
+.agenda-menu button span{display:flex;flex-direction:column;gap:6px}
+.agenda-menu strong{font-size:13px;font-weight:600;line-height:1.5;color:#3c4b64}
+.agenda-menu small{font-size:11px;line-height:1.7;color:#7c879a}
+.agenda-menu button[data-action=archive-agenda] strong{color:#8a4955}
+@media(max-width:600px){.planning-agenda-row{padding:14px;gap:12px;grid-template-columns:minmax(0,1fr)}.planning-agenda-row>.agenda-remove{justify-self:end}.session-start button.primary{font-size:15px;min-height:58px}.agenda-management summary{padding:9px 10px}.agenda-switch select{max-width:100%;flex-basis:calc(100% - 126px)}.agenda-menu button{flex-shrink:1}}

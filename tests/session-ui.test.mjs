@@ -200,3 +200,22 @@ test('the map marks assigned gaps and highlights its missing-content button only
   room.recommendations=[];const complete=render();assert.ok(!complete.includes('has-gaps'));assert.ok(!complete.includes('안건으로 지정됨'));
   room.recommendations=[{targetIds:['not-visible'],gap:{id:'hidden',temporary:true}}];assert.ok(!render().includes('has-gaps'));
 });
+
+test('session start follows the prepared list and agenda removal has a visible label',()=>{
+  const room={meetings:[{id:'m',status:'open',phase:'planning'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true,answers:[]}],nodes:[]};
+  const html=renderHub(room,'a'),start=html.indexOf('data-action="start-session"'),list=html.indexOf('class="agenda-list"');
+  assert.ok(start>list);assert.ok(html.lastIndexOf('<footer class="session-start">',start)>list);assert.equal((html.match(/data-action="start-session"/g)||[]).length,1);
+  assert.ok(html.includes('이 안건으로 세션 시작하기'));assert.ok(html.includes('aria-label="안건 1 제외"> 제외</button>'));
+});
+test('active agenda management explains deferral and recoverable removal behind a named control',()=>{
+  const room={meetings:[{id:'m',title:'세션 1',status:'open',phase:'active'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true}],nodes:[]};
+  const html=renderHub(room,'a');assert.ok(html.includes('<details class="agenda-management">'));assert.ok(html.includes('안건 관리</summary>'));assert.ok(html.includes('다음에 이어가기'));assert.ok(html.includes('작성 내용을 보관하고 안건을 보류'));assert.ok(html.includes('이 세션에서 제외'));assert.ok(html.includes('다시 복구할 수 있습니다'));assert.ok(!html.includes('>보류</button>'));assert.ok(!html.includes('aria-label="현재 안건 제외"'));
+  room.sessions[0].status='published';const completed=renderHub(room,'a');assert.ok(!completed.includes('data-action="defer-agenda"'));assert.ok(completed.includes('data-action="archive-agenda"'));
+});
+
+test('the agenda management menu closes outside and remains open for clicks inside',async()=>{
+  let listener;const inside={closest:()=>null},outside={closest:()=>null},menu={open:true,contains:target=>target===inside};
+  const code=source.slice(source.indexOf("document.addEventListener('click', async e =>"),source.indexOf("window.addEventListener('beforeunload'"));
+  runInNewContext(code,{document:{addEventListener:(_event,fn)=>listener=fn,querySelector:()=>menu.open?menu:null}});
+  await listener({target:inside});assert.equal(menu.open,true);await listener({target:outside});assert.equal(menu.open,false);
+});
