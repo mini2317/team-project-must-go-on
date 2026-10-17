@@ -106,3 +106,19 @@ test('pointer hit testing finds text and ignores blank space',()=>{
   assert.equal(hit(glyphs,{x:5,y:30},{x:6,y:30}).length,0);
   assert.equal(hit(glyphs,{x:5,y:10},{x:5,y:10}).length,1);
 });
+
+
+test('confirmed opinions offer a visible next-action invitation to add another opinion',()=>{
+  const answer={id:'a',memberId:'me',version:'v',raw:'의견 원문',candidate:{title:'의견',confirmed:true}};
+  const html=render({answer});
+  assert.ok(html.includes('다른 의견도 있나요?'));assert.equal((html.match(/다른 의견 추가/g)||[]).length,2);
+  assert.ok(html.includes('class="answer-add full"'));assert.ok(!render().includes('다른 의견도 있나요?'));
+});
+
+test('final confirmation opens the actual graph, while an empty excluded result stays in the session',()=>{
+  const code=source.slice(source.indexOf('function showPublishedGraph('),source.indexOf('function saveDraft('));
+  for(const [nodes,expected] of [[[{sessionId:'new'}],'map'],[[{sessionId:'old'}],'session'],[[],'session']]){
+    const context={room:{nodes},tab:'session',graphProject:'old'};runInNewContext(code+";showPublishedGraph('new');",context);
+    assert.equal(context.tab,expected);if(expected==='map')assert.equal(context.graphProject,null);
+  }
+});

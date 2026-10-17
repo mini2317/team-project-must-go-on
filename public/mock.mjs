@@ -32,12 +32,16 @@ export function validParent(type, parent) {
 export function nodeEdge(node, target, relation = 'supports') {
   return node.type === 'evidence' ? { from:node.id, to:target.id, relation } : { from:target.id, to:node.id, relation:RELATIONS[node.type] };
 }
-export function splitProblem(room, problem, fields) {
+export function splitProblem(room, problem, fields, spans=[]) {
   for (const [type, field] of Object.entries(ELEMENTS)) {
     const detail = fields?.[field];
     if (!detail?.trim() || room.edges.some(e => e.from === problem.id && e.relation === RELATIONS[type])) continue;
-    const node = { id:randomUUID(), type, title:detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, version:1 };
-    room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
+    const ranges=spans.filter(s=>s.label===field);
+    for(const range of ranges.length?ranges:[null]) {
+      const value=range?problem.source.slice(range.start,range.end):detail;
+      const node = { id:randomUUID(), type, title:value, detail:value, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, ...(range?{sourceRange:{start:range.start,end:range.end}}:{}), version:1 };
+      room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
+    }
   }
 }
 function reviewStamp(room,id) {
@@ -131,7 +135,7 @@ export function selectSpan(raw,spans,label,start,end) {
   let cursor=start;
   for(const s of current)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
   const erase=cursor===end;
-  return paintSpan(raw,erase?current:current.filter(s=>s.label!==label),label,start,end,erase);
+  return paintSpan(raw,current,label,start,end,erase);
 }
 export function paintSpan(raw,spans,label,start,end,erase=false) {
   const current=normalizeSpans(raw,spans),selection=normalizeSpans(raw,[{label,start,end}])[0];
@@ -160,7 +164,7 @@ function problemGraph(session) {
   for(const review of session.reviews.filter(r=>r.status==='keep')) {
     const answer=session.answers.find(a=>a.id===review.answerId);
     const node={id:randomUUID(),type:'problem',title:review.problemTitle,detail:review.problemDetail,source:answer.raw,reason:review.reason,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1};
-    graph.nodes.push(node);splitProblem(graph,node,answer.candidate.fields);
+    graph.nodes.push(node);splitProblem(graph,node,answer.candidate.fields,answer.candidate.analysis?.spans);
   }
   return graph;
 }

@@ -295,14 +295,34 @@ test('erasing a prefix keeps the remaining source highlight after confirmation',
 });
 
 
-test('source selection copies one original range and replaces the field instead of appending fragments',()=>{
+test('source selection retains separate exact ranges and erases only the selected range',()=>{
   const raw='학생은  온라인 회의에서\n다음 질문을 정하지 못했다. 다른 의견도 있었다.';
   let spans=paintSpan(raw,[],'who',0,3);spans=paintSpan(raw,spans,'what',raw.indexOf('다른'),raw.length);
   const start=raw.indexOf('온라인'),end=raw.indexOf(' 다른');
   spans=selectSpan(raw,spans,'what',start,end);
-  assert.equal(fieldsFromSpans(raw,spans).what,raw.slice(start,end));assert.equal(spans.filter(s=>s.label==='what').length,1);assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
-  assert.ok(!spans.some(s=>s.start===raw.indexOf('다른')));
-  spans=selectSpan(raw,spans,'what',start,end);assert.equal(fieldsFromSpans(raw,spans).what,'');assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
+  assert.equal(fieldsFromSpans(raw,spans).what,raw.slice(start,end)+'\n'+raw.slice(raw.indexOf('다른')));
+  assert.equal(spans.filter(s=>s.label==='what').length,2);assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
+  spans=selectSpan(raw,spans,'what',start,end);
+  assert.equal(fieldsFromSpans(raw,spans).what,'다른 의견도 있었다.');assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
+});
+
+test('separate subject selections become independent connected nodes with exact source ranges',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];
+  const raw='학생은  온라인 회의에서\n질문을 정하지 못했다. 다른 학생은 같은 어려움을 겪었다.';
+  r=await f.act('answers',{sessionId:s.id,raw});r=await f.act('summarize',{sessionId:s.id});
+  const a=r.sessions[0].answers[0],second=raw.lastIndexOf('학생은');
+  const spans=[{label:'who',start:0,end:3},{label:'who',start:second,end:second+3},{label:'when',start:5,end:raw.indexOf('질문')},{label:'what',start:raw.indexOf('질문'),end:raw.indexOf('. 다른')+1}];
+  await f.act('confirm',{sessionId:s.id,answerId:a.id,fields:fieldsFromSpans(raw,spans),spans});
+  await f.act('publish',{sessionId:s.id});await f.act('review',{sessionId:s.id,answerId:a.id,status:'keep',reason:'서로 다른 대상의 경험',problemTitle:'질문을 정하기 어렵다'});
+  r=await f.act('finalize',{sessionId:s.id});assert.equal(r.nodes.length,0);assert.equal(r.sessions[0].preview.nodes.length,5);
+  r=await f.act('finish',{sessionId:s.id});assert.equal(r.nodes.length,5);assert.equal(r.edges.length,4);
+  const subjects=r.nodes.filter(n=>n.type==='subject');assert.equal(subjects.length,2);assert.notEqual(subjects[0].id,subjects[1].id);
+  for(const n of r.nodes.filter(n=>n.type!=='problem')){
+    assert.equal(n.title,raw.slice(n.sourceRange.start,n.sourceRange.end));assert.equal(n.sourceAnswerId,a.id);
+    assert.ok(r.edges.some(e=>e.to===n.id&&e.from===r.nodes.find(n=>n.type==='problem').id));
+  }
+  assert.equal(subjects[0].title,subjects[1].title);
+  assert.deepEqual((await createMock(f.saved).request('',undefined,'POST',f.id)).nodes,r.nodes);
 });
 
 
