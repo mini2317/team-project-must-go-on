@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {createMock,sampleAnalysis,DEMO_EXPERIENCE} from '../public/mock.mjs';
+import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations} from '../public/mock.mjs';
 
 function storage(){const data=new Map();return {data,getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};}
 async function fixture(){
@@ -102,4 +102,65 @@ test('published artifact contains only static mock files and relative entry asse
   assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','graph.mjs','index.html','mock.mjs','style.css']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
   const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+});
+
+test('multiple agendas share a meeting and keep their own drafts and confirmation state',async()=>{
+  const f=await fixture();let r=await f.get();const first=r.sessions[0],meeting=r.meetings[0];
+  await f.act('answers',{sessionId:first.id,raw:'첫 번째 경험'});
+  r=await f.act('sessions',{type:'problem'});const second=r.sessions.at(-1);
+  assert.equal(first.meetingId,meeting.id);assert.equal(second.meetingId,meeting.id);
+  assert.equal(r.sessions.filter(s=>s.status==='open').length,2);
+  await f.act('answers',{sessionId:second.id,raw:'두 번째 경험'});
+  r=await f.get();assert.equal(r.sessions[0].answers[0].raw,'첫 번째 경험');assert.equal(r.sessions[1].answers[0].raw,'두 번째 경험');
+  await assert.rejects(f.act('close-meeting',{meetingId:meeting.id}));
+  for(const session of [first,second]){
+    await f.act('summarize',{sessionId:session.id});await f.act('confirm',{sessionId:session.id,fields:{who:'학생',when:'회의',what:'정리가 어려웠다'}});
+    await f.act('publish',{sessionId:session.id});const answer=(await f.get()).sessions.find(s=>s.id===session.id).answers[0];
+    await f.act('review',{sessionId:session.id,answerId:answer.id,status:'exclude',reason:'이번에 다루지 않음'});await f.act('finish',{sessionId:session.id});
+  }
+  r=await f.act('close-meeting',{meetingId:meeting.id});assert.equal(r.meetings[0].status,'published');assert.equal(r.nodes.length,0);
+  r=await f.act('sessions',{type:'problem'});assert.equal(r.meetings.length,2);assert.notEqual(r.sessions.at(-1).meetingId,meeting.id);
+});
+test('old sessions migrate without changing original IDs, sources, positions or draft keys',async()=>{
+  const f=await fixture();const before=await f.finishFirst(),stored=JSON.parse(f.saved.data.get('teamflow.mock.v1'));
+  delete stored.rooms[0].meetings;for(const s of stored.rooms[0].sessions)delete s.meetingId;
+  for(const n of stored.rooms[0].nodes)delete n.sourceAnswerId;
+  f.saved.setItem('teamflow.mock.v1',JSON.stringify(stored));const oldBytes=f.saved.getItem('teamflow.mock.v1');
+  const r=await f.get();assert.equal(f.saved.getItem('teamflow.mock.v1'),oldBytes);assert.equal(r.meetings[0].id,before.sessions[0].id);
+  assert.deepEqual(r.nodes,before.nodes.map(({sourceAnswerId,...n})=>n));assert.deepEqual(sourceTraces(r)[0].nodeIds,r.nodes.map(n=>n.id));
+  assert.equal(r.sessions[0].id,before.sessions[0].id);assert.deepEqual(r.sessions[0].answers,before.sessions[0].answers);
+});
+test('source identity keeps identical text separate and refuses ambiguous legacy attribution',()=>{
+  const room={sessions:[{id:'s',status:'published',answers:[{id:'a',raw:'같은 글'},{id:'b',raw:'같은 글'}]}],nodes:[{id:'n1',sessionId:'s',source:'같은 글',sourceAnswerId:'a'},{id:'n2',sessionId:'s',source:'같은 글',sourceAnswerId:'b'},{id:'legacy',sessionId:'s',source:'같은 글'}]};
+  const traces=sourceTraces(room);assert.deepEqual(traces.map(t=>t.nodeIds),[['n1'],['n2']]);
+  room.sessions[0].status='open';assert.deepEqual(sourceTraces(room),[]);
+});
+test('gap recommendations distinguish absent nodes, a missing alternative, and shared comparison',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const p=r.nodes[0];
+  assert.ok(r.nodes.every(n=>n.sourceAnswerId===r.sessions[0].answers[0].id));
+  assert.ok(r.recommendations.some(x=>x.key===`${p.id}:solution`));
+  r=await f.act('nodes',{type:'solution',title:'방법 A',detail:'방법 A 설명',targetIds:[p.id]});const a=r.nodes.at(-1);
+  const alternative=r.recommendations.find(x=>x.key===`${p.id}:alternative`);assert.ok(alternative);assert.deepEqual(alternative.contextIds,[p.id,a.id]);
+  r=await f.act('nodes',{type:'solution',title:'방법 B',detail:'방법 B 설명',targetIds:[p.id]});const b=r.nodes.at(-1);
+  const compare=r.recommendations.find(x=>x.key===`${p.id}:comparison`);assert.deepEqual(compare.targetIds,[a.id,b.id]);assert.equal(compare.gap.edges.length,2);
+  r=await f.act('sessions',{type:'decision',targetId:compare.targetId,key:compare.key});const agenda=r.sessions.at(-1);
+  assert.deepEqual(agenda.targetIds,[a.id,b.id]);await assert.rejects(f.act('sessions',{type:'decision',targetId:compare.targetId,key:compare.key}));
+  await f.prepare('같은 기준으로 A와 B를 비교했으며 A부터 시험한다.');r=await f.act('publish',{sessionId:agenda.id});const d=r.nodes.at(-1);
+  assert.ok([a,b].every(n=>r.edges.some(e=>e.from===n.id&&e.to===d.id&&e.relation==='selected_by')));
+  assert.ok(!r.recommendations.some(x=>x.key===compare.key));
+});
+test('invalid agenda recommendations and failed meeting creation preserve stored state',async()=>{
+  const f=await fixture();const before=await f.get();await assert.rejects(f.act('sessions',{type:'solution',targetId:'missing'}));
+  assert.deepEqual(await f.get(),before);await assert.rejects(f.act('close-meeting',{meetingId:'missing'}));assert.deepEqual(await f.get(),before);
+});
+
+test('a completed counter-evidence review stays resolved until its source graph changes',async()=>{
+  const saved=storage(),mock=createMock(saved),{room}=await mock.request('projects',{example:true});
+  const rec=room.recommendations.find(r=>r.type==='evidence');const act=(action,input,method)=>mock.request(action,input,method,room.id);
+  let r=await act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const s=r.sessions.at(-1);
+  await act('answers',{sessionId:s.id,raw:'지지·반박 자료를 함께 확인한 기록'});await act('summarize',{sessionId:s.id});
+  await act('confirm',{sessionId:s.id,title:'자료의 한계 확인',detail:'관찰 범위가 좁다는 한계를 확인함'});r=await act('publish',{sessionId:s.id});
+  assert.ok(!r.recommendations.some(x=>x.key===rec.key));const claim=r.nodes.find(n=>n.id===rec.targetId);
+  r=await act(`nodes/${claim.id}`,{title:claim.title,detail:claim.detail+' 수정',targetIds:r.edges.filter(e=>e.to===claim.id&&e.relation==='considers').map(e=>e.from)},'PATCH');
+  assert.ok(r.recommendations.some(x=>x.key===rec.key));
 });

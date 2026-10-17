@@ -4,6 +4,7 @@ export const TYPES = { problem: '문제 정의', subject: '대상', context: '�
 export const ELEMENTS = { subject: 'who', context: 'when', observation: 'what' };
 export const RELATIONS = { subject: 'has_subject', context: 'occurs_in', observation: 'manifests_as', solution: 'considers', decision: 'selected_by' };
 export const QUESTIONS = {
+  subject:'누가 이 문제를 겪나요?', context:'언제·어디서·어떤 조건에서 일어나나요?', observation:'구체적으로 어떤 불편이 있나요?',
   problem: '최근 겪은 불편한 상황은 무엇인가요? 누가, 언제, 어떤 어려움을 겪었는지 설명해 주세요.',
   solution: '이 문제를 해결할 방법 하나는 무엇인가요?',
   evidence: '이 내용이 타당한지 확인할 근거는 무엇인가요? 관찰, 조사 결과, 자료의 출처와 한계도 적어 주세요.',
@@ -30,38 +31,54 @@ export function splitProblem(room, problem, fields) {
   for (const [type, field] of Object.entries(ELEMENTS)) {
     const detail = fields?.[field]?.trim();
     if (!detail || room.edges.some(e => e.from === problem.id && e.relation === RELATIONS[type])) continue;
-    const node = { id:randomUUID(), type, title:detail.length > 80 ? `${detail.slice(0,79)}…` : detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, version:1 };
+    const node = { id:randomUUID(), type, title:detail.length > 80 ? `${detail.slice(0,79)}…` : detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, version:1 };
     room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
   }
 }
+function reviewStamp(room,id) {
+  return JSON.stringify([room.nodes.find(n=>n.id===id)?.version,room.edges.filter(e=>e.to===id&&['supports','challenges'].includes(e.relation)).map(e=>[e.from,e.relation,room.nodes.find(n=>n.id===e.from)?.version]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
+}
 export function recommendations(room) {
-  const child = (id, type) => room.edges.some(e => e.from === id && e.relation === RELATIONS[type]);
-  const result = [];
-  for (const node of room.nodes) {
-    const missing = node.type === 'problem' ? [...Object.keys(ELEMENTS),'solution'] : node.type === 'solution' ? ['decision'] : [];
-    for (const type of missing) {
-      if (child(node.id, type)) continue;
-      const key = `${node.id}:${type}`;
-      const reason = { solution:'이 문제에 연결된 해결안이 아직 없습니다.', decision:'이 해결안의 선택 여부와 이유가 아직 기록되지 않았습니다.' }[type] || `문제 정의에 ${TYPES[type]} 노드가 없습니다. 해당 내용을 보완해 주세요.`;
-      result.push({ key, targetId:node.id, targetTitle:node.title, type, action:ELEMENTS[type]?'node':'session', title:{solution:'해결 방법 살펴보기',decision:'대안 비교와 선택 이유 남기기'}[type] || `${TYPES[type]} 보완하기`, question:QUESTIONS[type], reason, deferred:room.deferred.includes(key) });
-    }
-    if (node.type === 'evidence' || node.type === 'decision') continue;
-    const evidence = room.edges.filter(e => e.to === node.id && ['supports','challenges'].includes(e.relation));
-    if (evidence.some(e => e.relation === 'supports') && !evidence.some(e => e.relation === 'challenges')) continue;
-    const key = `${node.id}:evidence`, challenged = evidence.some(e => e.relation === 'challenges');
-    result.push({key,targetId:node.id,targetTitle:node.title,type:'evidence',action:'session',title:challenged?'반박 근거 함께 검토하기':'근거 확인하기',question:challenged?'뒷받침·반박 자료의 내용과 한계를 비교하면 무엇을 알 수 있나요?':({observation:'이 불편을 확인할 수 있는 경험이나 자료는 무엇인가요?',solution:'이 해결안의 효과와 한계를 판단할 근거는 무엇인가요?'})[node.type]||QUESTIONS.evidence,reason:challenged?'반박하는 근거가 연결되어 있습니다. 지지·반박 자료의 내용과 한계를 비교해 주세요.':`${TYPES[node.type]}에 직접 연결된 지지 근거가 없습니다. 자료나 관찰을 확인해 주세요.`,deferred:room.deferred.includes(key)});
-  }
-  const priority=r=>{
-    const node=room.nodes.find(n=>n.id===r.targetId);
-    if(ELEMENTS[r.type]) return 0;
-    if(r.type==='evidence'&&room.edges.some(e=>e.to===node.id&&e.relation==='challenges')) return 1;
-    if(r.type==='evidence'&&node.type==='observation') return 2;
-    if(r.type==='solution')return 3;
-    if(r.type==='evidence'&&node.type==='solution')return 4;
-    if(r.type==='decision')return 5;
-    return 6;
+  const result=[],byId=new Map(room.nodes.map(n=>[n.id,n]));
+  const children=(id,relation)=>room.edges.filter(e=>e.from===id&&e.relation===relation).map(e=>byId.get(e.to)).filter(Boolean);
+  const add=(node,type,reason,{key=`${node.id}:${type}`,contextIds=[node.id],targetIds=[node.id],gap=true,relation=RELATIONS[type],title,question,gapTitle}={})=>{
+    const gapId=`missing:${key}`;
+    result.push({key,targetId:targetIds[0],targetIds,targetTitle:node.title,type,action:'session',title:title||`${TYPES[type]} 보완하기`,question:question||QUESTIONS[type],reason,contextIds,
+      gap:gap?{id:gapId,type,title:gapTitle||`${TYPES[type]} 연결 필요`,temporary:true,parentId:targetIds[0],key,edges:targetIds.map(id=>type==='evidence'?{from:gapId,to:id,relation:'supports',temporary:true}:{from:id,to:gapId,relation,temporary:true})}:null,
+      deferred:(room.deferred||[]).includes(key),plannedAgendaId:room.sessions.find(s=>s.status==='open'&&s.planKey===key)?.id||null});
   };
+  for(const node of room.nodes.filter(n=>n.type==='problem')) {
+    for(const type of Object.keys(ELEMENTS))if(!children(node.id,RELATIONS[type]).length)add(node,type,`이 문제에 ${TYPES[type]}이 연결되어 있지 않습니다.`);
+    const solutions=children(node.id,'considers');
+    if(!solutions.length)add(node,'solution','문제는 정의했지만 해결 방법을 아직 연결하지 않았습니다.',{title:'해결 방법 찾기'});
+    else if(solutions.length===1)add(node,'solution','해결안이 하나뿐이라 다른 방법과 비교할 수 없습니다.',{key:`${node.id}:alternative`,contextIds:[node.id,solutions[0].id],title:'다른 대안도 살펴보기',gapTitle:'비교할 다른 해결안',question:'현재 해결안과 비교할 다른 방법은 무엇인가요?'});
+    else if(!children(solutions[0].id,'selected_by').some(d=>solutions.every(n=>children(n.id,'selected_by').some(x=>x.id===d.id)))) {
+      add(node,'decision','해결안은 여러 개지만 같은 판단에 함께 연결된 비교 기록이 없습니다.',{key:`${node.id}:comparison`,contextIds:[node.id,...solutions.map(n=>n.id)],targetIds:solutions.map(n=>n.id),title:'대안을 함께 비교하기',gapTitle:'함께 비교한 판단 기록',question:'이 대안들을 어떤 기준으로 비교했나요? 선택·제외 이유와 남은 우려를 함께 기록해 주세요.'});
+    }
+  }
+  for(const node of room.nodes) {
+    if(['evidence','decision'].includes(node.type))continue;
+    const evidence=room.edges.filter(e=>e.to===node.id&&['supports','challenges'].includes(e.relation));
+    const challenged=evidence.some(e=>e.relation==='challenges');
+    if(challenged&&!room.sessions.some(s=>s.status==='published'&&s.planKey===`${node.id}:evidence`&&s.reviewStamp===reviewStamp(room,node.id)))add(node,'evidence','반박 자료가 연결되어 있습니다. 지지·반박 자료의 내용과 한계를 함께 검토해야 합니다.',{contextIds:[node.id,...evidence.map(e=>e.from)],gap:false,title:'반박 근거 함께 검토하기',question:'지지·반박 자료의 내용과 한계를 비교하면 무엇을 알 수 있나요?'});
+    else if(['observation','solution'].includes(node.type)&&!evidence.some(e=>e.relation==='supports'))add(node,'evidence',`${TYPES[node.type]}은 있지만 이를 뒷받침하는 근거가 직접 연결되어 있지 않습니다.`,{title:'근거 확인하기',question:node.type==='observation'?'이 불편을 확인할 수 있는 경험이나 자료는 무엇인가요?':'이 해결안의 효과와 한계를 판단할 근거는 무엇인가요?'});
+  }
+  const priority=r=>ELEMENTS[r.type]?0:r.type==='evidence'?1:r.type==='solution'?2:3;
   return result.sort((a,b)=>priority(a)-priority(b));
+}
+
+export function sourceTraces(room) {
+  const answers=room.sessions.filter(s=>s.status==='published').flatMap(s=>s.answers.map(a=>({...a,sessionId:s.id,excluded:s.reviews?.find(r=>r.answerId===a.id)?.status==='exclude'})));
+  return answers.map(a=>({...a,nodeIds:room.nodes.filter(n=>{
+    if(n.sourceAnswerId)return n.sourceAnswerId===a.id;
+    const candidates=answers.filter(x=>x.sessionId===n.sessionId&&x.raw===n.source);
+    return candidates.length===1&&candidates[0].id===a.id;
+  }).map(n=>n.id)}));
+}
+
+function migrateMeetings(room) {
+  if(room.meetings)return;
+  room.meetings=room.sessions.map((s,i)=>{s.meetingId=s.id;return {id:s.id,title:`세션 ${i+1}`,status:s.status,createdAt:s.createdAt,publishedAt:s.publishedAt};});
 }
 
 export function candidateFromText(raw) {
@@ -75,7 +92,7 @@ function roomView(room) {
   return { id: room.id, name: room.name, revision: room.revision, me: { id: member.id, name: member.name, isOwner: member.id === room.ownerId }, members: room.members.map(m => {
     const answer = current?.answers.find(a => a.memberId === m.id);
     return { id: m.id, name: m.name, preparation: answer?.candidate?.confirmed ? 'confirmed' : answer ? 'submitted' : 'waiting' };
-  }), sessions, nodes: room.nodes, edges: room.edges, positions:room.positions||{}, recommendations: recommendations(room), llmEnabled };
+  }), sessions, meetings:room.meetings, nodes: room.nodes, edges: room.edges, positions:room.positions||{}, recommendations: recommendations(room), llmEnabled };
 }
 
 export const DEMO_EXPERIENCE='대학생 팀원들이 주제 선정 회의에서 다음에 무엇을 논의해야 할지 몰라 같은 이야기를 반복했다.';
@@ -89,7 +106,7 @@ function problemGraph(session) {
   const graph={nodes:[],edges:[]};
   for(const review of session.reviews.filter(r=>r.status==='keep')) {
     const answer=session.answers.find(a=>a.id===review.answerId);
-    const node={id:randomUUID(),type:'problem',title:review.problemTitle,detail:review.problemDetail,source:answer.raw,reason:review.reason,author:answer.author,sessionId:session.id,version:1};
+    const node={id:randomUUID(),type:'problem',title:review.problemTitle,detail:review.problemDetail,source:answer.raw,reason:review.reason,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1};
     graph.nodes.push(node);splitProblem(graph,node,answer.candidate.fields);
   }
   return graph;
@@ -141,10 +158,12 @@ export function createMock(storage) {
       if(action==='projects') {
         const room={id:randomUUID(),name:input?.example?'연결 그래프 예시':'첫 세션 체험',revision:0,ownerId:'local',members:[{id:'local',name:'체험자'}],sessions:[newSession('problem')],nodes:[],edges:[],deferred:[]};
         if(input?.example)exampleRoom(room);
+        migrateMeetings(room);
         store.rooms.push(room);save(store);return {room:roomView(room)};
       }
       const room=store.rooms.find(r=>r.id===id);
       if(!room)fail('체험을 찾을 수 없습니다. 새 체험을 시작해 주세요.',404);
+      migrateMeetings(room);
       if(input===undefined)return roomView(room);
       const session=input.sessionId?room.sessions.find(s=>s.id===input.sessionId):null;
       const sessionActions=['answers','summarize','confirm','publish','review','finalize','back-review','finish'];
@@ -170,8 +189,9 @@ export function createMock(storage) {
           if(session.stage!=='prepare')fail('이미 공개했습니다.');
           session.stage='review';session.reviews=session.answers.map(a=>({answerId:a.id,status:'pending',reason:'',problemTitle:a.candidate.title,problemDetail:a.raw,version:1}));
         }else{
-          for(const answer of session.answers){const c=answer.candidate;const node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt}:{})};room.nodes.push(node);if(session.targetId)room.edges.push(nodeEdge(node,room.nodes.find(n=>n.id===session.targetId),c.relation));}
+          for(const answer of session.answers){const c=answer.candidate;const node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt}:{})};room.nodes.push(node);for(const targetId of session.targetIds||[session.targetId].filter(Boolean))room.edges.push(nodeEdge(node,room.nodes.find(n=>n.id===targetId),c.relation));}
           session.status='published';session.publishedAt=new Date().toISOString();
+          if(session.reviewRequired)session.reviewStamp=reviewStamp(room,session.targetId);
         }
       } else if(action==='review') {
         if(session.stage!=='review')fail('후보 검토 단계에서 수정해 주세요.');
@@ -188,10 +208,20 @@ export function createMock(storage) {
         if(session.reviews.some(r=>r.status==='keep')&&session.stage!=='finalize')fail('연결을 확인한 뒤 확정해 주세요.');
         const graph=problemGraph(session);room.nodes.push(...graph.nodes);room.edges.push(...graph.edges);session.stage='done';session.status='published';session.publishedAt=new Date().toISOString();
       } else if(action==='sessions') {
-        if(room.sessions.some(s=>s.status==='open'))fail('현재 세션을 먼저 마쳐 주세요.');
         const type=kind(input.type),target=room.nodes.find(n=>n.id===input.targetId)||null;
-        if(!QUESTIONS[type]||!validParent(type,target))fail('올바른 세션 대상을 선택해 주세요.');
-        const next=newSession(type,target?.id);const rec=recommendations(room).find(r=>r.type===type&&r.targetId===target?.id);if(rec)next.question=rec.question;room.sessions.push(next);
+        if(!QUESTIONS[type]||!validParent(type,target))fail('올바른 안건 대상을 선택해 주세요.');
+        let meeting=room.meetings.find(m=>m.status==='open');
+        if(!meeting){meeting={id:randomUUID(),title:`세션 ${room.meetings.length+1}`,status:'open',createdAt:new Date().toISOString()};room.meetings.push(meeting);}
+        const rec=recommendations(room).find(r=>r.key===input.key)||recommendations(room).find(r=>r.type===type&&r.targetId===target?.id);
+        if(input.key&&(!rec||rec.key!==input.key||rec.type!==type||rec.targetId!==target?.id))fail('현재 추천 안건을 선택해 주세요.');
+        if(rec?.plannedAgendaId)fail('이 추천은 이미 진행 중인 안건에 있습니다.');
+        const next=newSession(type,target?.id);next.meetingId=meeting.id;
+        if(rec){next.question=rec.question;next.planKey=rec.key;next.targetIds=rec.targetIds;next.reviewRequired=rec.type==='evidence'&&!rec.gap;}
+        room.sessions.push(next);
+      } else if(action==='close-meeting') {
+        const meeting=room.meetings.find(m=>m.id===input.meetingId&&m.status==='open');
+        if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id)||room.sessions.some(s=>s.meetingId===meeting.id&&s.status==='open'))fail('모든 안건을 마친 뒤 세션을 마쳐 주세요.');
+        meeting.status='published';meeting.publishedAt=new Date().toISOString();
       } else if(action==='nodes'||(action.startsWith('nodes/')&&method==='PATCH')) {
         let node=action==='nodes'?{id:randomUUID(),type:kind(input.type),source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(6));
         if(!node)fail('노드를 찾을 수 없습니다.');

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {graphSlice,withMissingElements,layoutGraph,dragPosition,edgeRoute,fitGraph,NODE_WIDTH,NODE_HEIGHT} from '../public/graph.mjs';
+import {graphSlice,withMissingElements,withRecommendedGaps,layoutGraph,dragPosition,edgeRoute,fitGraph,NODE_WIDTH,NODE_HEIGHT} from '../public/graph.mjs';
 
 const nodes=[{id:'p1',type:'problem'},{id:'p2',type:'problem'},{id:'who',type:'subject'},{id:'where',type:'context'},{id:'what',type:'observation'},{id:'solution',type:'solution'},{id:'evidence',type:'evidence'},{id:'decision',type:'decision'}];
 const edges=[{from:'p1',to:'who',relation:'has_subject'},{from:'p2',to:'who',relation:'has_subject'},{from:'p1',to:'where',relation:'occurs_in'},{from:'p1',to:'what',relation:'manifests_as'},{from:'p1',to:'solution',relation:'considers'},{from:'solution',to:'decision',relation:'selected_by'},{from:'evidence',to:'who',relation:'supports'},{from:'evidence',to:'solution',relation:'supports'}];
@@ -106,4 +106,14 @@ test('a dragged edge detours around a card between its endpoints',()=>{
     }
     previous=end;
   }
+});
+
+test('displayed gaps are temporary, point at exact claims, and never overlap saved cards',()=>{
+  const original={nodes:[{id:'p',type:'problem'},{id:'o',type:'observation'}],edges:[{from:'p',to:'o',relation:'manifests_as'}]};
+  const gap={id:'g',type:'evidence',temporary:true,edges:[{from:'g',to:'o',relation:'supports',temporary:true}]};
+  const graph=withRecommendedGaps(original,[{targetIds:['o'],gap}]);assert.equal(original.nodes.length,2);assert.equal(original.edges.length,1);assert.equal(graph.nodes.length,3);
+  assert.equal(graph.edges.at(-1).to,'o');assert.equal(withRecommendedGaps(graph,[{targetIds:['o'],gap}]).nodes.length,3);
+  assert.equal(withRecommendedGaps(original,[{targetIds:['missing'],gap}]).nodes.length,2);
+  const layout=layoutGraph(graph.nodes,graph.edges,{p:{x:62,y:62},o:{x:422,y:62}}),g=layout.positions.get('g');
+  for(const id of ['p','o']){const p=layout.positions.get(id);assert.ok(Math.abs(g.x-p.x)>=248||Math.abs(g.y-p.y)>=146);}
 });

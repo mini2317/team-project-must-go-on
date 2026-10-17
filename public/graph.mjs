@@ -39,6 +39,10 @@ export function layoutGraph(nodes, edges, saved = {}) {
     group.forEach((n,i)=>positions.set(n.id,{x:padding+column*(NODE_WIDTH+112),y:start+i*(NODE_HEIGHT+gap)}));
   });
   for(const n of nodes) {const p=saved[n.id];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0)positions.set(n.id,{x:p.x,y:p.y});}
+  for(const n of nodes.filter(n=>n.temporary)) {
+    const p=positions.get(n.id);
+    while([...positions].some(([id,q])=>id!==n.id&&Math.abs(p.x-q.x)<NODE_WIDTH+20&&Math.abs(p.y-q.y)<NODE_HEIGHT+20))p.y+=NODE_HEIGHT+gap;
+  }
   return resizeGraph({positions});
 }
 
@@ -114,6 +118,16 @@ export function withMissingElements(graph) {
       nodes.push({id,type,title:{subject:'누가 겪는 문제인가요?',context:'언제·어디서 발생하나요?',observation:'어떤 점이 불편한가요?'}[type],temporary:true,parentId:problem.id});
       edges.push({from:problem.id,to:id,relation,temporary:true});
     }
+  }
+  return {nodes,edges};
+}
+
+export function withRecommendedGaps(graph,recommendations) {
+  const nodes=[...graph.nodes],edges=[...graph.edges],ids=new Set(nodes.map(n=>n.id));
+  for(const rec of recommendations) {
+    const gap=rec.gap;
+    if(!gap||!rec.targetIds.every(id=>ids.has(id))||ids.has(gap.id))continue;
+    nodes.push(gap);ids.add(gap.id);edges.push(...gap.edges);
   }
   return {nodes,edges};
 }

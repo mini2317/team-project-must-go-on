@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {layoutGraph} from '../public/graph.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -51,4 +52,20 @@ test('fitting an already mounted graph does not multiply its input handlers',()=
   assert.equal(context.graphView.x,-40);
   context.document.querySelector=()=>null;runInNewContext(mount+'\nmountGraph();',context);
   viewport.dispatchEvent(arrow);assert.equal(context.graphView.x,-40);
+});
+
+test('recommendation diagram uses actual context and keeps long Korean labels within cards',()=>{
+  const code=source.slice(source.indexOf('function recommendationDiagram('),source.indexOf('function recommendationCard('));
+  const title='가나다라마바사아자차카타파하'.repeat(5);
+  const room={nodes:[{id:'a',type:'observation',title},{id:'unrelated',type:'problem',title:'보이면 안 되는 관련 없는 노드'}],edges:[]};
+  const rec={key:'a:evidence',contextIds:['a'],reason:'근거가 없다',gap:{id:'g',type:'evidence',title:'근거 연결 필요',temporary:true,edges:[{from:'g',to:'a',relation:'supports',temporary:true}]}};
+  const html=runInNewContext(code+'\nrecommendationDiagram(rec)',{room,rec,layoutGraph,esc:x=>String(x),TYPES:{observation:'불편',evidence:'근거'},relationName:()=> '뒷받침'});
+  assert.ok(html.includes('근거 연결 필요'));assert.ok(!html.includes('보이면 안 되는'));
+  const lines=[...html.matchAll(/class="mini-title"[^>]*>([^<]*)</g)].map(m=>m[1]);assert.ok(lines.every(line=>line.length<=11));assert.ok(lines.some(line=>line.endsWith('…')));
+});
+test('session hub shows multiple agendas and retains the selected agenda',()=>{
+  const code=source.slice(source.indexOf('function sessionHubContent('),source.indexOf('function sourcePanel('));
+  const room={sessions:[{id:'one',meetingId:'m',status:'open',flow:'problem-selection',question:'첫 질문'},{id:'two',meetingId:'m',status:'open',flow:'problem-selection',question:'둘째 질문'}],nodes:[]};
+  const html=runInNewContext(code+'\nsessionHubContent()',{room,selectedAgendaId:'two',activeMeeting:()=>({id:'m',title:'세션'}),heading:(t,_subtitle,action)=>t+action,icon:()=>'',esc:x=>String(x??''),TYPES:{},sessionContent:()=>'<p>선택한 안건 입력</p>',recs:()=>'<section>추천 카드</section>'});
+  assert.ok(html.includes('data-id="one"'));assert.ok(html.includes('data-id="two" class="selected"'));assert.ok(html.includes('세션 마치기</button>'));assert.ok(html.includes('선택한 안건 입력'));
 });
