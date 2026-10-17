@@ -277,3 +277,14 @@ textarea.needs-attention{border-color:#c99531;box-shadow:0 0 0 2px #f1d59950}
 .planning-agendas .empty-agenda{padding-top:20px}
 .gap-inspector .primary{width:100%;white-space:normal;text-align:left;justify-content:center;font-size:12px}
 @media(max-width:600px){.agenda-receipt{flex-wrap:wrap;padding:18px}.agenda-receipt>button{margin-left:36px}.queued-agenda{flex-wrap:wrap;gap:10px;padding:12px}.queued-agenda>.agenda-label{flex-basis:calc(100% - 30px)}.planning-agendas .agenda-list .queued-agenda>button{margin-left:26px}.agenda-switch{max-width:100%;width:100%}}
+
+/* 안건 지정과 내용 보완은 서로 다른 상태다. */
+.graph-node.is-planned,.graph-node.is-planned:hover:not(:disabled){background:#f0f4ff;border-color:#7992cd}
+.graph-node.is-planned.is-selected{box-shadow:0 0 0 3px #dbe4fb}
+.graph-node.is-planned .graph-node-note{color:#3e5d9f;font-weight:600}
+.visual-rec.is-planned{border-color:#a3b5df;background:#fafbff}
+.mini-gap.is-planned .mini-node{fill:#f0f4ff;stroke:#7992cd}
+button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;border-color:#b6c6e8}
+.graph-toolbar-actions button.has-gaps,button:has(+.button-notice),button.primary:has(+.button-notice){background:#fff5df;color:#8a5a13;border-color:#cda65f}
+.graph-toolbar-actions button.has-gaps:hover,button:has(+.button-notice):hover,button.primary:has(+.button-notice):hover{background:#ffedc3;color:#744909;border-color:#bb8f3c}
+.graph-toolbar-actions button.has-gaps[aria-pressed=true]{background:#ffedc3;box-shadow:0 0 0 2px #f0d7a14d}

@@ -130,7 +130,7 @@ export function withRecommendedGaps(graph,recommendations) {
   for(const rec of recommendations) {
     const gap=rec.gap;
     if(!gap||!rec.targetIds.every(id=>ids.has(id))||ids.has(gap.id))continue;
-    nodes.push(gap);ids.add(gap.id);edges.push(...gap.edges);
+    nodes.push({...gap,plannedAgendaId:rec.plannedAgendaId||null});ids.add(gap.id);edges.push(...gap.edges);
   }
   return {nodes,edges};
 }

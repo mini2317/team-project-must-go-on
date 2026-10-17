@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {layoutGraph,edgeRoute} from '../public/graph.mjs';
+import {layoutGraph,edgeRoute,withRecommendedGaps} from '../public/graph.mjs';
 import {createMock} from '../public/mock.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
@@ -188,5 +188,15 @@ test('selecting a missing node and assigning it leaves the map and current agend
   await listener({target:{closest:()=>({dataset:{action:'select-gap',id:rec.gap.id}})}});assert.equal(context.tab,'map');assert.equal(context.graphSelection,rec.gap.id);assert.equal(context.graphPanel,'gaps');
   await listener({target:{closest:()=>({dataset:{action:'plan-rec',key:rec.key}})}});assert.equal(context.tab,'map');assert.equal(context.graphSelection,rec.gap.id);assert.equal(context.selectedAgendaId,selected);assert.equal(context.room.recommendations.find(r=>r.key===rec.key).plannedAgendaId,context.room.sessions.at(-1).id);
   const inspector=source.slice(source.indexOf('function gapInspector('),source.indexOf('function sessionContent()'))+source.slice(source.indexOf('function planAgendaButton('),source.indexOf('function recommendationCard('));
-  const html=runInNewContext(inspector+';gapInspector(room.recommendations)',{...context,esc:String});assert.equal((html.match(/<article>/g)||[]).length,1);assert.ok(html.includes('안건으로 지정됨'));assert.ok(html.includes('disabled'));assert.ok(!html.includes('세션에서 안건 보기'));
+  const html=runInNewContext(inspector+';gapInspector(room.recommendations)',{...context,esc:String,icon:()=>'<svg></svg>'});assert.equal((html.match(/<article>/g)||[]).length,1);assert.ok(html.includes('안건으로 지정됨'));assert.ok(html.includes('disabled'));assert.ok(!html.includes('세션에서 안건 보기'));
+});
+
+test('the map marks assigned gaps and highlights its missing-content button only for visible gaps',()=>{
+  const code=source.slice(source.indexOf('function nodeBody('),source.indexOf('function graphPaths('))+source.slice(source.indexOf('function nodeNote('),source.indexOf('function nodeInspector('));
+  const room={id:'r',nodes:[{id:'p',type:'problem',title:'문제'}],edges:[],recommendations:[{targetIds:['p'],plannedAgendaId:'a',gap:{id:'g',type:'solution',title:'해결안 연결 필요',temporary:true,edges:[]}}]};
+  const context={room,graphProject:'r',graphScope:'all',graphSelection:null,graphPanel:null,graphView:null,mapMode:'graph',selectedSourceId:null,showGaps:true,sourceTraces:()=>[],withRecommendedGaps,layoutGraph,graphPaths:()=>'',activeMeeting:()=>null,heading:()=>'',icon:name=>`<svg data-icon="${name}"></svg>`,esc:x=>String(x??''),TYPES:{problem:'문제 정의',solution:'해결안'}};
+  const render=()=>runInNewContext(code+';function nodeSizes(){return {}};mapContent()',context);
+  const html=render();assert.ok(html.includes('small has-gaps'));assert.ok(html.includes('빠진 부분 표시 · 1'));assert.ok(html.includes('is-empty is-planned'));assert.ok(html.includes('다음 회의 안건으로 지정됨'));assert.ok(html.includes('data-icon="check"'));assert.ok(html.includes('해결안 누락 · 안건으로 지정됨'));
+  room.recommendations=[];const complete=render();assert.ok(!complete.includes('has-gaps'));assert.ok(!complete.includes('안건으로 지정됨'));
+  room.recommendations=[{targetIds:['not-visible'],gap:{id:'hidden',temporary:true}}];assert.ok(!render().includes('has-gaps'));
 });

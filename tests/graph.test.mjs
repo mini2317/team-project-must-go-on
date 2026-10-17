@@ -127,3 +127,11 @@ test('variable-height cards retain their measured bounds during alignment and dr
   const moved=dragPosition(a,50,30,1);assert.equal(moved.height,440);assert.equal(moved.width,248);
   const saved=layoutGraph(nodes,edges,{a:{x:800,y:900}},sizes);assert.equal(saved.positions.get('a').height,440);assert.ok(saved.height>=1440);
 });
+
+test('planned gap markings follow recommendation state without changing saved graph or gap sources',()=>{
+  const original={nodes:[{id:'p',type:'problem'}],edges:[]},gap={id:'g',type:'solution',temporary:true,edges:[{from:'p',to:'g',relation:'considers',temporary:true}]};
+  const rec={gap,targetIds:['p'],plannedAgendaId:'agenda'},before=structuredClone(original);
+  const planned=withRecommendedGaps(original,[rec]);assert.equal(planned.nodes.at(-1).plannedAgendaId,'agenda');assert.equal(planned.nodes.at(-1).id,gap.id);
+  assert.deepEqual(original,before);assert.equal(gap.plannedAgendaId,undefined);
+  const unassigned=withRecommendedGaps(original,[{...rec,plannedAgendaId:null}]);assert.equal(unassigned.nodes.at(-1).plannedAgendaId,null);assert.equal(unassigned.nodes.length,planned.nodes.length);
+});
