@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,toggleSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
+import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,toggleSpan,paintSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
 
 function storage(){const data=new Map();return {data,getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};}
 async function fixture(){
@@ -272,4 +272,24 @@ test('a session can return from wrap-up when all its agendas were deferred',asyn
   const f=await fixture();let r=await f.get(),s=r.sessions[0];await f.act('start-session',{meetingId:s.meetingId});
   await f.act('defer-agenda',{sessionId:s.id});await f.act('wrap-session',{meetingId:s.meetingId});
   r=await f.act('start-session',{meetingId:s.meetingId});assert.equal(r.meetings[0].phase,'active');assert.equal(r.sessions[0].status,'deferred');
+});
+
+
+test('a highlighter stroke paints idempotently and erases only traversed letters',()=>{
+  const raw='학생은 회의에서 질문을 정했다.';
+  let spans=paintSpan(raw,[],'who',0,2);
+  assert.deepEqual(paintSpan(raw,spans,'who',0,2),spans);
+  spans=paintSpan(raw,spans,'when',4,8);spans=paintSpan(raw,spans,'who',1,2,true);
+  assert.equal(spans.find(s=>s.label==='who').text,'학');assert.equal(spans.find(s=>s.label==='when').text,'회의에서');
+  spans=paintSpan(raw,spans,'what',4,8);assert.equal(spans.find(s=>s.start===4).label,'what');
+  spans=paintSpan(raw,spans,'what',10,11);assert.equal(spans.length,3);assert.ok(!spans.some(s=>s.start<10&&s.end>8));
+  const emoji='가👩‍💻나';assert.equal(paintSpan(emoji,[],'who',1,6)[0].text,'👩‍💻');
+});
+
+test('erasing a prefix keeps the remaining source highlight after confirmation',async()=>{
+  const f=await fixture();await f.prepare();let r=await f.get(),s=r.sessions[0],a=s.answers[0];
+  const spans=paintSpan(a.raw,a.candidate.analysis.spans,'who',0,3,true),fields=fieldsFromSpans(a.raw,spans);
+  assert.equal(fields.who,'팀원들이');
+  r=await f.act('confirm',{sessionId:s.id,answerId:a.id,fields,spans});
+  assert.ok(r.sessions[0].answers[0].candidate.analysis.spans.some(s=>s.label==='who'&&s.start===3));
 });

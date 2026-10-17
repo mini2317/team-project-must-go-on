@@ -119,13 +119,16 @@ export function normalizeSpans(raw,spans) {
   return result;
 }
 export function fieldsFromSpans(raw,spans) {
-  return Object.fromEntries(['who','when','what'].map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end)).join('\n')]));
+  return Object.fromEntries(['who','when','what'].map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end).trim()).filter(Boolean).join('\n')]));
 }
 export function toggleSpan(raw,spans,label,start,end) {
-  const current=normalizeSpans(raw,spans),selection=normalizeSpans(raw,[{label,start,end}])[0];
+  const current=normalizeSpans(raw,spans);
   let cursor=start;
   for(const s of current)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
-  const erase=cursor===end;
+  return paintSpan(raw,current,label,start,end,cursor===end);
+}
+export function paintSpan(raw,spans,label,start,end,erase=false) {
+  const current=normalizeSpans(raw,spans),selection=normalizeSpans(raw,[{label,start,end}])[0];
   const next=current.flatMap(s=>s.end<=start||s.start>=end?[s]:[
     ...(s.start<start?[{...s,end:start}]:[]),...(s.end>end?[{...s,start:end}]:[])
   ]);

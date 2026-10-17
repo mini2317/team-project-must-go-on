@@ -152,7 +152,9 @@
 .document-paper{user-select:text;cursor:text;outline:none}
 .document-paper:focus-visible{box-shadow:inset 0 0 0 2px #9aa8e3}
 .document-paper .source-span,.source-document .source-span{font-weight:780;background:none;color:inherit}
-.document-paper.pen-active{background:#fdfdff}
+.document-paper.pen-active{position:relative;background:#fdfdff;touch-action:none;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30' viewBox='0 0 28 30'%3E%3Cpath d='M4 22 17 3l8 6-13 19H4Z' fill='%23fff4a5' stroke='%23404b62' stroke-width='1.5'/%3E%3Cpath d='m4 22 8 6H4Z' fill='%23e6bc32'/%3E%3C/svg%3E") 4 26,crosshair}
+.brush-preview{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;fill:#f6dc54;opacity:.5}
+.brush-preview.is-erase{fill:#e9969e}
 .document-paper::selection,.document-paper *::selection{background:#dce3ff;color:#1e2d62}
 .document-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:70px;padding:16px 22px;border-top:1px solid #ececf1;background:#fcfcfd}
 .document-footer>span{font-size:11px;color:#969bab;line-height:1.6}

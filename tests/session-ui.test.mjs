@@ -94,3 +94,15 @@ test('followup editor does not repeat equal node content in the optional descrip
   const html=render({type:'solution',answer});
   assert.ok(html.includes('name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요."></textarea>'));
 });
+
+
+test('highlighter follows the stroke rather than selecting text between endpoints',()=>{
+  const code=source.slice(source.indexOf('function strokeHits('),source.indexOf('function sourceGlyphs('));
+  const hit=runInNewContext(code+';strokeHits');
+  const glyphs=[{id:'a',rects:[{left:0,right:10,top:0,bottom:20}]},{id:'b',rects:[{left:20,right:30,top:0,bottom:20}]},{id:'c',rects:[{left:0,right:10,top:40,bottom:60}]}];
+  assert.deepEqual(Array.from(hit(glyphs,{x:2,y:10},{x:28,y:10}),g=>g.id),['a','b']);
+  assert.deepEqual(Array.from(hit(glyphs,{x:5,y:10},{x:5,y:50}),g=>g.id),['a','c']);
+  assert.equal(hit(glyphs,{x:100,y:10},{x:100,y:50}).length,0);
+  assert.equal(hit(glyphs,{x:5,y:30},{x:6,y:30}).length,0);
+  assert.equal(hit(glyphs,{x:5,y:10},{x:5,y:10}).length,1);
+});
