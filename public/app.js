@@ -766,7 +766,7 @@ document.addEventListener('click', async e => {
   if(action==='source-tab'||action==='trace-node'){tab='map';graphProject=room.id;selectedSourceId=id;mapMode='sources';graphSelection=null;graphPanel=null;graphView=null;render();return;}
   if(action==='show-gaps'){showGaps=!showGaps;graphPanel=showGaps?'gaps':null;graphSelection=null;graphView=null;render();return;}
   if(action==='select-gap'){graphSelection=id;graphPanel='gaps';render();return;}
-  if(action==='view-node'||action==='focus-rec-map'){const target=action==='view-node'?id:room.recommendations.find(r=>r.key===key)?.targetId;tab='map';graphProject=room.id;mapMode='graph';graphScope='all';showGaps=action==='focus-rec-map';graphSelection=target;graphPanel='node';graphView=null;render();return;}
+  if(action==='view-node'||action==='focus-rec-map'){const target=action==='view-node'?id:room.recommendations.find(r=>r.key===key)?.targetId;tab='map';graphProject=room.id;mapMode='graph';graphScope='all';showGaps=action==='focus-rec-map';graphSelection=target;graphPanel='node';graphView=null;render();window.scrollTo(0,0);return;}
 
   if(action==='graph-align'){busy=true;try{room=await request('positions',{positions:Object.fromEntries(graphData.nodes.filter(n=>!n.temporary).map(n=>[n.id,null]))});graphView=null;render();mountGraph(true);toast('현재 보이는 노드를 좌→우로 정렬했습니다.');}catch(error){toast(error.message,true);}finally{busy=false;}return;}
   if(action==='new-demo'||action==='example-map'){
