@@ -315,21 +315,21 @@ export function createMock(storage) {
       } else if(action==='sessions') {
         const type=kind(input.type),target=room.nodes.find(n=>n.id===input.targetId)||null;
         if(!QUESTIONS[type]||!validParent(type,target))fail('올바른 안건 대상을 선택해 주세요.');
-        let meeting=room.meetings.find(m=>m.status==='open');
-        if(!meeting){meeting={id:randomUUID(),title:`세션 ${room.meetings.length+1}`,status:'open',phase:'planning',createdAt:new Date().toISOString()};room.meetings.push(meeting);}
         const rec=recommendations(room).find(r=>r.key===input.key)||recommendations(room).find(r=>r.type===type&&r.targetId===target?.id);
         if(input.key&&(!rec||rec.key!==input.key||rec.type!==type||rec.targetId!==target?.id))fail('현재 추천 안건을 선택해 주세요.');
-        if(rec?.plannedAgendaId)fail('이 추천은 이미 진행 중인 안건에 있습니다.');
-        const next=newSession(type,target?.id);next.meetingId=meeting.id;
-        if(rec){next.question=rec.question;next.planKey=rec.key;next.targetIds=rec.targetIds;next.reviewRequired=rec.type==='evidence'&&!rec.gap;}
-        room.sessions.push(next);
-      } else if(action==='start-session'||action==='wrap-session') {
+        if(rec?.plannedAgendaId)fail('이 추천은 이미 지정한 안건에 있습니다.');
+        let meeting=room.meetings.find(m=>m.status==='open');
+        if(!meeting){meeting={id:randomUUID(),title:`세션 ${room.meetings.length+1}`,status:'open',phase:'planning',createdAt:new Date().toISOString()};room.meetings.push(meeting);}
+        const saved=rec&&room.sessions.find(s=>s.status==='deferred'&&!s.archivedAt&&s.planKey===rec.key);
+        const next=saved||newSession(type,target?.id);
+        if(saved&&next.meetingId!==meeting.id)next.previousMeetingId=next.meetingId;
+        next.meetingId=meeting.id;next.status='open';
+        if(rec&&!saved){next.question=rec.question;next.planKey=rec.key;next.targetIds=rec.targetIds;next.reviewRequired=rec.type==='evidence'&&!rec.gap;}
+        if(!saved)room.sessions.push(next);
+      } else if(action==='start-session') {
         const meeting=room.meetings.find(m=>m.id===input.meetingId&&m.status==='open');
-        if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id&&!s.archivedAt&&(s.status==='open'||meeting.phase==='wrapup'))) {
-          if(action==='start-session')fail('진행할 안건을 먼저 담아 주세요.');
-          if(!meeting)fail('진행 중인 세션을 선택해 주세요.');
-        }
-        meeting.phase=action==='start-session'?'active':'wrapup';
+        if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id&&!s.archivedAt&&s.status==='open'))fail('진행할 안건을 먼저 지정해 주세요.');
+        meeting.phase='active';
       } else if(action==='defer-agenda'||action==='resume-agenda') {
         if(!session||session.archivedAt)fail('안건을 찾을 수 없습니다.');
         if(action==='defer-agenda'){

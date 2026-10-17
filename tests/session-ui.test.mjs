@@ -69,8 +69,8 @@ test('recommendation diagram uses actual context and keeps long Korean labels wi
 test('session hub shows multiple agendas and retains the selected agenda',()=>{
   const code=source.slice(source.indexOf('const agendaTitle='),source.indexOf('function sourcePanel('));
   const room={sessions:[{id:'one',meetingId:'m',status:'open',flow:'problem-selection',question:'첫 질문'},{id:'two',meetingId:'m',status:'open',flow:'problem-selection',question:'둘째 질문'}],nodes:[]};
-  const html=runInNewContext(code+'\nsessionHubContent()',{room,selectedAgendaId:'two',activeMeeting:()=>({id:'m',title:'세션'}),heading:(t,_subtitle,action)=>t+action,icon:()=>'',esc:x=>String(x??''),TYPES:{},sessionContent:()=>'<p>선택한 안건 입력</p>',recs:()=>'<section>추천 카드</section>'});
-  assert.ok(html.includes('value="one"'));assert.ok(html.includes('value="two" selected'));assert.ok(html.includes('세션 정리</button>'));assert.ok(html.includes('선택한 안건 입력'));
+  const html=runInNewContext(code+'\nsessionHubContent()',{room,selectedAgendaId:'two',activeMeeting:()=>({id:'m',title:'세션'}),preparingMeeting:()=>null,heading:(t,_subtitle,action)=>t+action,icon:()=>'',esc:x=>String(x??''),TYPES:{},sessionContent:()=>'<p>선택한 안건 입력</p>',recs:()=>'<section>추천 카드</section>'});
+  assert.ok(html.includes('value="one"'));assert.ok(html.includes('value="two" selected'));assert.ok(html.includes('세션 마치기</button>'));assert.ok(html.includes('선택한 안건 입력'));
 });
 
 test('selected-node panel shows equal title and description once, with a readable source',()=>{
@@ -164,4 +164,29 @@ test('moving on saves other answers and an unsubmitted new source without losing
   assert.equal(saved[0].candidate.fields.who,'직접 보완한 대상');assert.deepEqual(saved[1],selected);
   assert.equal(saved[2].raw,'새로운 경험은 회의에서 말을 꺼내기 어렵다.');assert.equal(drafts.get('new'),null);
   assert.equal(drafts.get(first.id).fields.who,'직접 보완한 대상');
+});
+
+function renderHub(room,selectedAgendaId) {
+  const code=source.slice(source.indexOf('const agendaTitle='),source.indexOf('function sourcePanel('));
+  return runInNewContext(code+';sessionHubContent()',{room,selectedAgendaId,activeMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase!=='planning'),preparingMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase==='planning'),heading:(t,p,a)=>`<h1>${t}</h1><p>${p}</p>${a}`,icon:()=>'',esc:x=>String(x??''),TYPES:{problem:'문제 정의'},sessionContent:()=>'<p>입력 화면</p>',recs:()=>'<section>이어서 살펴볼 주제</section>'});
+}
+test('without an active session the hub prepares agendas before opening any editor',()=>{
+  const room={meetings:[{id:'m',status:'open',phase:'planning'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true,answers:[]}],nodes:[]};
+  const html=renderHub(room,'a');assert.ok(html.includes('<h1>다음 세션 준비</h1>'));assert.ok(html.includes('이 안건으로 세션 시작'));assert.ok(html.includes('준비한 안건'));assert.ok(!html.includes('<p>입력 화면</p>'));assert.ok(!html.includes('data-action="open-agenda"'));assert.ok(!html.includes('세션 정리'));
+  room.sessions=[];assert.ok(renderHub(room).includes('data-action="start-session" disabled'));
+});
+test('completed and legacy wrap-up sessions show a compact receipt immediately before next topics',()=>{
+  const room={meetings:[{id:'m',title:'세션 1',status:'open',phase:'wrapup'}],sessions:[{id:'a',meetingId:'m',status:'published',type:'problem',flow:true}],nodes:[{sessionId:'a'}]};
+  const html=renderHub(room,'a');assert.ok(html.includes('agenda-receipt'));assert.ok(html.includes('맵에 연결했습니다'));assert.ok(html.includes('세션 마치기'));assert.ok(html.includes('이어서 살펴볼 주제'));assert.ok(!html.includes('guided-layout'));assert.ok(!html.includes('다음 논의를 선택'));assert.ok(!html.includes('wrap-session'));
+});
+test('selecting a missing node and assigning it leaves the map and current agenda in place',async()=>{
+  const data=new Map(),mock=createMock({getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}),created=await mock.request('projects',{example:true});
+  let listener;const context={room:created.room,tab:'map',graphSelection:null,graphPanel:null,selectedAgendaId:created.room.sessions[0].id,busy:false,dirty:false,storageAvailable:true,activeMeeting:()=>null,render(){},toast(){},document:{addEventListener:(_name,fn)=>listener=fn,querySelector:()=>null}};
+  context.request=(a,v)=>mock.request(a,v,'POST',context.room.id);
+  const code=source.slice(source.indexOf("document.addEventListener('click', async e =>"),source.indexOf("window.addEventListener('beforeunload'"));runInNewContext(code,context);
+  const rec=context.room.recommendations.find(r=>r.gap),selected=context.selectedAgendaId;
+  await listener({target:{closest:()=>({dataset:{action:'select-gap',id:rec.gap.id}})}});assert.equal(context.tab,'map');assert.equal(context.graphSelection,rec.gap.id);assert.equal(context.graphPanel,'gaps');
+  await listener({target:{closest:()=>({dataset:{action:'plan-rec',key:rec.key}})}});assert.equal(context.tab,'map');assert.equal(context.graphSelection,rec.gap.id);assert.equal(context.selectedAgendaId,selected);assert.equal(context.room.recommendations.find(r=>r.key===rec.key).plannedAgendaId,context.room.sessions.at(-1).id);
+  const inspector=source.slice(source.indexOf('function gapInspector('),source.indexOf('function sessionContent()'))+source.slice(source.indexOf('function planAgendaButton('),source.indexOf('function recommendationCard('));
+  const html=runInNewContext(inspector+';gapInspector(room.recommendations)',{...context,esc:String});assert.equal((html.match(/<article>/g)||[]).length,1);assert.ok(html.includes('안건으로 지정됨'));assert.ok(html.includes('disabled'));assert.ok(!html.includes('세션에서 안건 보기'));
 });

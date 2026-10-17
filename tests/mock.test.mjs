@@ -232,7 +232,7 @@ test('multiple experiences in one agenda retain individual source ranges and pro
 test('a session is planned before progress and unfinished agendas can continue after completion',async()=>{
   const f=await fixture();let r=await f.get(),s=r.sessions[0],m=r.meetings[0];assert.equal(m.phase,'planning');
   r=await f.act('start-session',{meetingId:m.id});assert.equal(r.meetings[0].phase,'active');
-  await f.act('answers',{sessionId:s.id,raw:'계속 이어갈 경험'});await f.act('wrap-session',{meetingId:m.id});
+  await f.act('answers',{sessionId:s.id,raw:'계속 이어갈 경험'});
   r=await f.act('close-meeting',{meetingId:m.id,carry:true});assert.equal(r.sessions[0].status,'deferred');assert.equal(r.sessions[0].archivedAt,undefined);assert.deepEqual(r.nodes,[]);
   await assert.rejects(f.act('answers',{sessionId:s.id,raw:'보류 중 변경'}));
   r=await f.act('resume-agenda',{sessionId:s.id});assert.equal(r.sessions[0].id,s.id);assert.equal(r.sessions[0].answers[0].raw,'계속 이어갈 경험');assert.notEqual(r.sessions[0].meetingId,m.id);assert.equal(r.meetings.at(-1).phase,'planning');
@@ -268,12 +268,11 @@ test('a followup node can keep its original content without an extra description
 });
 
 
-test('a session can return from wrap-up when all its agendas were deferred',async()=>{
-  const f=await fixture();let r=await f.get(),s=r.sessions[0];await f.act('start-session',{meetingId:s.meetingId});
-  await f.act('defer-agenda',{sessionId:s.id});await f.act('wrap-session',{meetingId:s.meetingId});
-  r=await f.act('start-session',{meetingId:s.meetingId});assert.equal(r.meetings[0].phase,'active');assert.equal(r.sessions[0].status,'deferred');
+test('a legacy wrap-up session can finish directly without a wrap-up action',async()=>{
+  const f=await fixture();const s=(await f.get()).sessions[0];
+  const stored=JSON.parse(f.saved.getItem('teamflow.mock.v1'));stored.rooms[0].meetings[0].phase='wrapup';f.saved.setItem('teamflow.mock.v1',JSON.stringify(stored));
+  const r=await f.act('close-meeting',{meetingId:s.meetingId,carry:true});assert.equal(r.meetings[0].status,'published');assert.equal(r.sessions[0].status,'deferred');
 });
-
 
 test('a highlighter stroke paints idempotently and erases only traversed letters',()=>{
   const raw='학생은 회의에서 질문을 정했다.';
@@ -398,4 +397,27 @@ test('a whitespace-only selected fragment never becomes an empty component card'
   await f.act('confirm',{sessionId:s.id,fields:{...fieldsFromSpans(raw,spans),what:'질문을 정하지 못했다.'},spans});
   r=await f.act('publish',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});
   assert.equal(r.nodes.filter(n=>n.type==='subject').length,1);assert.ok(r.nodes.every(n=>n.title.trim()));
+});
+
+test('assigning a graph gap queues an agenda without changing the current session or graph',async()=>{
+  const f=await fixture();let r=await f.finishFirst(),current=r.sessions[0],meeting=r.meetings[0];
+  r=await f.act('sessions',{type:'problem'});await f.act('start-session',{meetingId:meeting.id});const inProgress=r.sessions.at(-1);
+  await f.act('answers',{sessionId:inProgress.id,raw:'진행 중인 경험'});r=await f.get();
+  const rec=r.recommendations[0],graph=structuredClone({nodes:r.nodes,edges:r.edges});
+  r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const queued=r.sessions.at(-1);
+  assert.equal(queued.meetingId,meeting.id);assert.equal(queued.answers.length,0);assert.equal(r.meetings.length,1);assert.equal(r.meetings[0].phase,'active');
+  assert.deepEqual({nodes:r.nodes,edges:r.edges},graph);assert.equal(r.sessions.find(s=>s.id===inProgress.id).answers[0].raw,'진행 중인 경험');assert.equal(r.sessions[0].id,current.id);
+  const before=f.saved.getItem('teamflow.mock.v1');await assert.rejects(f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key}));assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+  r=await f.act('close-meeting',{meetingId:meeting.id,carry:true});assert.ok(r.sessions.filter(s=>s.status==='deferred').length===2);
+  r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});
+  assert.equal(r.sessions.filter(s=>s.planKey===rec.key).length,1);assert.equal(r.sessions.find(s=>s.planKey===rec.key).id,queued.id);assert.equal(r.meetings.at(-1).phase,'planning');
+  r=await f.act('start-session',{meetingId:r.meetings.at(-1).id});assert.equal(r.meetings.at(-1).phase,'active');assert.deepEqual({nodes:r.nodes,edges:r.edges},graph);
+});
+test('reassigning a deferred recommendation preserves its original answer and local draft key',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const rec=r.recommendations[0];
+  r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const s=r.sessions.at(-1);
+  r=await f.act('answers',{sessionId:s.id,raw:'원래 의견\n그대로 보관'});const answer=r.sessions.at(-1).answers[0];
+  const key=`teamflow.mock.draft.${f.id}.${s.id}.local`;f.saved.setItem(key,JSON.stringify({raw:'작성 중인 초안'}));
+  await f.act('defer-agenda',{sessionId:s.id});r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});
+  const restored=r.sessions.find(x=>x.id===s.id);assert.deepEqual(restored.answers[0],answer);assert.equal(restored.status,'open');assert.equal(JSON.parse(f.saved.getItem(key)).raw,'작성 중인 초안');
 });
