@@ -202,9 +202,9 @@
 .planning-agendas>h2{font-size:19px;margin-bottom:10px}
 .planning-agendas>p{font-size:12px;color:#9499a7;line-height:1.8}
 .planning-agendas .agenda-list{margin:20px 0 0;padding:0;border:0}
-.planning-agenda-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
-.planning-agenda-row>button:first-child{flex:1;min-width:0}
-.planning-agenda-row .agenda-remove{padding:8px;color:#8c95aa;flex-shrink:0}
+.planning-agenda-row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:8px;align-items:center;margin-bottom:8px}
+.planning-agenda-row>button:first-child{min-width:0}
+.planning-agendas .agenda-list .agenda-remove{width:34px;height:34px;padding:8px;align-items:center;justify-content:center;color:#8c95aa}
 .planning-agendas .agenda-list .planning-agenda-row>button:first-child{padding:20px 14px;border:1px solid #e9eaf0;border-radius:7px;margin-bottom:0;background:#fff;align-items:flex-start;gap:18px}
 .planning-agendas .agenda-list button.selected{background:#f7f8fe;border-color:#cbd3ee}
 .agenda-number{font-size:11px;color:#9da5b8;padding-top:4px}
