@@ -99,9 +99,9 @@ test('invalid links and failed storage do not destroy the previous state',async(
 });
 test('published artifact contains only static mock files and relative entry assets',async()=>{
   await import('../scripts/build.mjs');
-  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','graph.mjs','index.html','mock.mjs','style.css']);
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','cmaps','evidence-file.mjs','graph.mjs','index.html','mock.mjs','pdf.min.mjs','pdf.worker.min.mjs','pdfjs-LICENSE','style.css']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
-  const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+  const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
 });
 
 test('multiple agendas share a meeting and keep their own drafts and confirmation state',async()=>{
@@ -420,4 +420,18 @@ test('reassigning a deferred recommendation preserves its original answer and lo
   const key=`teamflow.mock.draft.${f.id}.${s.id}.local`;f.saved.setItem(key,JSON.stringify({raw:'작성 중인 초안'}));
   await f.act('defer-agenda',{sessionId:s.id});r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});
   const restored=r.sessions.find(x=>x.id===s.id);assert.deepEqual(restored.answers[0],answer);assert.equal(restored.status,'open');assert.equal(JSON.parse(f.saved.getItem(key)).raw,'작성 중인 초안');
+});
+
+test('file evidence preserves exact citation and supports direct edit and session publication',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const target=r.nodes[0];
+  const excerpt='  첫 줄\n둘째 줄 ',sourceFile={id:'fixture-file',name:'관찰.txt',kind:'text',page:1,start:2,end:2+excerpt.length};
+  r=await f.act('nodes',{type:'evidence',title:'관찰 결과',detail:'인용의 해석',targetIds:[target.id],relation:'challenges',sourceRef:'관찰.txt',sourceExcerpt:excerpt,sourceFile});
+  let node=r.nodes.at(-1);assert.deepEqual(node.sourceFile,sourceFile);assert.equal(node.sourceExcerpt,excerpt);assert.ok(r.edges.some(e=>e.from===node.id&&e.relation==='challenges'));
+  r=await f.act(`nodes/${node.id}`,{...node,title:'다듬은 해석',targetIds:[target.id],relation:'supports'},'PATCH');
+  assert.deepEqual(r.nodes.at(-1).sourceFile,sourceFile);assert.equal(r.nodes.at(-1).sourceExcerpt,excerpt);
+  r=await f.act('sessions',{type:'evidence',targetId:target.id});const s=r.sessions.at(-1);
+  await f.act('answers',{sessionId:s.id,raw:excerpt});await f.act('summarize',{sessionId:s.id});
+  await f.act('confirm',{sessionId:s.id,title:'세션 근거',sourceRef:'관찰.txt',sourceExcerpt:excerpt,sourceFile,relation:'supports'});
+  r=await f.act('publish',{sessionId:s.id});node=r.nodes.at(-1);assert.deepEqual(node.sourceFile,sourceFile);assert.equal(node.sourceExcerpt,excerpt);
+  const before=await f.get();await assert.rejects(f.act('nodes',{type:'evidence',title:'잘못된 근거',detail:'x',targetIds:[target.id],sourceExcerpt:excerpt,sourceFile:{...sourceFile,end:999}}));assert.deepEqual(await f.get(),before);
 });

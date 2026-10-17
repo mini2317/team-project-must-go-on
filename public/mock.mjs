@@ -1,3 +1,4 @@
+import {citation} from './evidence-file.mjs';
 const randomUUID = () => crypto.randomUUID();
 
 export const TYPES = { problem: '문제 정의', subject: '대상', context: '상황', observation: '불편', solution: '해결안', evidence: '근거', decision: '결정' };
@@ -182,7 +183,7 @@ export function paintSpan(raw,spans,label,start,end,erase=false) {
 function followupGraph(session,room) {
   const graph={nodes:[],edges:[]};
   for(const answer of session.answers){
-    const c=answer.candidate,node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt}:{})};
+    const c=answer.candidate,node={id:randomUUID(),type:session.type,title:c.title,detail:c.detail,reason:c.reason||'',source:answer.raw,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1,...(session.type==='evidence'?{sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt,sourceFile:c.sourceFile}:{})};
     graph.nodes.push(node);
     for(const targetId of session.targetIds||[session.targetId].filter(Boolean))graph.edges.push(nodeEdge(node,room.nodes.find(n=>n.id===targetId),c.relation));
   }
@@ -200,7 +201,8 @@ function problemGraph(session) {
 function evidenceValues(input) {
   const relation=input.relation||'supports';
   if(!['supports','challenges'].includes(relation))fail('뒷받침 또는 반박을 선택해 주세요.');
-  return {relation,sourceRef:input.sourceRef?text(input.sourceRef,'자료 출처',2000):'',sourceExcerpt:input.sourceExcerpt?text(input.sourceExcerpt,'인용·관찰 내용'):''};
+  const sourceExcerpt=optionalSourceText(input.sourceExcerpt,'인용·관찰 내용');
+  return {relation,sourceRef:input.sourceRef?text(input.sourceRef,'자료 출처',2000):'',sourceExcerpt,sourceFile:citation(input.sourceFile,sourceExcerpt)};
 }
 function connections(room,node,input) {
   const ids=input.targetIds??[];
@@ -373,7 +375,7 @@ export function createMock(storage) {
         if(!node)fail('노드를 찾을 수 없습니다.');
         const edges=connections(room,node,input);
         Object.assign(node,{title:text(input.title,'노드 내용'),detail:text(input.detail,'설명'),reason:input.reason===undefined?(node.reason||''):typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),version:node.version+1});
-        if(node.type==='evidence'){const values=evidenceValues(input);node.sourceRef=values.sourceRef;node.sourceExcerpt=values.sourceExcerpt;}
+        if(node.type==='evidence'){const values=evidenceValues(input);node.sourceRef=values.sourceRef;node.sourceExcerpt=values.sourceExcerpt;node.sourceFile=values.sourceFile;}
         if(action==='nodes')room.nodes.push(node);
         else room.edges=room.edges.filter(e=>node.type==='evidence'?!(e.from===node.id&&['supports','challenges'].includes(e.relation)):!(e.to===node.id&&!['supports','challenges'].includes(e.relation)));
         room.edges.push(...edges);

@@ -1,3 +1,4 @@
+import {citation,originalOffset,quoteFrom,readEvidenceFile,storeEvidenceFile,getEvidenceFile} from './evidence-file.mjs';
 import {createMock,DEMO_EXPERIENCE,sourceTraces,selectSpan,fieldsFromSpans} from './mock.mjs';
 import {withRecommendedGaps,layoutGraph,resizeGraph,dragPosition,edgeRoute,fitGraph} from './graph.mjs';
 const app = document.querySelector('#app');
@@ -184,7 +185,7 @@ function nodeInspector(node) {
   const same=(a,b)=>a?.trim()===b?.trim();
   const detail=node.detail&&!same(node.title,node.detail)&&!same(node.source,node.detail)?node.detail:'';
   const meeting=room.meetings.find(m=>m.id===room.sessions.find(s=>s.id===node.sessionId)?.meetingId);
-  return `<div class="inspector-actions"><button class="quiet small" data-action="edit-node" data-id="${esc(node.id)}">${icon('edit')} 편집</button>${node.type!=='evidence'?`<button class="quiet small" data-action="add-evidence" data-id="${esc(node.id)}">${icon('plus')} 근거 연결</button>`:''}</div><div class="inspector-body"><section class="inspector-section"><h3>내용</h3><p class="node-content">${esc(node.title)}</p>${detail?`<p class="inspector-detail">${esc(detail)}</p>`:''}</section><section class="inspector-section"><h3>남긴 이유</h3><p class="${node.reason?'':'muted'}">${node.reason?esc(node.reason):'아직 기록하지 않았습니다.'}</p></section><section class="inspector-section"><h3>연결</h3>${related.length?related.map(e=>{const other=room.nodes.find(n=>n.id===(e.from===node.id?e.to:e.from));return other?`<button class="neighbor type-${other.type}" data-action="select-node" data-id="${esc(other.id)}"><span>${e.from===node.id?'→ ':'← '}${relationName(e.relation)}</span><strong>${icon(other.type)} ${esc(other.title)}</strong></button>`:'';}).join(''):'<p class="muted">아직 연결이 없습니다.</p>'}</section>${node.sourceRef||node.sourceExcerpt?`<section class="inspector-section"><h3>근거 자료</h3>${node.sourceRef?`<dl><dt>출처</dt><dd>${esc(node.sourceRef)}</dd></dl>`:''}${node.sourceExcerpt?`<dl><dt>인용·관찰 내용</dt><dd>${esc(node.sourceExcerpt)}</dd></dl>`:''}</section>`:''}${node.source?`<section class="inspector-section"><div class="inspector-section-heading"><h3>출발한 원문</h3>${origin?`<button class="quiet small" data-action="trace-node" data-id="${esc(origin.id)}">${icon('file')} 추적</button>`:''}</div><p class="source-meta">${esc(node.author)}${meeting?' · '+esc(meeting.title):''}</p>${same(node.source,node.title)?'<p class="muted">위 내용은 원문과 같습니다.</p>':`<blockquote class="source-document">${markedSource(node.source,origin?.candidate?.analysis)}</blockquote>`}</section>`:'<section class="inspector-section"><h3>출처</h3><p class="muted">맵에서 직접 작성한 노드입니다.</p></section>'}</div>`;
+  return `<div class="inspector-actions"><button class="quiet small" data-action="edit-node" data-id="${esc(node.id)}">${icon('edit')} 편집</button>${node.type!=='evidence'?`<button class="quiet small" data-action="add-evidence" data-id="${esc(node.id)}">${icon('plus')} 근거 연결</button>`:''}</div><div class="inspector-body"><section class="inspector-section"><h3>내용</h3><p class="node-content">${esc(node.title)}</p>${detail?`<p class="inspector-detail">${esc(detail)}</p>`:''}</section><section class="inspector-section"><h3>남긴 이유</h3><p class="${node.reason?'':'muted'}">${node.reason?esc(node.reason):'아직 기록하지 않았습니다.'}</p></section><section class="inspector-section"><h3>연결</h3>${related.length?related.map(e=>{const other=room.nodes.find(n=>n.id===(e.from===node.id?e.to:e.from));return other?`<button class="neighbor type-${other.type}" data-action="select-node" data-id="${esc(other.id)}"><span>${e.from===node.id?'→ ':'← '}${relationName(e.relation)}</span><strong>${icon(other.type)} ${esc(other.title)}</strong></button>`:'';}).join(''):'<p class="muted">아직 연결이 없습니다.</p>'}</section>${node.sourceRef||node.sourceExcerpt?`<section class="inspector-section"><h3>근거 자료</h3>${node.sourceFile?`<button class="small" data-action="view-file-citation" data-id="${esc(node.id)}">${icon('file')} 파일·인용 위치 보기</button>`:''}${node.sourceRef?`<dl><dt>출처</dt><dd>${esc(node.sourceRef)}</dd></dl>`:''}${node.sourceExcerpt?`<dl><dt>인용·관찰 내용</dt><dd>${esc(node.sourceExcerpt)}</dd></dl>`:''}</section>`:''}${node.source?`<section class="inspector-section"><div class="inspector-section-heading"><h3>출발한 원문</h3>${origin?`<button class="quiet small" data-action="trace-node" data-id="${esc(origin.id)}">${icon('file')} 추적</button>`:''}</div><p class="source-meta">${esc(node.author)}${meeting?' · '+esc(meeting.title):''}</p>${same(node.source,node.title)?'<p class="muted">위 내용은 원문과 같습니다.</p>':`<blockquote class="source-document">${markedSource(node.source,origin?.candidate?.analysis)}</blockquote>`}</section>`:`<section class="inspector-section"><h3>출처</h3><p class="muted">${node.sourceFile?'첨부 파일의 인용문에서 연결한 근거입니다.':'맵에서 직접 작성한 노드입니다.'}</p></section>`}</div>`;
 }
 function mountGraph(showAll=false) {
   graphResize?.disconnect();graphEvents?.abort();
@@ -304,7 +305,7 @@ function sessionHubContent() {
   const intro=heading(meeting?.title||'다음 세션 준비',meeting?'같은 목표를 따라 안건과 결과를 이어갑니다. 세션은 여러 회의에 걸쳐 계속할 수 있습니다.':'현재 진행 중인 세션이 없습니다. 다룰 안건을 모은 뒤 시작하세요.',`<div class="row wrap"><button data-action="new-problem">${icon('plus')} 문제 찾기 안건</button>${meeting?'<button data-action="close-meeting">세션 마치기</button>':''}</div>`);
   const agendaNav=meeting?`<div class="session-route"><div class="agenda-switch"><label for="agenda-picker">현재 안건</label><select id="agenda-picker"><option value="" ${viewed?'':'selected'} disabled>안건을 지정해 주세요</option>${agendas.map((s,i)=>`<option value="${esc(s.id)}" ${viewed?.id===s.id?'selected':''}>${i+1}. ${s.status==='published'?'완료 · ':''}${esc(agendaTitle(s))}</option>`).join('')}</select>${viewed?agendaManagement(viewed):''}</div></div>`:'';
   const body=meeting&&viewed?`<section class="agenda-editor ${viewed.status==='published'?'is-complete':''}" aria-label="선택한 안건">${viewed.status==='open'?sessionContent():completedAgenda(viewed)}</section>`:'';
-  const plan=queued.length||!meeting?`<section class="planning-agendas"><h2>${meeting?'다음 회의 안건':'준비한 안건'}</h2>${queued.length?agendaRows(queued,!!meeting):'<p class="empty-agenda">아직 지정한 안건이 없습니다.</p>'}${!meeting?`<footer class="session-start"><button class="primary" data-action="start-session" ${queued.length?'':'disabled'}>이 안건으로 세션 시작하기 ${icon('next')}</button></footer>`:''}</section>`:'';
+  const plan=queued.length||!meeting?`<section class="planning-agendas"><h2>${meeting?'다음 회의 안건':'준비한 안건'}</h2>${queued.length?agendaRows(queued,!!meeting):'<p class="empty-agenda">아직 지정한 안건이 없습니다.</p>'}${!meeting?`<footer class="session-start"><button data-action="browse-agendas">${icon('map')} 아이디어 맵에서 안건 찾아보기</button><button class="primary" data-action="start-session" ${queued.length?'':'disabled'}>이 안건으로 세션 시작하기 ${icon('next')}</button></footer>`:''}</section>`:'';
   const backlog=deferred.length?`<section class="backlog"><h2>보류한 안건</h2><p>미완료 안건의 원문과 작성 내용이 보관되어 있습니다.</p>${deferred.map(s=>`<article><div><small>${TYPES[s.type]} · 작성 내용 보관됨</small><h3>${esc(agendaTitle(s))}</h3></div><button data-action="resume-agenda" data-id="${esc(s.id)}">다음 회의 안건으로 지정 ${icon('next')}</button></article>`).join('')}</section>`:'';
   const archive=removed.length?`<details class="removed-agendas"><summary>제외한 안건 ${removed.length}개</summary><p class="muted">답변·초안·연결한 노드는 보존됩니다.</p>${removed.map(s=>`<div class="removed-agenda"><span>${esc(agendaTitle(s))}</span><button class="small" data-action="restore-agenda" data-id="${esc(s.id)}">복구</button></div>`).join('')}</details>`:'';
   return `<div class="session-hub" data-phase="${meeting?'active':'planning'}">${intro}${agendaNav}${body}${plan}${recs()}${backlog}${archive}</div>`;
@@ -327,7 +328,7 @@ function sessionContent() {
   const values=draft?.answerVersion===mine?.version?{...c,...draft}:c;
   const targets=(s.targetIds||[s.targetId]).map(id=>room.nodes.find(n=>n.id===id)).filter(Boolean);
   const canReview=s.answers.length>0;
-  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${navigatorHeading(writing?'01 · 의견 작성':'02 · 노드 확인',writing?'이 질문에 대한 의견을 적으세요':'맵에 남길 내용을 확인하세요',writing?'하나의 안건에 여러 의견을 모을 수 있습니다. 각 의견의 원문과 이유를 보존합니다.':'원문과 의미가 같은지 확인하고 필요한 내용과 이유를 보완하세요.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 노드 내용 확인 →</button>':''}<section class="navigator-targets"><h3>${targets.length>1?'함께 비교할 대안':'연결할 대상'}</h3>${targets.map(n=>`<p>${icon(n.type)} ${esc(n.title)}</p>`).join('')}</section>${!writing?`<form id="candidate-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}"><label for="candidate-title">맵에 남길 내용</label><textarea id="candidate-title" name="title" maxlength="4000">${esc(values?.title)}</textarea><label for="candidate-detail">추가 설명 <span class="muted">선택</span></label><textarea id="candidate-detail" name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요.">${esc(values?.detail?.trim()===values?.title?.trim()?'':values?.detail)}</textarea><label for="candidate-reason">이 내용을 남길 이유</label><textarea id="candidate-reason" name="reason" maxlength="2000">${esc(values?.reason)}</textarea>${s.type==='evidence'?evidenceInputs(values):''}<button type="submit" class="quiet full">의견 저장</button></form>`:''}<div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.answers.length}개 의견 · 나중에 수정할 수 있습니다.</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>맵으로 이어가기 ${icon('next')}</button>${canReview?'<button class="quiet full" data-action="finalize">연결 미리보기</button>':''}</div></aside></div>`;
+  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${navigatorHeading(writing?'01 · 의견 작성':'02 · 노드 확인',writing?'이 질문에 대한 의견을 적으세요':'맵에 남길 내용을 확인하세요',writing?'하나의 안건에 여러 의견을 모을 수 있습니다. 각 의견의 원문과 이유를 보존합니다.':'원문과 의미가 같은지 확인하고 필요한 내용과 이유를 보완하세요.')}${writing?`${s.type==='evidence'?evidenceInputs(draft):''}<button type="submit" form="answer-form" class="primary full navigator-next">다음: 노드 내용 확인 →</button>`:''}<section class="navigator-targets"><h3>${targets.length>1?'함께 비교할 대안':'연결할 대상'}</h3>${targets.map(n=>`<p>${icon(n.type)} ${esc(n.title)}</p>`).join('')}</section>${!writing?`<form id="candidate-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}"><label for="candidate-title">맵에 남길 내용</label><textarea id="candidate-title" name="title" maxlength="4000">${esc(values?.title)}</textarea><label for="candidate-detail">추가 설명 <span class="muted">선택</span></label><textarea id="candidate-detail" name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요.">${esc(values?.detail?.trim()===values?.title?.trim()?'':values?.detail)}</textarea><label for="candidate-reason">이 내용을 남길 이유</label><textarea id="candidate-reason" name="reason" maxlength="2000">${esc(values?.reason)}</textarea>${s.type==='evidence'?evidenceInputs(values):''}<button type="submit" class="quiet full">의견 저장</button></form>`:''}<div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.answers.length}개 의견 · 나중에 수정할 수 있습니다.</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>맵으로 이어가기 ${icon('next')}</button>${canReview?'<button class="quiet full" data-action="finalize">연결 미리보기</button>':''}</div></aside></div>`;
 }
 function historyContent() {
   const meetings=(room.meetings||[]).filter(m=>room.sessions.some(s=>s.meetingId===m.id&&s.status==='published')).toReversed();
@@ -342,9 +343,34 @@ function render() {
   mountGraph();syncSourceFields();
 }
 function evidenceInputs(node, relation='supports') {
-  return `<label for="evidence-relation">이 근거가 연결 대상에 하는 역할</label><select id="evidence-relation" name="relation"><option value="supports" ${(node?.relation||relation)==='supports'?'selected':''}>뒷받침한다</option><option value="challenges" ${(node?.relation||relation)==='challenges'?'selected':''}>반박한다</option></select><label for="evidence-source">자료 출처</label><input id="evidence-source" name="sourceRef" maxlength="2000" value="${esc(node?.sourceRef||'')}" placeholder="문서명·URL·조사 일자 등"><label for="evidence-excerpt">인용·관찰 내용</label><textarea id="evidence-excerpt" name="sourceExcerpt" maxlength="4000" placeholder="자료에서 확인한 내용과 한계를 기록하세요.">${esc(node?.sourceExcerpt||'')}</textarea>`;
+  const attached=node?.sourceFile;
+  return `<section class="file-evidence"><h3>${icon('file')} 파일에서 근거 가져오기</h3><label class="file-picker" for="evidence-file">PDF · TXT · MD 파일 선택</label><input type="file" id="evidence-file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"><p class="inline-info">${icon('info')}<span>10MB · PDF 100쪽까지. 원본과 인용문은 이 브라우저에만 보관됩니다.</span></p><p id="file-status" role="status"></p><div id="file-preview" hidden></div><input type="hidden" id="evidence-file-citation" name="sourceFile" data-excerpt="${esc(JSON.stringify(node?.sourceExcerpt||''))}" value="${esc(attached?JSON.stringify(attached):'')}"><div id="file-citation-summary" ${attached?'':'hidden'}><strong>${esc(node?.sourceRef)}</strong><div class="row wrap"><button type="button" class="small" data-action="preview-evidence-file">인용 위치 보기</button><button type="button" class="quiet small" data-action="detach-evidence-file">파일 연결 해제</button></div></div></section><label for="evidence-relation">이 근거가 연결 대상에 하는 역할</label><select id="evidence-relation" name="relation"><option value="supports" ${(node?.relation||relation)==='supports'?'selected':''}>뒷받침한다</option><option value="challenges" ${(node?.relation||relation)==='challenges'?'selected':''}>반박한다</option></select><label for="evidence-source">자료 출처</label><input id="evidence-source" name="sourceRef" maxlength="2000" value="${esc(node?.sourceRef||'')}" ${attached?'readonly':''} placeholder="문서명·URL·조사 일자 등"><label for="evidence-excerpt">인용·관찰 내용</label><textarea id="evidence-excerpt" name="sourceExcerpt" maxlength="4000" ${attached?'readonly':''} placeholder="자료에서 확인한 내용과 한계를 기록하세요.">${esc(node?.sourceExcerpt||'')}</textarea>`;
+}
+let evidenceFile=null;
+function displayEvidencePage(page=1,range=null) {
+  const preview=document.getElementById('file-preview');preview.hidden=false;preview.dataset.fileId=evidenceFile.id;
+  preview.innerHTML=`<label for="evidence-page">${esc(evidenceFile.name)}</label><select id="evidence-page" aria-label="파일 페이지">${evidenceFile.pages.map((text,i)=>`<option value="${i+1}" ${page===i+1?'selected':''}>${evidenceFile.kind==='pdf'?i+1+'쪽':'텍스트'}${text.trim()?'':' · 텍스트 없음'}</option>`).join('')}</select><label for="evidence-page-text">인용할 부분을 드래그해 선택하세요</label><textarea id="evidence-page-text" readonly spellcheck="false">${esc(evidenceFile.pages[page-1])}</textarea><p class="inline-info">${icon('info')}<span>${evidenceFile.kind==='pdf'?'PDF에서 읽어 낸 텍스트입니다. 줄 순서·띄어쓰기를 원본과 대조하세요.':'선택한 띄어쓰기와 줄바꿈을 그대로 가져옵니다.'} 한 번에 4,000자까지 선택할 수 있습니다.</span></p><div class="row wrap"><button type="button" data-action="use-file-quote">선택한 원문을 근거로 가져오기</button><button type="button" class="quiet small" data-action="download-evidence-file">원본 내려받기</button></div>`;
+  if(range){const text=document.getElementById('evidence-page-text');text.focus();const raw=evidenceFile.pages[page-1],visible=offset=>raw.slice(0,offset).replace(/\r\n?/g,'\n').length;text.setSelectionRange(visible(range.start),visible(range.end));text.scrollIntoView({block:'nearest'});}
+}
+function fileStatus(message,error=false) {
+  const el=document.getElementById('file-status');if(el){el.textContent=message;el.classList.toggle('form-error',error);}
+}
+function evidenceExcerpt() {
+  const meta=document.getElementById('evidence-file-citation');
+  return meta?.value?JSON.parse(meta.dataset.excerpt):document.getElementById('evidence-excerpt')?.value;
+}
+async function previewEvidenceCitation() {
+  const ref=citation(document.getElementById('evidence-file-citation').value,evidenceExcerpt());
+  if(!ref)throw new Error('먼저 파일에서 인용 범위를 선택해 주세요.');
+  evidenceFile=await getEvidenceFile(ref.id);displayEvidencePage(ref.page,ref);
+}
+async function verifyFileCitation(fields) {
+  const ref=citation(fields.sourceFile,fields.sourceExcerpt);
+  if(ref){const file=await getEvidenceFile(ref.id);if(file.name!==ref.name||file.kind!==ref.kind||file.pages[ref.page-1]?.slice(ref.start,ref.end)!==fields.sourceExcerpt)throw new Error('인용문이 파일의 선택 구간과 다릅니다. 파일에서 다시 선택해 주세요.');}
+  return ref;
 }
 function nodeDialog(id = null, presetType='evidence', presetTarget=null) {
+  evidenceFile=null;
   const n=room.nodes.find(n=>n.id===id), type=n?.type||presetType;
   const links=n?room.edges.filter(e=>n.type==='evidence'?e.from===n.id && ['supports','challenges'].includes(e.relation):e.to===n.id && !['supports','challenges'].includes(e.relation)):[];
   const targets=links.map(e=>n.type==='evidence'?e.to:e.from);
@@ -415,7 +441,7 @@ async function saveSource(s,raw) {
     saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===saved.id);
     const currentDraft=readLocal(oldKey,null),changed=currentDraft?.raw!==undefined&&currentDraft.raw!==raw;
     const newKey=draftKey(room.sessions.find(x=>x.id===s.id),saved);
-    writeLocal(newKey,{raw:changed?currentDraft.raw:saved.raw,editing:changed,answerVersion:saved.version});
+    writeLocal(newKey,{...(s.type==='evidence'?{sourceFile:latest?.sourceFile,sourceRef:latest?.sourceRef,sourceExcerpt:latest?.sourceExcerpt,relation:latest?.relation,...(latest?.sourceFile&&raw===latest.sourceExcerpt?.replace(/\r\n?/g,'\n')?{title:latest.sourceExcerpt}:{})}:{}),raw:changed?currentDraft.raw:saved.raw,editing:changed,answerVersion:saved.version});
     if(oldKey!==newKey)writeLocal(oldKey,null);
     dirty=changed;annotationField=null;
   }
@@ -423,6 +449,7 @@ async function saveSource(s,raw) {
 async function saveCandidate(s,form,fields=Object.fromEntries(new FormData(form))) {
   const mine=inputAnswer(s),draft=readLocal(draftKey(s),null);
   if(draft?.raw!==undefined&&draft.raw!==mine.raw)throw new Error('원문을 수정했습니다. 먼저 다음을 눌러 다시 정리해 주세요.');
+  if(s.type==='evidence'){fields.sourceExcerpt=evidenceExcerpt();fields.sourceFile=await verifyFileCitation(fields);}
   room=await request('confirm',{...fields,fields:Object.fromEntries(['who','when','what'].map(k=>[k,fields[k]])),spans:s.flow?(draft?.answerVersion===mine.version?draft.spans??mine.candidate.analysis?.spans:mine.candidate.analysis?.spans):undefined,sessionId:s.id,answerId:mine.id,answerVersion:form.dataset.version});
   const saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===mine.id);
   writeLocal(draftKey(s,saved),{raw:saved.raw,...saved.candidate,spans:saved.candidate.analysis?.spans,answerVersion:saved.version});
@@ -488,14 +515,14 @@ function showPublishedGraph(sessionId) {
 function saveDraft(e) {
   if(e.target.closest('#node-form'))return;
   const s=room&&openSession();
-  if(!s||!['raw-answer','candidate-title','candidate-detail','candidate-reason','field-who','field-when','field-what','evidence-relation','evidence-source','evidence-excerpt'].includes(e.target.id)){if(e.target.closest('#review-form'))dirty=true;return;}
+  if(!s||!['raw-answer','candidate-title','candidate-detail','candidate-reason','field-who','field-when','field-what','evidence-relation','evidence-source','evidence-excerpt','evidence-file-citation'].includes(e.target.id)){if(e.target.closest('#review-form'))dirty=true;return;}
   const mine=inputAnswer(s),previous=readLocal(draftKey(s),{}),value=id=>document.getElementById(id)?.value;
   const fields=Object.fromEntries(['who','when','what'].map(k=>[k,value('field-'+k)]));
   if(e.target.id.startsWith('field-')){
     const label=e.target.id.slice(6),spans=(previous.spans??mine?.candidate?.analysis?.spans??[]).filter(s=>s.label!==label);
     previous.spans=spans;syncSourceFields(spans);const editor=document.getElementById('source-editor');if(editor)editor.innerHTML=markedSource(mine.raw,{spans});
   }
-  writeLocal(draftKey(s),{...previous,raw:value('raw-answer')??mine?.raw??previous.raw??'',title:value('candidate-title'),detail:value('candidate-detail'),reason:value('candidate-reason'),relation:value('evidence-relation'),sourceRef:value('evidence-source'),sourceExcerpt:value('evidence-excerpt'),fields,answerVersion:mine?.version});
+  writeLocal(draftKey(s),{...previous,raw:value('raw-answer')??mine?.raw??previous.raw??'',title:value('candidate-title'),detail:value('candidate-detail'),reason:value('candidate-reason'),relation:value('evidence-relation'),sourceRef:value('evidence-source'),sourceExcerpt:evidenceExcerpt(),sourceFile:citation(value('evidence-file-citation'),evidenceExcerpt()),fields,answerVersion:mine?.version});
   dirty=true;const note=document.getElementById('draft-state');if(note)note.textContent=storageAvailable?'작성 중 · 이 브라우저에 저장됨':'저장할 수 없습니다. 사이트 저장 설정을 확인해 주세요.';
 }
 function chooseAgenda(id) {
@@ -599,6 +626,13 @@ document.addEventListener('lostpointercapture',e=>brushEnd(e,true));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(annotationStroke)brushEnd({pointerId:annotationStroke.pointerId},true);const menu=document.querySelector('.agenda-management[open]');if(menu){menu.open=false;menu.querySelector('summary').focus();}}});
 document.addEventListener('keyup',e=>{if(e.key==='Shift'||e.shiftKey)annotateSelection();});
 document.addEventListener('change',async e=>{
+  if(e.target.id==='evidence-file'){
+    const file=e.target.files[0];if(!file)return;
+    e.target.disabled=true;fileStatus('파일의 텍스트를 읽고 있습니다…');
+    try{const parsed=await readEvidenceFile(file);await storeEvidenceFile(parsed);if(!e.target.isConnected)return;evidenceFile=parsed;displayEvidencePage();fileStatus('인용할 범위를 선택한 뒤 가져오세요.');}
+    catch(error){fileStatus(error.message,true);}finally{e.target.disabled=false;e.target.value='';}
+  }
+  if(e.target.id==='evidence-page'&&evidenceFile)displayEvidencePage(Number(e.target.value));
   if(e.target.id==='evidence-relation')saveDraft(e);
   if(e.target.id==='node-type')parentOptions(e.target.value);
   if(e.target.id==='agenda-picker'){if(!chooseAgenda(e.target.value))e.target.value=selectedAgendaId;}
@@ -636,6 +670,7 @@ document.addEventListener('submit', async e => {
       room = await request('review', {...fields, sessionId: openSession().id, answerId: form.dataset.answerId, version:Number(form.dataset.version), revision: Number(form.dataset.revision)}); dirty=false; render(); toast('후보 검토 결과를 저장했습니다.');
     } else if (form.id === 'node-form') {
       const id = form.dataset.id;
+      if((fields.type||form.dataset.type)==='evidence'){fields.sourceExcerpt=evidenceExcerpt();fields.sourceFile=await verifyFileCitation(fields);}
       room = await request(id ? `nodes/${id}` : 'nodes', { ...fields, targetIds:formData.getAll('targetIds'), revision:Number(form.dataset.revision), version:Number(form.dataset.version) }, id ? 'PATCH' : 'POST');
       dialog.close(); render(); toast(id ? '생각과 연결을 수정했어요.' : '새 생각을 연결했어요.');
     }
@@ -648,8 +683,29 @@ document.addEventListener('click', async e => {
   const menu=document.querySelector('.agenda-management[open]');if(menu&&!menu.contains(e.target))menu.open=false;
   const button = e.target.closest('button[data-action]'); if (!button || button.disabled || busy) return;
   const { action, id, key } = button.dataset;
-  if(dirty&&(document.querySelector('#review-form')||!storageAvailable)&&['tab','home','open-room','open-agenda','new-problem','archive-agenda','restore-agenda','start-session','defer-agenda','resume-agenda','new-answer'].includes(action)){toast('작성 중인 내용을 먼저 저장해 주세요.',true);return;}
+  if(dirty&&(document.querySelector('#review-form')||!storageAvailable)&&['tab','browse-agendas','home','open-room','open-agenda','new-problem','archive-agenda','restore-agenda','start-session','defer-agenda','resume-agenda','new-answer'].includes(action)){toast('작성 중인 내용을 먼저 저장해 주세요.',true);return;}
   if(dirty&&!storageAvailable&&['plan-rec','close-meeting'].includes(action)){toast('작성 중인 내용을 먼저 저장해 주세요.',true);return;}
+  if(action==='browse-agendas'){tab='map';graphProject=room.id;mapMode='graph';graphScope='all';showGaps=true;graphPanel='gaps';graphSelection=null;graphView=null;render();window.scrollTo(0,0);return;}
+  if(['use-file-quote','preview-evidence-file','detach-evidence-file','download-evidence-file','view-file-citation'].includes(action)){
+    try{
+      if(action==='view-file-citation'){nodeDialog(id);await previewEvidenceCitation();return;}
+      if(action==='preview-evidence-file'){await previewEvidenceCitation();return;}
+      if(action==='download-evidence-file'){
+        const file=await getEvidenceFile(document.getElementById('file-preview').dataset.fileId),url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);return;
+      }
+      const source=document.getElementById('evidence-source'),excerpt=document.getElementById('evidence-excerpt'),meta=document.getElementById('evidence-file-citation'),summary=document.getElementById('file-citation-summary');
+      if(action==='detach-evidence-file'){meta.value='';source.readOnly=excerpt.readOnly=false;summary.hidden=true;fileStatus('인용문은 남겨 두었습니다. 출처와 내용을 직접 수정할 수 있습니다.');}
+      else{
+        if(!evidenceFile||document.getElementById('file-preview').dataset.fileId!==evidenceFile.id)throw new Error('파일을 다시 선택해 주세요.');
+        const text=document.getElementById('evidence-page-text'),page=Number(document.getElementById('evidence-page').value),original=evidenceFile.pages[page-1],quote=quoteFrom(evidenceFile,page,originalOffset(original,text.selectionStart),originalOffset(original,text.selectionEnd));
+        source.value=quote.sourceRef;excerpt.value=quote.sourceExcerpt;meta.value=JSON.stringify(quote.sourceFile);meta.dataset.excerpt=JSON.stringify(quote.sourceExcerpt);source.readOnly=excerpt.readOnly=true;
+        summary.hidden=false;summary.querySelector('strong').textContent=quote.sourceRef;
+        for(const id of ['raw-answer','node-title','node-detail','candidate-title']){const field=document.getElementById(id);if(field&&!field.value.trim())field.value=quote.sourceExcerpt;}
+        fileStatus('인용문을 가져왔습니다. 연결할 내용과 역할을 확인해 주세요.');
+      }
+      saveDraft({target:meta});return;
+    }catch(error){fileStatus(error.message,true);toast(error.message,true);}return;
+  }
   if(action==='open-agenda'){chooseAgenda(id);return;}
   if(action==='annotation-pen'){
     annotationField=annotationField===button.dataset.field?null:button.dataset.field;

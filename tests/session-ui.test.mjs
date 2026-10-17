@@ -220,3 +220,15 @@ test('the agenda management menu closes outside and remains open for clicks insi
   runInNewContext(code,{document:{addEventListener:(_event,fn)=>listener=fn,querySelector:()=>menu.open?menu:null}});
   await listener({target:inside});assert.equal(menu.open,true);await listener({target:outside});assert.equal(menu.open,false);
 });
+
+test('prepared agenda footer offers map browsing immediately above the start action',()=>{
+  const room={sessions:[],meetings:[],nodes:[]};const html=renderHub(room);
+  assert.ok(html.includes('data-action="browse-agendas"'));assert.ok(html.indexOf('data-action="browse-agendas"')<html.indexOf('data-action="start-session"'));
+});
+test('file evidence offers source selection in writing and preserves citation fields in review',()=>{
+  const code=source.slice(source.indexOf('function evidenceInputs('),source.indexOf('let evidenceFile='));
+  const excerpt='  인용\n다음  ',node={sourceFile:{id:'file',name:'자료.txt',kind:'text',page:1,start:0,end:excerpt.length},sourceRef:'자료.txt',sourceExcerpt:excerpt};
+  const html=runInNewContext(code+';evidenceInputs(node)',{node,icon:()=>'',esc:x=>String(x??'').replaceAll('"','&quot;')});
+  assert.ok(html.includes('type="file"'));assert.ok(html.includes('name="sourceFile"'));assert.ok(html.includes('data-action="preview-evidence-file"'));assert.ok(html.includes('인용·관찰 내용'));assert.ok(html.includes('readonly'));assert.ok(html.includes(excerpt));
+  const writing=render({type:'evidence'});assert.ok(writing.includes('name="sourceRef"'));
+});
