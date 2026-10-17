@@ -212,9 +212,9 @@
 .planning-agendas .agenda-list .agenda-remove{width:34px;height:34px;padding:8px;align-items:center;justify-content:center;color:#8c95aa}
 .planning-agendas .agenda-list .planning-agenda-row>button:first-child{padding:20px 14px;border:1px solid #e9eaf0;border-radius:7px;margin-bottom:0;background:#fff;align-items:flex-start;gap:18px}
 .planning-agendas .agenda-list button.selected{background:#f7f8fe;border-color:#cbd3ee}
-.agenda-number{font-size:11px;color:#9da5b8;padding-top:4px}
+.agenda-number{font-size:22px;font-weight:600;line-height:1.4;color:#6c7990;min-width:2ch}
 .planning-agendas .agenda-label{flex:1}
-.planning-agendas .agenda-label strong{font-size:15px;font-weight:500;line-height:1.8}
+.planning-agendas .agenda-kind{font-size:20px;font-weight:650;line-height:1.5;margin:0}
 .planning-agendas .agenda-list button>.icon{width:16px;height:16px;margin-top:5px;color:#a8b0c1}
 .planning-guide{padding:26px;border:1px solid #e4e5ed;border-radius:9px;background:#fafafe}
 .planning-guide ol{padding-left:17px;margin:22px 0;font-size:12px;color:#858d9e;line-height:2.2}
@@ -272,7 +272,7 @@ textarea.needs-attention{border-color:#c99531;box-shadow:0 0 0 2px #f1d59950}
 .agenda-receipt>button{flex-shrink:0}
 .queued-agenda{display:flex;align-items:flex-start;gap:16px;min-width:0;padding:16px;border:1px solid #e9eaf0;border-radius:7px}
 .queued-agenda .agenda-label{min-width:0;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}
-.queued-agenda .agenda-label small,.queued-agenda .agenda-label>span{font-size:11px;color:var(--muted);line-height:1.8}
+.queued-agenda .agenda-label>span{font-size:11px;color:var(--muted);line-height:1.8}
 .planning-agendas .agenda-list .queued-agenda>button{width:auto;flex-shrink:0;margin:0;padding:7px 10px;font-size:11px;gap:6px}
 .planning-agendas .empty-agenda{padding-top:20px}
 .gap-inspector .primary{width:100%;white-space:normal;text-align:left;justify-content:center;font-size:12px}
@@ -291,12 +291,12 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 
 /* 시작은 준비 목록의 끝에, 보류·제외는 맥락을 설명하는 관리 메뉴에 둔다. */
 .session-start{border-top:1px solid #e5e8f0;margin-top:24px;padding-top:22px}
-.session-start p{margin:0 0 12px;font-size:12px;line-height:1.8;color:var(--muted)}
 .session-start button.primary{width:100%;min-height:56px;justify-content:center;font-size:16px;font-weight:600;gap:12px}
 .planning-agenda-row{grid-template-columns:minmax(0,1fr) auto;border:1px solid #e3e7ef;border-radius:8px;padding:16px;gap:18px;background:#fff}
 .queued-agenda{border:0;padding:0;border-radius:0}
-.planning-agendas .agenda-list .agenda-remove{width:auto;height:auto;min-height:38px;padding:8px 12px;gap:6px;border:1px solid #d9c5c9;color:#8a4955;background:#fff;font-size:12px;white-space:nowrap}
-.planning-agendas .agenda-list .agenda-remove:hover{background:#fff2f2;border-color:#c4929a;color:#843746}
+.planning-agendas .agenda-list .agenda-remove{width:38px;height:38px;padding:9px;border:1px solid #c74949;color:#fff;background:#c74949}
+.planning-agendas .agenda-list .agenda-remove:hover{background:#ab3333;border-color:#ab3333;color:#fff}
+.planning-agendas .agenda-list .agenda-remove>.icon{width:18px;height:18px;margin:0;color:inherit}
 .agenda-switch{width:100%;max-width:100%}
 .agenda-switch select{flex:1;max-width:none}
 .agenda-management{position:relative;flex-shrink:0;margin:0}
@@ -314,3 +314,5 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .agenda-menu small{font-size:11px;line-height:1.7;color:#7c879a}
 .agenda-menu button[data-action=archive-agenda] strong{color:#8a4955}
 @media(max-width:600px){.planning-agenda-row{padding:14px;gap:12px;grid-template-columns:minmax(0,1fr)}.planning-agenda-row>.agenda-remove{justify-self:end}.session-start button.primary{font-size:15px;min-height:58px}.agenda-management summary{padding:9px 10px}.agenda-switch select{max-width:100%;flex-basis:calc(100% - 126px)}.agenda-menu button{flex-shrink:1}}
+
+.queued-agenda .agenda-question{margin:0;font-size:14px;font-weight:400;line-height:1.8;color:#53637d;white-space:pre-wrap}

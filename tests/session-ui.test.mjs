@@ -168,7 +168,7 @@ test('moving on saves other answers and an unsubmitted new source without losing
 
 function renderHub(room,selectedAgendaId) {
   const code=source.slice(source.indexOf('const agendaTitle='),source.indexOf('function sourcePanel('));
-  return runInNewContext(code+';sessionHubContent()',{room,selectedAgendaId,activeMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase!=='planning'),preparingMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase==='planning'),heading:(t,p,a)=>`<h1>${t}</h1><p>${p}</p>${a}`,icon:()=>'',esc:x=>String(x??''),TYPES:{problem:'문제 정의'},sessionContent:()=>'<p>입력 화면</p>',recs:()=>'<section>이어서 살펴볼 주제</section>'});
+  return runInNewContext(code+';sessionHubContent()',{room,selectedAgendaId,activeMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase!=='planning'),preparingMeeting:()=>room.meetings.find(m=>m.status==='open'&&m.phase==='planning'),heading:(t,p,a)=>`<h1>${t}</h1><p>${p}</p>${a}`,icon:()=>'',esc:x=>String(x??''),TYPES:{problem:'문제 정의',evidence:'근거'},sessionContent:()=>'<p>입력 화면</p>',recs:()=>'<section>이어서 살펴볼 주제</section>'});
 }
 test('without an active session the hub prepares agendas before opening any editor',()=>{
   const room={meetings:[{id:'m',status:'open',phase:'planning'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true,answers:[]}],nodes:[]};
@@ -201,11 +201,12 @@ test('the map marks assigned gaps and highlights its missing-content button only
   room.recommendations=[{targetIds:['not-visible'],gap:{id:'hidden',temporary:true}}];assert.ok(!render().includes('has-gaps'));
 });
 
-test('session start follows the prepared list and agenda removal has a visible label',()=>{
+test('session start follows concise agendas and icon-only removal retains its accessible name',()=>{
   const room={meetings:[{id:'m',status:'open',phase:'planning'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true,answers:[]}],nodes:[]};
   const html=renderHub(room,'a'),start=html.indexOf('data-action="start-session"'),list=html.indexOf('class="agenda-list"');
   assert.ok(start>list);assert.ok(html.lastIndexOf('<footer class="session-start">',start)>list);assert.equal((html.match(/data-action="start-session"/g)||[]).length,1);
-  assert.ok(html.includes('이 안건으로 세션 시작하기'));assert.ok(html.includes('aria-label="안건 1 제외"> 제외</button>'));
+  assert.ok(html.includes('이 안건으로 세션 시작하기'));assert.ok(html.includes('aria-label="안건 1 제외" title="안건 제외"></button>'));assert.ok(html.includes('<h3 class="agenda-kind">문제 정의</h3>'));for(const text of ['어떤 문제를 함께 다룰까요?','준비한 안건을 확인했다면','아래 주제에서 안건을 지정하거나'])assert.ok(!html.includes(text));
+  room.sessions.push({id:'e',meetingId:'m',status:'open',type:'evidence',question:'이 불편을 확인한 자료는 무엇인가요?',targetId:'claim',answers:[]});room.nodes.push({id:'claim',title:'다음 질문을 정하기 어렵다'});const specific=renderHub(room,'a');assert.ok(specific.includes('이 불편을 확인한 자료는 무엇인가요?'));assert.ok(specific.includes('다음 질문을 정하기 어렵다'));
 });
 test('active agenda management explains deferral and recoverable removal behind a named control',()=>{
   const room={meetings:[{id:'m',title:'세션 1',status:'open',phase:'active'}],sessions:[{id:'a',meetingId:'m',status:'open',type:'problem',flow:true}],nodes:[]};
