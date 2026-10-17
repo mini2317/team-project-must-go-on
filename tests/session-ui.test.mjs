@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {layoutGraph,edgeRoute,withRecommendedGaps} from '../public/graph.mjs';
 import {createMock} from '../public/mock.mjs';
-import {attachment} from '../public/evidence-file.mjs';
+import {attachment,evidenceSources,sourceUrl} from '../public/evidence-file.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -21,7 +21,7 @@ function render({type='evidence',draft=null,answer=null}={}) {
   });
 }
 test('empty followup sessions render a question and input without a draft',()=>{
-  for(const type of ['evidence','solution','decision']) {
+  for(const type of ['solution','decision']) {
     const html=render({type});
     assert.ok(html.includes('이 불편을 확인할 경험이나 자료는 무엇인가요?'));
     assert.ok(html.includes('다음 질문을 정하기 어렵다'));
@@ -29,19 +29,18 @@ test('empty followup sessions render a question and input without a draft',()=>{
     assert.ok(!html.includes('id="candidate-form"'));
   }
 });
-test('an analyzed answer without local storage renders evidence confirmation',()=>{
+test('an analyzed followup answer renders its saved candidate',()=>{
   const answer={memberId:'me',version:'v2',raw:'관찰 기록',candidate:{title:'관찰',detail:'원문',sourceRef:'현재 자료',method:'extractive'}};
-  const html=render({answer});
+  const html=render({type:'solution',answer});
   assert.ok(html.includes('id="candidate-form"'));
-  assert.ok(html.includes('value="현재 자료"'));
+  assert.ok(html.includes('>관찰</textarea>'));
 });
-test('evidence draft belongs to its answer version',()=>{
+test('a followup draft belongs to its answer version',()=>{
   const answer={memberId:'me',version:'v2',raw:'관찰 기록',candidate:{title:'관찰',detail:'원문',sourceRef:'현재 자료'}};
   const draft={answerVersion:'v2',sourceRef:'작성 중 출처',title:'작성 중 제목'};
-  assert.ok(render({answer,draft}).includes('value="작성 중 출처"'));
-  assert.ok(render({answer,draft}).includes('>작성 중 제목</textarea>'));
-  const stale=render({answer,draft:{...draft,answerVersion:'v1'}});
-  assert.ok(stale.includes('value="현재 자료"'));
+  assert.ok(render({type:'solution',answer,draft}).includes('>작성 중 제목</textarea>'));
+  const stale=render({type:'solution',answer,draft:{...draft,answerVersion:'v1'}});
+  assert.ok(stale.includes('>관찰</textarea>'));
   assert.ok(!stale.includes('작성 중 출처'));
 });
 test('fitting an already mounted graph does not multiply its input handlers',()=>{
@@ -197,7 +196,7 @@ test('the map marks assigned gaps and highlights its missing-content button only
   const room={id:'r',nodes:[{id:'p',type:'problem',title:'문제'}],edges:[],recommendations:[{targetIds:['p'],plannedAgendaId:'a',gap:{id:'g',type:'solution',title:'해결안 연결 필요',temporary:true,edges:[]}}]};
   const context={room,graphProject:'r',graphScope:'all',graphSelection:null,graphPanel:null,graphView:null,mapMode:'graph',selectedSourceId:null,showGaps:true,sourceTraces:()=>[],withRecommendedGaps,layoutGraph,graphPaths:()=>'',activeMeeting:()=>null,heading:()=>'',icon:name=>`<svg data-icon="${name}"></svg>`,esc:x=>String(x??''),TYPES:{problem:'문제 정의',solution:'해결안'}};
   const render=()=>runInNewContext(code+';function nodeSizes(){return {}};mapContent()',context);
-  const html=render();assert.ok(html.includes('small has-gaps'));assert.ok(html.includes('빠진 부분 표시 · 1'));assert.ok(html.includes('is-empty is-planned'));assert.ok(html.includes('다음 회의 안건으로 지정됨'));assert.ok(html.includes('data-icon="check"'));assert.ok(html.includes('해결안 누락 · 안건으로 지정됨'));
+  const html=render();assert.ok(html.includes('small has-gaps'));assert.ok(html.includes('빠진 부분 표시 · 1'));assert.ok(/is-empty\s+is-planned/.test(html));assert.ok(html.includes('다음 회의 안건으로 지정됨'));assert.ok(html.includes('data-icon="check"'));assert.ok(html.includes('해결안 누락 · 안건으로 지정됨'));
   room.recommendations=[];const complete=render();assert.ok(!complete.includes('has-gaps'));assert.ok(!complete.includes('안건으로 지정됨'));
   room.recommendations=[{targetIds:['not-visible'],gap:{id:'hidden',temporary:true}}];assert.ok(!render().includes('has-gaps'));
 });
@@ -226,20 +225,15 @@ test('prepared agenda footer offers map browsing immediately above the start act
   const room={sessions:[],meetings:[],nodes:[]};const html=renderHub(room);
   assert.ok(html.includes('data-action="browse-agendas"'));assert.ok(html.indexOf('data-action="browse-agendas"')<html.indexOf('data-action="start-session"'));
 });
-test('file evidence keeps upload in the composer and citation fields in review',()=>{
-  const code=source.slice(source.indexOf('function evidenceInputs('),source.indexOf('let evidenceFile='));
-  const excerpt='  인용\n다음  ',node={sourceFile:{id:'file',name:'자료.txt',kind:'text',page:1,start:0,end:excerpt.length},sourceRef:'자료.txt',sourceExcerpt:excerpt};
-  const html=runInNewContext(code+';evidenceInputs(node)',{node,icon:()=>'',esc:x=>String(x??'').replaceAll('"','&quot;')});
-  assert.ok(html.includes('type="file"'));assert.ok(html.includes('name="sourceFile"'));assert.ok(html.includes('data-action="preview-evidence-file"'));assert.ok(html.includes('인용·관찰 내용'));assert.ok(html.includes('readonly'));assert.ok(html.includes(excerpt));
-  const writing=render({type:'evidence'});assert.ok(writing.includes('근거 파일 첨부'));assert.ok(writing.includes('설명 <span class="muted">선택'));assert.ok(!writing.includes('name="sourceRef"'));assert.ok(!writing.includes('파일에서 추출한 내용'));assert.ok(!writing.includes('id="file-preview"'));
+test('legacy evidence agendas move into the map without another extraction or private step',()=>{
+  const html=render({type:'evidence',answer:{raw:'이전 설명',attachment:{id:'file',name:'자료.pdf',kind:'pdf'}}});
+  assert.ok(html.includes('data-action="collect-evidence"'));assert.ok(!html.includes('id="answer-form"'));assert.ok(!html.includes('파일에서 추출'));assert.ok(!html.includes('id="candidate-form"'));
 });
-
-test('file-only answers reach review with an independent source viewer and no writing form',()=>{
-  const file={id:'file-one',name:'자료.pdf',kind:'pdf'},answer={id:'answer',version:'v',raw:'',attachment:file,candidate:{title:'',detail:''}};
-  const writing=render({draft:{raw:'내가 남긴 설명',attachment:file}});
-  assert.ok(writing.includes('자료.pdf'));assert.ok(writing.includes('>내가 남긴 설명</textarea>'));assert.ok(writing.includes('첨부 파일 빼기'));assert.ok(!writing.includes('id="file-preview"'));
-  const review=render({answer});assert.ok(review.includes('파일에서 추출한 내용'));assert.ok(review.includes('data-file-id="file-one"'));assert.ok(review.includes('id="candidate-form"'));assert.ok(!review.includes('id="raw-answer"'));assert.ok(!review.includes('id="answer-form"'));
-  const legacy=render({answer:{...answer,attachment:undefined,candidate:{title:'이전 근거',sourceFile:{...file,page:1,start:0,end:2}}}});assert.ok(legacy.includes('data-file-id="file-one"'));
+test('the evidence inspector accepts multiple source kinds without a document viewer or duplicate title input',()=>{
+  const code=source.slice(source.indexOf('function evidenceSourceRow('),source.indexOf('function collectionValues('));
+  const node={id:'e',type:'evidence',status:'draft',title:'근거 설명',sources:[{id:'u',type:'url',url:'javascript:alert(1)'},{id:'q',type:'quote',text:'  인용\n다음  ',reference:'관찰'},{id:'f',type:'file',file:{id:'file',name:'관찰.pdf',kind:'pdf'}}]};
+  const html=runInNewContext(code+';evidenceInspector(node)',{node,room:{nodes:[node,{id:'o',type:'observation',title:'불편'}],edges:[{from:'e',to:'o',relation:'supports'}]},evidenceSources,sourceUrl,icon:()=>'',esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),TYPES:{observation:'불편'}});
+  assert.ok(html.includes('type="file" multiple'));assert.ok(html.includes('작성 중 · 맵에 표시됨'));assert.ok(html.includes('  인용\n다음  '));assert.ok(html.includes('관찰.pdf'));assert.ok(!html.includes('href="javascript:'));assert.ok(!html.includes('file-preview'));assert.ok(!html.includes('name="title"'));assert.ok(html.includes('name="description"'));
 });
 
 test('editing an attachment note preserves the selected citation without copying it into the note',()=>{

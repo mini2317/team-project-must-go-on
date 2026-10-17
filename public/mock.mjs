@@ -1,4 +1,4 @@
-import {citation,attachment} from './evidence-file.mjs';
+import {citation,attachment,evidenceSources,validateSources} from './evidence-file.mjs';
 const randomUUID = () => crypto.randomUUID();
 
 export const TYPES = { problem: '문제 정의', subject: '대상', context: '상황', observation: '불편', solution: '해결안', evidence: '근거', decision: '결정' };
@@ -57,9 +57,9 @@ function reviewStamp(room,id) {
 export function recommendations(room) {
   const result=[],byId=new Map(room.nodes.map(n=>[n.id,n]));
   const children=(id,relation)=>room.edges.filter(e=>e.from===id&&e.relation===relation).map(e=>byId.get(e.to)).filter(Boolean);
-  const add=(node,type,reason,{key=`${node.id}:${type}`,contextIds=[node.id],targetIds=[node.id],gap=true,relation=RELATIONS[type],title,question,gapTitle}={})=>{
+  const add=(node,type,reason,{key=`${node.id}:${type}`,contextIds=[node.id],targetIds=[node.id],gap=true,relation=RELATIONS[type],title,question,gapTitle,draftNodeId}={})=>{
     const gapId=`missing:${key}`;
-    result.push({key,targetId:targetIds[0],targetIds,targetTitle:node.title,type,action:'session',title:title||`${TYPES[type]} 보완하기`,question:question||QUESTIONS[type],reason,contextIds,
+    result.push({key,targetId:targetIds[0],targetIds,targetTitle:node.title,type,action:type==='evidence'?'evidence':'session',title:title||`${TYPES[type]} 보완하기`,question:question||QUESTIONS[type],reason,contextIds,...(draftNodeId?{draftNodeId}:{}),
       gap:gap?{id:gapId,type,title:gapTitle||`${TYPES[type]} 연결 필요`,temporary:true,parentId:targetIds[0],key,edges:targetIds.map(id=>type==='evidence'?{from:gapId,to:id,relation:'supports',temporary:true}:{from:id,to:gapId,relation,temporary:true})}:null,
       deferred:(room.deferred||[]).includes(key),plannedAgendaId:room.sessions.find(s=>s.status==='open'&&!s.archivedAt&&s.planKey===key)?.id||null});
   };
@@ -74,10 +74,11 @@ export function recommendations(room) {
   }
   for(const node of room.nodes) {
     if(['evidence','decision'].includes(node.type))continue;
-    const evidence=room.edges.filter(e=>e.to===node.id&&['supports','challenges'].includes(e.relation));
+    const evidence=room.edges.filter(e=>e.to===node.id&&['supports','challenges'].includes(e.relation)&&byId.get(e.from)?.status!=='draft');
+    const drafts=room.edges.filter(e=>e.to===node.id&&e.relation==='supports'&&byId.get(e.from)?.status==='draft').map(e=>e.from);
     const challenged=evidence.some(e=>e.relation==='challenges');
     if(challenged&&!room.sessions.some(s=>s.status==='published'&&s.planKey===`${node.id}:evidence`&&s.reviewStamp===reviewStamp(room,node.id)))add(node,'evidence','반박 자료가 연결되어 있습니다. 지지·반박 자료의 내용과 한계를 함께 검토해야 합니다.',{contextIds:[node.id,...evidence.map(e=>e.from)],gap:false,title:'반박 근거 함께 검토하기',question:'지지·반박 자료의 내용과 한계를 비교하면 무엇을 알 수 있나요?'});
-    else if(['observation','solution'].includes(node.type)&&!evidence.some(e=>e.relation==='supports'))add(node,'evidence',`${TYPES[node.type]}은 있지만 이를 뒷받침하는 근거가 직접 연결되어 있지 않습니다.`,{title:'근거 확인하기',question:node.type==='observation'?'이 불편을 확인할 수 있는 경험이나 자료는 무엇인가요?':'이 해결안의 효과와 한계를 판단할 근거는 무엇인가요?'});
+    else if(['observation','solution'].includes(node.type)&&!evidence.some(e=>e.relation==='supports'))add(node,'evidence',drafts.length?'작성 중인 근거가 연결되어 있습니다. 설명과 출처를 보완해 주세요.':`${TYPES[node.type]}은 있지만 이를 뒷받침하는 근거가 직접 연결되어 있지 않습니다.`,{title:drafts.length?'작성 중인 근거 이어쓰기':'근거 확인하기',...(drafts.length?{contextIds:[node.id,...drafts],gap:false,draftNodeId:drafts[0]}:{}),question:node.type==='observation'?'이 불편을 확인할 수 있는 경험이나 자료는 무엇인가요?':'이 해결안의 효과와 한계를 판단할 근거는 무엇인가요?'});
   }
   const priority=r=>ELEMENTS[r.type]?0:r.type==='evidence'?1:r.type==='solution'?2:3;
   return result.sort((a,b)=>priority(a)-priority(b));
@@ -226,6 +227,20 @@ function connections(room,node,input) {
     if(!target||id===node.id||!validParent(node.type,target))fail('노드 유형에 맞는 연결 대상을 선택해 주세요.');
     return nodeEdge(node,target,input.relation||'supports');
   });
+}
+function updateEvidence(room,node,input) {
+  const status=input.status||'draft';
+  if(!['draft','complete'].includes(status))fail('근거 작성 상태가 올바르지 않습니다.');
+  const description=optionalSourceText(input.description,'근거 설명');
+  const sources=validateSources(input.sources??evidenceSources(node),status==='complete');
+  const relation=input.relation||'supports';
+  if(!['supports','challenges'].includes(relation))fail('뒷받침 또는 반박을 선택해 주세요.');
+  if(status==='complete'&&(!description.trim()||!sources.length))fail('근거 설명과 출처를 추가하면 작성을 마칠 수 있어요. 초안은 이미 맵에 저장되어 있습니다.');
+  const edges=status==='draft'&&Array.isArray(input.targetIds)&&!input.targetIds.length?[]:connections(room,node,{...input,relation});
+  if(node.detail&&node.detail!==node.title&&!node.legacyDetail)node.legacyDetail=node.detail;
+  Object.assign(node,{title:description,detail:description,sources,status,relation,version:node.version+1});
+  room.edges=room.edges.filter(e=>e.from!==node.id||!['supports','challenges'].includes(e.relation));
+  room.edges.push(...edges);
 }
 function exampleRoom(room) {
   const s=room.sessions[0],analysis=sampleAnalysis(DEMO_EXPERIENCE);
@@ -384,6 +399,33 @@ export function createMock(storage) {
         if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id)||!input.carry&&room.sessions.some(s=>s.meetingId===meeting.id&&s.status==='open'&&!s.archivedAt))fail('남은 안건을 정리한 뒤 세션을 마쳐 주세요.');
         if(input.carry)for(const s of room.sessions)if(s.meetingId===meeting.id&&s.status==='open'&&!s.archivedAt)s.status='deferred';
         meeting.status='published';meeting.publishedAt=new Date().toISOString();
+      } else if(action==='evidence'||action.startsWith('evidence/')) {
+        const node=action==='evidence'?{id:randomUUID(),type:'evidence',source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(9));
+        if(!node||node.type!=='evidence')fail('근거 노드를 찾을 수 없습니다.');
+        if(method==='DELETE'){
+          if(node.status!=='draft')fail('작성 중인 근거만 삭제할 수 있습니다.');
+          room.nodes=room.nodes.filter(n=>n.id!==node.id);room.edges=room.edges.filter(e=>e.from!==node.id&&e.to!==node.id);if(room.positions)delete room.positions[node.id];
+        }else{
+          updateEvidence(room,node,input);
+          if(action==='evidence')room.nodes.push(node);
+        }
+      } else if(action==='collect-evidence') {
+        if(!session||session.type!=='evidence'||session.status!=='open'||session.archivedAt)fail('이전 근거 안건을 찾을 수 없습니다.');
+        const drafts=input.drafts??[];
+        if(!Array.isArray(drafts)||drafts.length>100||drafts.some(d=>!d||d.answerId&&!session.answers.some(a=>a.id===d.answerId))||new Set(drafts.filter(d=>d.answerId).map(d=>d.answerId)).size!==drafts.filter(d=>d.answerId).length)fail('이전 근거 초안 정보가 올바르지 않습니다.');
+        const answers=[...session.answers];
+        for(const draft of drafts.filter(d=>!d.answerId)){
+          const answer={id:randomUUID(),memberId:'local',author:'체험자',raw:optionalSourceText(draft.raw,'이전 원문'),candidate:null,version:randomUUID()};
+          session.answers.push(answer);answers.push(answer);draft.answerId=answer.id;
+        }
+        for(const answer of answers.length?answers:[null]){
+          if(answer&&room.nodes.some(n=>n.sourceAnswerId===answer.id))continue;
+          const draft=drafts.find(d=>d.answerId===answer?.id),c=answer?.candidate||{};
+          const node={id:randomUUID(),type:'evidence',title:c.title||'',detail:draft?.detail===undefined?c.detail||'':optionalSourceText(draft.detail,'이전 추가 설명'),reason:draft?.reason===undefined?c.reason||'':optionalSourceText(draft.reason,'이전 이유',2000),source:answer?.raw||'',draftSource:draft?.raw!==undefined&&draft.raw!==answer?.raw?optionalSourceText(draft.raw,'수정 중인 원문'):'',sourceAnswerId:answer?.id,author:answer?.author||'체험자',sessionId:session.id,sourceRef:c.sourceRef,sourceExcerpt:c.sourceExcerpt,sourceFile:c.sourceFile,attachment:answer?.attachment,version:0};
+          updateEvidence(room,node,{description:draft?.description??c.title??answer?.raw??'',sources:draft?.sources??evidenceSources(node),targetIds:session.targetIds||[session.targetId].filter(Boolean),relation:draft?.relation||c.relation||'supports'});
+          room.nodes.push(node);
+        }
+        session.status='published';session.collectionMoved=true;session.publishedAt=new Date().toISOString();
       } else if(action==='nodes'||(action.startsWith('nodes/')&&method==='PATCH')) {
         let node=action==='nodes'?{id:randomUUID(),type:kind(input.type),source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(6));
         if(!node)fail('노드를 찾을 수 없습니다.');

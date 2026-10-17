@@ -99,7 +99,7 @@ test('invalid links and failed storage do not destroy the previous state',async(
 });
 test('published artifact contains only static mock files and relative entry assets',async()=>{
   await import('../scripts/build.mjs');
-  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','cmaps','evidence-file.mjs','graph.mjs','index.html','mock.mjs','pdf.min.mjs','pdf.worker.min.mjs','pdfjs-LICENSE','style.css']);
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','evidence-file.mjs','graph.mjs','index.html','mock.mjs','style.css']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
   const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
 });
@@ -489,4 +489,43 @@ test('opening an already finished legacy session repairs only parent completion 
 test('an empty or excluded-only planning session stays ready for preparation',async()=>{
   const f=await fixture();let r=await f.get();const meeting=r.meetings[0];r=await f.act('archive-agenda',{sessionId:r.sessions[0].id});
   assert.equal(r.meetings[0].id,meeting.id);assert.equal(r.meetings[0].status,'open');assert.equal(r.meetings[0].phase,'planning');assert.equal((await f.get()).meetings[0].status,'open');
+});
+
+test('evidence drafts are visible and editable on the map without creating a session',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const agendas=room.sessions.length,meetings=room.meetings.length,target=room.nodes.find(n=>n.type==='observation');
+  room=await f.act('evidence',{description:'',sources:[],targetIds:[target.id]});const id=room.nodes.at(-1).id;
+  assert.equal(room.nodes.at(-1).status,'draft');assert.equal(room.sessions.length,agendas);assert.equal(room.meetings.length,meetings);assert.ok(room.edges.some(e=>e.from===id&&e.to===target.id));
+  const sources=[{id:'link',type:'url',url:'https://example.com'},{id:'quote',type:'quote',text:'  원문\r\n그대로  ',reference:'관찰 기록'},{id:'file',type:'file',file:{id:'blob',name:'관찰.png',kind:'file',size:3}}];
+  room=await f.act(`evidence/${id}`,{description:'직접 적은 근거 설명',sources,targetIds:[target.id]},'PATCH');
+  assert.equal(room.nodes.at(-1).id,id);assert.deepEqual(room.nodes.at(-1).sources,sources);assert.equal(room.nodes.length,5);assert.ok(room.recommendations.some(r=>r.type==='evidence'&&r.targetId===target.id));
+  const reopened=await createMock(f.saved).request('',undefined,'POST',f.id);assert.deepEqual(reopened,room);
+  room=await f.act(`evidence/${id}`,{description:'직접 적은 근거 설명',sources,targetIds:[target.id],status:'complete'},'PATCH');assert.equal(room.nodes.at(-1).status,'complete');assert.ok(!room.recommendations.some(r=>r.type==='evidence'&&r.targetId===target.id));
+  room=await f.act(`evidence/${id}`,{description:'아직 수정 중',sources,targetIds:[target.id]},'PATCH');assert.equal(room.nodes.at(-1).status,'draft');assert.ok(room.recommendations.some(r=>r.type==='evidence'&&r.targetId===target.id));
+});
+test('incomplete evidence and invalid sources stay drafts, and failed writes keep the previous graph',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const target=room.nodes[0].id;
+  room=await f.act('evidence',{description:'근거 초안',sources:[{id:'u',type:'url',url:'https:/'}],targetIds:[]});const id=room.nodes.at(-1).id,before=await f.get();
+  for(const input of [{description:'근거 초안',sources:[{id:'u',type:'url',url:'javascript:alert(1)'}],targetIds:[target],status:'complete'},{description:'',sources:[],targetIds:[target],status:'complete'},{description:'설명',sources:[],targetIds:['missing']},{description:'설명',sources:[],targetIds:[],status:'public'}]){
+    await assert.rejects(f.act(`evidence/${id}`,input,'PATCH'));assert.deepEqual(await f.get(),before);
+  }
+  f.saved.setItem=()=>{throw new Error('full');};await assert.rejects(f.act(`evidence/${id}`,{description:'보존할 수정',sources:[],targetIds:[]},'PATCH'));assert.deepEqual(await f.get(),before);
+});
+test('legacy evidence editing keeps original citation, source identity and additional explanation',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const target=room.nodes[0].id,quote='  원문\n그대로 ',ref={id:'f',name:'자료.txt',kind:'text',page:1,start:2,end:2+quote.length};
+  room=await f.act('nodes',{type:'evidence',title:'기존 내용',detail:'별도 추가 설명',reason:'기존 판단',targetIds:[target],sourceFile:ref,sourceRef:'자료.txt',sourceExcerpt:quote});const node=room.nodes.at(-1);
+  room=await f.act(`evidence/${node.id}`,{description:'이제 수정 중',targetIds:[target]},'PATCH');const updated=room.nodes.at(-1);
+  assert.deepEqual(updated.sourceFile,ref);assert.equal(updated.sourceExcerpt,quote);assert.equal(updated.legacyDetail,'별도 추가 설명');assert.equal(updated.reason,'기존 판단');assert.equal(updated.sources[1].text,quote);
+});
+test('moving an old evidence agenda into the map keeps its answers and attachments as unfinished nodes',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const target=room.nodes.find(n=>n.type==='observation').id;
+  room=await f.act('sessions',{type:'evidence',targetId:target});const session=room.sessions.at(-1),file={id:'file',name:'자료.pdf',kind:'pdf'};
+  await f.act('answers',{sessionId:session.id,raw:'기존 답변',attachment:file});await f.act('summarize',{sessionId:session.id});room=await f.get();const original=room.sessions.at(-1).answers[0];
+  room=await f.act('collect-evidence',{sessionId:session.id,drafts:[{answerId:original.id,description:'작성하던 근거',detail:'수정하던 추가 설명',reason:'수정하던 이유',raw:'수정 중인 답변',sources:[{id:'f',type:'file',file}]},{raw:'다른 미전송 의견',description:'다른 근거 초안',sources:[]}]});
+  const nodes=room.nodes.filter(n=>n.sessionId===session.id);assert.equal(nodes.length,2);assert.ok(nodes.every(n=>n.status==='draft'));assert.equal(nodes[0].sourceAnswerId,original.id);assert.equal(nodes[0].source,original.raw);assert.deepEqual(nodes[0].attachment,file);assert.equal(nodes[0].title,'작성하던 근거');assert.equal(nodes[0].legacyDetail,'수정하던 추가 설명');assert.equal(nodes[0].reason,'수정하던 이유');assert.equal(nodes[0].draftSource,'수정 중인 답변');assert.deepEqual(room.sessions.at(-1).answers[0],original);assert.equal(room.sessions.at(-1).answers[1].raw,'다른 미전송 의견');assert.equal(room.meetings.at(-1).status,'published');
+  assert.ok(sourceTraces(room).find(t=>t.id===original.id).nodeIds.includes(nodes[0].id));const before=await f.get();await assert.rejects(f.act('collect-evidence',{sessionId:session.id}));assert.deepEqual(await f.get(),before);
+});
+test('discarding an evidence draft removes only that node and its connections and positions',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const before=room.nodes;
+  room=await f.act('evidence',{description:'초안',sources:[],targetIds:[room.nodes[0].id]});const id=room.nodes.at(-1).id;
+  await f.act('positions',{positions:{[id]:{x:50,y:100}}});room=await f.act(`evidence/${id}`,{},'DELETE');assert.deepEqual(room.nodes,before);assert.ok(!room.edges.some(e=>e.from===id||e.to===id));assert.equal(room.positions[id],undefined);
 });

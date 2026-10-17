@@ -323,3 +323,43 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 
 .evidence-document .document-input{min-height:130px;height:150px;resize:vertical;border:1px solid #dce1ea;border-radius:8px;padding:16px;margin:10px 0 24px}.attachment-input{border:1px solid #dce1ea;border-radius:10px;padding:24px;background:#fafbfc}.attachment-input h3,.file-review h3{font-size:15px;display:flex;align-items:center;gap:8px;margin:0 0 16px}.attachment-upload{display:flex;justify-content:center;align-items:center;gap:10px;padding:34px 18px;border:1px dashed #b8c1d3;border-radius:8px;background:white;cursor:pointer;color:#495bc5;font-weight:600}.attachment-upload span{color:#7d8594;font-size:12px;font-weight:400}.attachment-upload:focus-within,.attachment-input:has(input:focus-visible) .attachment-upload{outline:2px solid #5367df;outline-offset:3px}.attachment-card{display:flex;gap:12px;align-items:center;padding:16px;background:white;border:1px solid #dce1ea;border-radius:8px;margin-bottom:16px}.attachment-card>.icon{width:26px;height:26px;flex:none;color:#5367df}.attachment-card>div{flex:1;min-width:0}.attachment-card strong{display:block;overflow-wrap:anywhere;font-size:14px}.attachment-card span{display:block;margin-top:5px;font-size:12px;color:#7d8594}.evidence-note{padding:16px 0 24px;border-bottom:1px solid #e4e7ed;margin-bottom:24px}.evidence-note h3{font-size:13px;color:#7d8594}.evidence-note p{white-space:pre-wrap}.file-review{margin-top:24px}.file-review #evidence-page-text{width:100%;height:360px;min-height:240px;resize:vertical;background:#fafbfc;padding:20px;font-size:15px;line-height:1.9;white-space:pre-wrap;border:1px solid #dce1ea;border-radius:8px}.file-review #evidence-page{max-width:160px;margin:0 0 16px}.file-review label{display:block}.file-review #file-status{font-size:13px;color:#6f788b}.session-navigator #file-citation-summary{font-size:13px;margin:16px 0}.session-navigator #file-citation-summary strong{display:block;overflow-wrap:anywhere;margin-bottom:10px}.attachment-input .inline-info{margin-bottom:0}
 .evidence-document .document-heading{padding:26px 28px}.evidence-document #answer-form{padding:0 28px 24px}.evidence-document .attachment-input{margin-bottom:22px;padding:20px}.evidence-document .attachment-upload{padding:20px 14px}
+
+/* 근거는 세션 없이 맵에서 작성하며, 초안은 빈 자리와 구분한다. */
+.graph-node.is-draft{border:2px dashed #c08b33;background:#fffaf0;box-shadow:none}
+.graph-node.is-draft .graph-node-type,.graph-node.is-draft .graph-node-note{color:#8b611c}
+.graph-node.is-draft.is-selected{box-shadow:0 0 0 3px #f8ecd3}
+.graph-workspace.with-panel.evidence-workspace{grid-template-columns:minmax(0,1fr) 360px}
+.evidence-editor{padding:20px;display:block}
+.evidence-editor label{font-size:12px;line-height:1.65;margin-top:18px}
+.evidence-editor input,.evidence-editor textarea,.evidence-editor select{font-size:13px;line-height:1.65}
+.evidence-editor textarea{min-height:90px;resize:vertical}
+.evidence-editor #evidence-description{min-height:138px}
+.evidence-state{display:flex;align-items:center;gap:7px;font-size:12px;color:#32735b;background:#eef7f2;padding:9px 11px;border-radius:5px}
+.evidence-state.is-draft{color:#8b611c;background:#fff4dd;border-left:3px solid #c08b33}
+.evidence-state .icon{width:15px;height:15px}
+.evidence-sources{border-top:1px solid var(--line);margin:22px 0;padding-top:18px}
+.evidence-sources h2{font-size:14px;margin-bottom:12px}
+.evidence-source{border:1px solid var(--line);border-radius:6px;padding:12px;margin:10px 0;background:#fcfcfd;min-width:0}
+.evidence-source header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px}
+.evidence-source h3{font-size:12px;display:flex;align-items:center;gap:6px}
+.evidence-source .icon{width:14px;height:14px}
+.evidence-source label{margin-top:10px}
+.evidence-source input,.evidence-source textarea{margin:0;background:white}
+.evidence-source a{font-size:12px;display:inline-block;margin-top:8px}
+.source-filename{display:block;font-size:13px;line-height:1.65;overflow-wrap:anywhere;margin-bottom:10px}
+.evidence-add-sources{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.evidence-add-sources button,.evidence-add-sources .source-file-add{display:inline-flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;border:1px solid #d7deea;border-radius:5px;padding:7px 10px;margin:0;background:white;color:#35415a;gap:4px}
+.source-file-add:has(+input:focus-visible){outline:2px solid #6275e8;outline-offset:3px}
+.source-limit{font-size:11px;color:var(--muted);margin-top:10px}
+.evidence-targets,.legacy-evidence-record{border-top:1px solid var(--line);margin-top:18px;padding-top:14px;font-size:12px}
+.evidence-targets summary,.legacy-evidence-record summary{cursor:pointer;color:#53627b;font-weight:600}
+.evidence-targets .target-option{margin:0;padding:9px 0}
+.legacy-evidence-record p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:var(--muted)}
+.legacy-evidence-record h3{font-size:12px;margin-top:12px}
+.evidence-editor-footer{border-top:1px solid var(--line);padding-top:14px;margin-top:20px;display:grid;gap:10px}
+#evidence-save-state{font-size:11px;color:var(--muted)}
+.evidence-editor .delete-evidence{color:#ba4b4b;font-size:12px}
+.evidence-editor [hidden]{display:none}
+.legacy-evidence p{font-size:14px;color:var(--muted);margin:10px 0 18px}
+@media(max-width:1100px) and (min-width:801px){.graph-workspace.with-panel.evidence-workspace{grid-template-columns:minmax(0,1fr) 320px}}
+@media(max-width:800px){.graph-workspace.with-panel.evidence-workspace{grid-template-columns:minmax(0,1fr)}}

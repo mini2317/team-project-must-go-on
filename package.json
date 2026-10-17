@@ -11,8 +11,5 @@
   },
   "engines": {
     "node": ">=22.13.0"
-  },
-  "dependencies": {
-    "pdfjs-dist": "6.4.299"
   }
 }
