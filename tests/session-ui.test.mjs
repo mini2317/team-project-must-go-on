@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {layoutGraph} from '../public/graph.mjs';
+import {layoutGraph,edgeRoute} from '../public/graph.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -36,7 +36,7 @@ test('evidence draft belongs to its answer version',()=>{
   const answer={memberId:'me',version:'v2',raw:'관찰 기록',candidate:{title:'관찰',detail:'원문',sourceRef:'현재 자료'}};
   const draft={answerVersion:'v2',sourceRef:'작성 중 출처',title:'작성 중 제목'};
   assert.ok(render({answer,draft}).includes('value="작성 중 출처"'));
-  assert.ok(render({answer,draft}).includes('value="작성 중 제목"'));
+  assert.ok(render({answer,draft}).includes('>작성 중 제목</textarea>'));
   const stale=render({answer,draft:{...draft,answerVersion:'v1'}});
   assert.ok(stale.includes('value="현재 자료"'));
   assert.ok(!stale.includes('작성 중 출처'));
@@ -59,13 +59,22 @@ test('recommendation diagram uses actual context and keeps long Korean labels wi
   const title='가나다라마바사아자차카타파하'.repeat(5);
   const room={nodes:[{id:'a',type:'observation',title},{id:'unrelated',type:'problem',title:'보이면 안 되는 관련 없는 노드'}],edges:[]};
   const rec={key:'a:evidence',contextIds:['a'],reason:'근거가 없다',gap:{id:'g',type:'evidence',title:'근거 연결 필요',temporary:true,edges:[{from:'g',to:'a',relation:'supports',temporary:true}]}};
-  const html=runInNewContext(code+'\nrecommendationDiagram(rec)',{room,rec,layoutGraph,esc:x=>String(x),TYPES:{observation:'불편',evidence:'근거'},relationName:()=> '뒷받침'});
+  const html=runInNewContext(code+'\nrecommendationDiagram(rec)',{room,rec,layoutGraph,edgeRoute,document:{body:{},createElement:()=>({getContext:()=>({measureText:t=>({width:[...t].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?12:6),0)})})})},getComputedStyle:()=>({fontFamily:'sans-serif'}),esc:x=>String(x),TYPES:{observation:'불편',evidence:'근거'},relationName:()=> '뒷받침'});
   assert.ok(html.includes('근거 연결 필요'));assert.ok(!html.includes('보이면 안 되는'));
-  const lines=[...html.matchAll(/class="mini-title"[^>]*>([^<]*)</g)].map(m=>m[1]);assert.ok(lines.every(line=>line.length<=11));assert.ok(lines.some(line=>line.endsWith('…')));
+  const lines=[...html.matchAll(/class="mini-title"[^>]*>([^<]*)</g)].map(m=>m[1]);assert.ok(lines.every(line=>line.length<=13));assert.ok(!lines.some(line=>line.endsWith('…')));assert.equal(lines.join(''),title+'근거 연결 필요');
+  const heights=[...html.matchAll(/class="mini-node"[^>]*height="(\d+)"/g)].map(m=>Number(m[1]));assert.ok(heights.some(h=>h>146));
 });
 test('session hub shows multiple agendas and retains the selected agenda',()=>{
   const code=source.slice(source.indexOf('function sessionHubContent('),source.indexOf('function sourcePanel('));
   const room={sessions:[{id:'one',meetingId:'m',status:'open',flow:'problem-selection',question:'첫 질문'},{id:'two',meetingId:'m',status:'open',flow:'problem-selection',question:'둘째 질문'}],nodes:[]};
   const html=runInNewContext(code+'\nsessionHubContent()',{room,selectedAgendaId:'two',activeMeeting:()=>({id:'m',title:'세션'}),heading:(t,_subtitle,action)=>t+action,icon:()=>'',esc:x=>String(x??''),TYPES:{},sessionContent:()=>'<p>선택한 안건 입력</p>',recs:()=>'<section>추천 카드</section>'});
   assert.ok(html.includes('data-id="one"'));assert.ok(html.includes('data-id="two" class="selected"'));assert.ok(html.includes('세션 마치기</button>'));assert.ok(html.includes('선택한 안건 입력'));
+});
+
+test('selected-node panel shows equal title and description once, with a readable source',()=>{
+  const code=source.slice(source.indexOf('function nodeInspector('),source.indexOf('function mountGraph('));
+  const node={id:'n',type:'subject',title:'대학생 팀원들',detail:'대학생 팀원들',source:'첫 문단.\n\n둘째 문단.',author:'작성자',reason:'범위를 확인하려고'};
+  const room={nodes:[node],edges:[],meetings:[{id:'m',title:'세션 1'}],sessions:[]};
+  const html=runInNewContext(code+'\nnodeInspector(node)',{node,room,sourceTraces:()=>[],TYPES:{subject:'대상'},icon:()=>'',esc:x=>String(x??''),markedSource:x=>x});
+  assert.equal(html.split('대학생 팀원들').length-1,1);assert.ok(html.includes('첫 문단.\n\n둘째 문단.'));assert.ok(html.includes('범위를 확인하려고'));assert.ok(!html.includes('<details>'));
 });

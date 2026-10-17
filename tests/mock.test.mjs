@@ -164,3 +164,42 @@ test('a completed counter-evidence review stays resolved until its source graph 
   r=await act(`nodes/${claim.id}`,{title:claim.title,detail:claim.detail+' 수정',targetIds:r.edges.filter(e=>e.to===claim.id&&e.relation==='considers').map(e=>e.from)},'PATCH');
   assert.ok(r.recommendations.some(x=>x.key===rec.key));
 });
+
+test('long problem and component content is preserved through confirmation and publication',async()=>{
+  const f=await fixture(),s=(await f.get()).sessions[0];
+  const what='회의에서 무엇을 논의해야 할지 알기 어렵다. '.repeat(25).trim();
+  await f.act('answers',{sessionId:s.id,raw:'팀원들이 회의에서 '+what});await f.act('summarize',{sessionId:s.id});
+  let r=await f.act('confirm',{sessionId:s.id,fields:{who:'팀원들',when:'회의',what}});assert.equal(r.sessions[0].answers[0].candidate.title,what);
+  r=await f.act('publish',{sessionId:s.id});await f.act('review',{sessionId:s.id,answerId:r.sessions[0].answers[0].id,status:'keep',reason:'내용 보존'});
+  await f.act('finalize',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});
+  assert.equal(r.nodes.find(n=>n.type==='problem').title,what);assert.equal(r.nodes.find(n=>n.type==='observation').title,what);
+  const solution=await f.act('nodes',{type:'solution',title:what,detail:what,targetIds:[r.nodes[0].id]});assert.equal(solution.nodes.at(-1).title,what);
+});
+test('excluded agendas retain answers, drafts and graph provenance, and restore after a session closes',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const completed=r.sessions[0],originalNodes=structuredClone(r.nodes);
+  r=await f.act('sessions',{type:'problem'});const pending=r.sessions.at(-1);
+  await f.act('answers',{sessionId:pending.id,raw:'작성한 경험'});
+  const draftKey=`teamflow.mock.draft.${f.id}.${pending.id}.local`;f.saved.setItem(draftKey,JSON.stringify({raw:'저장 전 초안'}));
+  r=await f.act('archive-agenda',{sessionId:pending.id});assert.ok(r.sessions.at(-1).archivedAt);
+  await assert.rejects(f.act('answers',{sessionId:pending.id,raw:'덮어쓰기'}));
+  r=await f.act('archive-agenda',{sessionId:completed.id});assert.deepEqual(r.nodes,originalNodes);assert.equal(sourceTraces(r)[0].nodeIds.length,4);
+  r=await f.act('close-meeting',{meetingId:completed.meetingId});assert.equal(r.meetings[0].status,'published');
+  r=await f.act('restore-agenda',{sessionId:pending.id});const restored=r.sessions.find(s=>s.id===pending.id);
+  assert.equal(restored.answers[0].raw,'작성한 경험');assert.notEqual(restored.meetingId,pending.meetingId);assert.equal(restored.previousMeetingId,pending.meetingId);assert.equal(restored.archivedAt,undefined);
+  assert.equal(JSON.parse(f.saved.getItem(draftKey)).raw,'저장 전 초안');
+  r=await f.act('restore-agenda',{sessionId:completed.id});assert.equal(r.sessions[0].meetingId,completed.meetingId);assert.deepEqual(r.nodes,originalNodes);
+  assert.deepEqual(await createMock(f.saved).request('',undefined,'POST',f.id),r);
+});
+test('excluding a planned recommendation reopens it, and duplicate restoration cannot lose the saved agenda',async()=>{
+  const f=await fixture();let r=await f.finishFirst();const rec=r.recommendations[0];
+  r=await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const s=r.sessions.at(-1);
+  assert.equal(r.recommendations.find(r=>r.key===rec.key).plannedAgendaId,s.id);
+  r=await f.act('archive-agenda',{sessionId:s.id});assert.equal(r.recommendations.find(r=>r.key===rec.key).plannedAgendaId,null);
+  await f.act('sessions',{type:rec.type,targetId:rec.targetId,key:rec.key});const before=f.saved.getItem('teamflow.mock.v1');
+  await assert.rejects(f.act('restore-agenda',{sessionId:s.id}),/진행 중인 안건/);assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});
+test('legacy shortened labels display their stored full source without rewriting the original',async()=>{
+  const f=await fixture();await f.finishFirst();const store=JSON.parse(f.saved.getItem('teamflow.mock.v1')),room=store.rooms[0],n=room.nodes.find(n=>n.type==='observation');
+  n.detail='긴 불편을 설명하는 문장입니다. '.repeat(10);room.sessions[0].answers[0].candidate.fields.what=n.detail;n.title=n.detail.slice(0,79)+'…';f.saved.setItem('teamflow.mock.v1',JSON.stringify(store));
+  const before=f.saved.getItem('teamflow.mock.v1'),r=await f.get();assert.equal(r.nodes.find(x=>x.id===n.id).title,n.detail);assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});

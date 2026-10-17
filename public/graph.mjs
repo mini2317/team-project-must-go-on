@@ -12,7 +12,7 @@ export function graphSlice(nodes, edges, problemId = 'all') {
   return {nodes:nodes.filter(n=>ids.has(n.id)),edges:edges.filter(e=>ids.has(e.from) && ids.has(e.to))};
 }
 
-export function layoutGraph(nodes, edges, saved = {}) {
+export function layoutGraph(nodes, edges, saved = {}, sizes = {}) {
   const ranks=new Map(nodes.map(n=>[n.id,0]));
   const incoming=new Map(nodes.map(n=>[n.id,0])),outgoing=new Map(nodes.map(n=>[n.id,[]]));
   for(const e of edges) if(ranks.has(e.from)&&ranks.has(e.to)){incoming.set(e.to,incoming.get(e.to)+1);outgoing.get(e.from).push(e.to);}
@@ -31,47 +31,50 @@ export function layoutGraph(nodes, edges, saved = {}) {
     return parents.length?Math.min(...parents):order.get(n.id);
   };
   const gap=46, padding=62;
-  const contentHeight=Math.max(1,...[...groups.values()].map(g=>g.length))*(NODE_HEIGHT+gap)-gap;
-  const positions=new Map();
-  columns.forEach((rank,column)=>{
+  const size=id=>sizes[id]||{width:NODE_WIDTH,height:NODE_HEIGHT};
+  const groupHeight=group=>group.reduce((sum,n)=>sum+size(n.id).height+gap,-gap);
+  const contentHeight=Math.max(0,...[...groups.values()].map(groupHeight));
+  const positions=new Map();let x=padding;
+  columns.forEach(rank=>{
     const group=groups.get(rank).sort((a,b)=>parentOrder(a)-parentOrder(b) || order.get(a.id)-order.get(b.id));
-    const start=padding+(contentHeight-(group.length*(NODE_HEIGHT+gap)-gap))/2;
-    group.forEach((n,i)=>positions.set(n.id,{x:padding+column*(NODE_WIDTH+112),y:start+i*(NODE_HEIGHT+gap)}));
+    let y=padding+(contentHeight-groupHeight(group))/2;
+    for(const n of group){positions.set(n.id,{x,y,...(sizes[n.id]||{})});y+=size(n.id).height+gap;}
+    x+=Math.max(...group.map(n=>size(n.id).width))+112;
   });
-  for(const n of nodes) {const p=saved[n.id];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0)positions.set(n.id,{x:p.x,y:p.y});}
+  for(const n of nodes) {const p=saved[n.id];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0)Object.assign(positions.get(n.id),{x:p.x,y:p.y});}
   for(const n of nodes.filter(n=>n.temporary)) {
     const p=positions.get(n.id);
-    while([...positions].some(([id,q])=>id!==n.id&&Math.abs(p.x-q.x)<NODE_WIDTH+20&&Math.abs(p.y-q.y)<NODE_HEIGHT+20))p.y+=NODE_HEIGHT+gap;
+    while([...positions].some(([id,q])=>id!==n.id&&p.x<q.x+size(id).width+20&&p.x+size(n.id).width+20>q.x&&p.y<q.y+size(id).height+20&&p.y+size(n.id).height+20>q.y))p.y+=size(n.id).height+gap;
   }
   return resizeGraph({positions});
 }
 
 export function resizeGraph(layout) {
   const points=[...layout.positions.values()];
-  layout.width=Math.max(500,...points.map(p=>p.x+NODE_WIDTH+100));
-  layout.height=Math.max(270,...points.map(p=>p.y+NODE_HEIGHT+100));
+  layout.width=Math.max(500,...points.map(p=>p.x+(p.width??NODE_WIDTH)+100));
+  layout.height=Math.max(270,...points.map(p=>p.y+(p.height??NODE_HEIGHT)+100));
   return layout;
 }
 
 export function dragPosition(start,dx,dy,zoom) {
-  return {x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
+  return {...start,x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
 }
 
 export function edgeRoute(a,b,layout) {
-  const dx=b.x-a.x,dy=b.y-a.y;
-  const horizontal=Math.abs(dx)/(NODE_WIDTH+40)>=Math.abs(dy)/(NODE_HEIGHT+40);
+  const aw=a.width??NODE_WIDTH,ah=a.height??NODE_HEIGHT,bw=b.width??NODE_WIDTH,bh=b.height??NODE_HEIGHT;
+  const dx=b.x+bw/2-a.x-aw/2,dy=b.y+bh/2-a.y-ah/2;
+  const horizontal=Math.abs(dx)/((aw+bw)/2+40)>=Math.abs(dy)/((ah+bh)/2+40);
   const direction=(horizontal?dx:dy)>=0?1:-1;
-  const start={x:a.x+NODE_WIDTH/2,y:a.y+NODE_HEIGHT/2};
-  const end={x:b.x+NODE_WIDTH/2,y:b.y+NODE_HEIGHT/2};
-  const axis=horizontal?'x':'y',half=horizontal?NODE_WIDTH/2:NODE_HEIGHT/2;
-  start[axis]+=direction*half;end[axis]-=direction*half;
-  const bend=Math.max(0,Math.min(80,(Math.abs(horizontal?dx:dy)-half*2)/2));
+  const start={x:a.x+aw/2,y:a.y+ah/2},end={x:b.x+bw/2,y:b.y+bh/2};
+  const axis=horizontal?'x':'y',halfA=horizontal?aw/2:ah/2,halfB=horizontal?bw/2:bh/2;
+  start[axis]+=direction*halfA;end[axis]-=direction*halfB;
+  const bend=Math.max(0,Math.min(80,(Math.abs(horizontal?dx:dy)-halfA-halfB)/2));
   const c1={...start,[axis]:Math.max(0,start[axis]+direction*bend)};
   const c2={...end,[axis]:Math.max(0,end[axis]-direction*bend)};
   const curve={path:`M ${start.x} ${start.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`,
     label:{x:(start.x+3*c1.x+3*c2.x+end.x)/8,y:(start.y+3*c1.y+3*c2.y+end.y)/8}};
   if(!layout)return curve;
-  const cards=[...layout.positions.values()].map(p=>({left:p.x-(p===a||p===b?0:12),right:p.x+NODE_WIDTH+(p===a||p===b?0:12),top:p.y-(p===a||p===b?0:12),bottom:p.y+NODE_HEIGHT+(p===a||p===b?0:12),endpoint:p===a||p===b}));
+  const cards=[...layout.positions.values()].map(p=>({left:p.x-(p===a||p===b?0:12),right:p.x+(p.width??NODE_WIDTH)+(p===a||p===b?0:12),top:p.y-(p===a||p===b?0:12),bottom:p.y+(p.height??NODE_HEIGHT)+(p===a||p===b?0:12),endpoint:p===a||p===b}));
   const inside=(p,r)=>p.x>r.left+.001&&p.x<r.right-.001&&p.y>r.top+.001&&p.y<r.bottom-.001;
   const samples=Array.from({length:41},(_,i)=>{const t=i/40,u=1-t;return {x:u*u*u*start.x+3*u*u*t*c1.x+3*u*t*t*c2.x+t*t*t*end.x,y:u*u*u*start.y+3*u*u*t*c1.y+3*u*t*t*c2.y+t*t*t*end.y};});
   if(!cards.some(r=>!r.endpoint&&samples.some(p=>inside(p,r))))return curve;

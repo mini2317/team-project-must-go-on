@@ -31,7 +31,7 @@ export function splitProblem(room, problem, fields) {
   for (const [type, field] of Object.entries(ELEMENTS)) {
     const detail = fields?.[field]?.trim();
     if (!detail || room.edges.some(e => e.from === problem.id && e.relation === RELATIONS[type])) continue;
-    const node = { id:randomUUID(), type, title:detail.length > 80 ? `${detail.slice(0,79)}…` : detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, version:1 };
+    const node = { id:randomUUID(), type, title:detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, version:1 };
     room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
   }
 }
@@ -45,7 +45,7 @@ export function recommendations(room) {
     const gapId=`missing:${key}`;
     result.push({key,targetId:targetIds[0],targetIds,targetTitle:node.title,type,action:'session',title:title||`${TYPES[type]} 보완하기`,question:question||QUESTIONS[type],reason,contextIds,
       gap:gap?{id:gapId,type,title:gapTitle||`${TYPES[type]} 연결 필요`,temporary:true,parentId:targetIds[0],key,edges:targetIds.map(id=>type==='evidence'?{from:gapId,to:id,relation:'supports',temporary:true}:{from:id,to:gapId,relation,temporary:true})}:null,
-      deferred:(room.deferred||[]).includes(key),plannedAgendaId:room.sessions.find(s=>s.status==='open'&&s.planKey===key)?.id||null});
+      deferred:(room.deferred||[]).includes(key),plannedAgendaId:room.sessions.find(s=>s.status==='open'&&!s.archivedAt&&s.planKey===key)?.id||null});
   };
   for(const node of room.nodes.filter(n=>n.type==='problem')) {
     for(const type of Object.keys(ELEMENTS))if(!children(node.id,RELATIONS[type]).length)add(node,type,`이 문제에 ${TYPES[type]}이 연결되어 있지 않습니다.`);
@@ -83,16 +83,23 @@ function migrateMeetings(room) {
 
 export function candidateFromText(raw) {
   const first = raw.split(/(?<=[.!?。])\s+|\n/).find(s => s.trim()) || raw;
-  return { title: first.length > 56 ? `${first.slice(0, 55)}…` : first, detail: raw, method: 'extractive', confirmed: false };
+  return { title: first, detail: raw, method: 'extractive', confirmed: false };
+}
+function fullTitle(node,room) {
+  if(node.version!==1||!node.sourceAnswerId||![56,80].includes(node.title.length)||!node.title.endsWith('…'))return node.title;
+  const answer=room.sessions.find(s=>s.id===node.sessionId)?.answers.find(a=>a.id===node.sourceAnswerId);
+  const field=ELEMENTS[node.type]||(node.type==='problem'?'what':null);
+  return [answer?.candidate?.fields?.[field],node.detail].find(value=>value?.startsWith(node.title.slice(0,-1)))||node.title;
 }
 function roomView(room) {
   const member=room.members[0],llmEnabled=false;
+  const nodes=room.nodes.map(n=>({...n,title:fullTitle(n,room)}));
   const sessions = room.sessions.map(s => ({ ...s, ...(s.stage==='finalize'?{preview:problemGraph(s)}:{}), answers: s.answers.filter(a => s.status === 'published' || ['review','finalize'].includes(s.stage) || a.memberId === member.id).map(a => ({ ...a })), submittedCount: s.answers.length, confirmedCount: s.answers.filter(a => a.candidate?.confirmed).length }));
-  const current = room.sessions.find(s => s.status === 'open');
+  const current = room.sessions.find(s => s.status === 'open' && !s.archivedAt);
   return { id: room.id, name: room.name, revision: room.revision, me: { id: member.id, name: member.name, isOwner: member.id === room.ownerId }, members: room.members.map(m => {
     const answer = current?.answers.find(a => a.memberId === m.id);
     return { id: m.id, name: m.name, preparation: answer?.candidate?.confirmed ? 'confirmed' : answer ? 'submitted' : 'waiting' };
-  }), sessions, meetings:room.meetings, nodes: room.nodes, edges: room.edges, positions:room.positions||{}, recommendations: recommendations(room), llmEnabled };
+  }), sessions, meetings:room.meetings, nodes, edges: room.edges, positions:room.positions||{}, recommendations: recommendations({...room,nodes}), llmEnabled };
 }
 
 export const DEMO_EXPERIENCE='대학생 팀원들이 주제 선정 회의에서 다음에 무엇을 논의해야 할지 몰라 같은 이야기를 반복했다.';
@@ -167,7 +174,7 @@ export function createMock(storage) {
       if(input===undefined)return roomView(room);
       const session=input.sessionId?room.sessions.find(s=>s.id===input.sessionId):null;
       const sessionActions=['answers','summarize','confirm','publish','review','finalize','back-review','finish'];
-      if(sessionActions.includes(action)&&(!session||session.status!=='open'))fail('진행 중인 세션을 선택해 주세요.');
+      if(sessionActions.includes(action)&&(!session||(session.status!=='open'||session.archivedAt)))fail('진행 중인 세션을 선택해 주세요.');
       const mine=session?.answers.find(a=>a.memberId==='local');
       if(['answers','summarize','confirm'].includes(action)&&session.flow&&session.stage!=='prepare')fail('후보 검토 단계에서 논의해 주세요.');
       if(action==='answers') {
@@ -176,12 +183,12 @@ export function createMock(storage) {
         else Object.assign(mine,{raw,candidate:null,error:null,version:randomUUID()});
       } else if(action==='summarize') {
         if(!mine)fail('먼저 경험을 저장해 주세요.');
-        if(session.flow){const analysis=sampleAnalysis(mine.raw);mine.candidate={title:analysis.fields.what.slice(0,80),detail:mine.raw,method:analysis.method,fields:analysis.fields,analysis,confirmed:false};}
+        if(session.flow){const analysis=sampleAnalysis(mine.raw);mine.candidate={title:analysis.fields.what,detail:mine.raw,method:analysis.method,fields:analysis.fields,analysis,confirmed:false};}
         else mine.candidate=candidateFromText(mine.raw);
       } else if(action==='confirm') {
         if(!mine)fail('먼저 답변을 저장해 주세요.');
-        if(session.flow){const fields={who:text(input.fields?.who,'대상',500),when:text(input.fields?.when,'상황',500),what:text(input.fields?.what,'불편',2000)};mine.candidate={...mine.candidate,title:fields.what.length>80?`${fields.what.slice(0,79)}…`:fields.what,detail:mine.raw,fields,confirmed:true};}
-        else mine.candidate={title:text(input.title,'노드 제목',80),detail:text(input.detail,'노드 설명'),reason:input.reason===undefined||typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
+        if(session.flow){const fields={who:text(input.fields?.who,'대상',500),when:text(input.fields?.when,'상황',500),what:text(input.fields?.what,'불편',2000)};mine.candidate={...mine.candidate,title:fields.what,detail:mine.raw,fields,confirmed:true};}
+        else mine.candidate={title:text(input.title,'노드 내용'),detail:text(input.detail,'노드 설명'),reason:input.reason===undefined||typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
         mine.version=randomUUID();
       } else if(action==='publish') {
         if(!session.answers.length||session.answers.some(a=>!a.candidate?.confirmed))fail('답변을 먼저 확인해 주세요.');
@@ -198,7 +205,7 @@ export function createMock(storage) {
         const review=session.reviews.find(r=>r.answerId===input.answerId);
         if(!review||!['keep','exclude'].includes(input.status))fail('유지·제외를 선택해 주세요.');
         const answer=session.answers.find(a=>a.id===input.answerId);
-        Object.assign(review,{status:input.status,reason:text(input.reason,'판단 이유'),problemTitle:input.status==='keep'?text(input.problemTitle??(review.problemTitle||answer.candidate.title),'문제 정의',80):'',problemDetail:input.status==='keep'?text(input.problemDetail||answer.raw,'문제 설명'):'',version:review.version+1});
+        Object.assign(review,{status:input.status,reason:text(input.reason,'판단 이유'),problemTitle:input.status==='keep'?text(input.problemTitle??(review.problemTitle||answer.candidate.title),'문제 정의'):'',problemDetail:input.status==='keep'?text(input.problemDetail||answer.raw,'문제 설명'):'',version:review.version+1});
       } else if(action==='finalize'||action==='back-review') {
         if(session.stage!==(action==='finalize'?'review':'finalize'))fail('현재 단계에서 진행할 수 없습니다.');
         if(action==='finalize'&&(session.reviews.some(r=>r.status==='pending')||!session.reviews.some(r=>r.status==='keep')))fail('후보를 모두 검토해 주세요.');
@@ -218,15 +225,32 @@ export function createMock(storage) {
         const next=newSession(type,target?.id);next.meetingId=meeting.id;
         if(rec){next.question=rec.question;next.planKey=rec.key;next.targetIds=rec.targetIds;next.reviewRequired=rec.type==='evidence'&&!rec.gap;}
         room.sessions.push(next);
+      } else if(action==='archive-agenda'||action==='restore-agenda') {
+        if(!session)fail('안건을 찾을 수 없습니다.');
+        if(action==='archive-agenda') {
+          if(session.archivedAt)fail('이미 제외한 안건입니다.');
+          session.archivedAt=new Date().toISOString();
+        }else{
+          if(!session.archivedAt)fail('제외한 안건을 선택해 주세요.');
+          if(session.status==='open') {
+            if(session.planKey&&room.sessions.some(s=>s.id!==session.id&&!s.archivedAt&&s.status==='open'&&s.planKey===session.planKey))fail('같은 추천으로 진행 중인 안건을 먼저 마치거나 제외해 주세요.');
+            if(!room.meetings.some(m=>m.id===session.meetingId&&m.status==='open')) {
+              let meeting=room.meetings.find(m=>m.status==='open');
+              if(!meeting){meeting={id:randomUUID(),title:`세션 ${room.meetings.length+1}`,status:'open',createdAt:new Date().toISOString()};room.meetings.push(meeting);}
+              session.previousMeetingId=session.meetingId;session.meetingId=meeting.id;
+            }
+          }
+          delete session.archivedAt;
+        }
       } else if(action==='close-meeting') {
         const meeting=room.meetings.find(m=>m.id===input.meetingId&&m.status==='open');
-        if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id)||room.sessions.some(s=>s.meetingId===meeting.id&&s.status==='open'))fail('모든 안건을 마친 뒤 세션을 마쳐 주세요.');
+        if(!meeting||!room.sessions.some(s=>s.meetingId===meeting.id)||room.sessions.some(s=>s.meetingId===meeting.id&&s.status==='open'&&!s.archivedAt))fail('모든 안건을 마친 뒤 세션을 마쳐 주세요.');
         meeting.status='published';meeting.publishedAt=new Date().toISOString();
       } else if(action==='nodes'||(action.startsWith('nodes/')&&method==='PATCH')) {
         let node=action==='nodes'?{id:randomUUID(),type:kind(input.type),source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(6));
         if(!node)fail('노드를 찾을 수 없습니다.');
         const edges=connections(room,node,input);
-        Object.assign(node,{title:text(input.title,'제목',80),detail:text(input.detail,'설명'),reason:input.reason===undefined?(node.reason||''):typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),version:node.version+1});
+        Object.assign(node,{title:text(input.title,'노드 내용'),detail:text(input.detail,'설명'),reason:input.reason===undefined?(node.reason||''):typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),version:node.version+1});
         if(node.type==='evidence'){const values=evidenceValues(input);node.sourceRef=values.sourceRef;node.sourceExcerpt=values.sourceExcerpt;}
         if(action==='nodes')room.nodes.push(node);
         else room.edges=room.edges.filter(e=>node.type==='evidence'?!(e.from===node.id&&['supports','challenges'].includes(e.relation)):!(e.to===node.id&&!['supports','challenges'].includes(e.relation)));

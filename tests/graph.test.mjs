@@ -117,3 +117,13 @@ test('displayed gaps are temporary, point at exact claims, and never overlap sav
   const layout=layoutGraph(graph.nodes,graph.edges,{p:{x:62,y:62},o:{x:422,y:62}}),g=layout.positions.get('g');
   for(const id of ['p','o']){const p=layout.positions.get(id);assert.ok(Math.abs(g.x-p.x)>=248||Math.abs(g.y-p.y)>=146);}
 });
+
+test('variable-height cards retain their measured bounds during alignment and dragging',()=>{
+  const nodes=[{id:'a'},{id:'b'},{id:'c'}],edges=[{from:'a',to:'b'},{from:'a',to:'c'}];
+  const sizes={a:{width:248,height:440},b:{width:248,height:720},c:{width:248,height:180}};
+  const layout=layoutGraph(nodes,edges,{},sizes),a=layout.positions.get('a'),b=layout.positions.get('b'),c=layout.positions.get('c');
+  assert.ok(b.y+b.height<c.y);assert.ok(layout.height>=b.y+b.height);assert.ok(layout.height>=c.y+c.height);
+  assert.equal(edgeRoute(a,b).path.split(' C')[0],`M ${a.x+a.width} ${a.y+a.height/2}`);
+  const moved=dragPosition(a,50,30,1);assert.equal(moved.height,440);assert.equal(moved.width,248);
+  const saved=layoutGraph(nodes,edges,{a:{x:800,y:900}},sizes);assert.equal(saved.positions.get('a').height,440);assert.ok(saved.height>=1440);
+});
