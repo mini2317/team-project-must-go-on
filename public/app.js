@@ -1,4 +1,4 @@
-import {createMock,DEMO_EXPERIENCE,sourceTraces,toggleSpan,paintSpan,fieldsFromSpans} from './mock.mjs';
+import {createMock,DEMO_EXPERIENCE,sourceTraces,selectSpan,fieldsFromSpans} from './mock.mjs';
 import {withRecommendedGaps,layoutGraph,resizeGraph,dragPosition,edgeRoute,fitGraph} from './graph.mjs';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#node-dialog');
@@ -77,7 +77,7 @@ function answerPicker(s) {
 }
 function editorDocument(s,mine,candidate,draft,writing) {
   const raw=draft?.raw??mine?.raw??'',noun=s.flow?'경험':'의견';
-  return `<section class="document-column">${answerPicker(s)}<div class="document-heading"><p>${s.flow?'문제 발견':'의견 기록'}</p><h2>${s.flow?'어떤 불편을 겪었나요?':esc(s.question)}</h2><span>${s.flow?'상황을 설명하듯 자유롭게 적어 주세요. 다음 단계에서 핵심 구간을 지정합니다.':'생각과 이유를 원문으로 남기세요. 서로 다른 의견은 하나씩 추가할 수 있습니다.'}</span></div>${writing?`<form id="answer-form" data-answer-id="${esc(mine?.id)}" data-version="${esc(mine?.version)}"><label class="sr-only" for="raw-answer">${noun} 원문</label><textarea class="document-input" id="raw-answer" name="raw" maxlength="4000" placeholder="${s.flow?'누가 어떤 상황에서 무엇을 어려워했는지, 떠오르는 경험을 적어 보세요.':'이 질문에 대한 생각과 이유를 적어 주세요.'}" required>${esc(raw)}</textarea><footer class="document-footer"><span id="draft-state">이 브라우저에 자동 저장됩니다.</span><div>${s.flow?'<button type="button" class="quiet small" data-action="sample-experience">샘플 채우기</button>':''}</div></footer></form>`:`<div class="document-paper ${annotationField?'pen-active':''}" id="source-editor" data-annotation-field="${esc(annotationField||'')}" tabindex="0" role="region" aria-label="${s.flow?'경험 원문에 형광펜 칠하기':'의견 원문'}" data-answer-id="${esc(mine.id)}">${markedSource(mine.raw,{spans:draft?.answerVersion===mine.version?draft.spans??candidate.analysis?.spans:candidate.analysis?.spans})}</div><footer class="document-footer"><span id="draft-state">${candidate.confirmed?'확인한 원문 · 구간을 다시 지정할 수 있습니다.':s.flow?'형광펜을 고르고 해당하는 글자를 칠하세요.':'오른쪽에서 원문과 노드 내용을 함께 확인하세요.'}</span><button class="quiet small" data-action="edit-source">${icon('edit')} 원문 수정</button></footer>`}</section>`;
+  return `<section class="document-column">${answerPicker(s)}<div class="document-heading"><p>${s.flow?'문제 발견':'의견 기록'}</p><h2>${s.flow?'어떤 불편을 겪었나요?':esc(s.question)}</h2><span>${s.flow?'상황을 설명하듯 자유롭게 적어 주세요. 다음 단계에서 핵심 구간을 지정합니다.':'생각과 이유를 원문으로 남기세요. 서로 다른 의견은 하나씩 추가할 수 있습니다.'}</span></div>${writing?`<form id="answer-form" data-answer-id="${esc(mine?.id)}" data-version="${esc(mine?.version)}"><label class="sr-only" for="raw-answer">${noun} 원문</label><textarea class="document-input" id="raw-answer" name="raw" maxlength="4000" placeholder="${s.flow?'누가 어떤 상황에서 무엇을 어려워했는지, 떠오르는 경험을 적어 보세요.':'이 질문에 대한 생각과 이유를 적어 주세요.'}" required>${esc(raw)}</textarea><footer class="document-footer"><span id="draft-state">이 브라우저에 자동 저장됩니다.</span><div>${s.flow?'<button type="button" class="quiet small" data-action="sample-experience">샘플 채우기</button>':''}</div></footer></form>`:`<div class="document-paper ${annotationField?'pen-active':''}" id="source-editor" data-annotation-field="${esc(annotationField||'')}" tabindex="0" role="region" aria-label="${s.flow?'경험 원문에서 범위 선택':'의견 원문'}" data-answer-id="${esc(mine.id)}">${markedSource(mine.raw,{spans:draft?.answerVersion===mine.version?draft.spans??candidate.analysis?.spans:candidate.analysis?.spans})}</div><footer class="document-footer"><span id="draft-state">${candidate.confirmed?'확인한 원문 · 구간을 다시 지정할 수 있습니다.':s.flow?'형광펜으로 가져올 원문 범위를 선택하세요.':'오른쪽에서 원문과 노드 내용을 함께 확인하세요.'}</span><button class="quiet small" data-action="edit-source">${icon('edit')} 원문 수정</button></footer>`}</section>`;
 }
 function navigatorHeading(step,title,description) {
   return `<header class="navigator-heading"><span>${step}</span><h2>${title}</h2><p>${description}</p></header>`;
@@ -98,7 +98,7 @@ function prepareContent(s) {
   const writing=!c||draft?.editing||(draft?.raw??mine?.raw)!==mine?.raw;
   const fields=draft&&draft.answerVersion===mine?.version?{...c?.fields,...draft.fields}:c?.fields||{};
   const canReview=s.answers.length>0&&s.answers.every(a=>a.candidate?.confirmed)&&!pendingDraft(s);
-  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${steps(s)}${navigatorHeading(writing?'01 · 원문 작성':'02 · 구성 요소',writing?'먼저 경험을 들려주세요':'무엇이 무엇인지 짚어주세요',writing?'완벽한 문제 문장으로 쓰지 않아도 괜찮습니다. 적은 뒤 다음을 누르세요.':'형광펜을 고르고 왼쪽 원문을 칠하세요. 칠한 부분에 항목의 색과 굵기가 남습니다.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 구성 요소 지정 →</button>':''}<div class="navigator-fields">${writing?`<ol class="writing-guide"><li><strong>누가</strong><span>어떤 사람이 이 일을 겪었나요?</span></li><li><strong>언제·어디서</strong><span>어떤 상황에서 일어났나요?</span></li><li><strong>어떤 불편</strong><span>무엇이 어렵거나 불편했나요?</span></li></ol>`:`<form id="fields-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}">${['who','when','what'].map(k=>`<section class="navigator-field ${annotationField===k?'is-active':''}" data-field-section="${k}"><div><label for="field-${k}">${{who:'누가?',when:'언제·어디서?',what:'어떤 불편?'}[k]}</label><button type="button" class="annotation-pen ${annotationField===k?'active':''}" data-action="annotation-pen" data-field="${k}" aria-label="${FIELD_LABELS[k]} 형광펜" aria-pressed="${annotationField===k}">${icon('highlighter')}</button></div><p>${FOLLOW_UP[k]}</p><textarea id="field-${k}" name="${k}" rows="2" maxlength="${k==='what'?2000:500}" placeholder="펜으로 지정하거나 직접 적어 주세요." required>${esc(fields[k])}</textarea></section>`).join('')}<p class="annotation-help" role="status" id="annotation-help">${annotationField?FIELD_LABELS[annotationField]+'에 해당하는 글자를 칠하세요. 이미 칠한 곳에서 시작하면 지웁니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.'}</p><button type="submit" class="primary full">${c.confirmed?'구성 요소 변경 저장':'이 경험 정리 완료'}</button></form>`}</div><div class="navigator-footer"><p>${s.confirmedCount} / ${s.answers.length}개 경험 정리 완료</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>모은 경험을 후보로 검토 ${icon('next')}</button><small>샘플·수동 정리 목업 · 실제 AI 분석 없음</small></div></aside></div>`;
+  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${steps(s)}${navigatorHeading(writing?'01 · 원문 작성':'02 · 구성 요소',writing?'먼저 경험을 들려주세요':'무엇이 무엇인지 짚어주세요',writing?'완벽한 문제 문장으로 쓰지 않아도 괜찮습니다. 적은 뒤 다음을 누르세요.':'선택한 원문을 띄어쓰기·줄바꿈까지 그대로 가져옵니다. 새 선택은 이 항목의 내용을 바꿉니다.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 구성 요소 지정 →</button>':''}<div class="navigator-fields">${writing?`<ol class="writing-guide"><li><strong>누가</strong><span>어떤 사람이 이 일을 겪었나요?</span></li><li><strong>언제·어디서</strong><span>어떤 상황에서 일어났나요?</span></li><li><strong>어떤 불편</strong><span>무엇이 어렵거나 불편했나요?</span></li></ol>`:`<form id="fields-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}">${['who','when','what'].map(k=>`<section class="navigator-field ${annotationField===k?'is-active':''}" data-field-section="${k}"><div><label for="field-${k}">${{who:'누가?',when:'언제·어디서?',what:'어떤 불편?'}[k]}</label><button type="button" class="annotation-pen ${annotationField===k?'active':''}" data-action="annotation-pen" data-field="${k}" aria-label="${FIELD_LABELS[k]} 형광펜" aria-pressed="${annotationField===k}">${icon('highlighter')}</button></div><p>${FOLLOW_UP[k]}</p><textarea id="field-${k}" name="${k}" rows="2" maxlength="${k==='what'?2000:500}" placeholder="펜으로 지정하거나 직접 적어 주세요." required>${esc(fields[k])}</textarea></section>`).join('')}<p class="annotation-help" role="status" id="annotation-help">${annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.'}</p><button type="submit" class="primary full">${c.confirmed?'구성 요소 변경 저장':'이 경험 정리 완료'}</button></form>`}</div><div class="navigator-footer"><p>${s.confirmedCount} / ${s.answers.length}개 경험 정리 완료</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>모은 경험을 후보로 검토 ${icon('next')}</button><small>샘플·수동 정리 목업 · 실제 AI 분석 없음</small></div></aside></div>`;
 }
 function reviewContent(s) {
   if(!s.answers.some(a=>a.id===selectedAnswer))selectedAnswer=s.answers[0]?.id;
@@ -115,7 +115,7 @@ function pendingDraft(s) {
   return [...answers,null].some(a=>{
     if(!a&&!answers.length)return false;
     const draft=readLocal(draftKey(s,a),null);if(!draft)return false;
-    if((draft.raw||'').trim()!==(a?.raw||''))return true;
+    if((draft.raw||'')!==(a?.raw||''))return true;
     if(draft.answerVersion!==a?.version)return false;
     if(s.flow)return ['who','when','what'].some(k=>draft.fields?.[k]!==undefined&&draft.fields[k]!==a?.candidate?.fields?.[k])||draft.spans!==undefined&&JSON.stringify(draft.spans)!==JSON.stringify(a?.candidate?.analysis?.spans||[]);
     return ['title','detail','reason','relation','sourceRef','sourceExcerpt'].some(k=>draft[k]!==undefined&&draft[k]!== (a?.candidate?.[k]||''));
@@ -381,8 +381,8 @@ function applyAnnotationSpans(editor,s,mine,spans) {
   writeLocal(draftKey(s),{...draft,raw:mine.raw,fields,spans,answerVersion:mine.version});dirty=true;
   editor.innerHTML=markedSource(mine.raw,{spans});
   for(const k of ['who','when','what'])document.getElementById('field-'+k).value=fields[k]||'';
-  document.getElementById('draft-state').textContent='칠한 부분 저장됨 · 정리 완료로 확인해 주세요.';
-  document.getElementById('annotation-help').textContent='칠한 부분을 반영했습니다. 이미 칠한 곳에서 시작하면 지웁니다.';
+  document.getElementById('draft-state').textContent='선택한 원문 저장됨 · 정리 완료로 확인해 주세요.';
+  document.getElementById('annotation-help').textContent='선택한 원문을 그대로 가져왔습니다. 같은 범위를 다시 선택하면 해제됩니다.';
 }
 function strokeHits(glyphs,from,to) {
   return glyphs.filter(g=>g.rects.some(r=>{
@@ -413,8 +413,14 @@ function brushMove(e) {
   const stroke=annotationStroke;if(!stroke||stroke.pointerId!==e.pointerId)return;
   const point={x:e.clientX,y:e.clientY},hits=strokeHits(stroke.glyphs,stroke.last,point);stroke.last=point;
   if(!hits.length)return;
-  if(stroke.erase===null)stroke.erase=stroke.before.some(s=>s.start<=hits[0].start&&s.end>=hits[0].end);
-  for(const g of hits)stroke.hits.add(g);
+  const distance=g=>Math.min(...g.rects.map(r=>(point.x-(r.left+r.right)/2)**2+(point.y-(r.top+r.bottom)/2)**2));
+  const head=hits.reduce((a,b)=>distance(a)<distance(b)?a:b);
+  stroke.anchor??=head;
+  stroke.start=Math.min(stroke.anchor.start,head.start);stroke.end=Math.max(stroke.anchor.end,head.end);
+  stroke.hits=new Set(stroke.glyphs.filter(g=>g.start>=stroke.start&&g.end<=stroke.end));
+  let cursor=stroke.start;
+  for(const s of stroke.before)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(stroke.end,s.end);
+  stroke.erase=cursor===stroke.end;
   const origin=stroke.editor.getBoundingClientRect();
   stroke.preview.innerHTML=[...stroke.hits].flatMap(g=>g.rects.map(r=>`<rect x="${r.left-origin.left}" y="${r.top-origin.top+3}" width="${r.right-r.left}" height="${Math.max(3,r.bottom-r.top-5)}" rx="2"/>`)).join('');
   stroke.preview.classList.toggle('is-erase',stroke.erase);
@@ -427,8 +433,7 @@ function brushEnd(e,cancel=false) {
   if(cancel||!stroke.hits.size||!stroke.editor.isConnected)return;
   try{
     const s=openSession(),mine=inputAnswer(s);if(mine?.id!==stroke.editor.dataset.answerId)return;
-    let spans=stroke.before;
-    for(const g of [...stroke.hits].sort((a,b)=>a.start-b.start))spans=paintSpan(mine.raw,spans,stroke.field,g.start,g.end,stroke.erase);
+    const spans=selectSpan(mine.raw,stroke.before,stroke.field,stroke.start,stroke.end);
     applyAnnotationSpans(stroke.editor,s,mine,spans);
   }catch(error){toast(error.message,true);}
 }
@@ -440,11 +445,9 @@ function annotateSelection() {
   const s=openSession(),mine=inputAnswer(s);if(!s.flow||!mine||mine.id!==editor.dataset.answerId)return;
   const prefix=range.cloneRange();prefix.selectNodeContents(editor);prefix.setEnd(range.startContainer,range.startOffset);
   let start=prefix.toString().length,end=start+range.toString().length;
-  while(start<end&&/\s/u.test(mine.raw[start]))start++;
-  while(end>start&&/\s/u.test(mine.raw[end-1]))end--;
   if(start===end)return;
   try{
-    applyAnnotationSpans(editor,s,mine,toggleSpan(mine.raw,annotationSpans(s,mine),annotationField,start,end));selection.removeAllRanges();
+    applyAnnotationSpans(editor,s,mine,selectSpan(mine.raw,annotationSpans(s,mine),annotationField,start,end));selection.removeAllRanges();
   }catch(error){toast(error.message,true);}
 }
 document.addEventListener('input',saveDraft);
@@ -491,7 +494,7 @@ document.addEventListener('submit', async e => {
   try {
     if(form.id==='answer-form') {
       const s=openSession(),mine=inputAnswer(s),oldKey=draftKey(s),latest=readLocal(oldKey,null);
-      if(mine?.candidate&&mine.raw===fields.raw.trim()){
+      if(mine?.candidate&&mine.raw===fields.raw){
         writeLocal(oldKey,{...latest,raw:mine.raw,editing:false});dirty=false;render();
       }else{
         const ids=new Set(s.answers.map(a=>a.id));
@@ -508,7 +511,7 @@ document.addEventListener('submit', async e => {
       }
     }else if(form.id==='candidate-form'||form.id==='fields-form') {
       const s=openSession(),mine=inputAnswer(s),draft=readLocal(draftKey(s),null);
-      if(draft?.raw?.trim()!==undefined&&draft.raw.trim()!==mine.raw)throw new Error('원문을 수정했습니다. 먼저 다음을 눌러 다시 정리해 주세요.');
+      if(draft?.raw!==undefined&&draft.raw!==mine.raw)throw new Error('원문을 수정했습니다. 먼저 다음을 눌러 다시 정리해 주세요.');
       room=await request('confirm',{...fields,fields:Object.fromEntries(['who','when','what'].map(k=>[k,fields[k]])),spans:s.flow?(draft?.answerVersion===mine.version?draft.spans??mine.candidate.analysis?.spans:mine.candidate.analysis?.spans):undefined,sessionId:s.id,answerId:mine.id,answerVersion:form.dataset.version});
       const saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===mine.id);
       writeLocal(draftKey(s,saved),{raw:saved.raw,...saved.candidate,spans:saved.candidate.analysis?.spans,answerVersion:saved.version});
@@ -536,7 +539,7 @@ document.addEventListener('click', async e => {
     document.querySelectorAll('[data-field-section]').forEach(el=>el.classList.toggle('is-active',el.dataset.fieldSection===annotationField));
     document.getElementById('source-editor').classList.toggle('pen-active',!!annotationField);
     document.getElementById('source-editor').dataset.annotationField=annotationField||'';
-    document.getElementById('annotation-help').textContent=annotationField?FIELD_LABELS[annotationField]+'에 해당하는 글자를 칠하세요. 이미 칠한 곳에서 시작하면 지웁니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.';return;
+    document.getElementById('annotation-help').textContent=annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.';return;
   }
   if(action==='new-answer'){
     const s=openSession();if(!inputAnswer(s)&&readLocal(draftKey(s),null)?.raw?.trim()){toast('작성 중인 원문에서 먼저 다음을 눌러 주세요.',true);return;}

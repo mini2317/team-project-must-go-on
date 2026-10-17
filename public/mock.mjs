@@ -15,6 +15,11 @@ export function text(value, label, max = 4000) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) fail(`${label}: 1~${max}자로 입력해 주세요.`);
   return value.trim();
 }
+function sourceText(value,label,max=4000) {
+  text(value,label,max);
+  if(value.length>max)fail(`${label}: 1~${max}자로 입력해 주세요.`);
+  return value;
+}
 export function kind(value) { if (!Object.hasOwn(TYPES, value)) fail('올바른 노드 유형을 선택해 주세요.'); return value; }
 export function newSession(type, targetId = null) {
   return { id: randomUUID(), type, targetId, question: type === 'problem' ? '최근 불편을 겪거나 관찰한 일 하나를 있는 그대로 적어 주세요.' : QUESTIONS[type], status: 'open', ...(type === 'problem' ? { flow: 'problem-selection', stage: 'prepare', reviews: [] } : {}), createdAt: new Date().toISOString(), answers: [] };
@@ -29,8 +34,8 @@ export function nodeEdge(node, target, relation = 'supports') {
 }
 export function splitProblem(room, problem, fields) {
   for (const [type, field] of Object.entries(ELEMENTS)) {
-    const detail = fields?.[field]?.trim();
-    if (!detail || room.edges.some(e => e.from === problem.id && e.relation === RELATIONS[type])) continue;
+    const detail = fields?.[field];
+    if (!detail?.trim() || room.edges.some(e => e.from === problem.id && e.relation === RELATIONS[type])) continue;
     const node = { id:randomUUID(), type, title:detail, detail, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, version:1 };
     room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
   }
@@ -119,13 +124,14 @@ export function normalizeSpans(raw,spans) {
   return result;
 }
 export function fieldsFromSpans(raw,spans) {
-  return Object.fromEntries(['who','when','what'].map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end).trim()).filter(Boolean).join('\n')]));
+  return Object.fromEntries(['who','when','what'].map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end)).join('\n')]));
 }
-export function toggleSpan(raw,spans,label,start,end) {
+export function selectSpan(raw,spans,label,start,end) {
   const current=normalizeSpans(raw,spans);
   let cursor=start;
   for(const s of current)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
-  return paintSpan(raw,current,label,start,end,cursor===end);
+  const erase=cursor===end;
+  return paintSpan(raw,erase?current:current.filter(s=>s.label!==label),label,start,end,erase);
 }
 export function paintSpan(raw,spans,label,start,end,erase=false) {
   const current=normalizeSpans(raw,spans),selection=normalizeSpans(raw,[{label,start,end}])[0];
@@ -220,7 +226,7 @@ export function createMock(storage) {
       if(input.answerId&&!mine)fail('수정할 답변을 찾을 수 없습니다.');
       if(['answers','summarize','confirm'].includes(action)&&session.flow&&session.stage!=='prepare')fail('후보 검토 단계에서 논의해 주세요.');
       if(action==='answers') {
-        const raw=text(input.raw,'답변');
+        const raw=sourceText(input.raw,'답변');
         if(!mine){session.answers.push({id:randomUUID(),memberId:'local',author:'체험자',raw,candidate:null,version:randomUUID()});}
         else Object.assign(mine,{raw,candidate:null,error:null,version:randomUUID()});
       } else if(action==='summarize') {
@@ -230,9 +236,14 @@ export function createMock(storage) {
       } else if(action==='confirm') {
         if(!mine)fail('먼저 답변을 저장해 주세요.');
         if(session.flow){
-          const fields={who:text(input.fields?.who,'대상',500),when:text(input.fields?.when,'상황',500),what:text(input.fields?.what,'불편',2000)};
+          const fields={who:sourceText(input.fields?.who,'대상',500),when:sourceText(input.fields?.when,'상황',500),what:sourceText(input.fields?.what,'불편',2000)};
           const spans=normalizeSpans(mine.raw,input.spans??mine.candidate?.analysis?.spans??[]),sourceFields=fieldsFromSpans(mine.raw,spans);
-          mine.candidate={...mine.candidate,title:fields.what,detail:mine.raw,fields,confirmed:true,analysis:{...mine.candidate?.analysis,spans:spans.filter(s=>sourceFields[s.label]===fields[s.label]),fields,missing:[]}};
+          // 이전 버전이 공백을 잘라 저장한 표시도, 값과 구간이 그대로면 유지한다.
+          const previous=mine.candidate,rangeKey=(list,k)=>JSON.stringify((list||[]).filter(s=>s.label===k).map(s=>[s.start,s.end]));
+          const matches=k=>sourceFields[k]===fields[k]||previous?.fields?.[k]===fields[k]
+            &&spans.filter(s=>s.label===k).map(s=>s.text.trim()).filter(Boolean).join('\n')===fields[k]
+            &&rangeKey(spans,k)===rangeKey(previous?.analysis?.spans,k);
+          mine.candidate={...previous,title:fields.what,detail:mine.raw,fields,confirmed:true,analysis:{...previous?.analysis,spans:spans.filter(s=>matches(s.label)),fields,missing:[]}};
         }
         else mine.candidate={title:text(input.title,'노드 내용'),detail:input.detail===undefined||typeof input.detail==='string'&&!input.detail.trim()?text(input.title,'노드 내용'):text(input.detail,'노드 설명'),reason:input.reason===undefined||typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
         mine.version=randomUUID();

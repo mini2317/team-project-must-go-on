@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
-import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,toggleSpan,paintSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
+import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,paintSpan,selectSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
 
 function storage(){const data=new Map();return {data,getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};}
 async function fixture(){
@@ -206,12 +206,12 @@ test('legacy shortened labels display their stored full source without rewriting
 
 test('pen selection uses exact offsets, toggles off and preserves partial selections',()=>{
   const raw='학생은 학생을 도왔다.';
-  let spans=toggleSpan(raw,[],'who',4,6);assert.equal(spans[0].text,'학생');assert.equal(spans[0].start,4);
+  let spans=selectSpan(raw,[],'who',4,6);assert.equal(spans[0].text,'학생');assert.equal(spans[0].start,4);
   assert.deepEqual(fieldsFromSpans(raw,spans),{who:'학생',when:'',what:''});
-  assert.deepEqual(toggleSpan(raw,spans,'when',4,6),[]);
-  spans=toggleSpan(raw,[],'who',0,6);spans=toggleSpan(raw,spans,'who',1,5);
+  assert.deepEqual(selectSpan(raw,spans,'when',4,6),[]);
+  spans=selectSpan(raw,[],'who',0,6);spans=selectSpan(raw,spans,'who',1,5);
   assert.deepEqual(spans.map(s=>[s.start,s.end]),[[0,1],[5,6]]);
-  spans=toggleSpan(raw,spans,'what',0,6);assert.equal(spans.length,1);assert.equal(spans[0].label,'what');
+  spans=selectSpan(raw,spans,'what',0,6);assert.equal(spans.length,1);assert.equal(spans[0].label,'what');
   assert.equal(raw,'학생은 학생을 도왔다.');
   for(const input of [[{label:'bad',start:0,end:1}],[{label:'who',start:-1,end:2}],[{label:'who',start:0,end:99}],[{label:'who',start:0,end:3},{label:'what',start:2,end:4}]])assert.throws(()=>normalizeSpans(raw,input));
 });
@@ -289,7 +289,46 @@ test('a highlighter stroke paints idempotently and erases only traversed letters
 test('erasing a prefix keeps the remaining source highlight after confirmation',async()=>{
   const f=await fixture();await f.prepare();let r=await f.get(),s=r.sessions[0],a=s.answers[0];
   const spans=paintSpan(a.raw,a.candidate.analysis.spans,'who',0,3,true),fields=fieldsFromSpans(a.raw,spans);
-  assert.equal(fields.who,'팀원들이');
+  assert.equal(fields.who,' 팀원들이');
   r=await f.act('confirm',{sessionId:s.id,answerId:a.id,fields,spans});
   assert.ok(r.sessions[0].answers[0].candidate.analysis.spans.some(s=>s.label==='who'&&s.start===3));
+});
+
+
+test('source selection copies one original range and replaces the field instead of appending fragments',()=>{
+  const raw='학생은  온라인 회의에서\n다음 질문을 정하지 못했다. 다른 의견도 있었다.';
+  let spans=paintSpan(raw,[],'who',0,3);spans=paintSpan(raw,spans,'what',raw.indexOf('다른'),raw.length);
+  const start=raw.indexOf('온라인'),end=raw.indexOf(' 다른');
+  spans=selectSpan(raw,spans,'what',start,end);
+  assert.equal(fieldsFromSpans(raw,spans).what,raw.slice(start,end));assert.equal(spans.filter(s=>s.label==='what').length,1);assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
+  assert.ok(!spans.some(s=>s.start===raw.indexOf('다른')));
+  spans=selectSpan(raw,spans,'what',start,end);assert.equal(fieldsFromSpans(raw,spans).what,'');assert.equal(fieldsFromSpans(raw,spans).who,'학생은');
+});
+
+
+test('selected source whitespace survives input, confirmation, reopening and component nodes',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];
+  const raw='  학생은  온라인 회의에서\n  질문을 정하지 못했다.  \n';
+  r=await f.act('answers',{sessionId:s.id,raw});assert.equal(r.sessions[0].answers[0].raw,raw);await f.act('summarize',{sessionId:s.id});
+  const endWho=raw.indexOf('온라인'),endWhen=raw.indexOf('질문');
+  const spans=[{label:'who',start:0,end:endWho},{label:'when',start:endWho,end:endWhen},{label:'what',start:endWhen,end:raw.length}];
+  const fields=fieldsFromSpans(raw,spans);assert.equal(fields.who,'  학생은  ');assert.equal(fields.when,'온라인 회의에서\n  ');assert.equal(fields.what,'질문을 정하지 못했다.  \n');
+  r=await f.act('confirm',{sessionId:s.id,fields,spans});assert.deepEqual(r.sessions[0].answers[0].candidate.fields,fields);assert.equal(r.sessions[0].answers[0].candidate.analysis.spans.length,3);
+  const reopened=await f.get();assert.deepEqual(reopened.sessions[0].answers[0].candidate.fields,fields);
+  r=await f.act('publish',{sessionId:s.id});const a=r.sessions[0].answers[0];await f.act('review',{sessionId:s.id,answerId:a.id,status:'keep',reason:'원문 보존 확인'});await f.act('finalize',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});
+  for(const [type,key] of [['subject','who'],['context','when'],['observation','what']])assert.equal(r.nodes.find(n=>n.type===type).title,fields[key]);
+});
+
+
+test('unchanged legacy trimmed fields retain their original source highlights',async()=>{
+  const f=await fixture();await f.prepare();const store=JSON.parse(f.saved.getItem('teamflow.mock.v1')),a=store.rooms[0].sessions[0].answers[0];
+  a.candidate.fields.who='팀원들이';a.candidate.analysis.spans.find(s=>s.label==='who').start=3;f.saved.setItem('teamflow.mock.v1',JSON.stringify(store));
+  let r=await f.get(),s=r.sessions[0];r=await f.act('confirm',{sessionId:s.id,fields:s.answers[0].candidate.fields,spans:s.answers[0].candidate.analysis.spans});
+  assert.equal(r.sessions[0].answers[0].candidate.fields.who,'팀원들이');assert.ok(r.sessions[0].answers[0].candidate.analysis.spans.some(s=>s.label==='who'&&s.start===3));
+});
+test('verbatim source length limits still reject invalid input without changing saved data',async()=>{
+  const f=await fixture();await f.prepare();const r=await f.get(),s=r.sessions[0],before=f.saved.getItem('teamflow.mock.v1');
+  await assert.rejects(f.act('answers',{sessionId:s.id,raw:' '.repeat(4000)+'학생'}));
+  await assert.rejects(f.act('confirm',{sessionId:s.id,fields:{...s.answers[0].candidate.fields,who:' '.repeat(500)+'학생'}}));
+  assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
 });

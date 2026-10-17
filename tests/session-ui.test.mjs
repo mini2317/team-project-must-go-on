@@ -96,7 +96,7 @@ test('followup editor does not repeat equal node content in the optional descrip
 });
 
 
-test('highlighter follows the stroke rather than selecting text between endpoints',()=>{
+test('pointer hit testing finds text and ignores blank space',()=>{
   const code=source.slice(source.indexOf('function strokeHits('),source.indexOf('function sourceGlyphs('));
   const hit=runInNewContext(code+';strokeHits');
   const glyphs=[{id:'a',rects:[{left:0,right:10,top:0,bottom:20}]},{id:'b',rects:[{left:20,right:30,top:0,bottom:20}]},{id:'c',rects:[{left:0,right:10,top:40,bottom:60}]}];
