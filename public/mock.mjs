@@ -85,7 +85,7 @@ export function recommendations(room) {
 }
 
 export function sourceTraces(room) {
-  const answers=room.sessions.filter(s=>s.status==='published').flatMap(s=>s.answers.map(a=>({...a,sessionId:s.id,excluded:s.reviews?.find(r=>r.answerId===a.id)?.status==='exclude'})));
+  const answers=room.sessions.filter(s=>s.status==='published'||s.type==='evidence'&&room.nodes.some(n=>n.sessionId===s.id)).flatMap(s=>s.answers.map(a=>({...a,sessionId:s.id,excluded:s.reviews?.find(r=>r.answerId===a.id)?.status==='exclude'})));
   return answers.map(a=>({...a,nodeIds:room.nodes.filter(n=>{
     if(n.sourceAnswerId)return n.sourceAnswerId===a.id;
     const candidates=answers.filter(x=>x.sessionId===n.sessionId&&x.raw===n.source);
@@ -314,6 +314,11 @@ export function createMock(storage) {
           mine.candidate={title,detail:input.detail===undefined||typeof input.detail==='string'&&!input.detail.trim()?title:text(input.detail,'노드 설명'),reason:optionalSourceText(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
         }
         mine.version=randomUUID();
+      } else if(action==='finish-evidence-agenda') {
+        if(!session||session.type!=='evidence'||session.status!=='open'||session.archivedAt)fail('진행 중인 근거 안건을 선택해 주세요.');
+        if(!room.nodes.some(n=>n.type==='evidence'&&n.sessionId===session.id))fail('근거를 하나 이상 작성하거나 안건을 보류해 주세요.');
+        session.status='published';session.publishedAt=new Date().toISOString();
+        if(session.reviewRequired&&room.nodes.some(n=>n.sessionId===session.id&&n.status!=='draft'))session.reviewStamp=reviewStamp(room,session.targetId);
       } else if(action==='publish') {
         if(!session.answers.length||session.answers.some(a=>!a.candidate))fail('먼저 경험이나 의견을 적어 주세요.');
         if(session.flow){
@@ -346,6 +351,7 @@ export function createMock(storage) {
       } else if(action==='sessions') {
         const type=kind(input.type),target=room.nodes.find(n=>n.id===input.targetId)||null;
         if(!QUESTIONS[type]||!validParent(type,target))fail('올바른 안건 대상을 선택해 주세요.');
+        if(type==='evidence'&&room.sessions.some(s=>s.type==='evidence'&&s.status==='open'&&!s.archivedAt&&(s.targetIds||[s.targetId]).includes(target.id)))fail('이 내용의 근거 안건은 이미 지정되어 있습니다. 세션에서 이어서 작성해 주세요.');
         const rec=recommendations(room).find(r=>r.key===input.key)||recommendations(room).find(r=>r.type===type&&r.targetId===target?.id);
         if(input.key&&(!rec||rec.key!==input.key||rec.type!==type||rec.targetId!==target?.id))fail('현재 추천 안건을 선택해 주세요.');
         if(rec?.plannedAgendaId)fail('이 추천은 이미 지정한 안건에 있습니다.');
@@ -356,6 +362,7 @@ export function createMock(storage) {
         if(saved&&next.meetingId!==meeting.id)next.previousMeetingId=next.meetingId;
         next.meetingId=meeting.id;next.status='open';
         if(rec&&!saved){next.question=rec.question;next.planKey=rec.key;next.targetIds=rec.targetIds;next.reviewRequired=rec.type==='evidence'&&!rec.gap;}
+        if(type==='evidence')for(const node of room.nodes)if(node.type==='evidence'&&node.status==='draft'&&!node.sessionId&&room.edges.some(e=>e.from===node.id&&(next.targetIds||[next.targetId]).includes(e.to)))node.sessionId=next.id;
         if(!saved)room.sessions.push(next);
       } else if(action==='start-session') {
         const meeting=room.meetings.find(m=>m.id===input.meetingId&&m.status==='open');
@@ -402,15 +409,22 @@ export function createMock(storage) {
       } else if(action==='evidence'||action.startsWith('evidence/')) {
         const node=action==='evidence'?{id:randomUUID(),type:'evidence',source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(9));
         if(!node||node.type!=='evidence')fail('근거 노드를 찾을 수 없습니다.');
+        if(action==='evidence'&&input.sessionId){
+          if(!session||session.type!=='evidence'||session.status!=='open'||session.archivedAt)fail('작성할 근거 안건을 선택해 주세요.');
+          if(input.sources?.length>1)fail('근거 하나씩 나눠 추가해 주세요.');
+          node.sessionId=session.id;
+        }
         if(method==='DELETE'){
           if(node.status!=='draft')fail('작성 중인 근거만 삭제할 수 있습니다.');
           room.nodes=room.nodes.filter(n=>n.id!==node.id);room.edges=room.edges.filter(e=>e.from!==node.id&&e.to!==node.id);if(room.positions)delete room.positions[node.id];
         }else{
+          if(node.sessionId&&evidenceSources(node).length<=1&&input.sources?.length>1)fail('다른 근거는 새 노드로 추가해 주세요.');
           updateEvidence(room,node,input);
           if(action==='evidence')room.nodes.push(node);
         }
       } else if(action==='collect-evidence') {
         if(!session||session.type!=='evidence'||session.status!=='open'||session.archivedAt)fail('이전 근거 안건을 찾을 수 없습니다.');
+        if(session.evidencePrepared)fail('이미 근거 초안으로 이어온 안건입니다.');
         const drafts=input.drafts??[];
         if(!Array.isArray(drafts)||drafts.length>100||drafts.some(d=>!d||d.answerId&&!session.answers.some(a=>a.id===d.answerId))||new Set(drafts.filter(d=>d.answerId).map(d=>d.answerId)).size!==drafts.filter(d=>d.answerId).length)fail('이전 근거 초안 정보가 올바르지 않습니다.');
         const answers=[...session.answers];
@@ -425,7 +439,7 @@ export function createMock(storage) {
           updateEvidence(room,node,{description:draft?.description??c.title??answer?.raw??'',sources:draft?.sources??evidenceSources(node),targetIds:session.targetIds||[session.targetId].filter(Boolean),relation:draft?.relation||c.relation||'supports'});
           room.nodes.push(node);
         }
-        session.status='published';session.collectionMoved=true;session.publishedAt=new Date().toISOString();
+        session.evidencePrepared=true;
       } else if(action==='nodes'||(action.startsWith('nodes/')&&method==='PATCH')) {
         let node=action==='nodes'?{id:randomUUID(),type:kind(input.type),source:'',author:'체험자',sessionId:null,version:0}:room.nodes.find(n=>n.id===action.slice(6));
         if(!node)fail('노드를 찾을 수 없습니다.');

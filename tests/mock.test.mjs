@@ -516,16 +516,37 @@ test('legacy evidence editing keeps original citation, source identity and addit
   room=await f.act(`evidence/${node.id}`,{description:'이제 수정 중',targetIds:[target]},'PATCH');const updated=room.nodes.at(-1);
   assert.deepEqual(updated.sourceFile,ref);assert.equal(updated.sourceExcerpt,quote);assert.equal(updated.legacyDetail,'별도 추가 설명');assert.equal(updated.reason,'기존 판단');assert.equal(updated.sources[1].text,quote);
 });
-test('moving an old evidence agenda into the map keeps its answers and attachments as unfinished nodes',async()=>{
+test('preparing an old evidence agenda keeps it open and exposes its answers as unfinished nodes',async()=>{
   const f=await fixture();let room=await f.finishFirst();const target=room.nodes.find(n=>n.type==='observation').id;
   room=await f.act('sessions',{type:'evidence',targetId:target});const session=room.sessions.at(-1),file={id:'file',name:'자료.pdf',kind:'pdf'};
   await f.act('answers',{sessionId:session.id,raw:'기존 답변',attachment:file});await f.act('summarize',{sessionId:session.id});room=await f.get();const original=room.sessions.at(-1).answers[0];
   room=await f.act('collect-evidence',{sessionId:session.id,drafts:[{answerId:original.id,description:'작성하던 근거',detail:'수정하던 추가 설명',reason:'수정하던 이유',raw:'수정 중인 답변',sources:[{id:'f',type:'file',file}]},{raw:'다른 미전송 의견',description:'다른 근거 초안',sources:[]}]});
-  const nodes=room.nodes.filter(n=>n.sessionId===session.id);assert.equal(nodes.length,2);assert.ok(nodes.every(n=>n.status==='draft'));assert.equal(nodes[0].sourceAnswerId,original.id);assert.equal(nodes[0].source,original.raw);assert.deepEqual(nodes[0].attachment,file);assert.equal(nodes[0].title,'작성하던 근거');assert.equal(nodes[0].legacyDetail,'수정하던 추가 설명');assert.equal(nodes[0].reason,'수정하던 이유');assert.equal(nodes[0].draftSource,'수정 중인 답변');assert.deepEqual(room.sessions.at(-1).answers[0],original);assert.equal(room.sessions.at(-1).answers[1].raw,'다른 미전송 의견');assert.equal(room.meetings.at(-1).status,'published');
+  const nodes=room.nodes.filter(n=>n.sessionId===session.id);assert.equal(nodes.length,2);assert.ok(nodes.every(n=>n.status==='draft'));assert.equal(nodes[0].sourceAnswerId,original.id);assert.equal(nodes[0].source,original.raw);assert.deepEqual(nodes[0].attachment,file);assert.equal(nodes[0].title,'작성하던 근거');assert.equal(nodes[0].legacyDetail,'수정하던 추가 설명');assert.equal(nodes[0].reason,'수정하던 이유');assert.equal(nodes[0].draftSource,'수정 중인 답변');assert.deepEqual(room.sessions.at(-1).answers[0],original);assert.equal(room.sessions.at(-1).answers[1].raw,'다른 미전송 의견');assert.equal(room.sessions.at(-1).status,'open');assert.equal(room.meetings.at(-1).status,'open');
   assert.ok(sourceTraces(room).find(t=>t.id===original.id).nodeIds.includes(nodes[0].id));const before=await f.get();await assert.rejects(f.act('collect-evidence',{sessionId:session.id}));assert.deepEqual(await f.get(),before);
 });
 test('discarding an evidence draft removes only that node and its connections and positions',async()=>{
   const f=await fixture();let room=await f.finishFirst();const before=room.nodes;
   room=await f.act('evidence',{description:'초안',sources:[],targetIds:[room.nodes[0].id]});const id=room.nodes.at(-1).id;
   await f.act('positions',{positions:{[id]:{x:50,y:100}}});room=await f.act(`evidence/${id}`,{},'DELETE');assert.deepEqual(room.nodes,before);assert.ok(!room.edges.some(e=>e.from===id||e.to===id));assert.equal(room.positions[id],undefined);
+});
+
+test('an evidence agenda collects multiple independent drafts visibly before the agenda is finished',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const target=room.nodes.find(n=>n.type==='observation').id;
+  room=await f.act('sessions',{type:'evidence',targetId:target,key:room.recommendations.find(r=>r.type==='evidence').key});const agenda=room.sessions.at(-1),meeting=room.meetings.at(-1),count=room.nodes.length;
+  assert.equal(room.nodes.length,count);assert.equal(room.meetings.at(-1).phase,'planning');
+  await f.act('start-session',{meetingId:meeting.id});
+  const sources=[{id:'file',type:'file',file:{id:'one-file',name:'관찰.txt',kind:'text'}},{id:'quote',type:'quote',text:'다른 관찰 기록',reference:'인터뷰'}];
+  for(const source of sources)room=await f.act('evidence',{sessionId:agenda.id,description:'',sources:[source],targetIds:[target]});
+  const nodes=room.nodes.filter(n=>n.sessionId===agenda.id);assert.equal(nodes.length,2);assert.notEqual(nodes[0].id,nodes[1].id);assert.ok(nodes.every(n=>n.status==='draft'&&n.sources.length===1));assert.equal(room.sessions.at(-1).status,'open');assert.ok(nodes.every(n=>room.edges.some(e=>e.from===n.id&&e.to===target)));
+  assert.equal(room.recommendations.find(r=>r.type==='evidence'&&r.targetId===target).plannedAgendaId,agenda.id);
+  const before=await f.get();await assert.rejects(f.act('evidence',{sessionId:agenda.id,description:'묶지 않는다',sources,targetIds:[target]}));await assert.rejects(f.act(`evidence/${nodes[0].id}`,{description:'묶지 않는다',sources,targetIds:[target]},'PATCH'));await assert.rejects(f.act('sessions',{type:'evidence',targetId:target}));assert.deepEqual(await f.get(),before);
+  room=await f.act(`evidence/${nodes[0].id}`,{description:'인터뷰에서 확인한 근거',sources:[sources[0]],targetIds:[target]},'PATCH');assert.equal(room.nodes.find(n=>n.id===nodes[1].id).title,'');
+  const reopened=await createMock(f.saved).request('',undefined,'POST',f.id);assert.deepEqual(reopened,room);
+  room=await f.act('finish-evidence-agenda',{sessionId:agenda.id});assert.equal(room.sessions.at(-1).status,'published');assert.equal(room.meetings.at(-1).status,'published');assert.equal(room.nodes.length,count+2);assert.ok(room.nodes.filter(n=>n.sessionId===agenda.id).every(n=>n.status==='draft'));
+});
+test('assigning an evidence agenda adopts unassigned drafts without rewriting them and rejects closed targets',async()=>{
+  const f=await fixture();let room=await f.finishFirst();const target=room.nodes.find(n=>n.type==='observation').id;
+  room=await f.act('evidence',{description:'앞서 적은 근거',sources:[],targetIds:[target]});const draft=room.nodes.at(-1);
+  room=await f.act('sessions',{type:'evidence',targetId:target});const agenda=room.sessions.at(-1);assert.deepEqual(room.nodes.at(-1),{...draft,sessionId:agenda.id});
+  await f.act('defer-agenda',{sessionId:agenda.id});const before=await f.get();await assert.rejects(f.act('evidence',{sessionId:agenda.id,description:'',sources:[],targetIds:[target]}));await assert.rejects(f.act('finish-evidence-agenda',{sessionId:agenda.id}));assert.deepEqual(await f.get(),before);
 });

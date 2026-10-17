@@ -9,13 +9,13 @@ import {attachment,evidenceSources,sourceUrl} from '../public/evidence-file.mjs'
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const helpers=source.slice(source.indexOf('function answerPicker('),source.indexOf('function previewGraph('));
-const renderer=helpers+source.slice(source.indexOf('function sessionContent()'),source.indexOf('function historyContent()'));
+const renderer=helpers+source.slice(source.indexOf('function evidenceKey('),source.indexOf('function collectionValues('))+source.slice(source.indexOf('function sessionContent()'),source.indexOf('function historyContent()'));
 function render({type='evidence',draft=null,answer=null}={}) {
   const session={id:'session',type,targetId:'target',question:'이 불편을 확인할 경험이나 자료는 무엇인가요?',answers:answer?[answer]:[],submittedCount:answer?1:0,confirmedCount:0};
   const room={id:'room',sessions:[session],nodes:[{id:'target',type:'observation',title:'다음 질문을 정하기 어렵다'}],members:[{id:'me',name:'팀원',preparation:'waiting'}],me:{id:'me',isOwner:true},llmEnabled:false};
   return runInNewContext(renderer+'\nsessionContent()',{
     room,annotationField:null,inputAnswer:()=>answer,icon:()=>'',markedSource:x=>String(x??''),TYPES:{evidence:'근거',solution:'해결안',decision:'결정'},openSession:()=>session,
-    readLocal:()=>draft,draftKey:()=>'draft',pendingDraft:()=>false,
+    readLocal:()=>draft,writeLocal:()=>{},draftKey:()=>'draft',pendingDraft:()=>false,evidenceSources,sourceUrl,recommendationDiagram:()=>'<svg>초안 연결 미리보기</svg>',
     heading:(title,subtitle)=>`<h1>${title}</h1><p>${subtitle}</p>`,badge:type=>type,esc:value=>String(value??''),
     evidenceInputs:value=>`<input name="sourceRef" value="${value?.sourceRef||''}">`
   });
@@ -61,7 +61,7 @@ test('recommendation diagram uses actual context and keeps long Korean labels wi
   const title='가나다라마바사아자차카타파하'.repeat(5);
   const room={nodes:[{id:'a',type:'observation',title},{id:'unrelated',type:'problem',title:'보이면 안 되는 관련 없는 노드'}],edges:[]};
   const rec={key:'a:evidence',contextIds:['a'],reason:'근거가 없다',gap:{id:'g',type:'evidence',title:'근거 연결 필요',temporary:true,edges:[{from:'g',to:'a',relation:'supports',temporary:true}]}};
-  const html=runInNewContext(code+'\nrecommendationDiagram(rec)',{room,rec,layoutGraph,edgeRoute,document:{body:{},createElement:()=>({getContext:()=>({measureText:t=>({width:[...t].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?12:6),0)})})})},getComputedStyle:()=>({fontFamily:'sans-serif'}),esc:x=>String(x),TYPES:{observation:'불편',evidence:'근거'},relationName:()=> '뒷받침'});
+  const html=runInNewContext(code+'\nrecommendationDiagram(rec)',{room,rec,layoutGraph,edgeRoute,document:{body:{},createElement:()=>({getContext:()=>({measureText:t=>({width:[...t].reduce((sum,c)=>sum+(c.charCodeAt(0)>255?12:6),0)})})})},getComputedStyle:()=>({fontFamily:'sans-serif'}),esc:x=>String(x),TYPES:{observation:'불편',evidence:'근거'},evidenceSources,relationName:()=> '뒷받침'});
   assert.ok(html.includes('근거 연결 필요'));assert.ok(!html.includes('보이면 안 되는'));
   const lines=[...html.matchAll(/class="mini-title"[^>]*>([^<]*)</g)].map(m=>m[1]);assert.ok(lines.every(line=>line.length<=13));assert.ok(!lines.some(line=>line.endsWith('…')));assert.equal(lines.join(''),title+'근거 연결 필요');
   const heights=[...html.matchAll(/class="mini-node"[^>]*height="(\d+)"/g)].map(m=>Number(m[1]));assert.ok(heights.some(h=>h>146));
@@ -225,15 +225,15 @@ test('prepared agenda footer offers map browsing immediately above the start act
   const room={sessions:[],meetings:[],nodes:[]};const html=renderHub(room);
   assert.ok(html.includes('data-action="browse-agendas"'));assert.ok(html.indexOf('data-action="browse-agendas"')<html.indexOf('data-action="start-session"'));
 });
-test('legacy evidence agendas move into the map without another extraction or private step',()=>{
-  const html=render({type:'evidence',answer:{raw:'이전 설명',attachment:{id:'file',name:'자료.pdf',kind:'pdf'}}});
+test('legacy evidence agendas continue inside their original agenda without extraction or a private step',()=>{
+  const html=render({type:'evidence',answer:{id:'old-answer',raw:'이전 설명',attachment:{id:'file',name:'자료.pdf',kind:'pdf'}}});
   assert.ok(html.includes('data-action="collect-evidence"'));assert.ok(!html.includes('id="answer-form"'));assert.ok(!html.includes('파일에서 추출'));assert.ok(!html.includes('id="candidate-form"'));
 });
 test('the evidence inspector accepts multiple source kinds without a document viewer or duplicate title input',()=>{
   const code=source.slice(source.indexOf('function evidenceSourceRow('),source.indexOf('function collectionValues('));
   const node={id:'e',type:'evidence',status:'draft',title:'근거 설명',sources:[{id:'u',type:'url',url:'javascript:alert(1)'},{id:'q',type:'quote',text:'  인용\n다음  ',reference:'관찰'},{id:'f',type:'file',file:{id:'file',name:'관찰.pdf',kind:'pdf'}}]};
   const html=runInNewContext(code+';evidenceInspector(node)',{node,room:{nodes:[node,{id:'o',type:'observation',title:'불편'}],edges:[{from:'e',to:'o',relation:'supports'}]},evidenceSources,sourceUrl,icon:()=>'',esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),TYPES:{observation:'불편'}});
-  assert.ok(html.includes('type="file" multiple'));assert.ok(html.includes('작성 중 · 맵에 표시됨'));assert.ok(html.includes('  인용\n다음  '));assert.ok(html.includes('관찰.pdf'));assert.ok(!html.includes('href="javascript:'));assert.ok(!html.includes('file-preview'));assert.ok(!html.includes('name="title"'));assert.ok(html.includes('name="description"'));
+  assert.ok(html.includes('type="file"'));assert.ok(!html.includes('type="file" multiple'));assert.ok(html.includes('작성 중 · 맵에 표시됨'));assert.ok(html.includes('  인용\n다음  '));assert.ok(html.includes('관찰.pdf'));assert.ok(!html.includes('href="javascript:'));assert.ok(!html.includes('file-preview'));assert.ok(!html.includes('name="title"'));assert.ok(html.includes('name="description"'));
 });
 
 test('editing an attachment note preserves the selected citation without copying it into the note',()=>{
@@ -260,4 +260,12 @@ test('a session completed with its final agenda shows next preparation and compl
   const html=renderHub(room);assert.ok(html.includes('<h1>다음 세션 준비</h1>'));assert.ok(!html.includes('data-action="close-meeting"'));assert.ok(!html.includes('id="agenda-picker"'));
   const history=source.slice(source.indexOf('function historyContent('),source.indexOf('function render('));
   const rendered=runInNewContext(history+';historyContent()',{room,heading:()=>'',esc:x=>String(x??''),TYPES:{}});assert.ok(rendered.includes('세션 1 · 완료'));assert.ok(!rendered.includes('진행 중'));
+});
+
+test('an evidence agenda lists independent nodes, edits one at a time and previews all of their live connections',()=>{
+  const code=source.slice(source.indexOf('function evidenceKey('),source.indexOf('function collectionValues('));
+  const s={id:'agenda',type:'evidence',targetId:'target',question:'근거를 모으자',answers:[]},nodes=[{id:'target',type:'observation',title:'불편'},{id:'e1',type:'evidence',sessionId:'agenda',title:'첫 번째 관찰',status:'draft',sources:[]},{id:'e2',type:'evidence',sessionId:'agenda',title:'두 번째 조사',status:'draft',sources:[{id:'q',type:'quote',text:'정확한 인용',reference:'조사 기록'}]}];
+  let previewIds;
+  const html=runInNewContext(code+';evidenceAgenda(s)',{s,room:{id:'room',nodes,edges:[{from:'e1',to:'target',relation:'supports'},{from:'e2',to:'target',relation:'challenges'}]},readLocal:()=> 'e2',writeLocal:()=>{},evidenceSources,sourceUrl,icon:()=>'',esc:x=>String(x??''),TYPES:{observation:'불편'},recommendationDiagram:r=>{previewIds=r.contextIds;return '<svg></svg>';}});
+  assert.deepEqual(Array.from(previewIds),['target','e1','e2']);assert.equal((html.match(/data-action="select-evidence"/g)||[]).length,2);assert.equal((html.match(/id="evidence-form"/g)||[]).length,1);assert.ok(html.includes('>두 번째 조사</textarea>'));assert.ok(html.includes('data-action="new-agenda-evidence"'));assert.ok(html.includes('data-action="finish-evidence-agenda"'));assert.ok(html.includes('id="agenda-evidence-files" type="file" multiple'));assert.ok(html.includes('근거 2개 · 작성 중 2개'));
 });
