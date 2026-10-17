@@ -54,6 +54,7 @@ const draftKey=(s,answer=inputAnswer(s))=>{
   return answer&&answer.id!==first?.id?`${base}.${answer.id}`:!answer&&first?`${base}.new`:base;
 };
 let annotationField=null,annotationStroke=null;
+const warnedSteps=new Set();
 let selectedAnswer = null,selectedAgendaId=null,mapMode='graph',selectedSourceId=null,showGaps=false;
 const activeMeeting=()=>room.meetings?.find(m=>m.status==='open');
 const FIELD_LABELS = { who:'누가', when:'언제 · 어떤 상황에서', what:'어떤 불편을 겪었나요?' };
@@ -66,22 +67,22 @@ function markedSource(raw, analysis) {
 }
 function steps(s) {
   const current=s.stage==='review'?1:s.stage==='finalize'?2:0;
-  return `<ol class="guided-steps">${['경험 정리','후보 검토','연결 확정'].map((label,i)=>`<li ${i===current?'aria-current="step"':''}><span>${i+1}</span>${label}</li>`).join('')}</ol>`;
+  return `<ol class="guided-steps">${['경험 정리','문제 살펴보기','맵에 연결'].map((label,i)=>`<li ${i===current?'aria-current="step"':''}><span>${i+1}</span>${label}</li>`).join('')}</ol>`;
 }
 function firstContent(s) {
   return s.stage==='finalize'?finalizeContent(s):s.stage==='review'?reviewContent(s):prepareContent(s);
 }
 function answerPicker(s) {
   const mine=inputAnswer(s),noun=s.flow?'경험':'의견';
-  return `<div class="document-toolbar"><label for="answer-picker">${noun} 원문</label><select id="answer-picker" aria-label="${noun} 선택"><option value="new" ${!mine?'selected':''}>새 ${noun}</option>${s.answers.map((a,i)=>`<option value="${esc(a.id)}" ${mine?.id===a.id?'selected':''}>${noun} ${i+1} · ${a.candidate?.confirmed?'정리 완료':'작성 중'}</option>`).join('')}</select><button class="answer-add" data-action="new-answer">${icon('plus')} 다른 ${noun} 추가</button></div>`;
+  return `<div class="document-toolbar"><label for="answer-picker">${noun} 원문</label><select id="answer-picker" aria-label="${noun} 선택"><option value="new" ${!mine?'selected':''}>새 ${noun}</option>${s.answers.map((a,i)=>`<option value="${esc(a.id)}" ${mine?.id===a.id?'selected':''}>${noun} ${i+1} · ${a.candidate?.confirmed?'저장됨':'초안'}</option>`).join('')}</select><button class="answer-add" data-action="new-answer">${icon('plus')} 다른 ${noun} 추가</button></div>`;
 }
 function answerInvitation(s,mine) {
   const noun=s.flow?'경험':'의견';
-  return mine?.candidate?.confirmed?`<div class="answer-invitation"><h3>다른 ${noun}도 있나요?</h3><button class="answer-add full" data-action="new-answer">${icon('plus')} 다른 ${noun} 추가</button></div>`:'';
+  return mine?.candidate?`<div class="answer-invitation"><h3>다른 ${noun}도 있나요?</h3><button class="answer-add full" data-action="new-answer">${icon('plus')} 다른 ${noun} 추가</button></div>`:'';
 }
 function editorDocument(s,mine,candidate,draft,writing) {
   const raw=draft?.raw??mine?.raw??'',noun=s.flow?'경험':'의견';
-  return `<section class="document-column">${answerPicker(s)}<div class="document-heading"><p>${s.flow?'문제 발견':'의견 기록'}</p><h2>${s.flow?'어떤 불편을 겪었나요?':esc(s.question)}</h2><span>${s.flow?'상황을 설명하듯 자유롭게 적어 주세요. 다음 단계에서 핵심 구간을 지정합니다.':'생각과 이유를 원문으로 남기세요. 서로 다른 의견은 하나씩 추가할 수 있습니다.'}</span></div>${writing?`<form id="answer-form" data-answer-id="${esc(mine?.id)}" data-version="${esc(mine?.version)}"><label class="sr-only" for="raw-answer">${noun} 원문</label><textarea class="document-input" id="raw-answer" name="raw" maxlength="4000" placeholder="${s.flow?'누가 어떤 상황에서 무엇을 어려워했는지, 떠오르는 경험을 적어 보세요.':'이 질문에 대한 생각과 이유를 적어 주세요.'}" required>${esc(raw)}</textarea><footer class="document-footer"><span id="draft-state">이 브라우저에 자동 저장됩니다.</span><div>${s.flow?'<button type="button" class="quiet small" data-action="sample-experience">샘플 채우기</button>':''}</div></footer></form>`:`<div class="document-paper ${annotationField?'pen-active':''}" id="source-editor" data-annotation-field="${esc(annotationField||'')}" tabindex="0" role="region" aria-label="${s.flow?'경험 원문에서 범위 선택':'의견 원문'}" data-answer-id="${esc(mine.id)}">${markedSource(mine.raw,{spans:draft?.answerVersion===mine.version?draft.spans??candidate.analysis?.spans:candidate.analysis?.spans})}</div><footer class="document-footer"><span id="draft-state">${candidate.confirmed?'확인한 원문 · 구간을 다시 지정할 수 있습니다.':s.flow?'형광펜으로 가져올 원문 범위를 선택하세요.':'오른쪽에서 원문과 노드 내용을 함께 확인하세요.'}</span><button class="quiet small" data-action="edit-source">${icon('edit')} 원문 수정</button></footer>`}</section>`;
+  return `<section class="document-column">${answerPicker(s)}<div class="document-heading"><p>${s.flow?'문제 발견':'의견 기록'}</p><h2>${s.flow?'어떤 불편을 겪었나요?':esc(s.question)}</h2><span>${s.flow?'상황을 설명하듯 자유롭게 적어 주세요. 다음 단계에서 핵심 구간을 지정합니다.':'생각과 이유를 원문으로 남기세요. 서로 다른 의견은 하나씩 추가할 수 있습니다.'}</span></div>${writing?`<form id="answer-form" data-answer-id="${esc(mine?.id)}" data-version="${esc(mine?.version)}"><label class="sr-only" for="raw-answer">${noun} 원문</label><textarea class="document-input" id="raw-answer" name="raw" maxlength="4000" placeholder="${s.flow?'누가 어떤 상황에서 무엇을 어려워했는지, 떠오르는 경험을 적어 보세요.':'이 질문에 대한 생각과 이유를 적어 주세요.'}" >${esc(raw)}</textarea><footer class="document-footer"><span id="draft-state">이 브라우저에 자동 저장됩니다.</span><div>${s.flow?'<button type="button" class="quiet small" data-action="sample-experience">샘플 채우기</button>':''}</div></footer></form>`:`<div class="document-paper ${annotationField?'pen-active':''}" id="source-editor" data-annotation-field="${esc(annotationField||'')}" tabindex="0" role="region" aria-label="${s.flow?'경험 원문에서 범위 선택':'의견 원문'}" data-answer-id="${esc(mine.id)}">${markedSource(mine.raw,{spans:draft?.answerVersion===mine.version?draft.spans??candidate.analysis?.spans:candidate.analysis?.spans})}</div><footer class="document-footer"><span id="draft-state">${candidate.confirmed?'저장한 원문 · 구간은 언제든 수정할 수 있습니다.':s.flow?'형광펜으로 가져올 원문 범위를 선택하세요.':'오른쪽에서 원문과 노드 내용을 함께 확인하세요.'}</span><button class="quiet small" data-action="edit-source">${icon('edit')} 원문 수정</button></footer>`}</section>`;
 }
 function navigatorHeading(step,title,description) {
   return `<header class="navigator-heading"><span>${step}</span><h2>${title}</h2><p>${description}</p></header>`;
@@ -95,24 +96,24 @@ function previewGraph(graph, problem) {
 function finalizeContent(s) {
   const graph=s.preview||{nodes:[],edges:[]},problems=graph.nodes.filter(n=>n.type==='problem');
   const diagram=s.flow?problems.map(p=>previewGraph(graph,p)).join(''):resultDiagram(graph,s);
-  return `<div class="guided-layout"><section class="document-column preview-document"><div class="document-heading"><p>연결 확인</p><h2>이 연결을 맵에 남깁니다</h2><span>아직 반영되지 않았습니다. 내용과 연결을 확인한 뒤 확정하세요.</span></div>${diagram}</section><aside class="session-navigator">${s.flow?steps(s):''}${navigatorHeading('마지막 확인','연결을 확인해 주세요',s.flow?'남긴 문제에 대상·상황·불편이 각각 연결됩니다.':'확인한 의견과 연결 대상을 함께 보여줍니다.')}<section class="navigator-note"><h3>확정하면</h3><p>${graph.nodes.length}개의 노드와 ${graph.edges.length}개의 관계가 맵에 추가됩니다. 원문과 판단 이유도 함께 보존됩니다.</p></section><div class="navigator-footer"><button class="primary full" data-action="${s.flow?'finish':'publish'}">확정해 맵에 반영 ${icon('check')}</button><button class="quiet full" data-action="back-review">${s.flow?'후보 다시 검토':'의견 다시 확인'}</button></div></aside></div>`;
+  return `<div class="guided-layout"><section class="document-column preview-document"><div class="document-heading"><p>연결 확인</p><h2>이 연결을 맵에 남깁니다</h2><span>지금 내용으로 이어갈 수 있습니다. 맵에서도 언제든 보완할 수 있습니다.</span></div>${diagram}</section><aside class="session-navigator">${s.flow?steps(s):''}${navigatorHeading('연결 미리보기','지금 내용으로 이어갈까요?',s.flow?'남긴 문제에 대상·상황·불편이 각각 연결됩니다.':'확인한 의견과 연결 대상을 함께 보여줍니다.')}<section class="navigator-note"><h3>맵에 이어가면</h3><p>${graph.nodes.length}개의 노드와 ${graph.edges.length}개의 관계가 맵에 추가됩니다. 원문과 판단 이유도 함께 보존됩니다.</p></section><div class="navigator-footer"><button class="primary full" data-action="${s.flow?'finish':'publish'}">맵으로 이어가기 ${icon('check')}</button><button class="quiet full" data-action="back-review">${s.flow?'후보 다시 검토':'의견 다시 확인'}</button></div></aside></div>`;
 }
 function prepareContent(s) {
   const mine=inputAnswer(s),c=mine?.candidate,draft=readLocal(draftKey(s),null);
   const writing=!c||draft?.editing||(draft?.raw??mine?.raw)!==mine?.raw;
   const fields=draft&&draft.answerVersion===mine?.version?{...c?.fields,...draft.fields}:c?.fields||{};
-  const canReview=s.answers.length>0&&s.answers.every(a=>a.candidate?.confirmed)&&!pendingDraft(s);
-  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${steps(s)}${navigatorHeading(writing?'01 · 원문 작성':'02 · 구성 요소',writing?'먼저 경험을 들려주세요':'무엇이 무엇인지 짚어주세요',writing?'완벽한 문제 문장으로 쓰지 않아도 괜찮습니다. 적은 뒤 다음을 누르세요.':'같은 항목에 떨어진 여러 구간을 칠할 수 있습니다. 각 구간의 원문을 띄어쓰기·줄바꿈까지 그대로 가져옵니다.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 구성 요소 지정 →</button>':''}<div class="navigator-fields">${writing?`<ol class="writing-guide"><li><strong>누가</strong><span>어떤 사람이 이 일을 겪었나요?</span></li><li><strong>언제·어디서</strong><span>어떤 상황에서 일어났나요?</span></li><li><strong>어떤 불편</strong><span>무엇이 어렵거나 불편했나요?</span></li></ol>`:`<form id="fields-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}">${['who','when','what'].map(k=>`<section class="navigator-field ${annotationField===k?'is-active':''}" data-field-section="${k}"><div><label for="field-${k}">${{who:'누가?',when:'언제·어디서?',what:'어떤 불편?'}[k]}</label><span class="field-range-count" id="field-count-${k}"></span><button type="button" class="annotation-pen ${annotationField===k?'active':''}" data-action="annotation-pen" data-field="${k}" aria-label="${FIELD_LABELS[k]} 형광펜" aria-pressed="${annotationField===k}">${icon('highlighter')}</button></div><p>${FOLLOW_UP[k]}</p><textarea class="source-field" id="field-${k}" name="${k}" rows="2" maxlength="${k==='what'?2000:500}" placeholder="펜으로 지정하거나 직접 적어 주세요." required>${esc(fields[k])}</textarea></section>`).join('')}<p class="annotation-help" role="status" id="annotation-help">${annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.'}</p><button type="submit" class="primary full">${c.confirmed?'구성 요소 변경 저장':'이 경험 정리 완료'}</button></form>`}</div><div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.confirmedCount} / ${s.answers.length}개 경험 정리 완료</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>모은 경험을 후보로 검토 ${icon('next')}</button><small>샘플·수동 정리 목업 · 실제 AI 분석 없음</small></div></aside></div>`;
+  const canReview=s.answers.length>0;
+  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${steps(s)}${navigatorHeading(writing?'01 · 원문 작성':'02 · 구성 요소',writing?'먼저 경험을 들려주세요':'무엇이 무엇인지 짚어주세요',writing?'완벽한 문제 문장으로 쓰지 않아도 괜찮습니다. 적은 뒤 다음을 누르세요.':'원문에서 규칙으로 잡은 초안입니다. 잘못 잡힌 곳은 형광펜으로 바꾸세요. 빈 항목은 나중에 보완해도 됩니다.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 초안 살펴보기 →</button>':''}<div class="navigator-fields">${!writing&&c.method==='manual'&&!Object.values(fields).some(v=>v?.trim())?'<button class="full" data-action="retry-summary">원문에서 초안 다시 잡기</button>':''}${writing?`<ol class="writing-guide"><li><strong>누가</strong><span>어떤 사람이 이 일을 겪었나요?</span></li><li><strong>언제·어디서</strong><span>어떤 상황에서 일어났나요?</span></li><li><strong>어떤 불편</strong><span>무엇이 어렵거나 불편했나요?</span></li></ol>`:`<form id="fields-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}">${['who','when','what'].map(k=>`<section class="navigator-field ${annotationField===k?'is-active':''}" data-field-section="${k}"><div><label for="field-${k}">${{who:'누가?',when:'언제·어디서?',what:'어떤 불편?'}[k]}</label><span class="field-range-count" id="field-count-${k}"></span><button type="button" class="annotation-pen ${annotationField===k?'active':''}" data-action="annotation-pen" data-field="${k}" aria-label="${FIELD_LABELS[k]} 형광펜" aria-pressed="${annotationField===k}">${icon('highlighter')}</button></div><p>${FOLLOW_UP[k]}</p><textarea class="source-field" id="field-${k}" name="${k}" rows="2" maxlength="${k==='what'?2000:500}" placeholder="형광펜으로 지정 · 나중에 보완 가능">${esc(fields[k])}</textarea></section>`).join('')}<p class="annotation-help" role="status" id="annotation-help">${annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'빠진 항목은 나중에 보완해도 됩니다.'}</p><button type="submit" class="quiet full">구성 요소 저장</button></form>`}</div><div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.answers.length}개 경험 · 각 항목은 나중에 수정할 수 있습니다.</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>모은 경험을 후보로 검토 ${icon('next')}</button><small>브라우저 규칙 초안 · 실제 AI 분석 없음</small></div></aside></div>`;
 }
 function reviewContent(s) {
   if(!s.answers.some(a=>a.id===selectedAnswer))selectedAnswer=s.answers[0]?.id;
   const a=s.answers.find(a=>a.id===selectedAnswer),r=s.reviews.find(r=>r.answerId===a?.id),index=s.answers.indexOf(a);
   const pending=s.reviews.filter(r=>r.status==='pending').length,kept=s.reviews.filter(r=>r.status==='keep').length;
-  return `<div class="guided-layout"><section class="document-column review-document"><div class="document-toolbar"><label for="review-picker">경험 후보</label><select id="review-picker">${s.answers.map((a,i)=>`<option value="${esc(a.id)}" ${a.id===selectedAnswer?'selected':''}>후보 ${i+1} · ${{pending:'검토 전',keep:'유지',exclude:'제외'}[s.reviews.find(r=>r.answerId===a.id)?.status]}</option>`).join('')}</select></div><div class="document-heading"><p>후보 검토</p><h2>이 경험을 함께 다룰까요?</h2><span>후보 ${index+1} · ${esc(a.author)}</span></div><div class="document-paper">${markedSource(a.raw,a.candidate.analysis)}</div><dl class="review-elements">${['who','when','what'].map(k=>`<div><dt>${FIELD_LABELS[k]}</dt><dd>${esc(a.candidate.fields[k])}</dd></div>`).join('')}</dl></section><aside class="session-navigator">${steps(s)}${navigatorHeading('03 · 후보 검토','남길지, 제외할지 정하세요','유지·제외 이유를 기록합니다. 불편 문구가 문제 정의의 기본 내용입니다.')}<form id="review-form" data-answer-id="${esc(a.id)}" data-version="${r.version}" data-revision="${room.revision}"><label for="review-status">이 후보의 처리</label><select id="review-status" name="status"><option value="keep" ${r.status!=='exclude'?'selected':''}>문제로 남기기</option><option value="exclude" ${r.status==='exclude'?'selected':''}>이번에는 제외</option></select><label for="review-reason">판단 이유</label><textarea id="review-reason" name="reason" maxlength="2000" placeholder="왜 이 문제를 다루거나 제외하나요?" required>${esc(r.reason)}</textarea><div id="problem-definition" ${r.status==='exclude'?'hidden':''}><label for="problem-title">문제 정의</label><textarea id="problem-title" name="problemTitle" maxlength="4000" ${r.status==='exclude'?'':'required'}>${esc(r.problemTitle||a.candidate.title)}</textarea><input type="hidden" name="problemDetail" value="${esc(r.problemDetail||a.raw)}"></div><p class="form-error" role="alert"></p><button type="submit" class="primary full">후보 판단 저장</button></form><div class="navigator-footer"><p>${s.answers.length-pending} / ${s.answers.length}개 검토 · ${kept}개 유지</p>${s.answers[index+1]?`<button data-action="review-candidate" data-id="${esc(s.answers[index+1].id)}" class="full">다음 후보 보기 ${icon('next')}</button>`:''}<button class="primary full" data-action="${kept?'finalize':'finish'}" ${pending?'disabled':''}>${kept?'남길 연결 미리보기':'모두 제외하고 안건 마치기'}</button></div></aside></div>`;
+  return `<div class="guided-layout"><section class="document-column review-document"><div class="document-toolbar"><label for="review-picker">경험 후보</label><select id="review-picker">${s.answers.map((a,i)=>`<option value="${esc(a.id)}" ${a.id===selectedAnswer?'selected':''}>후보 ${i+1} · ${{pending:'검토 전',keep:'유지',exclude:'제외'}[s.reviews.find(r=>r.answerId===a.id)?.status]}</option>`).join('')}</select></div><div class="document-heading"><p>후보 검토</p><h2>이 경험을 함께 다룰까요?</h2><span>후보 ${index+1} · ${esc(a.author)}</span></div><div class="document-paper">${markedSource(a.raw,a.candidate.analysis)}</div><dl class="review-elements">${['who','when','what'].map(k=>`<div><dt>${FIELD_LABELS[k]}</dt><dd>${a.candidate.fields[k]?.trim()?esc(a.candidate.fields[k]):'<span class="muted">아직 지정하지 않음 · 나중에 보완</span>'}</dd></div>`).join('')}</dl></section><aside class="session-navigator">${steps(s)}${navigatorHeading('03 · 후보 검토','지금 다룰 문제를 살펴보세요','문제와 이유를 살펴보세요. 아직 결정하지 못했거나 빈 항목이 있어도 초안으로 이어갈 수 있습니다.')}<form id="review-form" data-answer-id="${esc(a.id)}" data-version="${r.version}" data-revision="${room.revision}"><label for="review-status">이 후보의 처리</label><select id="review-status" name="status"><option value="keep" ${r.status!=='exclude'?'selected':''}>초안으로 남기기</option><option value="exclude" ${r.status==='exclude'?'selected':''}>이번에는 제외</option></select><label for="review-reason">판단 이유</label><textarea id="review-reason" name="reason" maxlength="2000" placeholder="이유를 남기면 나중에 도움이 됩니다. 비워도 진행할 수 있습니다.">${esc(r.reason)}</textarea><div id="problem-definition" ${r.status==='exclude'?'hidden':''}><label for="problem-title">문제 정의</label><textarea id="problem-title" name="problemTitle" maxlength="4000">${esc(r.problemTitle||a.candidate.title)}</textarea><input type="hidden" name="problemDetail" value="${esc(r.problemDetail||a.raw)}"></div><p class="form-error" role="alert"></p><button type="submit" class="primary full">후보 판단 저장</button></form><div class="navigator-footer"><p>${s.answers.length-pending} / ${s.answers.length}개 검토 · ${kept}개 유지</p>${s.answers[index+1]?`<button data-action="review-candidate" data-id="${esc(s.answers[index+1].id)}" class="full">다음 후보 보기 ${icon('next')}</button>`:''}<button class="primary full" data-action="finish">맵으로 이어가기 ${icon('next')}</button><button class="quiet full" data-action="finalize" ${kept||pending?'':'disabled'}>연결 미리보기</button></div></aside></div>`;
 }
 function resultDiagram(graph,s) {
   const added=new Set(graph.nodes.map(n=>n.id)),ids=new Set([...added,...graph.edges.flatMap(e=>[e.from,e.to])]);
-  return `<div class="result-visual">${recommendationDiagram({key:'result-'+s.id,contextIds:[...ids],reason:'확정할 노드와 연결'},{nodes:[...room.nodes.filter(n=>ids.has(n.id)&&!added.has(n.id)),...graph.nodes],edges:graph.edges})}</div>`;
+  return `<div class="result-visual">${recommendationDiagram({key:'result-'+s.id,contextIds:[...ids],reason:'맵에 이어갈 노드와 연결'},{nodes:[...room.nodes.filter(n=>ids.has(n.id)&&!added.has(n.id)),...graph.nodes],edges:graph.edges})}</div>`;
 }
 function pendingDraft(s) {
   const answers=s.answers.filter(a=>a.memberId===room.me.id);
@@ -156,7 +157,7 @@ function mapContent() {
   const selected=room.nodes.find(n=>n.id===graphSelection);
   const nearby=new Set(graphSelection?[graphSelection,...graphData.edges.filter(e=>e.from===graphSelection||e.to===graphSelection).flatMap(e=>[e.from,e.to])]:[]);
   const paths=graphPaths();
-  return `${heading('아이디어 맵','논의의 연결과 출발한 원문을 확인하세요. 필요한 안건은 세션에서 고릅니다.',`<button data-action="tab" data-tab="session">세션 이어가기 ${icon('next')}</button>`)}<section class="graph-workspace ${graphPanel?'with-panel':''}"><div class="graph-board"><div class="graph-toolbar"><div class="map-view-tabs" role="tablist" aria-label="맵 보기"><button role="tab" aria-selected="${mapMode==='graph'}" data-action="map-mode" data-mode="graph">${icon('map')} 전체 맵</button><button role="tab" aria-selected="${mapMode==='sources'}" data-action="map-mode" data-mode="sources">${icon('file')} 원문 추적</button></div><div class="graph-toolbar-actions"><button class="small" data-action="show-gaps" aria-pressed="${showGaps}" ${room.nodes.length?'':'disabled'}>${icon('alert')} 빠진 부분 표시</button><button class="small" data-action="graph-align" ${room.nodes.length?'':'disabled'} title="현재 보이는 노드를 연결 방향에 따라 다시 배치">${icon('align')} 좌→우 정렬</button><button class="small" data-action="add-node">${icon('plus')} 노드 추가</button></div></div>${mapMode==='sources'?sourcePanel(traces,trace,mapped):''}${graphData.nodes.length?`<div class="graph-viewport" id="graph-viewport" tabindex="0" role="region" aria-label="노드 연결 그래프. 노드를 드래그해 배치하고, 선택하면 이유를 확인합니다. 방향키로 화면을 이동하며 Shift와 방향키로 초점 노드를 옮깁니다."><div class="graph-stage" id="graph-stage"><svg class="graph-lines" viewBox="0 0 ${graphLayout.width} ${graphLayout.height}" aria-hidden="true"><defs>${['structural','supports','challenges','empty'].map(t=>`<marker id="arrow-${t}" class="arrow-${t}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker>`).join('')}</defs><g id="graph-edges">${paths}</g></svg>${graphData.nodes.map(n=>`<button class="graph-node type-${n.type} ${n.temporary?'is-empty':''} ${mapMode==='sources'&&!originIds.has(n.id)&&!n.temporary?'is-context':''} ${n.id===graphSelection?'is-selected':graphSelection&&!nearby.has(n.id)?'is-dim':''}" title="${n.temporary?'누락 이유와 추천 안건 보기':'드래그로 이동 · 클릭해 내용과 이유 보기'}" data-action="${n.temporary?'view-rec':'select-node'}" data-key="${esc(n.key)}" data-id="${esc(n.id)}" data-node-id="${esc(n.id)}" data-type="${n.type}" aria-label="${n.temporary?TYPES[n.type]+' 누락 · 세션에서 안건 보기':TYPES[n.type]+': '+esc(n.title)}">${nodeBody(n,mapMode==='sources'&&!originIds.has(n.id)&&!n.temporary)}</button>`).join('')}</div></div><div class="graph-controls"><span class="graph-help">${icon('move')} 노드 드래그로 배치 · 클릭해 이유 보기</span><div class="zoom-controls"><button data-action="graph-zoom-out" aria-label="축소" title="축소">${icon('minus')}</button><span id="graph-zoom-level">100%</span><button data-action="graph-zoom-in" aria-label="확대" title="확대">${icon('plus')}</button><button data-action="graph-fit" aria-label="전체 그래프 보기" title="전체 그래프 보기">${icon('fit')}</button></div></div>`:`<div class="empty">${icon('map')}<h3>${mapMode==='sources'?'이 원문에서 생성된 노드가 없습니다.':'아직 확정한 문제가 없습니다.'}</h3><p>${mapMode==='sources'?'제외한 답변이나 아직 맵에 연결하지 않은 기록은 노드를 만들지 않습니다.':'첫 세션에서 문제를 확정하면 구성 요소와 연결이 여기에 나타납니다.'}</p><button class="primary" data-action="tab" data-tab="session">첫 세션 진행</button></div>`}<footer class="graph-legend">${Object.keys(TYPES).filter(t=>graphData.nodes.some(n=>n.type===t)).map(t=>`<span class="type-${t}">${icon(t)} ${TYPES[t]}</span>`).join('')}${graphData.edges.some(e=>e.relation==='supports')?'<span class="edge-key"><i></i>뒷받침</span>':''}${graphData.edges.some(e=>e.relation==='challenges')?'<span class="edge-key refutes"><i></i>반박</span>':''}</footer></div>${graphPanel?`<aside class="graph-inspector"><header><h2>${graphPanel==='node'&&selected?icon(selected.type)+' '+TYPES[selected.type]:'빠진 부분'}</h2><button class="quiet small" data-action="graph-close-panel" aria-label="상세 패널 닫기">${icon('close')}</button></header>${graphPanel==='node'&&selected?nodeInspector(selected):gapInspector(room.recommendations.filter(r=>graphData.nodes.some(n=>n.id===r.targetId)))}</aside>`:''}</section>`;
+  return `${heading('아이디어 맵','논의의 연결과 출발한 원문을 확인하세요. 필요한 안건은 세션에서 고릅니다.',`<button data-action="tab" data-tab="session">세션 이어가기 ${icon('next')}</button>`)}<section class="graph-workspace ${graphPanel?'with-panel':''}"><div class="graph-board"><div class="graph-toolbar"><div class="map-view-tabs" role="tablist" aria-label="맵 보기"><button role="tab" aria-selected="${mapMode==='graph'}" data-action="map-mode" data-mode="graph">${icon('map')} 전체 맵</button><button role="tab" aria-selected="${mapMode==='sources'}" data-action="map-mode" data-mode="sources">${icon('file')} 원문 추적</button></div><div class="graph-toolbar-actions"><button class="small" data-action="show-gaps" aria-pressed="${showGaps}" ${room.nodes.length?'':'disabled'}>${icon('alert')} 빠진 부분 표시</button><button class="small" data-action="graph-align" ${room.nodes.length?'':'disabled'} title="현재 보이는 노드를 연결 방향에 따라 다시 배치">${icon('align')} 좌→우 정렬</button><button class="small" data-action="add-node">${icon('plus')} 노드 추가</button></div></div>${mapMode==='sources'?sourcePanel(traces,trace,mapped):''}${graphData.nodes.length?`<div class="graph-viewport" id="graph-viewport" tabindex="0" role="region" aria-label="노드 연결 그래프. 노드를 드래그해 배치하고, 선택하면 이유를 확인합니다. 방향키로 화면을 이동하며 Shift와 방향키로 초점 노드를 옮깁니다."><div class="graph-stage" id="graph-stage"><svg class="graph-lines" viewBox="0 0 ${graphLayout.width} ${graphLayout.height}" aria-hidden="true"><defs>${['structural','supports','challenges','empty'].map(t=>`<marker id="arrow-${t}" class="arrow-${t}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker>`).join('')}</defs><g id="graph-edges">${paths}</g></svg>${graphData.nodes.map(n=>`<button class="graph-node type-${n.type} ${n.temporary?'is-empty':''} ${mapMode==='sources'&&!originIds.has(n.id)&&!n.temporary?'is-context':''} ${n.id===graphSelection?'is-selected':graphSelection&&!nearby.has(n.id)?'is-dim':''}" title="${n.temporary?'누락 이유와 추천 안건 보기':'드래그로 이동 · 클릭해 내용과 이유 보기'}" data-action="${n.temporary?'view-rec':'select-node'}" data-key="${esc(n.key)}" data-id="${esc(n.id)}" data-node-id="${esc(n.id)}" data-type="${n.type}" aria-label="${n.temporary?TYPES[n.type]+' 누락 · 세션에서 안건 보기':TYPES[n.type]+': '+esc(n.title)}">${nodeBody(n,mapMode==='sources'&&!originIds.has(n.id)&&!n.temporary)}</button>`).join('')}</div></div><div class="graph-controls"><span class="graph-help">${icon('move')} 노드 드래그로 배치 · 클릭해 이유 보기</span><div class="zoom-controls"><button data-action="graph-zoom-out" aria-label="축소" title="축소">${icon('minus')}</button><span id="graph-zoom-level">100%</span><button data-action="graph-zoom-in" aria-label="확대" title="확대">${icon('plus')}</button><button data-action="graph-fit" aria-label="전체 그래프 보기" title="전체 그래프 보기">${icon('fit')}</button></div></div>`:`<div class="empty">${icon('map')}<h3>${mapMode==='sources'?'이 원문에서 생성된 노드가 없습니다.':'아직 연결한 문제가 없습니다.'}</h3><p>${mapMode==='sources'?'제외한 답변이나 아직 맵에 연결하지 않은 기록은 노드를 만들지 않습니다.':'첫 세션의 경험을 맵으로 이어가면 내용과 연결이 여기에 나타납니다.'}</p><button class="primary" data-action="tab" data-tab="session">첫 세션 진행</button></div>`}<footer class="graph-legend">${Object.keys(TYPES).filter(t=>graphData.nodes.some(n=>n.type===t)).map(t=>`<span class="type-${t}">${icon(t)} ${TYPES[t]}</span>`).join('')}${graphData.edges.some(e=>e.relation==='supports')?'<span class="edge-key"><i></i>뒷받침</span>':''}${graphData.edges.some(e=>e.relation==='challenges')?'<span class="edge-key refutes"><i></i>반박</span>':''}</footer></div>${graphPanel?`<aside class="graph-inspector"><header><h2>${graphPanel==='node'&&selected?icon(selected.type)+' '+TYPES[selected.type]:'빠진 부분'}</h2><button class="quiet small" data-action="graph-close-panel" aria-label="상세 패널 닫기">${icon('close')}</button></header>${graphPanel==='node'&&selected?nodeInspector(selected):gapInspector(room.recommendations.filter(r=>graphData.nodes.some(n=>n.id===r.targetId)))}</aside>`:''}</section>`;
 }
 function graphPaths() {
   return graphData.edges.map(e=>{
@@ -275,13 +276,13 @@ function recommendationCard(r) {
 }
 function recs() {
   const active=room.recommendations.filter(r=>!r.deferred),deferred=room.recommendations.filter(r=>r.deferred);
-  return `<section class="session-recommendations"><header><h2>${activeMeeting()?'이어서 살펴볼 질문':'새 세션에서 살펴볼 질문'}</h2><p class="muted">${room.nodes.length?'실제 연결에서 빠진 부분을 찾았습니다. 점선 테두리는 아직 없는 노드이며, 자료의 타당성을 판정한 결과는 아닙니다.':'아직 확정된 연결이 없습니다. 안건을 확정한 뒤 추천을 확인할 수 있습니다.'}</p></header><div class="recommendation-grid">${active.length?active.map(recommendationCard).join(''):`<p class="note">${room.nodes.length?'현재 기준에서 빠진 연결을 찾지 못했습니다. 논의가 충분한지는 팀이 확인해 주세요.':'문제를 확정하면 연결을 바탕으로 다음 안건을 제안합니다.'}</p>`}</div>${deferred.length?`<section class="deferred-topics"><h3>나중에 살펴볼 안건</h3><div class="recommendation-grid">${deferred.map(recommendationCard).join('')}</div></section>`:''}</section>`;
+  return `<section class="session-recommendations"><header><h2>${activeMeeting()?'이어서 살펴볼 질문':'새 세션에서 살펴볼 질문'}</h2><p class="muted">${room.nodes.length?'실제 연결에서 빠진 부분을 찾았습니다. 점선 테두리는 아직 없는 노드이며, 자료의 타당성을 판정한 결과는 아닙니다.':'아직 맵에 연결한 내용이 없습니다. 안건을 맵에 연결하면 다음 질문을 추천합니다.'}</p></header><div class="recommendation-grid">${active.length?active.map(recommendationCard).join(''):`<p class="note">${room.nodes.length?'현재 기준에서 빠진 연결을 찾지 못했습니다. 논의가 충분한지는 팀이 확인해 주세요.':'경험을 맵에 연결하면 다음 안건을 제안합니다.'}</p>`}</div>${deferred.length?`<section class="deferred-topics"><h3>나중에 살펴볼 안건</h3><div class="recommendation-grid">${deferred.map(recommendationCard).join('')}</div></section>`:''}</section>`;
 }
 const agendaTitle=s=>s.flow?'어떤 문제를 함께 다룰까요?':s.question;
 function completedAgenda(s) {
   const nodes=room.nodes.filter(n=>n.sessionId===s.id),edges=room.edges.filter(e=>nodes.some(n=>n.id===e.from||n.id===e.to));
   const next=room.sessions.find(x=>x.meetingId===s.meetingId&&x.status==='open'&&!x.archivedAt&&x.id!==s.id);
-  return `<div class="guided-layout"><section class="document-column preview-document"><div class="document-heading"><p>안건 결과</p><h2>확정한 내용이 맵에 이어졌습니다</h2><span>${nodes.length?'원문과 연결, 남긴 이유를 보존했습니다.':'모든 후보를 제외해 새 노드를 만들지 않았습니다.'}</span></div>${nodes.length?resultDiagram({nodes,edges},s):'<div class="document-paper">이번에는 문제를 남기지 않았습니다. 다른 경험으로 탐색을 이어갈 수 있습니다.</div>'}</section><aside class="session-navigator">${navigatorHeading('안건 완료','다음 논의를 선택하세요','확정한 결과를 확인하고 다른 질문으로 이어가거나 세션을 정리할 수 있습니다.')}<div class="navigator-footer">${next?`<button class="primary full" data-action="open-agenda" data-id="${esc(next.id)}">다음 안건 보기 ${icon('next')}</button>`:''}<button class="quiet full" data-action="wrap-session">세션 정리하기</button></div></aside></div>`;
+  return `<div class="guided-layout"><section class="document-column preview-document"><div class="document-heading"><p>안건 결과</p><h2>지금 내용이 맵에 이어졌습니다</h2><span>${nodes.length?'원문과 연결, 남긴 이유를 보존했습니다.':'모든 후보를 제외해 새 노드를 만들지 않았습니다.'}</span></div>${nodes.length?resultDiagram({nodes,edges},s):'<div class="document-paper">이번에는 문제를 남기지 않았습니다. 다른 경험으로 탐색을 이어갈 수 있습니다.</div>'}</section><aside class="session-navigator">${navigatorHeading('안건 완료','다음 논의를 선택하세요','맵에 남긴 초안은 언제든 보완하고 다른 질문으로 이어갈 수 있습니다.')}<div class="navigator-footer">${next?`<button class="primary full" data-action="open-agenda" data-id="${esc(next.id)}">다음 안건 보기 ${icon('next')}</button>`:''}<button class="quiet full" data-action="wrap-session">세션 정리하기</button></div></aside></div>`;
 }
 function sessionHubContent() {
   const meeting=activeMeeting(),phase=meeting?.phase||'active',agendas=meeting?room.sessions.filter(s=>s.meetingId===meeting.id&&!s.archivedAt&&s.status!=='deferred'):[];
@@ -316,12 +317,12 @@ function sessionContent() {
   const writing=!c||draft?.editing||(draft?.raw??mine?.raw)!==mine?.raw;
   const values=draft?.answerVersion===mine?.version?{...c,...draft}:c;
   const targets=(s.targetIds||[s.targetId]).map(id=>room.nodes.find(n=>n.id===id)).filter(Boolean);
-  const canReview=s.answers.length>0&&s.answers.every(a=>a.candidate?.confirmed)&&!pendingDraft(s);
-  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${navigatorHeading(writing?'01 · 의견 작성':'02 · 노드 확인',writing?'이 질문에 대한 의견을 적으세요':'맵에 남길 내용을 확인하세요',writing?'하나의 안건에 여러 의견을 모을 수 있습니다. 각 의견의 원문과 이유를 보존합니다.':'원문과 의미가 같은지 확인하고 필요한 내용과 이유를 보완하세요.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 노드 내용 확인 →</button>':''}<section class="navigator-targets"><h3>${targets.length>1?'함께 비교할 대안':'연결할 대상'}</h3>${targets.map(n=>`<p>${icon(n.type)} ${esc(n.title)}</p>`).join('')}</section>${!writing?`<form id="candidate-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}"><label for="candidate-title">맵에 남길 내용</label><textarea id="candidate-title" name="title" maxlength="4000" required>${esc(values?.title)}</textarea><label for="candidate-detail">추가 설명 <span class="muted">선택</span></label><textarea id="candidate-detail" name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요.">${esc(values?.detail?.trim()===values?.title?.trim()?'':values?.detail)}</textarea><label for="candidate-reason">이 내용을 남길 이유</label><textarea id="candidate-reason" name="reason" maxlength="2000">${esc(values?.reason)}</textarea>${s.type==='evidence'?evidenceInputs(values):''}<button type="submit" class="primary full">${c.confirmed?'노드 내용 변경 저장':'이 의견 확인 완료'}</button></form>`:''}<div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.confirmedCount} / ${s.answers.length}개 의견 확인 완료</p><button class="primary full" data-action="finalize" ${canReview?'':'disabled'}>모은 의견의 연결 미리보기 ${icon('next')}</button></div></aside></div>`;
+  const canReview=s.answers.length>0;
+  return `<div class="guided-layout">${editorDocument(s,mine,c,draft,writing)}<aside class="session-navigator">${navigatorHeading(writing?'01 · 의견 작성':'02 · 노드 확인',writing?'이 질문에 대한 의견을 적으세요':'맵에 남길 내용을 확인하세요',writing?'하나의 안건에 여러 의견을 모을 수 있습니다. 각 의견의 원문과 이유를 보존합니다.':'원문과 의미가 같은지 확인하고 필요한 내용과 이유를 보완하세요.')}${writing?'<button type="submit" form="answer-form" class="primary full navigator-next">다음: 노드 내용 확인 →</button>':''}<section class="navigator-targets"><h3>${targets.length>1?'함께 비교할 대안':'연결할 대상'}</h3>${targets.map(n=>`<p>${icon(n.type)} ${esc(n.title)}</p>`).join('')}</section>${!writing?`<form id="candidate-form" data-answer-id="${esc(mine.id)}" data-version="${esc(mine.version)}"><label for="candidate-title">맵에 남길 내용</label><textarea id="candidate-title" name="title" maxlength="4000">${esc(values?.title)}</textarea><label for="candidate-detail">추가 설명 <span class="muted">선택</span></label><textarea id="candidate-detail" name="detail" maxlength="4000" placeholder="내용에 없는 맥락이 필요하면 덧붙이세요.">${esc(values?.detail?.trim()===values?.title?.trim()?'':values?.detail)}</textarea><label for="candidate-reason">이 내용을 남길 이유</label><textarea id="candidate-reason" name="reason" maxlength="2000">${esc(values?.reason)}</textarea>${s.type==='evidence'?evidenceInputs(values):''}<button type="submit" class="quiet full">의견 저장</button></form>`:''}<div class="navigator-footer">${answerInvitation(s,mine)}<p>${s.answers.length}개 의견 · 나중에 수정할 수 있습니다.</p><button class="primary full" data-action="publish" ${canReview?'':'disabled'}>맵으로 이어가기 ${icon('next')}</button>${canReview?'<button class="quiet full" data-action="finalize">연결 미리보기</button>':''}</div></aside></div>`;
 }
 function historyContent() {
   const meetings=(room.meetings||[]).filter(m=>room.sessions.some(s=>s.meetingId===m.id&&s.status==='published')).toReversed();
-  return `${heading('논의 기록','세션별 안건과 원문, 확정·제외한 이유를 확인하세요.')}<div class="history-list">${meetings.length?meetings.map(m=>`<article class="panel history-card"><header class="row between"><h2>${esc(m.title)} · ${m.status==='open'?'진행 중':'완료'}</h2><time>${new Date(m.publishedAt||m.createdAt).toLocaleString('ko-KR')}</time></header>${room.sessions.filter(s=>s.meetingId===m.id&&s.status==='published').map(s=>`<section class="history-agenda"><h3>${esc(s.flow?'문제 고르기':TYPES[s.type]+' 논의')}</h3>${s.answers.map(a=>{const r=s.reviews?.find(r=>r.answerId===a.id);return `<section class="answer-card"><h3>${esc(a.author)}의 답변${r?' · '+(r.status==='keep'?'유지':'제외'):''}</h3>${r?`<p><strong>판단 이유</strong><br>${esc(r.reason)}</p>${r.status==='keep'?`<p><strong>확정한 문제</strong><br>${esc(r.problemTitle)}</p>`:''}`:`<p>${esc(a.candidate?.title)}</p>${a.candidate?.detail?.trim()!==a.candidate?.title?.trim()?`<p>${esc(a.candidate?.detail)}</p>`:''}`}<button class="small" data-action="trace-node" data-id="${esc(a.id)}">${icon('file')} 원문과 생성 노드 추적</button></section>`;}).join('')}</section>`).join('')}</article>`).join(''):'<div class="panel empty"><h2>아직 마친 안건이 없습니다.</h2><p>확정 전 답변은 논의 기록에 표시하지 않습니다.</p></div>'}</div>`;
+  return `${heading('논의 기록','세션별 안건과 원문, 확정·제외한 이유를 확인하세요.')}<div class="history-list">${meetings.length?meetings.map(m=>`<article class="panel history-card"><header class="row between"><h2>${esc(m.title)} · ${m.status==='open'?'진행 중':'완료'}</h2><time>${new Date(m.publishedAt||m.createdAt).toLocaleString('ko-KR')}</time></header>${room.sessions.filter(s=>s.meetingId===m.id&&s.status==='published').map(s=>`<section class="history-agenda"><h3>${esc(s.flow?'문제 고르기':TYPES[s.type]+' 논의')}</h3>${s.answers.map(a=>{const r=s.reviews?.find(r=>r.answerId===a.id);return `<section class="answer-card"><h3>${esc(a.author)}의 답변${r?' · '+({keep:'초안 유지',exclude:'제외',pending:'검토 전 초안'}[r.status]):''}</h3>${r?`<p><strong>판단 이유</strong><br>${esc(r.reason)}</p>${r.status==='keep'?`<p><strong>맵에 남긴 문제</strong><br>${esc(r.problemTitle)}</p>`:''}`:`<p>${esc(a.candidate?.title)}</p>${a.candidate?.detail?.trim()!==a.candidate?.title?.trim()?`<p>${esc(a.candidate?.detail)}</p>`:''}`}<button class="small" data-action="trace-node" data-id="${esc(a.id)}">${icon('file')} 원문과 생성 노드 추적</button></section>`;}).join('')}</section>`).join('')}</article>`).join(''):'<div class="panel empty"><h2>아직 마친 안건이 없습니다.</h2><p>확정 전 답변은 논의 기록에 표시하지 않습니다.</p></div>'}</div>`;
 }
 
 function render() {
@@ -356,6 +357,93 @@ async function openRoom(id) {
 }
 async function update(action, data, method) {
   const next = await request(action, data, method); room = next; dirty = false; render(); return next;
+}
+function warnIncomplete(form) {
+  const checks={
+    'answer-form':[['raw','경험 원문']],
+    'fields-form':[['who','대상'],['when','상황'],['what','불편']],
+    'candidate-form':[['title','노드 내용'],['reason','이유']],
+    'review-form':[['reason','판단 이유'],...(form.elements.status?.value==='exclude'?[]:[['problemTitle','문제 내용']])]
+  }[form.id]||[];
+  const missing=checks.filter(([name])=>!form.elements[name]?.value.trim());
+  if(!missing.length)return false;
+  const key=JSON.stringify([room.id,openSession().id,form.dataset.answerId,form.id,missing.map(([name])=>name)]);
+  if(warnedSteps.has(key))return false;
+  warnedSteps.add(key);
+  for(const [name] of missing){const field=form.elements[name];field.classList.add('needs-attention');field.closest('.navigator-field')?.classList.add('needs-attention');}
+  let note=form.querySelector('.incomplete-notice');
+  if(!note){note=document.createElement('p');note.className='incomplete-notice';note.setAttribute('role','status');form.prepend(note);}
+  note.textContent=`비어 있는 항목: ${missing.map(([,label])=>label).join(' · ')}. 적어 주시면 논의를 이어가기 좋아요. 그대로 진행하려면 같은 버튼을 한 번 더 눌러 주세요.`;
+  note.scrollIntoView({block:'nearest'});return true;
+}
+async function saveSource(s,raw) {
+  const mine=inputAnswer(s),oldKey=draftKey(s),latest=readLocal(oldKey,null);
+  if(mine?.candidate&&mine.raw===raw){
+    writeLocal(oldKey,{...latest,raw:mine.raw,editing:false});dirty=false;
+  }else{
+    const ids=new Set(s.answers.map(a=>a.id));
+    room=await request('answers',{sessionId:s.id,answerId:mine?.id,append:!mine,raw});
+    let saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>mine?a.id===mine.id:!ids.has(a.id));
+    writeLocal(inputKey(s),saved.id);
+    try{room=await request('summarize',{sessionId:s.id,answerId:saved.id});}catch(error){room=await request();toast(error.message,true);}
+    saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===saved.id);
+    const currentDraft=readLocal(oldKey,null),changed=currentDraft?.raw!==undefined&&currentDraft.raw!==raw;
+    const newKey=draftKey(room.sessions.find(x=>x.id===s.id),saved);
+    writeLocal(newKey,{raw:changed?currentDraft.raw:saved.raw,editing:changed,answerVersion:saved.version});
+    if(oldKey!==newKey)writeLocal(oldKey,null);
+    dirty=changed;annotationField=null;
+  }
+}
+async function saveCandidate(s,form,fields=Object.fromEntries(new FormData(form))) {
+  const mine=inputAnswer(s),draft=readLocal(draftKey(s),null);
+  if(draft?.raw!==undefined&&draft.raw!==mine.raw)throw new Error('원문을 수정했습니다. 먼저 다음을 눌러 다시 정리해 주세요.');
+  room=await request('confirm',{...fields,fields:Object.fromEntries(['who','when','what'].map(k=>[k,fields[k]])),spans:s.flow?(draft?.answerVersion===mine.version?draft.spans??mine.candidate.analysis?.spans:mine.candidate.analysis?.spans):undefined,sessionId:s.id,answerId:mine.id,answerVersion:form.dataset.version});
+  const saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===mine.id);
+  writeLocal(draftKey(s,saved),{raw:saved.raw,...saved.candidate,spans:saved.candidate.analysis?.spans,answerVersion:saved.version});
+  dirty=false;
+}
+async function skipEmptyAgenda(s) {
+  room=await request('defer-agenda',{sessionId:s.id});selectedAgendaId=null;dirty=false;render();
+  toast('빈 노드는 만들지 않고 안건을 보류했습니다. 나중에 이어갈 수 있습니다.');
+}
+async function saveOtherDrafts(s) {
+  const selected=inputAnswer(s)?.id;
+  for(const a of [...s.answers.filter(a=>a.id!==selected),null]){
+    const key=draftKey(s,a),draft=readLocal(key,null);
+    if(!draft||!a&&!draft.raw?.trim())continue;
+    let saved=a;
+    if(draft.raw?.trim()&&draft.raw!==a?.raw){
+      const ids=new Set(room.sessions.find(x=>x.id===s.id).answers.map(x=>x.id));
+      room=await request('answers',{sessionId:s.id,answerId:a?.id,append:!a,raw:draft.raw});
+      saved=room.sessions.find(x=>x.id===s.id).answers.find(x=>a?x.id===a.id:!ids.has(x.id));
+      room=await request('summarize',{sessionId:s.id,answerId:saved.id});
+    }else if(a&&draft.answerVersion===a.version){
+      room=await request('confirm',{...a.candidate,...draft,fields:{...a.candidate?.fields,...draft.fields},spans:draft.spans??a.candidate?.analysis?.spans,sessionId:s.id,answerId:a.id});
+    }else continue;
+    saved=room.sessions.find(x=>x.id===s.id).answers.find(x=>x.id===saved.id);
+    writeLocal(draftKey(room.sessions.find(x=>x.id===s.id),saved),{raw:saved.raw,...saved.candidate,spans:saved.candidate?.analysis?.spans,answerVersion:saved.version});
+    if(!a)writeLocal(key,null);
+  }
+}
+async function prepareToProceed(s) {
+  const source=document.getElementById('answer-form');
+  if(source){
+    const raw=source.elements.raw.value;
+    if(raw.trim()){await saveSource(s,raw);render();}
+    else if(!s.answers.length||inputAnswer(s)){
+      if(warnIncomplete(source))return false;
+      await skipEmptyAgenda(s);return false;
+    }
+  }
+  const form=document.getElementById(s.flow?'fields-form':'candidate-form');
+  if(form){if(warnIncomplete(form))return false;await saveCandidate(openSession(),form);}
+  await saveOtherDrafts(openSession());return true;
+}
+async function saveCurrentReview() {
+  const form=document.getElementById('review-form');
+  if(!form)return true;
+  if(warnIncomplete(form))return false;
+  room=await request('review',{...Object.fromEntries(new FormData(form)),sessionId:openSession().id,answerId:form.dataset.answerId,version:Number(form.dataset.version),revision:room.revision});dirty=false;return true;
 }
 function syncSourceFields(spans) {
   const fields=document.querySelectorAll('.source-field');
@@ -484,7 +572,7 @@ document.addEventListener('pointercancel',e=>brushEnd(e,true));
 document.addEventListener('lostpointercapture',e=>brushEnd(e,true));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&annotationStroke)brushEnd({pointerId:annotationStroke.pointerId},true);});
 document.addEventListener('keyup',e=>{if(e.key==='Shift'||e.shiftKey)annotateSelection();});
-document.addEventListener('change',e=>{
+document.addEventListener('change',async e=>{
   if(e.target.id==='evidence-relation')saveDraft(e);
   if(e.target.id==='node-type')parentOptions(e.target.value);
   if(e.target.id==='agenda-picker'){if(!chooseAgenda(e.target.value))e.target.value=selectedAgendaId;}
@@ -493,17 +581,17 @@ document.addEventListener('change',e=>{
     writeLocal(inputKey(s),e.target.value);annotationField=null;dirty=false;render();
   }
   if(e.target.id==='review-picker'){
-    if(dirty){toast('후보 판단을 먼저 저장해 주세요.',true);e.target.value=selectedAnswer;return;}
-    selectedAnswer=e.target.value;render();
+    if(busy){e.target.value=selectedAnswer;return;}
+    busy=true;try{if(!await saveCurrentReview()){e.target.value=selectedAnswer;return;}selectedAnswer=e.target.value;render();}catch(error){toast(error.message,true);e.target.value=selectedAnswer;}finally{busy=false;}
   }
   if(e.target.id==='review-status'){
     document.getElementById('problem-definition').hidden=e.target.value==='exclude';
-    document.querySelector('[name=problemTitle]').required=e.target.value==='keep';
+
   }
 });
 document.addEventListener('submit', async e => {
   const form = e.target; if (!['answer-form','candidate-form','node-form','fields-form','review-form'].includes(form.id)) return;
-  e.preventDefault(); if (busy) return;
+  e.preventDefault(); if (busy||warnIncomplete(form)) return;
   const formData = new FormData(form);
   const fields = Object.fromEntries(formData);
   const button = form.querySelector('button[type="submit"]')||document.querySelector(`button[form="${form.id}"]`);
@@ -512,29 +600,11 @@ document.addEventListener('submit', async e => {
   if (form.id==='answer-form') button.textContent='내용 점검 중…';
   try {
     if(form.id==='answer-form') {
-      const s=openSession(),mine=inputAnswer(s),oldKey=draftKey(s),latest=readLocal(oldKey,null);
-      if(mine?.candidate&&mine.raw===fields.raw){
-        writeLocal(oldKey,{...latest,raw:mine.raw,editing:false});dirty=false;render();
-      }else{
-        const ids=new Set(s.answers.map(a=>a.id));
-        room=await request('answers',{sessionId:s.id,answerId:mine?.id,append:!mine,raw:fields.raw});
-        let saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>mine?a.id===mine.id:!ids.has(a.id));
-        writeLocal(inputKey(s),saved.id);
-        try{room=await request('summarize',{sessionId:s.id,answerId:saved.id});}catch(error){room=await request();toast(error.message,true);}
-        saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===saved.id);
-        const currentDraft=readLocal(oldKey,null),changed=currentDraft?.raw!==undefined&&currentDraft.raw!==fields.raw;
-        const newKey=draftKey(room.sessions.find(x=>x.id===s.id),saved);
-        writeLocal(newKey,{raw:changed?currentDraft.raw:saved.raw,editing:changed,answerVersion:saved.version});
-        if(oldKey!==newKey)writeLocal(oldKey,null);
-        dirty=changed;annotationField=null;render();document.querySelector('.guided-layout')?.scrollIntoView({block:'start'});
-      }
+      const s=openSession();
+      if(!fields.raw.trim()){await skipEmptyAgenda(s);return;}
+      await saveSource(s,fields.raw);render();document.querySelector('.guided-layout')?.scrollIntoView({block:'start'});
     }else if(form.id==='candidate-form'||form.id==='fields-form') {
-      const s=openSession(),mine=inputAnswer(s),draft=readLocal(draftKey(s),null);
-      if(draft?.raw!==undefined&&draft.raw!==mine.raw)throw new Error('원문을 수정했습니다. 먼저 다음을 눌러 다시 정리해 주세요.');
-      room=await request('confirm',{...fields,fields:Object.fromEntries(['who','when','what'].map(k=>[k,fields[k]])),spans:s.flow?(draft?.answerVersion===mine.version?draft.spans??mine.candidate.analysis?.spans:mine.candidate.analysis?.spans):undefined,sessionId:s.id,answerId:mine.id,answerVersion:form.dataset.version});
-      const saved=room.sessions.find(x=>x.id===s.id).answers.find(a=>a.id===mine.id);
-      writeLocal(draftKey(s,saved),{raw:saved.raw,...saved.candidate,spans:saved.candidate.analysis?.spans,answerVersion:saved.version});
-      dirty=false;render();document.querySelector('.navigator-footer')?.scrollIntoView({block:'nearest'});toast(s.flow?'경험을 정리했습니다. 다른 경험을 더하거나 후보 검토로 이어가세요.':'의견을 확인했습니다. 다른 의견을 더하거나 연결을 확인하세요.');
+      await saveCandidate(openSession(),form,fields);dirty=false;render();document.querySelector('.navigator-footer')?.scrollIntoView({block:'nearest'});toast('지금 내용을 저장했습니다. 빈 항목은 나중에 보완할 수 있습니다.');
     } else if (form.id === 'review-form') {
       room = await request('review', {...fields, sessionId: openSession().id, answerId: form.dataset.answerId, version:Number(form.dataset.version), revision: Number(form.dataset.revision)}); dirty=false; render(); toast('후보 검토 결과를 저장했습니다.');
     } else if (form.id === 'node-form') {
@@ -558,7 +628,7 @@ document.addEventListener('click', async e => {
     document.querySelectorAll('[data-field-section]').forEach(el=>el.classList.toggle('is-active',el.dataset.fieldSection===annotationField));
     document.getElementById('source-editor').classList.toggle('pen-active',!!annotationField);
     document.getElementById('source-editor').dataset.annotationField=annotationField||'';
-    document.getElementById('annotation-help').textContent=annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'원문에 없는 내용은 직접 보완할 수 있습니다.';return;
+    document.getElementById('annotation-help').textContent=annotationField?FIELD_LABELS[annotationField]+'에 해당하는 원문을 선택하세요. 같은 범위를 다시 선택하면 해제됩니다.':'빠진 항목은 나중에 보완해도 됩니다.';return;
   }
   if(action==='new-answer'){
     const s=openSession();if(!inputAnswer(s)&&readLocal(draftKey(s),null)?.raw?.trim()){toast('작성 중인 원문에서 먼저 다음을 눌러 주세요.',true);return;}
@@ -588,19 +658,20 @@ document.addEventListener('click', async e => {
   if(action==='graph-fit'){graphView=null;mountGraph(true);return;}
   if (action === 'edit-node' || action === 'add-node') return nodeDialog(id);
   if (action === 'add-evidence' || action === 'add-element') return nodeDialog(null,action==='add-evidence'?'evidence':button.dataset.type,id);
-  if (action === 'review-candidate') { if (dirty) { toast('작성 중인 검토 결과를 먼저 저장해 주세요.',true); return; } selectedAnswer=id; render(); return; }
+
   if (action === 'close-dialog') return dialog.close();
   busy = true;
   try {
     if (action === 'publish') {
-      const current=openSession();if(dirty||pendingDraft(current))throw new Error('작성 중인 변경 내용을 먼저 저장하고 확인해 주세요.');
+      const current=openSession();if(!await prepareToProceed(current))return;
       room=await request('publish',{sessionId:current.id,revision:room.revision});selectedAgendaId=current.id;
       if(room.sessions.find(s=>s.id===current.id)?.stage==='review')selectedAgendaId=current.id;
-      writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);if(current.flow)tab='session';else showPublishedGraph(current.id);dirty=false;render();window.scrollTo(0,0);toast(current.flow?'정리한 경험을 후보로 검토하세요.':'이 안건을 확정해 맵에 반영했습니다.');
-    } else if (action === 'finalize' || action === 'back-review') { if (dirty) throw new Error('작성 중인 검토 결과를 먼저 저장해 주세요.'); await update(action,{sessionId:openSession().id,revision:room.revision}); window.scrollTo(0,0); }
+      writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);if(current.flow)tab='session';else showPublishedGraph(current.id);dirty=false;render();window.scrollTo(0,0);toast(current.flow?'지금 문제를 살펴보세요. 아직 확정하지 않아도 됩니다.':'지금 의견을 맵에 연결했습니다.');
+    } else if(action==='review-candidate'){if(!await saveCurrentReview())return;selectedAnswer=id;render();}
+    else if (action === 'finalize' || action === 'back-review') { const s=openSession();if(action==='finalize'&&!(s.flow?await saveCurrentReview():await prepareToProceed(s)))return;await update(action,{sessionId:s.id,revision:room.revision}); window.scrollTo(0,0); }
     else if (action === 'finish') {
-      if(dirty)throw new Error('작성 중인 검토 결과를 먼저 저장해 주세요.');
-      const sessionId=openSession().id;room=await request('finish',{sessionId,revision:room.revision});selectedAgendaId=sessionId;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);showPublishedGraph(sessionId);dirty=false;render();window.scrollTo(0,0);toast(tab==='map'?'확정한 연결을 맵에 반영했습니다.':'모든 후보를 제외했습니다. 다른 안건을 이어갈 수 있습니다.');
+      if(!await saveCurrentReview())return;
+      const sessionId=openSession().id;room=await request('finish',{sessionId,revision:room.revision});selectedAgendaId=sessionId;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);showPublishedGraph(sessionId);dirty=false;render();window.scrollTo(0,0);toast(tab==='map'?'지금 내용을 맵에 연결했습니다.':'모든 후보를 제외했습니다. 다른 안건을 이어갈 수 있습니다.');
     } else if(action==='start-session'||action==='wrap-session') {
       room=await request(action,{meetingId:activeMeeting().id});dirty=false;render();
     } else if(action==='defer-agenda'||action==='resume-agenda'){
@@ -617,7 +688,11 @@ document.addEventListener('click', async e => {
       if(action==='start-rec'&&!rec)throw new Error('현재 추천 안건을 선택해 주세요.');
       room=await request('sessions',{type:rec?.type||'problem',targetId:rec?.targetId||null,key:rec?.key});selectedAgendaId=room.sessions.at(-1).id;annotationField=null;selectedAnswer=null;writeLocal(`teamflow.mock.agenda.${room.id}`,selectedAgendaId);tab='session';dirty=false;render();document.querySelector('.agenda-list')?.scrollIntoView({block:'start'});toast('세션에 안건을 담았습니다.');
     } else if (action === 'defer' || action === 'restore') await update('defer', { key, deferred: action === 'defer', revision: room.revision });
-    else if (action === 'retry-summary') { await update('summarize', { sessionId: openSession().id }); }
+    else if (action === 'retry-summary') {
+      const s=openSession(),a=inputAnswer(s);if(pendingDraft(s))throw new Error('작성 중인 내용을 먼저 저장해 주세요.');
+      room=await request('summarize',{sessionId:s.id,answerId:a.id});const saved=room.sessions.find(x=>x.id===s.id).answers.find(x=>x.id===a.id);
+      writeLocal(draftKey(s,saved),{raw:saved.raw,fields:saved.candidate.fields,spans:saved.candidate.analysis.spans,answerVersion:saved.version});dirty=false;render();
+    }
     else if (action === 'manual-summary') {
       const s = openSession(), mine = s.answers.find(a => a.memberId === room.me.id);
       mine.candidate = { title: mine.raw, detail: mine.raw, method: 'manual', confirmed: false }; render();

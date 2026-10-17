@@ -22,12 +22,12 @@ async function fixture(){
   return {mock,saved,id,get,act,prepare,finishFirst};
 }
 
-test('sample is explicitly prepared data; custom input requires manual fields',()=>{
+test('sample stays explicit and unknown text has honest missing fields',()=>{
   const sample=sampleAnalysis(DEMO_EXPERIENCE);assert.equal(sample.method,'sample');assert.deepEqual(sample.missing,[]);
   for(const span of sample.spans)assert.equal(DEMO_EXPERIENCE.slice(span.start,span.end),span.text);
-  const manual=sampleAnalysis('아무 문장이나 입력했다.');assert.equal(manual.method,'manual');assert.deepEqual(manual.spans,[]);assert.equal(manual.missing.length,3);
+  const manual=sampleAnalysis('아무 문장이나 입력했다.');assert.equal(manual.method,'rules');assert.deepEqual(manual.spans,[]);assert.equal(manual.missing.length,3);
 });
-test('first session previews without storing nodes and persists only after confirmation',async()=>{
+test('first session previews without storing nodes and persists when the map is requested',async()=>{
   const f=await fixture();await f.prepare();let r=await f.get();const s=r.sessions[0];
   await assert.rejects(f.act('finish',{sessionId:s.id}));assert.equal((await f.get()).nodes.length,0);
   await f.act('publish',{sessionId:s.id});assert.equal((await f.get()).nodes.length,0);
@@ -219,7 +219,7 @@ test('multiple experiences in one agenda retain individual source ranges and pro
   const f=await fixture();await f.prepare();let r=await f.get(),s=r.sessions[0],first=s.answers[0];
   r=await f.act('answers',{sessionId:s.id,append:true,raw:'학생은 회의에서 질문을 정하지 못했다.'});const second=r.sessions[0].answers.at(-1);
   r=await f.act('summarize',{sessionId:s.id,answerId:second.id});
-  await assert.rejects(f.act('publish',{sessionId:s.id}));
+  assert.equal(r.sessions[0].answers[1].candidate.confirmed,false);
   const spans=[{label:'who',start:0,end:2},{label:'when',start:4,end:7},{label:'what',start:9,end:21}];
   r=await f.act('confirm',{sessionId:s.id,answerId:second.id,fields:{who:'학생',when:'회의에서',what:'질문을 정하지 못했다'},spans});
   assert.equal(r.sessions[0].answers.length,2);assert.deepEqual(r.sessions[0].answers[0],first);assert.equal(r.sessions[0].answers[1].candidate.analysis.spans[0].text,'학생');
@@ -351,4 +351,51 @@ test('verbatim source length limits still reject invalid input without changing 
   await assert.rejects(f.act('answers',{sessionId:s.id,raw:' '.repeat(4000)+'학생'}));
   await assert.rejects(f.act('confirm',{sessionId:s.id,fields:{...s.answers[0].candidate.fields,who:' '.repeat(500)+'학생'}}));
   assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+});
+
+
+test('free-text drafts extract exact actor, situation and difficulty before solution intent',()=>{
+  const raw='집에서 애기가 라면을 먹으라고 하려는데 좀 위험한 걸 감안해도 애가 안전하게 알아서 먹을 수 있게 하자';
+  const a=sampleAnalysis(raw);assert.equal(a.method,'rules');
+  assert.deepEqual(a.fields,{who:'애기가',when:'집에서',what:'라면을 먹으라고 하려는데 좀 위험한 걸'});assert.deepEqual(a.missing,[]);
+  for(const s of a.spans)assert.equal(raw.slice(s.start,s.end),s.text);
+  const b=sampleAnalysis('학생들은 온라인 회의에서 다음 질문을 정하지 못했다.');
+  assert.deepEqual(b.fields,{who:'학생들은',when:'온라인 회의에서',what:'다음 질문을 정하지 못했다.'});
+  const c=sampleAnalysis('농인들은 수어 교육 서비스가 있지만,\n구체적인 피드백을 받지 못하고 있다.');
+  assert.deepEqual(c.missing,['when']);assert.ok(c.fields.what.includes('\n'));assert.equal(c.fields.who,'농인들은');
+});
+
+test('partial drafts and unreviewed candidates can reach a map without blank or invented component nodes',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];
+  const raw='무엇을 이야기해야 할지 모르겠다.';
+  await f.act('answers',{sessionId:s.id,raw});r=await f.act('summarize',{sessionId:s.id});
+  assert.equal(r.sessions[0].answers[0].candidate.confirmed,false);
+  r=await f.act('publish',{sessionId:s.id});assert.equal(r.nodes.length,0);assert.equal(r.sessions[0].reviews[0].status,'pending');
+  r=await f.act('finalize',{sessionId:s.id});assert.equal(r.nodes.length,0);
+  r=await f.act('finish',{sessionId:s.id});assert.ok(r.nodes.length);assert.ok(r.nodes.every(n=>n.title.trim()));
+  assert.ok(!r.nodes.some(n=>['subject','context'].includes(n.type)));assert.equal(r.sessions[0].reviews[0].status,'pending');
+  assert.equal(sourceTraces(r)[0].raw,raw);
+});
+
+test('empty optional fields retain source and missing information while keeping validation',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];
+  await f.act('answers',{sessionId:s.id,raw:'나중에 더 구체화할 경험'});await f.act('summarize',{sessionId:s.id});
+  r=await f.act('confirm',{sessionId:s.id,fields:{who:'',when:'',what:''},spans:[]});
+  assert.deepEqual(r.sessions[0].answers[0].candidate.analysis.missing,['who','when','what']);
+  const before=f.saved.getItem('teamflow.mock.v1');await assert.rejects(f.act('confirm',{sessionId:s.id,fields:{who:{},when:'',what:''}}));assert.equal(f.saved.getItem('teamflow.mock.v1'),before);
+  await f.act('publish',{sessionId:s.id});const a=r.sessions[0].answers[0];
+  await f.act('review',{sessionId:s.id,answerId:a.id,status:'keep',reason:'',problemTitle:''});
+  r=await f.act('finish',{sessionId:s.id});assert.equal(r.nodes.length,1);assert.equal(r.nodes[0].title,'나중에 더 구체화할 경험');assert.deepEqual(r.edges,[]);
+  assert.equal(r.sessions[0].reviews[0].reason,'');assert.equal(r.recommendations.filter(r=>['subject','context','observation'].includes(r.type)).length,3);
+});
+
+
+test('a whitespace-only selected fragment never becomes an empty component card',async()=>{
+  const f=await fixture();let r=await f.get(),s=r.sessions[0];
+  const raw='  학생들은 회의에서 질문을 정하지 못했다.';
+  await f.act('answers',{sessionId:s.id,raw});await f.act('summarize',{sessionId:s.id});
+  const spans=[{label:'who',start:0,end:1},{label:'who',start:2,end:6}];
+  await f.act('confirm',{sessionId:s.id,fields:{...fieldsFromSpans(raw,spans),what:'질문을 정하지 못했다.'},spans});
+  r=await f.act('publish',{sessionId:s.id});r=await f.act('finish',{sessionId:s.id});
+  assert.equal(r.nodes.filter(n=>n.type==='subject').length,1);assert.ok(r.nodes.every(n=>n.title.trim()));
 });

@@ -20,6 +20,11 @@ function sourceText(value,label,max=4000) {
   if(value.length>max)fail(`${label}: 1~${max}자로 입력해 주세요.`);
   return value;
 }
+function optionalSourceText(value,label,max=4000) {
+  if(value===undefined)return '';
+  if(typeof value!=='string'||value.length>max)fail(`${label}: ${max}자 이내로 입력해 주세요.`);
+  return value.trim()?value:'';
+}
 export function kind(value) { if (!Object.hasOwn(TYPES, value)) fail('올바른 노드 유형을 선택해 주세요.'); return value; }
 export function newSession(type, targetId = null) {
   return { id: randomUUID(), type, targetId, question: type === 'problem' ? '최근 불편을 겪거나 관찰한 일 하나를 있는 그대로 적어 주세요.' : QUESTIONS[type], status: 'open', ...(type === 'problem' ? { flow: 'problem-selection', stage: 'prepare', reviews: [] } : {}), createdAt: new Date().toISOString(), answers: [] };
@@ -39,6 +44,7 @@ export function splitProblem(room, problem, fields, spans=[]) {
     const ranges=spans.filter(s=>s.label===field);
     for(const range of ranges.length?ranges:[null]) {
       const value=range?problem.source.slice(range.start,range.end):detail;
+      if(!value.trim())continue;
       const node = { id:randomUUID(), type, title:value, detail:value, source:problem.source, author:problem.author, sessionId:problem.sessionId, sourceAnswerId:problem.sourceAnswerId, ...(range?{sourceRange:{start:range.start,end:range.end}}:{}), version:1 };
       room.nodes.push(node); room.edges.push(nodeEdge(node, problem));
     }
@@ -114,9 +120,32 @@ function roomView(room) {
 export const DEMO_EXPERIENCE='대학생 팀원들이 주제 선정 회의에서 다음에 무엇을 논의해야 할지 몰라 같은 이야기를 반복했다.';
 const DEMO_FIELDS={who:'대학생 팀원들이',when:'주제 선정 회의에서',what:'다음에 무엇을 논의해야 할지 몰라 같은 이야기를 반복했다'};
 export function sampleAnalysis(raw) {
-  const sample=raw.trim()===DEMO_EXPERIENCE;
-  const fields=sample?{...DEMO_FIELDS}:{who:'',when:'',what:''};
-  return {method:sample?'sample':'manual',fields,spans:sample?Object.entries(fields).map(([label,value])=>({label,text:value,start:raw.indexOf(value),end:raw.indexOf(value)+value.length})):[],missing:Object.keys(fields).filter(key=>!fields[key])};
+  if(raw.trim()===DEMO_EXPERIENCE){
+    const fields={...DEMO_FIELDS};
+    return {method:'sample',fields,spans:Object.entries(fields).map(([label,value])=>({label,text:value,start:raw.indexOf(value),end:raw.indexOf(value)+value.length})),missing:[]};
+  }
+  // shortcut: 한국어 조사·불편 표현의 규칙 초안이다. 실제 AI 단계에서 추출 모델로 교체한다.
+  const problem=/(?:못|어렵|불편|부족|없|힘들|모르|지연|반복|늦|실패|위험|헷갈|막히|놓치)/u;
+  const sentences=[...raw.matchAll(/[^.!?。]+[.!?。]*/gu)];
+  const sentence=sentences.find(s=>problem.test(s[0]))||sentences[0];
+  const spans=[];
+  if(sentence){
+    let cursor=sentence.index+sentence[0].search(/\S/u),end=sentence.index+sentence[0].trimEnd().length;
+    const add=(label,start,end)=>{if(end>start)spans.push({label,start,end,text:raw.slice(start,end)});};
+    for(let i=0;i<2;i++){
+      const prefix=raw.slice(cursor,end).match(/^([^\n,.!?]{1,90}?(?:에서|할 때마다|하는 동안|할 때|중에|동안|마다|은|는|이|가))(?=\s|$)/u);
+      if(!prefix)break;
+      const label=/(?:에서|때마다|동안|때|중에|마다)$/u.test(prefix[1])?'when':'who';
+      if(spans.some(s=>s.label===label))break;
+      add(label,cursor,cursor+prefix[1].length);cursor+=prefix[1].length;
+      cursor+=raw.slice(cursor,end).match(/^[\s,]*/u)[0].length;
+    }
+    const intent=raw.slice(cursor,end).search(/\s+(?:그래서|이에|이를\s*위해|감안해도|감안하더라도)(?:\s|$)/u);
+    if(intent>=0)end=cursor+intent;
+    if(problem.test(raw.slice(cursor,end))&&end-cursor<=2000)add('what',cursor,end);
+  }
+  const fields=fieldsFromSpans(raw,spans);
+  return {method:'rules',fields,spans,missing:Object.keys(fields).filter(k=>!fields[k].trim())};
 }
 export function normalizeSpans(raw,spans) {
   if(!Array.isArray(spans)||spans.length>200)fail('원문 구간이 올바르지 않습니다.');
@@ -161,7 +190,7 @@ function followupGraph(session,room) {
 }
 function problemGraph(session) {
   const graph={nodes:[],edges:[]};
-  for(const review of session.reviews.filter(r=>r.status==='keep')) {
+  for(const review of session.reviews.filter(r=>r.status!=='exclude')) {
     const answer=session.answers.find(a=>a.id===review.answerId);
     const node={id:randomUUID(),type:'problem',title:review.problemTitle,detail:review.problemDetail,source:answer.raw,reason:review.reason,author:answer.author,sessionId:session.id,sourceAnswerId:answer.id,version:1};
     graph.nodes.push(node);splitProblem(graph,node,answer.candidate.fields,answer.candidate.analysis?.spans);
@@ -235,24 +264,27 @@ export function createMock(storage) {
         else Object.assign(mine,{raw,candidate:null,error:null,version:randomUUID()});
       } else if(action==='summarize') {
         if(!mine)fail('먼저 경험을 저장해 주세요.');
-        if(session.flow){const analysis=sampleAnalysis(mine.raw);mine.candidate={title:analysis.fields.what,detail:mine.raw,method:analysis.method,fields:analysis.fields,analysis,confirmed:false};}
+        if(session.flow){const analysis=sampleAnalysis(mine.raw);mine.candidate={title:analysis.fields.what||candidateFromText(mine.raw).title,detail:mine.raw,method:analysis.method,fields:analysis.fields,analysis,confirmed:false};}
         else mine.candidate=candidateFromText(mine.raw);
       } else if(action==='confirm') {
         if(!mine)fail('먼저 답변을 저장해 주세요.');
         if(session.flow){
-          const fields={who:sourceText(input.fields?.who,'대상',500),when:sourceText(input.fields?.when,'상황',500),what:sourceText(input.fields?.what,'불편',2000)};
+          const fields={who:optionalSourceText(input.fields?.who,'대상',500),when:optionalSourceText(input.fields?.when,'상황',500),what:optionalSourceText(input.fields?.what,'불편',2000)};
           const spans=normalizeSpans(mine.raw,input.spans??mine.candidate?.analysis?.spans??[]),sourceFields=fieldsFromSpans(mine.raw,spans);
           // 이전 버전이 공백을 잘라 저장한 표시도, 값과 구간이 그대로면 유지한다.
           const previous=mine.candidate,rangeKey=(list,k)=>JSON.stringify((list||[]).filter(s=>s.label===k).map(s=>[s.start,s.end]));
           const matches=k=>sourceFields[k]===fields[k]||previous?.fields?.[k]===fields[k]
             &&spans.filter(s=>s.label===k).map(s=>s.text.trim()).filter(Boolean).join('\n')===fields[k]
             &&rangeKey(spans,k)===rangeKey(previous?.analysis?.spans,k);
-          mine.candidate={...previous,title:fields.what,detail:mine.raw,fields,confirmed:true,analysis:{...previous?.analysis,spans:spans.filter(s=>matches(s.label)),fields,missing:[]}};
+          mine.candidate={...previous,title:fields.what||candidateFromText(mine.raw).title,detail:mine.raw,fields,confirmed:true,analysis:{...previous?.analysis,spans:spans.filter(s=>matches(s.label)),fields,missing:Object.keys(fields).filter(k=>!fields[k].trim())}};
         }
-        else mine.candidate={title:text(input.title,'노드 내용'),detail:input.detail===undefined||typeof input.detail==='string'&&!input.detail.trim()?text(input.title,'노드 내용'):text(input.detail,'노드 설명'),reason:input.reason===undefined||typeof input.reason==='string'&&!input.reason.trim()?'':text(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
+        else {
+          const title=optionalSourceText(input.title,'노드 내용')||mine.candidate?.title||candidateFromText(mine.raw).title;
+          mine.candidate={title,detail:input.detail===undefined||typeof input.detail==='string'&&!input.detail.trim()?title:text(input.detail,'노드 설명'),reason:optionalSourceText(input.reason,'이유',2000),method:mine.candidate?.method||'manual',confirmed:true,...(session.type==='evidence'?evidenceValues(input):{})};
+        }
         mine.version=randomUUID();
       } else if(action==='publish') {
-        if(!session.answers.length||session.answers.some(a=>!a.candidate?.confirmed))fail('답변을 먼저 확인해 주세요.');
+        if(!session.answers.length||session.answers.some(a=>!a.candidate))fail('먼저 경험이나 의견을 적어 주세요.');
         if(session.flow){
           if(session.stage!=='prepare')fail('이미 공개했습니다.');
           session.stage='review';session.reviews=session.answers.map(a=>({answerId:a.id,status:'pending',reason:'',problemTitle:a.candidate.title,problemDetail:a.raw,version:1}));
@@ -266,19 +298,19 @@ export function createMock(storage) {
         const review=session.reviews.find(r=>r.answerId===input.answerId);
         if(!review||!['keep','exclude'].includes(input.status))fail('유지·제외를 선택해 주세요.');
         const answer=session.answers.find(a=>a.id===input.answerId);
-        Object.assign(review,{status:input.status,reason:text(input.reason,'판단 이유'),problemTitle:input.status==='keep'?text(input.problemTitle??(review.problemTitle||answer.candidate.title),'문제 정의'):'',problemDetail:input.status==='keep'?text(input.problemDetail||answer.raw,'문제 설명'):'',version:review.version+1});
+        Object.assign(review,{status:input.status,reason:optionalSourceText(input.reason,'판단 이유'),problemTitle:input.status==='keep'?(optionalSourceText(input.problemTitle,'문제 정의')||review.problemTitle||answer.candidate.title):'',problemDetail:input.status==='keep'?text(input.problemDetail||answer.raw,'문제 설명'):'',version:review.version+1});
       } else if(action==='finalize'||action==='back-review') {
         if(session.flow){
           if(session.stage!==(action==='finalize'?'review':'finalize'))fail('현재 단계에서 진행할 수 없습니다.');
-          if(action==='finalize'&&(session.reviews.some(r=>r.status==='pending')||!session.reviews.some(r=>r.status==='keep')))fail('후보를 모두 검토해 주세요.');
+          if(action==='finalize'&&!session.reviews.some(r=>r.status!=='exclude'))fail('남길 후보가 없습니다.');
           session.stage=action==='finalize'?'finalize':'review';
         }else{
-          if(action==='finalize'&&(!session.answers.length||session.answers.some(a=>!a.candidate?.confirmed)))fail('모든 답변의 노드 내용을 먼저 확인해 주세요.');
+          if(action==='finalize'&&(!session.answers.length||session.answers.some(a=>!a.candidate)))fail('먼저 의견을 적어 주세요.');
           session.stage=action==='finalize'?'finalize':'prepare';
         }
       } else if(action==='finish') {
-        if(!['review','finalize'].includes(session.stage)||session.reviews.some(r=>r.status==='pending'))fail('후보를 모두 검토해 주세요.');
-        if(session.reviews.some(r=>r.status==='keep')&&session.stage!=='finalize')fail('연결을 확인한 뒤 확정해 주세요.');
+        if(!['review','finalize'].includes(session.stage))fail('먼저 경험을 모아 주세요.');
+
         const graph=problemGraph(session);room.nodes.push(...graph.nodes);room.edges.push(...graph.edges);session.stage='done';session.status='published';session.publishedAt=new Date().toISOString();
       } else if(action==='sessions') {
         const type=kind(input.type),target=room.nodes.find(n=>n.id===input.targetId)||null;

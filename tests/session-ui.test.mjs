@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {layoutGraph,edgeRoute} from '../public/graph.mjs';
+import {createMock} from '../public/mock.mjs';
 
 // 브라우저 인증 초기화 없이 실제 후속 세션 렌더러의 빈 답변·초안 상태를 검사한다.
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -85,7 +86,7 @@ test('first experience uses one source document and a right-hand pen guide',()=>
   const answer={id:'a',version:'v',raw:'학생은 회의에서 질문을 못 정했다.',candidate:{fields:{who:'학생',when:'회의',what:'질문을 못 정했다'},analysis:{spans:[]}}};
   const session={flow:'problem-selection',answers:[answer],confirmedCount:0};
   const html=runInNewContext(code+'\nprepareContent(session)',{session,room:{},inputAnswer:()=>answer,readLocal:()=>null,draftKey:()=>'',pendingDraft:()=>false,icon:()=>'',esc:x=>String(x??''),markedSource:x=>x,annotationField:null,FIELD_LABELS:{who:'누가',when:'언제',what:'불편'},FOLLOW_UP:{who:'누구?',when:'언제?',what:'무엇?'}});
-  assert.equal(html.split(answer.raw).length-1,1);assert.ok(html.includes('id="source-editor"'));assert.equal((html.match(/data-action="annotation-pen"/g)||[]).length,3);assert.ok(html.includes('session-navigator'));assert.ok(!html.includes('id="raw-answer"'));
+  assert.equal(html.split(answer.raw).length-1,1);assert.ok(html.includes('id="source-editor"'));assert.equal((html.match(/data-action="annotation-pen"/g)||[]).length,3);assert.ok(html.includes('session-navigator'));assert.ok(!html.includes('id="raw-answer"'));assert.ok(!html.includes('required'));assert.ok(!html.includes('data-action="publish" disabled'));
 });
 
 
@@ -121,4 +122,38 @@ test('final confirmation opens the actual graph, while an empty excluded result 
     const context={room:{nodes},tab:'session',graphProject:'old'};runInNewContext(code+";showPublishedGraph('new');",context);
     assert.equal(context.tab,expected);if(expected==='map')assert.equal(context.graphProject,null);
   }
+});
+
+
+test('missing values are highlighted once and a repeated attempt can proceed without filling them',()=>{
+  const code=source.slice(source.indexOf('function warnIncomplete('),source.indexOf('async function saveSource('));
+  const classes=new Set(),sectionClasses=new Set();
+  const empty={value:'',classList:{add:name=>classes.add(name)},closest:()=>({classList:{add:name=>sectionClasses.add(name)}})};
+  const filled={value:'누가 이야기할지 모르겠다.'};
+  const note={textContent:'',scrollIntoView(){},setAttribute(){}};
+  const form={id:'fields-form',dataset:{answerId:'a'},elements:{who:empty,when:empty,what:filled},querySelector:()=>note};
+  const context={room:{id:'r'},openSession:()=>({id:'s'}),warnedSteps:new Set(),form};
+  const warn=runInNewContext(code+';warnIncomplete',context);
+  assert.equal(warn(form),true);assert.ok(classes.has('needs-attention'));assert.ok(sectionClasses.has('needs-attention'));
+  assert.ok(note.textContent.includes('같은 버튼을 한 번 더'));assert.equal(warn(form),false);
+  form.dataset.answerId='b';assert.equal(warn(form),true);
+});
+
+
+test('moving on saves other answers and an unsubmitted new source without losing IDs or manual changes',async()=>{
+  const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)},mock=createMock(storage);
+  const {room}=await mock.request('projects',{}),sid=room.sessions[0].id,request=(a,v)=>mock.request(a,v,'POST',room.id);
+  for(const raw of ['학생은 회의에서 질문을 정하지 못했다.','팀원들은 온라인 회의에서 의견을 말하기 어렵다.']){
+    let r=await request('answers',{sessionId:sid,append:true,raw});await request('summarize',{sessionId:sid,answerId:r.sessions[0].answers.at(-1).id});
+  }
+  const r=await mock.request('',undefined,'POST',room.id),session=r.sessions[0],[first,selected]=session.answers;
+  const drafts=new Map([[first.id,{raw:first.raw,answerVersion:first.version,fields:{...first.candidate.fields,who:'직접 보완한 대상'}}],['new',{raw:'새로운 경험은 회의에서 말을 꺼내기 어렵다.'}]]);
+  const code=source.slice(source.indexOf('async function saveOtherDrafts('),source.indexOf('async function prepareToProceed('));
+  const context={room:r,session,readLocal:(k,f)=>drafts.get(k)??f,writeLocal:(k,v)=>drafts.set(k,v),draftKey:(_s,a)=>a?.id||'new',inputAnswer:()=>selected,request};
+  await runInNewContext(code+';saveOtherDrafts(session)',context);
+  const saved=context.room.sessions[0].answers;
+  assert.equal(saved.length,3);assert.equal(saved[0].id,first.id);assert.equal(saved[1].id,selected.id);
+  assert.equal(saved[0].candidate.fields.who,'직접 보완한 대상');assert.deepEqual(saved[1],selected);
+  assert.equal(saved[2].raw,'새로운 경험은 회의에서 말을 꺼내기 어렵다.');assert.equal(drafts.get('new'),null);
+  assert.equal(drafts.get(first.id).fields.who,'직접 보완한 대상');
 });
