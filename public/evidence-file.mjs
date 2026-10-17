@@ -36,6 +36,7 @@ export async function readEvidenceFile(file,loadPdf=()=>import('./pdf.min.mjs'))
       let length=0;
       for(let i=1;i<=pdf.numPages;i++){
         const page=await pdf.getPage(i),content=await page.getTextContent();
+        // shortcut: 추출 순서를 따른다. 표·다단 편집을 지원할 때 위치 기반 복원을 추가한다.
         const text=content.items.filter(item=>typeof item.str==='string').map(item=>item.str+(item.hasEOL?'\n':' ')).join('');
         pages.push(text);length+=text.length;page.cleanup();
         if(length>TEXT_LIMIT)throw new Error('텍스트는 20만 자까지 읽을 수 있습니다. 필요한 부분만 별도 파일로 저장해 주세요.');
