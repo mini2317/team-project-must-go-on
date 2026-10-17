@@ -10,7 +10,7 @@
     "check": "node --check public/app.js && node --check public/mock.mjs && node --check public/graph.mjs && node --check scripts/build.mjs && node --check scripts/serve.mjs && node --check public/evidence-file.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "pdfjs-dist": "6.4.299"
