@@ -2,6 +2,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -70,6 +71,33 @@ class JevTest(unittest.TestCase):
 
     def test_redirect_does_not_forward_credentials(self):
         self.assertIsNone(jev.NoRedirect().redirect_request(None, None, 302, "", {}, "https://example.org"))
+
+    def test_mac_missing_ca_uses_verified_system_store(self):
+        with patch.object(jev.ssl, "create_default_context") as factory, patch.object(jev.sys, "platform", "darwin"), \
+                patch.dict(os.environ, {}, clear=True), patch.object(jev.Path, "is_file", return_value=True):
+            context = factory.return_value
+            context.get_ca_certs.return_value = []
+            self.assertIs(jev.tls_context(), context)
+            context.load_verify_locations.assert_called_once_with(cafile="/etc/ssl/cert.pem")
+            for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+                context.reset_mock()
+                with patch.dict(os.environ, {name: "user-configured"}):
+                    jev.tls_context()
+                context.load_verify_locations.assert_not_called()
+            context.get_ca_certs.return_value = ["existing-root"]
+            jev.tls_context()
+            context.load_verify_locations.assert_not_called()
+
+    def test_connection_errors_are_distinct_and_do_not_echo_secrets(self):
+        for reason, message in [(jev.ssl.SSLCertVerificationError(1, "private-data"), "인증서 검증 실패"),
+                                (TimeoutError("private-data"), "시간 초과"),
+                                (jev.socket.gaierror(-2, "private-data"), "DNS 조회 실패"),
+                                (ConnectionRefusedError("private-data"), "네트워크/TLS 연결 실패")]:
+            with patch.object(jev.urllib.request.OpenerDirector, "open", side_effect=urllib.error.URLError(reason)):
+                with self.assertRaisesRegex(RuntimeError, message) as caught:
+                    jev.typesafe({}, "test-only-secret")
+                self.assertNotIn("private-data", str(caught.exception))
+                self.assertNotIn("test-only-secret", str(caught.exception))
 
 
 if __name__ == "__main__":

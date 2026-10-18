@@ -37,9 +37,17 @@ python3 scripts/test_jev_eval.py
 # 기존 PyTorch/Transformers 환경과 위 캐시가 있는 로컬 머신에서만 실행
 .venv-study/bin/python scripts/evaluate-jev.py --backend openjev --output output/jev-session/openjev-next.jsonl
 # TYPESAFE_API_KEY를 환경에 설정한 뒤 공식 비교를 명시적으로 실행
-python3 scripts/evaluate-jev.py --backend typesafe --output output/jev-session/typesafe-first.jsonl
+python3 scripts/evaluate-jev.py --backend typesafe --output "output/jev-session/typesafe-$(date +%Y%m%d-%H%M%S).jsonl"
 ```
 
 입력 준비의 기본 출력은 `output/jev-session/requests.json`이다. 이미 있으면 덮어쓰지 않으며, 새 경로를 첫 인자로 줄 수 있다. 평가도 기존 출력 파일을 덮어쓰지 않는다. 실행 모델·입력 SHA-256·분포·소요 시간·혼동표를 JSONL에 기록하고 오류 전까지 완료한 행은 보존한다. 공식 응답의 선택지·확률 합·최대 확률 선택·confidence를 검사하며 리다이렉트는 허용하지 않는다. API 실패를 임의 성공 값으로 바꾸거나 자동 재시도하지 않는다.
 
 결과는 검토 제안으로만 보관한다. 브라우저 그래프·이전 사용자 데이터·main·Pages는 변경하지 않는다. 현재 UI에 모델을 연결하지 않았으며 향후 사용자가 수정·보류·진행할 권한을 모델 판정으로 제한하지 않는다.
+
+## macOS Python 인증서 오류 수정 (2026-10-18 후속)
+
+사용자는 키 설정 뒤 연결 실패를 보고했다. 이 머신의 `python3`(3.14.6)는 기본 신뢰 CA가 0개여서 `SSLCertVerificationError: unable to get local issuer certificate`가 재현됐다. 신뢰 CA가 비어 있는 macOS Python에서는 `/etc/ssl/cert.pem`을 추가로 읽게 수정했다. 사용자가 명시한 `SSL_CERT_FILE`/`SSL_CERT_DIR`는 덮어쓰지 않는다. 인증서 검증과 호스트 이름 검사를 유지하는 [Python SSL context](https://docs.python.org/3/library/ssl.html#ssl.create_default_context)를 사용한다.
+
+수정 뒤 128개 CA·인증서 검증 필수·호스트 검사 활성 상태로 키 없는 `/v1/models` 요청이 서버의 인증 오류 응답(HTTP 403)에 도달했다. TLS 연결 복구 확인이며 실제 키 인증이나 평가 성공 확인은 아니다. 키는 읽거나 전송하지 않았다. 기존 사용자 터미널의 환경변수는 다른 프로세스에 자동 공유되지 않으므로 키를 설정했던 터미널에서 위 명령을 재실행한다.
+
+연결 오류는 인증서·시간 초과·DNS·기타 연결 문제로 구분하고 평가 실패 기록에도 안전한 오류 문구를 남긴다. 원래 오류 문자열·응답 본문·키는 출력하지 않는다. 기존 실패 파일은 보존하고 실행별 다른 출력 이름을 사용한다. Python 검사 7개 통과. 웹 UI 변경이 없어 브라우저 검사는 반복하지 않았다.

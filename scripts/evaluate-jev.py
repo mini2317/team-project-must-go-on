@@ -5,6 +5,9 @@ import json
 import math
 import os
 from pathlib import Path
+import socket
+import ssl
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -60,6 +63,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def tls_context():
+    context = ssl.create_default_context()
+    # macOS python.org 설치본은 CA 경로가 비어 있을 수 있어 시스템 신뢰 저장소를 사용한다.
+    if (sys.platform == "darwin" and not context.get_ca_certs()
+            and not os.environ.get("SSL_CERT_FILE") and not os.environ.get("SSL_CERT_DIR")
+            and Path("/etc/ssl/cert.pem").is_file()):
+        context.load_verify_locations(cafile="/etc/ssl/cert.pem")
+    return context
+
+
 def typesafe(request, key):
     if not key:
         raise ValueError("TYPESAFE_API_KEY가 없습니다. 공식 Jev는 호출하지 않았습니다.")
@@ -67,12 +80,21 @@ def typesafe(request, key):
     req = urllib.request.Request("https://api.typesafe.ai/v1/systemone", data=body,
                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:
+        with urllib.request.build_opener(NoRedirect(), urllib.request.HTTPSHandler(context=tls_context())).open(req, timeout=45) as response:
             result = json.load(response)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"TypeSafe HTTP {exc.code}; 자동 재시도 없이 중단했습니다.") from None
-    except (urllib.error.URLError, TimeoutError):
-        raise RuntimeError("TypeSafe 연결 실패/시간 초과; 자동 재시도 없이 중단했습니다.") from None
+    except (urllib.error.URLError, TimeoutError, ssl.SSLError) as exc:
+        reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            message = "TypeSafe TLS 인증서 검증 실패. Python의 신뢰할 CA 인증서 설정을 확인하세요."
+        elif isinstance(reason, TimeoutError):
+            message = "TypeSafe 연결/응답 시간 초과(45초)."
+        elif isinstance(reason, socket.gaierror):
+            message = "TypeSafe DNS 조회 실패. 네트워크·DNS 설정을 확인하세요."
+        else:
+            message = "TypeSafe 네트워크/TLS 연결 실패. 네트워크·프록시 설정을 확인하세요."
+        raise RuntimeError(message + " 자동 재시도 없이 중단했습니다.") from None
     answer = validate_answer(result["answers"]["review"], official=True)
     if not isinstance(result.get("model"), str) or not result["model"]:
         raise ValueError("실행 모델 버전이 없습니다.")
@@ -146,7 +168,10 @@ def main():
             try:
                 result = predict(row["request"])
             except Exception as exc:
-                emit({"event": "error", "id": row["id"], "error_type": type(exc).__name__})
+                error = {"event": "error", "id": row["id"], "error_type": type(exc).__name__}
+                if args.backend == "typesafe" and isinstance(exc, (RuntimeError, ValueError)):
+                    error["message"] = str(exc)
+                emit(error)
                 raise
             choice = result["answer"]["choice"]
             counts[row["expected"]][choice] += 1
