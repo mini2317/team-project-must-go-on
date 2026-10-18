@@ -1,0 +1,17 @@
+{
+  "source": "2026-10-18 작성자 합성 사례와 임시 기대 라벨. 실제 학생 답변·독립 검수·학습 데이터가 아니다.",
+  "rows": [
+    {"id":"comparison-concrete","questionId":"comparison","candidate":"기존에는 진행자가 회의록을 다시 읽고 질문 후보를 직접 적었다. 우리 방식에서는 연결된 판단과 질문 후보를 보고 다음 논의를 선택한다.","expected":"addresses"},
+    {"id":"comparison-slogan","questionId":"comparison","candidate":"우리 서비스는 더 편리하고 효율적이다.","expected":"partial"},
+    {"id":"comparison-unrelated","questionId":"comparison","candidate":"내일 점심에는 학교 앞에서 김밥을 먹자.","expected":"unrelated"},
+    {"id":"comparison-unknown","questionId":"comparison","candidate":"기존 방식에서 무슨 일을 하는지 아직 몰라서 비교할 수 없다.","expected":"uncertain"},
+    {"id":"mechanism-concrete","questionId":"mechanism","candidate":"이전 판단과 관련 질문을 함께 보여주므로 진행자가 회의록에서 관련 문장을 다시 찾고 질문 후보를 처음부터 쓰는 일이 줄어들어 준비 부담이 줄 수 있다.","expected":"addresses"},
+    {"id":"mechanism-circular","questionId":"mechanism","candidate":"인공지능이 있으니까 준비 부담이 줄어든다.","expected":"partial"},
+    {"id":"mechanism-unrelated","questionId":"mechanism","candidate":"첫 화면의 배경색은 파란색으로 하고 로고를 크게 넣자.","expected":"unrelated"},
+    {"id":"mechanism-unknown","questionId":"mechanism","candidate":"왜 부담이 줄어드는지는 아직 설명할 수 없다. 조사한 다음 다시 이야기하자.","expected":"uncertain"},
+    {"id":"verification-concrete","questionId":"verification","candidate":"같은 회의 기록과 다음 논의 준비 과제를 주고, 직접 회의록을 읽는 방식과 추천 질문을 사용하는 방식의 준비 시간과 빠뜨린 쟁점 수를 비교한다.","expected":"addresses"},
+    {"id":"verification-intention","questionId":"verification","candidate":"사용자들에게 좋다는 말을 들으면 성공한 것이다.","expected":"partial"},
+    {"id":"verification-unrelated","questionId":"verification","candidate":"서비스 이름을 정하고 발표 표지에 넣자.","expected":"unrelated"},
+    {"id":"verification-unknown","questionId":"verification","candidate":"무엇을 측정해야 할지 모르겠다. 비교 조건도 아직 정하지 못했다.","expected":"uncertain"}
+  ]
+}
