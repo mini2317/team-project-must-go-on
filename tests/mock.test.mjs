@@ -99,9 +99,10 @@ test('invalid links and failed storage do not destroy the previous state',async(
 });
 test('published artifact contains only static mock files and relative entry assets',async()=>{
   await import('../scripts/build.mjs');
-  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','evidence-file.mjs','graph.mjs','index.html','mock.mjs','style.css']);
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','app.js','differentiation-ui.mjs','differentiation.mjs','evidence-file.mjs','graph.mjs','index.html','mock.mjs','style.css']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
-  const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+  const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs','differentiation-ui.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
+  const adaptive=await readFile('dist/differentiation-ui.mjs','utf8');assert.ok(adaptive.includes(`from './differentiation.mjs?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(/.test(adaptive));
 });
 
 test('multiple agendas share a meeting and keep their own drafts and confirmation state',async()=>{

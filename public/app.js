@@ -1,6 +1,7 @@
 import {attachment,citation,prepareAttachment,evidenceSources,sourceUrl,storeEvidenceFile,getEvidenceFile} from './evidence-file.mjs';
 import {createMock,DEMO_EXPERIENCE,sourceTraces,selectSpan,fieldsFromSpans} from './mock.mjs';
 import {withRecommendedGaps,layoutGraph,resizeGraph,dragPosition,edgeRoute,fitGraph} from './graph.mjs';
+import {mountDifferentiation} from './differentiation-ui.mjs';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#node-dialog');
 const TYPES = { problem:'문제 정의', subject:'대상', context:'상황', observation:'불편', solution:'해결안', evidence:'근거', decision:'결정' };
@@ -134,7 +135,7 @@ function pendingDraft(s) {
 }
 function entry() {
   const saved=mock.list();
-  app.innerHTML=`<main class="entry"><div class="entry-inner"><a class="product-name" href="./">팀플은 계속되어야 한다</a><h1>경험에서 시작하는<br>우리 팀의 첫 문제.</h1><p class="muted">경험을 정리하고, 함께 다룰 문제를 고른 뒤 연결 그래프를 만들어 보세요.</p><div class="entry-actions"><button class="primary" data-action="new-demo">첫 세션 체험하기 →</button><button data-action="example-map">연결된 예시 맵 보기</button></div><p class="mock-note">인터랙션 목업 · 로그인 없이 체험합니다.<br>입력은 이 브라우저에만 저장되며 실제 AI 분석·공동 편집은 제공하지 않습니다.</p>${saved.length?`<section class="recent-projects"><h2>이어서 체험하기</h2>${saved.map(c=>`<button class="project-row" data-action="open-room" data-id="${esc(c.id)}">${esc(c.name)}<span>열기 →</span></button>`).join('')}</section>`:''}</div></main>`;
+  app.innerHTML=`<main class="entry"><div class="entry-inner"><a class="product-name" href="./">팀플은 계속되어야 한다</a><h1>우리 팀이 다음에<br>검토할 질문을 찾아보세요.</h1><p class="muted">기존 판단과 연결을 살펴보고, 빠진 비교와 설명을 다음 논의로 이어갑니다.</p><div class="entry-actions"><a class="button-link primary" href="?flow=differentiation">차별성 검토 체험하기 ${icon('next')}</a></div><div class="entry-actions"><button data-action="new-demo">첫 문제 세션 체험</button><button data-action="example-map">기존 예시 맵 보기</button></div><p class="mock-note">인터랙션 목업 · 로그인 없이 체험합니다.<br>입력은 이 브라우저에만 저장되며 실제 AI 분석·공동 편집은 제공하지 않습니다.</p>${saved.length?`<section class="recent-projects"><h2>이어서 체험하기</h2>${saved.map(c=>`<button class="project-row" data-action="open-room" data-id="${esc(c.id)}">${esc(c.name)}<span>열기 →</span></button>`).join('')}</section>`:''}</div></main>`;
 }
 function heading(title, subtitle, action = '') { return `<div class="page-heading row between"><div><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>`; }
 function nodeBody(n,context=false) {
@@ -327,7 +328,7 @@ function zoomGraph(factor) {
   const zoom=Math.max(.05,Math.min(2,graphView.zoom*factor)),ratio=zoom/graphView.zoom;
   graphView.x=viewport.clientWidth/2-(viewport.clientWidth/2-graphView.x)*ratio;graphView.y=viewport.clientHeight/2-(viewport.clientHeight/2-graphView.y)*ratio;graphView.zoom=zoom;applyGraphView();
 }
-function recommendationDiagram(r,graph=room) {
+function recommendationDiagram(r,graph=room,types=TYPES,relations=null) {
   const ids=new Set(r.contextIds),nodes=graph.nodes.filter(n=>ids.has(n.id));
   if(r.gap)nodes.push(r.gap);
   const shown=new Set(nodes.map(n=>n.id)),edges=[...graph.edges,...(r.gap?.edges||[])].filter(e=>shown.has(e.from)&&shown.has(e.to));
@@ -343,9 +344,9 @@ function recommendationDiagram(r,graph=room) {
   };
   const labels=new Map(nodes.map(n=>[n.id,lines(n.title||(n.type==='evidence'?evidenceSources(n)[0]?.file?.name:'')||'근거 작성 중')]));
   const sizes=Object.fromEntries(nodes.map(n=>[n.id,{width:184,height:Math.max(80,labels.get(n.id).length*17+48)}]));
-  const layout=layoutGraph(nodes,edges,{},sizes),positions=layout.positions;
+  const layout=layoutGraph(nodes,edges,r.positions||{},sizes),positions=layout.positions;
   const marker=`rec-${r.key.replace(/[^a-z0-9-]/gi,'')}`;
-  return `<svg class="recommendation-diagram" viewBox="0 0 ${layout.width} ${layout.height}" style="min-width:${layout.width}px" role="img" aria-label="${esc(r.reason)}"><defs><marker id="${marker}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L6 3.5 L0 7 Z" fill="#8595af"/></marker></defs>${edges.map(e=>{const route=edgeRoute(positions.get(e.from),positions.get(e.to),layout);return `<path class="mini-edge ${e.temporary?'is-gap':''} ${e.relation==='challenges'?'is-challenge':''}" d="${route.path}" marker-end="url(#${marker})"/><text class="mini-relation" x="${route.label.x}" y="${route.label.y-7}" text-anchor="middle">${esc(relationName(e.relation))}</text>`;}).join('')}${nodes.map(n=>{const p=positions.get(n.id);return `<g class="type-${n.type} ${n.status==='draft'?'mini-draft':''} ${n.temporary?`mini-gap ${r.plannedAgendaId?'is-planned':''}`:''}" transform="translate(${p.x},${p.y})"><rect class="mini-node" width="${p.width}" height="${p.height}" rx="7"/><text class="mini-type" x="12" y="22">${esc(TYPES[n.type])}${n.status==='draft'?' · 작성 중':''}${n.temporary?(r.plannedAgendaId?' · 안건 지정됨':' · 비어 있음'):''}</text>${labels.get(n.id).map((line,i)=>`<text class="mini-title" x="12" y="${43+i*17}">${esc(line)}</text>`).join('')}</g>`;}).join('')}</svg>`;
+  return `<svg class="recommendation-diagram" viewBox="0 0 ${layout.width} ${layout.height}" style="min-width:${layout.width}px" role="${r.interactive?'group':'img'}" aria-label="${esc(r.reason)}"><defs><marker id="${marker}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L6 3.5 L0 7 Z" fill="#8595af"/></marker></defs>${edges.map(e=>{const route=edgeRoute(positions.get(e.from),positions.get(e.to),layout);return `<path class="mini-edge ${e.temporary?'is-gap':''} ${e.relation==='challenges'?'is-challenge':''}" d="${route.path}" marker-end="url(#${marker})"/><text class="mini-relation" x="${route.label.x}" y="${route.label.y-7}" text-anchor="middle">${esc(relations?.[e.relation]||relationName(e.relation))}</text>`;}).join('')}${nodes.map(n=>{const p=positions.get(n.id);return `<g class="type-${n.type} ${n.status==='draft'?'mini-draft':''} ${n.temporary?`mini-gap ${r.plannedAgendaId?'is-planned':''}`:''}" transform="translate(${p.x},${p.y})" ${r.interactive&&!n.temporary?`role="button" tabindex="0" data-adaptive-node="${esc(n.id)}" data-node-x="${p.x}" data-node-y="${p.y}" aria-label="${esc(types[n.type]+': '+n.title)}"`:''}><rect class="mini-node" width="${p.width}" height="${p.height}" rx="7"/><text class="mini-type" x="12" y="22">${esc(types[n.type])}${n.status==='draft'?' · 작성 중':''}${n.temporary?(r.plannedAgendaId?' · 안건 지정됨':' · 비어 있음'):''}</text>${labels.get(n.id).map((line,i)=>`<text class="mini-title" x="12" y="${43+i*17}">${esc(line)}</text>`).join('')}</g>`;}).join('')}</svg>`;
 }
 
 function planAgendaButton(r) {
@@ -879,4 +880,5 @@ document.addEventListener('click', async e => {
   finally { busy = false; }
 });
 window.addEventListener('beforeunload', e => { if (dirty && (!storageAvailable||document.querySelector('#review-form'))) { e.preventDefault(); e.returnValue = ''; } });
-if(currentId) await openRoom(currentId);else entry();
+if(new URLSearchParams(location.search).get('flow')==='differentiation')mountDifferentiation({app,icon,esc,diagram:recommendationDiagram});
+else if(currentId) await openRoom(currentId);else entry();
