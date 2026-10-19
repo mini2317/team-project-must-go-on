@@ -46,9 +46,9 @@ test('the server rejects an action bound to another account before any database 
 });
 
 async function creationFixture(create=async()=>({project:{id:'created'}})) {
-  const handlers={},calls=[],destinations=[],status={};let observer;
+  const handlers={},calls=[],destinations=[],animations=[],status={};let observer;
   const requestId='12345678-1234-4234-8234-123456789abc';
-  const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},parentElement:{},classList:{toggle(){}}})};
+  const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const mount=runInNewContext(code+'\nmountWorkspace',{PROJECT_TYPES,projectKind,URL,URLSearchParams,location,crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
@@ -58,7 +58,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}})) {
     return create(input);
   }});
   await Promise.resolve();await Promise.resolve();
-  return {app,calls,destinations,status,observer,requestId,
+  return {app,calls,destinations,animations,status,observer,requestId,
     click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
     input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
     submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
@@ -112,4 +112,13 @@ test('closing the creation screen retains the draft, switching accounts discards
   await f.click('create');assert.match(f.app.innerHTML,/value="이전 계정의 초안"/);
   f.observer({ready:true,user:{uid:'other'}});await Promise.resolve();await Promise.resolve();
   await f.click('create');assert.doesNotMatch(f.app.innerHTML,/이전 계정의 초안/);
+});
+
+test('the active pill travels forward and backward within the same step track',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'pill'});await f.click('creation-back');
+  assert.match(f.app.innerHTML,/class="creation-track" style="--creation-step:0"/);
+  assert.equal(f.animations.length,2);
+  assert.equal(f.animations[0][1].transform,'translateX(100%)');
+  assert.equal(f.animations[1][0].transform,'translateX(100%)');
+  assert.equal(f.animations[1][1].transform,'translateX(0%)');
 });
