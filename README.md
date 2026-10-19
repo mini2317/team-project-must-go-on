@@ -6,7 +6,7 @@
 
 ## 개발 브랜치의 Firebase 로그인
 
-2026-10-19 사용자 요청으로 로그인 기준을 **Firebase Auth + Google**로 바꿨습니다. 팝업 로그인·상태 복원·로그아웃과 오류 안내를 연결했습니다. 루트 `firebase.config.json`의 웹 설정과 콘솔의 Google 제공자·승인 도메인이 필요합니다. [설정 방법](docs/firebase-setup.md)을 따르세요.
+2026-10-19 사용자 요청으로 로그인 기준을 **Firebase Auth + Google**로 바꿨습니다. 팝업 로그인·상태 복원·로그아웃과 오류 안내를 연결했습니다. Chrome에서 실제 Google 로그인·새로고침 유지·두 탭의 인증 상태 반영·로그아웃·초안 보존을 확인했습니다. 루트 `firebase.config.json`의 웹 설정과 콘솔의 Google 제공자·승인 도메인이 필요합니다. [설정 방법](docs/firebase-setup.md)을 따르세요.
 
 프로젝트는 아직 브라우저에만 저장되며 계정별 분리·동기화는 제공하지 않습니다. Firestore 저장·Realtime Database 커서는 다음 구현 과제입니다. 기존 Supabase 코드·main·공개 Pages는 보존합니다.
 

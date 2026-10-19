@@ -10,14 +10,13 @@ const config={apiKey:'test-browser-key',authDomain:'test-project.firebaseapp.com
 const code=(await readFile(new URL('../public/account.mjs',import.meta.url),'utf8'))
   .replace(/^import .*;\n/m,'').replace(/^export /gm,'').replace(/^void mountAccount.*;\n?/m,'');
 const mount=runInNewContext(code+'\nmountAccount');
-function fixture({restored=null,loginError=null,logoutError=null,persistenceError=null}={}) {
+function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {
   const elements=Object.fromEntries(['identity','status','login','logout'].map(name=>[name,{textContent:'',hidden:false,disabled:false,addEventListener(_event,handler){this.click=handler;}}]));
   const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute(){}};
   const auth={};let observer,failure;const calls=[];
   const sdk={
-    initializeApp:input=>{assert.equal(input,config);calls.push('initialize');return {};},getAuth:()=>auth,
-    browserLocalPersistence:'local',setPersistence:async(_auth,kind)=>{calls.push(kind);if(persistenceError)throw persistenceError;},
-    GoogleAuthProvider:class {setCustomParameters(input){assert.equal(input.prompt,'select_account');}},
+    initializeApp:input=>{assert.equal(input,config);calls.push('initialize');return {};},getAuth:()=>{if(initializationError)throw initializationError;return auth;},
+    GoogleAuthProvider:class {},
     onAuthStateChanged:(_auth,next,error)=>{observer=next;failure=error;next(restored);},
     signInWithPopup:async()=>{calls.push('popup');if(loginError)throw loginError;observer({displayName:'팀원',email:'member@example.test'});},
     signOut:async()=>{calls.push('signOut');if(logoutError)throw logoutError;observer(null);}
@@ -46,7 +45,7 @@ test('unconfigured login leaves the demo usable and never loads Firebase',async(
 });
 test('Google login, persisted-session restoration and logout use Firebase Auth',async()=>{
   const f=fixture();await mount(f.root,config,async()=>f.sdk);
-  assert.equal(f.auth.languageCode,'ko');assert.deepEqual(f.calls,['initialize','local']);
+  assert.equal(f.auth.languageCode,'ko');assert.deepEqual(f.calls,['initialize']);
   assert.equal(f.elements.login.disabled,false);await f.elements.login.click();
   assert.equal(f.elements.identity.textContent,'팀원');assert.equal(f.elements.login.hidden,true);assert.equal(f.elements.logout.hidden,false);
   await f.elements.logout.click();assert.equal(f.elements.login.hidden,false);assert.match(f.elements.status.textContent,/프로젝트는 유지/);
@@ -68,11 +67,18 @@ test('double clicking cannot open another popup while login is pending',async()=
   assert.equal(f.calls.filter(value=>value==='popup').length,1);assert.equal(f.elements.login.disabled,true);
   complete();await first;assert.equal(f.elements.login.disabled,false);
 });
-test('initialization or persistence errors cannot enable an unusable login',async()=>{
-  const f=fixture({persistenceError:{code:'auth/web-storage-unsupported'}});await mount(f.root,config,async()=>f.sdk);
+test('initialization or SDK load errors cannot enable an unusable login',async()=>{
+  const f=fixture({initializationError:{code:'auth/web-storage-unsupported'}});await mount(f.root,config,async()=>f.sdk);
   assert.match(f.elements.status.textContent,/저장/);assert.equal(f.elements.login.disabled,true);
   const network=fixture();await mount(network.root,config,async()=>{throw new Error('CDN unavailable');});
   assert.match(network.elements.status.textContent,/네트워크/);assert.equal(network.elements.login.disabled,true);
+});
+test('login waits until Firebase finishes restoring the existing session',async()=>{
+  const f=fixture();let restore;
+  f.sdk.onAuthStateChanged=(_auth,next)=>{restore=next;};
+  await mount(f.root,config,async()=>f.sdk);assert.equal(f.elements.login.disabled,true);
+  await f.elements.login.click();assert.equal(f.calls.includes('popup'),false);
+  restore({displayName:'복원한 팀원'});assert.equal(f.elements.identity.textContent,'복원한 팀원');assert.equal(f.elements.logout.disabled,false);
 });
 test('failed signout preserves the signed-in identity, observer failure disables actions',async()=>{
   const f=fixture({restored:{displayName:'기존 팀원'},logoutError:{code:'auth/network-request-failed'}});await mount(f.root,config,async()=>f.sdk);

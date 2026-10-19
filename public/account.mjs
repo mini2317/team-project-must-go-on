@@ -43,8 +43,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase) {
   try {
     const sdk=await loadSdk();
     const auth=sdk.getAuth(sdk.initializeApp(config));auth.languageCode='ko';
-    await sdk.setPersistence(auth,sdk.browserLocalPersistence);
-    const provider=new sdk.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
+    const provider=new sdk.GoogleAuthProvider();
     sdk.onAuthStateChanged(auth,next=>{user=next;ready=true;render();},error=>{ready=false;render(authMessage(error));});
     login.addEventListener('click',async()=>{
       if(!ready||busy)return;
