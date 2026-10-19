@@ -63,7 +63,7 @@ export async function handleWorkspace(request,db) {
     const profile=(await profileRef.get()).data();
     if(!profile?.completedAt)return {profile:null,projects:[]};
     const projects=await db.collection('tmgo_projects').where('memberIds','array-contains',uid).get();
-    return {profile:publicProfile(profile),projects:projects.docs.map(d=>summary(d.id,d.data())).sort((a,b)=>b.updatedAt-a.updatedAt)};
+    return {profile:publicProfile(profile),projects:projects.docs.map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt)};
   }
   if(action==='profile.save') {
     const profile=profileInput(input),now=Date.now();

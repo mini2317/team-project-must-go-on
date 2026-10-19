@@ -1,4 +1,5 @@
 import {firebaseConfig,firebaseRuntime} from './firebase-config.mjs';
+import {t,language,watchLanguage} from './locale.mjs';
 
 async function loadFirebase() {
   const [app,auth]=await Promise.all([
@@ -31,14 +32,14 @@ export async function callWorkspace(action,input={}) {
 // 공식 Auth 에뮬레이터의 가상 자격 증명 방식. 운영 Google 팝업에는 사용하지 않는다.
 async function emulatorLogin(sdk,auth) {
   const dialog=document.createElement('dialog');
-  dialog.innerHTML='<form><h2>로컬 테스트 계정</h2><p>실제 Google 계정이 아닌 가상 계정입니다.</p><label>테스트 이메일<input name="email" type="email" value="ui-owner@example.test" required></label><p data-error role="status"></p><div class="dialog-actions"><button type="button">취소</button><button type="submit" class="primary">테스트 로그인</button></div></form>';
+  dialog.innerHTML=`<form><h2>${t('로컬 테스트 계정')}</h2><p>${t('실제 Google 계정이 아닌 가상 계정입니다.')}</p><label>${t('테스트 이메일')}<input name="email" type="email" value="ui-owner@example.test" required></label><p data-error role="status"></p><div class="dialog-actions"><button type="button">${t('취소')}</button><button type="submit" class="primary">${t('테스트 로그인')}</button></div></form>`;
   document.body.append(dialog);dialog.showModal();
   return new Promise((resolve,reject)=>{
     dialog.addEventListener('close',()=>{dialog.remove();resolve();});
     dialog.querySelector('[type="button"]').addEventListener('click',()=>dialog.close());
     dialog.querySelector('form').addEventListener('submit',async event=>{
       event.preventDefault();const email=new FormData(event.target).get('email').trim().toLowerCase();
-      if(!/^[a-z0-9._+-]+@example\.test$/.test(email)){dialog.querySelector('[data-error]').textContent='example.test의 가상 이메일을 입력해 주세요.';return;}
+      if(!/^[a-z0-9._+-]+@example\.test$/.test(email)){dialog.querySelector('[data-error]').textContent=t('example.test의 가상 이메일을 입력해 주세요.');return;}
       const button=dialog.querySelector('[type="submit"]');button.disabled=true;
       try {await sdk.signInWithCredential(auth,sdk.GoogleAuthProvider.credential(JSON.stringify({sub:email,email,email_verified:true,name:email.split('@')[0]})));dialog.close();}
       catch(error){dialog.remove();reject(error);}
@@ -66,22 +67,25 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
   const status=root.querySelector('[data-account-status]');
   const login=root.querySelector('[data-account-login]');
   const logout=root.querySelector('[data-account-logout]');
-  let user=null,busy=false,ready=false;
+  let user=null,busy=false,ready=false,lastMessage='';
   function render(message='') {
-    identity.textContent=user?.displayName||user?.email||'Google 계정';
+    lastMessage=message;root.setAttribute('aria-label',t('계정'));
+    identity.textContent=user?.displayName||user?.email||t('Google 계정');
     identity.title=user?.email||'';
     login.hidden=!!user;logout.hidden=!user;
     login.disabled=logout.disabled=!ready||busy;
-    login.textContent=busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인';
-    status.textContent=message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':'');
+    login.textContent=t(busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
+    logout.textContent=t('로그아웃');
+    status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':''));
     root.setAttribute('aria-busy',String(busy));
   }
+  watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language();render(lastMessage);});
   publish({emulators:!!runtime.emulators});
   if(!config){render('Firebase 설정 후 로그인할 수 있습니다.');publish({ready:true,configured:false,user:null});return;}
   render('로그인 상태 확인 중…');
   try {
     const sdk=await loadSdk();
-    const firebaseApp=sdk.initializeApp(config),auth=sdk.getAuth(firebaseApp);auth.languageCode='ko';
+    const firebaseApp=sdk.initializeApp(config),auth=sdk.getAuth(firebaseApp);auth.languageCode=language();
     if(runtime.emulators)sdk.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
     client={app:firebaseApp,auth,runtime};
     const provider=new sdk.GoogleAuthProvider();

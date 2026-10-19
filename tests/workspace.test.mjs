@@ -6,8 +6,10 @@ import {profileInput,validInvite,handleWorkspace} from '../functions/workspace.m
 import {PROJECT_TYPES,projectKind} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
+const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
+const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:''}});
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
   const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
   assert.deepEqual(profileInput(valid),{...valid,github:'team-member'});
@@ -45,12 +47,13 @@ test('the server rejects an action bound to another account before any database 
   await assert.rejects(handleWorkspace({auth:{uid:'new'},data:{action:'profile.save',input:{},expectedUid:'old'}},{}),e=>e.code==='permission-denied');
 });
 
-async function creationFixture(create=async()=>({project:{id:'created'}})) {
+async function creationFixture(create=async()=>({project:{id:'created'}}),reducedMotion=false) {
   const handlers={},calls=[],destinations=[],animations=[],status={};let observer;
   const requestId='12345678-1234-4234-8234-123456789abc';
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
-  const mount=runInNewContext(code+'\nmountWorkspace',{PROJECT_TYPES,projectKind,URL,URLSearchParams,location,crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const locale=localeFixture();
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects:[]};
@@ -58,7 +61,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}})) {
     return create(input);
   }});
   await Promise.resolve();await Promise.resolve();
-  return {app,calls,destinations,animations,status,observer,requestId,
+  return {app,calls,destinations,animations,status,observer,requestId,locale,
     click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
     input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
     submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
@@ -108,7 +111,7 @@ test('only the two requested software kinds have distinct opening questions',()=
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
   const f=await creationFixture();await f.click('create');f.input('name','이전 계정의 초안');
-  await f.click('creation-close');assert.match(f.app.innerHTML,/내 프로젝트/);
+  await f.click('creation-close');assert.match(f.app.innerHTML,/<h1>프로젝트<\/h1>/);
   await f.click('create');assert.match(f.app.innerHTML,/value="이전 계정의 초안"/);
   f.observer({ready:true,user:{uid:'other'}});await Promise.resolve();await Promise.resolve();
   await f.click('create');assert.doesNotMatch(f.app.innerHTML,/이전 계정의 초안/);
@@ -121,4 +124,38 @@ test('the active pill travels forward and backward within the same step track',a
   assert.equal(f.animations[0][1].transform,'translateX(100%)');
   assert.equal(f.animations[1][0].transform,'translateX(100%)');
   assert.equal(f.animations[1][1].transform,'translateX(0%)');
+});
+
+test('language changes retain the creation draft, selected kind and account boundary',async()=>{
+  const f=await creationFixture();await f.click('create');f.input('name','한글 제목 · Game');
+  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목 · Game/);
+  await f.submit({name:'한글 제목 · Game'});f.input('projectType','problem-solving');
+  f.locale.setLanguage('ko');f.locale.setLanguage('en');
+  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/Whose problem/);
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 · Game/);
+  assert.match(f.app.innerHTML,/Get started with Google/);
+});
+test('language preference survives reload and unavailable browser storage does not break switching',()=>{
+  const storage=new Map();const context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
+  const make=()=>runInNewContext(localeCode+'\n({language,setLanguage,t})',{...context});
+  const a=make();a.setLanguage('en');assert.equal(make().t('초대'),'Invite');a.setLanguage('invalid');assert.equal(a.language(),'en');
+  const blocked=runInNewContext(localeCode+'\n({language,setLanguage})',{localStorage:{getItem(){throw Error();},setItem(){throw Error();}}});
+  blocked.setLanguage('en');assert.equal(blocked.language(),'en');
+});
+test('changing language keeps unsaved contact fields without querying or saving',async()=>{
+  const locale=localeFixture(),handlers={},values={name:'작성 중 이름',email:'unsaved@example.test',github:'draft-handle',phone:''};
+  let form,calls=0,lastHtml='';
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:()=>null,querySelectorAll:()=>form?[form]:[]};
+  Object.defineProperty(app,'innerHTML',{set(html){
+    lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
+  }});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:''}});
+  mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
+  await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
+  locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
+});
+
+test('reduced motion keeps the current step without running the sliding animation',async()=>{
+  const f=await creationFixture(undefined,true);await f.click('create');await f.submit({name:'접근성'});
+  assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
 });

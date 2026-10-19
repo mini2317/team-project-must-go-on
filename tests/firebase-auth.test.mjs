@@ -8,8 +8,10 @@ import {browserConfig,loadFirebaseConfig} from '../scripts/firebase-config.mjs';
 
 const config={apiKey:'test-browser-key',authDomain:'test-project.firebaseapp.com',projectId:'test-project',appId:'1:123:web:abc'};
 const code=(await readFile(new URL('../public/account.mjs',import.meta.url),'utf8'))
-  .replace(/^import .*;\n/m,'').replace(/^export /gm,'').replace(/^void mountAccount.*;\n?/m,'');
-const mount=runInNewContext(code+'\nmountAccount');
+  .replace(/^import .*;\n/gm,'').replace(/^export /gm,'').replace(/^void mountAccount.*;\n?/m,'');
+const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
+const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage})');
+const mount=runInNewContext(code+'\nmountAccount',localeFixture());
 function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {
   const elements=Object.fromEntries(['identity','status','login','logout'].map(name=>[name,{textContent:'',hidden:false,disabled:false,addEventListener(_event,handler){this.click=handler;}}]));
   const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute(){}};
@@ -88,10 +90,18 @@ test('failed signout preserves the signed-in identity, observer failure disables
 
 test('lazy Functions loading cannot dispatch a previous account action after switching accounts',async()=>{
   const context=runInNewContext(code+`
-({callWorkspace,setup:(state,call)=>{accountState=state;client={};functionsClient=call;},switchUser:uid=>{accountState.user={uid};}})`);
+({callWorkspace,setup:(state,call)=>{accountState=state;client={};functionsClient=call;},switchUser:uid=>{accountState.user={uid};}})`,localeFixture());
   let ready,called=false;
   context.setup({user:{uid:'old'}},new Promise(resolve=>{ready=resolve;}));
   const pending=context.callWorkspace('profile.save',{name:'previous'});
   context.switchUser('new');ready(()=>{called=true;});
   await assert.rejects(pending,/계정이 변경/);assert.equal(called,false);
+});
+
+test('account language switches preserve identity and translate the current error without a new popup',async()=>{
+  const locale=localeFixture(),localizedMount=runInNewContext(code+'\nmountAccount',locale);
+  const f=fixture({loginError:{code:'auth/popup-blocked'}});await localizedMount(f.root,config,async()=>f.sdk);
+  await f.elements.login.click();locale.setLanguage('en');
+  assert.equal(f.elements.login.textContent,'Sign in with Google');assert.match(f.elements.status.textContent,/Allow pop-ups/);
+  assert.equal(f.auth.languageCode,'en');assert.equal(f.calls.filter(x=>x==='popup').length,1);
 });

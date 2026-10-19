@@ -78,7 +78,13 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal(saved.opening.answers.length,2);assert.equal(saved.opening.answers.find(a=>a.uid===member.uid).content,text);
     await call(owner,'projects.answer',{projectId:id,answer:'수정한 내 답변',expectedRevision:1});
     assert.equal((await call(member,'projects.get',{projectId:id})).opening.answers.find(a=>a.uid===owner.uid).revision,2);
+    const ownerList=await call(owner,'account'),memberList=await call(member,'account');
+    assert.deepEqual(Object.keys(ownerList.projects[0].ownAnswer).sort(),['revision','updatedAt']);
+    assert.equal(ownerList.projects[0].ownAnswer.revision,2);assert.equal(memberList.projects[0].ownAnswer.revision,1);
+    assert.equal(typeof memberList.projects[0].ownAnswer.updatedAt,'number');
+    assert.ok(!JSON.stringify(ownerList).includes(text));assert.ok(!JSON.stringify(memberList).includes('수정한 내 답변'));
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
+    assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
     assert.match(start.opening.question,/누가.*불편/);assert.notEqual(start.opening.question,game.opening.question);
   });

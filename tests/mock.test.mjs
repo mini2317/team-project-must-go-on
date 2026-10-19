@@ -99,12 +99,12 @@ test('invalid links and failed storage do not destroy the previous state',async(
 });
 test('artifact allowlist excludes private sources and uses relative versioned entries',async()=>{
   await import('../scripts/build.mjs');
-  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','account.mjs','app.js','differentiation-ui.mjs','differentiation.mjs','evidence-file.mjs','firebase-app.js','firebase-auth.js','firebase-config.mjs','firebase-functions.js','graph.mjs','index.html','mock.mjs','project-types.mjs','style.css','workspace.mjs']);
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','account.mjs','app.js','differentiation-ui.mjs','differentiation.mjs','evidence-file.mjs','firebase-app.js','firebase-auth.js','firebase-config.mjs','firebase-functions.js','graph.mjs','index.html','locale.mjs','mock.mjs','project-types.mjs','style.css','workspace.mjs']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
   const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs','differentiation-ui.mjs','workspace.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
   const adaptive=await readFile('dist/differentiation-ui.mjs','utf8');assert.ok(adaptive.includes(`from './differentiation.mjs?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(/.test(adaptive));
   assert.ok(html.includes(`src="./account.mjs?v=${version}"`));
-  const account=await readFile('dist/account.mjs','utf8');assert.ok(account.includes(`from './firebase-config.mjs?v=${version}'`));
+  const account=await readFile('dist/account.mjs','utf8');assert.ok(account.includes(`from './firebase-config.mjs?v=${version}'`));assert.ok(account.includes(`from './locale.mjs?v=${version}'`));
   assert.ok(!/supabase|TYPESAFE_API_KEY|private_key|service_role/i.test(account));
   assert.ok(account.includes(`import('./firebase-app.js?v=${version}')`));assert.ok(account.includes(`import('./firebase-auth.js?v=${version}')`));assert.ok(account.includes(`import('./firebase-functions.js?v=${version}')`));
   const functionsSdk=await readFile('dist/firebase-functions.js','utf8');assert.ok(functionsSdk.includes(`from"./firebase-app.js?v=${version}"`));
