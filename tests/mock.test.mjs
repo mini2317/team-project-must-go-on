@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {createMock,sampleAnalysis,DEMO_EXPERIENCE,sourceTraces,recommendations,paintSpan,selectSpan,fieldsFromSpans,normalizeSpans} from '../public/mock.mjs';
@@ -557,4 +558,10 @@ test('assigning an evidence agenda adopts unassigned drafts without rewriting th
   room=await f.act('evidence',{description:'앞서 적은 근거',sources:[],targetIds:[target]});const draft=room.nodes.at(-1);
   room=await f.act('sessions',{type:'evidence',targetId:target});const agenda=room.sessions.at(-1);assert.deepEqual(room.nodes.at(-1),{...draft,sessionId:agenda.id});
   await f.act('defer-agenda',{sessionId:agenda.id});const before=await f.get();await assert.rejects(f.act('evidence',{sessionId:agenda.id,description:'',sources:[],targetIds:[target]}));await assert.rejects(f.act('finish-evidence-agenda',{sessionId:agenda.id}));assert.deepEqual(await f.get(),before);
+});
+
+test('production build ignores an inherited emulator flag and is the Hosting predeploy command',async()=>{
+ const config=JSON.parse(await readFile('firebase.json','utf8'));assert.deepEqual(config.hosting.predeploy,['node scripts/build.mjs --production']);
+ execFileSync(process.execPath,['scripts/build.mjs','--production'],{env:{...process.env,FIREBASE_EMULATORS:'1'},stdio:'pipe'});
+ assert.match(await readFile('dist/firebase-config.mjs','utf8'),/"emulators":false/);
 });

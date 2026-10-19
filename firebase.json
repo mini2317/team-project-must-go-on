@@ -66,7 +66,7 @@
       }
     ],
     "predeploy": [
-      "FIREBASE_EMULATORS=0 npm run build"
+      "node scripts/build.mjs --production"
     ]
   },
   "storage": {
