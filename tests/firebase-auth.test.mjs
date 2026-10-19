@@ -55,7 +55,7 @@ test('Google login, persisted-session restoration and logout use Firebase Auth',
   assert.equal(restored.calls.includes('popup'),false);
 });
 test('popup failures are actionable, allow retry, and never display raw error secrets',async()=>{
-  for(const [code,expected] of [['auth/popup-blocked',/팝업/],['auth/popup-closed-by-user',/취소/],['auth/unauthorized-domain',/도메인/],['auth/operation-not-allowed',/활성화/],['auth/network-request-failed',/네트워크/],['unknown',/설정과 네트워크/]]) {
+  for(const [code,expected] of [['auth/popup-blocked',/팝업/],['auth/popup-closed-by-user',/로그인 창이 닫혀 인증을 완료하지 못/],['auth/unauthorized-domain',/도메인/],['auth/operation-not-allowed',/활성화/],['auth/network-request-failed',/네트워크/],['unknown',/설정과 네트워크/]]) {
     const f=fixture({loginError:{code,message:'private-token'}});await mount(f.root,config,async()=>f.sdk);await f.elements.login.click();
     assert.match(f.elements.status.textContent,expected);assert.ok(!f.elements.status.textContent.includes('private-token'));
     assert.equal(f.elements.login.disabled,false);assert.equal(f.elements.logout.hidden,true);

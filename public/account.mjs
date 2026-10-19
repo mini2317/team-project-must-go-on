@@ -48,7 +48,7 @@ async function emulatorLogin(sdk,auth) {
 
 function authMessage(error) {
   return ({
-    'auth/popup-closed-by-user':'로그인을 취소했습니다. 다시 로그인할 수 있습니다.',
+    'auth/popup-closed-by-user':'로그인 창이 닫혀 인증을 완료하지 못했습니다. 다시 시도해 주세요.',
     'auth/cancelled-popup-request':'로그인 창을 하나만 열어 주세요.',
     'auth/popup-blocked':'팝업이 차단됐습니다. 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.',
     'auth/unauthorized-domain':'Firebase Authentication의 승인된 도메인에 현재 호스트를 추가해 주세요.',
