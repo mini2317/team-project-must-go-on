@@ -71,3 +71,5 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 출처: [callable](https://firebase.google.com/docs/functions/callable), [Admin/Rules 경계](https://firebase.google.com/docs/firestore/security/rules-conditions), [Auth 에뮬레이터 가상 자격 증명](https://firebase.google.com/docs/emulator-suite/connect_auth), [Storage의 Firestore 권한 조회](https://firebase.google.com/docs/storage/security/rules-conditions), [Hosting 설정](https://firebase.google.com/docs/hosting/full-config).
 
 2026-10-19 검증: 단위 145개·에뮬레이터 통합 10개 통과. Hosting·Functions(Node22/서울)·Firestore/Storage Rules 배포 완료, Storage Rules의 Firestore 조회 역할도 연결했다. 함수 이미지 보관은 30일 정리 정책을 설정했다. 운영 callable의 미인증 요청은 401 UNAUTHENTICATED를 확인했다. 실제 사용자 프로필 저장·팀 초대는 가상 2계정의 로컬 검증과 구분한다.
+
+운영 브라우저 확인: 배포 메인/정적 자산은 로드됐다. Google OAuth 팝업은 두 차례 닫히고 `auth/popup-closed-by-user` 안내가 나타나 실계정 로그인·운영 온보딩 진입은 완료로 기록하지 않는다. 사용자가 창을 닫았는지 자동 콜백 문제인지 확인 중이며 운영 성공을 로컬 가상 계정 검증으로 대체하지 않는다.
