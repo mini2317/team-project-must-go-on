@@ -47,7 +47,11 @@ npm run test:functions
 
 ## Hosting과 배포
 
-루트 `firebase.json`은 `dist`만 Hosting에 올리고 `.firebaserc`는 `teamprojectmustgoon`을 가리킨다. 원자료·키·함수 소스·node_modules·사용자 자료는 정적 배포에 포함하지 않는다. 쿼리 기반 라우팅이라 광범위한 SPA rewrite는 필요 없다. 별도로 생성한 Python 함수 템플릿은 삭제하지 않으며 Node 코드베이스와 함께 중복 배포하지 않는다.
+운영 주소는 https://team-project-must-go-on.web.app/ 이다. Firebase 프로젝트 ID는 `teamprojectmustgoon`을 유지한다. 루트 `firebase.json`은 Hosting target `app`에 `dist`만 배포하고 `.firebaserc`에서 이 target을 사이트 `team-project-must-go-on`으로 연결한다. 원자료·키·함수 소스·node_modules·사용자 자료는 정적 배포에 포함하지 않는다. 쿼리 기반 라우팅이라 광범위한 SPA rewrite는 필요 없다. 별도로 생성한 Python 함수 템플릿은 삭제하지 않으며 Node 코드베이스와 함께 중복 배포하지 않는다.
+
+새 호스트를 Auth 승인 도메인에 추가하고 기존 `authDomain`은 `teamprojectmustgoon.firebaseapp.com`을 유지한다. 새 Firebase 프로젝트나 DB를 만들지 않는다. 기존 기본 Hosting 주소는 자료 보존을 위해 유지하고 자동 리다이렉트를 걸지 않는다. 브라우저 로그인 상태와 목업의 로컬 자료는 호스트별로 나뉘므로 새 주소에서 다시 로그인해야 하며 로컬 자료는 자동 이전하지 않는다. 클라우드 계정·프로필·프로젝트·초대는 같은 Firebase 리소스를 사용한다. [공식 multisite 안내](https://firebase.google.com/docs/hosting/multisites)를 따른다.
+
+2026-10-19 새 주소 검증: Hosting 게시·HTTP 200·운영 Firebase 설정·실제 Google 로그인·온보딩 진입·새로고침 후 로그인을 확인했다. 연락처 폼은 제출하지 않았다. 기존 운영 사용자 자료를 변경하거나 실제 프로젝트/초대 생성 검증까지 확대하지 않았다.
 
 ```sh
 npm run deploy:workspace
