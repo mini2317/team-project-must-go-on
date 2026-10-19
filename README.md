@@ -44,6 +44,8 @@ Jev의 제한된 의미 판별은 별도 로컬 평가로 준비했습니다. �
 
 ## 실행과 검증
 
+[Supabase·Firebase 비교 보고서](docs/supabase-firebase-comparison.md)는 커서 사용량·공식 요금·한도 계산입니다. 실제 클라우드 지연 측정은 테스트 프로젝트 미준비로 수행하지 않았습니다.
+
 Node.js 22.13 이상 (Actions는 24)을 사용합니다. 서버·Python·API 키는 필요 없습니다.
 
 ```sh
