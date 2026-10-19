@@ -1,66 +1,73 @@
-# Firebase 로그인 설정
+# Firebase 프로젝트·초대·온보딩 실행
 
-상태: 개발 브랜치 Google 로그인·재로그인·복원·로그아웃·두 탭 반영 실연결 검증 완료. 갱신일: 2026-10-19.
+갱신일: 2026-10-19. 개발 브랜치에서 Firebase Auth·HTTPS callable·Firestore·Hosting을 연결한다. GitHub Pages/main의 기존 목업과 구분한다.
 
-사용자가 Firebase 사용 경험을 이유로 전환을 요청했다. 실측 성능 우위에 따른 선택은 아니다. 기존 Supabase 코드·main·Pages는 보존한다.
+## 데이터와 권한
 
-## 연결 범위
+- 이름·팀 연락용 이메일·GitHub 핸들은 필수, 전화번호는 선택이다. 한 줄 소개·전공·기술 목록은 받지 않는다. Google 이름과 이메일은 수정 가능한 초기값이며 연락용 이메일의 소유권을 검증한 것으로 표시하지 않는다.
+- 같은 프로젝트에 참여한 팀원만 연락처를 조회한다. 초대 미리보기에는 프로젝트 이름과 만료 시점만 제공한다. 소유자만 초대를 발급·취소한다.
+- 프로젝트 생성·프로필 저장·초대·멤버십 변경과 조회는 `workspace` callable의 명시적 action으로 처리한다. 브라우저가 보낸 ownerId/UID/권한을 신뢰하지 않는다. Firestore의 클라이언트 직접 읽기/쓰기는 차단한다.
+- 초대는 서버가 생성한 128bit 값이며 검증용 SHA-256 해시만 저장한다. 7일·20회, 프로젝트 최대 50명은 MVP 구현 선택이다. 새 발급은 이전 코드를 비활성화한다. 수락과 사용량은 트랜잭션이며 반복 수락으로 중복 추가하지 않는다. UID/동작별 분당 요청 제한이 있다. 요청의 expectedUid를 실제 인증 UID와 대조해 계정 전환 도중 다른 계정에 저장되는 것을 막는다.
+- 프로젝트 컨테이너·팀 프로필이 클라우드 범위다. 기존 세션·그래프·파일 원본은 별도 목업의 브라우저 자료로 보존한다. 로그인만으로 이전/업로드하지 않는다. 새 프로젝트에 가상 그래프를 넣지 않는다.
 
-Firebase Auth로 Google 팝업 로그인·브라우저 로그인 상태 복원·로그아웃을 처리한다. 설정이 없으면 로그인만 비활성화하고 기존 체험은 제공한다. 취소·팝업 차단·미승인 도메인·제공자 미활성화·네트워크 오류를 안내한다.
+Admin SDK는 Firestore Rules를 우회하므로 함수 내부의 인증·멤버십·역할 검사가 실제 서버 권한 경계다. App Check, 실시간 공동 편집, 커서, 모델 호출은 이번 구현에 포함하지 않는다.
 
-로그인 상태는 SDK가 저장한다. 프로젝트·답변·그래프·첨부는 아직 브라우저에만 저장한다. **계정별 저장·접근 통제·기기 간 동기화는 없다.** 같은 브라우저의 다른 로그인 계정에서도 같은 로컬 프로젝트를 볼 수 있다. 로그인·로그아웃으로 프로젝트를 업로드·삭제·변환하지 않는다.
+## 설치와 로그인 설정
 
-이후 저장은 Firestore, 커서·접속 상태는 Realtime Database를 쓰는 구성을 제안한다. DB·멤버십 Rules·초대·동기화·커서는 이번 구현에 포함하지 않았다. Jev 서버 연결에는 Firebase ID token 검증·프로젝트 권한 확인이 필요하다. 예전 Supabase JWT/UUID 검증을 그대로 쓰면 안 된다.
-
-## 콘솔 설정
-
-1. [Firebase 콘솔](https://console.firebase.google.com/)에서 사용할 프로젝트를 연다. Google Cloud에만 있다면 기존 프로젝트를 Firebase에 연결한다.
-2. 프로젝트 설정 → 일반 → 앱 추가에서 **웹 앱 `</>`**을 등록한다. Android 앱이나 SHA 인증서 등록은 웹 Google 로그인에 필요 없다. Firebase Hosting도 이번 로컬 실행에 필요 없다.
-3. Authentication → Sign-in method에서 Google을 켜고 필요한 지원 이메일을 설정·저장한다.
-4. Authentication → Settings → Authorized domains에 개발 호스트 `localhost`를 확인한다. `127.0.0.1` 주소도 쓸 때만 해당 호스트를 추가한다. 프로토콜·포트·경로를 붙이지 않는다. 새 프로젝트에는 localhost가 자동 등록되지 않을 수 있다. 운영 연결 시 실제 호스트도 등록한다. Pages라면 `mini2317.github.io`다. 운영 프로젝트에 불필요한 개발 권한은 남기지 않는다.
-5. 웹 앱 SDK 설정의 `firebaseConfig`를 확인한다. Supabase callback·서비스 계정 JSON·Google client secret은 클라이언트에 넣지 않는다.
-
-출처: [공식 Google 로그인](https://firebase.google.com/docs/auth/web/google-signin), [도메인 문제 해결](https://firebase.google.com/docs/auth/faq-and-troubleshooting), [웹 앱 설정](https://firebase.google.com/docs/web/setup).
-
-## 로컬 연결
-
-루트에서 예제를 복사한다. 기존 설정은 덮어쓰지 않는다.
+루트는 Node 24.12 이상, 배포 함수는 지원되는 Node 22를 사용한다.
 
 ```sh
-cp -n firebase.config.example.json firebase.config.json
+npm ci
+npm ci --prefix functions
 ```
 
-콘솔의 네 값을 다음 JSON에 입력한다. `const firebaseConfig =`나 주석은 넣지 않는다.
-
-```json
-{
-  "apiKey": "콘솔의 웹 API 키",
-  "authDomain": "프로젝트.firebaseapp.com",
-  "projectId": "프로젝트 ID",
-  "appId": "웹 앱 ID"
-}
-```
-
-이 파일은 Git에서 제외한다. 네 값은 **브라우저에 공개되는 웹 설정**이며 빌드 시 `dist/firebase-config.mjs`로 전달한다. 콘솔 객체의 storageBucket·messagingSenderId·measurementId·databaseURL은 받아도 현재 로그인 빌드에서는 제외한다. 다른 항목이나 서버 키가 섞이면 빌드를 중단하고 값은 출력하지 않는다. 웹 설정을 숨기는 것만으로 DB가 보호되지는 않으며 추후 멤버십 Rules가 필요하다.
-
-**Jev 키·서비스 계정 private_key·Google client secret은 넣지 않는다.** 기존 `.env`는 변경하지 않으며 현재 정적 서버는 `.env`를 자동으로 읽지 않는다.
+루트 `firebase.config.json`은 Git에서 제외한다. 기존 파일을 덮어쓰지 말고 `firebase.config.example.json`의 apiKey·authDomain·projectId·appId를 Firebase 웹 앱 설정으로 채운다. 공개 웹 설정 네 값만 빌드에 들어간다. 서버 키·Google secret·Jev 키는 넣지 않는다. Google 공급자를 켜고 Auth 승인 도메인에 localhost와 운영 호스트를 확인한다.
 
 ```sh
 npm start
 ```
 
-`http://localhost:4317/`의 상단 Google 로그인을 누른다. 이번 프로젝트에는 localhost가 승인돼 있고 127.0.0.1은 미승인 상태였다. 두 호스트는 브라우저 저장소도 서로 다르므로 기존 주소에서 쓴 프로젝트를 자동 변환하거나 이동하지 않는다. 설정 변경 뒤에는 서버를 재시작한다. 로그인 후 새로고침해 상태 복원, 로그아웃 후 로컬 프로젝트 보존을 확인한다. 실패·취소 시 입력을 지우거나 화면을 이동하지 않는다.
+로그인은 `http://localhost:4317/`. 루트는 메인/온보딩이며 `?workspace=<id>`, `?invite=<code>`가 프로젝트/초대 진입이다. `?demo=1`은 이전 목업, `?flow=differentiation`은 가상 사례 기반 검토 체험이다. Functions가 아직 배포되지 않았으면 서버 연결 실패를 표시하며 로컬 저장으로 몰래 대체하지 않는다.
 
-사용자가 설치한 공식 npm `firebase`를 **13.0.0**으로 고정하고 배포용 App/Auth 모듈 두 개만 빌드에 복사한다. SDK 내부 App 참조도 같은 버전의 로컬 파일로 연결한다. 추가 번들러·CDN import는 없다. 설정이 없으면 SDK를 로드하지 않는다. Google 인증에는 인터넷이 필요하며 모바일에서도 현재 팝업 방식을 사용한다. 팝업이 차단되면 허용 후 다시 누른다. 자동 redirect는 추가하지 않았다. [공식 SDK 설치](https://firebase.google.com/docs/web/setup). Node.js 24.12 이상을 사용한다.
+## 로컬 통합 검증
 
-## 검증·게시 경계
+Java 21과 Node 24를 준비한다. 저장소의 스크립트는 npm 공식 Firebase CLI 15.17.0을 사용한다. 설치되어 있던 standalone CLI의 내장 Node 20은 최신 Admin SDK 로딩에 실패해 사용하지 않는다.
 
-자동 검사는 공개 설정 allowlist·서버 키 혼입 거부·미설정·복원·팝업 오류·중복 클릭·로그아웃 실패를 확인한다. SDK 모의 검사·로컬 에뮬레이터와 실제 Google OAuth 성공은 구분한다.
+```sh
+npm run emulators
+# 다른 터미널
+npm run start:emulator
+# 자동 검사
+npm test
+npm run check
+npm run test:functions
+```
 
-2026-10-19 사용자 동의 후 Chrome에서 실제 Google 로그인을 검증했다. npm start의 Node 서버(localhost:14323 테스트 origin)에서 로그인→새로고침 복원→두 번째 탭 복원→로그아웃의 양쪽 탭 반영→새로고침 후 로그아웃 유지→재로그인과 양쪽 탭 복원→새로고침 유지가 동작했다. 작성 중인 테스트 초안도 그대로 남았다. 자동 검사 138개·문법·빌드 통과. 운영 도메인·Pages OAuth·모바일 검증은 별도다.
+`demo-teamflow`의 Auth 9099·Functions 5001·Firestore 8080·Storage 9199에만 연결한다. 에뮬레이터용 빌드는 실제 프로젝트 설정을 읽지 않는다. 운영 빌드는 `FIREBASE_EMULATORS`를 설정하지 않는다. Auth 에뮬레이터 팝업 relay에서 `No matching frame`이 재현되어 로컬 모드에서는 공식 문서의 가상 Google credential 방식으로 로그인한다. `example.test`의 가상 이메일만 받으며 실제 Google 로그인을 검증한 결과로 간주하지 않는다. 운영은 Google 팝업 그대로다.
 
-getAuth의 SDK 기본 로컬 영속성을 그대로 사용한다. 초기화 뒤 다른 저장 방식으로 재전환하거나 매번 Google 계정 선택을 강제하지 않는다. 이전 구버전 탭들이 섞인 테스트 origin에서는 콜백 전달/복원 실패도 관찰했으며 단일 원인을 입증한 것은 아니다. 최종 검증은 최신 코드만 실행한 origin에서 수행했다. 기존 프로젝트 저장소를 삭제하는 조치는 하지 않았다. [공식 영속성 설명](https://firebase.google.com/docs/auth/web/auth-state-persistence).
+## Hosting과 배포
 
-개발 브랜치에만 적용한다. main·공개 Pages는 그대로다. 현재 Actions에는 Git 제외 설정 파일을 주입하지 않으므로 파일 없이 빌드하면 로그인 미설정 상태다. 추후 게시할 때 웹 설정 전달을 별도로 구성해야 하며 서버 비밀키를 프런트엔드 빌드에 넣지 않는다.
+루트 `firebase.json`은 `dist`만 Hosting에 올리고 `.firebaserc`는 `teamprojectmustgoon`을 가리킨다. 원자료·키·함수 소스·node_modules·사용자 자료는 정적 배포에 포함하지 않는다. 쿼리 기반 라우팅이라 광범위한 SPA rewrite는 필요 없다. 별도로 생성한 Python 함수 템플릿은 삭제하지 않으며 Node 코드베이스와 함께 중복 배포하지 않는다.
 
-개발 의존성 확인: npm audit는 전체 firebase 패키지의 Node Firestore→grpc-js 경로에서 high 영향 패키지 4개를 보고했다. 이번 빌드는 App/Auth의 브라우저 배포 파일 두 개만 포함하고 Firestore·grpc-js는 실행/배포하지 않는다. SDK를 9.x로 내리는 자동 force 수정은 적용하지 않았다. Node Firestore를 도입하기 전에는 이 경로를 해소해야 한다. [인증서 판정 advisory](https://github.com/grpc/grpc-node/security/advisories/GHSA-m9gg-hp2v-232j), [서버 오류 노출 advisory](https://github.com/grpc/grpc-node/security/advisories/GHSA-f596-whhp-79r4).
+```sh
+npm run deploy:workspace
+npm run deploy:storage
+```
+
+Functions 배포에는 Blaze가 필요하다. minInstances 0·maxInstances 3으로 설정했지만 사용량·빌드·이미지 보관에 따라 요금이 발생할 수 있다. 기존 main에 병합하거나 GitHub Pages로 게시하는 명령이 아니다.
+
+## Storage
+
+기본 버킷은 `teamprojectmustgoon.firebasestorage.app`, 리전은 Firestore/Functions와 같은 서울이다. 파일용 Rules는 `projects/<projectId>/files/<uploaderUid>/<fileId>`를 사용한다. 프로젝트 멤버만 읽고, 멤버가 본인 경로에 10MiB 이하의 새 파일을 추가할 수 있다. 덮어쓰기·삭제·메타데이터 변경은 허용하지 않는다. 다른 경로는 기본 거부다. Storage Rules의 Firestore 조회를 위한 서비스 권한 연결이 필요하다.
+
+이번에는 버킷·규칙을 준비하며 기존 근거 첨부 UI의 클라우드 업로드는 아직 연결하지 않는다. 기존 IndexedDB 파일은 자동 업로드하지 않는다. 영구 공개 다운로드 토큰을 생성하는 경로도 추가하지 않는다.
+
+## 검증과 한계
+
+단위 검사와 실제 에뮬레이터 callable·Rules 검사는 별도 명령이다. 권한 없음·소유자 위조·계정 전환 중 늦은 응답·중복 생성/수락·취소/대체/만료/소진 초대·요청 제한·직접 DB 거부와 Storage 접근을 검사한다. 브라우저는 가상 두 계정으로 온보딩→생성→초대→새 계정 온보딩→참여→팀 연락처를 확인한다. 운영 배포/실계정 검증 결과는 작업 완료 시 따로 기록한다. 에뮬레이터가 운영 IAM·모바일을 검증하지 않는다.
+
+Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Node Firestore/grpc-js 경고는 기존 4개이며 브라우저에는 App/Auth/Functions 모듈만 복사한다. CLI는 npm exec로 실행하고 애플리케이션 의존성에 추가하지 않는다.
+
+출처: [callable](https://firebase.google.com/docs/functions/callable), [Admin/Rules 경계](https://firebase.google.com/docs/firestore/security/rules-conditions), [Auth 에뮬레이터 가상 자격 증명](https://firebase.google.com/docs/emulator-suite/connect_auth), [Storage의 Firestore 권한 조회](https://firebase.google.com/docs/storage/security/rules-conditions), [Hosting 설정](https://firebase.google.com/docs/hosting/full-config).
+
+2026-10-19 검증: 단위 145개·에뮬레이터 통합 10개 통과. Hosting·Functions(Node22/서울)·Firestore/Storage Rules 배포 완료, Storage Rules의 Firestore 조회 역할도 연결했다. 함수 이미지 보관은 30일 정리 정책을 설정했다. 운영 callable의 미인증 요청은 401 UNAUTHENTICATED를 확인했다. 실제 사용자 프로필 저장·팀 초대는 가상 2계정의 로컬 검증과 구분한다.

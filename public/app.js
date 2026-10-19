@@ -2,6 +2,7 @@ import {attachment,citation,prepareAttachment,evidenceSources,sourceUrl,storeEvi
 import {createMock,DEMO_EXPERIENCE,sourceTraces,selectSpan,fieldsFromSpans} from './mock.mjs';
 import {withRecommendedGaps,layoutGraph,resizeGraph,dragPosition,edgeRoute,fitGraph} from './graph.mjs';
 import {mountDifferentiation} from './differentiation-ui.mjs';
+import {mountWorkspace} from './workspace.mjs';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#node-dialog');
 const TYPES = { problem:'문제 정의', subject:'대상', context:'상황', observation:'불편', solution:'해결안', evidence:'근거', decision:'결정' };
@@ -822,7 +823,7 @@ document.addEventListener('click', async e => {
   }
   if(action==='sample-experience'){const input=document.querySelector('#raw-answer');input.value=DEMO_EXPERIENCE;input.dispatchEvent(new Event('input',{bubbles:true}));return;}
   if (action === 'tab') { if (dirty && document.querySelector('#review-form')) { toast('작성 중인 검토 결과를 먼저 저장해 주세요.',true); return; } tab = button.dataset.tab; dirty = false; render(); window.scrollTo(0, 0); return; }
-  if (action === 'home') { if (dirty && document.querySelector('#review-form')) { toast('작성 중인 검토 결과를 먼저 저장해 주세요.',true); return; } room = null; history.replaceState(null, '', location.pathname); entry(); return; }
+  if (action === 'home') { if (dirty && document.querySelector('#review-form')) { toast('작성 중인 검토 결과를 먼저 저장해 주세요.',true); return; } room = null; history.replaceState(null, '', '?demo=1'); entry(); return; }
   if (action === 'open-room') return openRoom(id);
   if(action==='select-node'){if(graphData&&!graphData.nodes.some(n=>n.id===id)){mapMode='graph';graphScope='all';graphView=null;}graphSelection=id;graphPanel='node';render();[...document.querySelectorAll('.graph-node')].find(n=>n.dataset.nodeId===id)?.focus({preventScroll:true});return;}
   if(action==='graph-close-panel'){graphPanel=null;graphSelection=null;render();return;}
@@ -881,4 +882,6 @@ document.addEventListener('click', async e => {
 });
 window.addEventListener('beforeunload', e => { if (dirty && (!storageAvailable||document.querySelector('#review-form'))) { e.preventDefault(); e.returnValue = ''; } });
 if(new URLSearchParams(location.search).get('flow')==='differentiation')mountDifferentiation({app,icon,esc,diagram:recommendationDiagram});
-else if(currentId) await openRoom(currentId);else entry();
+else if(currentId) await openRoom(currentId);
+else if(new URLSearchParams(location.search).has('demo'))entry();
+else mountWorkspace({app,icon,esc});

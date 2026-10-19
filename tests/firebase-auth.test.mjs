@@ -48,7 +48,7 @@ test('Google login, persisted-session restoration and logout use Firebase Auth',
   assert.equal(f.auth.languageCode,'ko');assert.deepEqual(f.calls,['initialize']);
   assert.equal(f.elements.login.disabled,false);await f.elements.login.click();
   assert.equal(f.elements.identity.textContent,'팀원');assert.equal(f.elements.login.hidden,true);assert.equal(f.elements.logout.hidden,false);
-  await f.elements.logout.click();assert.equal(f.elements.login.hidden,false);assert.match(f.elements.status.textContent,/프로젝트는 유지/);
+  await f.elements.logout.click();assert.equal(f.elements.login.hidden,false);assert.match(f.elements.status.textContent,/로그아웃했습니다/);
   const restored=fixture({restored:{displayName:'<img onerror=alert(1)>',email:'restored@example.test'}});
   await mount(restored.root,config,async()=>restored.sdk);
   assert.equal(restored.elements.identity.textContent,'<img onerror=alert(1)>');assert.equal(restored.elements.logout.hidden,false);
@@ -84,4 +84,14 @@ test('failed signout preserves the signed-in identity, observer failure disables
   const f=fixture({restored:{displayName:'기존 팀원'},logoutError:{code:'auth/network-request-failed'}});await mount(f.root,config,async()=>f.sdk);
   await f.elements.logout.click();assert.equal(f.elements.identity.textContent,'기존 팀원');assert.equal(f.elements.logout.disabled,false);assert.match(f.elements.status.textContent,/네트워크/);
   f.fail({code:'auth/network-request-failed'});assert.equal(f.elements.logout.disabled,true);
+});
+
+test('lazy Functions loading cannot dispatch a previous account action after switching accounts',async()=>{
+  const context=runInNewContext(code+`
+({callWorkspace,setup:(state,call)=>{accountState=state;client={};functionsClient=call;},switchUser:uid=>{accountState.user={uid};}})`);
+  let ready,called=false;
+  context.setup({user:{uid:'old'}},new Promise(resolve=>{ready=resolve;}));
+  const pending=context.callWorkspace('profile.save',{name:'previous'});
+  context.switchUser('new');ready(()=>{called=true;});
+  await assert.rejects(pending,/계정이 변경/);assert.equal(called,false);
 });

@@ -1,0 +1,96 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+const project='demo-teamflow';
+const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
+async function user(label) {
+  const email=`${label}-${randomUUID()}@example.test`,password=randomUUID();
+  const response=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+  const result=await response.json();assert.equal(response.status,200);return {token:result.idToken,uid:result.localId,email,password};
+}
+async function call(who,action,input={}) {
+  const response=await fetch(callable,{method:'POST',headers:{'content-type':'application/json',...(who?{authorization:`Bearer ${who.token}`}:{})},body:JSON.stringify({data:{action,input,expectedUid:who?.uid||null}})});
+  const result=await response.json();
+  if(result.error)throw Object.assign(new Error(result.error.message),{status:result.error.status});
+  assert.equal(response.status,200);return result.result;
+}
+async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:''});return who;}
+const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
+
+test('callable authentication, onboarding, project ownership, invitation and contacts end to end',async t=>{
+  const owner=await savedUser('owner'),member=await savedUser('member'),outsider=await savedUser('outsider'),newcomer=await user('new');
+  let id,code;
+  await t.test('authentication and onboarding are required; spoofed owner fields rejected',async()=>{
+    await rejects(call(null,'account'),'UNAUTHENTICATED');
+    assert.equal((await call(newcomer,'account')).profile,null);
+    await rejects(call(newcomer,'projects.create',{name:'금지',requestId:randomUUID()}),'FAILED_PRECONDITION');
+    await rejects(call(owner,'projects.create',{name:'금지',ownerId:outsider.uid,requestId:randomUUID()}),'INVALID_ARGUMENT');
+    await rejects(call(owner,'profile.save',{name:'팀원',email:'x',github:'bad'}),'INVALID_ARGUMENT');
+  });
+  await t.test('creating a blank project is idempotent and isolated to its owner',async()=>{
+    const input={name:'새 팀 프로젝트',goal:'',requestId:randomUUID()};
+    const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);
+    id=a.project.id;assert.equal(id,b.project.id);
+    assert.equal((await call(owner,'account')).projects.length,1);
+    assert.equal((await call(outsider,'account')).projects.length,0);
+    await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
+  });
+  await t.test('only the owner can issue invitations and preview exposes no contact information',async()=>{
+    await rejects(call(outsider,'invites.create',{projectId:id}),'PERMISSION_DENIED');
+    code=(await call(owner,'invites.create',{projectId:id})).code;
+    const preview=await call(member,'invites.preview',{code});assert.equal(preview.project.name,'새 팀 프로젝트');
+    assert.ok(!JSON.stringify(preview).includes('@example.test'));assert.ok(!JSON.stringify(preview).includes(owner.uid));
+    await rejects(call(newcomer,'invites.accept',{code}),'FAILED_PRECONDITION');
+  });
+  await t.test('concurrent accept and repeated accept do not duplicate memberships',async()=>{
+    const results=await Promise.all([call(member,'invites.accept',{code}),call(member,'invites.accept',{code})]);
+    assert.equal(results.filter(r=>r.alreadyJoined===false).length,1);
+    const data=await call(member,'projects.get',{projectId:id});assert.equal(data.members.length,2);
+    assert.ok(data.members.some(p=>p.email==='owner@example.test'));assert.equal((await call(member,'account')).projects.length,1);
+    await rejects(call(member,'invites.revoke',{projectId:id}),'PERMISSION_DENIED');
+  });
+  await t.test('profile changes reach teammates and phone remains optional',async()=>{
+    await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'});
+    const data=await call(owner,'projects.get',{projectId:id});assert.equal(data.members.find(m=>m.uid===member.uid).phone,'010-1234-5678');
+    await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
+  });
+  await t.test('regeneration and cancellation invalidate previous invitations',async()=>{
+    const next=(await call(owner,'invites.create',{projectId:id})).code;
+    await rejects(call(outsider,'invites.preview',{code}),'NOT_FOUND');
+    await call(owner,'invites.revoke',{projectId:id});
+    await rejects(call(outsider,'invites.accept',{code:next}),'NOT_FOUND');
+    assert.equal((await call(owner,'projects.get',{projectId:id})).members.length,2);
+  });
+  await t.test('Firestore rejects authenticated direct reads and writes',async()=>{
+    const url=`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/tmgo_profiles/${owner.uid}`;
+    const headers={'content-type':'application/json',authorization:`Bearer ${owner.token}`};
+    assert.equal((await fetch(url,{headers})).status,403);
+    assert.equal((await fetch(url,{method:'PATCH',headers,body:JSON.stringify({fields:{name:{stringValue:'공격'}}})})).status,403);
+    assert.equal((await call(owner,'account')).profile.name,'owner');
+  });
+  await t.test('Storage permits only member uploads under their own path and prevents overwrites',async()=>{
+    const {initializeApp,deleteApp}=await import('firebase/app');
+    const {getAuth,connectAuthEmulator,signInWithEmailAndPassword}=await import('firebase/auth');
+    const {getStorage,connectStorageEmulator,ref,uploadBytes,getBytes,deleteObject}=await import('firebase/storage');
+    const instances=[];
+    async function storage(who) {
+      const app=initializeApp({apiKey:'demo-key',projectId:project,appId:'1:123:web:demo',storageBucket:'demo-teamflow.appspot.com'},who.uid);instances.push(app);
+      const auth=getAuth(app);connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
+      await signInWithEmailAndPassword(auth,who.email,who.password);
+      const bucket=getStorage(app);connectStorageEmulator(bucket,'127.0.0.1',9199);return bucket;
+    }
+    try {
+      const a=await storage(owner),b=await storage(member),c=await storage(outsider);
+      const path=`projects/${id}/files/${owner.uid}/check.txt`,data=new TextEncoder().encode('test attachment');
+      await uploadBytes(ref(a,path),data,{contentType:'text/plain'});
+      assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
+      await Promise.all([uploadBytes(ref(c,`projects/${id}/files/${outsider.uid}/bad.txt`),data),uploadBytes(ref(b,path),data),uploadBytes(ref(a,path),data),getBytes(ref(c,path)),deleteObject(ref(a,path)),uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/large.bin`),new Uint8Array(10*1024*1024+1))].map(promise=>assert.rejects(promise,e=>e.code==='storage/unauthorized')));
+    } finally {await Promise.all(instances.map(app=>deleteApp(app)));}
+  });
+  await t.test('invite guessing is rate limited on the server' ,async()=>{
+    const spammer=await savedUser('spammer');
+    for(let i=0;i<20;i++)await rejects(call(spammer,'invites.preview',{code:'x'.repeat(22)}),'NOT_FOUND');
+    await rejects(call(spammer,'invites.preview',{code:'x'.repeat(22)}),'RESOURCE_EXHAUSTED');
+  });
+});

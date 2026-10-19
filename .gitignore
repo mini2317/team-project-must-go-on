@@ -39,3 +39,9 @@ tests/collaboration.test.mjs
 
 .venv-study/
 firebase.config.json
+
+# 에뮬레이터 실행 로그와 로컬 상태
+*-debug.log
+*-debug.*.log
+.firebase/
+team-project-must-go-on/venv/
