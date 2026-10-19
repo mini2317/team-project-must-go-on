@@ -60,9 +60,9 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true});
     await call(member,'profile.save',{...fields,visibility:hidden});
     const team=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);
-    for(const key of Object.keys(fields))assert.equal(team[key],'');
+    for(const key of Object.keys(fields))assert.equal(team[key],key==='name'?fields.name:'');
     const self=(await call(member,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);for(const [key,value] of Object.entries(fields))assert.equal(self[key],value);
-    await call(member,'profile.save',fields);assert.deepEqual((await call(member,'account')).profile.visibility,hidden);
+    await call(member,'profile.save',fields);assert.deepEqual((await call(member,'account')).profile.visibility,{...hidden,name:true});
     await call(member,'profile.save',{...fields,visibility:{...hidden,name:true,github:true}});
     const partial=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);assert.equal(partial.name,fields.name);assert.equal(partial.github,fields.github);assert.equal(partial.email,'');assert.equal(partial.phone,'');
     await rejects(call(member,'profile.save',{...fields,visibility:{...hidden,email:'true'}}),'INVALID_ARGUMENT');

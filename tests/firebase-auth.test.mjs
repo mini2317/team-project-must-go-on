@@ -9,7 +9,8 @@ import {browserConfig,loadFirebaseConfig} from '../scripts/firebase-config.mjs';
 const config={apiKey:'test-browser-key',authDomain:'test-project.firebaseapp.com',projectId:'test-project',appId:'1:123:web:abc'};
 const code=(await readFile(new URL('../public/account.mjs',import.meta.url),'utf8'))
   .replace(/^import .*;\n/gm,'').replace(/^export /gm,'').replace(/^void mountAccount.*;\n?/m,'');
-const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
+const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
+const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage})');
 const mount=runInNewContext(code+'\nmountAccount',localeFixture());
 function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {

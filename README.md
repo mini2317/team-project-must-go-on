@@ -78,3 +78,5 @@ npm start
 `main`에 push하면 `.github/workflows/pages.yml`이 테스트·빌드 후 GitHub Pages에 배포합니다. 수동 실행은 저장소의 Actions → Deploy mockup to GitHub Pages → Run workflow에서 할 수 있습니다.
 
 게시 파일은 HTML·CSS·브라우저 JavaScript이며 설정한 경우 Firebase 공개 웹 설정 네 항목도 포함합니다. 원자료, 사용자 데이터, 모델 가중치·백엔드·서버 키·환경변수 파일은 배포에 포함하지 않습니다.
+
+언어 문구는 `public/locales/ko.json`, `en.json`, `zh.json`, `ja.json`에서 관리하고 빌드에 포함합니다. 설정 하단에서 프로필과 브라우저 언어를 저장합니다. 이름은 항상 같은 프로젝트 팀원에게 공개되며 다른 연락처는 공개 여부를 선택합니다.

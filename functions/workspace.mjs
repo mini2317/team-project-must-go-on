@@ -14,6 +14,7 @@ function object(value,keys) {
 }
 export function profileInput(value) {
   object(value,['name','email','github','phone','visibility']);
+  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))if(typeof value[key]==='string'&&value[key].length>max)error('invalid-argument',`${key}: 최대 ${max}자로 입력해 주세요.`);
   const name=required(value.name,'이름',60),email=required(value.email,'이메일',254),github=required(value.github,'GitHub 핸들',40).replace(/^@/,'');
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))error('invalid-argument','연락받을 이메일 주소를 확인해 주세요.');
   if(!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(github))error('invalid-argument','GitHub 사용자 이름만 입력해 주세요.');
@@ -21,7 +22,7 @@ export function profileInput(value) {
   const phone=(value.phone||'').trim();
   if(phone&&(!/^[+()\d .-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7))error('invalid-argument','전화번호를 확인해 주세요.');
   if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean'))error('invalid-argument','공개 설정을 확인해 주세요.');}
-  return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:value.visibility})};
+  return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
 }
 const projectId=value=>{
   if(typeof value!=='string'||!/^[a-f\d]{32}$/.test(value))error('invalid-argument','프로젝트를 확인해 주세요.');
@@ -32,8 +33,8 @@ const inviteCode=value=>{
   return value.trim();
 };
 const contactKeys=['name','email','github','phone'];
-const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,p.visibility?.[key]!==false]))});
-const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,p.visibility?.[key]===false?'':p[key]||'']));
+const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]!==false]))});
+const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key!=='name'&&p.visibility?.[key]===false?'':p[key]||'']));
 const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt});
 function joined(project,uid,owner=false) {
   if(!project||!project.memberIds.includes(uid)||owner&&project.ownerId!==uid)error('permission-denied',owner?'프로젝트 소유자만 초대를 관리할 수 있습니다.':'이 프로젝트의 팀원만 접근할 수 있습니다.');
