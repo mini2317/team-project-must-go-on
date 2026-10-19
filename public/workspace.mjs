@@ -12,7 +12,7 @@ export function profileFields(profile={},user={}) {
 export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite');
   const workspaceId=params.get('workspace');
-  let state=null,profile=null,projects=[],project=null,members=[],epoch=0,busy=false,editing=false,inviteResult=null;
+  let state=null,profile=null,projects=[],project=null,members=[],epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   const shell=body=>`<main class="project-home"><a class="home-brand" href="./">팀플은 계속되어야 한다</a>${body}</main>`;
   const info=text=>`<p class="workspace-info">${icon('info')}<span>${text}</span></p>`;
   function message(text) {const target=app.querySelector('dialog[open] [data-workspace-status]')||app.querySelector('[data-workspace-status]');if(target){target.textContent=text;target.hidden=false;}}
@@ -32,6 +32,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderProject() {
     app.innerHTML=shell(`<a class="home-back" href="./">← 내 프로젝트</a><header class="home-heading"><div><h1>${esc(project.name)}</h1>${project.goal?`<p class="home-description">${esc(project.goal)}</p>`:''}</div>${project.ownerId===state.user.uid?`<button class="primary" data-workspace-action="invite">${icon('plus')} 팀원 초대</button>`:''}</header><section class="team-directory"><header><h2>팀원</h2><button class="text" data-workspace-action="refresh">새로고침</button></header><div class="team-grid">${members.map(m=>`<article class="team-member"><div class="team-member-heading"><div class="member-initial" aria-hidden="true">${esc(m.name.slice(0,1))}</div><h3>${esc(m.name)}${m.uid===state.user.uid?'<span>나</span>':''}</h3>${m.role==='owner'?'<span class="member-role">소유자</span>':''}</div><a href="mailto:${esc(m.email)}">${esc(m.email)}</a><a href="https://github.com/${encodeURIComponent(m.github)}" target="_blank" rel="noopener noreferrer">GitHub · @${esc(m.github)}</a>${m.phone?`<a href="tel:${esc(m.phone)}">${esc(m.phone)}</a>`:''}</article>`).join('')}</div></section>${info('프로젝트와 팀원 정보는 서버에 저장됩니다. 세션·아이디어 맵의 서버 연결은 후속 작업입니다.')}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`);
   }
+  function renderCreation() {
+    const naming=creation.step===0;
+    app.innerHTML=shell(`<section class="project-creation"><header class="creation-header"><button class="text" data-workspace-action="creation-close">← 내 프로젝트</button><ol class="creation-progress" aria-label="프로젝트 만들기 진행"><li ${naming?'aria-current="step"':'class="passed"'}>1 이름</li><li ${!naming?'aria-current="step"':''}>2 목표</li></ol></header><form data-workspace-form="create" data-request-id="${creation.requestId}" class="creation-panel"><h1 id="creation-question">${naming?'프로젝트 이름을 정해 주세요.':'이번 프로젝트의 목표는 무엇인가요?'}</h1>${naming?`<input name="name" aria-labelledby="creation-question" maxlength="100" placeholder="예: 공개SW 4조" autocomplete="off" value="${esc(creation.name)}" required>`:`<textarea name="goal" aria-labelledby="creation-question" aria-describedby="creation-hint" maxlength="1000" placeholder="함께 검토하고 결정할 목표를 적어 주세요.">${esc(creation.goal)}</textarea><p id="creation-hint" class="creation-hint">아직 정하지 않았다면 비워 둬도 괜찮아요.</p>`}<p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="creation-actions">${naming?'<span></span>':'<button type="button" class="text" data-workspace-action="creation-back">← 이전</button>'}<button type="submit" class="primary">${naming?'다음':'프로젝트 만들기'} ${icon('next')}</button></footer></form></section>`);
+    app.querySelector(`[name="${naming?'name':'goal'}"]`).focus();
+  }
   async function refresh() {
     const version=++epoch;
     profile=null;project=null;members=[];projects=[];
@@ -45,16 +50,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(!profile||editing){renderProfile();return;}
       if(invitation){const preview=await call('invites.preview',{code:invitation});if(version===epoch)renderInvite(preview);return;}
       if(workspaceId){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;renderProject();return;}
+      if(creation){renderCreation();return;}
       renderHome();
     } catch(error) {
       if(version!==epoch)return;
       app.innerHTML=shell(`<section class="workspace-load-error"><h1>화면을 불러오지 못했습니다.</h1><p>${esc(errorText(error))}</p><button data-workspace-action="refresh">다시 시도</button><a href="./">내 프로젝트</a><a href="?demo=1">기존 목업 체험</a></section>`);
     }
   }
-  function modal(kind) {
+  function modal() {
     const d=app.querySelector('#workspace-dialog');
-    const fields=kind==='create'?'<label>프로젝트 이름<input name="name" maxlength="100" placeholder="예: 공개SW 4조" required></label><label>목표 <span class="optional">선택</span><textarea name="goal" maxlength="1000" placeholder="함께 검토하고 결정할 목표를 적어 주세요."></textarea></label>':'<label>초대 코드<input name="code" autocomplete="off" spellcheck="false" required placeholder="팀원에게 받은 코드를 입력하세요"></label>';
-    d.innerHTML=`<form data-workspace-form="${kind}" ${kind==='create'?`data-request-id="${crypto.randomUUID()}"`:''}><div class="workspace-modal-heading"><h2>${kind==='create'?'새 프로젝트':'초대 코드로 참여'}</h2><button type="button" class="icon-button" data-workspace-action="modal-close" aria-label="닫기">${icon('close')}</button></div>${fields}<p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions"><button type="button" data-workspace-action="modal-close">취소</button><button type="submit" class="primary">${kind==='create'?'프로젝트 만들기':'초대 확인'}</button></div></form>`;
+    d.innerHTML=`<form data-workspace-form="join"><div class="workspace-modal-heading"><h2>초대 코드로 참여</h2><button type="button" class="icon-button" data-workspace-action="modal-close" aria-label="닫기">${icon('close')}</button></div><label>초대 코드<input name="code" autocomplete="off" spellcheck="false" required placeholder="팀원에게 받은 코드를 입력하세요"></label><p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions"><button type="button" data-workspace-action="modal-close">취소</button><button type="submit" class="primary">초대 확인</button></div></form>`;
     d.showModal();
   }
   function renderInviteTools() {
@@ -69,7 +74,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='login'){document.querySelector('[data-account-login]').click();return;}
     if(action==='profile'){editing=true;renderProfile();return;}
     if(action==='profile-cancel'){editing=false;await refresh();return;}
-    if(action==='create'||action==='join'){modal(action);return;}
+    if(action==='create'){creation??={name:'',goal:'',step:0,requestId:crypto.randomUUID()};renderCreation();return;}
+    if(action==='creation-back'){creation.step=0;renderCreation();return;}
+    if(action==='creation-close'){renderHome();return;}
+    if(action==='join'){modal();return;}
     if(action==='modal-close'){app.querySelector('#workspace-dialog').close();return;}
     if(action==='refresh'){await refresh();return;}
     busy=true;button.disabled=true;
@@ -80,18 +88,27 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(action==='copy-code'||action==='copy-link'){await navigator.clipboard.writeText(action==='copy-code'?inviteResult.code:button.dataset.value);button.textContent='복사됨';}
     } catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
   });
+  app.addEventListener('input',event=>{
+    if(creation&&event.target.closest('[data-workspace-form="create"]')&&['name','goal'].includes(event.target.name))creation[event.target.name]=event.target.value;
+  });
   app.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-workspace-form]');if(!form)return;event.preventDefault();if(busy)return;
     const kind=form.dataset.workspaceForm,data=Object.fromEntries(new FormData(form));
+    if(kind==='create'){
+      if(!creation||form.dataset.requestId!==creation.requestId)return;
+      const field=creation.step===0?'name':'goal';creation[field]=data[field]||'';
+      if(!creation.name.trim()){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent='프로젝트 이름을 입력해 주세요.';return;}
+      if(creation.step===0){creation.step=1;renderCreation();return;}
+    }
     const version=epoch,uid=state.user?.uid;
     busy=true;form.querySelectorAll('button').forEach(b=>b.disabled=true);
     const status=form.querySelector('[data-workspace-status]');status.textContent='저장 중…';status.hidden=false;
     try {
       if(kind==='profile'){await call('profile.save',data);if(version===epoch){editing=false;await refresh();}}
-      if(kind==='create'){const result=await call('projects.create',{...data,requestId:form.dataset.requestId});if(state.user?.uid===uid)location.assign(`?workspace=${result.project.id}`);}
+      if(kind==='create'){const {name,goal,requestId}=creation;const result=await call('projects.create',{name,goal,requestId});if(state.user?.uid===uid)location.assign(`?workspace=${result.project.id}`);}
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);
       if(kind==='accept'){const result=await call('invites.accept',{code:invitation});if(state.user?.uid===uid)location.assign(`?workspace=${result.project.id}`);}
     } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button').forEach(b=>b.disabled=false);}
   });
-  return watch(next=>{state=next;editing=false;void refresh();});
+  return watch(next=>{if(next.user?.uid!==state?.user?.uid)creation=null;state=next;editing=false;void refresh();});
 }
