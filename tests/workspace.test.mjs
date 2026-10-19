@@ -84,7 +84,7 @@ test('creation shows title, software kind and invitation as three steps, retaini
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'projects.create',input:{name:'변경한 이름',projectType:'game',requestId:f.requestId}});
   assert.match(f.app.innerHTML,/data-workspace-action="creation-invite"/);
   assert.deepEqual(f.destinations,[]);
-  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created']);
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('a software kind is required and a failed save retries the same request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
@@ -96,7 +96,7 @@ test('a software kind is required and a failed save retries the same request bef
   const writes=f.calls.filter(c=>c.action==='projects.create');
   assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
   assert.equal(writes[0].input.projectType,'problem-solving');
-  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created']);
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('the invitation step issues a real callable request for the just-created project',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.submit({projectType:'game'});
@@ -158,4 +158,35 @@ test('changing language keeps unsaved contact fields without querying or saving'
 test('reduced motion keeps the current step without running the sliding animation',async()=>{
   const f=await creationFixture(undefined,true);await f.click('create');await f.submit({name:'접근성'});
   assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
+});
+
+async function projectFixture(){
+  const locale=localeFixture(),handlers={},calls=[];let observer,html='';
+  const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>selector==='#workspace-settings'?settings:selector==='dialog[open]'&&settings.open?settings:null};
+  Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:'?workspace=project',pathname:'/'}});
+  mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid:'owner'}});},call:async action=>{
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:{answers:[{uid:'owner',content:'저장된 생각',revision:3}]}};
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  return {app,locale,settings,calls,observer,click:(action,tab)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+}
+test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
+  const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  for(const label of ['세션','팀','버전','아이디어','보고서'])assert.ok(f.app.innerHTML.includes(label));
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
+  await f.click('project-tab','team');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
+  await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
+});
+test('settings contains the language control and switching language keeps the underlying draft',async()=>{
+  const f=await projectFixture();await f.click('project-tab','sessions');f.input('번역하면 안 되는 초안');
+  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.equal(f.settings.open,true);assert.match(f.settings.innerHTML,/data-language/);
+  f.locale.setLanguage('en');assert.equal(f.settings.open,true);assert.match(f.settings.innerHTML,/Language/);assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);
+  await f.click('settings-close');assert.equal(f.settings.open,false);assert.deepEqual(f.calls,['account','projects.get']);
+});
+test('signing out from a project clears the settings contents and private draft',async()=>{
+  const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/비공개 초안|연락처 이름|owner@example.test/);assert.equal(f.settings.open,false);assert.equal(f.settings.innerHTML,'');
 });

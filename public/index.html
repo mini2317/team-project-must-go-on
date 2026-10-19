@@ -12,8 +12,11 @@
 </head>
 <body>
   <header id="account" class="account-bar" aria-label="계정">
-    <div class="account-description"><strong data-account-identity>Google 계정</strong><span>팀의 프로젝트와 연락처를 연결합니다.</span></div>
-    <div class="account-actions"><button type="button" data-account-login disabled>Google로 로그인</button><button type="button" data-account-logout hidden>로그아웃</button><a href="https://github.com/mini2317/team-project-must-go-on/blob/codex/adaptive-sessions-v02/docs/firebase-setup.md" target="_blank" rel="noopener noreferrer">설정 안내</a></div>
+    <details class="account-menu" data-account-menu>
+      <summary><span class="account-avatar" aria-hidden="true"></span><strong data-account-identity>Google 계정</strong><span class="account-toggle-label" data-account-label>내 정보</span><span class="account-chevron" aria-hidden="true"></span></summary>
+      <div class="account-dropdown"><button type="button" data-account-settings data-workspace-action="settings">설정</button><button type="button" data-account-logout hidden>로그아웃</button></div>
+    </details>
+    <div class="account-actions"><button type="button" data-account-login disabled>Google로 로그인</button></div>
     <p class="account-status" data-account-status role="status" aria-live="polite">로그인 준비 중…</p>
   </header>
   <div id="app"></div>

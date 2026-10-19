@@ -1,6 +1,9 @@
 const translations={
   '팀플은 계속되어야 한다':'Team Project Must Go On',
-  '프로젝트':'Projects','내 프로젝트':'My projects','나의 여정':'My journey','설정':'Settings','언어':'Language','계정':'Account','탐색':'Navigation',
+  '세션':'Sessions','팀':'Team','버전':'Versions','아이디어':'Ideas','보고서':'Reports',
+  '아이디어 맵을 준비하고 있어요.':'The idea map is coming soon.','버전 기록을 준비하고 있어요.':'Version history is coming soon.','보고서를 준비하고 있어요.':'Reports are coming soon.',
+  '지금은 세션에서 첫 질문에 답할 수 있어요.':'You can answer the first question in Sessions.','첫 질문 살펴보기':'View the first question','이 프로젝트에는 아직 첫 질문이 없어요.':'This project does not have a first question yet.',
+  '프로젝트':'Projects','내 프로젝트':'My projects','나의 여정':'My journey','설정':'Settings','언어':'Language','계정':'Account','내 정보':'My account','탐색':'Navigation',
   '새 프로젝트':'New project','초대 코드로 참여':'Join with a code','기존 목업 체험':'Try the original demo',
   '처음 오셨네요':'Welcome','내 프로필':'My profile','팀원에게 알려줄 연락처를 확인해 주세요.':'How can your teammates reach you?',
   '함께 프로젝트를 진행할 때 사용할 정보예요.':'Use the contact details you want to share with your team.',

@@ -13,8 +13,9 @@ const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url)
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage})');
 const mount=runInNewContext(code+'\nmountAccount',localeFixture());
 function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {
-  const elements=Object.fromEntries(['identity','status','login','logout'].map(name=>[name,{textContent:'',hidden:false,disabled:false,addEventListener(_event,handler){this.click=handler;}}]));
-  const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute(){}};
+  const elements=Object.fromEntries(['identity','status','login','logout','settings','label'].map(name=>[name,{textContent:'',hidden:false,disabled:false,setAttribute(){},addEventListener(_event,handler){this.click=handler;}}]));
+  const handlers={};
+  const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute(){},addEventListener:(name,fn)=>handlers[name]=fn};
   const auth={};let observer,failure;const calls=[];
   const sdk={
     initializeApp:input=>{assert.equal(input,config);calls.push('initialize');return {};},getAuth:()=>{if(initializationError)throw initializationError;return auth;},
@@ -23,7 +24,7 @@ function fixture({restored=null,loginError=null,logoutError=null,initializationE
     signInWithPopup:async()=>{calls.push('popup');if(loginError)throw loginError;observer({displayName:'팀원',email:'member@example.test'});},
     signOut:async()=>{calls.push('signOut');if(logoutError)throw logoutError;observer(null);}
   };
-  return {root,elements,sdk,calls,auth,fail:error=>failure(error)};
+  return {root,elements,sdk,calls,auth,handlers,fail:error=>failure(error)};
 }
 
 test('only public Firebase web settings can reach the generated module',()=>{
@@ -104,4 +105,10 @@ test('account language switches preserve identity and translate the current erro
   await f.elements.login.click();locale.setLanguage('en');
   assert.equal(f.elements.login.textContent,'Sign in with Google');assert.match(f.elements.status.textContent,/Allow pop-ups/);
   assert.equal(f.auth.languageCode,'en');assert.equal(f.calls.filter(x=>x==='popup').length,1);
+});
+
+test('Escape closes the account toggle and restores focus to it',async()=>{
+  const f=fixture();let closed=false,focused=false;
+  const query=f.root.querySelector;f.root.querySelector=selector=>selector==='[data-account-menu]'?{removeAttribute:()=>closed=true,querySelector:()=>({focus:()=>focused=true})}:query(selector);
+  await mount(f.root,config,async()=>f.sdk);closed=false;f.handlers.keydown({key:'Escape'});assert.ok(closed&&focused);
 });
