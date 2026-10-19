@@ -81,14 +81,14 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':''));
     root.setAttribute('aria-busy',String(busy));
   }
-  watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language();render(lastMessage);});
+  watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=root.querySelector('[data-account-menu]');menu?.removeAttribute('open');menu?.querySelector('summary')?.focus();}});
   publish({emulators:!!runtime.emulators});
   if(!config){render('Firebase 설정 후 로그인할 수 있습니다.');publish({ready:true,configured:false,user:null});return;}
   render('로그인 상태 확인 중…');
   try {
     const sdk=await loadSdk();
-    const firebaseApp=sdk.initializeApp(config),auth=sdk.getAuth(firebaseApp);auth.languageCode=language();
+    const firebaseApp=sdk.initializeApp(config),auth=sdk.getAuth(firebaseApp);auth.languageCode=language()==='zh'?'zh-CN':language();
     if(runtime.emulators)sdk.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
     client={app:firebaseApp,auth,runtime};
     const provider=new sdk.GoogleAuthProvider();

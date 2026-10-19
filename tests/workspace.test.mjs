@@ -7,7 +7,7 @@ import {PROJECT_TYPES,projectKind} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
-const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel})');
+const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
 const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:''}});
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
@@ -180,13 +180,30 @@ test('project navigation opens separate views and preserves an unsaved first ans
   await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
-test('settings contains the language control and switching language keeps the underlying draft',async()=>{
+test('settings is a page with visibility controls and four language options, retaining the session draft on return',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('번역하면 안 되는 초안');
-  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.equal(f.settings.open,true);assert.match(f.settings.innerHTML,/data-language/);
-  f.locale.setLanguage('en');assert.equal(f.settings.open,true);assert.match(f.settings.innerHTML,/Language/);assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);
-  await f.click('settings-close');assert.equal(f.settings.open,false);assert.deepEqual(f.calls,['account','projects.get']);
+  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
+  for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
+  assert.match(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
+  await f.click('settings-back');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('signing out from a project clears the settings contents and private draft',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
   f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/비공개 초안|연락처 이름|owner@example.test/);assert.equal(f.settings.open,false);assert.equal(f.settings.innerHTML,'');
+});
+
+test('visibility accepts four booleans and leaves legacy requests without visibility unchanged',()=>{
+  const fields={name:'팀원',email:'member@example.test',github:'member',phone:''},visibility={name:false,email:false,github:true,phone:false};
+  assert.deepEqual(profileInput({...fields,visibility}),{...fields,visibility});assert.deepEqual(profileInput(fields),fields);
+  for(const value of [null,[],{}, {...visibility,email:'false'},{...visibility,admin:true}])assert.throws(()=>profileInput({...fields,visibility:value}));
+});
+test('all four languages persist and Chinese/Japanese cover the English UI keys and placeholders',()=>{
+  const dictionaries=runInNewContext(localeCode+'\n({translations,chinese,japanese})');
+  for(const dictionary of [dictionaries.chinese,dictionaries.japanese])for(const key of Object.keys(dictionaries.translations)){
+    assert.equal(typeof dictionary[key],'string',key);assert.ok(dictionary[key]);
+    assert.deepEqual((dictionary[key].match(/\{\w+\}/g)||[]).sort(),(dictionaries.translations[key].match(/\{\w+\}/g)||[]).sort());
+  }
+  const storage=new Map(),context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
+  const make=()=>runInNewContext(localeCode+'\n({language,setLanguage,t})',{...context});
+  for(const [lang,label] of [['ko','설정'],['en','Settings'],['zh','设置'],['ja','設定']]){const f=make();f.setLanguage(lang);assert.equal(make().language(),lang);assert.equal(f.t('설정'),label);assert.equal(f.t('사용자가 쓴 원문'),'사용자가 쓴 원문');}
 });

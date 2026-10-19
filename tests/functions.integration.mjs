@@ -55,6 +55,20 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const data=await call(owner,'projects.get',{projectId:id});assert.equal(data.members.find(m=>m.uid===member.uid).phone,'010-1234-5678');
     await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
   });
+  await t.test('visibility hides contact values in server responses while preserving own access and legacy saves',async()=>{
+    const fields={name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false};
+    assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true});
+    await call(member,'profile.save',{...fields,visibility:hidden});
+    const team=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);
+    for(const key of Object.keys(fields))assert.equal(team[key],'');
+    const self=(await call(member,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);for(const [key,value] of Object.entries(fields))assert.equal(self[key],value);
+    await call(member,'profile.save',fields);assert.deepEqual((await call(member,'account')).profile.visibility,hidden);
+    await call(member,'profile.save',{...fields,visibility:{...hidden,name:true,github:true}});
+    const partial=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);assert.equal(partial.name,fields.name);assert.equal(partial.github,fields.github);assert.equal(partial.email,'');assert.equal(partial.phone,'');
+    await rejects(call(member,'profile.save',{...fields,visibility:{...hidden,email:'true'}}),'INVALID_ARGUMENT');
+    await rejects(call(member,'profile.save',{...fields,visibility:{...hidden,ownerId:true}}),'INVALID_ARGUMENT');
+    await call(member,'profile.save',{...fields,visibility:{name:true,email:true,github:true,phone:true}});
+  });
   await t.test('regeneration and cancellation invalidate previous invitations',async()=>{
     const next=(await call(owner,'invites.create',{projectId:id})).code;
     await rejects(call(outsider,'invites.preview',{code}),'NOT_FOUND');

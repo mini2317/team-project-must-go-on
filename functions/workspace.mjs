@@ -13,14 +13,15 @@ function object(value,keys) {
   return value;
 }
 export function profileInput(value) {
-  object(value,['name','email','github','phone']);
+  object(value,['name','email','github','phone','visibility']);
   const name=required(value.name,'이름',60),email=required(value.email,'이메일',254),github=required(value.github,'GitHub 핸들',40).replace(/^@/,'');
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))error('invalid-argument','연락받을 이메일 주소를 확인해 주세요.');
   if(!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(github))error('invalid-argument','GitHub 사용자 이름만 입력해 주세요.');
   if(value.phone!==undefined&&typeof value.phone!=='string')error('invalid-argument','전화번호를 확인해 주세요.');
   const phone=(value.phone||'').trim();
   if(phone&&(!/^[+()\d .-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7))error('invalid-argument','전화번호를 확인해 주세요.');
-  return {name,email,github,phone};
+  if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean'))error('invalid-argument','공개 설정을 확인해 주세요.');}
+  return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:value.visibility})};
 }
 const projectId=value=>{
   if(typeof value!=='string'||!/^[a-f\d]{32}$/.test(value))error('invalid-argument','프로젝트를 확인해 주세요.');
@@ -30,7 +31,9 @@ const inviteCode=value=>{
   if(typeof value!=='string'||!/^[A-Za-z\d_-]{22}$/.test(value.trim()))error('invalid-argument','초대 코드를 확인해 주세요.');
   return value.trim();
 };
-const publicProfile=p=>({name:p.name,email:p.email,github:p.github,phone:p.phone});
+const contactKeys=['name','email','github','phone'];
+const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,p.visibility?.[key]!==false]))});
+const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,p.visibility?.[key]===false?'':p[key]||'']));
 const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt});
 function joined(project,uid,owner=false) {
   if(!project||!project.memberIds.includes(uid)||owner&&project.ownerId!==uid)error('permission-denied',owner?'프로젝트 소유자만 초대를 관리할 수 있습니다.':'이 프로젝트의 팀원만 접근할 수 있습니다.');
@@ -63,12 +66,12 @@ export async function handleWorkspace(request,db) {
     const profile=(await profileRef.get()).data();
     if(!profile?.completedAt)return {profile:null,projects:[]};
     const projects=await db.collection('tmgo_projects').where('memberIds','array-contains',uid).get();
-    return {profile:publicProfile(profile),projects:projects.docs.map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt)};
+    return {profile:ownProfile(profile),projects:projects.docs.map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt)};
   }
   if(action==='profile.save') {
     const profile=profileInput(input),now=Date.now();
     await profileRef.set({...profile,completedAt:now,updatedAt:now},{merge:true});
-    return {profile};
+    return {profile:ownProfile((await profileRef.get()).data())};
   }
   const profile=(await profileRef.get()).data();onboard(profile);
   if(action==='projects.create') {
@@ -90,7 +93,7 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer}))}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...publicProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer}))}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='projects.answer'){
     object(input,['projectId','answer','expectedRevision']);
