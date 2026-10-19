@@ -4,6 +4,12 @@
 
 [GitHub Pages에서 체험하기](https://mini2317.github.io/team-project-must-go-on/)
 
+## 개발 브랜치의 Firebase 로그인
+
+2026-10-19 사용자 요청으로 로그인 기준을 **Firebase Auth + Google**로 바꿨습니다. 팝업 로그인·상태 복원·로그아웃과 오류 안내를 연결했습니다. 루트 `firebase.config.json`의 웹 설정과 콘솔의 Google 제공자·승인 도메인이 필요합니다. [설정 방법](docs/firebase-setup.md)을 따르세요.
+
+프로젝트는 아직 브라우저에만 저장되며 계정별 분리·동기화는 제공하지 않습니다. Firestore 저장·Realtime Database 커서는 다음 구현 과제입니다. 기존 Supabase 코드·main·공개 Pages는 보존합니다.
+
 ## 적응형 세션 검증 브랜치
 
 기존 게시 버전은 태그 `v0.1.0-mockup`에 보존했습니다. `codex/adaptive-sessions-v02`에서는 **차별성 검토 한 목표**에서 질문과 답변을 이어가는 별도 체험을 개발합니다. 이 브랜치를 main에 병합하기 전까지 위 Pages에는 기존 버전이 보입니다.
@@ -46,7 +52,7 @@ Jev의 제한된 의미 판별은 별도 로컬 평가로 준비했습니다. �
 
 [Supabase·Firebase 비교 보고서](docs/supabase-firebase-comparison.md)는 커서 사용량·공식 요금·한도 계산입니다. 실제 클라우드 지연 측정은 테스트 프로젝트 미준비로 수행하지 않았습니다.
 
-Node.js 22.13 이상 (Actions는 24)을 사용합니다. 서버·Python·API 키는 필요 없습니다.
+Node.js 24.12 이상 (Actions는 24)을 사용합니다. 체험에는 서버·Python·API 키가 필요 없습니다. 선택적인 Google 로그인에는 위 Firebase 웹 설정이 필요합니다.
 
 ```sh
 npm ci
@@ -55,10 +61,10 @@ npm run build
 npm start
 ```
 
-로컬 주소는 `http://127.0.0.1:4317/`입니다. 빌드 결과는 `dist/`에 생성됩니다.
+로그인용 로컬 주소는 `http://localhost:4317/`입니다. 기존 `127.0.0.1` 접근도 유지하며 두 호스트의 브라우저 저장소는 별개입니다. 빌드 결과는 `dist/`에 생성됩니다.
 
 ## 배포
 
 `main`에 push하면 `.github/workflows/pages.yml`이 테스트·빌드 후 GitHub Pages에 배포합니다. 수동 실행은 저장소의 Actions → Deploy mockup to GitHub Pages → Run workflow에서 할 수 있습니다.
 
-게시 파일은 HTML·CSS·브라우저 JavaScript뿐입니다. 원자료, 사용자 데이터, 모델 가중치·백엔드·환경변수는 배포에 포함하지 않습니다.
+게시 파일은 HTML·CSS·브라우저 JavaScript이며 설정한 경우 Firebase 공개 웹 설정 네 항목도 포함합니다. 원자료, 사용자 데이터, 모델 가중치·백엔드·서버 키·환경변수 파일은 배포에 포함하지 않습니다.

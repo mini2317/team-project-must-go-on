@@ -9,4 +9,4 @@ http.createServer(async(req,res)=>{
   if(!['GET','HEAD'].includes(req.method)||!assets.includes(name)){res.writeHead(404);res.end('Not found');return;}
   try{const data=await readFile(new URL(`../dist/${name}`,import.meta.url));res.writeHead(200,{'Content-Type':`${types[name.split('.').at(-1)]||'text/plain'}; charset=utf-8`,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:data);}
   catch{res.writeHead(500);res.end('Build failed');}
-}).listen(port,'127.0.0.1',()=>console.log(`목업: http://127.0.0.1:${port}/`));
+}).listen(port,'127.0.0.1',()=>console.log(`로컬 앱: http://localhost:${port}/ (기존 127.0.0.1 주소도 유지)`));

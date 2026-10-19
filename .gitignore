@@ -38,3 +38,4 @@ tests/collaboration.test.mjs
 .env.example
 
 .venv-study/
+firebase.config.json
