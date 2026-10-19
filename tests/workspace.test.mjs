@@ -111,8 +111,8 @@ test('only the two requested software kinds have distinct opening questions',()=
   for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
-  const f=await creationFixture();await f.click('create');f.input('name','이전 계정의 초안');
-  await f.click('creation-close');assert.match(f.app.innerHTML,/<h1>프로젝트<\/h1>/);
+  const f=await creationFixture();await f.click('create');assert.doesNotMatch(f.app.innerHTML,/creation-close|취소/);f.input('name','이전 계정의 초안');
+  await f.click('home');assert.match(f.app.innerHTML,/<h1>프로젝트<\/h1>/);
   await f.click('create');assert.match(f.app.innerHTML,/value="이전 계정의 초안"/);
   f.observer({ready:true,user:{uid:'other'}});await Promise.resolve();await Promise.resolve();
   await f.click('create');assert.doesNotMatch(f.app.innerHTML,/이전 계정의 초안/);
@@ -183,13 +183,13 @@ test('project navigation opens separate views and preserves an unsaved first ans
 });
 test('settings is a page with visibility controls and four language options, retaining the session draft on return',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('번역하면 안 되는 초안');
-  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
+  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.doesNotMatch(f.app.innerHTML,/settings-back/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
   for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
   assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.match(f.app.innerHTML,/항상 공개/);
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
   assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-save"'));
   assert.match(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
-  await f.click('settings-back');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);assert.deepEqual(f.calls,['account','projects.get']);
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('signing out from a project clears the settings contents and private draft',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
