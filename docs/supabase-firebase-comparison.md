@@ -61,7 +61,7 @@ node --test tests/realtime-cost.test.mjs
 
 ## 판단과 남은 측정
 
-커서의 비용 구조/문서 한도만 보면 Firebase RTDB를 진지하게 비교할 이유가 있다. ‘실시간 커서 때문에 Supabase가 더 좋다’는 이전 설명을 비용·성능 우위의 근거로 쓰지 않는다. PostgreSQL·멤버십 권한·API 연결 편의는 별도 장점이며 실제 구현/운영 비용은 측정하지 않았다. 최종 공급자는 바꾸지 않았다.
+커서의 비용 구조/문서 한도만 보면 Firebase RTDB를 진지하게 비교할 이유가 있다. ‘실시간 커서 때문에 Supabase가 더 좋다’는 이전 설명을 비용·성능 우위의 근거로 쓰지 않는다. PostgreSQL·멤버십 권한·API 연결은 아래 기능 차이/조건부 선택 이유로 구분하며 Firebase 대비 구현/운영 편의 우위를 측정하지 않았다. 최종 공급자는 바꾸지 않았다.
 
 실제 성능 비교는 다음 조건으로 후속 수행해야 한다. 두 테스트 프로젝트·가능하면 같은 리전·같은 클라이언트 머신/SDK 버전 고정·같은 인증/권한·같은 payload와 송신 일정을 사용한다. 5인 방에서 가벼운 부하(2Hz)와 목표 부하(20Hz)를 따로 보고, 각 10초 준비·60초 측정·3회 교차 실행을 제안한다. 기간/횟수는 실험 계획이며 수행 결과가 아니다.
 
@@ -71,3 +71,15 @@ node --test tests/realtime-cost.test.mjs
 - 인증/초대 없는 계정 차단·Google OAuth 실제 성공·토큰 갱신은 기능 검증으로 따로 확인한다. Google 사용자 클릭 시간을 공급자 지연으로 비교하지 않는다.
 
 현재 p50/p95/p99·관측 누락률·재접속 시간·로그인 성공률·실제 청구 바이트 값은 **없다**. 테스트 프로젝트가 준비되기 전 에뮬레이터나 일반 홈페이지 ping을 실서비스 성능 비교로 대체하지 않는다.
+
+## PostgreSQL·권한·API 편의 주장 정정 (2026-10-19)
+
+‘Supabase가 Firebase보다 세 항목에서 좋다’고 일반화할 근거는 없다.
+
+- **PostgreSQL:** Supabase는 프로젝트에 full PostgreSQL을 제공하므로 직접 SQL·조인·제약·트랜잭션을 중심으로 설계할 때 선택 이유가 있다. Firestore/RTDB와 비교한 데이터 모델 차이다. Firebase 전체에는 [SQL Connect](https://firebase.google.com/docs/sql-connect)의 Cloud SQL for PostgreSQL·GraphQL·생성 SDK 옵션도 있다. 이를 배제하고 Firebase에 관계형 DB가 없다고 말하지 않는다. SQL Connect/Cloud SQL 비용은 위 RTDB 커서 계산과 별도다. [Supabase DB](https://supabase.com/docs/guides/database/overview)
+- **멤버십 권한:** Supabase는 DB의 RLS 정책으로 제어하며 Firebase Firestore도 인증 사용자와 membership 문서의 `get`/`exists`를 이용한 Rules로 제어할 수 있다. 어느 쪽이 더 간단하고 안전한지는 구체 권한 모델과 검증에 달려 있다. 서버의 DB 권한과 클라이언트 Rules/RLS 적용 범위를 구분해야 한다. [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Firestore Rules](https://firebase.google.com/docs/firestore/security/rules-conditions)
+- **API 연결:** Supabase는 스키마 기반 [Data REST API](https://supabase.com/docs/guides/api)를 제공한다. Firebase도 클라이언트 SDK·서버 SDK와 [Python ID token 검증](https://firebase.google.com/docs/auth/admin/verify-id-tokens)으로 FastAPI 연결이 가능하다. 자체 FastAPI가 필요하다는 이유만으로 Supabase가 우월하다고 결론 내리지 않는다.
+
+보존된 우리 구현은 프로젝트 그래프를 JSONB 한 덩어리로 저장하고 멤버십만 별도 테이블로 관리한다. 본문 CRUD/권한은 FastAPI·psycopg가 처리하며 Realtime 접근에 RLS를 사용한다. 노드/엣지를 각각 정규화한 SQL 조인과 Supabase 자동 REST API의 이점을 현재 구현이 충분히 활용하고 있다고 볼 수 없다.
+
+이미 존재하는 Supabase 전용 ID/JWT/저장 코드를 Firebase로 바꾸는 전환 비용은 있을 수 있지만 이는 현재 구현에 종속된 비용이다. 플랫폼 자체의 우위나 현재 구현의 완성도를 입증하지 않는다. 같은 프로젝트 멤버/소유자 권한·초대·노드 저장·충돌 처리·검증 사례를 각각 구현해 작업량/운영 복잡성을 비교하는 실험은 아직 하지 않았다.
