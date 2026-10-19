@@ -1,5 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
+import {projectKind} from './project-types.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -30,7 +31,7 @@ const inviteCode=value=>{
   return value.trim();
 };
 const publicProfile=p=>({name:p.name,email:p.email,github:p.github,phone:p.phone});
-const summary=(id,p)=>({id,name:p.name,goal:p.goal,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt});
+const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt});
 function joined(project,uid,owner=false) {
   if(!project||!project.memberIds.includes(uid)||owner&&project.ownerId!==uid)error('permission-denied',owner?'프로젝트 소유자만 초대를 관리할 수 있습니다.':'이 프로젝트의 팀원만 접근할 수 있습니다.');
 }
@@ -53,7 +54,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.get','projects.answer','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -71,16 +72,16 @@ export async function handleWorkspace(request,db) {
   }
   const profile=(await profileRef.get()).data();onboard(profile);
   if(action==='projects.create') {
-    object(input,['name','goal','requestId']);
+    object(input,['name','projectType','requestId']);
     const name=required(input.name,'프로젝트 이름',100);
-    if(input.goal!==undefined&&(typeof input.goal!=='string'||input.goal.length>1000))error('invalid-argument','목표는 1,000자 이내로 입력해 주세요.');
-    const goal=(input.goal||'').trim();
+    const kind=projectKind(input.projectType);
+    if(!kind)error('invalid-argument','게임 또는 문제 해결 중 만들 SW의 종류를 선택해 주세요.');
     if(typeof input.requestId!=='string'||!/^\w{8}-\w{4}-4\w{3}-[89ab]\w{3}-\w{12}$/i.test(input.requestId))error('invalid-argument','생성 요청을 다시 시작해 주세요.');
     const id=hash(`${uid}:${input.requestId}`).slice(0,32),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
       const previous=(await tx.get(ref)).data();
-      if(previous){if(previous.ownerId!==uid||previous.name!==name||previous.goal!==goal)error('already-exists','이미 처리된 생성 요청입니다.');return {project:summary(id,previous)};}
-      const now=Date.now(),project={name,goal,ownerId:uid,memberIds:[uid],createdAt:now,updatedAt:now,activeInviteHash:null};
+      if(previous){if(previous.ownerId!==uid||previous.name!==name||previous.projectType!==kind.id)error('already-exists','이미 처리된 생성 요청입니다.');return {project:summary(id,previous)};}
+      const now=Date.now(),project={name,projectType:kind.id,ownerId:uid,memberIds:[uid],createdAt:now,updatedAt:now,activeInviteHash:null};
       tx.create(ref,project);return {project:summary(id,project)};
     });
   }
@@ -88,7 +89,23 @@ export async function handleWorkspace(request,db) {
     object(input,['projectId']);
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
-    return {project:summary(id,project),members:people.filter(p=>p.exists).map(p=>({uid:p.id,...publicProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+    const kind=projectKind(project.projectType);
+    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer}))}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...publicProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+  }
+  if(action==='projects.answer'){
+    object(input,['projectId','answer','expectedRevision']);
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    if(typeof input.answer!=='string'||!input.answer.trim()||input.answer.length>4000)error('invalid-argument','첫 답변을 1~4,000자로 입력해 주세요.');
+    if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','답변 버전을 확인해 주세요.');
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
+      const previous=project.openingAnswers?.[uid];
+      if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 답변이 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
+      const now=Date.now(),answer={content:input.answer,revision:(previous?.revision||0)+1,updatedAt:now};
+      tx.update(ref,{openingAnswers:{...project.openingAnswers,[uid]:answer},updatedAt:now});
+      return {answer};
+    });
   }
   if(action==='invites.create'||action==='invites.revoke') {
     object(input,['projectId']);

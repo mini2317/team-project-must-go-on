@@ -29,7 +29,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'profile.save',{name:'팀원',email:'x',github:'bad'}),'INVALID_ARGUMENT');
   });
   await t.test('creating a blank project is idempotent and isolated to its owner',async()=>{
-    const input={name:'새 팀 프로젝트',goal:'',requestId:randomUUID()};
+    const input={name:'새 팀 프로젝트',projectType:'game',requestId:randomUUID()};
     const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);
     id=a.project.id;assert.equal(id,b.project.id);
     assert.equal((await call(owner,'account')).projects.length,1);
@@ -61,6 +61,26 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await call(owner,'invites.revoke',{projectId:id});
     await rejects(call(outsider,'invites.accept',{code:next}),'NOT_FOUND');
     assert.equal((await call(owner,'projects.get',{projectId:id})).members.length,2);
+  });
+  await t.test('software kinds drive the opening question and preserve separate member answers',async()=>{
+    for(const projectType of [undefined,'constructor','website'])await rejects(call(owner,'projects.create',{name:'금지',projectType,requestId:randomUUID()}),'INVALID_ARGUMENT');
+    await rejects(call(owner,'projects.create',{name:'금지',goal:'자연어 목표',projectType:'game',requestId:randomUUID()}),'INVALID_ARGUMENT');
+    const game=await call(member,'projects.get',{projectId:id});
+    assert.equal(game.project.projectType,'game');assert.match(game.opening.question,/재미/);
+    await rejects(call(outsider,'projects.answer',{projectId:id,answer:'접근 금지',expectedRevision:0}),'PERMISSION_DENIED');
+    const text='  첫 생각\n두 번째 생각  ';
+    await call(member,'projects.answer',{projectId:id,answer:text,expectedRevision:0});
+    await call(owner,'projects.answer',{projectId:id,answer:'소유자의 답변',expectedRevision:0});
+    await rejects(call(member,'projects.answer',{projectId:id,answer:'오래된 화면',expectedRevision:0}),'FAILED_PRECONDITION');
+    await rejects(call(owner,'projects.answer',{projectId:id,answer:'위조',expectedRevision:1,uid:member.uid}),'INVALID_ARGUMENT');
+    for(const answer of ['', ' '.repeat(5), 'x'.repeat(4001)])await rejects(call(owner,'projects.answer',{projectId:id,answer,expectedRevision:1}),'INVALID_ARGUMENT');
+    const saved=await call(owner,'projects.get',{projectId:id});
+    assert.equal(saved.opening.answers.length,2);assert.equal(saved.opening.answers.find(a=>a.uid===member.uid).content,text);
+    await call(owner,'projects.answer',{projectId:id,answer:'수정한 내 답변',expectedRevision:1});
+    assert.equal((await call(member,'projects.get',{projectId:id})).opening.answers.find(a=>a.uid===owner.uid).revision,2);
+    const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
+    const start=await call(owner,'projects.get',{projectId:problem.id});
+    assert.match(start.opening.question,/누가.*불편/);assert.notEqual(start.opening.question,game.opening.question);
   });
   await t.test('Firestore rejects authenticated direct reads and writes',async()=>{
     const url=`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/tmgo_profiles/${owner.uid}`;

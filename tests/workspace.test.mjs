@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {profileInput,validInvite,handleWorkspace} from '../functions/workspace.mjs';
+import {PROJECT_TYPES,projectKind} from '../functions/project-types.mjs';
 
-const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/m,'').replace(/^export /gm,'');
+const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{PROJECT_TYPES,projectKind,URL,URLSearchParams,location:{search:''}});
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
   const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
   assert.deepEqual(profileInput(valid),{...valid,github:'team-member'});
@@ -47,12 +48,13 @@ test('the server rejects an action bound to another account before any database 
 async function creationFixture(create=async()=>({project:{id:'created'}})) {
   const handlers={},calls=[],destinations=[],status={};let observer;
   const requestId='12345678-1234-4234-8234-123456789abc';
-  const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){}})};
-  const location={search:'',assign:value=>destinations.push(value)};
-  const mount=runInNewContext(code+'\nmountWorkspace',{URLSearchParams,location,crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},parentElement:{},classList:{toggle(){}}})};
+  const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
+  const mount=runInNewContext(code+'\nmountWorkspace',{PROJECT_TYPES,projectKind,URL,URLSearchParams,location,crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects:[]};
+    if(action==='invites.create')return {code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20};
     return create(input);
   }});
   await Promise.resolve();await Promise.resolve();
@@ -62,28 +64,47 @@ async function creationFixture(create=async()=>({project:{id:'created'}})) {
     submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
   };
 }
-test('project creation shows one field per screen and keeps both drafts when moving back',async()=>{
+test('creation shows title, software kind and invitation as three steps, retaining the selected kind on back',async()=>{
   const f=await creationFixture();await f.click('create');
   assert.match(f.app.innerHTML,/<input name="name"/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  for(const label of ['제목','목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
   await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
   await f.submit({name:'우리 팀'});
-  assert.match(f.app.innerHTML,/<textarea name="goal"/);assert.doesNotMatch(f.app.innerHTML,/<input name="name"/);
-  f.input('goal','첫 줄\n둘째 줄');await f.click('creation-back');
+  assert.match(f.app.innerHTML,/name="projectType" value="game"/);assert.match(f.app.innerHTML,/value="problem-solving"/);
+  assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  f.input('projectType','game');await f.click('creation-back');
   assert.match(f.app.innerHTML,/value="우리 팀"/);
-  await f.submit({name:'변경한 이름'});assert.match(f.app.innerHTML,/첫 줄\n둘째 줄/);
+  await f.submit({name:'변경한 이름'});assert.match(f.app.innerHTML,/value="game" checked/);
+  assert.ok(f.app.innerHTML.includes(projectKind('game').question));
   assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0);
-  await f.submit({goal:'첫 줄\n둘째 줄'});
-  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'projects.create',input:{name:'변경한 이름',goal:'첫 줄\n둘째 줄',requestId:f.requestId}});
-  assert.deepEqual(f.destinations,['?workspace=created']);
+  await f.submit({projectType:'game'});
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'projects.create',input:{name:'변경한 이름',projectType:'game',requestId:f.requestId}});
+  assert.match(f.app.innerHTML,/data-workspace-action="creation-invite"/);
+  assert.deepEqual(f.destinations,[]);
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created']);
 });
-test('creation allows an empty goal and retries a failed save with the same request identity',async()=>{
+test('a software kind is required and a failed save retries the same request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
-  await f.click('create');await f.submit({name:'재시도'});await f.submit({goal:''});
+  await f.click('create');await f.submit({name:'재시도'});await f.submit({});
+  assert.match(f.status.textContent,/게임 또는 문제 해결/);assert.equal(attempts,0);
+  await f.submit({projectType:'problem-solving'});
   assert.match(f.status.textContent,/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);
-  await f.submit({goal:''});
+  await f.submit({projectType:'problem-solving'});
   const writes=f.calls.filter(c=>c.action==='projects.create');
   assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
-  assert.equal(writes[0].input.goal,'');assert.deepEqual(f.destinations,['?workspace=created']);
+  assert.equal(writes[0].input.projectType,'problem-solving');
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created']);
+});
+test('the invitation step issues a real callable request for the just-created project',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.submit({projectType:'game'});
+  await f.click('creation-invite');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
+  assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
+});
+test('only the two requested software kinds have distinct opening questions',()=>{
+  assert.deepEqual(PROJECT_TYPES.map(type=>type.id),['game','problem-solving']);
+  assert.match(projectKind('game').question,/재미/);assert.match(projectKind('problem-solving').question,/불편/);
+  for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
   const f=await creationFixture();await f.click('create');f.input('name','이전 계정의 초안');

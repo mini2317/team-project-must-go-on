@@ -1,20 +1,20 @@
 import {mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
-export const assets=['index.html','app.js','style.css','graph.mjs','mock.mjs','evidence-file.mjs','differentiation.mjs','differentiation-ui.mjs','account.mjs','workspace.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js'];
+export const assets=['index.html','app.js','style.css','graph.mjs','mock.mjs','evidence-file.mjs','differentiation.mjs','differentiation-ui.mjs','account.mjs','workspace.mjs','project-types.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js'];
 const emulators=process.env.FIREBASE_EMULATORS==='1';
 const config=emulators?{apiKey:'demo-key',authDomain:'demo-teamflow.firebaseapp.com',projectId:'demo-teamflow',appId:'1:123:web:demo'}:await loadFirebaseConfig();
 const sources=await Promise.all(assets.map(async file=>{
   if(file==='firebase-config.mjs')return `export const firebaseConfig=${JSON.stringify(config)};\nexport const firebaseRuntime=${JSON.stringify({emulators})};\n`;
   const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js'].includes(file);
-  const source=await readFile(vendor?`node_modules/firebase/${file}`:`public/${file}`,'utf8');
+  const source=await readFile(vendor?`node_modules/firebase/${file}`:file==='project-types.mjs'?`functions/${file}`:`public/${file}`,'utf8');
   return vendor?source.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/firebase-app\.js/g,'./firebase-app.js').replace(/^\/\/# sourceMappingURL=.*$/gm,''):source;
 }));
 const version=createHash('sha256').update(sources.join('\0')).digest('hex').slice(0,12);
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for(const [index,file] of assets.entries()){
-  const source=sources[index].replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
+  const source=sources[index].replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|project-types\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
   await writeFile(`dist/${file}`,source);
 }
 await writeFile('dist/.nojekyll','');
