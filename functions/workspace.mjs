@@ -24,6 +24,18 @@ export function profileInput(value) {
   if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean'))error('invalid-argument','공개 설정을 확인해 주세요.');}
   return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
 }
+export function preparationInput(value,raw) {
+  object(value,['stage','spans','problem','reason']);
+  if(!['write','elements','review','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
+  const spans=value.spans.map(span=>{
+    object(span,['label','start','end']);
+    if(!['who','when','what'].includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
+    return {...span};
+  }).sort((a,b)=>a.start-b.start);
+  if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
+  for(const key of ['problem','reason'])if(typeof value[key]!=='string'||value[key].length>(key==='problem'?4000:2000))error('invalid-argument','문제와 이유의 입력 길이를 확인해 주세요.');
+  return {stage:value.stage,spans,problem:value.problem,reason:value.reason};
+}
 const projectId=value=>{
   if(typeof value!=='string'||!/^[a-f\d]{32}$/.test(value))error('invalid-argument','프로젝트를 확인해 주세요.');
   return value;
@@ -58,7 +70,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.get','projects.answer','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.get','projects.answer','projects.connect','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -94,21 +106,34 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer}))}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
-  if(action==='projects.answer'){
-    object(input,['projectId','answer','expectedRevision']);
+  if(action==='projects.answer'||action==='projects.connect'){
+    object(input,['projectId','answer','expectedRevision','preparation']);
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    if(typeof input.answer!=='string'||!input.answer.trim()||input.answer.length>4000)error('invalid-argument','첫 답변을 1~4,000자로 입력해 주세요.');
+    if(typeof input.answer!=='string'||input.answer.length>4000||!input.answer.trim()&&input.preparation?.stage!=='paused')error('invalid-argument','첫 답변을 1~4,000자로 입력해 주세요.');
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','답변 버전을 확인해 주세요.');
+    const preparation=input.preparation===undefined?undefined:preparationInput(input.preparation,input.answer);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
+      if(preparation&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
+      if(action==='projects.connect'&&(!preparation||preparation.stage!=='review'||!input.answer.trim()))error('invalid-argument','맵에 연결할 원문과 정리를 확인해 주세요.');
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
       const previous=project.openingAnswers?.[uid];
+      const mapId=hash(`${uid}:${input.expectedRevision}`).slice(0,24),existing=project.openingMappings?.[mapId];
+      if(action==='projects.connect'&&existing){if(existing.content!==input.answer||JSON.stringify(existing.preparation)!==JSON.stringify(preparation))error('already-exists','이미 연결한 내용이 변경되었습니다. 다시 확인해 주세요.');return {answer:previous,mapping:existing};}
       if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 답변이 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
-      const now=Date.now(),answer={content:input.answer,revision:(previous?.revision||0)+1,updatedAt:now};
-      tx.update(ref,{openingAnswers:{...project.openingAnswers,[uid]:answer},updatedAt:now});
-      return {answer};
+      const last=action==='projects.connect'?Object.values(project.openingMappings||{}).find(m=>m.uid===uid&&m.revision===previous?.revision):null;
+      if(last&&last.content===input.answer&&JSON.stringify(last.preparation)===JSON.stringify(preparation))return {answer:previous,mapping:last};
+      const now=Date.now(),answer={content:input.answer,revision:(previous?.revision||0)+1,updatedAt:now,...(preparation?{preparation}: {})};
+      const mapping=action==='projects.connect'?{id:mapId,uid,content:input.answer,preparation,revision:answer.revision,updatedAt:now}:null;
+      const maps=mapping?{...project.openingMappings,[mapId]:mapping}:null;
+      // shortcut: 초안 맵은 프로젝트 문서에 누적한다. 256KB를 넘기기 전에 별도 컬렉션으로 이전해야 한다.
+      if(maps&&Buffer.byteLength(JSON.stringify(maps),'utf8')>262144)error('resource-exhausted','이 프로젝트의 연결 기록이 가득 찼습니다.');
+      const update={openingAnswers:{...project.openingAnswers,[uid]:answer},...(maps?{openingMappings:maps}:{}),updatedAt:now};
+      if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');
+      tx.update(ref,update);
+      return {answer,...(mapping?{mapping}:{})};
     });
   }
   if(action==='invites.create'||action==='invites.revoke') {

@@ -1,10 +1,11 @@
+import {firstSessionDraft,mountFirstSession} from '../public/first-session.mjs';
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {profileInput,validInvite,handleWorkspace} from '../functions/workspace.mjs';
+import {profileInput,validInvite,handleWorkspace,preparationInput} from '../functions/workspace.mjs';
 import {PROJECT_TYPES,projectKind} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
@@ -12,7 +13,7 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:''}});
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
   const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
   assert.deepEqual(profileInput(valid),{...valid,github:'team-member'});
@@ -28,7 +29,7 @@ test('signed-out transition clears rendered project contacts immediately',()=>{
   const app={innerHTML:'비공개 연락처',addEventListener(){}};
   mount({app,icon:()=>'',esc:x=>x,watch:next=>{observer=next;next({ready:true,configured:true,user:null});},call:()=>assert.fail('signed out must not query')});
   assert.ok(!app.innerHTML.includes('비공개 연락처'));assert.match(app.innerHTML,/Google로 시작하기/);
-  observer({ready:false,configured:true,user:null});assert.match(app.innerHTML,/계정 확인 중/);
+  observer({ready:false,configured:true,user:null});assert.match(app.innerHTML,/workspace-skeleton/);
 });
 test('a late account response cannot display a previous account after signout',async()=>{
   let observer,complete;
@@ -56,7 +57,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects:[]};
@@ -151,7 +152,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -167,7 +168,7 @@ async function projectFixture(){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>selector==='#workspace-settings'?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,URL,URLSearchParams,location:{search:'?workspace=project',pathname:'/'}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:'?workspace=project',pathname:'/'}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid:'owner'}});},call:async action=>{
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}};
   }});
@@ -249,4 +250,45 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   const previous=edges.innerHTML;
   handlers.keydown({key:'ArrowDown',shiftKey:true,preventDefault(){},target:{closest:()=>cards[1]}});
   assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,86);
+});
+
+test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
+  let finish;
+  const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
+  assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
+  finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
+});
+
+test('problem graphs stay empty until explicit connection and preserve historical mapped sources',()=>{
+  const source='대학생이 팀플에서 불편을 겪는다',preparation={stage:'review',problem:'불편을 겪는다',reason:'경험',spans:[{label:'who',start:0,end:3},{label:'when',start:5,end:8},{label:'what',start:10,end:12}]};
+  const opening={question:'질문',answers:[{uid:'one',content:source,revision:3}]};
+  assert.deepEqual(openingGraph(opening,'problem-solving'),{nodes:[],edges:[]});
+  opening.mappings=[{id:'saved',uid:'one',content:source,revision:2,preparation}];
+  const graph=openingGraph(opening,'problem-solving');assert.equal(graph.nodes.length,4);assert.equal(graph.edges.length,3);assert.equal(graph.nodes[0].kind,'problem');assert.equal(graph.nodes[1].content,source.slice(0,3));
+  opening.answers[0].content='새로운 원문';assert.equal(openingGraph(opening,'problem-solving').nodes[0].source,source);
+});
+
+test('first session stages persist source and spans before an explicit map connection',async()=>{
+  const handlers={},calls=[],draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,handler)=>handlers[event]=handler};let mapped=false;
+  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,save:async input=>{calls.push(['save',input]);return {answer:{revision:draft.revision+1}};},connect:async input=>{calls.push(['connect',input]);return {answer:{revision:draft.revision+1}};},goMap:()=>mapped=true});
+  const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
+  draft.raw='대학생이 팀플을 준비한다';await next();assert.equal(draft.stage,'elements');assert.equal(mapped,false);
+  draft.spans=[];await next();assert.equal(draft.stage,'elements');assert.match(root.innerHTML,/다시 누르면 계속/);
+  await next();assert.equal(draft.stage,'review');assert.equal(mapped,false);assert.equal(calls.filter(c=>c[0]==='connect').length,0);
+  await next();assert.equal(mapped,true);assert.equal(calls.at(-1)[0],'connect');assert.equal(calls.at(-1)[1].answer,'대학생이 팀플을 준비한다');
+});
+
+test('preparation validates exact non-overlapping ranges and rejects forged source text',()=>{
+ const raw='누가 언제 불편',base={stage:'review',spans:[{label:'who',start:0,end:2}],problem:'문제',reason:''};
+ assert.deepEqual(preparationInput(base,raw),base);
+ for(const value of [{...base,stage:'final'},{...base,spans:[{label:'who',start:0,end:50}]},{...base,spans:[{label:'who',start:0,end:2,text:'위조'}]},{...base,spans:[{label:'who',start:0,end:2},{label:'what',start:1,end:3}]},{...base,problem:'x'.repeat(4001)},{...base,uid:'other'}])assert.throws(()=>preparationInput(value,raw));
+});
+
+test('a browser first-session draft restores only at the same server revision',()=>{
+ const cached={raw:'대학생은 팀플에서 불편했다',revision:2,stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:'',busy:true};
+ const answer={content:'저장 원문',revision:2};const draft=firstSessionDraft(answer,cached);assert.equal(draft.raw,cached.raw);assert.equal(draft.busy,false);
+ assert.equal(firstSessionDraft({...answer,revision:3},cached).raw,'저장 원문');
+ assert.equal(firstSessionDraft(answer,{...cached,spans:[{label:'who',start:0,end:999}]}).raw,'저장 원문');
 });

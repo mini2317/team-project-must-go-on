@@ -69,7 +69,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
   const logout=root.querySelector('[data-account-logout]');
   let user=null,busy=false,ready=false,lastMessage='';
   function render(message='') {
-    lastMessage=message;root.setAttribute('aria-label',t('계정'));
+    lastMessage=message;root.setAttribute('aria-label',t('계정'));root.setAttribute('aria-busy',String(!!config&&!ready&&message==='로그인 상태 확인 중…'));
     identity.textContent=user?.displayName||user?.email||t('Google 계정');
     identity.title=user?.email||'';
     login.hidden=!!user;logout.hidden=!user;

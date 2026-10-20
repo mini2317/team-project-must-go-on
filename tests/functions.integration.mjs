@@ -101,6 +101,19 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
     assert.match(start.opening.question,/누가.*불편/);assert.notEqual(start.opening.question,game.opening.question);
+    const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
+    await call(owner,'projects.answer',{projectId:problem.id,answer:raw,preparation:prep,expectedRevision:0});
+    assert.deepEqual((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings,[]);
+    const connection={projectId:problem.id,answer:raw,preparation:{...prep,stage:'review',problem:'팀플의 어려움'},expectedRevision:1};
+    const connected=await call(owner,'projects.connect',connection);assert.equal(connected.mapping.content,raw);assert.equal(connected.answer.revision,2);
+    assert.equal((await call(owner,'projects.connect',connection)).mapping.id,connected.mapping.id);
+    assert.equal((await call(owner,'projects.connect',{...connection,expectedRevision:2})).mapping.id,connected.mapping.id);
+    assert.equal((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings.length,1);
+    await rejects(call(member,'projects.connect',connection),'PERMISSION_DENIED');
+    await rejects(call(owner,'projects.connect',{...connection,preparation:{...connection.preparation,spans:[{label:'who',start:0,end:999}]}}),'INVALID_ARGUMENT');
+    await call(owner,'projects.answer',{projectId:problem.id,answer:'새 원문',expectedRevision:2});
+    assert.equal((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings[0].content,raw);
+
   });
   await t.test('Firestore rejects authenticated direct reads and writes',async()=>{
     const url=`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/tmgo_profiles/${owner.uid}`;
