@@ -49,7 +49,7 @@ const contactKeys=['name','email','github','phone'];
 const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]!==false]))});
 const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key!=='name'&&p.visibility?.[key]===false?'':p[key]||'']));
 export const openingPhase=p=>p.openingRequirements?.startedAt||Object.keys(p.openingAnswers||{}).length||Object.keys(p.openingMappings||{}).length?'active':'preparing';
-const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt,accessRevision:p.accessRevision||0,...(p.deletedAt?{deletedAt:p.deletedAt}:{})});
+const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt,accessRevision:p.accessRevision||0});
 function joined(project,uid,owner=false) {
   if(!project||project.deletedAt||!project.memberIds.includes(uid)||owner&&project.ownerId!==uid)error('permission-denied',owner?'프로젝트 소유자만 초대를 관리할 수 있습니다.':'이 프로젝트의 팀원만 접근할 수 있습니다.');
 }
@@ -79,7 +79,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.delete','projects.restore','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.leave','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -87,8 +87,8 @@ export async function handleWorkspace(request,db) {
     object(input,[]);
     const profile=(await profileRef.get()).data();
     if(!profile?.completedAt)return {profile:null,projects:[]};
-    const [projects,owned]=await Promise.all([db.collection('tmgo_projects').where('memberIds','array-contains',uid).get(),db.collection('tmgo_projects').where('ownerId','==',uid).get()]);
-    return {profile:ownProfile(profile),projects:projects.docs.filter(d=>!d.data().deletedAt).map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt),deletedProjects:owned.docs.filter(d=>d.data().deletedAt).map(d=>summary(d.id,d.data())).sort((a,b)=>b.deletedAt-a.deletedAt)};
+    const projects=await db.collection('tmgo_projects').where('memberIds','array-contains',uid).get();
+    return {profile:ownProfile(profile),projects:projects.docs.filter(d=>!d.data().deletedAt).map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt)};
   }
   if(action==='profile.save') {
     const profile=profileInput(input),now=Date.now();
@@ -105,33 +105,27 @@ export async function handleWorkspace(request,db) {
     const id=hash(`${uid}:${input.requestId}`).slice(0,32),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
       const previous=(await tx.get(ref)).data();
-      if(previous?.deletedAt)error('failed-precondition','삭제한 프로젝트입니다. 내 프로젝트에서 복원해 주세요.');
+      if(previous?.deletedAt)error('failed-precondition','삭제한 프로젝트입니다.');
       if(previous){if(previous.ownerId!==uid||previous.name!==name||previous.projectType!==kind.id)error('already-exists','이미 처리된 생성 요청입니다.');return {project:summary(id,previous)};}
       const now=Date.now(),project={name,projectType:kind.id,ownerId:uid,memberIds:[uid],createdAt:now,updatedAt:now,activeInviteHash:null};
       tx.create(ref,project);return {project:summary(id,project)};
     });
   }
-  if(['projects.leave','projects.delete','projects.restore'].includes(action)){
+  if(['projects.leave','projects.delete'].includes(action)){
     object(input,['projectId','expectedRevision',...(action==='projects.delete'?['confirmation']:[])]);
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','프로젝트 버전을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();
-      if(action==='projects.restore'){
-        if(!project||project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 복원할 수 있습니다.');
-        if(!project.deletedAt)error('failed-precondition','삭제한 프로젝트가 아닙니다.');
-      }else joined(project,uid);
+      joined(project,uid);
       if(action==='projects.leave'&&project.ownerId===uid)error('failed-precondition','소유권을 다른 팀원에게 넘긴 뒤 프로젝트에서 나갈 수 있습니다.');
       if(action==='projects.delete'&&project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 삭제할 수 있습니다.');
       if((project.accessRevision||0)!==input.expectedRevision)error('failed-precondition','프로젝트의 참여 상태가 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
       const now=Date.now(),accessRevision=input.expectedRevision+1;
       if(action==='projects.leave'){tx.update(ref,{memberIds:project.memberIds.filter(id=>id!==uid),accessRevision,updatedAt:now});return {left:true};}
-      if(action==='projects.delete'){
-        if(typeof input.confirmation!=='string'||input.confirmation!==project.name)error('invalid-argument','프로젝트 이름을 정확히 입력해 주세요.');
-        // Recoverable deletion revokes membership immediately, including Storage access.
-        tx.update(ref,{deletedAt:now,deletedMemberIds:project.memberIds,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {deleted:true};
-      }
-      tx.update(ref,{deletedAt:null,memberIds:project.deletedMemberIds,deletedMemberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {restored:true};
+      if(typeof input.confirmation!=='string'||input.confirmation!==project.name)error('invalid-argument','프로젝트 이름을 정확히 입력해 주세요.');
+      // Deletion revokes membership immediately, including Storage access. There is no restore path.
+      tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {deleted:true};
     });
   }
   if(action==='projects.transfer'){

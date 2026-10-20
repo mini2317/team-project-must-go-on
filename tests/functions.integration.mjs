@@ -184,7 +184,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
       await uploadBytes(ref(a,path),data,{contentType:'text/plain'});
       assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
       await Promise.all([uploadBytes(ref(c,`projects/${id}/files/${outsider.uid}/bad.txt`),data),uploadBytes(ref(b,path),data),uploadBytes(ref(a,path),data),getBytes(ref(c,path)),deleteObject(ref(a,path)),uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/large.bin`),new Uint8Array(10*1024*1024+1))].map(promise=>assert.rejects(promise,e=>e.code==='storage/unauthorized')));
-      await s.test('leaving, deletion and restore revoke access while preserving answers, graph and files',async()=>{
+      await s.test('leaving and deletion revoke access, and deletion has no restore path',async()=>{
         const before=await call(owner,'projects.get',{projectId:id}),revision=before.project.accessRevision;
         const input={projectId:id,expectedRevision:revision};
         await rejects(call(owner,'projects.leave',input),'FAILED_PRECONDITION');await rejects(call(outsider,'projects.leave',input),'PERMISSION_DENIED');
@@ -208,15 +208,10 @@ test('callable authentication, onboarding, project ownership, invitation and con
         await rejects(call(member,'invites.preview',{code:invite.code}),'NOT_FOUND');await rejects(call(member,'invites.accept',{code:invite.code}),'NOT_FOUND');
         await assert.rejects(getBytes(ref(a,path)),e=>e.code==='storage/unauthorized');await assert.rejects(getBytes(ref(b,path)),e=>e.code==='storage/unauthorized');
         await assert.rejects(uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/deleted.txt`),data),e=>e.code==='storage/unauthorized');
-        const deleted=(await call(owner,'account')).deletedProjects.find(p=>p.id===id);assert.ok(deleted?.deletedAt);assert.ok(!(await call(owner,'account')).projects.some(p=>p.id===id));
-        const memberAccount=await call(member,'account');assert.ok(!memberAccount.projects.some(p=>p.id===id));assert.ok(!memberAccount.deletedProjects.some(p=>p.id===id));assert.ok(!(await call(outsider,'account')).deletedProjects.some(p=>p.id===id));
-        const restoration={projectId:id,expectedRevision:deleted.accessRevision};
-        await rejects(call(member,'projects.restore',restoration),'PERMISSION_DENIED');await rejects(call(outsider,'projects.restore',restoration),'PERMISSION_DENIED');
-        await rejects(call(owner,'projects.restore',{...restoration,expectedRevision:restoration.expectedRevision-1}),'FAILED_PRECONDITION');
-        await call(owner,'projects.restore',restoration);
-        const restored=await call(member,'projects.get',{projectId:id});assert.deepEqual(restored.opening,before.opening);assert.equal(restored.members.length,before.members.length);assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
+        const ownerAccount=await call(owner,'account');assert.ok(!ownerAccount.projects.some(p=>p.id===id));assert.equal(ownerAccount.deletedProjects,undefined);
+        assert.ok(!(await call(member,'account')).projects.some(p=>p.id===id));
+        await rejects(call(owner,'projects.restore',{projectId:id,expectedRevision:deletion.expectedRevision+1}),'INVALID_ARGUMENT');
         await rejects(call(outsider,'invites.accept',{code:invite.code}),'NOT_FOUND');
-        assert.ok((await call(owner,'account')).projects.some(p=>p.id===id));assert.ok(!(await call(owner,'account')).deletedProjects.some(p=>p.id===id));
       });
     } finally {await Promise.all(instances.map(app=>deleteApp(app)));}
   });

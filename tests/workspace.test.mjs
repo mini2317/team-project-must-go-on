@@ -463,16 +463,6 @@ test('project settings are separate from profile settings and expose role-specif
  assert.deepEqual(JSON.parse(JSON.stringify(member.inputs.find(x=>x.action==='projects.leave').input)),{projectId:'project',expectedRevision:6});assert.deepEqual(member.navigations,['./']);
 });
 
-test('owners can restore their deleted projects from the home list through Functions',async()=>{
- const handlers={},calls=[],app={innerHTML:'',addEventListener:(name,fn)=>handlers[name]=fn,querySelector:()=>null};let restored=false;
- const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:''}});
- const project={id:'saved',name:'삭제 자료',deletedAt:123,accessRevision:5};
- mount({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:async(action,input)=>{calls.push({action,input});if(action==='projects.restore'){restored=true;return {restored:true};}return {profile:{name:'소유자'},projects:restored?[project]:[],deletedProjects:restored?[]:[project]};}});
- await new Promise(resolve=>setImmediate(resolve));assert.match(app.innerHTML,/삭제한 프로젝트/);assert.match(app.innerHTML,/data-workspace-action="project-restore"/);
- await handlers.click({target:{closest:()=>({dataset:{workspaceAction:'project-restore',id:'saved',revision:'5'}})}});
- assert.deepEqual(JSON.parse(JSON.stringify(calls.find(x=>x.action==='projects.restore').input)),{projectId:'saved',expectedRevision:5});assert.doesNotMatch(app.innerHTML,/deleted-projects/);assert.match(app.innerHTML,/href="\?workspace=saved"/);
-});
-
 test('ownership transfer requires member selection and confirmation, then shows member actions while retaining drafts',async()=>{
  const f=await projectFixture(undefined,'owner',{members:[{uid:'owner',name:'나',role:'owner'},{uid:'member',name:'다음 소유자',role:'member'}],call:async(action,input)=>{
   assert.equal(action,'projects.transfer');assert.equal(input.newOwnerUid,'member');return {project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'member',accessRevision:7}};

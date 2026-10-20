@@ -101,7 +101,9 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 
 새 프로젝트의 opening.phase는 preparing이며 `projects.start`에 projectId/items/expectedRevision을 보내 소유자가 준비 항목과 시작 시각을 원자적으로 저장하면 active가 됩니다. `projects.requirements`는 준비 저장/진행 중 수정이며 시작 상태를 바꾸지 않습니다. 시작 전 projects.answer/connect는 거부합니다. 기존 openingAnswers/openingMappings가 있는 세션은 데이터 수정 없이 active로 읽습니다. 시작 후 수정은 startedAt을 유지합니다.
 
-### 프로젝트 나가기·삭제·복원 (D77)
+### 프로젝트 나가기·삭제 (D77, D80 복원 제거)
+
+D80: `projects.restore`와 `account.deletedProjects`는 제거됐다. 삭제는 되돌릴 수 없으며 아래 복원 설명은 이력이다.
 
 프로젝트 내부 마지막 설정 탭에서 사용합니다. projects.leave/delete/restore는 projectId/expectedRevision(accessRevision)을 받으며 delete는 confirmation(정확한 프로젝트 이름)도 필요합니다. 나가기/소유자 삭제·복원 및 참여 시 accessRevision이 증가합니다. 소유자는 나갈 수 없고, 다른 팀원은 삭제/복원할 수 없습니다. 삭제 시 memberIds를 비워 Storage를 포함한 접근을 차단하고 activeInviteHash를 무효화합니다. 답변/맵/파일은 보관하며 원래 소유자만 account.deletedProjects를 통해 복원합니다. 복원 시 예전 초대는 재활성화하지 않습니다. 영구 제거는 제공하지 않습니다. 소유권 이전은 아래 D78 정책을 따릅니다.
 
