@@ -160,11 +160,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     });
   }
   function discussionStage(){
-    return opening?.phase==='preparing'||editingRequirements?0:Math.max(1,['write','elements','review'].indexOf(firstDraft?.stage||'write')+1);
+    // Writing, highlighting and connecting one's own answer are all part of "준비하기".
+    return opening?.phase==='preparing'||editingRequirements?0:1;
   }
   function discussionFlow(){
-    const current=discussionStage(),steps=[['session','다룰 내용 정하기','이번에 준비할 내용을 고릅니다.'],['edit','생각 적기','목표와 중요한 이유를 원문으로 남깁니다.'],['observation','핵심 짚기','원문에서 필요한 부분을 표시합니다.'],['map','맵에 연결','정리한 생각을 노드로 이어 둡니다.']];
-    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label,description],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><div><strong>${t(label)}</strong><p>${t(description)}</p></div></li>`).join('')}</ol>`;
+    // Meeting and wrap-up are not built in the cloud workspace yet. Wrap-up appears once the first agenda has started,
+    // because it closes a meeting by confirming the map and choosing the next agenda.
+    const current=discussionStage(),steps=[['session','안건 정하기','이번에 다룰 질문과 준비할 내용을 정해요.'],['edit','준비하기','각자 생각을 적고 필요한 부분을 표시해요.'],['subject','회의하기','모은 생각을 보고 함께 판단해요.',true],['map','마무리','맵 연결을 확정하고 다음 안건을 정해요.',true]].filter((_,i)=>i<3||opening?.phase!=='preparing');
+    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label,description,unavailable],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}${unavailable?' is-unavailable':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><div><strong>${t(label)}</strong>${unavailable?`<small>${t('준비 중')}</small>`:''}<p>${t(description)}</p></div></li>`).join('')}</ol>`;
   }
   function renderDiscussion(){
     if(opening&&opening.phase!=='preparing'&&(project.projectType==='problem-solving'||opening.schema==='purpose-v1'))ensureFirstDraft();

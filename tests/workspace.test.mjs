@@ -508,11 +508,11 @@ test('legacy invite recovery preserves code, expiration and usage; invalid invit
 
 
 test('the discussion rail follows saved preparation and source stages without inventing shared decisions',async()=>{
- for(const [phase,stage,index] of [['preparing','write',0],['active','write',1],['active','elements',2],['active','review',3]]){
+ for(const [phase,stage,index,steps] of [['preparing','write',0,3],['active','write',1,4],['active','elements',1,4],['active','review',1,4]]){
   const opening={phase,schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:phase==='preparing'?[]:[{uid:'owner',content:'원문 보존',revision:1,preparation:{schema:'purpose-v1',stage,spans:[],statement:'',reason:''}}],mappings:[]},before=structuredClone(opening);
   const f=await projectFixture(opening);await f.click('project-tab','sessions');
   assert.match(f.app.innerHTML,new RegExp(`data-discussion-flow data-stage="${index}"`));assert.match(f.app.innerHTML,/aria-label="논의 흐름"/);
-  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 판단|확정된 판단/);assert.deepEqual(opening,before);
+  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,steps);assert.equal((f.app.innerHTML.match(/is-unavailable/g)||[]).length,steps-2);assert.match(f.app.innerHTML,/안건 정하기/);assert.equal(f.app.innerHTML.includes('마무리'),steps===4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 판단|확정된 판단/);assert.deepEqual(opening,before);
  }
 });
 
