@@ -2,10 +2,11 @@ import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/fir
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {profileInput,validInvite,handleWorkspace,preparationInput,openingPhase} from '../functions/workspace.mjs';
+import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,openingPhase} from '../functions/workspace.mjs';
 import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
@@ -190,18 +191,18 @@ test('reduced motion keeps the current step without running the sliding animatio
   assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
 });
 
-async function projectFixture(openingOverride,uid='owner'){
+async function projectFixture(openingOverride,uid='owner',options={}){
   const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[];let observer,html='';
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
-  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>selector==='#workspace-settings'?settings:selector==='dialog[open]'&&settings.open?settings:null};
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
-    inputs.push({action,input});if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
-    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
+    inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,inputs,observer,navigations,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,calls,inputs,observer,navigations,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -470,4 +471,46 @@ test('owners can restore their deleted projects from the home list through Funct
  await new Promise(resolve=>setImmediate(resolve));assert.match(app.innerHTML,/삭제한 프로젝트/);assert.match(app.innerHTML,/data-workspace-action="project-restore"/);
  await handlers.click({target:{closest:()=>({dataset:{workspaceAction:'project-restore',id:'saved',revision:'5'}})}});
  assert.deepEqual(JSON.parse(JSON.stringify(calls.find(x=>x.action==='projects.restore').input)),{projectId:'saved',expectedRevision:5});assert.doesNotMatch(app.innerHTML,/deleted-projects/);assert.match(app.innerHTML,/href="\?workspace=saved"/);
+});
+
+test('ownership transfer requires member selection and confirmation, then shows member actions while retaining drafts',async()=>{
+ const f=await projectFixture(undefined,'owner',{members:[{uid:'owner',name:'나',role:'owner'},{uid:'member',name:'다음 소유자',role:'member'}],call:async(action,input)=>{
+  assert.equal(action,'projects.transfer');assert.equal(input.newOwnerUid,'member');return {project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'member',accessRevision:7}};
+ }});
+ await f.click('project-tab','sessions');f.input('남길 미저장 답변');await f.click('project-tab','settings');await f.click('project-transfer');
+ assert.match(f.app.innerHTML,/<select[^>]*name="newOwnerUid"/);assert.doesNotMatch(f.app.innerHTML,/<option[^>]*value="owner"/);
+ await f.submitProject('project-transfer',{newOwnerUid:'outsider'});assert.ok(!f.calls.includes('projects.transfer'));
+ await f.submitProject('project-transfer',{newOwnerUid:'member'});assert.match(f.app.innerHTML,/다음 소유자 님에게 소유권을 넘길까요/);assert.ok(!f.calls.includes('projects.transfer'));
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Transfer ownership to 다음 소유자/);
+ await f.submitProject('project-transfer',{newOwnerUid:'member'});assert.equal(f.calls.filter(x=>x==='projects.transfer').length,1);
+ assert.match(f.app.innerHTML,/Leave project/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="project-transfer"|data-workspace-action="invite"/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/남길 미저장 답변/);
+ const alone=await projectFixture();await alone.click('project-tab','settings');assert.match(alone.app.innerHTML,/먼저 다른 팀원을 초대/);assert.doesNotMatch(alone.app.innerHTML,/data-workspace-action="project-transfer"/);
+});
+
+test('invite tools reload the original code and QR, offering renewal only for unusable invitations',async()=>{
+ let current={status:'active',code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20,uses:1};
+ const f=await projectFixture(undefined,'owner',{call:async()=>current});
+ await f.click('project-tab','team');await f.click('invite');assert.match(f.settings.innerHTML,/초대 QR코드/);assert.match(f.settings.innerHTML,/x{22}/);
+ assert.doesNotMatch(f.settings.innerHTML,/issue-invite|revoke|비활성화/);
+ await f.click('modal-close');await f.click('invite');assert.equal(f.calls.filter(x=>x==='invites.get').length,2);assert.ok(!f.calls.includes('invites.create'));
+ for(const status of ['expired','exhausted','missing']){current={status};await f.click('invite');assert.doesNotMatch(f.settings.innerHTML,/초대 QR코드|revoke/);assert.match(f.settings.innerHTML,status==='missing'?/초대 코드 만들기/:/초대 재발급/);}
+ current={status:'recover'};await f.click('invite');assert.match(f.settings.innerHTML,/data-workspace-form="invite-recover"/);assert.doesNotMatch(f.settings.innerHTML,/issue-invite|revoke/);
+ current={status:'active',code:'y'.repeat(22),expiresAt:Date.now()+60000,maxUses:20};await f.submitProject('invite-recover',{code:current.code});assert.match(f.settings.innerHTML,/y{22}/);assert.match(f.settings.innerHTML,/초대 QR코드/);
+});
+
+test('legacy invite recovery preserves code, expiration and usage; invalid invitations can be renewed',async()=>{
+ const uid='owner',id='a'.repeat(32),code='x'.repeat(22),hash=createHash('sha256').update(code).digest('hex'),expiresAt=Date.now()+60000;
+ const data=new Map([[`tmgo_profiles/${uid}`,{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:uid,memberIds:[uid],activeInviteHash:hash}],[`tmgo_invites/${hash}`,{projectId:id,createdBy:uid,expiresAt,maxUses:20,uses:4}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value}),create:(ref,value)=>{assert.ok(!data.has(ref.path));data.set(ref.path,value);}})};
+ const call=(action,input={})=>handleWorkspace({auth:{uid},data:{action,expectedUid:uid,input:{projectId:id,...input}}},db);
+ assert.deepEqual(await call('invites.get'),{status:'recover',expiresAt});
+ await assert.rejects(call('invites.create'),e=>e.code==='failed-precondition');
+ await assert.rejects(call('invites.get',{code:'y'.repeat(22)}),e=>e.code==='invalid-argument');
+ const restored=await call('invites.get',{code});assert.deepEqual(restored,{status:'active',code,expiresAt,maxUses:20,uses:4});assert.deepEqual(await call('invites.get'),restored);assert.deepEqual(await call('invites.create'),restored);
+ data.get(`tmgo_invites/${hash}`).expiresAt=Date.now()-1;assert.deepEqual(await call('invites.get'),{status:'expired'});
+ const renewed=await call('invites.create');assert.notEqual(renewed.code,code);assert.equal(renewed.status,'active');assert.equal(renewed.uses,0);assert.ok(renewed.expiresAt>expiresAt);
+ const nextHash=data.get(`tmgo_projects/${id}`).activeInviteHash;data.get(`tmgo_invites/${nextHash}`).uses=20;assert.deepEqual(await call('invites.get'),{status:'exhausted'});
+ assert.notEqual((await call('invites.create')).code,renewed.code);
+ assert.equal(inviteStatus(null,{},null),'missing');
 });

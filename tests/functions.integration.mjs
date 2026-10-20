@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
@@ -100,11 +100,13 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(member,'profile.save',{...fields,visibility:{...hidden,ownerId:true}}),'INVALID_ARGUMENT');
     await call(member,'profile.save',{...fields,visibility:{name:true,email:true,github:true,phone:true}});
   });
-  await t.test('regeneration and cancellation invalidate previous invitations',async()=>{
-    const next=(await call(owner,'invites.create',{projectId:id})).code;
-    await rejects(call(outsider,'invites.preview',{code}),'NOT_FOUND');
-    await call(owner,'invites.revoke',{projectId:id});
-    await rejects(call(outsider,'invites.accept',{code:next}),'NOT_FOUND');
+  await t.test('owners retrieve and reuse their original invitation; the legacy revoke API remains compatible',async()=>{
+    const original=await call(owner,'invites.get',{projectId:id});assert.equal(original.code,code);assert.equal(original.uses,1);
+    await rejects(call(member,'invites.get',{projectId:id}),'PERMISSION_DENIED');await rejects(call(outsider,'invites.get',{projectId:id}),'PERMISSION_DENIED');
+    const next=await call(owner,'invites.create',{projectId:id});assert.deepEqual(next,original);assert.equal((await call(owner,'invites.get',{projectId:id})).code,code);
+    await call(outsider,'invites.preview',{code});
+    await call(owner,'invites.revoke',{projectId:id});assert.deepEqual(await call(owner,'invites.get',{projectId:id}),{status:'missing'});
+    await rejects(call(outsider,'invites.accept',{code}),'NOT_FOUND');
     assert.equal((await call(owner,'projects.get',{projectId:id})).members.length,2);
   });
   await t.test('software kinds drive the opening question and preserve separate member answers',async()=>{
@@ -160,6 +162,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const url=`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/tmgo_profiles/${owner.uid}`;
     const headers={'content-type':'application/json',authorization:`Bearer ${owner.token}`};
     assert.equal((await fetch(url,{headers})).status,403);
+    const inviteUrl=`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/tmgo_invites/${createHash('sha256').update(code).digest('hex')}`;
+    assert.equal((await fetch(inviteUrl,{headers})).status,403);
     assert.equal((await fetch(url,{method:'PATCH',headers,body:JSON.stringify({fields:{name:{stringValue:'공격'}}})})).status,403);
     assert.equal((await call(owner,'account')).profile.name,'owner');
   });
@@ -215,6 +219,27 @@ test('callable authentication, onboarding, project ownership, invitation and con
         assert.ok((await call(owner,'account')).projects.some(p=>p.id===id));assert.ok(!(await call(owner,'account')).deletedProjects.some(p=>p.id===id));
       });
     } finally {await Promise.all(instances.map(app=>deleteApp(app)));}
+  });
+  await t.test('ownership transfers atomically to an existing member, preserving the original invite and session data',async()=>{
+    const created=(await call(owner,'projects.create',{name:'소유권 보존 검사',projectType:'game',requestId:randomUUID()})).project;
+    const projectId=created.id,[invite,repeated]=await Promise.all([call(owner,'invites.create',{projectId}),call(owner,'invites.create',{projectId})]);assert.deepEqual(repeated,invite);await call(member,'invites.accept',{code:invite.code});
+    await call(owner,'projects.start',{projectId,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
+    await call(owner,'projects.connect',{projectId,answer:'  보존할 원문\n두 번째 줄',expectedRevision:0,preparation:{schema:'purpose-v1',stage:'review',spans:[{label:'goal',start:2,end:8}],statement:'보존할 목표',reason:''}});
+    const before=await call(owner,'projects.get',{projectId}),input={projectId,newOwnerUid:member.uid,expectedRevision:before.project.accessRevision};
+    await rejects(call(member,'projects.transfer',input),'PERMISSION_DENIED');await rejects(call(outsider,'projects.transfer',input),'PERMISSION_DENIED');
+    for(const invalid of [{...input,newOwnerUid:owner.uid},{...input,newOwnerUid:outsider.uid},{...input,newOwnerUid:''},{...input,ownerId:member.uid}])await rejects(call(owner,'projects.transfer',invalid),'INVALID_ARGUMENT');
+    await rejects(call(owner,'projects.transfer',{...input,expectedRevision:0}),'FAILED_PRECONDITION');
+    const attempts=await Promise.allSettled([call(owner,'projects.transfer',input),call(owner,'projects.transfer',input)]);assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.find(x=>x.status==='rejected').reason.status,'PERMISSION_DENIED');
+    const transferred=attempts.find(x=>x.status==='fulfilled').value.project;assert.equal(transferred.ownerId,member.uid);assert.equal(transferred.accessRevision,input.expectedRevision+1);
+    const after=await call(member,'projects.get',{projectId});assert.deepEqual(after.opening,before.opening);assert.deepEqual(after.members.map(m=>m.uid).sort(),before.members.map(m=>m.uid).sort());assert.equal(after.members.find(m=>m.uid===owner.uid).role,'member');
+    assert.equal((await call(member,'invites.get',{projectId})).code,invite.code);assert.equal((await call(member,'invites.create',{projectId})).expiresAt,invite.expiresAt);
+    await rejects(call(owner,'invites.get',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.create',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.revoke',{projectId}),'PERMISSION_DENIED');
+    await rejects(call(owner,'projects.delete',{projectId,expectedRevision:transferred.accessRevision,confirmation:created.name}),'PERMISSION_DENIED');
+    await rejects(call(owner,'projects.requirements',{projectId,expectedRevision:1,items:after.opening.requirements.items}),'PERMISSION_DENIED');
+    await rejects(call(owner,'projects.transfer',{...input,expectedRevision:transferred.accessRevision}),'PERMISSION_DENIED');
+    await rejects(call(member,'projects.leave',{projectId,expectedRevision:transferred.accessRevision}),'FAILED_PRECONDITION');
+    await call(owner,'projects.leave',{projectId,expectedRevision:transferred.accessRevision});await rejects(call(owner,'projects.get',{projectId}),'PERMISSION_DENIED');
+    assert.deepEqual((await call(member,'projects.get',{projectId})).opening,before.opening);
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');
