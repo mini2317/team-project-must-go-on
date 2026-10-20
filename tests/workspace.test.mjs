@@ -198,7 +198,7 @@ async function projectFixture(openingOverride,uid='owner'){
   const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/'}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(action==='projects.requirements'){calls.push(action);return {requirements:{revision:3,items:input.items}};}
-    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride||{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}};
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
   return {app,locale,settings,calls,inputs,observer,submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
@@ -212,7 +212,7 @@ test('project navigation opens separate views and preserves an unsaved first ans
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('an empty idea map guides users to sessions without showing an empty canvas or creating nodes',async()=>{
- for(const opening of [{schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:'작성 중인 원문',revision:1,preparation:{schema:'purpose-v1',stage:'write',spans:[],statement:'',reason:''}}],mappings:[]},{question:projectKind('game').question,answers:[]}]){
+ for(const opening of [null,{schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:'작성 중인 원문',revision:1,preparation:{schema:'purpose-v1',stage:'write',spans:[],statement:'',reason:''}}],mappings:[]},{question:projectKind('game').question,answers:[]}]){
   const before=structuredClone(opening),f=await projectFixture(opening);
   assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.match(f.app.innerHTML,/세션에서 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-map|data-workspace-action="graph-align"/);
   f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Start in Sessions/);
