@@ -543,3 +543,5 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .first-field:before,.first-review-field:before{content:none}
 
 .skeleton-session-progress{height:24px;width:45%;margin:22px 0 32px;background:#e6eaf1;border-radius:8px}
+
+.cloud-map-node.role-who{border-color:#a8c4ff}.cloud-map-node.role-when{border-color:#94d4b0}.cloud-map-node.role-what{border-color:#f4bf83}
