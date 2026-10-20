@@ -103,7 +103,7 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 
 ### 프로젝트 나가기·삭제·복원 (D77)
 
-프로젝트 내부 마지막 설정 탭에서 사용합니다. projects.leave/delete/restore는 projectId/expectedRevision(accessRevision)을 받으며 delete는 confirmation(정확한 프로젝트 이름)도 필요합니다. 나가기/소유자 삭제·복원 및 참여 시 accessRevision이 증가합니다. 소유자는 나갈 수 없고, 다른 팀원은 삭제/복원할 수 없습니다. 삭제 시 memberIds를 비워 Storage를 포함한 접근을 차단하고 activeInviteHash를 무효화합니다. 답변/맵/파일은 보관하며 원래 소유자만 account.deletedProjects를 통해 복원합니다. 복원 시 예전 초대는 재활성화하지 않습니다. 영구 제거/소유권 이전은 제공하지 않습니다.
+프로젝트 내부 마지막 설정 탭에서 사용합니다. projects.leave/delete/restore는 projectId/expectedRevision(accessRevision)을 받으며 delete는 confirmation(정확한 프로젝트 이름)도 필요합니다. 나가기/소유자 삭제·복원 및 참여 시 accessRevision이 증가합니다. 소유자는 나갈 수 없고, 다른 팀원은 삭제/복원할 수 없습니다. 삭제 시 memberIds를 비워 Storage를 포함한 접근을 차단하고 activeInviteHash를 무효화합니다. 답변/맵/파일은 보관하며 원래 소유자만 account.deletedProjects를 통해 복원합니다. 복원 시 예전 초대는 재활성화하지 않습니다. 영구 제거는 제공하지 않습니다. 소유권 이전은 아래 D78 정책을 따릅니다.
 
 
 2026-10-20 D78: `projects.transfer({projectId,newOwnerUid,expectedRevision})`는 현재 소유자가 기존 팀원에게 넘기는 transaction이다. 인증·expectedUid·멤버십·accessRevision을 검사하고 이전 소유자는 일반 팀원으로 남긴다. 자료/초대/명단을 유지한다. `invites.get({projectId,code?})`은 소유자 전용으로 active/recover/expired/exhausted/missing 상태를 반환한다. recover에서만 기존 코드를 입력해 원래 초대에 보관한다. UI의 비활성화는 제거하고 기존 revoke API 호환은 유지한다. 삭제/복원 시 초대 취소 정책은 유지한다. 개발 브랜치/Hosting app에만 배포하며 main/Pages는 변경하지 않는다.
