@@ -6,10 +6,13 @@ export const PROJECT_TYPES = [
 export const projectKind = id => PROJECT_TYPES.find(type=>type.id===id)||null;
 
 export const PREPARATION_ITEMS=[
-  {id:'goal',label:'해결·달성하려는 것',question:'무엇을 해결하거나 달성하려는 건가요?',reason:'프로젝트에서 하려는 일을 구체화하려고 필요해요.',relation:'describes_goal',defaultMode:'required'},
+  {id:'goal',label:'해결·달성하려는 것',question:'무엇을 해결하거나 달성하려는 건가요?',reason:'프로젝트에서 하려는 일을 구체화하려고 필요해요.',relation:'describes_goal',defaultMode:'required',locked:true},
   {id:'importance',label:'중요한 이유',question:'왜 그것이 중요하다고 생각하나요?',reason:'이 방향을 선택할 이유를 살펴보려고 필요해요.',relation:'has_importance',defaultMode:'required'},
   {id:'solution',label:'해결법',question:'어떤 방법으로 해결하거나 달성할 수 있나요?',reason:'방향을 실행할 방법을 검토하려고 필요해요.',relation:'has_solution',defaultMode:'later'},
   {id:'evidence',label:'자료',question:'이 방향이나 해결법을 뒷받침하는 자료가 있나요?',reason:'판단을 뒷받침할 자료를 살펴보려고 필요해요.',relation:'has_material',defaultMode:'later'}
 ];
 export const PREPARATION_MODES=[{id:'required',symbol:'✓',label:'필수'},{id:'optional',symbol:'△',label:'선택'},{id:'later',symbol:'×',label:'요청하지 않음'}];
-export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,value?.items?.[item.id]||item.defaultMode]));
+// Locked items are always required; older saved values are read as required without rewriting them.
+export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
+export const GOAL_ONLY_QUESTION='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?';
+export const openingQuestion=items=>preparationItems({items}).importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION;

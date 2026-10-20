@@ -64,7 +64,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const own=(await call(outsider,'projects.create',{name:'준비 범위 보존',projectType:'problem-solving',requestId:randomUUID()})).project.id;
     await call(outsider,'projects.start',{projectId:own,expectedRevision:0,items});
     const connected=await call(outsider,'projects.connect',{projectId:own,expectedRevision:0,answer,preparation});
-    await call(outsider,'projects.requirements',{projectId:own,expectedRevision:1,items:{goal:'later',importance:'later',solution:'later',evidence:'later'}});
+    await rejects(call(outsider,'projects.requirements',{projectId:own,expectedRevision:1,items:{goal:'later',importance:'later',solution:'later',evidence:'later'}}),'INVALID_ARGUMENT');
+    const shortened=await call(outsider,'projects.requirements',{projectId:own,expectedRevision:1,items:{goal:'required',importance:'later',solution:'later',evidence:'later'}});assert.equal(shortened.question,'현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?');
     const preserved=(await call(outsider,'projects.get',{projectId:own})).opening;assert.deepEqual(preserved.mappings[0],connected.mapping);assert.equal(preserved.answers[0].content,answer);
   });
   await t.test('only the owner can start; saved preparation never opens answers until the session starts',async()=>{

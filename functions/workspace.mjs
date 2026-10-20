@@ -1,6 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
-import {projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems} from './project-types.mjs';
+import {projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion} from './project-types.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -146,12 +146,13 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',phase:openingPhase(project),question:kind.question,requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',phase:openingPhase(project),question:openingQuestion(project.openingRequirements?.items),requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='projects.requirements'||action==='projects.start'){
     object(input,['projectId','items','expectedRevision']);
     object(input.items,PREPARATION_ITEMS.map(item=>item.id));
     if(PREPARATION_ITEMS.some(item=>!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수·선택·요청하지 않음을 지정해 주세요.');
+    if(PREPARATION_ITEMS.some(item=>item.locked&&input.items[item.id]!=='required'))error('invalid-argument','해결·달성하려는 것은 항상 필수입니다.');
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','준비 범위 버전을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
@@ -162,7 +163,7 @@ export async function handleWorkspace(request,db) {
       if(action==='projects.start'&&openingPhase(project)==='active')error('failed-precondition','이미 시작한 세션입니다. 새로고침해 주세요.');
       const requirements={items:preparationItems({items:input.items}),revision:input.expectedRevision+1,...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:action==='projects.start'?{startedAt:Date.now()}:{})};
       tx.update(ref,{openingRequirements:requirements,updatedAt:Date.now()});
-      return {requirements,phase:action==='projects.start'?'active':openingPhase(project)};
+      return {requirements,phase:action==='projects.start'?'active':openingPhase(project),question:openingQuestion(requirements.items)};
     });
   }
   if(action==='projects.answer'||action==='projects.connect'){
