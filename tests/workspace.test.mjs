@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {profileInput,validInvite,handleWorkspace,preparationInput} from '../functions/workspace.mjs';
+import {profileInput,validInvite,handleWorkspace,preparationInput,openingPhase} from '../functions/workspace.mjs';
 import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
@@ -95,7 +95,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   return {app,calls,destinations,animations,status,observer,requestId,locale,
     click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
     input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
-    submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
+    submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
   };
 }
 test('creation shows title, software kind and invitation as three steps, retaining the selected kind on back',async()=>{
@@ -197,11 +197,11 @@ async function projectFixture(openingOverride,uid='owner'){
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
   const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/'}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
-    inputs.push({action,input});if(action==='projects.requirements'){calls.push(action);return {requirements:{revision:3,items:input.items}};}
+    inputs.push({action,input});if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,inputs,observer,submit:values=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,calls,inputs,observer,submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -265,7 +265,7 @@ test('language previews are not persisted until saved',()=>{
 test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
  const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
  await f.click('create');await f.submit({name:'초대 실패'});await f.submit({projectType:'game'});
- assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/초대 없이 시작하기/);
+ assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/세션 준비하기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
@@ -382,12 +382,12 @@ test('purpose drafts never reinterpret legacy selections, and purpose preparatio
 });
 
 test('preparation scope shows an accessible three-state requirement list without changing the opening question',async()=>{
- const opening={schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
+ const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-revision="2"/);
+ assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
  assert.match(f.app.innerHTML,/aria-label="해결법 · 선택" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 요청하지 않음" checked/);
  assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,12);
- assert.match(f.app.innerHTML,/준비 범위 저장/);assert.equal(opening.question,projectKind('game').question);
+ assert.match(f.app.innerHTML,/이 범위로 세션 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/How far should we prepare/);
 });
 
@@ -420,8 +420,30 @@ test('requested solutions and materials use exact source nodes and later gaps re
 test('scope saving sends the selected values and revision through Functions; members see a read-only checklist',async()=>{
  const opening={schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(structuredClone(opening));await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/이번 세션의 준비 기준/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);
+ await f.click('requirements-edit');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
  const items={goal:'required',importance:'optional',solution:'required',evidence:'later'};await f.submit(items);
  const sent=f.inputs.find(x=>x.action==='projects.requirements');assert.deepEqual(JSON.parse(JSON.stringify(sent.input)),{projectId:'project',items,expectedRevision:2});
- assert.match(f.app.innerHTML,/data-revision="3"/);assert.match(f.app.innerHTML,/aria-label="해결법 · 필수" checked/);
- const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/준비 기준/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|준비 범위 저장/);
+ assert.match(f.app.innerHTML,/data-first-session/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);assert.ok(f.app.innerHTML.includes('해결법'));
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/준비 기준/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|준비 범위 수정/);
+});
+
+
+test('preparation, member waiting and active answering are separate screens with one explicit start',async()=>{
+ const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:[],mappings:[]};
+ const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
+ assert.match(owner.app.innerHTML,/이 범위로 세션 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
+ assert.match(member.app.innerHTML,/세션 준비 중/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|이 범위로 세션 시작하기/);
+ await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
+ assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|이 범위로 세션 시작하기/);
+ await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ await owner.click('requirements-cancel');assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
+});
+
+test('legacy answers and graph snapshots keep a session active without rewriting any stored data',()=>{
+ for(const project of [{openingAnswers:{member:{content:'既存 원문',revision:2}}},{openingMappings:{one:{id:'one',content:'원문'}}},{openingRequirements:{startedAt:123,revision:2}}]){
+  const before=structuredClone(project);assert.equal(openingPhase(project),'active');assert.deepEqual(project,before);
+ }
+ assert.equal(openingPhase({}),'preparing');assert.equal(openingPhase({openingRequirements:{revision:3,items:preparationItems()}}),'preparing');
 });

@@ -62,9 +62,24 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const shared=(await call(member,'projects.get',{projectId:id})).opening;assert.deepEqual(shared.requirements,result.requirements);assert.deepEqual(shared.answers,initial.answers);assert.deepEqual(shared.mappings,initial.mappings);
     const answer='해결법: 도구 만들기\n자료: 참고 링크',preparation={schema:'purpose-v1',stage:'review',statement:'도구 만들기',reason:'',spans:[{label:'solution',start:0,end:11},{label:'evidence',start:12,end:21}]};
     const own=(await call(outsider,'projects.create',{name:'준비 범위 보존',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+    await call(outsider,'projects.start',{projectId:own,expectedRevision:0,items});
     const connected=await call(outsider,'projects.connect',{projectId:own,expectedRevision:0,answer,preparation});
-    await call(outsider,'projects.requirements',{projectId:own,expectedRevision:0,items:{goal:'later',importance:'later',solution:'later',evidence:'later'}});
+    await call(outsider,'projects.requirements',{projectId:own,expectedRevision:1,items:{goal:'later',importance:'later',solution:'later',evidence:'later'}});
     const preserved=(await call(outsider,'projects.get',{projectId:own})).opening;assert.deepEqual(preserved.mappings[0],connected.mapping);assert.equal(preserved.answers[0].content,answer);
+  });
+  await t.test('only the owner can start; saved preparation never opens answers until the session starts',async()=>{
+    const items={goal:'required',importance:'optional',solution:'required',evidence:'later'},input={projectId:id,expectedRevision:1,items};
+    assert.equal((await call(member,'projects.get',{projectId:id})).opening.phase,'preparing');
+    await rejects(call(member,'projects.answer',{projectId:id,answer:'시작 전 답변',expectedRevision:0}),'FAILED_PRECONDITION');
+    await rejects(call(owner,'projects.connect',{projectId:id,answer:'시작 전 연결',expectedRevision:0,preparation:{schema:'purpose-v1',stage:'review',spans:[],statement:'초안',reason:''}}),'FAILED_PRECONDITION');
+    await rejects(call(member,'projects.start',input),'PERMISSION_DENIED');await rejects(call(outsider,'projects.start',input),'PERMISSION_DENIED');
+    await rejects(call(owner,'projects.start',{...input,expectedRevision:0}),'FAILED_PRECONDITION');
+    await rejects(call(owner,'projects.start',{...input,items:{...items,solution:'invalid'}}),'INVALID_ARGUMENT');
+    const started=await call(owner,'projects.start',input);assert.equal(started.phase,'active');assert.equal(started.requirements.revision,2);assert.equal(typeof started.requirements.startedAt,'number');
+    const shared=(await call(member,'projects.get',{projectId:id})).opening;assert.equal(shared.phase,'active');assert.deepEqual(shared.requirements,started.requirements);assert.deepEqual(shared.answers,[]);assert.deepEqual(shared.mappings,[]);
+    await rejects(call(owner,'projects.start',{...input,expectedRevision:2}),'FAILED_PRECONDITION');
+    const changed=await call(owner,'projects.requirements',{...input,expectedRevision:2,items:{...items,solution:'optional'}});assert.equal(changed.phase,'active');assert.equal(changed.requirements.startedAt,started.requirements.startedAt);
+    assert.equal((await call(member,'projects.get',{projectId:id})).opening.phase,'active');
   });
   await t.test('profile changes reach teammates and phone remains optional',async()=>{
     await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'});
@@ -117,6 +132,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
     assert.match(start.opening.question,/해결하거나 달성/);assert.equal(start.opening.question,game.opening.question);
+    await call(owner,'projects.start',{projectId:problem.id,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
     await call(owner,'projects.answer',{projectId:problem.id,answer:raw,preparation:prep,expectedRevision:0});
     assert.deepEqual((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings,[]);

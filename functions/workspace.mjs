@@ -48,6 +48,7 @@ const inviteCode=value=>{
 const contactKeys=['name','email','github','phone'];
 const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]!==false]))});
 const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key!=='name'&&p.visibility?.[key]===false?'':p[key]||'']));
+export const openingPhase=p=>p.openingRequirements?.startedAt||Object.keys(p.openingAnswers||{}).length||Object.keys(p.openingMappings||{}).length?'active':'preparing';
 const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt});
 function joined(project,uid,owner=false) {
   if(!project||!project.memberIds.includes(uid)||owner&&project.ownerId!==uid)error('permission-denied',owner?'프로젝트 소유자만 초대를 관리할 수 있습니다.':'이 프로젝트의 팀원만 접근할 수 있습니다.');
@@ -71,7 +72,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.get','projects.requirements','projects.answer','projects.connect','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -107,9 +108,9 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',question:kind.question,requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements)},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',phase:openingPhase(project),question:kind.question,requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
-  if(action==='projects.requirements'){
+  if(action==='projects.requirements'||action==='projects.start'){
     object(input,['projectId','items','expectedRevision']);
     object(input.items,PREPARATION_ITEMS.map(item=>item.id));
     if(PREPARATION_ITEMS.some(item=>!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수·선택·요청하지 않음을 지정해 주세요.');
@@ -120,9 +121,10 @@ export async function handleWorkspace(request,db) {
       if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 준비 범위를 변경할 수 있습니다.');
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
       if((project.openingRequirements?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 준비 범위가 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
-      const requirements={items:preparationItems({items:input.items}),revision:input.expectedRevision+1};
+      if(action==='projects.start'&&openingPhase(project)==='active')error('failed-precondition','이미 시작한 세션입니다. 새로고침해 주세요.');
+      const requirements={items:preparationItems({items:input.items}),revision:input.expectedRevision+1,...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:action==='projects.start'?{startedAt:Date.now()}:{})};
       tx.update(ref,{openingRequirements:requirements,updatedAt:Date.now()});
-      return {requirements};
+      return {requirements,phase:action==='projects.start'?'active':openingPhase(project)};
     });
   }
   if(action==='projects.answer'||action==='projects.connect'){
@@ -133,6 +135,7 @@ export async function handleWorkspace(request,db) {
     const preparation=input.preparation===undefined?undefined:preparationInput(input.preparation,input.answer);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
+      if(openingPhase(project)!=='active')error('failed-precondition','준비 범위를 정하고 세션을 시작해 주세요.');
       if(preparation&&preparation.schema!=='purpose-v1'&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
       if(action==='projects.connect'&&(!preparation||preparation.stage!=='review'||!input.answer.trim()))error('invalid-argument','맵에 연결할 원문과 정리를 확인해 주세요.');
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');

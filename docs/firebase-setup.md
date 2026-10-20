@@ -96,3 +96,7 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 ### 세션 준비 범위 (D75)
 
 `projects.get`의 opening.requirements는 네 항목(goal/importance/solution/evidence)의 required/optional/later와 revision을 반환합니다. later는 이번에 요청하지 않음입니다. `projects.requirements`는 projectId/items/expectedRevision을 받아 인증·멤버십·소유자·항목/모드·버전을 확인하고 범위만 갱신합니다. 실제 답변/연결을 삭제하거나 필수 누락을 서버에서 차단하지 않습니다. 최초 범위는 목표/이유 required, 해결법/자료 later입니다. 팀원은 읽기 전용이며 클라우드 첫 세션에 적용됩니다.
+
+### 준비와 시작 상태 (D76)
+
+새 프로젝트의 opening.phase는 preparing이며 `projects.start`에 projectId/items/expectedRevision을 보내 소유자가 준비 항목과 시작 시각을 원자적으로 저장하면 active가 됩니다. `projects.requirements`는 준비 저장/진행 중 수정이며 시작 상태를 바꾸지 않습니다. 시작 전 projects.answer/connect는 거부합니다. 기존 openingAnswers/openingMappings가 있는 세션은 데이터 수정 없이 active로 읽습니다. 시작 후 수정은 startedAt을 유지합니다.
