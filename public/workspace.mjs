@@ -92,7 +92,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderIdeas(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
     const graph=openingGraph(opening,project.projectType),selected=graph.nodes.find(n=>n.id===graphSelection);
-    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',goal:'solution',importance:'info'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.kind==='question'?t(n.content):n.content)}</strong>${n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('')}</div></div>${selected?`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'첫 질문':'제안'))}</h3><p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`:''}</div>${!graph.nodes.length?`<p>${t(opening?.schema==='purpose-v1'?'방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':project.projectType==='problem-solving'?'문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':'첫 답변을 남기면 제안 노드로 연결됩니다.')}</p>`:''}</section>`;
+    const cards=graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.temporary?'info':n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',goal:'solution',importance:'info'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.temporary?t(n.question):n.kind==='question'?t(n.content):n.content)}</strong>${n.temporary?`<small>${t('가노드 · 아직 연결되지 않음')}</small>`:n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('');
+    let inspector='';
+    if(selected){
+      const anchor=graph.nodes.find(n=>n.id===selected.anchor);
+      const detail=selected.temporary?`<p class="cloud-gap-status">${t('가노드 · 아직 연결되지 않음')}</p><p>${esc(t(selected.question))}</p><h4>${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}`;
+      inspector=`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'첫 질문':'제안'))}</h3>${detail}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`;
+    }
+    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div>${inspector}</div>${!graph.nodes.length?`<p>${t(opening?.schema==='purpose-v1'?'방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':project.projectType==='problem-solving'?'문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':'첫 답변을 남기면 제안 노드로 연결됩니다.')}</p>`:''}</section>`;
   }
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
@@ -110,10 +117,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(previousStep!==step&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)app.querySelector('.creation-pill').animate?.([{transform:`translateX(${previousStep*100}%)`},{transform:`translateX(${step*100}%)`}],{duration:360,easing:'cubic-bezier(.22,.68,0,1)'});
     app.querySelector(step===0?'[name="name"]':step===1?'input:checked, [name="projectType"]':'button[type="submit"]').focus();
   }
-  function bindFirstSession(){
-    const own=opening?.answers.find(a=>a.uid===state.user.uid);
-    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
+  function ensureFirstDraft(){
+    const own=opening?.answers.find(a=>a.uid===state.user.uid),draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
     if(!firstDraft){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(draftKey)||globalThis.localStorage?.getItem(`teamflow.first.${state.user.uid}.${project.id}`)||'null');}catch{}firstDraft=firstSessionDraft(own,cached);}
+    return firstDraft;
+  }
+  function bindFirstSession(){
+    ensureFirstDraft();
+    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
     const editorEpoch=epoch,editorUid=state.user.uid;
     const send=async(action,input)=>{
       const result=await call(action,{projectId:project.id,...input});
@@ -195,6 +206,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='save-language'){setLanguage(language());message(t('변경 사항을 저장했어요.'),true);return;}
     if(action==='graph-align'){graphPositions={};renderProject();return;}
     if(action==='graph-node'){const map=app.querySelector('[data-cloud-map]'),left=map?.scrollLeft||0,top=map?.scrollTop||0;graphSelection=button.dataset.id;renderProject();const next=app.querySelector('[data-cloud-map]');if(next){next.scrollLeft=left;next.scrollTop=top;[...next.querySelectorAll('[data-cloud-node]')].find(el=>el.dataset.cloudNode===graphSelection)?.focus({preventScroll:true});}return;}
+    if(action==='graph-fill-gap'){
+      const gap=openingGraph(opening,project.projectType).nodes.find(n=>n.id===button.dataset.id&&n.temporary&&n.ownerUid===state.user.uid);if(!gap)return;
+      const draft=ensureFirstDraft();draft.stage=draft.raw.trim()?'elements':'write';draft.pen=draft.raw.trim()?gap.role:null;draft.warned='';
+      projectTab='sessions';view='projects';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=sessions`);renderProject();return;
+    }
     if(action==='graph-close'){graphSelection=null;renderProject();return;}
     if(action==='project-tab'){event.preventDefault?.();const next=button.dataset.tab;if(!project||!projectTabs.some(([id])=>id===next))return;view='projects';projectTab=next;globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=${projectTab}`);renderProject();return;}
     if(action==='settings'){openSettings();return;}

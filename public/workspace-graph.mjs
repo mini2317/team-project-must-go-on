@@ -4,6 +4,8 @@ export function openingGraph(opening,projectType){
   if(!opening)return {nodes:[],edges:[]};
   if(projectType==='problem-solving'||opening.schema==='purpose-v1'){
     const nodes=[],edges=[];
+    const latest=new Map();
+    for(const mapping of opening.mappings||[])if(mapping.preparation.schema==='purpose-v1'&&(!latest.has(mapping.uid)||mapping.revision>latest.get(mapping.uid).revision))latest.set(mapping.uid,mapping);
     for(const mapping of opening.mappings||[]){
       const prep=mapping.preparation,purpose=prep.schema==='purpose-v1',id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
       nodes.push({id,kind:purpose?'purpose':'problem',label:purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
@@ -12,6 +14,15 @@ export function openingGraph(opening,projectType){
         const child=`${id}:${span.label}:${i}`;
         nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유'}[span.label],content,span,...base});
         edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance'}[span.label]});
+      }
+      // shortcut: 첫 질문의 두 역할만 점검한다. 문맥별 후속 질문을 연결할 때 확장한다.
+      if(purpose&&latest.get(mapping.uid)===mapping)for(const [role,label,question,reason,relation] of [
+        ['goal','해결·달성하려는 것','무엇을 해결하거나 달성하려는 건가요?','프로젝트에서 하려는 일을 구체화하려고 필요해요.','describes_goal'],
+        ['importance','중요한 이유','왜 그것이 중요하다고 생각하나요?','이 방향을 선택할 이유를 살펴보려고 필요해요.','has_importance']
+      ])if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim())){
+        const gap=`gap:${id}:${role}`;
+        nodes.push({id:gap,kind:'gap',temporary:true,label,content:'',role,question,reason,anchor:id,ownerUid:mapping.uid});
+        edges.push({from:id,to:gap,relation,temporary:true});
       }
     }
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 · 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
@@ -30,7 +41,7 @@ export function mountOpeningGraph(root,model,positions={}){
     stage.style.height=`${Math.max(layout.height,...[...layout.positions.values()].map(p=>p.y+p.height+60))}px`;
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path d="${edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout).path}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path ${e.temporary?'class="cloud-gap-edge" ':''}d="${edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout).path}" marker-end="url(#cloud-arrow)"/>`).join('');
   };
   draw();let drag=null,suppress=false;
   root.addEventListener('pointerdown',e=>{const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start:{...layout.positions.get(card.dataset.cloudNode)},moved:false};card.setPointerCapture(e.pointerId);});

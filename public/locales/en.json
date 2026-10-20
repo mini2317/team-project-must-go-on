@@ -229,5 +229,15 @@
   "추가 설명": "Additional explanation",
   "이전 제안 · 미확정": "Earlier proposal · Unconfirmed",
   "방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.": "Review your direction, then select Connect to map.",
-  "프로젝트 방향 · 초안": "Project direction · Draft"
+  "프로젝트 방향 · 초안": "Project direction · Draft",
+  "무엇을 해결하거나 달성하려는 건가요?": "What do you want to solve or achieve?",
+  "왜 그것이 중요하다고 생각하나요?": "Why do you think it matters?",
+  "프로젝트에서 하려는 일을 구체화하려고 필요해요.": "This helps clarify what the project aims to do.",
+  "이 방향을 선택할 이유를 살펴보려고 필요해요.": "This helps examine why this direction is worth pursuing.",
+  "가노드 · 아직 연결되지 않음": "Placeholder · not yet connected",
+  "왜 필요한가요?": "Why is this needed?",
+  "연결할 프로젝트 방향": "Project direction to connect to",
+  "원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.": "If it is already in the original text, highlight it to connect it. Otherwise, add it to your answer.",
+  "답변 보완하기": "Add to answer",
+  "이 답변의 작성자가 원문을 보완할 수 있어요.": "The author of this answer can add to the original text."
 }

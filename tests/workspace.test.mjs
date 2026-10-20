@@ -163,17 +163,17 @@ test('reduced motion keeps the current step without running the sliding animatio
   assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
 });
 
-async function projectFixture(){
+async function projectFixture(openingOverride){
   const locale=localeFixture(),handlers={},calls=[];let observer,html='';
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>selector==='#workspace-settings'?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
   const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:'?workspace=project',pathname:'/'}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid:'owner'}});},call:async action=>{
-    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}};
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride||{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,observer,click:(action,tab)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,calls,observer,click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -237,6 +237,39 @@ test('opening graph preserves exact source text and revisions as unconfirmed ind
  const graph=openingGraph(data);assert.equal(graph.nodes.length,4);assert.equal(graph.edges.length,3);
  assert.equal(graph.nodes[1].content,raw);assert.equal(graph.nodes[1].revision,3);assert.equal(graph.nodes[1].kind,'proposal');
  assert.notEqual(graph.nodes[2].id,graph.nodes[3].id);assert.deepEqual(openingGraph(null),{nodes:[],edges:[]});assert.equal(data.answers.length,4);
+});
+
+test('purpose gaps are empty derived placeholders beside sibling results, not stored answers or evidence',()=>{
+ const content='게임을 만들고 싶다',preparation={schema:'purpose-v1',stage:'review',statement:content,reason:'',spans:[{label:'goal',start:0,end:content.length}]};
+ const opening={schema:'purpose-v1',answers:[],mappings:[{id:'one',uid:'owner',revision:1,content,preparation}]},before=structuredClone(opening);
+ const graph=openingGraph(opening,'game'),gap=graph.nodes.find(n=>n.temporary);
+ assert.equal(gap.role,'importance');assert.equal(gap.content,'');assert.equal(gap.kind,'gap');assert.ok(gap.question);assert.ok(gap.reason);
+ assert.equal(gap.source,undefined);assert.equal(gap.uid,undefined);assert.equal(gap.span,undefined);assert.equal(gap.anchor,'purpose:one');
+ assert.deepEqual(graph.edges.map(e=>e.from),['purpose:one','purpose:one']);assert.equal(graph.edges[1].temporary,true);
+ assert.deepEqual(opening,before);assert.equal(openingGraph(opening,'game').nodes.at(-1).id,gap.id);
+});
+
+test('a new connected answer fills gaps without deleting old snapshots or interpreting legacy roles',()=>{
+ const content='目標と理由',base={schema:'purpose-v1',stage:'review',statement:'方向',reason:'',spans:[]};
+ const old={id:'old',uid:'owner',revision:2,content,preparation:base},latest={id:'new',uid:'owner',revision:4,content,preparation:{...base,spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}]}};
+ const opening={schema:'purpose-v1',answers:[],mappings:[latest,old]};
+ assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,0);
+ assert.ok(openingGraph(opening,'game').nodes.some(n=>n.id==='purpose:old'));
+ opening.mappings.push({id:'other',uid:'other',revision:1,content,preparation:base});
+ assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,2);
+ opening.mappings=[{...old,preparation:{stage:'review',problem:'以前',reason:'',spans:[]}}];
+ assert.equal(openingGraph(opening,'problem-solving').nodes.filter(n=>n.temporary).length,0);
+});
+
+test('gap inspection explains the missing connection without inventing a source or allowing another member to edit',async()=>{
+ const raw='<原文>',preparation={schema:'purpose-v1',stage:'review',statement:raw,reason:'',spans:[]};
+ const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[],mappings:[{id:'a',uid:'other',revision:1,content:raw,preparation}]});
+ await f.click('graph-node',undefined,'gap:purpose:a:importance');
+ assert.match(f.app.innerHTML,/가노드 · 아직 연결되지 않음/);assert.match(f.app.innerHTML,/왜 필요한가요\?/);assert.match(f.app.innerHTML,/&lt;原文>/);
+ assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="graph-fill-gap"|<h4>답변 원문<\/h4>|<dt>출처<\/dt>/);
+ await f.click('graph-fill-gap',undefined,'gap:purpose:a:importance');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Placeholder · not yet connected/);assert.match(f.app.innerHTML,/Why is this needed\?/);
+ assert.deepEqual(f.calls,['account','projects.get']);
 });
 
 test('cloud map routes numeric edge paths and follows keyboard movement',()=>{

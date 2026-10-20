@@ -5,6 +5,16 @@ import {graphSlice,withMissingElements,withRecommendedGaps,layoutGraph,dragPosit
 const nodes=[{id:'p1',type:'problem'},{id:'p2',type:'problem'},{id:'who',type:'subject'},{id:'where',type:'context'},{id:'what',type:'observation'},{id:'solution',type:'solution'},{id:'evidence',type:'evidence'},{id:'decision',type:'decision'}];
 const edges=[{from:'p1',to:'who',relation:'has_subject'},{from:'p2',to:'who',relation:'has_subject'},{from:'p1',to:'where',relation:'occurs_in'},{from:'p1',to:'what',relation:'manifests_as'},{from:'p1',to:'solution',relation:'considers'},{from:'solution',to:'decision',relation:'selected_by'},{from:'evidence',to:'who',relation:'supports'},{from:'evidence',to:'solution',relation:'supports'}];
 
+test('one session can branch at one layer and retain deeper semantic relationships',()=>{
+ const nodes=['direction','goal','importance','mechanism','technology'].map(id=>({id,sessionId:'same-session'}));
+ const edges=[{from:'direction',to:'goal'},{from:'direction',to:'importance'},{from:'goal',to:'mechanism'},{from:'mechanism',to:'technology'},{from:'importance',to:'technology'}];
+ const {positions}=layoutGraph(nodes,edges);
+ assert.equal(positions.get('goal').x,positions.get('importance').x);
+ assert.ok(positions.get('mechanism').x>positions.get('goal').x);
+ assert.ok(positions.get('technology').x>positions.get('mechanism').x);
+ assert.equal(positions.size,nodes.length);
+});
+
 test('a shared node appears once and a problem view retains exact evidence links',()=>{
   const graph=graphSlice(nodes,edges,'p1');
   assert.equal(graph.nodes.filter(n=>n.id==='who').length,1);
