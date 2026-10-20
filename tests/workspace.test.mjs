@@ -422,12 +422,12 @@ test('requested solutions and materials use exact source nodes and later gaps re
 test('scope saving sends the selected values and revision through Functions; members see a read-only checklist',async()=>{
  const opening={schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(structuredClone(opening));await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/이번에 준비할 내용/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);
+ assert.doesNotMatch(f.app.innerHTML,/session-scope-summary|data-preparation-item/);
  await f.click('requirements-edit');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
  const items={goal:'required',importance:'optional',solution:'required',evidence:'later'};await f.submit(items);
  const sent=f.inputs.find(x=>x.action==='projects.requirements');assert.deepEqual(JSON.parse(JSON.stringify(sent.input)),{projectId:'project',items,expectedRevision:2});
- assert.match(f.app.innerHTML,/data-first-session/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);assert.ok(f.app.innerHTML.includes('해결법'));
- const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/이번에 준비할 내용/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|준비 범위 수정/);
+ assert.match(f.app.innerHTML,/data-first-session/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item|session-scope-summary/);
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/data-first-session/);assert.doesNotMatch(member.app.innerHTML,/session-scope-summary|data-preparation-item|준비 범위 수정/);
 });
 
 
@@ -529,4 +529,11 @@ test('contacts without an explicit public choice are hidden from teammates; the 
  assert.deepEqual(ownProfile(saved).visibility,{name:true,email:false,github:false,phone:false});
  assert.deepEqual(sharedProfile({...saved,visibility:{name:false,email:true,github:false,phone:false}}),{name:'팀원',email:'member@example.test',github:'',phone:''});
  assert.deepEqual(ownProfile(saved),{...saved,visibility:{name:true,email:false,github:false,phone:false}});
+});
+
+test('the first-session navigator lists the scope with mode colors and only owners get the edit button',()=>{
+ const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
+ const owner=render(true),member=render(false);
+ assert.match(owner,/class="prep-scope"/);assert.match(owner,/<li class="mode-required">/);assert.match(owner,/<li class="mode-optional">/);assert.match(owner,/요청하지 않음 · 해결법 · 자료/);
+ assert.match(owner,/data-workspace-action="requirements-edit"/);assert.doesNotMatch(member,/requirements-edit/);assert.doesNotMatch(owner,/first-preparation-list/);
 });

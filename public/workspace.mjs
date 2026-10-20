@@ -152,7 +152,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(result.mapping)opening.mappings=[...(opening.mappings||[]).filter(m=>m.id!==result.mapping.id),result.mapping];
       return result;
     };
-    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,requirements:opening.requirements,
+    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,requirements:opening.requirements,canEditScope:project.ownerId===state.user.uid,
       remember:draft=>{const flow=app.querySelector('[data-discussion-flow]');if(flow&&flow.dataset.stage!==String(discussionStage())){flow.dataset.stage=String(discussionStage());flow.innerHTML=discussionFlow();}try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
       save:input=>send('projects.answer',input).catch(error=>{throw new Error(errorText(error));}),
       connect:input=>send('projects.connect',input).catch(error=>{throw new Error(errorText(error));}),
@@ -177,6 +177,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
     if(opening.phase==='preparing')return project.ownerId===state.user.uid?renderRequirements():`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`;
     if(editingRequirements)return renderRequirements();
+    // The first-session navigator already lists the scope and holds the edit button.
+    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderOpening();
     const items=preparationItems(opening.requirements);
     return `<section class="session-scope-summary"><header><h3>${t('이번에 준비할 내용')}</h3>${project.ownerId===state.user.uid?`<button class="text" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header><dl>${PREPARATION_MODES.map(mode=>{const labels=PREPARATION_ITEMS.filter(item=>items[item.id]===mode.id).map(item=>t(item.label));return labels.length?`<div><dt><span class="mode-symbol mode-${mode.id}">${mode.symbol}</span> ${t(mode.label)}</dt><dd>${labels.join(' · ')}</dd></div>`:'';}).join('')}</dl></section>${renderOpening()}`;
   }
