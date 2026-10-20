@@ -392,5 +392,22 @@
   "판단이나 의견을 남겨 주세요.": "Leave a decision or comment.",
   "무엇을 하려는지 자유롭게 적어 주세요.": "Write freely about what you want to do.",
   "해결하거나 달성하려는 것을 자유롭게 적어 주세요.": "Describe what you want to solve or achieve.",
-  "남긴 의견": "Recorded comments"
+  "남긴 의견": "Recorded comments",
+  "이번 프로젝트에서 무엇을 해결하거나 만들어 보고 싶나요?": "What would you like to solve or create in this project?",
+  "이번 프로젝트에서 해결하거나 만들어 보고 싶은 것은 무엇이고, 왜 그 생각을 했나요?": "What would you like to solve or create in this project, and what led you to that idea?",
+  "맵 배율": "Map zoom",
+  "축소": "Zoom out",
+  "확대": "Zoom in",
+  "배율 100%로 복원": "Reset zoom to 100%",
+  "전체 보기": "Fit to view",
+  "내가 준비한 안": "My proposals",
+  "안 {number}": "Proposal {number}",
+  "다른 안 준비하기": "Prepare another proposal",
+  "{ready}개 안 준비 완료 · 팀원 {total}명": "{ready} proposals ready · {total} members",
+  "{ready}/{total}개 준비 완료": "{ready}/{total} ready",
+  "준비할 안을 확인해 주세요.": "Check which proposal you are preparing.",
+  "추가한 안은 회의에서 함께 검토해 주세요.": "Review additional proposals together in a meeting.",
+  "본인이 준비한 안만 수정할 수 있습니다.": "You can only edit your own proposals.",
+  "한 사람당 최대 20개의 안을 준비할 수 있습니다.": "Each member can prepare up to 20 proposals.",
+  "회의 시작": "Start meeting"
 }

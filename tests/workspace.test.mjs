@@ -2,21 +2,21 @@ import {meetingGraph,renderMeeting} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,mountOpeningGraph} from '../public/workspace-graph.mjs';
+import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,openingPhase,ownProfile,sharedProfile} from '../functions/workspace.mjs';
-import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup} from '../functions/project-types.mjs';
+import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('before modules load the shell keeps the account inside its sidebar, preserving legacy entry points',()=>{
  assert.match(html,/<header id="account"[^>]* hidden>/);
@@ -87,7 +87,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects:[]};
@@ -182,7 +182,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -198,7 +198,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
@@ -320,15 +320,15 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>handlers[name]=fn};
   mountOpeningGraph(root,model,positions);
   assert.match(edges.innerHTML,/d="M \d/);assert.doesNotMatch(edges.innerHTML,/object Object|NaN|undefined/);
-  const previous=edges.innerHTML;
+  const previous=edges.innerHTML,previousY=parseFloat(cards[1].style.top);
   handlers.keydown({key:'ArrowDown',shiftKey:true,preventDefault(){},target:{closest:()=>cards[1]}});
-  assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,86);
+  assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,previousY+24);
 });
 
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
   let finish;
   const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
-  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
   run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
   assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
   finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
@@ -594,4 +594,43 @@ test('editing a ready preparation withdraws readiness on the server without chan
  const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(type,fn)=>handlers[type]=fn};
  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,save:async input=>{calls.push(input);return {answer:{revision:5}};}});
  await handlers.click({target:{closest:()=>({dataset:{firstAction:'back'}})}});assert.equal(calls[0].preparation.stage,'review');assert.equal(draft.revision,5);assert.equal(draft.raw,'목표 이유');assert.deepEqual(draft.spans,[{label:'goal',start:0,end:2}]);assert.equal(draft.busy,false);
+});
+
+test('separate proposals from the same author remain separate in preview, meeting and shared maps',()=>{
+ const raw='첫 목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:4},{label:'importance',start:5,end:7}],statement:'첫 목표',reason:''};
+ const answers=[{uid:'owner',content:raw,revision:2,preparation},{uid:'owner',proposalId:'second',content:'둘째목표 이유',revision:1,preparation:{...preparation,statement:'둘째목표'}}],opening={schema:'purpose-v1',answers,mappings:[]};
+ const preview=openingGraph(opening,'problem-solving','owner');assert.equal(preview.nodes.filter(n=>n.kind==='purpose').length,2);
+ const meeting={id:'meeting',question:'함께 보기',requirements:null,candidates:answers.map((a,i)=>({...a,id:'c'+i})),decisions:{},notes:{},phase:'active'};
+ assert.equal(meetingGraph(meeting).nodes.filter(n=>n.kind==='purpose').length,2);
+ const shared=openingGraph({...opening,sharedMappings:meeting.candidates.map(c=>({...c,decision:{status:'accepted'}}))},'problem-solving','owner');assert.equal(shared.nodes.filter(n=>n.kind==='purpose').length,2);
+ assert.equal(openingGraph(opening,'problem-solving','other').nodes.length,0);
+});
+test('Dagre places unequal nodes left to right without overlap and keeps manual positions only until alignment',()=>{
+ const nodes=['a','b','c','d','e'].map(id=>({id})),edges=[{from:'a',to:'c'},{from:'b',to:'d'},{from:'c',to:'e'},{from:'d',to:'e'}],model={nodes,edges},before=structuredClone(model);
+ const sizes=Object.fromEntries(nodes.map((n,i)=>[n.id,{width:300,height:80+i*70}]));
+ const layout=layoutOpeningGraph(model,{},sizes);for(const e of edges)assert.ok(layout.positions.get(e.from).x<layout.positions.get(e.to).x);
+ for(const [i,a] of [...layout.positions.values()].entries())for(const b of [...layout.positions.values()].slice(i+1))assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);
+ assert.deepEqual(model,before);assert.equal(layoutOpeningGraph(model,{a:{x:900,y:800}},sizes).positions.get('a').x,900);assert.notEqual(layout.positions.get('a').x,900);
+ const cyclic=layoutOpeningGraph({nodes,edges:[...edges,{from:'e',to:'a'}]}, {},sizes);assert.ok([...cyclic.positions.values()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+});
+test('zoom scales the full canvas and pointer movement, restores 100% and fits without changing model positions',()=>{
+ const model={nodes:[{id:'a'},{id:'b'}],edges:[{from:'a',to:'b'}]},positions={},view={},events={},zoomEvents={},output={},surface={style:{}},edges={};
+ const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150,setPointerCapture(){}})),svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
+ const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
+ mountOpeningGraph(root,model,positions,view);const startX=parseFloat(cards[0].style.left);
+ const zoom=action=>zoomEvents.click({target:{closest:()=>({dataset:{cloudZoom:action}})}});zoom('in');assert.equal(view.zoom,1.2);assert.equal(stage.style.transform,'scale(1.2)');
+ events.pointerdown({target:{closest:()=>cards[0]},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,startX+50);assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
+ const saved=structuredClone(positions);zoom('out');zoom('reset');assert.equal(view.zoom,1);assert.deepEqual(positions,saved);zoom('fit');assert.ok(parseFloat(surface.style.width)<=800&&parseFloat(surface.style.height)<=400);assert.deepEqual(positions,saved);
+});
+test('an individual question and the extra-proposal action appear without adding multiple empty forms up front',()=>{
+ assert.match(personalQuestion({items:{importance:'required'}}),/왜 그 생각을 했나요/);assert.doesNotMatch(personalQuestion({items:{importance:'later'}}),/왜/);
+ const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let added=0;
+ draft.raw='목표';mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,addAnother:()=>added++});assert.doesNotMatch(root.innerHTML,/다른 안 준비하기/);
+ draft.stage='ready';mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,addAnother:()=>added++});assert.match(root.innerHTML,/다른 안 준비하기/);handlers.click({target:{closest:()=>({dataset:{firstAction:'add'}})}});assert.equal(added,1);
+});
+test('multiple preparations have proposal navigation while meeting start stays in the discussion rail',async()=>{
+ const prep={schema:'purpose-v1',stage:'ready',spans:[],statement:'첫 안',reason:''},opening={schema:'purpose-v1',phase:'active',question:'질문',answers:[{uid:'owner',content:'원문1',revision:1,preparation:prep},{uid:'owner',proposalId:'second',content:'원문2',revision:1,preparation:{...prep,statement:'두 번째 안'}}],preparations:[{uid:'owner',stage:'ready',revision:1},{uid:'owner',proposalId:'second',stage:'ready',revision:1}],mappings:[]};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-proposals/);assert.match(f.app.innerHTML,/안 2/);assert.doesNotMatch(f.app.innerHTML,/<h2>논의<\/h2>/);
+ assert.ok(f.app.innerHTML.indexOf('data-meeting-entry')<f.app.innerHTML.indexOf('class="discussion-content"'));assert.match(f.app.innerHTML,/2개 안 준비 완료/);
+ await f.click('proposal-select',null,'second');assert.match(f.app.innerHTML,/data-id="second" aria-current="page"/);
 });
