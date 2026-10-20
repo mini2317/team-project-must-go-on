@@ -50,7 +50,7 @@ test('unconfigured login leaves the demo usable and never loads Firebase',async(
 test('Google login, persisted-session restoration and logout use Firebase Auth',async()=>{
   const f=fixture();await mount(f.root,config,async()=>f.sdk);
   assert.equal(f.auth.languageCode,'ko');assert.deepEqual(f.calls,['initialize']);
-  assert.equal(f.elements.login.disabled,false);await f.elements.login.click();
+  assert.equal(f.elements.login.disabled,false);assert.equal(f.elements.login.hidden,false);await f.elements.login.click();
   assert.equal(f.elements.identity.textContent,'팀원');assert.equal(f.elements.login.hidden,true);assert.equal(f.elements.logout.hidden,false);
   await f.elements.logout.click();assert.equal(f.elements.login.hidden,false);assert.match(f.elements.status.textContent,/로그아웃했습니다/);
   const restored=fixture({restored:{displayName:'<img onerror=alert(1)>',email:'restored@example.test'}});
@@ -80,7 +80,7 @@ test('initialization or SDK load errors cannot enable an unusable login',async()
 test('login waits until Firebase finishes restoring the existing session',async()=>{
   const f=fixture();let restore;
   f.sdk.onAuthStateChanged=(_auth,next)=>{restore=next;};
-  await mount(f.root,config,async()=>f.sdk);assert.equal(f.elements.login.disabled,true);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'true');
+  await mount(f.root,config,async()=>f.sdk);assert.equal(f.elements.login.disabled,true);assert.equal(f.elements.login.hidden,true);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'true');
   await f.elements.login.click();assert.equal(f.calls.includes('popup'),false);
   restore({displayName:'복원한 팀원'});assert.equal(f.elements.identity.textContent,'복원한 팀원');assert.equal(f.elements.logout.disabled,false);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'false');
 });
@@ -93,6 +93,7 @@ test('SDK loading stays silent and restoration failures reveal useful errors',as
  f.fail({code:'auth/network-request-failed'});assert.match(f.elements.status.textContent,/네트워크/);assert.equal(f.attributes['aria-busy'],'false');
  const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
  assert.match(html,/<header id="account"[^>]*aria-busy="true"/);assert.match(html,/data-account-status[^>]*><\/p>/);assert.doesNotMatch(html,/로그인 준비 중/);
+ assert.match(html,/<button[^>]*data-account-login[^>]*hidden/);
 });
 test('failed signout preserves the signed-in identity, observer failure disables actions',async()=>{
   const f=fixture({restored:{displayName:'기존 팀원'},logoutError:{code:'auth/network-request-failed'}});await mount(f.root,config,async()=>f.sdk);

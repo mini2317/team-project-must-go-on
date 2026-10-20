@@ -72,7 +72,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     lastMessage=message;root.setAttribute('aria-label',t('계정'));root.setAttribute('aria-busy',String(busy||restoring));
     identity.textContent=restoring?'':user?.displayName||user?.email||t('Google 계정');
     identity.title=user?.email||'';
-    login.hidden=!!user;logout.hidden=!user;
+    login.hidden=restoring||!!user;logout.hidden=!user;
     login.disabled=logout.disabled=!ready||busy;
     login.textContent=t(busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
     logout.textContent=t('로그아웃');logout.setAttribute('aria-label',t('로그아웃'));
