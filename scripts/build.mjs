@@ -17,7 +17,7 @@ const version=createHash('sha256').update(sources.join('\0')).digest('hex').slic
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for(const [index,file] of assets.entries()){
-  const source=sources[index].replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|workspace-graph\.mjs|first-session\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
+  const source=sources[index].replaceAll('../functions/project-types.mjs','./project-types.mjs').replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|workspace-graph\.mjs|first-session\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
   await writeFile(`dist/${file}`,source);
 }
 await writeFile('dist/.nojekyll','');

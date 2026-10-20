@@ -91,4 +91,8 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 
 현재 프로필 정책: 이름은 항상 팀원 공개이며 기존 visibility.name=false도 응답에서 이름을 숨기지 않습니다. 입력 길이는 이름 60 / 이메일 254 / GitHub 핸들 39 / 전화번호 30자로 서버와 화면에서 제한합니다. 언어는 계정 DB가 아닌 브라우저에 설정 하단 저장으로 보관합니다.
 
-문제 해결 첫 세션은 `projects.answer`의 선택 preparation(stage/spans/problem/reason)으로 정리를 저장하고, `projects.connect`로 명시적인 맵 스냅샷을 저장합니다. 둘 다 expectedRevision·인증·멤버십을 검사합니다. 각 span은 label/start/end만 허용하며 원문 범위와 비중첩을 검증합니다. purpose-v1은 게임/문제 해결 모두에서 받으며 span 라벨은 goal/importance, 요약은 statement입니다. 이전 스키마의 who/when/what/problem은 과거 문제 해결 흐름 호환으로만 유지합니다. 기존 원문 수정은 연결 스냅샷을 재작성하지 않습니다.
+문제 해결 첫 세션은 `projects.answer`의 선택 preparation(stage/spans/problem/reason)으로 정리를 저장하고, `projects.connect`로 명시적인 맵 스냅샷을 저장합니다. 둘 다 expectedRevision·인증·멤버십을 검사합니다. 각 span은 label/start/end만 허용하며 원문 범위와 비중첩을 검증합니다. purpose-v1은 게임/문제 해결 모두에서 받으며 span 라벨은 goal/importance/solution/evidence, 요약은 statement입니다. 이전 스키마의 who/when/what/problem은 과거 문제 해결 흐름 호환으로만 유지합니다. 기존 원문 수정은 연결 스냅샷을 재작성하지 않습니다.
+
+### 세션 준비 범위 (D75)
+
+`projects.get`의 opening.requirements는 네 항목(goal/importance/solution/evidence)의 required/optional/later와 revision을 반환합니다. later는 이번에 요청하지 않음입니다. `projects.requirements`는 projectId/items/expectedRevision을 받아 인증·멤버십·소유자·항목/모드·버전을 확인하고 범위만 갱신합니다. 실제 답변/연결을 삭제하거나 필수 누락을 서버에서 차단하지 않습니다. 최초 범위는 목표/이유 required, 해결법/자료 later입니다. 팀원은 읽기 전용이며 클라우드 첫 세션에 적용됩니다.

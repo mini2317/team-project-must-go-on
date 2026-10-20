@@ -1,6 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
-import {projectKind} from './project-types.mjs';
+import {projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems} from './project-types.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -30,7 +30,7 @@ export function preparationInput(value,raw) {
   if(!['write','elements','review','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end']);
-    if(!(purpose?['goal','importance']:['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
+    if(!(purpose?PREPARATION_ITEMS.map(item=>item.id):['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
     return {...span};
   }).sort((a,b)=>a.start-b.start);
   if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
@@ -71,7 +71,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.get','projects.answer','projects.connect','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.get','projects.requirements','projects.answer','projects.connect','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -107,7 +107,23 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',question:kind.question,requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements)},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+  }
+  if(action==='projects.requirements'){
+    object(input,['projectId','items','expectedRevision']);
+    object(input.items,PREPARATION_ITEMS.map(item=>item.id));
+    if(PREPARATION_ITEMS.some(item=>!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수·선택·요청하지 않음을 지정해 주세요.');
+    if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','준비 범위 버전을 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 준비 범위를 변경할 수 있습니다.');
+      if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
+      if((project.openingRequirements?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 준비 범위가 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
+      const requirements={items:preparationItems({items:input.items}),revision:input.expectedRevision+1};
+      tx.update(ref,{openingRequirements:requirements,updatedAt:Date.now()});
+      return {requirements};
+    });
   }
   if(action==='projects.answer'||action==='projects.connect'){
     object(input,['projectId','answer','expectedRevision','preparation']);

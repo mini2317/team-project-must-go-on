@@ -1,3 +1,4 @@
+import {PREPARATION_ITEMS,preparationItems} from '../functions/project-types.mjs';
 import {layoutGraph,edgeRoute,dragPosition} from './graph.mjs';
 
 export function openingGraph(opening,projectType){
@@ -12,16 +13,13 @@ export function openingGraph(opening,projectType){
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const child=`${id}:${span.label}:${i}`;
-        nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유'}[span.label],content,span,...base});
-        edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance'}[span.label]});
+        nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유',solution:'해결법',evidence:'자료'}[span.label],content,span,...base});
+        edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance',solution:'has_solution',evidence:'has_material'}[span.label]});
       }
-      // shortcut: 첫 질문의 두 역할만 점검한다. 문맥별 후속 질문을 연결할 때 확장한다.
-      if(purpose&&latest.get(mapping.uid)===mapping)for(const [role,label,question,reason,relation] of [
-        ['goal','해결·달성하려는 것','무엇을 해결하거나 달성하려는 건가요?','프로젝트에서 하려는 일을 구체화하려고 필요해요.','describes_goal'],
-        ['importance','중요한 이유','왜 그것이 중요하다고 생각하나요?','이 방향을 선택할 이유를 살펴보려고 필요해요.','has_importance']
-      ])if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim())){
+      // Only explicit preparation roles are checked; this does not infer missing meaning from prose.
+      if(purpose&&latest.get(mapping.uid)===mapping)for(const {id:role,label,question,reason,relation} of PREPARATION_ITEMS.filter(item=>opening.requirements||['goal','importance'].includes(item.id)))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim())){
         const gap=`gap:${id}:${role}`;
-        nodes.push({id:gap,kind:'gap',temporary:true,label,content:'',role,question,reason,anchor:id,ownerUid:mapping.uid});
+        nodes.push({id:gap,kind:'gap',temporary:true,label,content:'',role,question,reason,anchor:id,ownerUid:mapping.uid,mode:preparationItems(opening.requirements)[role]});
         edges.push({from:id,to:gap,relation,temporary:true});
       }
     }

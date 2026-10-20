@@ -2,7 +2,7 @@ import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {openingGraph,mountOpeningGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace} from './account.mjs';
-import {PROJECT_TYPES,projectKind} from './project-types.mjs';
+import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems} from './project-types.mjs';
 import {t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES} from './locale.mjs';
 
 const errorText=error=>{
@@ -21,7 +21,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const projectTabs=[['sessions','세션','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','버전','branch'],['reports','보고서','report']];
   let projectTab=projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let graphPositions={},graphSelection=null,loading=false,firstDraft=null;
+  let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null;
   let currentRender=null,settingsDraft=null,lastLanguage=language(),view=['journey','settings'].includes(params.get('view'))?params.get('view'):'projects';
   const accountRoot=globalThis.document?.querySelector('#account');
   function paint(render,title,body,active='projects',actions='') {
@@ -92,19 +92,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderIdeas(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
     const graph=openingGraph(opening,project.projectType),selected=graph.nodes.find(n=>n.id===graphSelection);
-    const cards=graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.temporary?'info':n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',goal:'solution',importance:'info'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.temporary?t(n.question):n.kind==='question'?t(n.content):n.content)}</strong>${n.temporary?`<small>${t('가노드 · 아직 연결되지 않음')}</small>`:n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('');
+    if(!graph.nodes.some(n=>n.kind!=='question'&&!n.temporary))return `<section class="project-empty-view cloud-ideas-empty"><h2>${t('아이디어 맵')}</h2><div class="project-empty-content">${icon('map')}<h3>${t('아직 연결된 아이디어가 없어요.')}</h3><p>${t('세션에서 생각을 정리하면 여기에 노드와 연결이 쌓여요.')}</p><button class="primary" data-workspace-action="project-tab" data-tab="sessions">${t('세션에서 시작하기')} ${icon('next')}</button></div></section>`;
+    const cards=graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.temporary?'info':n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',goal:'solution',importance:'info',solution:'solution',evidence:'report'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.temporary?t(n.question):n.kind==='question'?t(n.content):n.content)}</strong>${n.temporary?`<small>${t('가노드 · 아직 연결되지 않음')} · ${t(n.mode==='later'?'다음에 다룰 내용':PREPARATION_MODES.find(mode=>mode.id===n.mode)?.label||'필수')}</small>`:n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('');
     let inspector='';
     if(selected){
       const anchor=graph.nodes.find(n=>n.id===selected.anchor);
-      const detail=selected.temporary?`<p class="cloud-gap-status">${t('가노드 · 아직 연결되지 않음')}</p><p>${esc(t(selected.question))}</p><h4>${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}`;
+      const detail=selected.temporary?`<p class="cloud-gap-status">${t('가노드 · 아직 연결되지 않음')} · ${t(selected.mode==='later'?'이번에는 요청하지 않음':PREPARATION_MODES.find(mode=>mode.id===selected.mode)?.label||'필수')}</p><p>${esc(t(selected.question))}</p><h4>${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}`;
       inspector=`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'첫 질문':'제안'))}</h3>${detail}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`;
     }
-    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div>${inspector}</div>${!graph.nodes.length?`<p>${t(opening?.schema==='purpose-v1'?'방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':project.projectType==='problem-solving'?'문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':'첫 답변을 남기면 제안 노드로 연결됩니다.')}</p>`:''}</section>`;
+    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div>${inspector}</div></section>`;
   }
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
     const emptyText={versions:'버전 기록을 준비하고 있어요.',reports:'보고서를 준비하고 있어요.'};
-    const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='sessions'?`<section class="project-session-view"><h2>${t('세션')}</h2>${renderOpening()||info(t('이 프로젝트에는 아직 첫 질문이 없어요.'))}</section>`:`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
+    const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='sessions'?`<section class="project-session-view"><h2>${t('세션')}</h2>${renderRequirements()}${renderOpening()||info(t('이 프로젝트에는 아직 첫 질문이 없어요.'))}</section>`:`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
     if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType),graphPositions);
@@ -133,12 +134,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(result.mapping)opening.mappings=[...(opening.mappings||[]).filter(m=>m.id!==result.mapping.id),result.mapping];
       return result;
     };
-    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,
+    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,requirements:opening.requirements,
       remember:draft=>{try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
       save:input=>send('projects.answer',input).catch(error=>{throw new Error(errorText(error));}),
       connect:input=>send('projects.connect',input).catch(error=>{throw new Error(errorText(error));}),
       goMap:()=>{projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();}
     });
+  }
+  function renderRequirements(){
+    if(!opening||!projectKind(project.projectType))return '';
+    const editable=project.ownerId===state.user.uid,items=requirementsDraft||preparationItems(opening.requirements);
+    return `<form class="session-requirements" data-workspace-form="requirements" data-revision="${opening.requirements?.revision||0}"><header><div><h3>${t('어디까지 준비할까요?')}</h3><p>${t('이번 세션에서 팀원이 준비할 내용을 정해요.')}</p></div>${editable?`<button type="submit" ${requirementsDraft?'class="primary"':''}>${t('준비 범위 저장')}</button>`:''}</header><table><caption class="sr-only">${t('준비 요구 목록')}</caption><thead><tr><th scope="col">${t('준비 항목')}</th>${editable?PREPARATION_MODES.map(mode=>`<th scope="col">${mode.symbol} ${t(mode.label)}</th>`).join(''):`<th scope="col">${t('준비 기준')}</th>`}</tr></thead><tbody>${PREPARATION_ITEMS.map(item=>`<tr><th scope="row">${t(item.label)}</th>${editable?PREPARATION_MODES.map(mode=>`<td><label class="requirement-choice"><input type="radio" name="${item.id}" value="${mode.id}" data-preparation-item aria-label="${t(item.label)} · ${t(mode.label)}" ${items[item.id]===mode.id?'checked':''}><span aria-hidden="true">${mode.symbol}</span></label></td>`).join(''):`<td>${PREPARATION_MODES.find(mode=>mode.id===items[item.id]).symbol} ${t(PREPARATION_MODES.find(mode=>mode.id===items[item.id]).label)}</td>`}</tr>`).join('')}</tbody></table><p class="workspace-status" data-workspace-status role="status" ${requirementsDraft?'':'hidden'}>${requirementsDraft?t('준비 범위를 저장하면 팀원에게 적용돼요.'):''}</p></form>`;
   }
   function renderOpening(){
     if(!opening)return '';
@@ -163,10 +169,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     try {
       const account=await call('account');if(version!==epoch)return;
       profile=account.profile;accountLoaded=true;projects=account.projects;
-      if(view==='settings'){if(workspaceId&&profile){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;opening=result.opening||null;}loading=false;renderSettings();return;}
+      if(view==='settings'){if(workspaceId&&profile){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;}loading=false;renderSettings();return;}
       if(!profile||editing){loading=false;renderProfile();return;}
       if(invitation){const preview=await call('invites.preview',{code:invitation});if(version===epoch){loading=false;renderInvite(preview);}return;}
-      if(workspaceId){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;opening=result.opening||null;loading=false;renderProject();return;}
+      if(workspaceId){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;loading=false;renderProject();return;}
       loading=false;
       if(creation){renderCreation();return;}
       view==='journey'?renderJourney():renderHome();
@@ -196,7 +202,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     activeDialog='invite';const d=app.querySelector('#workspace-dialog');
     d.innerHTML=`<h2>${t('팀원 초대')}</h2><p class="home-description">${t('7일 동안 최대 20명이 참여할 수 있는 코드와 링크를 만듭니다. 새로 발급하면 이전 초대는 비활성화됩니다.')}</p><p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions"><button data-workspace-action="revoke">${t('기존 초대 비활성화')}</button><button class="primary" data-workspace-action="issue-invite">${t('초대 발급')}</button><button data-workspace-action="modal-close">${t('닫기')}</button></div>`;if(!d.open)d.showModal();
   }
-  app.addEventListener('change',event=>{if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
+  app.addEventListener('change',event=>{if(event.target.matches('[data-preparation-item]')&&!busy){requirementsDraft={...(requirementsDraft||preparationItems(opening.requirements)),[event.target.name]:event.target.value};const status=app.querySelector('.session-requirements [data-workspace-status]');if(status){status.hidden=false;status.textContent=t('준비 범위를 저장하면 팀원에게 적용돼요.');}app.querySelector('.session-requirements button[type=submit]')?.classList.add('primary');}if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
   app.addEventListener('click',async event=>{
     if(!event.target.closest('[data-account-menu]'))accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
     const button=event.target.closest('[data-workspace-action]');if(!button)return;if(busy||loading||firstDraft?.busy){event.preventDefault?.();return;}
@@ -239,7 +245,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
   });
   app.addEventListener('submit',async event=>{
-    const form=event.target.closest('[data-workspace-form]');if(!form)return;event.preventDefault();if(busy)return;
+    const form=event.target.closest('[data-workspace-form]');if(!form)return;event.preventDefault();if(busy||firstDraft?.busy)return;
     const kind=form.dataset.workspaceForm,data=Object.fromEntries(new FormData(form));
     if(kind==='create'){
       if(!creation||form.dataset.requestId!==creation.requestId)return;
@@ -251,17 +257,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
     const version=epoch,uid=state.user?.uid;
     busy=true;form.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);
+    if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=true);
     const status=form.querySelector('[data-workspace-status]');status.textContent=t('저장 중…');status.hidden=false;
     try {
       if(kind==='settings'){const fields=Object.fromEntries(['name','email','github','phone'].map(key=>[key,data[key]||'']));const visibility=Object.fromEntries(['name','email','github','phone'].map(key=>[key,key==='name'||data[`public-${key}`]==='on']));const result=await call('profile.save',{...fields,visibility});if(version===epoch){setLanguage(language());profile=result.profile;members=members.map(member=>member.uid===uid?{...member,...profile}:member);settingsDraft=null;renderSettings();message(t('변경 사항을 저장했어요.'),true);}}
       if(kind==='profile'){await call('profile.save',data);if(version===epoch){editing=false;await refresh();}}
       if(kind==='create'){const draft=creation,{name,projectType,requestId}=draft;const result=await call('projects.create',{name,projectType,requestId});if(version===epoch&&creation===draft){draft.project=result.project;draft.step=2;try{draft.invite=await call('invites.create',{projectId:draft.project.id});}catch(error){draft.inviteError=errorText(error);}if(version!==epoch||creation!==draft)return;renderCreation();if(draft.inviteError)message(draft.inviteError);}}
+      if(kind==='requirements'){const result=await call('projects.requirements',{projectId:project.id,items:data,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.requirements=result.requirements;requirementsDraft=null;renderProject();message(t('준비 범위를 저장했어요.'),true);}}
       if(kind==='opening'){const result=await call('projects.answer',{projectId:project.id,answer:data.answer,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.answers=opening.answers.filter(a=>a.uid!==uid).concat({uid,...result.answer});answerDraft=null;renderProject();message(t('첫 답변을 저장했어요.'),true);}}
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);
       if(kind==='accept'){const result=await call('invites.accept',{code:invitation});if(state.user?.uid===uid)location.assign(`?workspace=${result.project.id}&tab=sessions`);}
-    } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=false);}
+    } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=false);if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=false);}
   });
   const stopLanguage=watchLanguage(localize);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){profile=null;accountLoaded=false;project=null;members=[];projects=[];opening=null;firstDraft=null;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){profile=null;accountLoaded=false;project=null;members=[];projects=[];opening=null;firstDraft=null;requirementsDraft=null;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;void refresh();});
   return ()=>{stopLanguage();stopAccount?.();};
 }

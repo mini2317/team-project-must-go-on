@@ -50,6 +50,22 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.ok(data.members.some(p=>p.email==='owner@example.test'));assert.equal((await call(member,'account')).projects.length,1);
     await rejects(call(member,'invites.revoke',{projectId:id}),'PERMISSION_DENIED');
   });
+  await t.test('shared preparation scope is owner-only, validates all modes and rejects stale revisions without touching answers',async()=>{
+    const initial=(await call(member,'projects.get',{projectId:id})).opening;
+    assert.deepEqual(initial.requirements,{revision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
+    const items={goal:'required',importance:'optional',solution:'required',evidence:'later'},input={projectId:id,expectedRevision:0,items};
+    await rejects(call(member,'projects.requirements',input),'PERMISSION_DENIED');
+    await rejects(call(outsider,'projects.requirements',input),'PERMISSION_DENIED');
+    for(const bad of [{...input,ownerId:member.uid},{...input,items:{...items,evidence:'arbitrary'}},{...input,items:{goal:'required'}},{...input,items:{...items,unknown:'later'}},{...input,expectedRevision:-1}])await rejects(call(owner,'projects.requirements',bad),'INVALID_ARGUMENT');
+    const result=await call(owner,'projects.requirements',input);assert.deepEqual(result.requirements,{revision:1,items});
+    await rejects(call(owner,'projects.requirements',{...input,items:{...items,solution:'later'}}),'FAILED_PRECONDITION');
+    const shared=(await call(member,'projects.get',{projectId:id})).opening;assert.deepEqual(shared.requirements,result.requirements);assert.deepEqual(shared.answers,initial.answers);assert.deepEqual(shared.mappings,initial.mappings);
+    const answer='해결법: 도구 만들기\n자료: 참고 링크',preparation={schema:'purpose-v1',stage:'review',statement:'도구 만들기',reason:'',spans:[{label:'solution',start:0,end:11},{label:'evidence',start:12,end:21}]};
+    const own=(await call(outsider,'projects.create',{name:'준비 범위 보존',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+    const connected=await call(outsider,'projects.connect',{projectId:own,expectedRevision:0,answer,preparation});
+    await call(outsider,'projects.requirements',{projectId:own,expectedRevision:0,items:{goal:'later',importance:'later',solution:'later',evidence:'later'}});
+    const preserved=(await call(outsider,'projects.get',{projectId:own})).opening;assert.deepEqual(preserved.mappings[0],connected.mapping);assert.equal(preserved.answers[0].content,answer);
+  });
   await t.test('profile changes reach teammates and phone remains optional',async()=>{
     await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'});
     const data=await call(owner,'projects.get',{projectId:id});assert.equal(data.members.find(m=>m.uid===member.uid).phone,'010-1234-5678');
