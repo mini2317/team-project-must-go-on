@@ -92,7 +92,8 @@ export async function handleWorkspace(request,db) {
     return {profile:ownProfile(profile),projects:projects.docs.filter(d=>!d.data().deletedAt).map(d=>({...summary(d.id,d.data()),ownAnswer:d.data().openingAnswers?.[uid]?{revision:d.data().openingAnswers[uid].revision,updatedAt:d.data().openingAnswers[uid].updatedAt}:null})).sort((a,b)=>b.updatedAt-a.updatedAt)};
   }
   if(action==='profile.save') {
-    const profile=profileInput(input),now=Date.now();
+    // The contact email is the signed-in account's email and cannot be edited.
+    const accountEmail=request.auth?.token?.email,profile=profileInput({...input,...(accountEmail?{email:accountEmail}:{})}),now=Date.now();
     await profileRef.set({...profile,completedAt:now,updatedAt:now},{merge:true});
     return {profile:ownProfile((await profileRef.get()).data())};
   }

@@ -18,18 +18,17 @@ export function openingGraph(opening,projectType,viewerUid){
       if(mapping.preparation.schema==='purpose-v1'&&latest.get(mapping.uid)!==mapping)continue;
       const prep=mapping.preparation,purpose=prep.schema==='purpose-v1',id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
       nodes.push({id,type:'problem',kind:purpose?'purpose':'problem',label:mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
+      // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
+      const ROLE_ORDER=['who','when','what',...PREPARATION_ITEMS.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
-        const child=`${id}:${span.label}:${i}`;
-        nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유',solution:'해결법',evidence:'자료'}[span.label],content,span,...base});
-        edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance',solution:'has_solution',evidence:'has_material'}[span.label]});
+        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유',solution:'해결법',evidence:'자료'}[span.label],content,span,...base},relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance',solution:'has_solution',evidence:'has_material'}[span.label]});
       }
-      // Only explicit preparation roles are checked; this does not infer missing meaning from prose.
-      if(purpose&&latest.get(mapping.uid)===mapping)for(const {id:role,label,question,reason,relation} of PREPARATION_ITEMS.filter(item=>opening.requirements||['goal','importance'].includes(item.id)))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim())){
-        const gap=`gap:${id}:${role}`;
-        nodes.push({id:gap,kind:'gap',temporary:true,label,content:'',role,question,reason,anchor:id,ownerUid:mapping.uid,mode:preparationItems(opening.requirements)[role]});
-        edges.push({from:id,to:gap,relation,temporary:true});
-      }
+      // Only explicit preparation roles are checked; this does not infer missing meaning from prose. Excluded items get no placeholder.
+      const modes=preparationItems(opening.requirements);
+      if(purpose&&latest.get(mapping.uid)===mapping)for(const {id:role,label,question,reason,relation} of PREPARATION_ITEMS.filter(item=>(opening.requirements||['goal','importance'].includes(item.id))&&modes[item.id]!=='later'))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
+        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason,anchor:id,ownerUid:mapping.uid,mode:modes[role]},relation,temporary:true});
+      for(const child of children.sort((x,y)=>x.order-y.order||x.start-y.start)){nodes.push(child.node);edges.push({from:id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});}
     }
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 · 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
     return {nodes,edges};

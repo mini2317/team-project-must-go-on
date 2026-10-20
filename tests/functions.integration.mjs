@@ -26,7 +26,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal((await call(newcomer,'account')).profile,null);
     await rejects(call(newcomer,'projects.create',{name:'금지',requestId:randomUUID()}),'FAILED_PRECONDITION');
     await rejects(call(owner,'projects.create',{name:'금지',ownerId:outsider.uid,requestId:randomUUID()}),'INVALID_ARGUMENT');
-    await rejects(call(owner,'profile.save',{name:'팀원',email:'x',github:'bad'}),'INVALID_ARGUMENT');
+    await rejects(call(owner,'profile.save',{name:'팀원',email:'x',github:'bad handle!'}),'INVALID_ARGUMENT');
   });
   await t.test('creating a blank project is idempotent and isolated to its owner',async()=>{
     const input={name:'새 팀 프로젝트',projectType:'game',requestId:randomUUID()};
@@ -47,7 +47,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const results=await Promise.all([call(member,'invites.accept',{code}),call(member,'invites.accept',{code})]);
     assert.equal(results.filter(r=>r.alreadyJoined===false).length,1);
     const data=await call(member,'projects.get',{projectId:id});assert.equal(data.members.length,2);assert.ok(results.every(result=>result.project.accessRevision===data.project.accessRevision));
-    assert.ok(data.members.some(p=>p.email==='owner@example.test'));assert.equal((await call(member,'account')).projects.length,1);
+    assert.ok(data.members.some(p=>p.email===owner.email));assert.equal((await call(member,'account')).projects.length,1);
     await rejects(call(member,'invites.revoke',{projectId:id}),'PERMISSION_DENIED');
   });
   await t.test('shared preparation scope is owner-only, validates all modes and rejects stale revisions without touching answers',async()=>{
@@ -84,11 +84,13 @@ test('callable authentication, onboarding, project ownership, invitation and con
   });
   await t.test('profile changes reach teammates and phone remains optional',async()=>{
     await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678',visibility:{name:true,email:true,github:true,phone:true}});
+    // A different contact email in the request is ignored: the account email is kept.
+    assert.equal((await call(member,'account')).profile.email,member.email);
     const data=await call(owner,'projects.get',{projectId:id});assert.equal(data.members.find(m=>m.uid===member.uid).phone,'010-1234-5678');
     await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
   });
   await t.test('contacts stay private unless marked public, while owners keep their own values',async()=>{
-    const fields={name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false};
+    const fields={name:'변경한 이름',email:member.email,github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false};
     assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true});
     await call(member,'profile.save',{...fields,visibility:hidden});
     const team=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);

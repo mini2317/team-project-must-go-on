@@ -24,3 +24,5 @@ export const openingQuestion=items=>{
 };
 // Composed questions are translated sentence by sentence.
 export const translateQuestion=(question,t)=>String(question||'').split(/(?<=\?)\s+/).map(part=>t(part)).join(' ');
+// Long composed questions read better as the main question plus a short list of follow-up questions.
+export const questionMarkup=(question,t,esc)=>{const [main,...more]=String(question||'').split(/(?<=\?)\s+/).filter(Boolean).map(part=>esc(t(part)));return `<span class="question-main">${main||''}</span>${more.length?`<ul class="question-more">${more.map(part=>`<li>${part}</li>`).join('')}</ul>`:''}`;};

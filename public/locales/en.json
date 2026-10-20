@@ -342,12 +342,14 @@
   "아직 미리 볼 준비가 없어요.": "Nothing to preview yet.",
   "준비하기에서 생각을 적고 표시하면 맵에 어떻게 들어갈지 여기에서 미리 볼 수 있어요. 나에게만 보여요.": "Write and mark your thoughts in Prepare to preview how they would enter the map. Only you can see it.",
   "내 준비가 맵에 어떻게 들어갈지 보여 주는 미리보기예요. 나에게만 보이고, 회의를 마무리해야 확정돼요.": "This previews how your preparation would enter the map. Only you can see it; it becomes official when a meeting wraps up.",
-  "팀원에게 받은 초대 코드나 초대 링크를 붙여 넣으세요.": "Paste the invite code or link you received from your teammate.",
-  "코드 또는 링크": "Code or link",
   "초대를 열 수 없어요": "This invitation can’t be opened",
   "초대 코드가 틀렸거나, 기간이 지났거나, 참여 인원이 다 찼을 수 있어요.": "The code may be wrong, expired, or already used by as many people as allowed.",
   "초대한 팀원에게 새 초대 링크나 코드를 요청해 주세요.": "Ask the teammate who invited you for a new link or code.",
   "다른 코드 입력": "Enter another code",
   "내 프로젝트로": "Go to my projects",
-  "유효하지 않거나 만료된 초대 코드예요. 초대한 팀원에게 새 코드를 요청해 주세요.": "That code is invalid or expired. Ask the teammate who invited you for a new one."
+  "로그인한 Google 계정 이메일이에요.": "This is the email of your signed-in Google account.",
+  "팀원에게 받은 초대 코드를 입력하세요.": "Enter the invite code you received from your teammate.",
+  "프로젝트를 열 수 없어요": "This project can’t be opened",
+  "주소가 잘못됐거나, 삭제된 프로젝트이거나, 더 이상 팀원이 아닐 수 있어요.": "The address may be wrong, the project may have been deleted, or you may no longer be a member.",
+  "다시 참여하려면 팀원에게 초대를 요청해 주세요.": "To join again, ask a teammate for an invitation."
 }
