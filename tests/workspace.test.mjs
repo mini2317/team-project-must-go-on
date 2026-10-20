@@ -14,6 +14,33 @@ const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url)
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
 const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:''}});
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
+test('before modules load the shell keeps the account inside its sidebar, preserving legacy entry points',()=>{
+ assert.match(html,/<header id="account"[^>]* hidden>/);
+ for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false]]){
+  const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:node=>{assert.equal(node,account);account.parent='sidebar';}})};
+  runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
+  assert.equal(account.hidden,false);assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,new RegExp(`data-loading-view="${kind}"`));assert.match(app.innerHTML,/workspace-page-heading/);
+  assert.equal(app.innerHTML.includes('workspace-project'),project);assert.equal(app.innerHTML.includes('home-join'),search==='');
+ }
+ for(const search of ['?demo=1','?project=legacy','?flow=differentiation']){
+  const account={hidden:true};let overwritten=false;
+  runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:{set innerHTML(_){overwritten=true;}}}});
+  assert.equal(account.hidden,false);assert.equal(overwritten,false);
+ }
+});
+
+test('the home join action stays in the page heading throughout pending and loaded states',async()=>{
+ let complete,observer;
+ const app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ mount({app,icon:()=>'',esc:String,watch:fn=>{observer=fn;fn({ready:false,user:null});},call:()=>new Promise(resolve=>complete=resolve)});
+ const heading=()=>app.innerHTML.match(/<header class="workspace-page-heading">([\s\S]*?)<\/header>/)[1];
+ assert.match(heading(),/class="home-join" disabled/);assert.match(app.innerHTML,/workspace-skeleton/);
+ observer({ready:true,user:{uid:'owner'}});assert.match(heading(),/home-join/);
+ complete({profile:{name:'가상'},projects:[]});await new Promise(resolve=>setImmediate(resolve));
+ assert.match(heading(),/class="home-join" data-workspace-action="join"/);assert.doesNotMatch(app.innerHTML,/home-toolbar|workspace-skeleton/);
+ assert.ok(app.innerHTML.indexOf('data-workspace-action="join"')<app.innerHTML.indexOf('workspace-page-content'));
+});
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
   const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
   assert.deepEqual(profileInput(valid),{...valid,github:'team-member'});
