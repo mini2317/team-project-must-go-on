@@ -1,0 +1,27 @@
+import {layoutGraph,edgeRoute,dragPosition} from './graph.mjs';
+
+export function openingGraph(opening){
+  if(!opening)return {nodes:[],edges:[]};
+  const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
+  return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
+}
+export function mountOpeningGraph(root,model,positions={}){
+  if(!root?.querySelectorAll)return;
+  const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
+  const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
+  const layout=layoutGraph(model.nodes,model.edges,positions,sizes);
+  const draw=()=>{
+    stage.style.width=`${Math.max(layout.width,...[...layout.positions.values()].map(p=>p.x+p.width+60))}px`;
+    stage.style.height=`${Math.max(layout.height,...[...layout.positions.values()].map(p=>p.y+p.height+60))}px`;
+    for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
+    const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path d="${edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout).path}" marker-end="url(#cloud-arrow)"/>`).join('');
+  };
+  draw();let drag=null,suppress=false;
+  root.addEventListener('pointerdown',e=>{const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start:{...layout.positions.get(card.dataset.cloudNode)},moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;layout.positions.set(drag.id,dragPosition(drag.start,dx,dy,1));draw();});
+  const release=e=>{if(!drag)return;if(drag.moved){if(e.type==='pointercancel'){layout.positions.set(drag.id,drag.start);draw();}else positions[drag.id]={...layout.positions.get(drag.id)};suppress=true;}drag=null;};
+  root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
+  root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
+  root.addEventListener('keydown',e=>{const card=e.target.closest('[data-cloud-node]'),step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];if(!card||!e.shiftKey||!step)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);positions[id]={...p};draw();});
+}

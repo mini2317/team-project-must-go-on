@@ -170,5 +170,16 @@
   "example.test의 가상 이메일을 입력해 주세요.": "Enter a virtual email address at example.test.",
   "항상 공개": "Always visible",
   "이름은 항상 팀원에게 공개됩니다.": "Your name is always visible to teammates.",
-  "언어는 변경 저장을 누르면 이 브라우저에 저장됩니다.": "Save changes to remember the language in this browser."
+  "언어는 변경 저장을 누르면 이 브라우저에 저장됩니다.": "Save changes to remember the language in this browser.",
+  "아이디어 맵": "Idea map",
+  "좌→우 정렬": "Arrange left to right",
+  "제안": "Proposal",
+  "작성자": "Author",
+  "출처": "Source",
+  "첫 답변을 남기면 제안 노드로 연결됩니다.": "Your first answer will appear as a proposal node.",
+  "초대 다시 시도": "Retry invitation",
+  "초대 QR코드": "Invitation QR code",
+  "초대 없이 시작하기": "Start without inviting",
+  "제안 · 미확정": "Proposal · Unconfirmed",
+  "질문에 대한 제안": "Proposal for this question"
 }
