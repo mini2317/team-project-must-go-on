@@ -387,7 +387,7 @@ test('preparation scope keeps the goal always required and lists three states fo
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
- assert.match(f.app.innerHTML,/aria-label="해결법 · 선택" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 이번엔 제외" checked/);
+ assert.match(f.app.innerHTML,/aria-label="해결법 · 권장" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 이번엔 제외" checked/);
  assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,9);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.match(f.app.innerHTML,/항상 필수/);
  assert.match(f.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should we prepare this time/);
@@ -534,6 +534,6 @@ test('contacts without an explicit public choice are hidden from teammates; the 
 test('the first-session navigator lists the scope with mode colors and only owners get the edit button',()=>{
  const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
  const owner=render(true),member=render(false);
- assert.match(owner,/class="prep-scope"/);assert.match(owner,/<li class="mode-required">/);assert.match(owner,/<li class="mode-optional">/);assert.match(owner,/요청하지 않음 · 해결법 · 자료/);
+ assert.match(owner,/class="prep-scope"/);assert.match(owner,/<li class="mode-required">/);assert.match(owner,/<ul class="prep-recommended"><li class="mode-optional">/);assert.doesNotMatch(owner,/해결법|자료/);assert.ok(owner.indexOf('mode-required')<owner.indexOf('mode-optional'));
  assert.match(owner,/data-workspace-action="requirements-edit"/);assert.doesNotMatch(member,/requirements-edit/);assert.doesNotMatch(owner,/first-preparation-list/);
 });

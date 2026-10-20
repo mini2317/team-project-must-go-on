@@ -152,7 +152,7 @@ export async function handleWorkspace(request,db) {
   if(action==='projects.requirements'||action==='projects.start'){
     object(input,['projectId','items','expectedRevision']);
     object(input.items,PREPARATION_ITEMS.map(item=>item.id));
-    if(PREPARATION_ITEMS.some(item=>!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수·선택·요청하지 않음을 지정해 주세요.');
+    if(PREPARATION_ITEMS.some(item=>!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수·권장·요청하지 않음을 지정해 주세요.');
     if(PREPARATION_ITEMS.some(item=>item.locked&&input.items[item.id]!=='required'))error('invalid-argument','해결·달성하려는 것은 항상 필수입니다.');
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','준비 범위 버전을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);

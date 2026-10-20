@@ -594,7 +594,6 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 @media(prefers-reduced-motion:reduce){.requirement-pill,.requirement-pill::before,.requirement-choice span{transition:none}}
 @media(max-width:650px){.requirement-pill::before,.requirement-choice span{width:36px}.requirement-pill,.requirement-choice span{height:36px}}
 .requirement-segment.is-locked .requirement-pill{opacity:1}.requirement-segment.is-locked .requirement-choice{cursor:default}.requirement-segment.is-locked .requirement-choice span{color:#fff;font-weight:700}
-.requirement-segment.is-locked small{grid-column:2/4;color:var(--muted);font-size:13px}
 /* Discussion flow: a light vertical stepper; only the current step shows its description. */
 .discussion-layout{grid-template-columns:184px minmax(0,1fr);gap:40px}
 .discussion-flow-node{margin:0;padding:0 0 22px;gap:12px;background:none;border:0;border-radius:0;box-shadow:none;color:#98a1b3}
@@ -646,3 +645,24 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .prep-excluded{display:flex;align-items:center;gap:8px;margin:0;padding:12px 0;border-top:1px solid #eef1f6;font-size:13px;color:var(--muted)}.prep-excluded .prep-mode{width:20px;height:20px;font-size:12px;background:#f3f4f7;color:var(--mode-later)}
 .first-nav-note{font-size:13px;line-height:1.7;color:var(--muted);margin:0}
 .first-navigator .mode-badge{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:650;vertical-align:2px;color:#fff;background:var(--mode-required)}.first-navigator .mode-badge.mode-optional{background:var(--mode-optional);color:#3b2a00}.first-navigator .mode-badge.mode-later{background:#f3f4f7;color:var(--mode-later)}
+/* Compact highlight cards: one warning at the top, no per-card badges or outlines. */
+.first-navigator .first-field{margin-top:10px;padding:12px 14px}.first-navigator .first-field header button{padding:6px}
+.first-navigator .first-field-content{margin-top:6px}
+.first-field-empty{font-size:13px;color:#a3aab8}
+.first-field.needs-input{outline:0}.first-field.needs-input .first-field-empty{color:#b45309}
+.first-mode-tag{margin-left:6px;font-size:12px;font-weight:500;color:var(--muted)}
+.prep-recommended{border-top:1px solid #e3e7ee;margin-top:4px!important;padding-top:4px!important}
+/* Scope picker: one compact three-icon control per item; mode meanings live behind the (i) button. */
+.scope-list-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;color:var(--muted);margin:4px 0 6px}
+.scope-help{position:relative}.scope-help summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:var(--muted)}.scope-help summary::-webkit-details-marker{display:none}.scope-help summary:hover,.scope-help[open] summary{background:#eef1fc;color:var(--accent)}.scope-help summary .icon{width:16px;height:16px}
+.scope-help table{position:absolute;z-index:5;top:32px;left:0;width:max-content;max-width:min(380px,80vw);border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px #1f2a4414;overflow:hidden}
+.session-requirements .scope-help th,.session-requirements .scope-help td{padding:10px 14px;text-align:left;width:auto;font-size:13px;font-weight:500;color:#263149;border-bottom:1px solid #eef1f6;white-space:normal}.session-requirements .scope-help td{color:var(--muted)}.session-requirements .scope-help tr:last-child>*{border-bottom:0}.session-requirements .scope-help th{white-space:nowrap}
+.scope-list ul{list-style:none;margin:0;padding:0}
+.scope-list li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eef1f6}.scope-list li:last-child{border-bottom:0}
+.scope-item{flex:1;min-width:0;font-size:16px;font-weight:650}.scope-locked-note{font-size:12px;color:var(--muted)}
+.scope-list .requirement-segment{grid-template-columns:repeat(3,48px);width:max-content;padding:4px;border:1.5px solid #e1e5ec;border-radius:14px;background:#fff}
+.scope-list .requirement-pill{left:4px;width:48px;height:34px}.scope-list .requirement-pill::before{width:40px;border-radius:10px}
+.scope-list .requirement-choice span{width:48px;height:34px;font-size:18px}
+.scope-list .requirement-choice:not(:has(input:checked)) span{color:#c4c9d3}.scope-list .requirement-choice:not(:has(input:checked)):hover span{color:#8a93a5}
+.scope-list .requirement-choice.is-off span{color:#dde1e8}
+.scope-list{max-width:560px}
