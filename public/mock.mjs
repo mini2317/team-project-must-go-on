@@ -160,27 +160,27 @@ export function sampleAnalysis(raw) {
   const fields=fieldsFromSpans(raw,spans);
   return {method:'rules',fields,spans,missing:Object.keys(fields).filter(k=>!fields[k].trim())};
 }
-export function normalizeSpans(raw,spans) {
+export function normalizeSpans(raw,spans,labels=['who','when','what']) {
   if(!Array.isArray(spans)||spans.length>200)fail('원문 구간이 올바르지 않습니다.');
   const result=spans.map(s=>{
-    if(!s||!['who','when','what'].includes(s.label)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<0||s.end>raw.length||s.end<=s.start)fail('원문 안에서 구간을 선택해 주세요.');
+    if(!s||!labels.includes(s.label)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<0||s.end>raw.length||s.end<=s.start)fail('원문 안에서 구간을 선택해 주세요.');
     return {label:s.label,start:s.start,end:s.end,text:raw.slice(s.start,s.end)};
   }).sort((a,b)=>a.start-b.start);
   if(result.some((s,i)=>i&&result[i-1].end>s.start))fail('원문 구간이 서로 겹칩니다.');
   return result;
 }
-export function fieldsFromSpans(raw,spans) {
-  return Object.fromEntries(['who','when','what'].map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end)).join('\n')]));
+export function fieldsFromSpans(raw,spans,labels=['who','when','what']) {
+  return Object.fromEntries(labels.map(k=>[k,spans.filter(s=>s.label===k).map(s=>raw.slice(s.start,s.end)).join('\n')]));
 }
-export function selectSpan(raw,spans,label,start,end) {
-  const current=normalizeSpans(raw,spans);
+export function selectSpan(raw,spans,label,start,end,labels) {
+  const current=normalizeSpans(raw,spans,labels);
   let cursor=start;
   for(const s of current)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
   const erase=cursor===end;
-  return paintSpan(raw,current,label,start,end,erase);
+  return paintSpan(raw,current,label,start,end,erase,labels);
 }
-export function paintSpan(raw,spans,label,start,end,erase=false) {
-  const current=normalizeSpans(raw,spans),selection=normalizeSpans(raw,[{label,start,end}])[0];
+export function paintSpan(raw,spans,label,start,end,erase=false,labels) {
+  const current=normalizeSpans(raw,spans,labels),selection=normalizeSpans(raw,[{label,start,end}],labels)[0];
   const next=current.flatMap(s=>s.end<=start||s.start>=end?[s]:[
     ...(s.start<start?[{...s,end:start}]:[]),...(s.end>end?[{...s,start:end}]:[])
   ]);
@@ -190,7 +190,7 @@ export function paintSpan(raw,spans,label,start,end,erase=false) {
     const previous=merged.at(-1);
     if(previous?.label===s.label&&previous.end===s.start)previous.end=s.end;else merged.push({...s});
   }
-  return normalizeSpans(raw,merged);
+  return normalizeSpans(raw,merged,labels);
 }
 function followupGraph(session,room) {
   const graph={nodes:[],edges:[]};

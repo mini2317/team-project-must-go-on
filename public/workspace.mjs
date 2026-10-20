@@ -92,14 +92,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderIdeas(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
     const graph=openingGraph(opening,project.projectType),selected=graph.nodes.find(n=>n.id===graphSelection);
-    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.kind==='question'?'session':n.kind==='problem'?'problem':n.span?{who:'subject',when:'context',what:'observation'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.kind==='question'?t(n.content):n.content)}</strong>${n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('')}</div></div>${selected?`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'첫 질문':'제안'))}</h3><p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t('경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`:''}</div>${!graph.nodes.length?`<p>${t(project.projectType==='problem-solving'?'문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':'첫 답변을 남기면 제안 노드로 연결됩니다.')}</p>`:''}</section>`;
+    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('세션')} ${icon('next')}</button></div></header><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',goal:'solution',importance:'info'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'첫 질문':'제안 · 미확정'))}</span><strong>${esc(n.kind==='question'?t(n.content):n.content)}</strong>${n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('')}</div></div>${selected?`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'첫 질문':'제안'))}</h3><p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('첫 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`:''}</div>${!graph.nodes.length?`<p>${t(opening?.schema==='purpose-v1'?'방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':project.projectType==='problem-solving'?'문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.':'첫 답변을 남기면 제안 노드로 연결됩니다.')}</p>`:''}</section>`;
   }
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
     const emptyText={versions:'버전 기록을 준비하고 있어요.',reports:'보고서를 준비하고 있어요.'};
     const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='sessions'?`<section class="project-session-view"><h2>${t('세션')}</h2>${renderOpening()||info(t('이 프로젝트에는 아직 첫 질문이 없어요.'))}</section>`:`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
-    if(projectTab==='sessions'&&project.projectType==='problem-solving')bindFirstSession();
+    if(projectTab==='sessions'&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
     if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType),graphPositions);
   }
   function renderCreation() {
@@ -112,8 +112,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function bindFirstSession(){
     const own=opening?.answers.find(a=>a.uid===state.user.uid);
-    const draftKey=`teamflow.first.${state.user.uid}.${project.id}`;
-    if(!firstDraft){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(draftKey)||'null');}catch{}firstDraft=firstSessionDraft(own,cached);}
+    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
+    if(!firstDraft){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(draftKey)||globalThis.localStorage?.getItem(`teamflow.first.${state.user.uid}.${project.id}`)||'null');}catch{}firstDraft=firstSessionDraft(own,cached);}
     const editorEpoch=epoch,editorUid=state.user.uid;
     const send=async(action,input)=>{
       const result=await call(action,{projectId:project.id,...input});
@@ -122,7 +122,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(result.mapping)opening.mappings=[...(opening.mappings||[]).filter(m=>m.id!==result.mapping.id),result.mapping];
       return result;
     };
-    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,
+    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,
       remember:draft=>{try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
       save:input=>send('projects.answer',input).catch(error=>{throw new Error(errorText(error));}),
       connect:input=>send('projects.connect',input).catch(error=>{throw new Error(errorText(error));}),
@@ -131,7 +131,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function renderOpening(){
     if(!opening)return '';
-    if(project.projectType==='problem-solving')return '<div data-first-session></div>';
+    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return '<div data-first-session></div>';
     const own=opening.answers.find(answer=>answer.uid===state.user.uid);
     return `<section class="opening-panel"><span class="home-eyebrow">${t('{type} 프로젝트의 첫 질문',{type:t(projectKind(project.projectType).label)})}</span><h2 id="opening-question">${esc(t(projectKind(project.projectType).question))}</h2><form data-workspace-form="opening" data-revision="${own?.revision||0}"><textarea name="answer" aria-labelledby="opening-question" maxlength="4000" placeholder="${t('처음 떠오른 생각부터 적어 주세요.')}" required>${esc(answerDraft??own?.content??'')}</textarea><p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions"><button type="submit" class="primary">${t(own?'수정 저장':'첫 생각 남기기')}</button></div></form>${opening.answers.filter(answer=>answer.uid!==state.user.uid).map(answer=>`<article class="opening-answer"><h3>${esc(members.find(member=>member.uid===answer.uid)?.name||t('팀원'))}</h3><p>${esc(answer.content)}</p></article>`).join('')}</section>`;
   }

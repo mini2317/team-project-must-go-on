@@ -2,18 +2,19 @@ import {layoutGraph,edgeRoute,dragPosition} from './graph.mjs';
 
 export function openingGraph(opening,projectType){
   if(!opening)return {nodes:[],edges:[]};
-  if(projectType==='problem-solving'){
+  if(projectType==='problem-solving'||opening.schema==='purpose-v1'){
     const nodes=[],edges=[];
     for(const mapping of opening.mappings||[]){
-      const id=`problem:${mapping.id}`,prep=mapping.preparation,base={uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
-      nodes.push({id,kind:'problem',label:'문제 초안 · 미확정',content:prep.problem||mapping.content,...base});
+      const prep=mapping.preparation,purpose=prep.schema==='purpose-v1',id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
+      nodes.push({id,kind:purpose?'purpose':'problem',label:purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const child=`${id}:${span.label}:${i}`;
-        nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편'}[span.label],content,span,...base});
-        edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as'}[span.label]});
+        nodes.push({id:child,kind:'element',label:{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'중요한 이유'}[span.label],content,span,...base});
+        edges.push({from:id,to:child,relation:{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance'}[span.label]});
       }
     }
+    if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 · 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
     return {nodes,edges};
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];

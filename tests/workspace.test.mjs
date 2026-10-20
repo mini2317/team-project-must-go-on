@@ -1,4 +1,4 @@
-import {firstSessionDraft,mountFirstSession} from '../public/first-session.mjs';
+import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
@@ -107,9 +107,9 @@ test('the invitation step issues a real callable request for the just-created pr
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
   assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
 });
-test('only the two requested software kinds have distinct opening questions',()=>{
+test('both requested software kinds use the common purpose question',()=>{
   assert.deepEqual(PROJECT_TYPES.map(type=>type.id),['game','problem-solving']);
-  assert.match(projectKind('game').question,/재미/);assert.match(projectKind('problem-solving').question,/불편/);
+  assert.equal(projectKind('game').question,projectKind('problem-solving').question);assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
   for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
@@ -134,7 +134,7 @@ test('language changes retain the creation draft, selected kind and account boun
   f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목 · Game/);
   await f.submit({name:'한글 제목 · Game'});f.input('projectType','problem-solving');
   f.locale.setLanguage('ko');f.locale.setLanguage('en');
-  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/Whose problem/);
+  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);
   f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 · Game/);
   assert.match(f.app.innerHTML,/Get started with Google/);
 });
@@ -191,7 +191,7 @@ test('settings is a page with visibility controls and four language options, ret
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
   assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-save"'));
   assert.match(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
-  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What kind of fun/);assert.deepEqual(f.calls,['account','projects.get']);
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('signing out from a project clears the settings contents and private draft',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
@@ -287,8 +287,26 @@ test('preparation validates exact non-overlapping ranges and rejects forged sour
 });
 
 test('a browser first-session draft restores only at the same server revision',()=>{
- const cached={raw:'대학생은 팀플에서 불편했다',revision:2,stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:'',busy:true};
+ const cached={schema:'purpose-v1',raw:'대학생은 팀플에서 불편했다',revision:2,stage:'elements',spans:[{label:'goal',start:0,end:3}],statement:'',reason:'',busy:true};
  const answer={content:'저장 원문',revision:2};const draft=firstSessionDraft(answer,cached);assert.equal(draft.raw,cached.raw);assert.equal(draft.busy,false);
  assert.equal(firstSessionDraft({...answer,revision:3},cached).raw,'저장 원문');
- assert.equal(firstSessionDraft(answer,{...cached,spans:[{label:'who',start:0,end:999}]}).raw,'저장 원문');
+ assert.equal(firstSessionDraft(answer,{...cached,spans:[{label:'goal',start:0,end:999}]}).raw,'저장 원문');
+});
+
+test('purpose extraction finds goals and importance while preserving exact source ranges',()=>{
+ const raw='팀플 자료를 찾는 도구를 만들고 싶다.\n판단의 근거가 중요하기 때문이다.';
+ const spans=purposeAnalysis(raw);assert.deepEqual(spans.map(s=>s.label),['goal','importance']);
+ assert.equal(raw.slice(spans[0].start,spans[0].end),'팀플 자료를 찾는 도구를 만들고 싶다.');
+ assert.equal(raw.slice(spans[1].start,spans[1].end),'판단의 근거가 중요하기 때문이다.');
+ assert.deepEqual(purposeAnalysis('안녕하세요'),[]);
+ const inline='We want to help teams because evidence matters.';assert.deepEqual(purposeAnalysis(inline).map(s=>s.label),['goal','importance']);
+ assert.deepEqual(purposeAnalysis('자료 도구를 만들고 싶다\n중요하다고 생각한다').map(s=>s.label),['goal','importance']);
+});
+test('purpose drafts never reinterpret legacy selections, and purpose preparation rejects legacy role labels',()=>{
+ const old={content:'옛 원문',revision:2,preparation:{stage:'review',spans:[{label:'who',start:0,end:1}],problem:'옛 문제',reason:'옛 이유'}};
+ const draft=firstSessionDraft(old);assert.equal(draft.raw,'옛 원문');assert.equal(draft.stage,'write');assert.deepEqual(draft.spans,[]);assert.equal(draft.statement,'');
+ const prep={schema:'purpose-v1',stage:'review',spans:[{label:'goal',start:0,end:1}],statement:'목표',reason:''};
+ assert.deepEqual(preparationInput(prep,'원문'),prep);assert.throws(()=>preparationInput({...prep,spans:[{label:'who',start:0,end:1}]},'원문'));
+ const mixed={schema:'purpose-v1',question:'질문',answers:[],mappings:[{id:'old',uid:'one',revision:2,content:old.content,preparation:old.preparation},{id:'new',uid:'one',revision:3,content:'목표 이유',preparation:{...prep,spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}]}}]};
+ const graph=openingGraph(mixed,'problem-solving');assert.ok(graph.nodes.some(n=>n.id==='problem:old'&&n.label==='문제 초안 · 미확정'));assert.ok(graph.nodes.some(n=>n.label==='중요한 이유'));assert.ok(graph.edges.some(e=>e.relation==='has_importance'));
 });

@@ -25,16 +25,17 @@ export function profileInput(value) {
   return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
 }
 export function preparationInput(value,raw) {
-  object(value,['stage','spans','problem','reason']);
+  const purpose=value?.schema==='purpose-v1',contentKey=purpose?'statement':'problem';
+  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema']:[])]);
   if(!['write','elements','review','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end']);
-    if(!['who','when','what'].includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
+    if(!(purpose?['goal','importance']:['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
     return {...span};
   }).sort((a,b)=>a.start-b.start);
   if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
-  for(const key of ['problem','reason'])if(typeof value[key]!=='string'||value[key].length>(key==='problem'?4000:2000))error('invalid-argument','문제와 이유의 입력 길이를 확인해 주세요.');
-  return {stage:value.stage,spans,problem:value.problem,reason:value.reason};
+  for(const key of [contentKey,'reason'])if(typeof value[key]!=='string'||value[key].length>(key===contentKey?4000:2000))error('invalid-argument','입력 내용의 길이를 확인해 주세요.');
+  return {...(purpose?{schema:'purpose-v1'}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason};
 }
 const projectId=value=>{
   if(typeof value!=='string'||!/^[a-f\d]{32}$/.test(value))error('invalid-argument','프로젝트를 확인해 주세요.');
@@ -106,7 +107,7 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',question:kind.question,answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{})}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='projects.answer'||action==='projects.connect'){
     object(input,['projectId','answer','expectedRevision','preparation']);
@@ -116,7 +117,7 @@ export async function handleWorkspace(request,db) {
     const preparation=input.preparation===undefined?undefined:preparationInput(input.preparation,input.answer);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
-      if(preparation&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
+      if(preparation&&preparation.schema!=='purpose-v1'&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
       if(action==='projects.connect'&&(!preparation||preparation.stage!=='review'||!input.answer.trim()))error('invalid-argument','맵에 연결할 원문과 정리를 확인해 주세요.');
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
       const previous=project.openingAnswers?.[uid];

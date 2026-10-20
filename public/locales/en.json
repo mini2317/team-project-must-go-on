@@ -212,5 +212,22 @@
   "빠진 내용은 나중에 보완해도 됩니다. 다시 누르면 계속합니다.": "You can fill gaps later. Press again to continue.",
   "문제 초안 · 미확정": "Problem draft · Unconfirmed",
   "문제를 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.": "Review your problem, then select Connect to map.",
-  "작성 중인 내용을 이 브라우저에 저장할 수 없습니다.": "This browser cannot save your draft."
+  "작성 중인 내용을 이 브라우저에 저장할 수 없습니다.": "This browser cannot save your draft.",
+  "현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요?": "What are you trying to solve or achieve in this project, and why do you think it matters?",
+  "해결·달성하려는 것": "What to solve or achieve",
+  "중요한 이유": "Why it matters",
+  "방향 작성": "Describe the direction",
+  "방향 살펴보기": "Review the direction",
+  "답변 원문": "Original answer",
+  "답변 원문에서 범위 선택": "Select a range in the original answer",
+  "해결하거나 달성하려는 것과 중요하다고 생각하는 이유를 자유롭게 적어 주세요.": "Write freely about what you want to solve or achieve and why you think it matters.",
+  "프로젝트의 방향을 적으면 좋아요. 다시 누르면 보류하고 넘어갑니다.": "Describing the direction would help. Press again to set this aside and continue.",
+  "무엇을, 왜 하려는지 적어 주세요.": "Describe what you want to do and why.",
+  "무엇을 해결·달성하고, 왜 중요한가요?": "What will you solve or achieve, and why does it matter?",
+  "맵에 연결할 프로젝트 방향을 살펴보세요.": "Review the project direction to connect to the map.",
+  "해결·달성하려는 것을 적으면 좋아요. 다시 누르면 원문을 초안으로 연결합니다.": "A goal would help. Press again to use the original answer as a draft.",
+  "추가 설명": "Additional explanation",
+  "이전 제안 · 미확정": "Earlier proposal · Unconfirmed",
+  "방향을 살펴본 뒤 맵으로 이어가기를 누르면 연결됩니다.": "Review your direction, then select Connect to map.",
+  "프로젝트 방향 · 초안": "Project direction · Draft"
 }

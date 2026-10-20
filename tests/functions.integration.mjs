@@ -80,7 +80,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     for(const projectType of [undefined,'constructor','website'])await rejects(call(owner,'projects.create',{name:'금지',projectType,requestId:randomUUID()}),'INVALID_ARGUMENT');
     await rejects(call(owner,'projects.create',{name:'금지',goal:'자연어 목표',projectType:'game',requestId:randomUUID()}),'INVALID_ARGUMENT');
     const game=await call(member,'projects.get',{projectId:id});
-    assert.equal(game.project.projectType,'game');assert.match(game.opening.question,/재미/);
+    assert.equal(game.project.projectType,'game');assert.match(game.opening.question,/해결하거나 달성/);
     await rejects(call(outsider,'projects.answer',{projectId:id,answer:'접근 금지',expectedRevision:0}),'PERMISSION_DENIED');
     const text='  첫 생각\n두 번째 생각  ';
     await call(member,'projects.answer',{projectId:id,answer:text,expectedRevision:0});
@@ -100,7 +100,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
-    assert.match(start.opening.question,/누가.*불편/);assert.notEqual(start.opening.question,game.opening.question);
+    assert.match(start.opening.question,/해결하거나 달성/);assert.equal(start.opening.question,game.opening.question);
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
     await call(owner,'projects.answer',{projectId:problem.id,answer:raw,preparation:prep,expectedRevision:0});
     assert.deepEqual((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings,[]);
@@ -113,6 +113,15 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'projects.connect',{...connection,preparation:{...connection.preparation,spans:[{label:'who',start:0,end:999}]}}),'INVALID_ARGUMENT');
     await call(owner,'projects.answer',{projectId:problem.id,answer:'새 원문',expectedRevision:2});
     assert.equal((await call(owner,'projects.get',{projectId:problem.id})).opening.mappings[0].content,raw);
+    const purposeRaw='목표를 달성하고 싶다. 중요한 이유다.',purposePrep={schema:'purpose-v1',stage:'elements',spans:[{label:'goal',start:0,end:12},{label:'importance',start:13,end:purposeRaw.length}],statement:'',reason:''};
+    await call(owner,'projects.answer',{projectId:problem.id,answer:purposeRaw,preparation:purposePrep,expectedRevision:3});
+    await call(owner,'projects.connect',{projectId:problem.id,answer:purposeRaw,preparation:{...purposePrep,stage:'review',statement:'목표 달성'},expectedRevision:4});
+    const mixed=(await call(owner,'projects.get',{projectId:problem.id})).opening;assert.equal(mixed.schema,'purpose-v1');assert.equal(mixed.mappings.length,2);assert.ok(mixed.mappings.some(m=>m.preparation.problem==='팀플의 어려움'));
+    await call(owner,'projects.answer',{projectId:id,answer:purposeRaw,preparation:purposePrep,expectedRevision:2});
+    await call(owner,'projects.connect',{projectId:id,answer:purposeRaw,preparation:{...purposePrep,stage:'review',statement:'게임 목표'},expectedRevision:3});
+    assert.equal((await call(owner,'projects.get',{projectId:id})).opening.mappings.length,1);
+    await rejects(call(owner,'projects.answer',{projectId:id,answer:purposeRaw,preparation:{...purposePrep,spans:[{label:'who',start:0,end:2}]},expectedRevision:4}),'INVALID_ARGUMENT');
+
 
   });
   await t.test('Firestore rejects authenticated direct reads and writes',async()=>{
