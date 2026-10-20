@@ -175,7 +175,7 @@ export function fieldsFromSpans(raw,spans,labels=['who','when','what']) {
 export function selectSpan(raw,spans,label,start,end,labels) {
   const current=normalizeSpans(raw,spans,labels);
   let cursor=start;
-  for(const s of current)if(s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
+  for(const s of current)if(s.label===label&&s.start<=cursor&&s.end>cursor)cursor=Math.min(end,s.end);
   const erase=cursor===end;
   return paintSpan(raw,current,label,start,end,erase,labels);
 }

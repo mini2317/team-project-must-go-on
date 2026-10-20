@@ -111,3 +111,8 @@ D80: `projects.restore`와 `account.deletedProjects`는 제거됐다. 삭제는 
 
 
 2026-10-20 D78: `projects.transfer({projectId,newOwnerUid,expectedRevision})`는 현재 소유자가 기존 팀원에게 넘기는 transaction이다. 인증·expectedUid·멤버십·accessRevision을 검사하고 이전 소유자는 일반 팀원으로 남긴다. 자료/초대/명단을 유지한다. `invites.get({projectId,code?})`은 소유자 전용으로 active/recover/expired/exhausted/missing 상태를 반환한다. recover에서만 기존 코드를 입력해 원래 초대에 보관한다. UI의 비활성화는 제거하고 기존 revoke API 호환은 유지한다. 삭제/복원 시 초대 취소 정책은 유지한다. 개발 브랜치/Hosting app에만 배포하며 main/Pages는 변경하지 않는다.
+
+
+### D92 첫 회의 API
+
+`meetings.start`는 `projectId,expectedRevision,answerRevisions,scopeRevision,accessRevision`으로 소유자가 현재 ready 답변을 공개 스냅샷에 담습니다. `meetings.review`는 `projectId,meetingId,expectedRevision,nodeId,note?`(본인 의견)와 소유자만의 `status,reason`을 받습니다. 상태는 accepted/deferred/rejected입니다. `meetings.finish`는 같은 회의 ID/버전으로 소유자가 마치며 미판단 제안을 보류로 남기고 공동 맵·회의 이력을 원자적으로 저장합니다. 준비 원문은 get 응답에서 본인 것만 제공하며 공개 회의 스냅샷·공동 맵은 현재 팀원에게 보냅니다. 모든 변경은 멤버십·권한·revision 검사 후 Functions에서 이루어집니다. 실시간 동기화·실제 BERT/DSL 실행은 추가하지 않았습니다.

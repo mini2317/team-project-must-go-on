@@ -100,7 +100,7 @@ test('invalid links and failed storage do not destroy the previous state',async(
 });
 test('artifact allowlist excludes private sources and uses relative versioned entries',async()=>{
   await import('../scripts/build.mjs');
-  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','account.mjs','app.js','differentiation-ui.mjs','differentiation.mjs','evidence-file.mjs','firebase-app.js','firebase-auth.js','firebase-config.mjs','firebase-functions.js','first-session.mjs','graph.mjs','index.html','locale.mjs','mock.mjs','project-types.mjs','qrcode.mjs','style.css','workspace-graph.mjs','workspace.mjs']);
+  assert.deepEqual((await readdir('dist')).sort(),['.nojekyll','account.mjs','app.js','differentiation-ui.mjs','differentiation.mjs','evidence-file.mjs','firebase-app.js','firebase-auth.js','firebase-config.mjs','firebase-functions.js','first-session.mjs','graph.mjs','index.html','locale.mjs','meeting.mjs','mock.mjs','project-types.mjs','qrcode.mjs','style.css','workspace-graph.mjs','workspace.mjs']);
   const html=await readFile('dist/index.html','utf8');const version=html.match(/src="\.\/app\.js\?v=([a-f0-9]{12})"/)[1];assert.ok(html.includes(`href="./style.css?v=${version}"`));
   const app=await readFile('dist/app.js','utf8');for(const module of ['mock.mjs','graph.mjs','evidence-file.mjs','differentiation-ui.mjs','workspace.mjs'])assert.ok(app.includes(`from './${module}?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(|\/api\/|supabase\.js|collaboration\.mjs/.test(app));assert.ok(!app.includes('`/?project='));
   const adaptive=await readFile('dist/differentiation-ui.mjs','utf8');assert.ok(adaptive.includes(`from './differentiation.mjs?v=${version}'`));assert.ok(!/fetch\(|WebSocket\(/.test(adaptive));
@@ -217,7 +217,7 @@ test('pen selection uses exact offsets, toggles off and preserves partial select
   const raw='학생은 학생을 도왔다.';
   let spans=selectSpan(raw,[],'who',4,6);assert.equal(spans[0].text,'학생');assert.equal(spans[0].start,4);
   assert.deepEqual(fieldsFromSpans(raw,spans),{who:'학생',when:'',what:''});
-  assert.deepEqual(selectSpan(raw,spans,'when',4,6),[]);
+  assert.equal(selectSpan(raw,spans,'when',4,6)[0].label,'when');
   spans=selectSpan(raw,[],'who',0,6);spans=selectSpan(raw,spans,'who',1,5);
   assert.deepEqual(spans.map(s=>[s.start,s.end]),[[0,1],[5,6]]);
   spans=selectSpan(raw,spans,'what',0,6);assert.equal(spans.length,1);assert.equal(spans[0].label,'what');
@@ -564,4 +564,14 @@ test('production build ignores an inherited emulator flag and is the Hosting pre
  const config=JSON.parse(await readFile('firebase.json','utf8'));assert.deepEqual(config.hosting.predeploy,['node scripts/build.mjs --production']);
  execFileSync(process.execPath,['scripts/build.mjs','--production'],{env:{...process.env,FIREBASE_EMULATORS:'1'},stdio:'pipe'});
  assert.match(await readFile('dist/firebase-config.mjs','utf8'),/"emulators":false/);
+});
+
+test('a different highlighter replaces only the painted overlap and the same highlighter erases it',()=>{
+ const raw='앞 목표\n이유 뒤',labels=['goal','importance','solution','evidence'];
+ let spans=selectSpan(raw,[],'goal',0,raw.length,labels);
+ spans=selectSpan(raw,spans,'importance',2,7,labels);
+ assert.deepEqual(spans.map(({label,start,end})=>({label,start,end})),[{label:'goal',start:0,end:2},{label:'importance',start:2,end:7},{label:'goal',start:7,end:raw.length}]);
+ assert.equal(spans[1].text,raw.slice(2,7));assert.equal(spans[1].text,'목표\n이유');
+ spans=selectSpan(raw,spans,'solution',1,8,labels);assert.equal(spans[1].label,'solution');assert.equal(spans[1].text,raw.slice(1,8));
+ spans=selectSpan(raw,spans,'solution',1,8,labels);assert.deepEqual(spans.map(s=>s.text),[raw.slice(0,1),raw.slice(8)]);
 });

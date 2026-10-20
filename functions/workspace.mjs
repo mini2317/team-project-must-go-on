@@ -65,6 +65,12 @@ export function inviteStatus(invite,project,codeHash){
   return 'active';
 }
 const inviteSummary=invite=>({status:'active',code:invite.code,expiresAt:invite.expiresAt,maxUses:invite.maxUses,uses:invite.uses});
+const readyAnswers=project=>Object.entries(project.openingAnswers||{}).filter(([uid,a])=>project.memberIds.includes(uid)&&a.preparation?.schema==='purpose-v1'&&a.preparation.stage==='ready'&&a.content?.trim());
+const meetingTargets=candidate=>{
+  const root=`purpose:${candidate.id}`;
+  return [root,...candidate.preparation.spans.map((span,i)=>`${root}:${span.label}:${i}`)];
+};
+function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
   const max=['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
@@ -80,7 +86,7 @@ export async function handleWorkspace(request,db) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.leave','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -148,7 +154,52 @@ export async function handleWorkspace(request,db) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',phase:openingPhase(project),question:openingQuestion(project.openingRequirements?.items),requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:Object.entries(project.openingAnswers||{}).map(([uid,answer])=>({uid,...answer})),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',phase:openingPhase(project),question:openingQuestion(project.openingRequirements?.items),requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:Object.entries(project.openingAnswers||{}).filter(([author])=>author===uid).map(([uid,answer])=>({uid,...answer})),preparations:project.memberIds.map(author=>({uid:author,stage:project.openingAnswers?.[author]?.preparation?.stage||'write',revision:project.openingAnswers?.[author]?.revision||0})),meeting:project.openingMeeting||null,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+  }
+  if(['meetings.start','meetings.review','meetings.finish'].includes(action)){
+    const starting=action==='meetings.start',reviewing=action==='meetings.review';
+    object(input,['projectId','expectedRevision',...(starting?['answerRevisions','scopeRevision','accessRevision']:['meetingId']),...(reviewing?['nodeId','status','reason','note']:[])]);
+    if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','회의 버전을 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      const previous=project.openingMeeting,now=Date.now();
+      if(!reviewing&&project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 회의를 시작하거나 마칠 수 있습니다.');
+      if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의 내용이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
+      if(starting){
+        if(previous?.phase==='active'||openingPhase(project)!=='active')error('failed-precondition','준비 상태와 진행 중인 회의를 확인해 주세요.');
+        const ready=readyAnswers(project);
+        object(input.answerRevisions,project.memberIds);
+        if(!Number.isSafeInteger(input.scopeRevision)||!Number.isSafeInteger(input.accessRevision)||input.scopeRevision!==(project.openingRequirements?.revision||0)||input.accessRevision!==(project.accessRevision||0)||Object.keys(input.answerRevisions).length!==ready.length||ready.some(([id,a])=>input.answerRevisions[id]!==a.revision))error('failed-precondition','준비 내용이나 참여자가 바뀌었습니다. 새로고침 후 회의를 시작해 주세요.');
+        if(!ready.length)error('failed-precondition','한 명 이상 준비를 마친 뒤 회의를 시작해 주세요.');
+        const id=randomBytes(12).toString('hex'),candidates=ready.map(([author,a])=>({id:hash(`${id}:${author}`).slice(0,24),uid:author,...a}));
+        const meeting={schema:'opening-meeting-v1',id,revision:1,phase:'active',startedAt:now,startedBy:uid,question:openingQuestion(project.openingRequirements?.items),requirements:{revision:project.openingRequirements?.revision||0,items:preparationItems(project.openingRequirements)},candidates,decisions:{},notes:{}};
+        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
+      }
+      if(!previous||previous.id!==input.meetingId||previous.phase!=='active')error('failed-precondition','진행 중인 회의를 확인해 주세요.');
+      const meeting={...previous,revision:previous.revision+1};
+      if(reviewing){
+        if(typeof input.nodeId!=='string'||!previous.candidates.some(c=>meetingTargets(c).includes(input.nodeId)))error('invalid-argument','회의에서 검토할 노드를 선택해 주세요.');
+        if(input.status!==undefined){
+          if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
+          if(!['accepted','deferred','rejected'].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','판단과 이유를 확인해 주세요.');
+          meeting.decisions={...previous.decisions,[input.nodeId]:{status:input.status,reason:input.reason,by:uid,updatedAt:now}};
+        }else if(input.reason!==undefined)error('invalid-argument','판단과 함께 이유를 보내 주세요.');
+        if(input.note!==undefined){
+          if(typeof input.note!=='string'||input.note.length>2000)error('invalid-argument','의견은 2,000자 이내로 적어 주세요.');
+          meeting.notes={...previous.notes,[uid]:{...previous.notes?.[uid],[input.nodeId]:{text:input.note,updatedAt:now}}};
+        }
+        if(input.status===undefined&&input.note===undefined)error('invalid-argument','판단이나 의견을 남겨 주세요.');
+        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
+      }
+      const decisions={...meeting.decisions};
+      for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
+      Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
+      const mappings={...project.openingSharedMappings};
+      for(const candidate of meeting.candidates)mappings[candidate.id]={...candidate,meetingId:meeting.id,requirements:meeting.requirements,question:meeting.question,decision:decisions[`purpose:${candidate.id}`],nodeDecisions:Object.fromEntries(meetingTargets(candidate).filter(id=>decisions[id]).map(id=>[id,decisions[id]]))};
+      const update={openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+      meetingSize(project,update);tx.update(ref,update);return {meeting,sharedMappings:Object.values(mappings)};
+    });
   }
   if(action==='projects.requirements'||action==='projects.start'){
     object(input,['projectId','items','expectedRevision']);

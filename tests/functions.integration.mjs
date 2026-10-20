@@ -125,9 +125,9 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'projects.answer',{projectId:id,answer:'위조',expectedRevision:1,uid:member.uid}),'INVALID_ARGUMENT');
     for(const answer of ['', ' '.repeat(5), 'x'.repeat(4001)])await rejects(call(owner,'projects.answer',{projectId:id,answer,expectedRevision:1}),'INVALID_ARGUMENT');
     const saved=await call(owner,'projects.get',{projectId:id});
-    assert.equal(saved.opening.answers.length,2);assert.equal(saved.opening.answers.find(a=>a.uid===member.uid).content,text);
+    assert.equal(saved.opening.answers.length,1);assert.equal(saved.opening.answers[0].uid,owner.uid);assert.equal((await call(member,'projects.get',{projectId:id})).opening.answers[0].content,text);
     await call(owner,'projects.answer',{projectId:id,answer:'수정한 내 답변',expectedRevision:1});
-    assert.equal((await call(member,'projects.get',{projectId:id})).opening.answers.find(a=>a.uid===owner.uid).revision,2);
+    assert.equal((await call(owner,'projects.get',{projectId:id})).opening.answers[0].revision,2);assert.ok(!(await call(member,'projects.get',{projectId:id})).opening.answers.some(a=>a.uid===owner.uid));
     const ownerList=await call(owner,'account'),memberList=await call(member,'account');
     assert.deepEqual(Object.keys(ownerList.projects[0].ownAnswer).sort(),['revision','updatedAt']);
     assert.equal(ownerList.projects[0].ownAnswer.revision,2);assert.equal(memberList.projects[0].ownAnswer.revision,1);
@@ -199,7 +199,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
         await rejects(call(member,'projects.answer',{projectId:id,expectedRevision:1,answer:'탈퇴 뒤 쓰기'}),'PERMISSION_DENIED');
         await assert.rejects(getBytes(ref(b,path)),e=>e.code==='storage/unauthorized');
         assert.ok(!(await call(member,'account')).projects.some(p=>p.id===id));
-        const afterLeave=await call(owner,'projects.get',{projectId:id});assert.equal(afterLeave.members.length,before.members.length-1);assert.deepEqual(afterLeave.opening,before.opening);
+        const afterLeave=await call(owner,'projects.get',{projectId:id});assert.equal(afterLeave.members.length,before.members.length-1);assert.deepEqual(afterLeave.opening,{...before.opening,preparations:before.opening.preparations.filter(p=>p.uid!==member.uid)});
         const invite=await call(owner,'invites.create',{projectId:id});await call(member,'invites.accept',{code:invite.code});
         const rejoined=await call(owner,'projects.get',{projectId:id});assert.deepEqual(rejoined.opening,before.opening);assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
         const deletion={projectId:id,expectedRevision:rejoined.project.accessRevision,confirmation:rejoined.project.name};
@@ -231,7 +231,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const attempts=await Promise.allSettled([call(owner,'projects.transfer',input),call(owner,'projects.transfer',input)]);assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.find(x=>x.status==='rejected').reason.status,'PERMISSION_DENIED');
     const transferred=attempts.find(x=>x.status==='fulfilled').value.project;assert.equal(transferred.ownerId,member.uid);assert.equal(transferred.accessRevision,input.expectedRevision+1);
     // Map connections are private to their author, so compare the owner's own view; the member sees none of them.
-    const after=await call(member,'projects.get',{projectId});assert.deepEqual((await call(owner,'projects.get',{projectId})).opening,before.opening);assert.deepEqual(after.opening.mappings,[]);assert.deepEqual(after.opening.answers,before.opening.answers);assert.deepEqual(after.members.map(m=>m.uid).sort(),before.members.map(m=>m.uid).sort());assert.equal(after.members.find(m=>m.uid===owner.uid).role,'member');
+    const after=await call(member,'projects.get',{projectId});assert.deepEqual((await call(owner,'projects.get',{projectId})).opening,before.opening);assert.deepEqual(after.opening.mappings,[]);assert.deepEqual(after.opening.answers,[]);assert.deepEqual(after.members.map(m=>m.uid).sort(),before.members.map(m=>m.uid).sort());assert.equal(after.members.find(m=>m.uid===owner.uid).role,'member');
     assert.equal((await call(member,'invites.get',{projectId})).code,invite.code);assert.equal((await call(member,'invites.create',{projectId})).expiresAt,invite.expiresAt);
     await rejects(call(owner,'invites.get',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.create',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.revoke',{projectId}),'PERMISSION_DENIED');
     await rejects(call(owner,'projects.delete',{projectId,expectedRevision:transferred.accessRevision,confirmation:created.name}),'PERMISSION_DENIED');
@@ -239,7 +239,35 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'projects.transfer',{...input,expectedRevision:transferred.accessRevision}),'PERMISSION_DENIED');
     await rejects(call(member,'projects.leave',{projectId,expectedRevision:transferred.accessRevision}),'FAILED_PRECONDITION');
     await call(owner,'projects.leave',{projectId,expectedRevision:transferred.accessRevision});await rejects(call(owner,'projects.get',{projectId}),'PERMISSION_DENIED');
-    assert.deepEqual((await call(member,'projects.get',{projectId})).opening,{...before.opening,mappings:[]});
+    assert.deepEqual((await call(member,'projects.get',{projectId})).opening,{...before.opening,mappings:[],answers:[],preparations:before.opening.preparations.filter(p=>p.uid===member.uid)});
+  });
+  await t.test('meeting snapshots, per-node discussion and publishing preserve sources and enforce roles and revisions',async()=>{
+    const facilitator=await savedUser('facilitator'),guest=await savedUser('meetingguest');
+    const projectId=(await call(facilitator,'projects.create',{name:'실제 회의 검사',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+    const invite=await call(facilitator,'invites.create',{projectId});await call(guest,'invites.accept',{code:invite.code});
+    const items={goal:'required',importance:'required',solution:'optional',evidence:'later'};
+    await call(facilitator,'projects.start',{projectId,expectedRevision:0,items});
+    const startInput=async()=>{const view=await call(facilitator,'projects.get',{projectId});return {projectId,expectedRevision:view.opening.meeting?.revision||0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:Object.fromEntries(view.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid,p.revision]))};};
+    await rejects(call(facilitator,'meetings.start',await startInput()),'FAILED_PRECONDITION');
+    const raw='  팀 회의를 돕고 싶다.\n진행 부담이 크기 때문이다.',prep={schema:'purpose-v1',stage:'ready',statement:'팀 회의 돕기',reason:'각자의 준비',spans:[{label:'goal',start:2,end:14},{label:'importance',start:15,end:raw.length}]};
+    await call(facilitator,'projects.answer',{projectId,answer:raw,preparation:prep,expectedRevision:0});await call(guest,'projects.answer',{projectId,answer:raw+' 다른 의견',preparation:prep,expectedRevision:0});
+    const privateView=await call(guest,'projects.get',{projectId});assert.equal(privateView.opening.answers.length,1);assert.equal(privateView.opening.answers[0].uid,guest.uid);assert.equal(privateView.opening.meeting,null);assert.equal(privateView.opening.preparations.filter(p=>p.stage==='ready').length,2);
+    const stale=await startInput();await call(guest,'projects.answer',{projectId,answer:raw+' 수정',preparation:prep,expectedRevision:1});
+    await rejects(call(facilitator,'meetings.start',stale),'FAILED_PRECONDITION');await rejects(call(guest,'meetings.start',await startInput()),'PERMISSION_DENIED');await rejects(call(outsider,'meetings.start',await startInput()),'PERMISSION_DENIED');
+    const input=await startInput(),attempts=await Promise.allSettled([call(facilitator,'meetings.start',input),call(facilitator,'meetings.start',input)]);assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+    let meeting=(await call(guest,'projects.get',{projectId})).opening.meeting;assert.equal(meeting.candidates.length,2);assert.equal(meeting.schema,'opening-meeting-v1');
+    const frozen=structuredClone(meeting.candidates),candidate=meeting.candidates.find(c=>c.uid===facilitator.uid),nodeId=`purpose:${candidate.id}`,childId=`${nodeId}:importance:1`;
+    await call(facilitator,'projects.answer',{projectId,answer:'회의 중 바뀐 원문',preparation:{...prep,stage:'write',spans:[]},expectedRevision:1});assert.deepEqual((await call(guest,'projects.get',{projectId})).opening.meeting.candidates,frozen);
+    const review={projectId,meetingId:meeting.id,nodeId,expectedRevision:meeting.revision,status:'accepted',reason:'목표에 맞음'};
+    await rejects(call(guest,'meetings.review',review),'PERMISSION_DENIED');await rejects(call(outsider,'meetings.review',review),'PERMISSION_DENIED');await rejects(call(facilitator,'meetings.review',{...review,nodeId:'forged-node'}),'INVALID_ARGUMENT');await rejects(call(facilitator,'meetings.review',{...review,status:'automatic'}),'INVALID_ARGUMENT');
+    meeting=(await call(guest,'meetings.review',{projectId,meetingId:meeting.id,nodeId,expectedRevision:meeting.revision,note:'찬성하나 근거가 더 필요함'})).meeting;
+    await rejects(call(facilitator,'meetings.review',review),'FAILED_PRECONDITION');meeting=(await call(facilitator,'meetings.review',{...review,expectedRevision:meeting.revision})).meeting;
+    meeting=(await call(facilitator,'meetings.review',{...review,nodeId:childId,status:'deferred',reason:'자료 추가 확인',expectedRevision:meeting.revision})).meeting;
+    const finish={projectId,meetingId:meeting.id,expectedRevision:meeting.revision};await rejects(call(guest,'meetings.finish',finish),'PERMISSION_DENIED');await rejects(call(facilitator,'meetings.finish',{...finish,expectedRevision:1}),'FAILED_PRECONDITION');
+    const result=await call(facilitator,'meetings.finish',finish);assert.equal(result.meeting.phase,'completed');assert.equal(result.sharedMappings.length,2);
+    const shared=await call(guest,'projects.get',{projectId});assert.deepEqual(shared.opening.sharedMappings,result.sharedMappings);assert.deepEqual(shared.opening.meeting.candidates,frozen);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).content,raw);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).nodeDecisions[childId].reason,'자료 추가 확인');assert.equal(shared.opening.sharedMappings.find(m=>m.uid===guest.uid).decision.status,'deferred');
+    await rejects(call(facilitator,'meetings.review',{...review,expectedRevision:result.meeting.revision}),'FAILED_PRECONDITION');
+    const next=(await call(facilitator,'meetings.start',await startInput())).meeting;assert.notEqual(next.id,meeting.id);assert.equal(next.candidates.length,1);assert.equal((await call(guest,'projects.get',{projectId})).opening.sharedMappings.length,2);
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');
