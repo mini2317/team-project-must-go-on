@@ -1,8 +1,14 @@
 import {PREPARATION_ITEMS,preparationItems} from '../functions/project-types.mjs';
 import {layoutGraph,edgeRoute,dragPosition} from './graph.mjs';
 
-export function openingGraph(opening,projectType){
+// With viewerUid, the map is a private preview of the viewer's own preparation: nothing is official before a meeting.
+export function openingGraph(opening,projectType,viewerUid){
   if(!opening)return {nodes:[],edges:[]};
+  if(viewerUid){
+    const own=opening.answers?.find(a=>a.uid===viewerUid);
+    const mine=own?.preparation&&!['write','paused'].includes(own.preparation.stage)?[{id:'mine',uid:viewerUid,content:own.content,revision:own.revision,preparation:own.preparation,preview:true}]:[];
+    opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};
+  }
   if(projectType==='problem-solving'||opening.schema==='purpose-v1'){
     const nodes=[],edges=[];
     const latest=new Map();
@@ -11,7 +17,7 @@ export function openingGraph(opening,projectType){
     for(const mapping of opening.mappings||[]){
       if(mapping.preparation.schema==='purpose-v1'&&latest.get(mapping.uid)!==mapping)continue;
       const prep=mapping.preparation,purpose=prep.schema==='purpose-v1',id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
-      nodes.push({id,type:'problem',kind:purpose?'purpose':'problem',label:purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
+      nodes.push({id,type:'problem',kind:purpose?'purpose':'problem',label:mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const child=`${id}:${span.label}:${i}`;

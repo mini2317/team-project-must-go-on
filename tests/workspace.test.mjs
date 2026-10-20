@@ -300,13 +300,12 @@ test('only each member’s latest snapshot is drawn; older snapshots stay stored
  assert.equal(openingGraph(opening,'problem-solving').nodes.filter(n=>n.temporary).length,0);
 });
 
-test('gap inspection explains the missing connection without inventing a source or allowing another member to edit',async()=>{
+test('the map previews only my own preparation; other members’ preparation and stored connections stay hidden',async()=>{
  const raw='<原文>',preparation={schema:'purpose-v1',stage:'review',statement:raw,reason:'',spans:[]};
- const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[],mappings:[{id:'a',uid:'other',revision:1,content:raw,preparation}]});
- await f.click('graph-node',undefined,'gap:purpose:a:importance');
- assert.match(f.app.innerHTML,/가노드 · 아직 연결되지 않음/);assert.match(f.app.innerHTML,/왜 필요한가요\?/);assert.match(f.app.innerHTML,/&lt;原文>/);
- assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="graph-fill-gap"|<h4>답변 원문<\/h4>|<dt>출처<\/dt>/);
- await f.click('graph-fill-gap',undefined,'gap:purpose:a:importance');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
+ const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:raw,revision:1,preparation},{uid:'other',content:'남의 준비',revision:1,preparation}],mappings:[{id:'a',uid:'other',revision:1,content:'남의 연결',preparation}]});
+ assert.match(f.app.innerHTML,/내 준비 · 미리보기/);assert.match(f.app.innerHTML,/cloud-preview-note/);assert.doesNotMatch(f.app.innerHTML,/남의 준비|남의 연결/);
+ await f.click('graph-node',undefined,'gap:purpose:mine:importance');
+ assert.match(f.app.innerHTML,/가노드 · 아직 연결되지 않음/);assert.match(f.app.innerHTML,/왜 필요한가요\?/);assert.match(f.app.innerHTML,/&lt;原文>/);assert.match(f.app.innerHTML,/data-workspace-action="graph-fill-gap"/);
  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Placeholder · not yet connected/);assert.match(f.app.innerHTML,/Why is this needed\?/);
  assert.deepEqual(f.calls,['account','projects.get']);
 });

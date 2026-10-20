@@ -228,7 +228,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'projects.transfer',{...input,expectedRevision:0}),'FAILED_PRECONDITION');
     const attempts=await Promise.allSettled([call(owner,'projects.transfer',input),call(owner,'projects.transfer',input)]);assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.find(x=>x.status==='rejected').reason.status,'PERMISSION_DENIED');
     const transferred=attempts.find(x=>x.status==='fulfilled').value.project;assert.equal(transferred.ownerId,member.uid);assert.equal(transferred.accessRevision,input.expectedRevision+1);
-    const after=await call(member,'projects.get',{projectId});assert.deepEqual(after.opening,before.opening);assert.deepEqual(after.members.map(m=>m.uid).sort(),before.members.map(m=>m.uid).sort());assert.equal(after.members.find(m=>m.uid===owner.uid).role,'member');
+    // Map connections are private to their author, so compare the owner's own view; the member sees none of them.
+    const after=await call(member,'projects.get',{projectId});assert.deepEqual((await call(owner,'projects.get',{projectId})).opening,before.opening);assert.deepEqual(after.opening.mappings,[]);assert.deepEqual(after.opening.answers,before.opening.answers);assert.deepEqual(after.members.map(m=>m.uid).sort(),before.members.map(m=>m.uid).sort());assert.equal(after.members.find(m=>m.uid===owner.uid).role,'member');
     assert.equal((await call(member,'invites.get',{projectId})).code,invite.code);assert.equal((await call(member,'invites.create',{projectId})).expiresAt,invite.expiresAt);
     await rejects(call(owner,'invites.get',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.create',{projectId}),'PERMISSION_DENIED');await rejects(call(owner,'invites.revoke',{projectId}),'PERMISSION_DENIED');
     await rejects(call(owner,'projects.delete',{projectId,expectedRevision:transferred.accessRevision,confirmation:created.name}),'PERMISSION_DENIED');
@@ -236,7 +237,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(owner,'projects.transfer',{...input,expectedRevision:transferred.accessRevision}),'PERMISSION_DENIED');
     await rejects(call(member,'projects.leave',{projectId,expectedRevision:transferred.accessRevision}),'FAILED_PRECONDITION');
     await call(owner,'projects.leave',{projectId,expectedRevision:transferred.accessRevision});await rejects(call(owner,'projects.get',{projectId}),'PERMISSION_DENIED');
-    assert.deepEqual((await call(member,'projects.get',{projectId})).opening,before.opening);
+    assert.deepEqual((await call(member,'projects.get',{projectId})).opening,{...before.opening,mappings:[]});
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');
