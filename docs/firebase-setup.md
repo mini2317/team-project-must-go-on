@@ -89,6 +89,8 @@ Functions 의존성 설치 audit은 경고 0이었다. 루트 Firebase 13의 Nod
 
 언어는 한국어/English/中文/日本語 네 선택과 이동 pill이다. 화면 문구·오류·날짜에 적용하며 사용자 작성 글과 기존 목업은 번역하지 않는다. 선택은 브라우저에 저장한다. 로컬 단위 162개와 에뮬레이터 통합 12개를 통과했고, 가상 두 계정으로 비공개 이메일/전화의 팀원 화면 미표시와 본인 설정 복원을 확인했다. 운영 사용자 자료를 임의 생성하지 않았다.
 
+2026-10-20 D83: 이름 외 연락처는 `visibility[key]===true`일 때만 팀원 응답에 포함한다. visibility가 저장되지 않은 프로필은 비공개다(이전의 기본 공개를 대체). 첫 가입 `profile.save`도 visibility를 보낸다.
+
 현재 프로필 정책: 이름은 항상 팀원 공개이며 기존 visibility.name=false도 응답에서 이름을 숨기지 않습니다. 입력 길이는 이름 60 / 이메일 254 / GitHub 핸들 39 / 전화번호 30자로 서버와 화면에서 제한합니다. 언어는 계정 DB가 아닌 브라우저에 설정 하단 저장으로 보관합니다.
 
 문제 해결 첫 세션은 `projects.answer`의 선택 preparation(stage/spans/problem/reason)으로 정리를 저장하고, `projects.connect`로 명시적인 맵 스냅샷을 저장합니다. 둘 다 expectedRevision·인증·멤버십을 검사합니다. 각 span은 label/start/end만 허용하며 원문 범위와 비중첩을 검증합니다. purpose-v1은 게임/문제 해결 모두에서 받으며 span 라벨은 goal/importance/solution/evidence, 요약은 statement입니다. 이전 스키마의 who/when/what/problem은 과거 문제 해결 흐름 호환으로만 유지합니다. 기존 원문 수정은 연결 스냅샷을 재작성하지 않습니다.

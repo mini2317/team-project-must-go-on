@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,openingPhase} from '../functions/workspace.mjs';
+import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,openingPhase,ownProfile,sharedProfile} from '../functions/workspace.mjs';
 import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion} from '../functions/project-types.mjs';
 
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
@@ -56,7 +56,7 @@ test('signed-out transition clears rendered project contacts immediately',()=>{
   let observer;
   const app={innerHTML:'비공개 연락처',addEventListener(){}};
   mount({app,icon:()=>'',esc:x=>x,watch:next=>{observer=next;next({ready:true,configured:true,user:null});},call:()=>assert.fail('signed out must not query')});
-  assert.ok(!app.innerHTML.includes('비공개 연락처'));assert.match(app.innerHTML,/Google로 시작하기/);
+  assert.ok(!app.innerHTML.includes('비공개 연락처'));assert.match(app.innerHTML,/Google 계정으로 로그인/);
   observer({ready:false,configured:true,user:null});assert.match(app.innerHTML,/workspace-skeleton/);
 });
 test('a late account response cannot display a previous account after signout',async()=>{
@@ -66,7 +66,7 @@ test('a late account response cannot display a previous account after signout',a
   observer({ready:true,configured:true,user:null});
   complete({profile:{name:'이전 계정'},projects:[{id:'a',name:'비공개 프로젝트'}]});
   await Promise.resolve();await Promise.resolve();
-  assert.ok(!app.innerHTML.includes('비공개 프로젝트'));assert.match(app.innerHTML,/Google로 시작하기/);
+  assert.ok(!app.innerHTML.includes('비공개 프로젝트'));assert.match(app.innerHTML,/Google 계정으로 로그인/);
 });
 
 test('expired, exhausted, revoked and replaced invitations cannot authorize membership',()=>{
@@ -164,7 +164,7 @@ test('language changes retain the creation draft, selected kind and account boun
   f.locale.setLanguage('ko');f.locale.setLanguage('en');
   assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);
   f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 · Game/);
-  assert.match(f.app.innerHTML,/Get started with Google/);
+  assert.match(f.app.innerHTML,/Sign in with Google/);
 });
 test('language preference survives reload and unavailable browser storage does not break switching',()=>{
   const storage=new Map();const context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
@@ -228,7 +228,8 @@ test('settings is a page with visibility controls and four language options, ret
   assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.match(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
   assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-save"'));
-  assert.match(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
+  // Without a saved choice, contacts default to private.
+  assert.doesNotMatch(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('signing out from a project clears the settings contents and private draft',async()=>{
@@ -520,4 +521,12 @@ test('the goal is always required, even for older saved scopes, and excluding im
  assert.equal(preparationItems({items:{goal:'later',importance:'optional'}}).importance,'optional');
  assert.equal(openingQuestion({importance:'required'}),projectKind('game').question);
  assert.equal(openingQuestion({importance:'later'}),'현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?');
+});
+
+test('contacts without an explicit public choice are hidden from teammates; the name is always shared',()=>{
+ const saved={name:'팀원',email:'member@example.test',github:'member',phone:'010-1234-5678'};
+ assert.deepEqual(sharedProfile(saved),{name:'팀원',email:'',github:'',phone:''});
+ assert.deepEqual(ownProfile(saved).visibility,{name:true,email:false,github:false,phone:false});
+ assert.deepEqual(sharedProfile({...saved,visibility:{name:false,email:true,github:false,phone:false}}),{name:'팀원',email:'member@example.test',github:'',phone:''});
+ assert.deepEqual(ownProfile(saved),{...saved,visibility:{name:true,email:false,github:false,phone:false}});
 });

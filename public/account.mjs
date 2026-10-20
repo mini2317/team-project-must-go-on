@@ -77,7 +77,10 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     login.textContent=t(busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
     logout.textContent=t('로그아웃');logout.setAttribute('aria-label',t('로그아웃'));
     const settings=root.querySelector('[data-account-settings]');settings.textContent=t('설정');settings.setAttribute('aria-label',t('설정'));
-    root.querySelector('[data-account-label]').textContent=t('내 정보');
+    const name=user?.displayName||user?.email||'';
+    root.querySelector('[data-account-label]').textContent=name||t('내 정보');
+    // Avatar shows the first letter of the account name instead of a generic silhouette.
+    const avatar=root.querySelector('[data-account-avatar]');if(avatar){avatar.textContent=restoring?'':[...name.trim()][0]?.toUpperCase()||'';avatar.classList?.toggle('has-initial',!!avatar.textContent);}
     status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':''));
   }
   watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});

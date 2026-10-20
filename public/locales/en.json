@@ -35,7 +35,6 @@
   "팀원에게 알려줄 연락처를 확인해 주세요.": "How can your teammates reach you?",
   "함께 프로젝트를 진행할 때 사용할 정보예요.": "Use the contact details you want to share with your team.",
   "팀원에게 공유되는 정보": "Shared with teammates",
-  "이름, 연락용 이메일, GitHub 핸들과 입력한 전화번호가 같은 프로젝트 팀원에게 표시됩니다.": "Your name, contact email, GitHub handle and optional phone number are visible to members of the same project.",
   "이름": "Name",
   "팀 연락용 이메일": "Contact email",
   "GitHub 핸들": "GitHub handle",
@@ -330,9 +329,9 @@
   "현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?": "What is this project trying to solve or achieve?",
   "해결·달성하려는 것은 항상 필수입니다.": "What the project solves or achieves is always required.",
   "함께 생각할 질문에 각자 답하고, 핵심을 짚어 아이디어 맵에 이어 두세요.": "Answer a shared question on your own, mark what matters, and connect it on the idea map.",
-  "아이디어 맵 예시": "Idea map example",
-  "예시": "Example",
-  "회의마다 무엇을 논의할지 정하기 어렵다": "It is hard to decide what to discuss in each meeting",
-  "논의가 겉돌고 결정이 늦어진다": "Discussions drift and decisions come late",
-  "이렇게 진행돼요": "How it works"
+  "이렇게 진행돼요": "How it works",
+  "팀원에게 공개": "Show to teammates",
+  "이름은 같은 프로젝트 팀원에게 항상 보여요. 다른 연락처는 공개를 체크한 항목만 보여요.": "Your name is always visible to teammates on the same project. Other contacts are shown only when you mark them public.",
+  "Google 계정으로 로그인": "Sign in with Google",
+  "나만 보임": "Only you"
 }

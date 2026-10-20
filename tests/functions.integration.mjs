@@ -15,7 +15,7 @@ async function call(who,action,input={}) {
   if(result.error)throw Object.assign(new Error(result.error.message),{status:result.error.status});
   assert.equal(response.status,200);return result.result;
 }
-async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:''});return who;}
+async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
 
 test('callable authentication, onboarding, project ownership, invitation and contacts end to end',async t=>{
@@ -83,11 +83,11 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal((await call(member,'projects.get',{projectId:id})).opening.phase,'active');
   });
   await t.test('profile changes reach teammates and phone remains optional',async()=>{
-    await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'});
+    await call(member,'profile.save',{name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678',visibility:{name:true,email:true,github:true,phone:true}});
     const data=await call(owner,'projects.get',{projectId:id});assert.equal(data.members.find(m=>m.uid===member.uid).phone,'010-1234-5678');
     await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
   });
-  await t.test('visibility hides contact values in server responses while preserving own access and legacy saves',async()=>{
+  await t.test('contacts stay private unless marked public, while owners keep their own values',async()=>{
     const fields={name:'변경한 이름',email:'contact@example.test',github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false};
     assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true});
     await call(member,'profile.save',{...fields,visibility:hidden});

@@ -46,8 +46,9 @@ const inviteCode=value=>{
   return value.trim();
 };
 const contactKeys=['name','email','github','phone'];
-const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]!==false]))});
-const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key!=='name'&&p.visibility?.[key]===false?'':p[key]||'']));
+// Contacts other than the name are shared only when explicitly marked public; missing settings mean private.
+export const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true]))});
+export const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true?p[key]||'':'']));
 export const openingPhase=p=>p.openingRequirements?.startedAt||Object.keys(p.openingAnswers||{}).length||Object.keys(p.openingMappings||{}).length?'active':'preparing';
 const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt,accessRevision:p.accessRevision||0});
 function joined(project,uid,owner=false) {

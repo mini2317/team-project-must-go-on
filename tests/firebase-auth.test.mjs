@@ -14,7 +14,7 @@ const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url)
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage})');
 const mount=runInNewContext(code+'\nmountAccount',localeFixture());
 function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {
-  const elements=Object.fromEntries(['identity','status','login','logout','settings','label'].map(name=>[name,{textContent:'',hidden:false,disabled:false,setAttribute(){},addEventListener(_event,handler){this.click=handler;}}]));
+  const elements=Object.fromEntries(['identity','status','login','logout','settings','label','avatar'].map(name=>[name,{textContent:'',hidden:false,disabled:false,setAttribute(){},addEventListener(_event,handler){this.click=handler;}}]));
   const handlers={},attributes={};
   const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute:(name,value)=>attributes[name]=value,addEventListener:(name,fn)=>handlers[name]=fn};
   const auth={};let observer,failure;const calls=[];
@@ -55,7 +55,7 @@ test('Google login, persisted-session restoration and logout use Firebase Auth',
   await f.elements.logout.click();assert.equal(f.elements.login.hidden,false);assert.match(f.elements.status.textContent,/로그아웃했습니다/);
   const restored=fixture({restored:{displayName:'<img onerror=alert(1)>',email:'restored@example.test'}});
   await mount(restored.root,config,async()=>restored.sdk);
-  assert.equal(restored.elements.identity.textContent,'<img onerror=alert(1)>');assert.equal(restored.elements.logout.hidden,false);
+  assert.equal(restored.elements.identity.textContent,'<img onerror=alert(1)>');assert.equal(restored.elements.label.textContent,'<img onerror=alert(1)>');assert.equal(restored.elements.avatar.textContent,'<');assert.equal(restored.elements.logout.hidden,false);
   assert.equal(restored.calls.includes('popup'),false);
 });
 test('popup failures are actionable, allow retry, and never display raw error secrets',async()=>{

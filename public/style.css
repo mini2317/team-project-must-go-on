@@ -609,26 +609,26 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .discussion-flow-node.is-past{border:0;color:#526078}.discussion-flow-node.is-past .discussion-flow-icon{color:var(--accent);border-color:#c9d0f5}
 @media(max-width:1150px){.discussion-layout{grid-template-columns:168px minmax(0,1fr);gap:28px}}
 @media(max-width:760px){.discussion-layout{grid-template-columns:1fr}.discussion-flow ol{grid-template-columns:repeat(4,1fr);gap:6px}.discussion-flow-node{flex-direction:column;align-items:center;text-align:center;gap:6px;padding:0}.discussion-flow-node strong{font-size:12px;line-height:1.4}.discussion-flow-node[aria-current] p{display:none}}
-/* Signed-out home: intro + example map, then the four discussion steps. */
-.workspace-page-heading:has(h1:empty){display:none}
-.home-welcome{max-width:1120px;padding:72px 0 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:56px 64px;align-items:center}
-.welcome-intro h2{font-size:40px;letter-spacing:-1px;line-height:1.35}
-.welcome-intro p{margin:20px 0 28px;font-size:16px;line-height:1.8;color:var(--muted);max-width:480px}
-.welcome-intro button{padding:15px 26px;display:inline-flex;gap:12px;font-size:16px}
-.welcome-intro>a{display:block;margin-top:22px;font-size:13px;color:var(--muted)}
-.welcome-preview{margin:0;padding:28px 24px 24px;background:#fff;border:1px solid var(--line);border-radius:16px;position:relative}
-.welcome-preview figcaption{position:absolute;top:12px;right:16px;font-size:12px;color:var(--muted)}
-.welcome-node{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.welcome-node span{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted)}.welcome-node .icon{width:14px;height:14px}
-.welcome-node p{margin:6px 0 0;font-size:14px;line-height:1.6;color:#263149}
-.welcome-node.question{background:#f4f6fb}.welcome-node.goal span{color:var(--accent)}.welcome-node.importance span{color:#a16207}
-.welcome-node.gap{border:1.5px dashed #f0a35c;background:#fffaf5}.welcome-node.gap span{color:#c2620c}.welcome-node.gap p{color:var(--muted)}
-.welcome-stem{display:block;width:1px;height:18px;margin:0 auto;background:#c5cde0}
-.welcome-branch{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:30px}
-.welcome-branch::before{content:"";position:absolute;top:0;left:50%;width:1px;height:12px;background:#c5cde0}
-.welcome-branch::after{content:"";position:absolute;top:12px;left:25%;right:25%;height:18px;border:1px solid #c5cde0;border-bottom:0;border-radius:10px 10px 0 0}
-.welcome-steps{grid-column:1/-1;list-style:none;margin:0;padding:28px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+/* Signed-out home: no sidebar, centered intro, Google sign-in, discussion steps. */
+.welcome-page{min-height:100vh;background:var(--surface);display:flex;flex-direction:column;padding:28px 40px}
+.welcome-brand{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:650}.welcome-brand .brand-symbol{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:#eef1fc;color:var(--accent)}
+.home-welcome{flex:1;width:100%;max-width:880px;margin:0 auto;padding:12vh 0 48px}
+.home-welcome h1{font-size:44px;letter-spacing:-1.2px;line-height:1.3;margin:0}
+.home-welcome>p{margin:20px 0 32px;font-size:17px;line-height:1.8;color:var(--muted);max-width:560px}
+.welcome-test-login{padding:14px 24px;display:inline-flex;gap:12px}
+.google-signin{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 16px 0 14px;border:1px solid #747775;border-radius:22px;background:#fff;color:#1f1f1f;font-family:Roboto,Arial,sans-serif;font-size:15px;font-weight:500;cursor:pointer;transition:background-color .2s}
+.google-signin:hover{background:#f7f8f8}.google-signin:active{background:#eceded}.google-signin:disabled{opacity:.38;cursor:default}.google-signin:focus-visible{outline:3px solid #b7c2ff;outline-offset:2px}
+.google-g{width:20px;height:20px;flex:none}
+.welcome-note{font-size:13px;color:var(--muted);margin-top:12px}
+.welcome-demo{display:block;width:max-content;margin-top:20px;font-size:13px;color:var(--muted)}
+.welcome-steps{list-style:none;margin:72px 0 0;padding:28px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 .welcome-steps li{display:flex;gap:12px;align-items:flex-start}.welcome-steps .icon{flex:none;width:20px;height:20px;color:var(--accent);margin-top:2px}
 .welcome-steps strong{font-size:15px}.welcome-steps p{margin:4px 0 0;font-size:13px;line-height:1.6;color:var(--muted)}
-@media(max-width:980px){.home-welcome{grid-template-columns:1fr;padding:40px 0;gap:40px}.welcome-preview{max-width:520px}.welcome-steps{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.welcome-intro h2{font-size:30px}.welcome-steps{grid-template-columns:1fr;gap:16px}.welcome-preview{padding:24px 14px 14px}}
+.welcome-account .account-menu,.welcome-account .account-actions{display:none}.welcome-account .account-bar{padding:0;border:0;background:none;justify-content:center}.welcome-account .account-status{font-size:12px;color:var(--muted)}
+@media(max-width:760px){.welcome-page{padding:20px 16px}.home-welcome{padding:8vh 0 32px}.home-welcome h1{font-size:32px}.welcome-steps{grid-template-columns:1fr 1fr;margin-top:48px}}
+@media(max-width:480px){.welcome-steps{grid-template-columns:1fr;gap:16px}}
+.github-mark{width:16px;height:16px;vertical-align:-3px;flex:none}.github-link{display:inline-flex;align-items:center;gap:6px}
+.project-home .workspace-form .profile-visibility{margin:-8px 0 18px;font-size:14px;color:var(--muted);cursor:pointer}
+.contact-private{margin-left:6px;font-size:11px;color:var(--muted);padding:1px 6px;border:1px solid var(--line);border-radius:999px}
+.account-avatar.has-initial{background:#eef1fc;border-color:#d4dbf7;color:var(--accent);display:grid;place-items:center;font-size:13px;font-weight:700;line-height:1}.workspace-project .account-avatar.has-initial{font-size:14px}
+.workspace-project .account-toggle-label{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
