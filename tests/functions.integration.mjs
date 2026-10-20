@@ -134,7 +134,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
-    assert.match(start.opening.question,/해결하거나 달성/);assert.equal(start.opening.question,game.opening.question);
+    assert.match(start.opening.question,/해결하거나 달성/);// Same base question; the game project's scope also includes the solution item, so its question adds that sentence.
+    assert.ok(game.opening.question.startsWith(start.opening.question));assert.match(game.opening.question,/어떤 방법으로 해결하거나 달성할 수 있나요\?$/);
     await call(owner,'projects.start',{projectId:problem.id,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
     await call(owner,'projects.answer',{projectId:problem.id,answer:raw,preparation:prep,expectedRevision:0});

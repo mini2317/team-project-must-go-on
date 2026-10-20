@@ -17,4 +17,10 @@ export const PREPARATION_MODES=[{id:'required',symbol:'✓',label:'필수',descr
 // Locked items are always required; older saved values are read as required without rewriting them.
 export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
 export const GOAL_ONLY_QUESTION='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?';
-export const openingQuestion=items=>preparationItems({items}).importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION;
+// The opening question joins the questions of every included item, keeping the user's combined goal+importance sentence.
+export const openingQuestion=items=>{
+  const modes=preparationItems({items}),rest=PREPARATION_ITEMS.filter(item=>!['goal','importance'].includes(item.id)&&modes[item.id]!=='later').map(item=>item.question);
+  return [modes.importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION,...rest].join(' ');
+};
+// Composed questions are translated sentence by sentence.
+export const translateQuestion=(question,t)=>String(question||'').split(/(?<=\?)\s+/).map(part=>t(part)).join(' ');
