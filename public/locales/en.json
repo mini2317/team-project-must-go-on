@@ -328,9 +328,9 @@
   "항상 필수": "Always required",
   "현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?": "What is this project trying to solve or achieve?",
   "해결·달성하려는 것은 항상 필수입니다.": "What the project solves or achieves is always required.",
-  "함께 생각할 질문에 각자 답하고, 핵심을 짚어 아이디어 맵에 이어 두세요.": "Answer a shared question on your own, mark what matters, and connect it on the idea map.",
   "팀원에게 공개": "Show to teammates",
   "이름은 같은 프로젝트 팀원에게 항상 보여요. 다른 연락처는 공개를 체크한 항목만 보여요.": "Your name is always visible to teammates on the same project. Other contacts are shown only when you mark them public.",
   "Google 계정으로 로그인": "Sign in with Google",
-  "나만 보임": "Only you"
+  "나만 보임": "Only you",
+  "함께 생각할 질문에 각자 답하고, 그 생각을 아이디어 맵으로 이어 두세요.": "Answer a shared question on your own and connect your thoughts on the idea map."
 }
