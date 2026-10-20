@@ -67,10 +67,10 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
   const status=root.querySelector('[data-account-status]');
   const login=root.querySelector('[data-account-login]');
   const logout=root.querySelector('[data-account-logout]');
-  let user=null,busy=false,ready=false,lastMessage='';
+  let user=null,busy=false,ready=false,restoring=!!config,lastMessage='';
   function render(message='') {
-    lastMessage=message;root.setAttribute('aria-label',t('계정'));root.setAttribute('aria-busy',String(!!config&&!ready&&message==='로그인 상태 확인 중…'));
-    identity.textContent=user?.displayName||user?.email||t('Google 계정');
+    lastMessage=message;root.setAttribute('aria-label',t('계정'));root.setAttribute('aria-busy',String(busy||restoring));
+    identity.textContent=restoring?'':user?.displayName||user?.email||t('Google 계정');
     identity.title=user?.email||'';
     login.hidden=!!user;logout.hidden=!user;
     login.disabled=logout.disabled=!ready||busy;
@@ -79,20 +79,19 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     const settings=root.querySelector('[data-account-settings]');settings.textContent=t('설정');settings.setAttribute('aria-label',t('설정'));
     root.querySelector('[data-account-label]').textContent=t('내 정보');
     status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':''));
-    root.setAttribute('aria-busy',String(busy));
   }
   watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=root.querySelector('[data-account-menu]');menu?.removeAttribute('open');menu?.querySelector('summary')?.focus();}});
   publish({emulators:!!runtime.emulators});
   if(!config){render('Firebase 설정 후 로그인할 수 있습니다.');publish({ready:true,configured:false,user:null});return;}
-  render('로그인 상태 확인 중…');
+  render();
   try {
     const sdk=await loadSdk();
     const firebaseApp=sdk.initializeApp(config),auth=sdk.getAuth(firebaseApp);auth.languageCode=language()==='zh'?'zh-CN':language();
     if(runtime.emulators)sdk.connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
     client={app:firebaseApp,auth,runtime};
     const provider=new sdk.GoogleAuthProvider();
-    sdk.onAuthStateChanged(auth,next=>{root.querySelector('[data-account-menu]')?.removeAttribute('open');user=next;ready=true;render();publish({ready:true,configured:true,user:next,error:''});},error=>{ready=false;render(authMessage(error));publish({ready:false,user:null,error:authMessage(error)});});
+    sdk.onAuthStateChanged(auth,next=>{root.querySelector('[data-account-menu]')?.removeAttribute('open');user=next;ready=true;restoring=false;render();publish({ready:true,configured:true,user:next,error:''});},error=>{ready=false;restoring=false;render(authMessage(error));publish({ready:false,user:null,error:authMessage(error)});});
     login.addEventListener('click',async()=>{
       if(!ready||busy)return;
       busy=true;render();
@@ -105,7 +104,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
       try { await sdk.signOut(auth);busy=false;render('로그아웃했습니다.'); }
       catch(error) { busy=false;render(authMessage(error)); }
     });
-  } catch(error) {render(authMessage(error));publish({ready:false,user:null,error:authMessage(error)});}
+  } catch(error) {restoring=false;render(authMessage(error));publish({ready:false,user:null,error:authMessage(error)});}
 }
 
 void mountAccount(document.querySelector('#account'),firebaseConfig,loadFirebase,firebaseRuntime);

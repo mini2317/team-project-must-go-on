@@ -15,8 +15,8 @@ const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,w
 const mount=runInNewContext(code+'\nmountAccount',localeFixture());
 function fixture({restored=null,loginError=null,logoutError=null,initializationError=null}={}) {
   const elements=Object.fromEntries(['identity','status','login','logout','settings','label'].map(name=>[name,{textContent:'',hidden:false,disabled:false,setAttribute(){},addEventListener(_event,handler){this.click=handler;}}]));
-  const handlers={};
-  const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute(){},addEventListener:(name,fn)=>handlers[name]=fn};
+  const handlers={},attributes={};
+  const root={querySelector:selector=>elements[selector.match(/data-account-(.*)\]/)[1]],setAttribute:(name,value)=>attributes[name]=value,addEventListener:(name,fn)=>handlers[name]=fn};
   const auth={};let observer,failure;const calls=[];
   const sdk={
     initializeApp:input=>{assert.equal(input,config);calls.push('initialize');return {};},getAuth:()=>{if(initializationError)throw initializationError;return auth;},
@@ -25,7 +25,7 @@ function fixture({restored=null,loginError=null,logoutError=null,initializationE
     signInWithPopup:async()=>{calls.push('popup');if(loginError)throw loginError;observer({displayName:'팀원',email:'member@example.test'});},
     signOut:async()=>{calls.push('signOut');if(logoutError)throw logoutError;observer(null);}
   };
-  return {root,elements,sdk,calls,auth,handlers,fail:error=>failure(error)};
+  return {root,elements,sdk,calls,auth,handlers,attributes,fail:error=>failure(error)};
 }
 
 test('only public Firebase web settings can reach the generated module',()=>{
@@ -80,9 +80,19 @@ test('initialization or SDK load errors cannot enable an unusable login',async()
 test('login waits until Firebase finishes restoring the existing session',async()=>{
   const f=fixture();let restore;
   f.sdk.onAuthStateChanged=(_auth,next)=>{restore=next;};
-  await mount(f.root,config,async()=>f.sdk);assert.equal(f.elements.login.disabled,true);
+  await mount(f.root,config,async()=>f.sdk);assert.equal(f.elements.login.disabled,true);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'true');
   await f.elements.login.click();assert.equal(f.calls.includes('popup'),false);
-  restore({displayName:'복원한 팀원'});assert.equal(f.elements.identity.textContent,'복원한 팀원');assert.equal(f.elements.logout.disabled,false);
+  restore({displayName:'복원한 팀원'});assert.equal(f.elements.identity.textContent,'복원한 팀원');assert.equal(f.elements.logout.disabled,false);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'false');
+});
+test('SDK loading stays silent and restoration failures reveal useful errors',async()=>{
+ const f=fixture();let complete;
+ const pending=mount(f.root,config,()=>new Promise(resolve=>complete=resolve));
+ assert.equal(f.elements.status.textContent,'');assert.equal(f.elements.identity.textContent,'');assert.equal(f.attributes['aria-busy'],'true');
+ complete(f.sdk);await pending;
+ assert.equal(f.attributes['aria-busy'],'false');
+ f.fail({code:'auth/network-request-failed'});assert.match(f.elements.status.textContent,/네트워크/);assert.equal(f.attributes['aria-busy'],'false');
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+ assert.match(html,/<header id="account"[^>]*aria-busy="true"/);assert.match(html,/data-account-status[^>]*><\/p>/);assert.doesNotMatch(html,/로그인 준비 중/);
 });
 test('failed signout preserves the signed-in identity, observer failure disables actions',async()=>{
   const f=fixture({restored:{displayName:'기존 팀원'},logoutError:{code:'auth/network-request-failed'}});await mount(f.root,config,async()=>f.sdk);
