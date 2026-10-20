@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
+import {purposeAnalysis} from '../public/first-session.mjs';
+import {selectSpan} from '../public/mock.mjs';
 
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
@@ -268,6 +270,21 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const shared=await call(guest,'projects.get',{projectId});assert.deepEqual(shared.opening.sharedMappings,result.sharedMappings);assert.deepEqual(shared.opening.meeting.candidates,frozen);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).content,raw);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).nodeDecisions[childId].reason,'자료 추가 확인');assert.equal(shared.opening.sharedMappings.find(m=>m.uid===guest.uid).decision.status,'deferred');
     await rejects(call(facilitator,'meetings.review',{...review,expectedRevision:result.meeting.revision}),'FAILED_PRECONDITION');
     const next=(await call(facilitator,'meetings.start',await startInput())).meeting;assert.notEqual(next.id,meeting.id);assert.equal(next.candidates.length,1);assert.equal((await call(guest,'projects.get',{projectId})).opening.sharedMappings.length,2);
+  });
+  await t.test('repainted source ranges save and finish without blank fragments or changed source text',async()=>{
+    const painter=await savedUser('painter');
+    const {project:created}=await call(painter,'projects.create',{name:'Repaint regression',projectType:'problem-solving',requestId:randomUUID()});
+    const projectId=created.id,items={goal:'required',importance:'required',solution:'optional',evidence:'optional'};
+    await call(painter,'projects.start',{projectId,items,expectedRevision:0});
+    const raw='AI시대가 되어 너무 팀플이 힘들더라 근데 팀플 의사결정은 옛날이랑 똑같아서 너무 어려움;;; 이걸 해결해야함.. 앤트로픽 2026년 10월 16일 보고서를 보셈';
+    const roles=Object.keys(items);let spans=purposeAnalysis(raw);
+    spans=selectSpan(raw,spans,'solution',0,raw.length,roles);
+    for(const s of purposeAnalysis(raw))spans=selectSpan(raw,spans,s.label,s.start,s.end,roles);
+    assert.ok(spans.every(s=>raw.slice(s.start,s.end).trim()));assert.ok(!spans.some(s=>s.label==='solution'));
+    const prep={schema:'purpose-v1',stage:'elements',spans:spans.map(({label,start,end})=>({label,start,end})),statement:'이걸 해결해야함..',reason:''};
+    for(const [revision,stage] of ['elements','review','ready'].entries())await call(painter,'projects.answer',{projectId,answer:raw,preparation:{...prep,stage},expectedRevision:revision});
+    const answer=(await call(painter,'projects.get',{projectId})).opening.answers[0];assert.equal(answer.content,raw);assert.equal(answer.preparation.stage,'ready');assert.deepEqual(answer.preparation.spans,prep.spans);
+    await rejects(call(painter,'projects.answer',{projectId,answer:raw,preparation:{...prep,spans:[{label:'goal',start:raw.indexOf(' '),end:raw.indexOf(' ')+1}]},expectedRevision:3}),'INVALID_ARGUMENT');
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');

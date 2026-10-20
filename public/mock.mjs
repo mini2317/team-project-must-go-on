@@ -165,7 +165,7 @@ export function normalizeSpans(raw,spans,labels=['who','when','what']) {
   const result=spans.map(s=>{
     if(!s||!labels.includes(s.label)||!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<0||s.end>raw.length||s.end<=s.start)fail('원문 안에서 구간을 선택해 주세요.');
     return {label:s.label,start:s.start,end:s.end,text:raw.slice(s.start,s.end)};
-  }).sort((a,b)=>a.start-b.start);
+  }).filter(s=>s.text.trim()).sort((a,b)=>a.start-b.start);
   if(result.some((s,i)=>i&&result[i-1].end>s.start))fail('원문 구간이 서로 겹칩니다.');
   return result;
 }
@@ -181,6 +181,7 @@ export function selectSpan(raw,spans,label,start,end,labels) {
 }
 export function paintSpan(raw,spans,label,start,end,erase=false,labels) {
   const current=normalizeSpans(raw,spans,labels),selection=normalizeSpans(raw,[{label,start,end}],labels)[0];
+  if(!selection)return current;
   const next=current.flatMap(s=>s.end<=start||s.start>=end?[s]:[
     ...(s.start<start?[{...s,end:start}]:[]),...(s.end>end?[{...s,start:end}]:[])
   ]);

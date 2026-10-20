@@ -1,5 +1,6 @@
 import {meetingGraph,renderMeeting} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
+import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
@@ -373,6 +374,33 @@ test('purpose extraction finds goals and importance while preserving exact sourc
  assert.deepEqual(purposeAnalysis('안녕하세요'),[]);
  const inline='We want to help teams because evidence matters.';assert.deepEqual(purposeAnalysis(inline).map(s=>s.label),['goal','importance']);
  assert.deepEqual(purposeAnalysis('자료 도구를 만들고 싶다\n중요하다고 생각한다').map(s=>s.label),['goal','importance']);
+});
+test('informal difficulty, intent and an unverified report reference are separate drafts, not a fabricated solution',()=>{
+ const raw='AI시대가 되어 너무 팀플이 힘들더라 근데 팀플 의사결정은 옛날이랑 똑같아서 너무 어려움;;; 이걸 해결해야함.. 앤트로픽 2026년 10월 16일 보고서를 보셈';
+ assert.deepEqual(purposeAnalysis(raw).map(s=>[s.label,raw.slice(s.start,s.end)]),[
+  ['importance','AI시대가 되어 너무 팀플이 힘들더라'],['importance','근데 팀플 의사결정은 옛날이랑 똑같아서 너무 어려움;;;'],['goal','이걸 해결해야함..'],['evidence','앤트로픽 2026년 10월 16일 보고서를 보셈']
+ ]);
+ assert.deepEqual(purposeAnalysis('어려운 문제를 해결하고 싶다. 보고서를 만들고 싶다.').map(s=>s.label),['goal','goal']);
+ assert.deepEqual(purposeAnalysis('문제 해결이 중요하기 때문이다.').map(s=>s.label),['importance']);
+ const because='도구를 만들고 싶다 왜냐하면 회의가 어렵기 때문이다.';
+ assert.deepEqual(purposeAnalysis(because).map(s=>[s.label,because.slice(s.start,s.end)]),[['goal','도구를 만들고 싶다'],['importance','왜냐하면 회의가 어렵기 때문이다.']]);
+});
+test('repainting drops blank remnants, restores old failed drafts and can finish through server validation',async()=>{
+ const raw='목표 \n 이유 👩‍💻',roles=['goal','importance','solution','evidence'];
+ let spans=selectSpan(raw,[],'goal',0,raw.length,roles);
+ spans=selectSpan(raw,spans,'importance',0,2,roles);
+ spans=selectSpan(raw,spans,'evidence',5,raw.length,roles);
+ assert.deepEqual(spans.map(s=>s.text),['목표','이유 👩‍💻']);
+ assert.deepEqual(selectSpan(raw,spans,'solution',2,5,roles),spans);
+ const cached={schema:'purpose-v1',raw,revision:1,stage:'elements',spans:[...spans.map(({label,start,end})=>({label,start,end})),{label:'goal',start:2,end:5}],statement:'',reason:''};
+ const draft=firstSessionDraft({revision:1},cached);assert.equal(draft.spans.length,2);
+ // Reassign the first text to the missing goal, keeping its exact range.
+ draft.spans=selectSpan(raw,draft.spans,'goal',0,2,roles);
+ const handlers={},saved=[],status={textContent:'',hidden:true},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>status,addEventListener:(event,fn)=>handlers[event]=fn};
+ mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},save:async input=>{preparationInput(input.preparation,input.answer);saved.push(input);return {answer:{revision:draft.revision+1}};}});
+ const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
+ await next();assert.equal(draft.stage,'review');await next();assert.equal(draft.stage,'ready');assert.equal(saved.length,2);assert.equal(status.hidden,true);
+ assert.equal(saved.at(-1).answer,raw);assert.deepEqual(saved.at(-1).preparation.spans,[{label:'goal',start:0,end:2},{label:'evidence',start:5,end:raw.length}]);
 });
 test('purpose drafts never reinterpret legacy selections, and purpose preparation rejects legacy role labels',()=>{
  const old={content:'옛 원문',revision:2,preparation:{stage:'review',spans:[{label:'who',start:0,end:1}],problem:'옛 문제',reason:'옛 이유'}};
