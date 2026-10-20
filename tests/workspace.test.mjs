@@ -206,7 +206,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
-  for(const label of ['세션','팀','버전','아이디어','보고서'])assert.ok(f.app.innerHTML.includes(label));
+  for(const label of ['논의','팀','버전','아이디어','보고서'])assert.ok(f.app.innerHTML.includes(label));
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','team');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
@@ -215,8 +215,8 @@ test('project navigation opens separate views and preserves an unsaved first ans
 test('an empty idea map guides users to sessions without showing an empty canvas or creating nodes',async()=>{
  for(const opening of [null,{schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:'작성 중인 원문',revision:1,preparation:{schema:'purpose-v1',stage:'write',spans:[],statement:'',reason:''}}],mappings:[]},{question:projectKind('game').question,answers:[]}]){
   const before=structuredClone(opening),f=await projectFixture(opening);
-  assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.match(f.app.innerHTML,/세션에서 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-map|data-workspace-action="graph-align"/);
-  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Start in Sessions/);
+  assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.match(f.app.innerHTML,/논의에서 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-map|data-workspace-action="graph-align"/);
+  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Start in Discussions/);
   await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/cloud-ideas-empty/);
   assert.deepEqual(f.calls,['account','projects.get']);assert.deepEqual(opening,before);
  }
@@ -266,12 +266,12 @@ test('language previews are not persisted until saved',()=>{
 test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
  const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
  await f.click('create');await f.submit({name:'초대 실패'});await f.submit({projectType:'game'});
- assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/세션 준비하기/);
+ assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/논의 준비하기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('opening graph preserves exact source text and revisions as unconfirmed individual proposals',()=>{
- const raw='  원문\n줄바꿈 <script> ';const data={question:'첫 질문',answers:[{uid:'a',content:raw,revision:3,updatedAt:1},{uid:'b',content:'같은 제안',revision:1},{uid:'c',content:'같은 제안',revision:2},{uid:'blank',content:'  '} ]};
+ const raw='  원문\n줄바꿈 <script> ';const data={question:'함께 생각할 질문',answers:[{uid:'a',content:raw,revision:3,updatedAt:1},{uid:'b',content:'같은 제안',revision:1},{uid:'c',content:'같은 제안',revision:2},{uid:'blank',content:'  '} ]};
  const graph=openingGraph(data);assert.equal(graph.nodes.length,4);assert.equal(graph.edges.length,3);
  assert.equal(graph.nodes[1].content,raw);assert.equal(graph.nodes[1].revision,3);assert.equal(graph.nodes[1].kind,'proposal');
  assert.notEqual(graph.nodes[2].id,graph.nodes[3].id);assert.deepEqual(openingGraph(null),{nodes:[],edges:[]});assert.equal(data.answers.length,4);
@@ -386,10 +386,10 @@ test('preparation scope shows an accessible three-state requirement list without
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
- assert.match(f.app.innerHTML,/aria-label="해결법 · 선택" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 요청하지 않음" checked/);
+ assert.match(f.app.innerHTML,/aria-label="해결법 · 선택" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 이번엔 제외" checked/);
  assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,12);
- assert.match(f.app.innerHTML,/이 범위로 세션 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/How far should we prepare/);
+ assert.match(f.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should we prepare this time/);
 });
 
 test('only required preparation gaps warn once; optional items remain available and excluded spans are preserved',async()=>{
@@ -421,23 +421,23 @@ test('requested solutions and materials use exact source nodes and later gaps re
 test('scope saving sends the selected values and revision through Functions; members see a read-only checklist',async()=>{
  const opening={schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(structuredClone(opening));await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/이번 세션의 준비 기준/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);
+ assert.match(f.app.innerHTML,/이번에 준비할 내용/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);
  await f.click('requirements-edit');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
  const items={goal:'required',importance:'optional',solution:'required',evidence:'later'};await f.submit(items);
  const sent=f.inputs.find(x=>x.action==='projects.requirements');assert.deepEqual(JSON.parse(JSON.stringify(sent.input)),{projectId:'project',items,expectedRevision:2});
  assert.match(f.app.innerHTML,/data-first-session/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item/);assert.ok(f.app.innerHTML.includes('해결법'));
- const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/준비 기준/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|준비 범위 수정/);
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/이번에 준비할 내용/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|준비 범위 수정/);
 });
 
 
 test('preparation, member waiting and active answering are separate screens with one explicit start',async()=>{
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:[],mappings:[]};
  const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
- assert.match(owner.app.innerHTML,/이 범위로 세션 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ assert.match(owner.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
- assert.match(member.app.innerHTML,/세션 준비 중/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|이 범위로 세션 시작하기/);
+ assert.match(member.app.innerHTML,/함께 다룰 내용을 정하고 있어요/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|이대로 시작하기/);
  await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
- assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|이 범위로 세션 시작하기/);
+ assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|이대로 시작하기/);
  await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  await owner.click('requirements-cancel');assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
 });
@@ -503,4 +503,14 @@ test('legacy invite recovery preserves code, expiration and usage; invalid invit
  const nextHash=data.get(`tmgo_projects/${id}`).activeInviteHash;data.get(`tmgo_invites/${nextHash}`).uses=20;assert.deepEqual(await call('invites.get'),{status:'exhausted'});
  assert.notEqual((await call('invites.create')).code,renewed.code);
  assert.equal(inviteStatus(null,{},null),'missing');
+});
+
+
+test('the discussion rail follows saved preparation and source stages without inventing shared decisions',async()=>{
+ for(const [phase,stage,index] of [['preparing','write',0],['active','write',1],['active','elements',2],['active','review',3]]){
+  const opening={phase,schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:phase==='preparing'?[]:[{uid:'owner',content:'원문 보존',revision:1,preparation:{schema:'purpose-v1',stage,spans:[],statement:'',reason:''}}],mappings:[]},before=structuredClone(opening);
+  const f=await projectFixture(opening);await f.click('project-tab','sessions');
+  assert.match(f.app.innerHTML,new RegExp(`data-discussion-flow data-stage="${index}"`));assert.match(f.app.innerHTML,/aria-label="논의 흐름"/);
+  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 판단|확정된 판단/);assert.deepEqual(opening,before);
+ }
 });
