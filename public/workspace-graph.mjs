@@ -7,9 +7,11 @@ export function openingGraph(opening,projectType){
     const nodes=[],edges=[];
     const latest=new Map();
     for(const mapping of opening.mappings||[])if(mapping.preparation.schema==='purpose-v1'&&(!latest.has(mapping.uid)||mapping.revision>latest.get(mapping.uid).revision))latest.set(mapping.uid,mapping);
+    // Older revisions of the same member's mapping are kept in storage but not drawn again.
     for(const mapping of opening.mappings||[]){
+      if(mapping.preparation.schema==='purpose-v1'&&latest.get(mapping.uid)!==mapping)continue;
       const prep=mapping.preparation,purpose=prep.schema==='purpose-v1',id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason};
-      nodes.push({id,kind:purpose?'purpose':'problem',label:purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
+      nodes.push({id,type:'problem',kind:purpose?'purpose':'problem',label:purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:(purpose?prep.statement:prep.problem)||mapping.content,...base});
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const child=`${id}:${span.label}:${i}`;

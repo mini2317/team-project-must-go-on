@@ -288,12 +288,12 @@ test('purpose gaps are empty derived placeholders beside sibling results, not st
  assert.deepEqual(opening,before);assert.equal(openingGraph(opening,'game').nodes.at(-1).id,gap.id);
 });
 
-test('a new connected answer fills gaps without deleting old snapshots or interpreting legacy roles',()=>{
+test('only each member’s latest snapshot is drawn; older snapshots stay stored and legacy roles are not interpreted',()=>{
  const content='目標と理由',base={schema:'purpose-v1',stage:'review',statement:'方向',reason:'',spans:[]};
  const old={id:'old',uid:'owner',revision:2,content,preparation:base},latest={id:'new',uid:'owner',revision:4,content,preparation:{...base,spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}]}};
  const opening={schema:'purpose-v1',answers:[],mappings:[latest,old]};
  assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,0);
- assert.ok(openingGraph(opening,'game').nodes.some(n=>n.id==='purpose:old'));
+ assert.ok(!openingGraph(opening,'game').nodes.some(n=>n.id==='purpose:old'));assert.deepEqual(opening.mappings.map(m=>m.id),['new','old']);
  opening.mappings.push({id:'other',uid:'other',revision:1,content,preparation:base});
  assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,2);
  opening.mappings=[{...old,preparation:{stage:'review',problem:'以前',reason:'',spans:[]}}];
@@ -342,14 +342,14 @@ test('problem graphs stay empty until explicit connection and preserve historica
   opening.answers[0].content='새로운 원문';assert.equal(openingGraph(opening,'problem-solving').nodes[0].source,source);
 });
 
-test('first session stages persist source and spans before an explicit map connection',async()=>{
+test('first session stages persist source and spans and finish as ready without touching the map',async()=>{
   const handlers={},calls=[],draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,handler)=>handlers[event]=handler};let mapped=false;
   mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,save:async input=>{calls.push(['save',input]);return {answer:{revision:draft.revision+1}};},connect:async input=>{calls.push(['connect',input]);return {answer:{revision:draft.revision+1}};},goMap:()=>mapped=true});
   const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
   draft.raw='대학생이 팀플을 준비한다';await next();assert.equal(draft.stage,'elements');assert.equal(mapped,false);
   draft.spans=[];await next();assert.equal(draft.stage,'elements');assert.match(root.innerHTML,/다시 누르면 계속/);
   await next();assert.equal(draft.stage,'review');assert.equal(mapped,false);assert.equal(calls.filter(c=>c[0]==='connect').length,0);
-  await next();assert.equal(mapped,true);assert.equal(calls.at(-1)[0],'connect');assert.equal(calls.at(-1)[1].answer,'대학생이 팀플을 준비한다');
+  await next();assert.equal(draft.stage,'ready');assert.equal(mapped,false);assert.equal(calls.filter(c=>c[0]==='connect').length,0);assert.equal(calls.at(-1)[0],'save');assert.equal(calls.at(-1)[1].preparation.stage,'ready');assert.equal(calls.at(-1)[1].answer,'대학생이 팀플을 준비한다');
 });
 
 test('preparation validates exact non-overlapping ranges and rejects forged source text',()=>{

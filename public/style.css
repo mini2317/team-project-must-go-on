@@ -666,3 +666,11 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .scope-list .requirement-choice:not(:has(input:checked)) span{color:#c4c9d3}.scope-list .requirement-choice:not(:has(input:checked)):hover span{color:#8a93a5}
 .scope-list .requirement-choice.is-off span{color:#dde1e8}
 .scope-list{max-width:560px}
+/* Scope marks use the app's thin line icons instead of heavy text glyphs. */
+.scope-list .requirement-segment{border:1px solid #e3e7ee;border-radius:12px;padding:3px}
+.scope-list .requirement-pill{left:3px;height:32px}.scope-list .requirement-pill::before{width:42px;border-radius:9px}
+.scope-list .requirement-choice span{height:32px;font-size:inherit}.scope-list .requirement-choice .icon{width:17px;height:17px;stroke-width:1.8}
+.scope-list .requirement-choice:has(input:checked) .icon{stroke-width:2.2}
+.scope-list .requirement-segment.is-locked .requirement-choice:first-child .icon{color:#fff;stroke-width:2.2}
+.scope-help .mode-symbol .icon{width:14px;height:14px;vertical-align:-2px;stroke-width:2}
+.prep-mode .icon{width:14px;height:14px;stroke-width:2.4}

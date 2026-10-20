@@ -13,7 +13,7 @@ export const PREPARATION_ITEMS=[
   {id:'solution',label:'해결법',question:'어떤 방법으로 해결하거나 달성할 수 있나요?',reason:'방향을 실행할 방법을 검토하려고 필요해요.',relation:'has_solution',defaultMode:'later'},
   {id:'evidence',label:'자료',question:'이 방향이나 해결법을 뒷받침하는 자료가 있나요?',reason:'판단을 뒷받침할 자료를 살펴보려고 필요해요.',relation:'has_material',defaultMode:'later'}
 ];
-export const PREPARATION_MODES=[{id:'required',symbol:'✓',label:'필수',description:'빠져 있으면 다음으로 넘어갈 때 한 번 알려 줘요.'},{id:'optional',symbol:'△',label:'권장',description:'적으면 좋지만 따로 알려 주지 않아요.'},{id:'later',symbol:'×',label:'요청하지 않음',description:'이번 준비에서는 묻지 않아요.'}];
+export const PREPARATION_MODES=[{id:'required',symbol:'✓',icon:'check',label:'필수',description:'빠져 있으면 다음으로 넘어갈 때 한 번 알려 줘요.'},{id:'optional',symbol:'△',icon:'triangle',label:'권장',description:'적으면 좋지만 따로 알려 주지 않아요.'},{id:'later',symbol:'×',icon:'close',label:'요청하지 않음',description:'이번 준비에서는 묻지 않아요.'}];
 // Locked items are always required; older saved values are read as required without rewriting them.
 export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
 export const GOAL_ONLY_QUESTION='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?';

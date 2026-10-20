@@ -27,7 +27,7 @@ export function profileInput(value) {
 export function preparationInput(value,raw) {
   const purpose=value?.schema==='purpose-v1',contentKey=purpose?'statement':'problem';
   object(value,['stage','spans',contentKey,'reason',...(purpose?['schema']:[])]);
-  if(!['write','elements','review','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
+  if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end']);
     if(!(purpose?PREPARATION_ITEMS.map(item=>item.id):['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
