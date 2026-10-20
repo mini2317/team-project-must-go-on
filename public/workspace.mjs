@@ -18,16 +18,16 @@ export function profileFields(profile={},user={}) {
 export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite');
   const workspaceId=params.get('workspace');
-  const projectTabs=[['sessions','세션','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','버전','branch'],['reports','보고서','report']];
+  const projectTabs=[['sessions','세션','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','버전','branch'],['reports','보고서','report'],['settings','설정','settings']];
   let projectTab=projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
-  let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false;
+  let state=null,profile=null,accountLoaded=false,projects=[],deletedProjects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
+  let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null;
   let currentRender=null,settingsDraft=null,lastLanguage=language(),view=['journey','settings'].includes(params.get('view'))?params.get('view'):'projects';
   const accountRoot=globalThis.document?.querySelector('#account');
   function paint(render,title,body,active='projects',actions='') {
     currentRender=render;
     const projectScreen=active==='project',activeProjectId=project?.id||workspaceId;
-    const navigation=projectScreen?projectTabs.map(([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol)}<span>${t(label)}</span></a>`).join(''):`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects')}${t('프로젝트')}</a><a href="?view=journey" data-workspace-action="journey" ${active==='journey'?'aria-current="page"':''}>${icon('history')}${t('나의 여정')}</a>`;
+    const navigation=projectScreen?projectTabs.map(([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${id==='settings'?`aria-label="${t('프로젝트 설정')}"`:''} ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol)}<span>${t(label)}</span></a>`).join(''):`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects')}${t('프로젝트')}</a><a href="?view=journey" data-workspace-action="journey" ${active==='journey'?'aria-current="page"':''}>${icon('history')}${t('나의 여정')}</a>`;
     // Account listeners stay attached while only the workspace content is replaced.
     accountRoot?.remove();
     app.innerHTML=`<div class="workspace-app${projectScreen?' workspace-project':''}${loading?' workspace-loading':''}"><aside class="workspace-sidebar"><a class="workspace-brand" href="./" aria-label="${t(projectScreen?'내 프로젝트':'팀플은 계속되어야 한다')}" title="${t('내 프로젝트')}"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></a><nav aria-label="${t('탐색')}">${navigation}</nav><div class="sidebar-account"></div></aside><main class="project-home"><header class="workspace-page-heading"><h1>${esc(title)}</h1>${actions}</header><div class="workspace-page-content" aria-busy="${loading}">${body}</div></main></div>`;
@@ -75,7 +75,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     paint(renderProfile,t(profile?'설정':'내 프로필'),`<div class="onboarding-layout"><section><span class="home-eyebrow">${t(profile?'내 프로필':'처음 오셨네요')}</span><h2>${t('팀원에게 알려줄 연락처를 확인해 주세요.')}</h2><p class="home-description">${t('함께 프로젝트를 진행할 때 사용할 정보예요.')}</p><div class="profile-sharing"><h3>${icon('subject')} ${t('팀원에게 공유되는 정보')}</h3><p>${t('이름, 연락용 이메일, GitHub 핸들과 입력한 전화번호가 같은 프로젝트 팀원에게 표시됩니다.')}</p></div></section><form data-workspace-form="profile" class="workspace-form">${formFields()}<p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions">${profile?`<button type="button" data-workspace-action="profile-cancel">${t('취소')}</button>`:''}<button class="primary" type="submit">${t(profile?'변경 저장':'저장하고 계속')} ${icon('next')}</button></div></form></div>`,'settings');
   }
   function renderHome() {
-    paint(renderHome,t('프로젝트'),`<div class="cloud-project-list">${projects.map(p=>`<a class="cloud-project" href="?workspace=${esc(p.id)}"><div class="project-file-icon">${icon('session')}</div><div><h2>${esc(p.name)}</h2><span>${t('수정 {date}',{date:dateLabel(p.updatedAt)})}</span></div>${icon('next')}</a>`).join('')}<button class="new-project-row" data-workspace-action="create">${icon('plus')}<span>${t('새 프로젝트')}</span>${icon('next')}</button></div>${!projects.length?`<p class="home-empty-note">${t('새로 시작하거나 팀원에게 받은 초대 코드로 참여할 수 있어요.')}</p>`:''}<footer class="home-footer"><a href="?demo=1">${t('기존 목업 체험')} ${icon('next')}</a></footer><p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'projects',`<button class="home-join" data-workspace-action="join">${icon('subject')} ${t('초대 코드로 참여')}</button>`);
+    paint(renderHome,t('프로젝트'),`<div class="cloud-project-list">${projects.map(p=>`<a class="cloud-project" href="?workspace=${esc(p.id)}"><div class="project-file-icon">${icon('session')}</div><div><h2>${esc(p.name)}</h2><span>${t('수정 {date}',{date:dateLabel(p.updatedAt)})}</span></div>${icon('next')}</a>`).join('')}<button class="new-project-row" data-workspace-action="create">${icon('plus')}<span>${t('새 프로젝트')}</span>${icon('next')}</button></div>${renderDeletedProjects()}${!projects.length?`<p class="home-empty-note">${t('새로 시작하거나 팀원에게 받은 초대 코드로 참여할 수 있어요.')}</p>`:''}<footer class="home-footer"><a href="?demo=1">${t('기존 목업 체험')} ${icon('next')}</a></footer><p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'projects',`<button class="home-join" data-workspace-action="join">${icon('subject')} ${t('초대 코드로 참여')}</button>`);
+  }
+  function renderDeletedProjects(){
+    return deletedProjects.length?`<section class="deleted-projects"><h2>${t('삭제한 프로젝트')}</h2><p>${t('복원하면 기존 팀원도 다시 접근할 수 있습니다. 이전 초대는 다시 발급해야 합니다.')}</p><ul>${deletedProjects.map(p=>`<li><div><strong>${esc(p.name)}</strong><span>${t('삭제 {date}',{date:dateLabel(p.deletedAt)})}</span></div><button data-workspace-action="project-restore" data-id="${esc(p.id)}" data-revision="${p.accessRevision}">${t('복원')}</button></li>`).join('')}</ul></section>`:'';
+  }
+  function renderProjectSettings(){
+    const owner=project.ownerId===state.user.uid,mode=owner?'delete':'leave',title=owner?'프로젝트 삭제':'프로젝트 나가기';
+    const description=owner?'삭제하면 모든 팀원이 접근할 수 없습니다. 내 프로젝트의 삭제한 프로젝트에서 복원할 수 있습니다.':'나가면 이 프로젝트에 접근할 수 없습니다. 작성한 답변과 노드는 팀에 남으며 다시 참여하려면 초대가 필요합니다.';
+    return `<section class="project-settings-page"><h2>${t('프로젝트 설정')}</h2><section class="project-danger-zone"><h3>${t(title)}</h3><p>${t(description)}</p>${owner?`<p class="project-owner-note">${t('소유자는 프로젝트에서 나갈 수 없습니다.')}</p>`:''}${projectDanger===mode?`<form data-workspace-form="project-${mode}" data-revision="${project.accessRevision||0}">${owner?`<label for="project-delete-name">${t('확인을 위해 프로젝트 이름을 입력하세요.')}<strong class="confirm-project-name">${esc(project.name)}</strong></label><input id="project-delete-name" name="confirmation" maxlength="100" autocomplete="off" required>`:''}<p class="workspace-status" data-workspace-status role="status" hidden></p><footer><button type="button" data-workspace-action="project-danger-cancel">${t('취소')}</button><button type="submit" class="project-destructive">${t(title)}</button></footer></form>`:`<button class="project-destructive" data-workspace-action="project-danger">${t(title)}</button>`}</section></section>`;
   }
   function renderJourney(){
     // shortcut: 첫 답변은 최신 저장만 표시한다. 전체 이력이 필요해지면 별도 이벤트를 저장한다.
@@ -104,7 +112,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
     const emptyText={versions:'버전 기록을 준비하고 있어요.',reports:'보고서를 준비하고 있어요.'};
-    const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='sessions'?`<section class="project-session-view"><h2>${t('세션')}</h2>${renderSession()}</section>`:`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
+    const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?`<section class="project-session-view"><h2>${t('세션')}</h2>${renderSession()}</section>`:`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
     if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType),graphPositions);
@@ -158,7 +166,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return `<section class="opening-panel"><span class="home-eyebrow">${t('{type} 프로젝트의 첫 질문',{type:t(projectKind(project.projectType).label)})}</span><h2 id="opening-question">${esc(t(projectKind(project.projectType).question))}</h2><form data-workspace-form="opening" data-revision="${own?.revision||0}"><textarea name="answer" aria-labelledby="opening-question" maxlength="4000" placeholder="${t('처음 떠오른 생각부터 적어 주세요.')}" required>${esc(answerDraft??own?.content??'')}</textarea><p class="workspace-status" data-workspace-status role="status" hidden></p><div class="workspace-form-actions"><button type="submit" class="primary">${t(own?'수정 저장':'첫 생각 남기기')}</button></div></form>${opening.answers.filter(answer=>answer.uid!==state.user.uid).map(answer=>`<article class="opening-answer"><h3>${esc(members.find(member=>member.uid===answer.uid)?.name||t('팀원'))}</h3><p>${esc(answer.content)}</p></article>`).join('')}</section>`;
   }
   function renderPending(){
-    const kind=view==='settings'?'settings':workspaceId?projectTab:'projects',line='<i class="skeleton-line"></i>';
+    const kind=view==='settings'?'settings':workspaceId?projectTab==='settings'?'project-settings':projectTab:'projects',line='<i class="skeleton-line"></i>';
     const blocks=kind==='ideas'?'<div class="skeleton-map"><div></div><div></div></div>':kind==='sessions'?line+'<div class="skeleton-session-progress"></div><div class="skeleton-editor"><div></div><aside></aside></div>':kind==='settings'?'<div class="skeleton-settings">'+Array.from({length:4},()=>line+'<div></div>').join('')+line+'<div class="skeleton-pill"></div></div>':'<div class="skeleton-list">'+Array.from({length:3},()=>'<div>'+line+line+'</div>').join('')+'</div>';
     paint(renderPending,view==='settings'?t('설정'):project?.name||t(workspaceId?'':'프로젝트'),`<div class="workspace-skeleton" data-loading-view="${kind}"><span class="sr-only" role="status">${t('불러오는 중…')}</span><div aria-hidden="true">${blocks}</div></div>`,workspaceId?'project':view==='settings'?'settings':'projects',kind==='projects'&&view==='projects'&&!invitation&&!creation?`<button class="home-join" disabled>${icon('subject')} ${t('초대 코드로 참여')}</button>`:'');
   }
@@ -173,7 +181,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     renderPending();
     try {
       const account=await call('account');if(version!==epoch)return;
-      profile=account.profile;accountLoaded=true;projects=account.projects;
+      profile=account.profile;accountLoaded=true;projects=account.projects;deletedProjects=account.deletedProjects||[];
       if(view==='settings'){if(workspaceId&&profile){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;editingRequirements=false;}loading=false;renderSettings();return;}
       if(!profile||editing){loading=false;renderProfile();return;}
       if(invitation){const preview=await call('invites.preview',{code:invitation});if(version===epoch){loading=false;renderInvite(preview);}return;}
@@ -215,6 +223,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='home'||action==='journey'){if(!profile||workspaceId||invitation)return;event.preventDefault?.();globalThis.history?.replaceState(null,'',action==='journey'?'?view=journey':location.pathname);view=action==='journey'?'journey':'projects';editing=false;if(creation?.project){creation=null;await refresh();}else view==='journey'?renderJourney():renderHome();return;}
     if(action==='login'){document.querySelector('[data-account-login]').click();return;}
     if(action==='save-language'){setLanguage(language());message(t('변경 사항을 저장했어요.'),true);return;}
+    if(action==='project-danger'){projectDanger=project.ownerId===state.user.uid?'delete':'leave';renderProject();app.querySelector('[name=confirmation]')?.focus();return;}
+    if(action==='project-danger-cancel'){projectDanger=null;renderProject();return;}
     if(action==='requirements-edit'){if(!opening||opening.phase==='preparing'||project.ownerId!==state.user.uid)return;editingRequirements=true;renderProject();return;}
     if(action==='requirements-cancel'){editingRequirements=false;requirementsDraft=null;renderProject();return;}
     if(action==='graph-align'){graphPositions={};renderProject();return;}
@@ -225,7 +235,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       editingRequirements=false;projectTab='sessions';view='projects';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=sessions`);renderProject();return;
     }
     if(action==='graph-close'){graphSelection=null;renderProject();return;}
-    if(action==='project-tab'){event.preventDefault?.();const next=button.dataset.tab;if(!project||!projectTabs.some(([id])=>id===next))return;view='projects';projectTab=next;globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=${projectTab}`);renderProject();return;}
+    if(action==='project-tab'){event.preventDefault?.();const next=button.dataset.tab;if(!project||!projectTabs.some(([id])=>id===next))return;view='projects';projectDanger=null;projectTab=next;globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=${projectTab}`);renderProject();return;}
     if(action==='settings'){openSettings();return;}
     if(action==='profile'){openSettings();return;}
     if(action==='profile-cancel'){editing=false;await refresh();return;}
@@ -236,6 +246,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='refresh'){await refresh();return;}
     const version=epoch;busy=true;button.disabled=true;
     try {
+      if(action==='project-restore'){await call('projects.restore',{projectId:button.dataset.id,expectedRevision:Number(button.dataset.revision)});if(version===epoch)await refresh();}
       if(action==='creation-invite'){const draft=creation;const result=await call('invites.create',{projectId:draft.project.id});if(creation===draft){draft.invite=result;renderCreation();}}
       if(action==='invite')inviteResult?renderInviteTools():renderInviteIssue();
       if(action==='issue-invite'){const result=await call('invites.create',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
@@ -262,11 +273,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(creation.step===0){creation.step=1;renderCreation();return;}
       if(!projectKind(creation.projectType)){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent=t('게임 또는 문제 해결을 선택해 주세요.');return;}
     }
+    if(kind==='project-delete'&&data.confirmation!==project.name){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent=t('프로젝트 이름을 정확히 입력해 주세요.');return;}
     const version=epoch,uid=state.user?.uid;
     busy=true;form.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=true);
     if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=true);
-    const status=form.querySelector('[data-workspace-status]');status.textContent=t('저장 중…');status.hidden=false;
+    const status=form.querySelector('[data-workspace-status]');status.textContent=t(kind==='project-delete'?'삭제 중…':kind==='project-leave'?'나가는 중…':'저장 중…');status.hidden=false;
     try {
+      if(kind==='project-leave'||kind==='project-delete'){await call(kind==='project-leave'?'projects.leave':'projects.delete',{projectId:project.id,expectedRevision:Number(form.dataset.revision),...(kind==='project-delete'?{confirmation:data.confirmation}:{})});if(version===epoch&&state.user?.uid===uid)location.assign('./');}
       if(kind==='settings'){const fields=Object.fromEntries(['name','email','github','phone'].map(key=>[key,data[key]||'']));const visibility=Object.fromEntries(['name','email','github','phone'].map(key=>[key,key==='name'||data[`public-${key}`]==='on']));const result=await call('profile.save',{...fields,visibility});if(version===epoch){setLanguage(language());profile=result.profile;members=members.map(member=>member.uid===uid?{...member,...profile}:member);settingsDraft=null;renderSettings();message(t('변경 사항을 저장했어요.'),true);}}
       if(kind==='profile'){await call('profile.save',data);if(version===epoch){editing=false;await refresh();}}
       if(kind==='create'){const draft=creation,{name,projectType,requestId}=draft;const result=await call('projects.create',{name,projectType,requestId});if(version===epoch&&creation===draft){draft.project=result.project;draft.step=2;try{draft.invite=await call('invites.create',{projectId:draft.project.id});}catch(error){draft.inviteError=errorText(error);}if(version!==epoch||creation!==draft)return;renderCreation();if(draft.inviteError)message(draft.inviteError);}}
@@ -277,6 +290,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button,input,textarea').forEach(b=>b.disabled=false);if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=false);}
   });
   const stopLanguage=watchLanguage(localize);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){profile=null;accountLoaded=false;project=null;members=[];projects=[];opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){profile=null;accountLoaded=false;project=null;members=[];projects=[];deletedProjects=[];projectDanger=null;opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;void refresh();});
   return ()=>{stopLanguage();stopAccount?.();};
 }

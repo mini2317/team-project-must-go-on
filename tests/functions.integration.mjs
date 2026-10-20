@@ -20,7 +20,7 @@ const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===sta
 
 test('callable authentication, onboarding, project ownership, invitation and contacts end to end',async t=>{
   const owner=await savedUser('owner'),member=await savedUser('member'),outsider=await savedUser('outsider'),newcomer=await user('new');
-  let id,code;
+  let id,code,creationInput;
   await t.test('authentication and onboarding are required; spoofed owner fields rejected',async()=>{
     await rejects(call(null,'account'),'UNAUTHENTICATED');
     assert.equal((await call(newcomer,'account')).profile,null);
@@ -31,7 +31,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
   await t.test('creating a blank project is idempotent and isolated to its owner',async()=>{
     const input={name:'새 팀 프로젝트',projectType:'game',requestId:randomUUID()};
     const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);
-    id=a.project.id;assert.equal(id,b.project.id);
+    creationInput=input;id=a.project.id;assert.equal(id,b.project.id);
     assert.equal((await call(owner,'account')).projects.length,1);
     assert.equal((await call(outsider,'account')).projects.length,0);
     await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
@@ -46,7 +46,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
   await t.test('concurrent accept and repeated accept do not duplicate memberships',async()=>{
     const results=await Promise.all([call(member,'invites.accept',{code}),call(member,'invites.accept',{code})]);
     assert.equal(results.filter(r=>r.alreadyJoined===false).length,1);
-    const data=await call(member,'projects.get',{projectId:id});assert.equal(data.members.length,2);
+    const data=await call(member,'projects.get',{projectId:id});assert.equal(data.members.length,2);assert.ok(results.every(result=>result.project.accessRevision===data.project.accessRevision));
     assert.ok(data.members.some(p=>p.email==='owner@example.test'));assert.equal((await call(member,'account')).projects.length,1);
     await rejects(call(member,'invites.revoke',{projectId:id}),'PERMISSION_DENIED');
   });
@@ -163,7 +163,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     assert.equal((await fetch(url,{method:'PATCH',headers,body:JSON.stringify({fields:{name:{stringValue:'공격'}}})})).status,403);
     assert.equal((await call(owner,'account')).profile.name,'owner');
   });
-  await t.test('Storage permits only member uploads under their own path and prevents overwrites',async()=>{
+  await t.test('Storage permits only member uploads under their own path and prevents overwrites',async s=>{
     const {initializeApp,deleteApp}=await import('firebase/app');
     const {getAuth,connectAuthEmulator,signInWithEmailAndPassword}=await import('firebase/auth');
     const {getStorage,connectStorageEmulator,ref,uploadBytes,getBytes,deleteObject}=await import('firebase/storage');
@@ -180,6 +180,40 @@ test('callable authentication, onboarding, project ownership, invitation and con
       await uploadBytes(ref(a,path),data,{contentType:'text/plain'});
       assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
       await Promise.all([uploadBytes(ref(c,`projects/${id}/files/${outsider.uid}/bad.txt`),data),uploadBytes(ref(b,path),data),uploadBytes(ref(a,path),data),getBytes(ref(c,path)),deleteObject(ref(a,path)),uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/large.bin`),new Uint8Array(10*1024*1024+1))].map(promise=>assert.rejects(promise,e=>e.code==='storage/unauthorized')));
+      await s.test('leaving, deletion and restore revoke access while preserving answers, graph and files',async()=>{
+        const before=await call(owner,'projects.get',{projectId:id}),revision=before.project.accessRevision;
+        const input={projectId:id,expectedRevision:revision};
+        await rejects(call(owner,'projects.leave',input),'FAILED_PRECONDITION');await rejects(call(outsider,'projects.leave',input),'PERMISSION_DENIED');
+        await rejects(call(member,'projects.delete',{...input,confirmation:before.project.name}),'PERMISSION_DENIED');
+        await rejects(call(member,'projects.leave',{...input,expectedRevision:revision-1}),'FAILED_PRECONDITION');
+        await call(member,'projects.leave',input);
+        await rejects(call(member,'projects.get',{projectId:id}),'PERMISSION_DENIED');
+        await rejects(call(member,'projects.answer',{projectId:id,expectedRevision:1,answer:'탈퇴 뒤 쓰기'}),'PERMISSION_DENIED');
+        await assert.rejects(getBytes(ref(b,path)),e=>e.code==='storage/unauthorized');
+        assert.ok(!(await call(member,'account')).projects.some(p=>p.id===id));
+        const afterLeave=await call(owner,'projects.get',{projectId:id});assert.equal(afterLeave.members.length,before.members.length-1);assert.deepEqual(afterLeave.opening,before.opening);
+        const invite=await call(owner,'invites.create',{projectId:id});await call(member,'invites.accept',{code:invite.code});
+        const rejoined=await call(owner,'projects.get',{projectId:id});assert.deepEqual(rejoined.opening,before.opening);assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
+        const deletion={projectId:id,expectedRevision:rejoined.project.accessRevision,confirmation:rejoined.project.name};
+        await rejects(call(owner,'projects.delete',{...deletion,expectedRevision:revision}),'FAILED_PRECONDITION');
+        await rejects(call(owner,'projects.delete',{...deletion,confirmation:'다른 프로젝트'}),'INVALID_ARGUMENT');
+        await rejects(call(owner,'projects.delete',{...deletion,memberIds:[]}),'INVALID_ARGUMENT');
+        await call(owner,'projects.delete',deletion);
+        for(const who of [owner,member,outsider])await rejects(call(who,'projects.get',{projectId:id}),'PERMISSION_DENIED');
+        await rejects(call(owner,'projects.create',creationInput),'FAILED_PRECONDITION');
+        await rejects(call(member,'invites.preview',{code:invite.code}),'NOT_FOUND');await rejects(call(member,'invites.accept',{code:invite.code}),'NOT_FOUND');
+        await assert.rejects(getBytes(ref(a,path)),e=>e.code==='storage/unauthorized');await assert.rejects(getBytes(ref(b,path)),e=>e.code==='storage/unauthorized');
+        await assert.rejects(uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/deleted.txt`),data),e=>e.code==='storage/unauthorized');
+        const deleted=(await call(owner,'account')).deletedProjects.find(p=>p.id===id);assert.ok(deleted?.deletedAt);assert.ok(!(await call(owner,'account')).projects.some(p=>p.id===id));
+        const memberAccount=await call(member,'account');assert.ok(!memberAccount.projects.some(p=>p.id===id));assert.ok(!memberAccount.deletedProjects.some(p=>p.id===id));assert.ok(!(await call(outsider,'account')).deletedProjects.some(p=>p.id===id));
+        const restoration={projectId:id,expectedRevision:deleted.accessRevision};
+        await rejects(call(member,'projects.restore',restoration),'PERMISSION_DENIED');await rejects(call(outsider,'projects.restore',restoration),'PERMISSION_DENIED');
+        await rejects(call(owner,'projects.restore',{...restoration,expectedRevision:restoration.expectedRevision-1}),'FAILED_PRECONDITION');
+        await call(owner,'projects.restore',restoration);
+        const restored=await call(member,'projects.get',{projectId:id});assert.deepEqual(restored.opening,before.opening);assert.equal(restored.members.length,before.members.length);assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
+        await rejects(call(outsider,'invites.accept',{code:invite.code}),'NOT_FOUND');
+        assert.ok((await call(owner,'account')).projects.some(p=>p.id===id));assert.ok(!(await call(owner,'account')).deletedProjects.some(p=>p.id===id));
+      });
     } finally {await Promise.all(instances.map(app=>deleteApp(app)));}
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{

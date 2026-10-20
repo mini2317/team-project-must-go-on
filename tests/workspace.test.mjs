@@ -17,7 +17,7 @@ const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('before modules load the shell keeps the account inside its sidebar, preserving legacy entry points',()=>{
  assert.match(html,/<header id="account"[^>]* hidden>/);
- for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false]]){
+ for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false],['?workspace=one&tab=settings','project-settings',true]]){
   const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:node=>{assert.equal(node,account);account.parent='sidebar';}})};
   runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
   assert.equal(account.hidden,false);assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,new RegExp(`data-loading-view="${kind}"`));assert.match(app.innerHTML,/workspace-page-heading/);
@@ -191,17 +191,17 @@ test('reduced motion keeps the current step without running the sliding animatio
 });
 
 async function projectFixture(openingOverride,uid='owner'){
-  const locale=localeFixture(),handlers={},calls=[],inputs=[];let observer,html='';
+  const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[];let observer,html='';
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>selector==='#workspace-settings'?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/'}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
-    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner'},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,inputs,observer,submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,calls,inputs,observer,navigations,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:()=>({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -446,4 +446,28 @@ test('legacy answers and graph snapshots keep a session active without rewriting
   const before=structuredClone(project);assert.equal(openingPhase(project),'active');assert.deepEqual(project,before);
  }
  assert.equal(openingPhase({}),'preparing');assert.equal(openingPhase({openingRequirements:{revision:3,items:preparationItems()}}),'preparing');
+});
+
+
+test('project settings are separate from profile settings and expose role-specific departure actions',async()=>{
+ const owner=await projectFixture();await owner.click('project-tab','sessions');owner.input('보존할 미저장 원문');await owner.click('project-tab','settings');
+ assert.match(owner.app.innerHTML,/프로젝트 설정/);assert.match(owner.app.innerHTML,/프로젝트 삭제/);assert.doesNotMatch(owner.app.innerHTML,/프로필 정보|data-workspace-form="project-leave"|data-first-session/);
+ await owner.click('project-danger');assert.match(owner.app.innerHTML,/name="confirmation"/);assert.match(owner.app.innerHTML,/게임 제목/);
+ await owner.submitProject('project-delete',{confirmation:'다른 이름'});assert.ok(!owner.calls.includes('projects.delete'));assert.deepEqual(owner.navigations,[]);
+ await owner.click('project-danger-cancel');await owner.click('project-tab','sessions');assert.match(owner.app.innerHTML,/보존할 미저장 원문/);
+ await owner.click('project-tab','settings');await owner.click('project-danger');await owner.submitProject('project-delete',{confirmation:'게임 제목'});
+ assert.deepEqual(JSON.parse(JSON.stringify(owner.inputs.find(x=>x.action==='projects.delete').input)),{projectId:'project',expectedRevision:6,confirmation:'게임 제목'});assert.deepEqual(owner.navigations,['./']);
+ const member=await projectFixture(undefined,'member');await member.click('project-tab','settings');assert.match(member.app.innerHTML,/프로젝트 나가기/);assert.doesNotMatch(member.app.innerHTML,/프로젝트 삭제/);
+ await member.click('project-danger');assert.match(member.app.innerHTML,/data-workspace-form="project-leave"/);assert.doesNotMatch(member.app.innerHTML,/name="confirmation"/);await member.submitProject('project-leave',{});
+ assert.deepEqual(JSON.parse(JSON.stringify(member.inputs.find(x=>x.action==='projects.leave').input)),{projectId:'project',expectedRevision:6});assert.deepEqual(member.navigations,['./']);
+});
+
+test('owners can restore their deleted projects from the home list through Functions',async()=>{
+ const handlers={},calls=[],app={innerHTML:'',addEventListener:(name,fn)=>handlers[name]=fn,querySelector:()=>null};let restored=false;
+ const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,qrcode,openingGraph,mountOpeningGraph,firstSessionDraft,mountFirstSession,URL,URLSearchParams,location:{search:''}});
+ const project={id:'saved',name:'삭제 자료',deletedAt:123,accessRevision:5};
+ mount({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:async(action,input)=>{calls.push({action,input});if(action==='projects.restore'){restored=true;return {restored:true};}return {profile:{name:'소유자'},projects:restored?[project]:[],deletedProjects:restored?[]:[project]};}});
+ await new Promise(resolve=>setImmediate(resolve));assert.match(app.innerHTML,/삭제한 프로젝트/);assert.match(app.innerHTML,/data-workspace-action="project-restore"/);
+ await handlers.click({target:{closest:()=>({dataset:{workspaceAction:'project-restore',id:'saved',revision:'5'}})}});
+ assert.deepEqual(JSON.parse(JSON.stringify(calls.find(x=>x.action==='projects.restore').input)),{projectId:'saved',expectedRevision:5});assert.doesNotMatch(app.innerHTML,/deleted-projects/);assert.match(app.innerHTML,/href="\?workspace=saved"/);
 });
