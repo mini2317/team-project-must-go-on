@@ -17,6 +17,8 @@ export const PREPARATION_MODES=[{id:'required',symbol:'✓',icon:'check',label:'
 // Locked items are always required; older saved values are read as required without rewriting them.
 export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
 export const GOAL_ONLY_QUESTION='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?';
+export const answerKey=answer=>answer.uid+(answer.proposalId?`/${answer.proposalId}`:'');
+export const personalQuestion=items=>preparationItems(items).importance==='later'?'이번 프로젝트에서 해결하거나 만들어 보고 싶은 것은 무엇인가요?':'이번 프로젝트에서 해결하거나 만들어 보고 싶은 것은 무엇이고, 왜 그 생각을 했나요?';
 // The opening question joins the questions of every included item, keeping the user's combined goal+importance sentence.
 export const openingQuestion=items=>{
   const modes=preparationItems({items}),rest=PREPARATION_ITEMS.filter(item=>!['goal','importance'].includes(item.id)&&modes[item.id]!=='later').map(item=>item.question);

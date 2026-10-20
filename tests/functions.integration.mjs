@@ -286,6 +286,31 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const answer=(await call(painter,'projects.get',{projectId})).opening.answers[0];assert.equal(answer.content,raw);assert.equal(answer.preparation.stage,'ready');assert.deepEqual(answer.preparation.spans,prep.spans);
     await rejects(call(painter,'projects.answer',{projectId,answer:raw,preparation:{...prep,spans:[{label:'goal',start:raw.indexOf(' '),end:raw.indexOf(' ')+1}]},expectedRevision:3}),'INVALID_ARGUMENT');
   });
+  await t.test('multiple proposals enforce independent ownership, revisions, privacy and meeting decisions',async()=>{
+    const writer=await savedUser('multiwriter'),peer=await savedUser('multipeer');
+    const projectId=(await call(writer,'projects.create',{name:'여러 안',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+    const invite=await call(writer,'invites.create',{projectId});await call(peer,'invites.accept',{code:invite.code});
+    await call(writer,'projects.start',{projectId,items:{goal:'required',importance:'optional',solution:'later',evidence:'later'},expectedRevision:0});
+    const raw='첫 방향',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:4}],statement:raw,reason:''},proposalId=randomUUID();
+    await call(writer,'projects.answer',{projectId,answer:raw,preparation,expectedRevision:0});
+    await call(writer,'projects.answer',{projectId,proposalId,answer:'다른 방향',preparation:{...preparation,statement:'다른 방향'},expectedRevision:0});
+    const before=(await call(writer,'projects.get',{projectId})).opening;assert.equal(before.answers.length,2);assert.equal(before.preparations.filter(p=>p.stage==='ready').length,2);
+    assert.equal((await call(peer,'projects.get',{projectId})).opening.answers.length,0);
+    await rejects(call(peer,'projects.answer',{projectId,proposalId,answer:raw,preparation,expectedRevision:1}),'PERMISSION_DENIED');
+    await rejects(call(writer,'projects.answer',{projectId,proposalId:'__proto__',answer:raw,preparation,expectedRevision:0}),'INVALID_ARGUMENT');
+    await rejects(call(writer,'projects.answer',{projectId,proposalId,answer:raw,preparation,expectedRevision:0}),'FAILED_PRECONDITION');
+    const revisions=Object.fromEntries(before.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]));
+    await call(writer,'projects.answer',{projectId,proposalId,answer:'다른 방향',preparation:{...preparation,stage:'review'},expectedRevision:1});
+    const start={projectId,expectedRevision:0,scopeRevision:1,accessRevision:1,answerRevisions:revisions};await rejects(call(writer,'meetings.start',start),'FAILED_PRECONDITION');
+    await call(writer,'projects.answer',{projectId,proposalId,answer:'다른 방향',preparation,expectedRevision:2});
+    start.answerRevisions[writer.uid+'/'+proposalId]=3;
+    const meeting=(await call(writer,'meetings.start',start)).meeting;assert.equal(meeting.candidates.length,2);assert.notEqual(meeting.candidates[0].id,meeting.candidates[1].id);assert.equal(new Set(meeting.candidates.map(c=>c.uid)).size,1);
+    const review=await call(writer,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:1,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'첫 번째 검토'});
+    const finished=await call(writer,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:review.meeting.revision});assert.equal(finished.sharedMappings.length,2);assert.deepEqual(new Set(finished.sharedMappings.map(m=>m.decision.status)),new Set(['accepted','deferred']));
+    const after=(await call(writer,'projects.get',{projectId})).opening;assert.equal(after.answers.find(a=>!a.proposalId).content,raw);assert.equal(after.answers.find(a=>a.proposalId===proposalId).revision,3);
+    for(let i=0;i<18;i++)await call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0});
+    await rejects(call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0}),'RESOURCE_EXHAUSTED');
+  });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');
     for(let i=0;i<20;i++)await rejects(call(spammer,'invites.preview',{code:'x'.repeat(22)}),'NOT_FOUND');

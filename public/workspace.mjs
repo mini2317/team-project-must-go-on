@@ -1,9 +1,9 @@
 import {meetingGraph,renderMeeting} from './meeting.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
-import {openingGraph,mountOpeningGraph} from './workspace-graph.mjs';
+import {openingGraph,mountOpeningGraph,mapControls} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace} from './account.mjs';
-import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup} from './project-types.mjs';
+import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey} from './project-types.mjs';
 import {t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES} from './locale.mjs';
 
 const errorText=error=>{
@@ -31,6 +31,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','버전','branch'],['reports','보고서','report'],['settings','설정','settings']];
   let projectTab=projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
+  let selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let meetingSelection=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,mapPreview=false;
   let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null,transferTarget='';
   let currentRender=null,settingsDraft=null,lastLanguage=language(),view=params.get('view')==='settings'?'settings':'projects';
@@ -135,7 +136,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const detail=selected.temporary?`<p class="cloud-gap-status">${t('가노드 · 아직 연결되지 않음')} · ${t(selected.mode==='later'?'이번에는 요청하지 않음':PREPARATION_MODES.find(mode=>mode.id===selected.mode)?.label||'필수')}</p><p>${esc(t(selected.question))}</p><h4>${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<p>${esc(selected.content)}</p>${selected.reason?`<h4>${t('이유')}</h4><p>${esc(selected.reason)}</p>`:''}${selected.source?`<h4>${t(selected.schema==='purpose-v1'?'답변 원문':'경험 원문')}</h4><p>${esc(selected.source)}</p>`:''}${selected.uid?`<dl><dt>${t('작성자')}</dt><dd>${esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))}</dd><dt>${t('출처')}</dt><dd>${t('함께 생각할 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}</dd></dl>`:''}`;
       inspector=`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'함께 생각할 질문':'제안'))}</h3>${detail}<button data-workspace-action="graph-close">${t('닫기')}</button></aside>`;
     }
-    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('논의')} ${icon('next')}</button>${opening.sharedMappings?.length?`<button data-workspace-action="map-mode">${t(mapPreview?'공동 맵 보기':'내 준비 미리보기')}</button>`:''}</div></header><p class="cloud-preview-note">${icon('info')}<span>${t(shared?'회의에서 함께 남긴 판단이에요. 보류한 내용은 점선으로 표시해요.':'내 준비가 맵에 어떻게 들어갈지 보여 주는 미리보기예요. 나에게만 보이고, 회의를 마무리해야 확정돼요.')}</span></p><div class="cloud-map-layout"><div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div>${inspector}</div></section>`;
+    return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button><button data-workspace-action="project-tab" data-tab="sessions">${t('논의')} ${icon('next')}</button>${opening.sharedMappings?.length?`<button data-workspace-action="map-mode">${t(mapPreview?'공동 맵 보기':'내 준비 미리보기')}</button>`:''}</div></header><p class="cloud-preview-note">${icon('info')}<span>${t(shared?'회의에서 함께 남긴 판단이에요. 보류한 내용은 점선으로 표시해요.':'내 준비가 맵에 어떻게 들어갈지 보여 주는 미리보기예요. 나에게만 보이고, 회의를 마무리해야 확정돼요.')}</span></p><div class="cloud-map-layout"><section class="cloud-map-frame">${mapControls(t,icon)}<div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${inspector}</div></section>`;
   }
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
@@ -143,8 +144,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
-    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingGraph(opening.meeting),meetingPositions);
-    if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType,state.user.uid,mapPreview),graphPositions);
+    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingGraph(opening.meeting),meetingPositions,meetingView);
+    if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType,state.user.uid,mapPreview),graphPositions,graphView);
   }
   function renderCreation() {
     const step=creation.step,kind=projectKind(creation.projectType),previousStep=creation.renderedStep??step;creation.renderedStep=step;
@@ -155,25 +156,30 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     app.querySelector(step===0?'[name="name"]':step===1?'input:checked, [name="projectType"]':'button[type="submit"]').focus();
   }
   function ensureFirstDraft(){
-    const own=opening?.answers.find(a=>a.uid===state.user.uid),draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
-    if(!firstDraft){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(draftKey)||globalThis.localStorage?.getItem(`teamflow.first.${state.user.uid}.${project.id}`)||'null');}catch{}firstDraft=firstSessionDraft(own,cached);}
+    if(!proposalsLoaded){
+      proposalsLoaded=true;try{const index=JSON.parse(globalThis.localStorage?.getItem(`teamflow.first-proposals.${state.user.uid}.${project.id}`)||'null');for(const id of index?.ids||[]){if(id!==''&&!/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id))continue;const saved=opening.answers.find(a=>a.uid===state.user.uid&&(a.proposalId||'')===id),cached=JSON.parse(globalThis.localStorage?.getItem(`teamflow.first-purpose.${state.user.uid}.${project.id}${id?'.'+id:''}`)||'null');proposalDrafts[id]=firstSessionDraft(saved,cached);}if(Object.hasOwn(proposalDrafts,index?.active))selectedProposal=index.active;}catch{}
+    }
+    const own=opening?.answers.find(a=>a.uid===state.user.uid&&(a.proposalId||'')===selectedProposal),draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}${selectedProposal?'.'+selectedProposal:''}`;
+    if(!firstDraft&&proposalDrafts[selectedProposal])firstDraft=proposalDrafts[selectedProposal];
+    if(!firstDraft){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(draftKey)||(!selectedProposal&&globalThis.localStorage?.getItem(`teamflow.first.${state.user.uid}.${project.id}`))||'null');}catch{}firstDraft=firstSessionDraft(own,cached);}
     return firstDraft;
   }
   function bindFirstSession(){
     ensureFirstDraft();
-    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}`;
+    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}${selectedProposal?'.'+selectedProposal:''}`;
     const editorEpoch=epoch,editorUid=state.user.uid;
     const send=async(action,input)=>{
-      const result=await call(action,{projectId:project.id,...input});
+      const result=await call(action,{projectId:project.id,...(selectedProposal?{proposalId:selectedProposal}:{}),...input});
       if(editorEpoch!==epoch||state.user?.uid!==editorUid)throw new Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));
-      opening.answers=opening.answers.filter(a=>a.uid!==editorUid).concat({uid:editorUid,...result.answer});
-      opening.preparations=(opening.preparations||[]).filter(p=>p.uid!==editorUid).concat({uid:editorUid,stage:result.answer.preparation?.stage||'write',revision:result.answer.revision});
+      opening.answers=opening.answers.filter(a=>a.uid!==editorUid||(a.proposalId||'')!==selectedProposal).concat({uid:editorUid,...(selectedProposal?{proposalId:selectedProposal}:{}),...result.answer});
+      opening.preparations=(opening.preparations||[]).filter(p=>p.uid!==editorUid||(p.proposalId||'')!==selectedProposal).concat({uid:editorUid,...(selectedProposal?{proposalId:selectedProposal}:{}),stage:result.answer.preparation?.stage||'write',revision:result.answer.revision});
       if(result.mapping)opening.mappings=[...(opening.mappings||[]).filter(m=>m.id!==result.mapping.id),result.mapping];
       const entry=app.querySelector('[data-meeting-entry]');if(entry)entry.outerHTML=renderMeetingEntry();
       return result;
     };
-    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:opening.question,requirements:opening.requirements,canEditScope:project.ownerId===state.user.uid,
-      remember:draft=>{const flow=app.querySelector('[data-discussion-flow]');if(flow&&flow.dataset.stage!==String(discussionStage())){flow.dataset.stage=String(discussionStage());flow.innerHTML=discussionFlow();}const entry=app.querySelector('[data-meeting-entry]');if(entry&&draft.stage==='ready'&&!draft.busy)entry.outerHTML=renderMeetingEntry();try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
+    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:personalQuestion(opening.requirements),requirements:opening.requirements,canEditScope:project.ownerId===state.user.uid,
+      remember:draft=>{proposalDrafts[selectedProposal]=draft;const list=app.querySelector('[data-proposals]');if(list)list.outerHTML=renderProposals();const flow=app.querySelector('[data-discussion-flow]');if(flow&&flow.dataset.stage!==String(discussionStage())){flow.dataset.stage=String(discussionStage());flow.innerHTML=discussionFlow();}const entry=app.querySelector('[data-meeting-entry]');if(entry&&!draft.busy)entry.outerHTML=renderMeetingEntry();try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));globalThis.localStorage?.setItem(`teamflow.first-proposals.${state.user.uid}.${project.id}`,JSON.stringify({ids:Object.keys(proposalDrafts),active:selectedProposal}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
+      addAnother:()=>{const pending=Object.entries(proposalDrafts).find(([id,d])=>id!==selectedProposal&&d.stage!=='ready')?.[0]??opening.answers.find(a=>a.uid===state.user.uid&&(a.proposalId||'')!==selectedProposal&&a.preparation?.stage!=='ready')?.proposalId;selectedProposal=pending??crypto.randomUUID();firstDraft=null;renderProject();},
       save:input=>send('projects.answer',input).catch(error=>{throw new Error(errorText(error));}),
       goMap:()=>{projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();}
     });
@@ -183,14 +189,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return opening?.phase==='preparing'||editingRequirements?0:opening?.meeting&&!meetingPreparing?(opening.meeting.phase==='completed'?3:2):1;
   }
   function discussionFlow(){
-    // Meeting and wrap-up are not built in the cloud workspace yet. Wrap-up appears once the first agenda has started,
-    // because it closes a meeting by confirming the map and choosing the next agenda.
     const current=discussionStage(),steps=[['session','안건 정하기','이번에 다룰 질문과 준비할 내용을 정해요.'],['edit','준비하기','각자 생각을 적고 필요한 부분을 표시해요.'],['subject','회의하기','모은 생각을 보고 함께 판단해요.'],['map','마무리','판단 이유와 남은 내용을 맵에 남겨요.']].filter((_,i)=>i<3||opening?.phase!=='preparing');
-    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label,description,unavailable],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}${unavailable?' is-unavailable':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><div><strong>${t(label)}</strong>${unavailable?`<small>${t('준비 중')}</small>`:''}<p>${t(description)}</p></div></li>`).join('')}</ol>`;
+    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label,description,unavailable],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}${unavailable?' is-unavailable':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><div><strong>${t(label)}</strong>${unavailable?`<small>${t('준비 중')}</small>`:''}<p>${t(description)}</p>${opening&&i===2&&current===1?renderMeetingEntry():''}</div></li>`).join('')}</ol>`;
   }
   function renderDiscussion(){
     if(opening&&opening.phase!=='preparing'&&(project.projectType==='problem-solving'||opening.schema==='purpose-v1'))ensureFirstDraft();
-    return `<section class="project-session-view"><h2>${t('논의')}</h2><div class="discussion-layout"><aside class="discussion-flow" data-discussion-flow data-stage="${discussionStage()}">${discussionFlow()}</aside><div class="discussion-content">${renderSession()}</div></div></section>`;
+    return `<section class="project-session-view"><div class="discussion-layout"><aside class="discussion-flow" data-discussion-flow data-stage="${discussionStage()}">${discussionFlow()}</aside><div class="discussion-content">${renderSession()}</div></div></section>`;
   }
   function renderSession(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
@@ -198,13 +202,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(editingRequirements)return renderRequirements();
     if(opening.meeting&&!meetingPreparing)return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,t,esc,icon});
     // The first-session navigator already lists the scope and holds the edit button.
-    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderMeetingEntry()+renderOpening();
+    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderProposals()+renderOpening();
     const items=preparationItems(opening.requirements);
     return `<section class="session-scope-summary"><header><h3>${t('이번에 준비할 내용')}</h3>${project.ownerId===state.user.uid?`<button class="text" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header><dl>${PREPARATION_MODES.map(mode=>{const labels=PREPARATION_ITEMS.filter(item=>items[item.id]===mode.id).map(item=>t(item.label));return labels.length?`<div><dt><span class="mode-symbol mode-${mode.id}">${mode.symbol}</span> ${t(mode.label)}</dt><dd>${labels.join(' · ')}</dd></div>`:'';}).join('')}</dl></section>${renderOpening()}`;
   }
+  function renderProposals(){
+    const ids=[...new Set(['',...opening.answers.filter(a=>a.uid===state.user.uid).map(a=>a.proposalId||''),...Object.keys(proposalDrafts),selectedProposal])];
+    if(ids.length<2)return '';
+    return `<nav class="proposal-list" data-proposals aria-label="${t('내가 준비한 안')}">${ids.map((id,i)=>{const saved=opening.answers.find(a=>a.uid===state.user.uid&&(a.proposalId||'')===id),stage=proposalDrafts[id]?.stage||saved?.preparation?.stage;return `<button data-workspace-action="proposal-select" data-id="${esc(id)}" ${id===selectedProposal?'aria-current="page"':''}><div><strong>${t('안 {number}',{number:i+1})}</strong><span>${t(stage==='ready'?'준비 완료':'작성 중')}</span></div></button>`;}).join('')}</nav>`;
+  }
   function renderMeetingEntry(){
-    const people=opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision})),ready=people.filter(p=>p.stage==='ready');
-    return `<section class="meeting-entry" data-meeting-entry><header><div><h3>${t('준비한 생각을 함께 볼까요?')}</h3><p>${t('{ready}명 준비 완료 · 팀원 {total}명',{ready:ready.length,total:members.length})}</p></div><button data-workspace-action="refresh">${t('새로고침')}</button></header><ul>${members.map(m=>`<li><strong>${esc(m.name)}</strong><span>${t(people.find(p=>p.uid===m.uid)?.stage==='ready'?'준비 완료':'준비 중')}</span></li>`).join('')}</ul>${opening.meeting?.phase==='active'?`<p>${t('수정한 준비는 진행 중인 회의 원문을 바꾸지 않습니다.')}</p><button class="primary" data-workspace-action="meeting-open">${t('진행 중인 회의로')}</button>`:project.ownerId===state.user.uid?`<p>${t('회의를 시작하면 준비 완료한 내용이 팀원에게 함께 공개돼요.')}</p><button class="primary" data-workspace-action="meeting-start" ${ready.length?'':'disabled'}>${t('준비한 내용으로 회의 시작')}</button>`:`<p>${t('소유자가 회의를 시작하면 함께 검토할 수 있어요.')}</p>`}</section>`;
+    const people=[...(opening.preparations||opening.answers.map(a=>({uid:a.uid,...(a.proposalId?{proposalId:a.proposalId}:{}),stage:a.preparation?.stage||'write',revision:a.revision})))];
+    for(const id of Object.keys(proposalDrafts))if(!people.some(p=>p.uid===state.user.uid&&(p.proposalId||'')===id))people.push({uid:state.user.uid,...(id?{proposalId:id}:{}),stage:'write',revision:0});
+    const ready=people.filter(p=>p.stage==='ready');
+    return `<section class="meeting-entry" data-meeting-entry><p>${t('{ready}개 안 준비 완료 · 팀원 {total}명',{ready:ready.length,total:members.length})}</p>${opening.meeting?.phase==='active'?`<button class="primary" data-workspace-action="meeting-open">${t('진행 중인 회의로')}</button>`:project.ownerId===state.user.uid?`<button class="primary" data-workspace-action="meeting-start" ${ready.length?'':'disabled'}>${t('회의 시작')}</button>`:`<p>${t('소유자가 회의를 시작하면 함께 검토할 수 있어요.')}</p>`}<button class="text" data-workspace-action="refresh">${t('새로고침')}</button></section>`;
   }
   function renderRequirements(){
     const items=requirementsDraft||preparationItems(opening.requirements),starting=opening.phase==='preparing';
@@ -282,9 +293,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='project-danger-cancel'){projectDanger=null;transferTarget='';renderProject();return;}
     if(action==='requirements-edit'){if(!opening||opening.phase==='preparing'||project.ownerId!==state.user.uid)return;editingRequirements=true;renderProject();return;}
     if(action==='requirements-cancel'){editingRequirements=false;requirementsDraft=null;renderProject();return;}
+    if(action==='proposal-select'){if(!Object.hasOwn(proposalDrafts,button.dataset.id)&&!opening.answers.some(a=>a.uid===state.user.uid&&(a.proposalId||'')===button.dataset.id))return;selectedProposal=button.dataset.id;firstDraft=null;renderProject();return;}
     if(action==='graph-align'){graphPositions={};renderProject();return;}
     if(action==='graph-node'){const map=app.querySelector('[data-cloud-map]'),left=map?.scrollLeft||0,top=map?.scrollTop||0;graphSelection=button.dataset.id;renderProject();const next=app.querySelector('[data-cloud-map]');if(next){next.scrollLeft=left;next.scrollTop=top;[...next.querySelectorAll('[data-cloud-node]')].find(el=>el.dataset.cloudNode===graphSelection)?.focus({preventScroll:true});}return;}
-    if(action==='graph-fill-gap'){
+    if(action==='graph-fill-gap'){const node=openingGraph(opening,project.projectType,state.user.uid,mapPreview).nodes.find(n=>n.id===button.dataset.id);selectedProposal=node?.proposalId||'';firstDraft=null;
       const gap=openingGraph(opening,project.projectType,state.user.uid,mapPreview).nodes.find(n=>n.id===button.dataset.id&&n.temporary&&n.ownerUid===state.user.uid);if(!gap)return;
       const draft=ensureFirstDraft();draft.stage=draft.raw.trim()?'elements':'write';draft.pen=draft.raw.trim()?gap.role:null;draft.warned='';
       editingRequirements=false;projectTab='sessions';view='projects';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=sessions`);renderProject();return;
@@ -304,7 +316,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     try {
       if(action==='meeting-start'){
         const ready=(opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision}))).filter(p=>p.stage==='ready');
-        const result=await call('meetings.start',{projectId:project.id,expectedRevision:opening.meeting?.revision||0,answerRevisions:Object.fromEntries(ready.map(p=>[p.uid,p.revision])),scopeRevision:opening.requirements?.revision||0,accessRevision:project.accessRevision||0});
+        const result=await call('meetings.start',{projectId:project.id,expectedRevision:opening.meeting?.revision||0,answerRevisions:Object.fromEntries(ready.map(p=>[answerKey(p),p.revision])),scopeRevision:opening.requirements?.revision||0,accessRevision:project.accessRevision||0});
         if(version===epoch){opening.meeting=result.meeting;meetingPreparing=false;meetingSelection=null;meetingPositions={};meetingConfirming=false;renderProject();}
       }
       if(action==='creation-invite'){const draft=creation;const result=await call('invites.create',{projectId:draft.project.id});if(creation===draft){draft.invite=result;renderCreation();}}
@@ -362,6 +374,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button,input,textarea,select').forEach(b=>b.disabled=false);if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=false);}
   });
   const stopLanguage=watchLanguage(localize);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){meetingSelection=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
   return ()=>{stopLanguage();stopAccount?.();};
 }
