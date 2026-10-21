@@ -199,5 +199,87 @@
       ],
       "reason": "이 판단에서 이어서 검토할 내용을 직접 선택했어요."
     }
+  },
+  "subSessions": {
+    "description": "Sub-sessions of the problem-definition session, chosen by the shape of a hole in the chain problem -> importance -> solution -> effect. Each reads its neighbors, asks with their real content, and fills fixed slots.",
+    "templates": [
+      {
+        "id": "bridge-forward",
+        "title": "해결 방향 잇기",
+        "slots": [
+          "solution",
+          "effect"
+        ],
+        "after": "importance",
+        "modes": {
+          "solution": "required",
+          "effect": "optional"
+        },
+        "prompts": {
+          "solution": "‘{importance}’라는 불편이나 피해를 줄이려면 무엇을 바꾸면 될까요?",
+          "effect": "그 방법으로 해결되면 누구에게 무엇이 달라지나요?"
+        },
+        "reason": "불편과 피해까지 정해졌어요. 해결법과 그 기대효과를 한 쌍으로 적어요. 기대효과는 비워 둬도 돼요."
+      },
+      {
+        "id": "effect-check",
+        "title": "기대효과 확인",
+        "slots": [
+          "effect"
+        ],
+        "after": "solution",
+        "modes": {
+          "effect": "required"
+        },
+        "prompts": {
+          "effect": "‘{solution}’라는 방법으로 ‘{importance}’라는 불편이 줄면 누구에게 무엇이 달라지나요?"
+        },
+        "reason": "해결법은 정해졌지만 그 결과로 무엇이 달라지는지 비어 있어요."
+      },
+      {
+        "id": "bridge",
+        "title": "다리 놓기",
+        "slots": [
+          "solution"
+        ],
+        "after": "importance",
+        "before": "effect",
+        "modes": {
+          "solution": "required"
+        },
+        "prompts": {
+          "solution": "‘{importance}’라는 불편에서 ‘{effect}’라는 변화로 가려면 어떤 방법이 필요할까요?"
+        },
+        "reason": "불편과 기대효과는 있는데 둘을 잇는 해결법이 비어 있어요."
+      },
+      {
+        "id": "need-check",
+        "title": "필요성 확인",
+        "slots": [
+          "importance"
+        ],
+        "after": "problem",
+        "before": "solution",
+        "modes": {
+          "importance": "required"
+        },
+        "prompts": {
+          "importance": "‘{problem}’라는 문제 때문에 실제로 어떤 불편이나 피해가 생기나요?"
+        },
+        "reason": "문제와 해결법은 있는데 왜 해결해야 하는지가 비어 있어요."
+      },
+      {
+        "id": "revisit",
+        "title": "보류한 판단 다시 보기",
+        "slots": [
+          "*"
+        ],
+        "prompts": {
+          "withReason": "‘{reason}’라는 보류 이유를 풀려면 ‘{content}’라는 내용을 어떻게 보완하면 될까요?",
+          "plain": "보류한 ‘{content}’라는 내용을 어떻게 보완하면 될까요?"
+        },
+        "reason": "회의에서 아직 채택 여부를 정하지 않은 내용이에요."
+      }
+    ]
   }
 }

@@ -19,7 +19,7 @@ export function meetingTime(meeting,{t,dateLabel,timeLabel=()=>''}){
 }
 export function recordQuestions(meeting,t,esc){
   const agendas=[...new Map(meeting.candidates.filter(c=>c.agenda).map(c=>[c.agenda.id,c.agenda])).values()];
-  const items=agendas.length?agendas.map(a=>({title:t(a.title||'제안'),source:a.source||'',text:t(a.question||'')})):[...new Set((meeting.question||'').split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean))].map(text=>({text}));
+  const items=agendas.length?agendas.map(a=>({title:t(a.title||'제안'),source:a.source||'',text:t(a.question||'',a.questionValues||{})})):[...new Set((meeting.question||'').split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean))].map(text=>({text}));
   // Agendas with the same title are told apart by the judgment they came from.
   const row=item=>`<li>${item.title?`<strong>${esc(item.title)}</strong>`:''}${item.source?`<small class="record-question-source">${esc(item.source.length>60?item.source.slice(0,60)+'…':item.source)}</small>`:''}${item.text.length>180||item.text.includes('\n')?`<details><summary>${t('자세히')}</summary><p>${esc(item.text)}</p></details>`:`<p>${esc(item.text)}</p>`}</li>`;
   return `<div class="record-questions"><ol>${items.slice(0,3).map(row).join('')}</ol>${items.length>3?`<details><summary>${t('나머지 안건 보기')} (${items.length-3})</summary><ol start="4">${items.slice(3).map(row).join('')}</ol></details>`:''}</div>`;
