@@ -1,9 +1,13 @@
+import {FORM_SCHEMA} from '../functions/project-types.mjs';
+import {formDraft,mountPreparationForm} from './preparation-form.mjs';
 import {PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,questionMarkup} from '../functions/project-types.mjs';
 import {selectSpan,fieldsFromSpans,normalizeSpans} from './mock.mjs';
 
 export const PURPOSE_SCHEMA='purpose-v1';
 const labels=Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.label])),labelKeys=Object.keys(labels);
-export function firstSessionDraft(answer,cached){
+export function firstSessionDraft(answer,cached,useForm=false){
+  if(answer?.preparation?.schema&&cached?.schema&&answer.preparation.schema!==cached.schema)cached=null;
+  if(answer?.preparation?.schema===FORM_SCHEMA||cached?.schema===FORM_SCHEMA||useForm&&!answer?.preparation&&!cached?.schema)return formDraft(answer,cached);
   const prep=answer?.preparation?.schema===PURPOSE_SCHEMA?answer.preparation:null;
   const base={schema:PURPOSE_SCHEMA,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='paused'?'write':prep?.stage||'write',spans:prep?.spans||[],statement:prep?.statement||'',reason:prep?.reason||'',pen:null,warned:'',busy:false};
   if(cached&&cached.revision===base.revision&&typeof cached.raw==='string'&&cached.raw.length<=4000){
@@ -49,14 +53,16 @@ function glyphs(editor,raw){
   }
   return result;
 }
-export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother}){
+export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false}){
   if(!root?.addEventListener)return;
+  if(draft.schema===FORM_SCHEMA)return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));
   const visible=()=>Object.entries(labels).filter(([key])=>modes[key]!=='later'||d.pen===key||d.spans.some(span=>span.label===key));
   const modeLabel=key=>t(PREPARATION_MODES.find(mode=>mode.id===modes[key]).label);
   const prep=()=>({schema:PURPOSE_SCHEMA,stage:d.stage,spans:d.spans.map(({label,start,end})=>({label,start,end})),statement:d.statement,reason:d.reason});
   const missing=()=>labelKeys.filter(k=>modes[k]==='required'&&!d.spans.some(s=>s.label===k));
+  if(d.stage==='ready'&&missing().length)d.stage='elements';
   const info=text=>`<p class="first-info">${icon('info')}<span>${text}</span></p>`;
   const mode=key=>PREPARATION_MODES.find(m=>m.id===modes[key]);
   // Highlight cards keep only the highlighter color; the scope is noted only when it is not required.
@@ -73,22 +79,21 @@ export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=
   }
   function render(){
     const fields=fieldsFromSpans(d.raw,d.spans,labelKeys),step=['write','elements','review'].indexOf(d.stage);
-    root.innerHTML=`<section class="first-session"><ol class="first-progress" aria-label="${t('생각 정리 과정')}">${['방향 작성','핵심 정리','방향 살펴보기'].map((text,i)=>`<li ${i===step?'aria-current="step"':''}><span>${i+1}</span>${t(text)}</li>`).join('')}</ol><div class="first-editor-layout"><section class="first-document"><header><h2 class="question-block">${questionMarkup(String(question).split(/(?<=\?)\s+/)[0],t,esc)}</h2></header>${d.stage==='write'?`<label class="sr-only" for="first-raw">${t('답변 원문')}</label><textarea id="first-raw" data-first-input="raw" maxlength="4000" placeholder="${t(modes.importance==='later'?'해결하거나 달성하려는 것을 자유롭게 적어 주세요.':'해결하거나 달성하려는 것과 중요하다고 생각하는 이유를 자유롭게 적어 주세요.')}">${esc(d.raw)}</textarea>${d.warned==='raw'?info(t('프로젝트의 방향을 적으면 좋아요. 다시 누르면 보류하고 넘어갑니다.')):''}`:`<div class="first-source ${d.pen?'pen-active':''}" data-first-source data-pen="${d.pen||''}" tabindex="0" role="region" aria-label="${t('답변 원문에서 범위 선택')}">${markedExperience(d.raw,d.spans,esc)}</div><button class="text" type="button" data-first-action="edit">${icon('edit')} ${t('원문 수정')}</button>`}</section><aside class="first-navigator"><h3>${t(d.stage==='write'?(modes.importance==='later'?'무엇을 하려는지 자유롭게 적어 주세요.':'무엇을, 왜 하려는지 적어 주세요.'):d.stage==='elements'?(modes.importance==='later'?'무엇을 해결하거나 달성하려는 건가요?':'무엇을 해결·달성하고, 왜 중요한가요?'):d.stage==='ready'?'준비를 마쳤어요.':'정리한 내용을 살펴보세요.')}</h3>${d.stage==='write'?`<p>${t('항목별로 답을 나눠 쓰지 않아도 돼요. 경험과 생각을 자유롭게 적고 다음 화면에서 정리하세요.')}</p>${scopeCard()}<p class="first-nav-note">${t('다음 단계에서 원문의 핵심 구간을 형광펜으로 정리해요.')}</p>`:d.stage==='elements'?`<p>${t('같은 색으로 칠하면 지워지고, 다른 색으로 덧칠하면 바뀝니다.')}</p>${info(t('자동 표시는 BERT 분석이 아닌 규칙 초안이에요. 원문을 보고 고쳐 주세요.'))}${d.warned&&d.warned!=='raw'&&missing().length?info(t('아직 비어 있는 필수 항목: {items}',{items:missing().map(key=>t(labels[key])).join(' · ')})):''}${visible().map(([key,label])=>`<section class="first-field field-${key} ${d.warned&&missing().includes(key)?'needs-input':''}"><header><h4>${t(label)}${tag(key)}</h4><button type="button" aria-label="${t(label)} ${t('형광펜')}" aria-pressed="${d.pen===key}" data-first-action="pen" data-field="${key}">${icon('edit')}</button></header><div class="first-field-content">${fields[key]?esc(fields[key]):`<span class="first-field-empty">${t('아직 고른 구간이 없어요.')}</span>`}</div></section>`).join('')}`:d.stage==='ready'?`<p>${t('회의에서 팀원들의 준비와 함께 보고 판단해요. 맵에는 회의를 마무리할 때 남겨요.')}</p>${d.statement?`<section class="first-review-field"><h4>${t('해결·달성하려는 것')}</h4><p>${esc(d.statement)}</p></section>`:''}${visible().filter(([key])=>fields[key]&&key!=='goal').map(([key,label])=>`<section class="first-review-field field-${key}"><h4>${t(label)}${tag(key)}</h4><p>${esc(fields[key])}</p></section>`).join('')}${info(t('준비한 내용은 회의를 시작할 때 팀원과 함께 볼 수 있어요.'))}`:`<label><strong>${t('해결·달성하려는 것')}</strong><textarea data-first-input="statement" maxlength="4000">${esc(d.statement)}</textarea></label><label>${t('추가 설명')} <span>${t('선택')}</span><textarea data-first-input="reason" maxlength="2000">${esc(d.reason)}</textarea></label>${visible().map(([key,label])=>`<section class="first-review-field field-${key}"><h4>${t(label)}${tag(key)}</h4><p>${esc(fields[key])||t('아직 고른 구간이 없어요.')}</p></section>`).join('')}${d.warned==='statement'?info(t('해결·달성하려는 것을 적으면 좋아요. 다시 누르면 원문을 그대로 사용해요.')):''}`}</aside></div><footer class="first-actions">${d.stage!=='write'?`<button type="button" data-first-action="back">${t(d.stage==='ready'?'다시 고치기':'이전')}</button>`:''}<div>${d.stage==='ready'?(addAnother?`<button class="primary" type="button" data-first-action="add">${icon('plus')} ${t('다른 안 준비하기')}</button>`:''):`<button class="primary" type="button" data-first-action="next">${t(d.stage==='review'?'준비 마치기':'다음')} ${d.stage==='review'?'':icon('next')}</button>`}<div data-first-guidance>${d.warned?info(t('빠진 내용은 나중에 보완해도 됩니다. 다시 누르면 계속합니다.')):''}</div></div></footer><p class="first-info first-status" data-first-status role="status" hidden>${icon('info')}<span data-first-error></span></p></section>`;
+    root.innerHTML=`<section class="first-session"><ol class="first-progress" aria-label="${t('생각 정리 과정')}">${['방향 작성','핵심 정리','방향 살펴보기'].map((text,i)=>`<li ${i===step?'aria-current="step"':''}><span>${i+1}</span>${t(text)}</li>`).join('')}</ol><div class="first-editor-layout"><section class="first-document"><header><h2 class="question-block">${questionMarkup(String(question).split(/(?<=\?)\s+/)[0],t,esc)}</h2>${offerForm?`<button class="text" type="button" data-first-action="new-form">${t('새 폼으로 다른 안 준비하기')}</button>`:''}</header>${d.stage==='write'?`<label class="sr-only" for="first-raw">${t('답변 원문')}</label><textarea id="first-raw" data-first-input="raw" maxlength="4000" placeholder="${t(modes.importance==='later'?'해결하거나 달성하려는 것을 자유롭게 적어 주세요.':'해결하거나 달성하려는 것과 중요하다고 생각하는 이유를 자유롭게 적어 주세요.')}">${esc(d.raw)}</textarea>${d.warned==='raw'?info(t('프로젝트의 방향을 입력해 주세요.')):''}`:`<div class="first-source ${d.pen?'pen-active':''}" data-first-source data-pen="${d.pen||''}" tabindex="0" role="region" aria-label="${t('답변 원문에서 범위 선택')}">${markedExperience(d.raw,d.spans,esc)}</div><button class="text" type="button" data-first-action="edit">${icon('edit')} ${t('원문 수정')}</button>`}</section><aside class="first-navigator"><h3>${t(d.stage==='write'?(modes.importance==='later'?'무엇을 하려는지 자유롭게 적어 주세요.':'무엇을, 왜 하려는지 적어 주세요.'):d.stage==='elements'?(modes.importance==='later'?'무엇을 해결하거나 달성하려는 건가요?':'무엇을 해결·달성하고, 왜 중요한가요?'):d.stage==='ready'?'준비를 마쳤어요.':'정리한 내용을 살펴보세요.')}</h3>${d.stage==='write'?`<p>${t('항목별로 답을 나눠 쓰지 않아도 돼요. 경험과 생각을 자유롭게 적고 다음 화면에서 정리하세요.')}</p>${scopeCard()}<p class="first-nav-note">${t('다음 단계에서 원문의 핵심 구간을 형광펜으로 정리해요.')}</p>`:d.stage==='elements'?`<p>${t('같은 색으로 칠하면 지워지고, 다른 색으로 덧칠하면 바뀝니다.')}</p>${info(t('자동 표시는 BERT 분석이 아닌 규칙 초안이에요. 원문을 보고 고쳐 주세요.'))}${d.warned&&d.warned!=='raw'&&missing().length?info(t('아직 비어 있는 필수 항목: {items}',{items:missing().map(key=>t(labels[key])).join(' · ')})):''}${visible().map(([key,label])=>`<section class="first-field field-${key} ${d.warned&&missing().includes(key)?'needs-input':''}"><header><h4>${t(label)}${tag(key)}</h4><button type="button" aria-label="${t(label)} ${t('형광펜')}" aria-pressed="${d.pen===key}" data-first-action="pen" data-field="${key}">${icon('edit')}</button></header><div class="first-field-content">${fields[key]?esc(fields[key]):`<span class="first-field-empty">${t('아직 고른 구간이 없어요.')}</span>`}</div></section>`).join('')}`:d.stage==='ready'?`<p>${t('회의에서 팀원들의 준비와 함께 보고 판단해요. 맵에는 회의를 마무리할 때 남겨요.')}</p>${d.statement?`<section class="first-review-field"><h4>${t('해결·달성하려는 것')}</h4><p>${esc(d.statement)}</p></section>`:''}${visible().filter(([key])=>fields[key]&&key!=='goal').map(([key,label])=>`<section class="first-review-field field-${key}"><h4>${t(label)}${tag(key)}</h4><p>${esc(fields[key])}</p></section>`).join('')}${info(t('준비한 내용은 회의를 시작할 때 팀원과 함께 볼 수 있어요.'))}`:`<label><strong>${t('해결·달성하려는 것')}</strong><textarea data-first-input="statement" maxlength="4000">${esc(d.statement)}</textarea></label><label>${t('추가 설명')} <span>${t('선택')}</span><textarea data-first-input="reason" maxlength="2000">${esc(d.reason)}</textarea></label>${visible().map(([key,label])=>`<section class="first-review-field field-${key}"><h4>${t(label)}${tag(key)}</h4><p>${esc(fields[key])||t('아직 고른 구간이 없어요.')}</p></section>`).join('')}${d.warned==='statement'?info(t('해결·달성하려는 것을 입력해 주세요.')):''}`}</aside></div><footer class="first-actions">${d.stage!=='write'?`<button type="button" data-first-action="back">${t(d.stage==='ready'?'다시 고치기':'이전')}</button>`:''}<div>${d.stage==='ready'?(addAnother?`<button class="primary" type="button" data-first-action="add">${icon('plus')} ${t('다른 안 준비하기')}</button>`:''):`<button class="primary" type="button" data-first-action="next">${t(d.stage==='review'?'준비 마치기':'다음')} ${d.stage==='review'?'':icon('next')}</button>`}<div data-first-guidance>${d.warned?info(t('필수 항목을 입력해야 다음으로 넘어갈 수 있어요.')):''}</div></div></footer><p class="first-info first-status" data-first-status role="status" hidden>${icon('info')}<span data-first-error></span></p></section>`;
     root.querySelectorAll('button,textarea').forEach(el=>el.disabled=d.busy);
     remember(d);
   }
   const error=text=>{root.querySelector('[data-first-status]').hidden=false;root.querySelector('[data-first-error]').textContent=text;};
   async function advance(){
     if(!d.raw.trim()){
-      if(d.warned!=='raw'){d.warned='raw';render();return;}
-      d.stage='paused';await persist();goMap();return;
+      d.warned='raw';render();return;
     }
     if(d.stage==='write'){
       if(!d.spans.length)d.spans=purposeAnalysis(d.raw);
       d.stage='elements';d.warned='';await persist();render();root.scrollIntoView?.({block:'start'});return;
     }
     const key=d.stage==='elements'?JSON.stringify(missing()):!d.statement.trim()?'statement':'';
-    if(key&&key!=='[]'&&d.warned!==key){d.warned=key;render();return;}
+    if(key&&key!=='[]'){d.warned=key;render();return;}
     d.warned='';d.pen=null;
     if(d.stage==='elements'){d.stage='review';d.statement ||=fieldsFromSpans(d.raw,d.spans,labelKeys).goal||d.raw;await persist();render();root.scrollIntoView?.({block:'start'});return;}
     d.statement ||=d.raw;
@@ -100,6 +105,7 @@ export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=
   root.addEventListener('click',async e=>{
     const b=e.target.closest('[data-first-action]');if(!b||d.busy)return;
     const action=b.dataset.firstAction;
+    if(action==='new-form'){addAnother?.({fresh:true});return;}
     if(action==='add'&&d.stage==='ready'){addAnother?.();return;}
     if(action==='pen'){d.pen=d.pen===b.dataset.field?null:b.dataset.field;render();return;}
     if(action==='edit'||action==='back'){
