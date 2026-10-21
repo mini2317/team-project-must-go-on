@@ -990,3 +990,36 @@ test('copy buttons keep their label and briefly switch the icon and color after 
  const button={dataset:{workspaceAction:'copy-code',value:'invite-code'},querySelector:()=>symbol,classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},textContent:'복사'};await f.handlers.click({target:{closest:()=>button}});
  assert.deepEqual(copied,['invite-code']);assert.equal(button.textContent,'복사');assert.ok(classes.has('is-copied'));reset();assert.ok(!classes.has('is-copied'));
 });
+
+test('sub-sessions are chosen by the shape of the hole and read their neighbors into the question',()=>{
+ const mk=fields=>{const d=formDraft();Object.assign(d.fields,fields);d.stage='ready';const s=formSubmission(d);return {schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation,requirements:{items:{...formPreparationItems(),importance:'optional',effect:'optional'}},decision:{status:'accepted'}}]};};
+ const asked=fields=>agendaCards(mk(fields),'problem-solving').filter(c=>c.recommended),fill=c=>c.question.replace(/\{(\w+)\}/g,(_,k)=>c.questionValues[k]);
+ const pair=asked({problem:'안건을 정하기 어렵다',importance:'같은 얘기를 반복한다'});assert.equal(pair.length,1,'solution and effect are one sub-session, not two cards');
+ assert.equal(pair[0].subSession,'bridge-forward');assert.deepEqual(pair[0].roles,['solution','effect']);assert.deepEqual(pair[0].targetIds,['gap:purpose:a:solution','gap:purpose:a:effect']);assert.deepEqual(pair[0].modes,{solution:'required',effect:'optional'});assert.match(fill(pair[0]),/‘같은 얘기를 반복한다’라는 불편/);
+ const effect=asked({problem:'P',importance:'반복',solution:'카드로 고른다'});assert.equal(effect[0].subSession,'effect-check');assert.equal(effect[0].id,'gap:gap:purpose:a:effect','single-slot shapes keep their card id');assert.match(fill(effect[0]),/‘카드로 고른다’라는 방법으로 ‘반복’라는 불편/);
+ assert.equal(asked({problem:'P',importance:'반복',effect:'시간 절약'})[0].subSession,'bridge');assert.equal(asked({problem:'문제',solution:'S',effect:'E'})[0].subSession,'need-check');
+ const deferred=mk({problem:'P',importance:'I',solution:'S',effect:'E'});deferred.sharedMappings[0].nodeDecisions={'purpose:a:effect:2':{status:'deferred',reason:'수치 없음'}};
+ const revisit=agendaCards(deferred,'problem-solving').filter(c=>c.recommended);assert.equal(revisit.length,1);assert.equal(revisit[0].subSession,'revisit');assert.match(fill(revisit[0]),/‘수치 없음’라는 보류 이유/);
+});
+
+test('a pair answer fills both slots as one path; leaving the effect empty hands over to the effect check',()=>{
+ const base=(()=>{const d=formDraft();Object.assign(d.fields,{problem:'P',importance:'반복'});d.stage='ready';const s=formSubmission(d);return {id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation,requirements:{items:{...formPreparationItems(),effect:'optional'}},decision:{status:'accepted'}};})();
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},card=agendaCards(opening,'problem-solving').find(c=>c.subSession==='bridge-forward');
+ const draft=formDraft(null,null,card);assert.deepEqual(Object.keys(draft.fields),['solution','effect']);draft.fields.effect='시간을 줄인다';draft.fields.solution='카드로 고른다';draft.stage='ready';
+ const sub=formSubmission(draft);assert.deepEqual(sub.preparation.spans.map(s=>s.label),['solution','effect'],'slots are written in chain order');
+ const half=formDraft(null,null,card);half.fields.solution='카드로 고른다';half.stage='ready';const halfSub=formSubmission(half);
+ assert.deepEqual(missingPreparation(halfSub.preparation,halfSub.answer,{items:card.modes}),[],'the effect is recommended, not required');
+ const answered=(s,decision,id)=>({...opening,sharedMappings:[base,{id,uid:'u',roundId:'r',revision:1,content:s.answer,preparation:s.preparation,agenda:card,decision}]});
+ const pending=openingGraph(answered(sub,{status:'deferred'},'f'),'problem-solving');assert.ok(pending.edges.some(e=>e.from==='purpose:f'&&e.to==='purpose:f:effect:1'),'the pair stays one path before it is accepted');
+ const done=openingGraph(answered(sub,{status:'accepted'},'f'),'problem-solving');
+ assert.ok(!done.nodes.some(n=>n.temporary&&['solution','effect'].includes(n.role)),'both slots are filled');assert.ok(done.edges.some(e=>e.from==='purpose:a:importance:1'&&e.to==='purpose:f'));assert.ok(done.edges.some(e=>e.from==='purpose:f'&&e.to==='purpose:f:effect:1'));
+ const next=agendaCards(answered(halfSub,{status:'accepted'},'h'),'problem-solving').filter(c=>c.recommended);assert.equal(next[0].subSession,'effect-check');assert.match(next[0].questionValues.solution,/카드로 고른다/);
+});
+
+test('the facilitator can mark an agenda answer as not fitting its slot',()=>{
+ const card={id:'sub:bridge-forward:x',subSession:'bridge-forward',role:'solution',roles:['solution','effect'],targetIds:['gap:x:solution','gap:x:effect'],targetId:'gap:x:solution',fills:true,modes:{solution:'required',effect:'optional'}};
+ const d=formDraft(null,null,card);d.fields.solution='엉뚱한 답';d.stage='ready';const s=formSubmission(d),c={id:'c',uid:'one',revision:1,content:s.answer,preparation:s.preparation,agenda:card};
+ const meeting={id:'m',phase:'active',revision:1,requirements:{items:{}},candidates:[c],decisions:{},notes:{}},base={members:[],uid:'one',drafts:{},t:x=>x,esc:String,icon:x=>x};
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:'purpose:c'}),/data-workspace-action="meeting-misplaced" data-id="purpose:c"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:'purpose:c'}),/meeting-misplaced/);
+ const moved={...meeting,decisions:{'purpose:c':{status:'rejected',reason:'자리에 맞지 않음',misplaced:true}}};assert.match(renderMeeting({...base,meeting:moved,owner:true,selected:'purpose:c'}),/자리에 맞지 않아 메모로 옮겼어요/);
+});

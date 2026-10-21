@@ -494,3 +494,30 @@ test('map removals preserve middle gaps and history; memo reattachment rejects c
  assert.ok(graph.edges.some(e=>e.from===problem&&e.to===linked.memoId));assert.deepEqual(view.opening.history,history,'map edits and reattachment never rewrite a finished meeting');
  map=(await call(owner,'map.remove',{...input(),nodeId:note.memoId})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.ok(!graph.nodes.some(n=>n.id===note.memoId));assert.ok(graph.nodes.some(n=>n.id===child.memoId),'child note survives removal of its parent');
 });
+
+test('a solution-and-effect sub-session runs as one agenda; a misplaced answer becomes a memo and the pair fills the map',async()=>{
+ const owner=await savedUser('subowner'),member=await savedUser('submember'),projectId=(await call(owner,'projects.create',{name:'서브 세션',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ await call(owner,'projects.start',{projectId,items:{...formPreparationItems(),effect:'optional'},expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'안건을 정하기 어렵다',importance:'같은 얘기를 반복한다'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const begin=async()=>{const v=await call(owner,'projects.get',{projectId});return (await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;};
+ let meeting=await begin();meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ const view=await call(owner,'projects.get',{projectId}),cards=agendaCards(view.opening,'problem-solving').filter(c=>c.recommended);assert.equal(cards.length,1);const card=cards[0];assert.equal(card.subSession,'bridge-forward');
+ const plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'})).plan;
+ const {roundId}=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardIds:[card.id]});
+ const pair=formDraft(null,null,card);Object.assign(pair.fields,{solution:'회의 끝에 카드로 고른다',effect:'다음 회의 준비 시간이 준다'});pair.stage='ready';
+ const wrong=formDraft(null,null,{...card,roles:['solution','evidence']});wrong.fields.evidence='자료';wrong.fields.solution='x';wrong.stage='ready';
+ await rejects(call(owner,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(wrong)}),'INVALID_ARGUMENT');
+ await call(owner,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(pair)});
+ const half=formDraft(null,null,card);half.fields.solution='다른 프로젝트 이야기';half.stage='ready';await call(member,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(half)});
+ meeting=await begin();assert.equal(meeting.candidates.length,2);const mine=meeting.candidates.find(c=>c.uid===owner.uid),theirs=meeting.candidates.find(c=>c.uid===member.uid),input=()=>({projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ await rejects(call(member,'meetings.review',{...input(),nodeId:'purpose:'+theirs.id,misplaced:true}),'PERMISSION_DENIED');
+ const moved=await call(owner,'meetings.review',{...input(),nodeId:'purpose:'+theirs.id,misplaced:true});meeting=moved.meeting;
+ assert.equal(meeting.decisions['purpose:'+theirs.id].misplaced,true);assert.equal(meeting.memos[moved.memoId].content,'다른 프로젝트 이야기');assert.equal(meeting.memos[moved.memoId].parentId,null);
+ meeting=(await call(owner,'meetings.review',{...input(),nodeId:'purpose:'+mine.id,status:'accepted',reason:'진행'})).meeting;assert.equal(meeting.decisions[`purpose:${mine.id}:effect:1`].status,'accepted','the whole-pair decision reaches its effect slot');
+ await call(owner,'meetings.finish',input());
+ const after=await call(member,'projects.get',{projectId}),graph=preparationGraph({schema:'purpose-v1',sharedMappings:after.opening.sharedMappings,answers:[]},'problem-solving');
+ assert.ok(!graph.nodes.some(n=>n.temporary&&['solution','effect'].includes(n.role)),'both slots are filled');assert.ok(graph.edges.some(e=>e.from==='purpose:'+mine.id&&e.to===`purpose:${mine.id}:effect:1`));
+ assert.ok(graph.nodes.some(n=>n.kind==='memo'&&n.content==='다른 프로젝트 이야기'),'the misplaced answer stays on the map as a memo');
+});

@@ -1,4 +1,4 @@
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,agendaRoles} from './project-types.mjs';
 
 const GRAPH=SESSION_DEFINITION.graph;
 
@@ -45,8 +45,14 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       if(shared&&mapping.decision?.status==='rejected')continue;
       const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
       if(prep.schema===AGENDA_SCHEMA){
-        const span=prep.spans[0],item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span?.label);
-        if(item)nodes.push({id,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}:{})});
+        // One node per slot. The first keeps the proposal id; later slots of a sub-session get their own id, target and decision.
+        const roles=agendaRoles(mapping.agenda);let previous=null;
+        for(const [i,span] of prep.spans.entries()){
+          const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span.label);if(!item)continue;
+          const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=i?mapping.nodeDecisions?.[nodeId]||mapping.decision:mapping.decision;
+          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(previous?{follows:previous}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          previous=nodeId;
+        }
         continue;
       }
       // Form proposals have no content of their own, so no separate bundle node is drawn; the problem starts the chain.
@@ -87,13 +93,15 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos,opening.map?.removals);
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
-      const replacement=filled.get(node.agenda.targetId),target=nodes.find(n=>n.id===node.agenda.targetId)||replacement;if(!target)continue;
+      const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
       if(target.temporary&&node.decision?.status==='accepted'){
         for(const edge of edges){if(edge.to===target.id){edge.to=node.id;delete edge.temporary;}if(edge.from===target.id)edge.from=node.id;}
         filled.set(target.id,node);nodes.splice(nodes.indexOf(target),1);
       }else if(replacement&&node.decision?.status==='accepted'){for(const edge of edges.filter(e=>e.to===replacement.id))edges.push({...edge,to:node.id});for(const edge of edges.filter(e=>e.from===replacement.id))edges.push({...edge,from:node.id});}
       else edges.push({from:target.id,to:node.id,relation:node.agenda.fills?'proposes_fill':preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation,temporary:node.decision?.status!=='accepted'});
     }
+    // Slots answered together stay one path (solution -> its effect) even before they fill the map.
+    for(const node of nodes.filter(n=>n.follows&&nodes.some(m=>m.id===n.follows)))if(!edges.some(e=>e.from===node.follows&&e.to===node.id))edges.push({from:node.follows,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
