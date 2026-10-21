@@ -765,6 +765,11 @@ test('history retains dropped connected nodes and complete text, and never edits
  assert.ok(graph.nodes.some(n=>n.content===d.fields.problem));assert.ok(graph.nodes.filter(n=>!n.temporary).every(n=>n.decision.status==='rejected'));assert.ok(graph.edges.some(e=>e.rejected));assert.ok(graph.edges.every(e=>graph.nodes.some(n=>n.id===e.from)&&graph.nodes.some(n=>n.id===e.to)));
  const html=renderHistory({history:[meeting],selected:'purpose:past:problem:0',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||''):x,icon:()=>'',esc:String,dateLabel:String});
  assert.ok(html.includes(d.fields.problem));assert.match(html,/범위가 너무 크다/);assert.match(html,/data-history-map/);assert.doesNotMatch(html,/data-workspace-form|meeting-review/);assert.deepEqual(meeting,before);
+ assert.match(html,/role="tab" aria-selected="true" data-workspace-action="history-view" data-id="graph"/);assert.doesNotMatch(html,/history-meetings/,'a single meeting needs no meeting switcher');
+ const kept={...meeting,decisions:{'purpose:past':{status:'accepted',reason:'함께 진행',by:'one'},'purpose:past:effect:2':{status:'deferred',reason:'근거 필요',by:'one'}},memos:{'memo:a':{candidateId:'past',parentId:'purpose:past:effect:2',content:'다음에 재 보기',createdBy:'one'}}};
+ const minutes=renderHistory({history:[kept],view:'minutes',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,icon:()=>'',esc:String,dateLabel:String});
+ assert.doesNotMatch(minutes,/data-history-map/);assert.match(minutes,/작성자님의 A안/);assert.match(minutes,/함께 진행/);assert.match(minutes,/minutes-memo">다음에 재 보기/);assert.match(minutes,/minutes-followup/);
+ const order=[...minutes.matchAll(/<li class="minutes-[a-z]+"><span>([^<]+?)\s*</g)].map(m=>m[1]);assert.deepEqual(order,['해결하려는 문제','해결이 필요한 이유','해결법','기대효과'],'minutes follow the link order with empty slots in place');
 });
 
 test('meeting edits and memos are separate from the frozen source and have a linked add affordance only for the owner',()=>{

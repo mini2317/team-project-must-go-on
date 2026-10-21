@@ -799,6 +799,25 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .preparation-agendas{display:flex;gap:10px;overflow-x:auto;padding-bottom:16px;margin-bottom:22px}.preparation-agendas button{min-width:180px;max-width:250px;flex:none;display:grid;grid-template-columns:20px minmax(0,1fr);gap:5px 8px;text-align:left;padding:13px 16px;background:#fff}.preparation-agendas button[aria-selected=true]{border-color:var(--accent);box-shadow:inset 0 -2px var(--accent)}.preparation-agendas strong{font-size:14px;line-height:1.5}.preparation-agendas small{grid-column:2;color:var(--muted);font-size:12px}
 @media(max-width:1200px){.agenda-planner-grid{grid-template-columns:minmax(0,1fr)}.agenda-queue{position:static}}@media(max-width:700px){.agenda-queue{padding:16px}.agenda-planner>header h2{font-size:22px}.project-list-tools{justify-content:space-between}.preparation-agendas button{min-width:160px}}
 
-.history-key{justify-content:flex-end}.cloud-map-node.memo>span .decision-mark,.cloud-map-node.role-memo>span .decision-mark{display:none}
+.cloud-map-node.memo>span .decision-mark,.cloud-map-node.role-memo>span .decision-mark{display:none}
 
 .agenda-card{container-type:inline-size}@container(max-width:520px){.agenda-connection,.agenda-connection.has-next{grid-template-columns:minmax(0,1fr)}.agenda-connection>.icon{transform:rotate(90deg);justify-self:center}}
+/* Records: one sheet per finished meeting, with view tabs for the node map and the minutes. */
+.decision-history{max-width:1240px}.history-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.history-top h2{font-size:22px;margin:0}
+.history-meetings{display:flex;gap:6px;overflow-x:auto;padding:0;margin:0}.history-meetings button{flex-direction:row;min-width:0;padding:8px 14px;border-radius:999px;background:#fff;font-size:14px;gap:6px}.history-meetings button span{font-size:12px;color:var(--muted)}.history-meetings button[aria-pressed=true]{border-color:var(--accent);color:#4559c5;background:#f1f3ff}
+.history-sheet{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px 28px 28px}
+.history-heading>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.history-heading h3{font-size:21px;margin:0}.history-heading>div>span{font-size:13px;color:var(--muted)}.history-heading>p{margin:8px 0 14px;color:#3c4a63}
+.history-tally{display:flex;gap:18px;list-style:none;margin:0;padding:0;flex-wrap:wrap}.history-tally li{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.history-tally .decision-mark{margin:0}.history-tally strong{color:#263149;font-size:14px}.history-tally .sr-only,.history-minutes .sr-only{display:none}
+.history-views{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:20px 0 18px}.history-views button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:10px 0;font-size:15px;color:var(--muted)}.history-views button[aria-selected=true]{border-color:var(--accent);color:#4559c5;font-weight:600}
+.history-sheet .history-board .cloud-map{height:62vh}
+.history-minutes{display:grid;gap:26px;max-width:860px}
+.minutes-proposal h4{display:flex;align-items:center;gap:8px;font-size:17px;margin:0}.minutes-proposal h4 .decision-mark{margin:0}.minutes-proposal h4 small{font-size:13px;color:var(--muted);font-weight:500}
+.minutes-proposal>.minutes-reason{margin:6px 0 0 26px}
+.minutes-proposal ol{list-style:none;margin:12px 0 0;padding:0 0 0 26px;display:grid;gap:12px;border-left:2px solid #eef1f6;margin-left:8px}
+.minutes-proposal li>span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.minutes-proposal li>span .decision-mark{width:14px;height:14px;margin:0}.minutes-proposal li>span .decision-mark .icon{width:10px;height:10px}
+.minutes-proposal li>p{margin:3px 0 0;font-size:15px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.minutes-reason{font-size:13px!important;color:#5b6780;line-height:1.6}
+.minutes-memo{display:inline-block;margin-top:8px!important;padding:8px 12px;background:#fff0a6;border:1px solid #d9c268;font-size:13px!important;box-shadow:2px 3px 0 #8e78321a}
+.minutes-proposal li.minutes-rejected,.minutes-proposal.minutes-rejected,.minutes-empty{opacity:.5}.minutes-proposal.minutes-rejected li.minutes-rejected{opacity:1}
+.minutes-followup{border-top:1px solid var(--line);padding-top:18px}.minutes-followup h4{font-size:15px;margin:0 0 10px}.minutes-followup ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.7}.minutes-followup li span{color:var(--muted);font-size:12px;margin-right:6px}
+@media(max-width:700px){.history-sheet{padding:18px 16px}.history-views{gap:16px}.minutes-proposal ol{padding-left:16px;margin-left:4px}}
