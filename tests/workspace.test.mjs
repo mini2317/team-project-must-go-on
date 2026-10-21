@@ -5,7 +5,7 @@ import {meetingGraph,renderMeeting,meetingFocus} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph} from '../public/workspace-graph.mjs';
+import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -331,6 +331,11 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   const previous=edges.innerHTML,previousY=parseFloat(cards[1].style.top);
   handlers.keydown({key:'ArrowDown',shiftKey:true,preventDefault(){},target:{closest:()=>cards[1]}});
   assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,previousY+24);
+});
+
+test('edges always leave the source on its right middle and enter the target on its left middle',()=>{
+  const a={x:100,y:100,width:300,height:120},below={x:100,y:500,width:300,height:120},behind={x:0,y:0,width:300,height:100};
+  for(const b of [below,behind]){const nums=fixedRoute(a,b).match(/-?[\d.]+/g).map(Number);assert.deepEqual(nums.slice(0,2),[400,160]);assert.deepEqual(nums.slice(-2),[b.x,b.y+b.height/2]);}
 });
 
 test('dragging pulls connected nodes like strings, leaves other edges untouched, and arrows move along a single link',()=>{

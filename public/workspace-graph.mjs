@@ -1,6 +1,6 @@
 import {preparationGraph} from '../functions/preparation-graph.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
-import {resizeGraph,edgeRoute,dragPosition} from './graph.mjs';
+import {resizeGraph,dragPosition} from './graph.mjs';
 
 export const openingGraph=preparationGraph;
 export function layoutOpeningGraph(model,positions={},sizes={}){
@@ -10,13 +10,16 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   dagre.layout(graph);
   return resizeGraph({positions:new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}))});
 }
+export function fixedRoute(a,b){
+  const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
+  return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
+}
 export function mapControls(t,icon){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 배율')}"><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}"><span data-cloud-percent>100%</span></button><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="fit">${icon('fit')} ${t('전체 보기')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={}){
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   const layout=layoutOpeningGraph(model,positions,sizes);
-  const routes=[],moved=new Set(Object.keys(positions).filter(id=>layout.positions.has(id)));
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}
   const draw=()=>{
@@ -24,8 +27,8 @@ export function mountOpeningGraph(root,model,positions={},view={}){
     stage.style.height=`${Math.max(layout.height,...[...layout.positions.values()].map(p=>p.y+p.height+60))}px`;
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
-    // Edges keep the route computed at mount; only edges of nodes that were moved follow them, so nothing else shifts.
-    svg.querySelector('g').innerHTML=model.edges.map((e,i)=>{const free=moved.has(e.from)||moved.has(e.to);if(!free&&!routes[i])routes[i]=edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to),layout).path;return `<path ${e.temporary?'class="cloud-gap-edge" ':''}d="${free?edgeRoute(layout.positions.get(e.from),layout.positions.get(e.to)).path:routes[i]}" marker-end="url(#cloud-arrow)"/>`;}).join('');
+    // Edge ports are fixed: always out of the source's right middle and into the target's left middle, wherever the nodes sit.
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path ${e.temporary?'class="cloud-gap-edge" ':''}d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to))}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };
   draw();
@@ -45,7 +48,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
     const queue=[drag.id],seen=new Set(queue);
     while(queue.length){const u=queue.shift();model.edges.forEach((edge,i)=>{const v=edge.from===u?edge.to:edge.to===u?edge.from:null;if(!v||seen.has(v)||!next.has(v))return;const a=center(next.get(u)),p=next.get(v),b=center(p),d=Math.hypot(b.x-a.x,b.y-a.y),rest=drag.rest[i];if(d<=rest||!d)return;
       const k=rest/d;next.set(v,{...p,x:Math.max(0,a.x+(b.x-a.x)*k-p.width/2),y:Math.max(0,a.y+(b.y-a.y)*k-p.height/2)});seen.add(v);queue.push(v);});}
-    drag.pulled=seen;for(const id of seen){layout.positions.set(id,next.get(id));moved.add(id);}for(const [id,p] of drag.start)if(!seen.has(id))layout.positions.set(id,{...p});draw();});
+    drag.pulled=seen;for(const id of seen){layout.positions.set(id,next.get(id));}for(const [id,p] of drag.start)if(!seen.has(id))layout.positions.set(id,{...p});draw();});
   const release=e=>{if(!drag)return;if(drag.moved){if(e.type==='pointercancel'){for(const [id,p] of drag.start)layout.positions.set(id,p);draw();}else for(const id of drag.pulled)positions[id]={...layout.positions.get(id)};suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
@@ -57,6 +60,6 @@ export function mountOpeningGraph(root,model,positions={},view={}){
       const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});
       // Only an unambiguous single neighbor is selected; otherwise the key does nothing.
       if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
-    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);positions[id]={...p};moved.add(id);draw();});
+    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);positions[id]={...p};draw();});
   if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
 }

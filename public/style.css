@@ -754,3 +754,22 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 /* Long node text folds to three lines; the selected node shows it all. */
 .meeting-board .cloud-map-node strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .meeting-board .cloud-map-node[aria-pressed="true"] strong{display:block;-webkit-line-clamp:unset}
+/* Node cards: a colored header band (icon tile + title) per node type, content in the body below. */
+.cloud-map-node{padding:0;overflow:hidden;border:1px solid var(--node-line);border-radius:14px;background:#fff;--node-head:#eef1f6;--node-ink:#3b4660;--node-line:#d5dbe6}
+.cloud-map-node>span{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 14px;background:var(--node-head);color:var(--node-ink);font-size:14px;font-weight:650}
+.cloud-map-node>span>.icon:first-child{box-sizing:border-box;width:32px;height:32px;padding:7px;border-radius:9px;background:#ffffffc7;flex:none}
+.cloud-map-node>strong{margin:0;padding:14px 16px 0}
+.cloud-map-node>strong:last-child{padding-bottom:16px}
+.cloud-map-node small{margin:10px 0 0;padding:0 16px 14px}
+.cloud-map-node.role-problem{--node-head:#ffe2dc;--node-ink:#8a2c1d;--node-line:#f1bcb0}
+.cloud-map-node.role-importance{--node-head:#fff0c9;--node-ink:#7a5200;--node-line:#ebd08c}
+.cloud-map-node.role-solution{--node-head:#d6f3e3;--node-ink:#1d6b46;--node-line:#a3d9bb}
+.cloud-map-node.role-effect,.cloud-map-node.role-goal{--node-head:#dde8ff;--node-ink:#2a4a8c;--node-line:#adc4f2}
+.cloud-map-node.role-evidence{--node-head:#f0e3fb;--node-ink:#5d3383;--node-line:#d1b4ea}
+.cloud-map-node.purpose,.cloud-map-node.problem{--node-head:#eceafc;--node-ink:#4a3f8f;--node-line:#c9c3f0}
+.cloud-map-node.role-solution,.cloud-map-node.role-evidence{border-top-width:1px}
+.cloud-map-node.gap{border:2px dashed var(--node-line);background:#fafbfd;box-shadow:none}
+.cloud-map-node.gap>span{background:repeating-linear-gradient(135deg,var(--node-head) 0 10px,#ffffff99 10px 20px)}
+.cloud-map-node.meeting-accepted,.cloud-map-node.meeting-deferred{border-style:solid;border-color:var(--node-line)}
+.cloud-map-node.gap.meeting-accepted,.cloud-map-node.gap.meeting-deferred{border-style:dashed}
+.cloud-map-node[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
