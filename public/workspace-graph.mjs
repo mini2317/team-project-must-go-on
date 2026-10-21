@@ -44,6 +44,8 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   const layout=layoutOpeningGraph(model,positions,sizes);
+  const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+parent.width+100;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
+  for(const [id,p] of layout.positions)if(!positions[id]||id==='memo-add')positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}
   const draw=()=>{
@@ -52,20 +54,20 @@ export function mountOpeningGraph(root,model,positions={},view={}){
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // Edge ports are fixed: always out of the source's right middle and into the target's left middle, wherever the nodes sit.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path ${e.temporary?'class="cloud-gap-edge" ':''}d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to))}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to))}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };
   draw();
   // A meeting map opens zoomed out just enough to fit its width (not below 60%) so one option reads on one screen.
-  if(firstView&&root.dataset?.meetingMap!==undefined&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
+  if(firstView&&(root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
   root.scrollLeft=view.left||0;root.scrollTop=view.top||0;
   const zoomTo=value=>{const x=(root.scrollLeft+root.clientWidth/2)/zoom,y=(root.scrollTop+root.clientHeight/2)/zoom;zoom=Math.max(.001,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-root.clientWidth/2);root.scrollTop=Math.max(0,y*zoom-root.clientHeight/2);};
   controls?.addEventListener('click',e=>{const action=e.target.closest('[data-cloud-zoom]')?.dataset.cloudZoom;if(!action)return;zoomTo(action==='fit'?Math.min((root.clientWidth-24)/parseFloat(stage.style.width),(root.clientHeight-24)/parseFloat(stage.style.height)):action==='reset'?1:Math.max(.1,zoom+(action==='in'?.2:-.2)));});
   root.addEventListener('scroll',()=>{view.left=root.scrollLeft;view.top=root.scrollTop;});
-  if(root.dataset?.meetingMap!==undefined){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
+  if((root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
   let drag=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
-  root.addEventListener('pointerdown',e=>{const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input'))return;const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
   root.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
     drag.pulled=new Set([...drag.target].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));ease(drag.target,drag.id);});
@@ -84,7 +86,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
   // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.
   root.addEventListener('click',e=>{const card=e.target.closest('[data-cloud-node]');if(card)view.focusId=card.dataset.cloudNode;});
-  root.addEventListener('keydown',e=>{const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];if(!step)return;
+  root.addEventListener('keydown',e=>{if(e.target.matches?.('textarea,input'))return;const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];if(!step)return;
     const current=e.target.closest('[data-cloud-node]')||cards.find(c=>c.getAttribute('aria-pressed')==='true');
     if(current&&!e.shiftKey){const from=center(layout.positions.get(current.dataset.cloudNode)),[sx,sy]=step;
       const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});

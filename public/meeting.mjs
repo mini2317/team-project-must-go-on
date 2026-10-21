@@ -4,10 +4,10 @@ const statuses={accepted:'채택',deferred:'보류',rejected:'제외'};
 const MARK_ICONS={accepted:'check',deferred:'minus',rejected:'close'};
 export const decisionMark=(status,t,icon)=>status?`<i class="decision-mark decision-${status}" title="${t(statuses[status])}" aria-hidden="true">${icon(MARK_ICONS[status])}</i><span class="sr-only">${t(statuses[status])}</span>`:`<i class="decision-mark is-none" aria-hidden="true"></i><span class="sr-only">${t('아직 판단하지 않음')}</span>`;
 export function meetingGraph(meeting){
-  const model=openingGraph({schema:'purpose-v1',question:meeting.question,requirements:meeting.requirements,mappings:meeting.candidates,answers:[]},'problem-solving');
+  const model=openingGraph({schema:'purpose-v1',question:meeting.question,requirements:meeting.requirements,mappings:meeting.candidates,answers:[],edits:meeting.edits,memos:meeting.memos},'problem-solving');
   for(const node of model.nodes){
     const candidate=meeting.candidates.find(c=>node.id===`purpose:${c.id}`||node.id.startsWith(`purpose:${c.id}:`)||node.id.startsWith(`gap:purpose:${c.id}:`));
-    if(candidate){node.candidateId=candidate.id;node.decision=meeting.decisions[node.id]||meeting.decisions[`purpose:${candidate.id}`]||null;}
+    if(candidate){node.candidateId=candidate.id;if(node.kind!=='memo')node.decision=meeting.decisions[node.id]||meeting.decisions[`purpose:${candidate.id}`]||null;}
   }
   return model;
 }
@@ -17,17 +17,21 @@ const proposalLabel=(meeting,c,name,t)=>{const i=meeting.candidates.indexOf(c);r
 export function outcomeGroups(meeting,{name,t,esc,icon,outcomes}){
   const full=meetingGraph(meeting),root=n=>meeting.decisions[`purpose:${n.candidateId}`];
   // A dropped proposal is not drawn at all, so all of its nodes are dropped regardless of their own decisions.
-  const status=n=>root(n)?.status==='rejected'?'rejected':n.decision?.status||'deferred',items=full.nodes.filter(n=>n.candidateId&&!n.temporary&&n.content);
-  return outcomes.map(([id,title,hint])=>{const list=items.filter(n=>status(n)===id);return list.length?`<section class="wrap-group wrap-${id}"><h4>${decisionMark(id,t,icon)} ${t(title)} <small>${list.length}</small></h4>${hint?`<p>${t(hint)}</p>`:''}<ul>${list.map(n=>{const reason=meeting.decisions[n.id]?.reason||root(n)?.reason;return `<li><span class="wrap-owner">${esc(proposalLabel(meeting,meeting.candidates.find(c=>c.id===n.candidateId),name,t))} · ${t(n.label||'제안')}</span><strong>${esc(n.content.length>140?n.content.slice(0,140)+'…':n.content)}</strong>${reason?`<p class="wrap-reason">${esc(reason)}</p>`:''}</li>`;}).join('')}</ul></section>`:'';}).join('');
+  const status=n=>root(n)?.status==='rejected'?'rejected':n.decision?.status||'deferred',items=full.nodes.filter(n=>n.candidateId&&!n.temporary&&n.kind!=='memo'&&n.content);
+  const groups=outcomes.map(([id,title,hint])=>{const list=items.filter(n=>status(n)===id);return list.length?`<section class="wrap-group wrap-${id}"><h4>${decisionMark(id,t,icon)} ${t(title)} <small>${list.length}</small></h4>${hint?`<p>${t(hint)}</p>`:''}<ul>${list.map(n=>{const reason=meeting.decisions[n.id]?.reason||root(n)?.reason;return `<li><span class="wrap-owner">${esc(proposalLabel(meeting,meeting.candidates.find(c=>c.id===n.candidateId),name,t))} · ${t(n.label||'제안')}</span><strong>${esc(n.content)}</strong>${reason?`<p class="wrap-reason">${esc(reason)}</p>`:''}</li>`;}).join('')}</ul></section>`:'';}).join('');
+  const memos=full.nodes.filter(n=>n.kind==='memo'&&n.content.trim());
+  return groups+(memos.length?`<section class="wrap-group wrap-memo"><h4>${icon('edit')} ${t('나중에 이야기할 메모')} <small>${memos.length}</small></h4><p>${t('파란 점선으로 맵에 남고, 다음 안건 후보로 이어져요.')}</p><ul>${memos.map(n=>`<li><span class="wrap-owner">${esc(name(n.uid))}</span><strong>${esc(n.content)}</strong></li>`).join('')}</ul></section>`:'');
 }
 // The meeting shows one proposal at a time: the one chosen in the tabs, or the one the selected node belongs to.
-export function meetingFocus(meeting,selected){
+export function meetingFocus(meeting,selected,canAddMemo=false){
   const model=meetingGraph(meeting);
-  const candidate=meeting.candidates.find(c=>selected===`purpose:${c.id}`||selected?.startsWith(`purpose:${c.id}:`)||selected?.startsWith(`gap:purpose:${c.id}:`))||meeting.candidates[0];
+  const candidate=meeting.candidates.find(c=>model.nodes.find(n=>n.id===selected)?.candidateId===c.id||selected===`purpose:${c.id}`||selected?.startsWith(`purpose:${c.id}:`)||selected?.startsWith(`gap:purpose:${c.id}:`))||meeting.candidates[0];
   const nodes=model.nodes.filter(n=>n.candidateId===candidate?.id),ids=new Set(nodes.map(n=>n.id));
-  return {candidate,model:{nodes,edges:model.edges.filter(e=>ids.has(e.from)&&ids.has(e.to))}};
+  const edges=model.edges.filter(e=>ids.has(e.from)&&ids.has(e.to));
+  if(canAddMemo&&ids.has(selected)){nodes.push({id:'memo-add',kind:'memo-add',parentId:selected});edges.push({from:selected,to:'memo-add',relation:'memo_add',memo:true});}
+  return {candidate,model:{nodes,edges}};
 }
-export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirming,t,esc,icon}){
+export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirming,editing,t,esc,icon}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),full=meetingGraph(meeting);
   const proposalName=c=>proposalLabel(meeting,c,name,t);
   const mark=status=>decisionMark(status,t,icon);
@@ -40,15 +44,19 @@ export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirm
     const groups=outcomeGroups(meeting,{name,t,esc,icon,outcomes});
     return `<form class="meeting-wrap-step" data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><header><h3>${t('회의 마무리')}</h3><p>${t('판단한 내용이 아래처럼 정리돼요. 확인한 뒤 마치면 다음 안건을 고르는 단계로 넘어가요.')}</p></header>${groups||`<p class="muted">${t('정리할 내용이 없어요.')}</p>`}<p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions"><button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button><button type="submit" class="primary">${t('마치고 다음 안건 고르기')} ${icon('next')}</button></footer></form>`;
   }
-  const {candidate,model}=meetingFocus(meeting,selected),node=model.nodes.find(n=>n.id===selected)||null;
+  const {candidate,model}=meetingFocus(meeting,selected,owner),node=model.nodes.find(n=>n.id===selected)||null;
   // Without a selected node the panel reviews the whole proposal (stored under its root id).
   const target=node?.id||(candidate&&`purpose:${candidate.id}`),rootDecision=candidate&&meeting.decisions[`purpose:${candidate.id}`],decision=meeting.decisions[target];
   const draft=drafts[`${meeting.id}:${target}`]||{};
-  const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="meeting-node" data-id="${esc(n.id)}" aria-pressed="${n.id===node?.id}"><span>${icon(n.temporary?'info':n.span?'observation':'solution')} ${t(n.label||'제안')}${n.temporary?'':mark(n.decision?.status)}</span>${n.temporary?'':`<strong>${esc(n.content)}</strong>`}${n.uid?`<small>${esc(name(n.uid))}</small>`:''}</button>`).join('');
+  const cards=model.nodes.map(n=>{
+    if(n.kind==='memo-add')return `<button class="cloud-map-node memo-add new-project-row" data-cloud-node="memo-add" data-workspace-action="meeting-memo-add" data-id="${esc(n.parentId)}">${icon('plus')}<strong>${t('메모 추가')}</strong></button>`;
+    const edit=editing===n.id&&owner&&!n.temporary,tag=edit?'div':'button';
+    return `<${tag} class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}" data-cloud-node="${esc(n.id)}" ${edit?'':`data-workspace-action="meeting-node" data-id="${esc(n.id)}"`} aria-pressed="${n.id===node?.id}"><span>${icon(n.kind==='memo'?'edit':n.temporary?'info':n.span?'observation':'solution')} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':mark(n.decision?.status)}</span>${edit?`<textarea data-meeting-editor="${esc(n.id)}" aria-label="${t(n.kind==='memo'?'메모 내용':'노드 내용')}" maxlength="${n.kind==='memo'?2000:4000}">${esc(drafts[`${meeting.id}:${n.id}`]?.text??n.content)}</textarea><small>${t('바깥을 누르면 저장돼요. Ctrl/⌘+Enter로도 저장할 수 있어요.')}</small>`:n.temporary?'':`<strong data-meeting-text ${owner?`title="${t('더블클릭하여 수정')}"`:''}>${esc(n.content|| (n.kind==='memo'?t('메모를 적어 주세요.'):''))}</strong>`}${n.uid?`<small>${esc(name(n.uid))}</small>`:''}</${tag}>`;
+  }).join('');
   const toggle=`<fieldset class="decision-toggle"><legend>${t(node?'이 노드에 대한 판단':'이 안 전체에 대한 판단')}</legend><div data-decision-index="${Object.keys(statuses).indexOf(draft.status??decision?.status)}"><span class="decision-pill" aria-hidden="true"></span>${Object.entries(statuses).map(([status,label])=>`<label class="decision-${status}"><input type="radio" name="status" value="${status}" ${(draft.status??decision?.status)===status?'checked':''}><span>${t(label)}</span></label>`).join('')}</div></fieldset><label>${t('판단 이유')} <span>${t('선택')}</span><textarea name="reason" maxlength="2000" placeholder="${t('판단을 고른 뒤 적으면 자동으로 저장돼요.')}">${esc(draft.reason??decision?.reason??'')}</textarea></label>`;
   // Results only: the owner records decisions while the team talks face to face; there is no separate comment thread or save button.
   const review=owner?`<form data-workspace-form="meeting-review" data-meeting-id="${esc(meeting.id)}" data-node-id="${esc(target)}" data-revision="${meeting.revision}">${toggle}<p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:'';
-  const panel=candidate?`<aside class="meeting-inspector"><h3>${node?t(node.label||'제안'):esc(proposalName(candidate))}</h3>${node?`<p class="meeting-node-owner">${esc(proposalName(candidate))}</p>`:`<p class="meeting-node-owner">${t('노드를 고르면 그 노드만 따로 판단할 수 있어요.')}</p>`}${node?.temporary?`<p>${t('아직 원문에 연결되지 않은 내용이에요. 다음 준비에서 보완할 수 있어요.')}</p>`:`${node&&!decision&&rootDecision?`<p class="workspace-info">${t('제안 전체의 판단을 따릅니다. 이 노드만 다르게 기록할 수도 있어요.')}</p>`:''}${review}`}</aside>`:'';
+  const panel=candidate?`<aside class="meeting-inspector"><h3>${node?t(node.label||'제안'):esc(proposalName(candidate))}</h3>${node?`<p class="meeting-node-owner">${esc(proposalName(candidate))}</p>`:`<p class="meeting-node-owner">${t('노드를 고르면 그 노드만 따로 판단할 수 있어요.')}</p>`}${node?.kind==='memo'?`<p>${t('나중에 이야기할 내용을 적어 두세요.')}</p>`:node?.temporary?`<p>${t('아직 원문에 연결되지 않은 내용이에요. 다음 준비에서 보완할 수 있어요.')}</p>`:`${node&&!decision&&rootDecision?`<p class="workspace-info">${t('제안 전체의 판단을 따릅니다. 이 노드만 다르게 기록할 수도 있어요.')}</p>`:''}${review}`}</aside>`:'';
   const tabs=`<nav class="proposal-list meeting-tabs" role="tablist" aria-label="${t('회의에서 검토할 안')}">${meeting.candidates.map(c=>`<button class="proposal-tab" role="tab" aria-selected="${candidate?.id===c.id}" data-workspace-action="meeting-node" data-id="purpose:${esc(c.id)}"><span>${esc(proposalName(c))}</span>${mark(meeting.decisions[`purpose:${c.id}`]?.status)}</button>`).join('')}</nav>`;
   return `<section class="meeting-workspace"><header class="meeting-heading"><div><h3>${t('함께 검토하기')}</h3><p>${esc(meeting.question)}</p></div><button data-workspace-action="refresh">${t('새로고침')}</button></header>${meeting.candidates[0]?.agenda?`<div class="agenda-context"><h4>${t('관련 판단')}</h4><p>${esc(meeting.candidates[0].agenda.source)}</p></div>`:''}<p class="workspace-info">${t('팀원의 변경은 새로고침으로 확인해 주세요. 각자 원문은 회의 시작 때의 내용으로 보존돼요.')}</p>${tabs}<div class="cloud-map-layout meeting-board"><section class="cloud-map-frame">${mapControls(t,icon)}<div class="cloud-map" data-meeting-map tabindex="0" aria-label="${t('회의에서 비교할 노드')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${panel}</div><footer class="meeting-actions"><button data-workspace-action="meeting-prepare">${t('내 준비 고치기')}</button>${owner?`<button class="primary" data-workspace-action="meeting-wrap">${t('회의 마무리')}</button>`:''}</footer></section>`;
 }

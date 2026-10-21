@@ -40,7 +40,7 @@ export const FORM_ITEMS=[
   {...PREPARATION_ITEMS[2],type:'solution'},
   {...PREPARATION_ITEMS[3],type:'reference',relation:'cites'}
 ];
-export const AGENDA_ITEMS=[...FORM_ITEMS, {...PREPARATION_ITEMS[0],type:'problem'}];
+export const AGENDA_ITEMS=[...FORM_ITEMS, {...PREPARATION_ITEMS[0],type:'problem'},{id:'memo',label:'논의할 내용',question:'이 메모에서 이어서 이야기할 내용은 무엇인가요?',hint:'메모와 관련해 검토한 생각이나 다음에 할 일을 적어 주세요.',type:'memo',relation:'follows_up'}];
 export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
 export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
 export const formPreparationItems=value=>Object.fromEntries(FORM_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
