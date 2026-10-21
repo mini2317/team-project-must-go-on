@@ -465,5 +465,10 @@
   "현재 안건에 맞는 준비 내용을 보내 주세요.": "Submit preparation for the current agenda.",
   "프로젝트 소유자만 다음 안건을 정할 수 있습니다.": "Only the project owner can set the next agenda.",
   "현재 불편·피해와 기대효과 사이에 해결법이 연결되지 않았어요.": "A solution is missing between the current harm and the expected effect.",
-  "{name}님의 {letter}안": "{name}’s option {letter}"
+  "{name}님의 {letter}안": "{name}’s option {letter}",
+  "이 노드에 대한 판단": "Decision on this node",
+  "이 안 전체에 대한 판단": "Decision on the whole option",
+  "이 안에 대한 의견을 남겨 주세요.": "Leave a comment on this option.",
+  "노드를 고르면 그 노드만 따로 판단할 수 있어요.": "Pick a node to decide on it separately.",
+  "회의에서 검토할 안": "Options under review"
 }

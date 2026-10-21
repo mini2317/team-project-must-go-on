@@ -1,4 +1,4 @@
-import {meetingGraph,renderMeeting} from './meeting.mjs';
+import {meetingGraph,renderMeeting,meetingFocus} from './meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
@@ -147,7 +147,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const content=projectTab==='ideas'?renderIdeas():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&!planning()&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
-    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingGraph(opening.meeting),meetingPositions,meetingView);
+    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingFocus(opening.meeting,meetingSelection).model,meetingPositions,meetingView);
     const deck=app.querySelector('[data-agenda-card]');if(deck){let start;deck.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('button'))start={x:e.clientX,y:e.clientY};});deck.addEventListener('pointerup',e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*2)app.querySelector(`[data-workspace-action="agenda-${dx<0?'next':'prev'}"]:not(:disabled)`)?.click();});deck.addEventListener('pointercancel',()=>start=null);}
     if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType,state.user.uid,mapPreview),graphPositions,graphView);
   }

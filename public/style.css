@@ -726,7 +726,6 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .decision-toggle label{position:relative;margin:0;cursor:pointer}.decision-toggle input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
 .decision-toggle span{display:block;padding:9px 0;text-align:center;border-radius:9px;font-size:14px;font-weight:600;color:#6b7590;transition:background-color .2s,color .2s}
 .decision-toggle label:hover span{color:#263149}
-.decision-toggle .decision-accepted input:checked+span{background:#16a34a;color:#fff}.decision-toggle .decision-deferred input:checked+span{background:#eab308;color:#3b2a00}.decision-toggle .decision-rejected input:checked+span{background:#dc2626;color:#fff}
 .decision-toggle input:focus-visible+span{outline:3px solid #b7c2ff;outline-offset:1px}
 .meeting-node-owner{margin:-6px 0 12px;font-size:13px;color:var(--muted)}
 .meeting-notes p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.9;margin-top:14px}
@@ -738,3 +737,20 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .proposal-tab[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
 .proposal-tab:focus-visible{outline:3px solid #b7c2ff;outline-offset:-3px}
 .proposal-dot{width:8px;height:8px;border-radius:50%;border:1.5px solid #b3bac8;background:transparent}.proposal-dot.is-ready{border-color:#16a34a;background:#16a34a}
+/* Decision toggle: one pill slides to the chosen option, like the scope picker. */
+.decision-toggle>div{position:relative;--decision-index:0;--decision-color:#16a34a;--decision-ink:#fff}
+.decision-toggle>div:has(.decision-deferred input:checked){--decision-index:1;--decision-color:#eab308;--decision-ink:#3b2a00}
+.decision-toggle>div:has(.decision-rejected input:checked){--decision-index:2;--decision-color:#dc2626}
+.decision-pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 16px)/3);border-radius:9px;background:var(--decision-color);transform:translateX(calc(var(--decision-index)*(100% + 4px)));transition:transform .32s cubic-bezier(.22,.68,0,1),background-color .32s ease;pointer-events:none}
+.decision-toggle>div:not(:has(input:checked)) .decision-pill{opacity:0}
+.decision-toggle label{z-index:1}.decision-toggle input:checked+span{color:var(--decision-ink)}
+@media(prefers-reduced-motion:reduce){.decision-pill,.decision-toggle span{transition:none}}
+/* Colored decision marks on tabs, node cards and the panel. */
+.decision-mark{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;margin-left:6px;vertical-align:-4px;color:#fff;flex:none}
+.decision-mark .icon{width:12px;height:12px;stroke-width:2.6}
+.decision-mark.decision-accepted{background:#16a34a}.decision-mark.decision-deferred{background:#eab308;color:#3b2a00}.decision-mark.decision-rejected{background:#dc2626}
+.decision-mark.is-none{width:8px;height:8px;border:1.5px solid #b3bac8;background:transparent}
+.cloud-map-node>span .decision-mark{margin-left:auto}
+/* Long node text folds to three lines; the selected node shows it all. */
+.meeting-board .cloud-map-node strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.meeting-board .cloud-map-node[aria-pressed="true"] strong{display:block;-webkit-line-clamp:unset}

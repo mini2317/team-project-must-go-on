@@ -24,7 +24,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         if(item)nodes.push({id,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}:{})});
         continue;
       }
-      nodes.push({id,type:form?'proposal':'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
+      // Form proposals have no content of their own, so no separate bundle node is drawn; the problem starts the chain.
+      if(!form)nodes.push({id,type:'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
       // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
       const definition=preparationDefinition(prep.schema),ROLE_ORDER=['who','when','what',...definition.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
@@ -37,7 +38,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form){
-        let previous=[{id}];
+        let previous=[];
         for(const role of ['problem','importance','solution','effect']){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
           for(const parent of previous)for(const child of layer)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
