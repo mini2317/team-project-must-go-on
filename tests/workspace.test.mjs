@@ -5,7 +5,7 @@ import {meetingGraph,renderMeeting,meetingFocus} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute} from '../public/workspace-graph.mjs';
+import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute,settleGraph} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -333,6 +333,17 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,previousY+24);
 });
 
+test('drag physics keeps cards from overlapping and linked nodes in left-to-right order, leaving untouched nodes still',()=>{
+  const box=(x,y)=>({x,y,width:300,height:120});
+  const start=new Map([['a',box(0,0)],['b',box(420,0)],['c',box(0,400)],['far',box(1200,800)]]),edges=[{from:'a',to:'b'}],rest=[420];
+  const overlap=(p,q)=>p.x<q.x+q.width&&q.x<p.x+p.width&&p.y<q.y+q.height&&q.y<p.y+p.height;
+  const dropped=settleGraph(start,edges,'c',box(10,20),rest);
+  assert.ok(!overlap(dropped.get('c'),dropped.get('a')),'a card dropped onto another pushes it away');const offset=(id,m)=>({x:m.get(id).x-m.get('c').x,y:m.get(id).y-m.get('c').y});
+  assert.deepEqual(offset('far',dropped),{x:1200-10,y:800-20},'unrelated cards keep their place relative to the held card');
+  const crossed=settleGraph(start,edges,'b',box(0,600),rest);
+  assert.ok(crossed.get('a').x+300<=crossed.get('b').x,'the source moves left so the link still runs left to right');
+});
+
 test('edges always leave the source on its right middle and enter the target on its left middle',()=>{
   const a={x:100,y:100,width:300,height:120},below={x:100,y:500,width:300,height:120},behind={x:0,y:0,width:300,height:100};
   for(const b of [below,behind]){const nums=fixedRoute(a,b).match(/-?[\d.]+/g).map(Number);assert.deepEqual(nums.slice(0,2),[400,160]);assert.deepEqual(nums.slice(-2),[b.x,b.y+b.height/2]);}
@@ -615,7 +626,7 @@ test('shared meeting results use exact source IDs and node decisions while priva
  const preview=openingGraph(opening,'game','owner',true);assert.equal(preview.nodes[0].label,'내 준비 · 미리보기');assert.deepEqual(opening,before);
  const html=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:child,drafts:{},confirming:true,t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});assert.match(html,/meeting-review/);assert.doesNotMatch(html,/준비한 원문|meeting-node-content|<select/);assert.match(html,/판단을 맵에 남기고 마치기/);
  assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="deferred" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.match(html,/decision-mark decision-deferred/);assert.match(html,/decision-pill/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
- const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"/);assert.match(member,/name="note"/);
+ const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|판단·의견 저장|팀원의 의견/);
  const completed=renderMeeting({meeting:{...meeting,phase:'completed',notes:{member:{[child]:{text:'원문 근거를 더 확인하자'}}}},members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.match(completed,/원문 근거를 더 확인하자/);assert.match(completed,/남긴 의견/);
 });
 

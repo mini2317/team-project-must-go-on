@@ -470,5 +470,6 @@
   "이 안 전체에 대한 판단": "Decision on the whole option",
   "이 안에 대한 의견을 남겨 주세요.": "Leave a comment on this option.",
   "노드를 고르면 그 노드만 따로 판단할 수 있어요.": "Pick a node to decide on it separately.",
-  "회의에서 검토할 안": "Options under review"
+  "회의에서 검토할 안": "Options under review",
+  "판단을 고른 뒤 적으면 자동으로 저장돼요.": "Saved automatically once a decision is chosen."
 }

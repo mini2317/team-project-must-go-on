@@ -10,6 +10,30 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   dagre.layout(graph);
   return resizeGraph({positions:new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}))});
 }
+const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
+// Drag physics: edges are strings (pull when taut), linked nodes keep left-to-right order, and cards push each other apart.
+// The dragged node stays where the pointer puts it; nothing else moves unless a constraint is violated.
+export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,order=56,iterations=40}={}){
+  const p=new Map([...start].map(([id,v])=>[id,{...v}]));p.set(fixedId,{...fixedPos});
+  const shift=(id,dx,dy)=>{if(id===fixedId)return;const v=p.get(id);v.x+=dx;v.y+=dy;};
+  // Moves b by (dx,dy) and a by the opposite, splitting the correction when neither is held.
+  const share=(a,b,dx,dy)=>{if(a===fixedId)shift(b,dx,dy);else if(b===fixedId)shift(a,-dx,-dy);else{shift(a,-dx/2,-dy/2);shift(b,dx/2,dy/2);}};
+  const ids=[...p.keys()];
+  for(let k=0;k<iterations;k++){
+    let changed=false;
+    edges.forEach((e,i)=>{const a=p.get(e.from),b=p.get(e.to);if(!a||!b)return;
+      const need=a.x+a.width+order-b.x;if(need>.5){share(e.from,e.to,need,0);changed=true;}
+      const ca=center(a),cb=center(b),d=Math.hypot(cb.x-ca.x,cb.y-ca.y);if(rest[i]&&d>rest[i]+.5){const over=d-rest[i];share(e.from,e.to,(ca.x-cb.x)/d*over,(ca.y-cb.y)/d*over);changed=true;}});
+    for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=p.get(ids[i]),b=p.get(ids[j]);
+      const ox=Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)+gap,oy=Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)+gap;if(ox<=.5||oy<=.5)continue;
+      const ca=center(a),cb=center(b);if(ox<oy)share(ids[i],ids[j],(cb.x>=ca.x?1:-1)*ox,0);else share(ids[i],ids[j],0,(cb.y>=ca.y?1:-1)*oy);changed=true;}
+    if(!changed)break;
+  }
+  // Cards pushed past the top/left edge bring the whole map back into view.
+  const minX=Math.min(0,...[...p.values()].map(v=>v.x)),minY=Math.min(0,...[...p.values()].map(v=>v.y));
+  if(minX<0||minY<0)for(const v of p.values()){v.x-=minX;v.y-=minY;}
+  return p;
+}
 export function fixedRoute(a,b){
   const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
   return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
@@ -41,14 +65,10 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   if(root.dataset?.meetingMap!==undefined){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
   let drag=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
-  const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
   root.addEventListener('pointerdown',e=>{const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
   root.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
-    const next=new Map([...drag.start].map(([id,p])=>[id,{...p}]));next.set(drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom));
-    const queue=[drag.id],seen=new Set(queue);
-    while(queue.length){const u=queue.shift();model.edges.forEach((edge,i)=>{const v=edge.from===u?edge.to:edge.to===u?edge.from:null;if(!v||seen.has(v)||!next.has(v))return;const a=center(next.get(u)),p=next.get(v),b=center(p),d=Math.hypot(b.x-a.x,b.y-a.y),rest=drag.rest[i];if(d<=rest||!d)return;
-      const k=rest/d;next.set(v,{...p,x:Math.max(0,a.x+(b.x-a.x)*k-p.width/2),y:Math.max(0,a.y+(b.y-a.y)*k-p.height/2)});seen.add(v);queue.push(v);});}
-    drag.pulled=seen;for(const id of seen){layout.positions.set(id,next.get(id));}for(const [id,p] of drag.start)if(!seen.has(id))layout.positions.set(id,{...p});draw();});
+    const next=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
+    drag.pulled=new Set([...next].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));for(const [id,p] of next)layout.positions.set(id,p);draw();});
   const release=e=>{if(!drag)return;if(drag.moved){if(e.type==='pointercancel'){for(const [id,p] of drag.start)layout.positions.set(id,p);draw();}else for(const id of drag.pulled)positions[id]={...layout.positions.get(id)};suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
