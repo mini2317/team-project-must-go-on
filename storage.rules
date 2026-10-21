@@ -1,0 +1,17 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member(projectId) {
+      return request.auth != null && request.auth.uid in
+        firestore.get(/databases/(default)/documents/tmgo_projects/$(projectId)).data.memberIds;
+    }
+    match /projects/{projectId}/files/{ownerId}/{fileId} {
+      allow read: if member(projectId);
+      // 첨부는 추가만 허용한다. 덮어쓰기·삭제·메타데이터 변경은 서버 작업으로 분리한다.
+      allow write: if member(projectId) && request.auth.uid == ownerId
+        && resource == null && request.resource != null
+        && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && fileId.size() <= 100;
+    }
+  }
+}

@@ -1,0 +1,50 @@
+// The session definition (questions, project types, items, modes, map links, agenda card texts) lives in
+// session-definition.json; this module resolves it and keeps the rules that read it. See wiki/graph-dsl.md.
+// The browser build inlines the JSON in place of this import.
+import SESSION from './session-definition.json' with {type:'json'};
+export const SESSION_DEFINITION=SESSION;
+export const OPENING_QUESTION=SESSION.questions.opening;
+export const PROJECT_TYPES=SESSION.projectTypes;
+export const projectKind = id => PROJECT_TYPES.find(type=>type.id===id)||null;
+
+export const PREPARATION_ITEMS=SESSION.items.purpose;
+export const PREPARATION_MODES=SESSION.modes;
+// Locked items are always required; older saved values are read as required without rewriting them.
+export const preparationItems=value=>Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||(item.id==='goal'?value?.items?.problem:null)||item.defaultMode]));
+export const GOAL_ONLY_QUESTION=SESSION.questions.goalOnly;
+export const answerKey=answer=>answer.uid+(answer.proposalId?`/${answer.proposalId}`:'');
+export const personalQuestion=items=>preparationItems(items).importance==='later'?SESSION.questions.personalGoalOnly:SESSION.questions.personal;
+// The opening question joins the questions of every included item, keeping the user's combined goal+importance sentence.
+export const openingQuestion=items=>{
+  if(items?.problem)return FORM_ITEMS.filter(item=>formPreparationItems({items})[item.id]!=='later').map(item=>item.question).join(' ');
+  const modes=preparationItems({items}),rest=PREPARATION_ITEMS.filter(item=>!['goal','importance'].includes(item.id)&&modes[item.id]!=='later').map(item=>item.question);
+  return [modes.importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION,...rest].join(' ');
+};
+// Composed questions are translated sentence by sentence.
+export const translateQuestion=(question,t)=>String(question||'').split(/(?<=\?)\s+/).map(part=>t(part)).join(' ');
+// Long composed questions read better as the main question plus a short list of follow-up questions.
+export const questionMarkup=(question,t,esc)=>{const [main,...more]=String(question||'').split(/(?<=\?)\s+/).filter(Boolean).map(part=>esc(t(part)));return `<span class="question-main">${main||''}</span>${more.length?`<ul class="question-more">${more.map(part=>`<li>${part}</li>`).join('')}</ul>`:''}`;};
+
+// The legacy span editor remains readable; new preparations use explicit fields, without automatic classification.
+export const FORM_SCHEMA=SESSION.schemas.form;
+export const AGENDA_SCHEMA=SESSION.schemas.agenda;
+// Item lists may reuse another list ({include}) or a purpose item ({extends}, then overriding fields).
+const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]);
+export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
+export const AGENDA_ITEMS=resolveItems(SESSION.items.agenda,{form:FORM_ITEMS});
+export const SUB_SESSIONS=SESSION.subSessions.templates;
+// An agenda fills one slot, or several in a sub-session (e.g. solution then its effect), each with its own mode and prompt.
+// Agenda questions are templates; this fills in the neighbor content the sub-session read (Korean source text).
+export const agendaQuestion=agenda=>String(agenda?.question||'').replace(/\{(\w+)\}/g,(_,key)=>agenda.questionValues?.[key]??'');
+export const agendaRoles=agenda=>agenda?.roles||(agenda?.role?[agenda.role]:[]);
+export const agendaModes=agenda=>agenda?.modes||(agenda?.role?{[agenda.role]:'required'}:{});
+export const agendaItems=agenda=>agendaRoles(agenda).map(role=>{const item=AGENDA_ITEMS.find(i=>i.id===role);return item&&{...item,...(agenda.prompts?.[role]?{prompt:agenda.prompts[role]}:{})};}).filter(Boolean);
+export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
+export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
+export const formPreparationItems=value=>Object.fromEntries(FORM_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
+export function missingPreparation(preparation,raw,requirements){
+  if(!isPreparationSchema(preparation?.schema))return [];
+  if(preparation.schema===AGENDA_SCHEMA)return AGENDA_ITEMS.filter(item=>requirements?.items?.[item.id]==='required'&&!preparation.spans.some(span=>span.label===item.id&&raw.slice(span.start,span.end).trim()));
+  const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?FORM_ITEMS:PREPARATION_ITEMS,modes=(form?formPreparationItems:preparationItems)(requirements);
+  return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
+}

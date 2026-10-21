@@ -8,10 +8,32 @@
   <title>팀플은 계속되어야 한다</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./account.mjs"></script>
 </head>
 <body>
+  <div hidden data-account-staging>
+  <header id="account" class="account-bar" aria-label="계정" aria-busy="true" data-workspace-account>
+    <details class="account-menu" data-account-menu>
+      <summary><span class="account-avatar" data-account-avatar aria-hidden="true"></span><strong data-account-identity></strong><span class="account-toggle-label" data-account-label>내 정보</span><span class="account-chevron" aria-hidden="true"></span></summary>
+      <div class="account-dropdown"><button type="button" data-account-settings data-workspace-action="settings"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="white"/><circle cx="15" cy="17" r="3" fill="white"/></svg><span data-account-text>설정</span></button><div class="account-help" data-account-help><button type="button" aria-haspopup="true" aria-expanded="false" data-account-help-toggle><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7m0 3h.01"/></svg><span data-account-text>도움말</span><span class="account-sub-chevron"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span></button><div class="account-submenu" role="menu"><button type="button" role="menuitem" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/></svg><span data-account-text>개인정보 처리방침</span><small data-account-text>준비 중</small></button><button type="button" role="menuitem" disabled><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/></svg><span data-account-text>이용약관</span><small data-account-text>준비 중</small></button></div></div><hr class="account-divider" data-account-divider><button type="button" class="account-logout" data-account-logout hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/></svg><span data-account-text>로그아웃</span></button></div>
+    </details>
+    <div class="account-actions"><button type="button" data-account-login hidden disabled>Google로 로그인</button></div>
+    <p class="account-status" data-account-status role="status" aria-live="polite"></p>
+  </header>
+  </div>
   <div id="app"></div>
-  <div id="toast" role="status" aria-live="polite"></div>
-  <dialog id="node-dialog" aria-labelledby="dialog-title"></dialog>
+  <script data-workspace-boot>
+    (() => {
+      const params=new URLSearchParams(location.search),account=document.getElementById('account');
+      const app=document.getElementById('app'),project=!!params.get('workspace'),settings=params.get('view')==='settings';
+      let signedIn=true;try{signedIn=localStorage.getItem('tmgo.signedIn')==='1';}catch{}
+      if(!signedIn&&!project&&!settings&&!params.get('invite')){app.innerHTML='<div class="welcome-page workspace-boot"><header class="welcome-brand" aria-hidden="true"><span class="brand-symbol"></span></header><main class="home-welcome" aria-busy="true"><span class="sr-only" role="status">불러오는 중…</span></main><div class="welcome-account"></div></div>';app.querySelector('.welcome-account').append(account);account.hidden=false;return;}
+      const kind=settings?'settings':project?(params.get('tab')==='sessions'?'sessions':params.get('tab')==='team'?'team':params.get('tab')==='settings'?'project-settings':params.get('tab')==='versions'||params.get('tab')==='reports'?'empty':'ideas'):'projects';
+      const line='<i class="skeleton-line"></i>',blocks=kind==='ideas'?'<div class="skeleton-map"><div></div><div></div></div>':kind==='sessions'?line+'<div class="skeleton-session-progress"></div><div class="skeleton-editor"><div></div><aside></aside></div>':kind==='settings'?'<div class="skeleton-settings">'+Array.from({length:4},()=>line+'<div></div>').join('')+line+'<div class="skeleton-pill"></div></div>':kind==='team'?'<div class="skeleton-team">'+Array.from({length:3},()=>'<div><i></i>'+line+line+'</div>').join('')+'</div>':'<div class="skeleton-list">'+Array.from({length:3},()=>'<div>'+line+line+'</div>').join('')+'</div>';
+      const join=!project&&!settings&&!params.get('invite')&&!params.get('view')?'<button class="home-join skeleton-line" disabled aria-hidden="true"></button>':'';
+      app.innerHTML=`<div class="workspace-app workspace-loading workspace-boot${project?' workspace-project':''}"><aside class="workspace-sidebar"><div class="workspace-brand" aria-hidden="true"><span class="brand-symbol"></span>${line}</div><nav aria-hidden="true">${Array.from({length:project?6:1},()=>'<a tabindex="-1"><span class="boot-icon"></span><i class="skeleton-line">&nbsp;</i></a>').join('')}</nav><div class="sidebar-account"></div></aside><main class="project-home"><header class="workspace-page-heading"><h1></h1>${join}</header><div class="workspace-page-content" aria-busy="true"><div class="workspace-skeleton" data-loading-view="${kind}"><span class="sr-only" role="status">불러오는 중…</span><div aria-hidden="true">${blocks}</div></div></div></main></div>`;
+      app.querySelector('.sidebar-account').append(account);account.hidden=false;
+    })();
+  </script>
 </body>
 </html>

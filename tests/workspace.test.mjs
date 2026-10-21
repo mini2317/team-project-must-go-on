@@ -1,0 +1,1027 @@
+import {historyGraph,renderHistory,meetingMarkdown,recordQuestions} from '../public/history.mjs';
+import {agendaCards,MEMO_TOPICS} from '../functions/agendas.mjs';
+import {renderAgendaDeck} from '../public/agenda-deck.mjs';
+import {formDraft,formSubmission,mountPreparationForm} from '../public/preparation-form.mjs';
+import {meetingMappings,memoParents} from '../functions/preparation-graph.mjs';
+import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from '../public/meeting.mjs';
+import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
+import {selectSpan} from '../public/spans.mjs';
+import qrcode from 'qrcode-generator';
+import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
+import {test} from 'node:test';
+import {createHash,randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,openingPhase,ownProfile,sharedProfile} from '../functions/workspace.mjs';
+import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,formPreparationItems,missingPreparation} from '../functions/project-types.mjs';
+
+const setAccountProfile=()=>{};
+const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
+const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
+const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
+const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
+const fields=runInNewContext(code+'\nprofileFields');
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
+test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
+ const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ run({app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:false,user:null,configured:null})});assert.match(app.innerHTML,/welcome-page/);assert.doesNotMatch(app.innerHTML,/workspace-sidebar|Firebase 웹 설정 후/);
+});
+test('before modules load the shell keeps the account inside its sidebar; retired mockup entry points open the workspace',()=>{
+ assert.match(html,/<div hidden data-account-staging>\s*<header id="account"/);
+ for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false],['?workspace=one&tab=settings','project-settings',true]]){
+  const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:node=>{assert.equal(node,account);account.parent='sidebar';}})};
+  runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
+  assert.equal(account.hidden,false);assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,new RegExp(`data-loading-view="${kind}"`));assert.match(app.innerHTML,/workspace-page-heading/);
+  assert.equal(app.innerHTML.includes('workspace-project'),project);assert.equal(app.innerHTML.includes('home-join'),search==='');
+ }
+ // The old local mockup (?demo, ?project=, ?flow=differentiation) is retired: those addresses show the workspace shell.
+ for(const search of ['?demo=1','?project=legacy','?flow=differentiation']){
+  const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:()=>{account.parent='sidebar';}})};
+  runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
+  assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,/workspace-app/);
+ }
+});
+
+test('the home join action stays in the page heading throughout pending and loaded states',async()=>{
+ let complete,observer;
+ const app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ mount({app,icon:()=>'',esc:String,watch:fn=>{observer=fn;fn({ready:false,user:null});},call:()=>new Promise(resolve=>complete=resolve)});
+ const heading=()=>app.innerHTML.match(/<header class="workspace-page-heading">([\s\S]*?)<\/header>/)[1];
+ assert.match(heading(),/class="home-join" disabled/);assert.match(app.innerHTML,/workspace-skeleton/);
+ observer({ready:true,user:{uid:'owner'}});assert.match(heading(),/home-join/);
+ complete({profile:{name:'가상'},projects:[]});await new Promise(resolve=>setImmediate(resolve));
+ assert.match(heading(),/class="home-join" data-workspace-action="join"/);assert.doesNotMatch(app.innerHTML,/home-toolbar|workspace-skeleton/);
+ assert.ok(app.innerHTML.indexOf('data-workspace-action="join"')<app.innerHTML.indexOf('workspace-page-content'));
+});
+test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
+  const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
+  assert.deepEqual(profileInput(valid),{...valid,github:'team-member',studentId:''});
+  assert.equal(profileInput({...valid,studentId:' 20231234 '}).studentId,'20231234','student ID is optional and trimmed');assert.throws(()=>profileInput({...valid,studentId:'2023 1234'}));assert.throws(()=>profileInput({...valid,studentId:'1'.repeat(21)}));
+  for(const input of [{...valid,name:''},{...valid,email:'invalid'},{...valid,github:'https://github.com/member'},{...valid,github:'invalid--handle'},{...valid,phone:'abc'},{...valid,ownerId:'other'},{...valid,bio:'intro'},{...valid,phone:1}])assert.throws(()=>profileInput(input));
+  assert.equal(profileInput({...valid,phone:'010-1234-5678'}).phone,'010-1234-5678');
+});
+test('Google profile fills editable defaults and saved contact values take precedence',()=>{
+  assert.deepEqual(JSON.parse(JSON.stringify(fields({}, {displayName:'구글 이름',email:'google@example.test'}))),{name:'구글 이름',email:'google@example.test',github:'',phone:'',studentId:''});
+  assert.equal(fields({email:'contact@example.test',name:'팀 이름'},{email:'google@example.test'}).email,'contact@example.test');
+});
+test('signed-out transition clears rendered project contacts immediately',()=>{
+  let observer;
+  const app={innerHTML:'비공개 연락처',addEventListener(){}};
+  mount({app,icon:()=>'',esc:x=>x,watch:next=>{observer=next;next({ready:true,configured:true,user:null});},call:()=>assert.fail('signed out must not query')});
+  assert.ok(!app.innerHTML.includes('비공개 연락처'));assert.match(app.innerHTML,/Google 계정으로 로그인/);
+  observer({ready:false,configured:true,user:null});assert.match(app.innerHTML,/workspace-skeleton/);
+});
+test('a late account response cannot display a previous account after signout',async()=>{
+  let observer,complete;
+  const app={innerHTML:'',addEventListener(){}};
+  mount({app,icon:()=>'',esc:x=>x,watch:next=>{observer=next;next({ready:true,user:{uid:'a'}});},call:()=>new Promise(resolve=>{complete=resolve;})});
+  observer({ready:true,configured:true,user:null});
+  complete({profile:{name:'이전 계정'},projects:[{id:'a',name:'비공개 프로젝트'}]});
+  await Promise.resolve();await Promise.resolve();
+  assert.ok(!app.innerHTML.includes('비공개 프로젝트'));assert.match(app.innerHTML,/Google 계정으로 로그인/);
+});
+
+test('expired, exhausted, revoked and replaced invitations cannot authorize membership',()=>{
+  const invite={expiresAt:Date.now()+60000,uses:0,maxUses:20},project={activeInviteHash:'current'};
+  assert.doesNotThrow(()=>validInvite(invite,project,'current'));
+  for(const [i,p,key] of [[null,project,'current'],[invite,null,'current'],[{...invite,expiresAt:Date.now()-1},project,'current'],[{...invite,uses:20},project,'current'],[{...invite,revoked:true},project,'current'],[invite,project,'old']])assert.throws(()=>validInvite(i,p,key),e=>e.code==='not-found');
+});
+
+test('the server rejects an action bound to another account before any database access',async()=>{
+  await assert.rejects(handleWorkspace({auth:{uid:'new'},data:{action:'profile.save',input:{},expectedUid:'old'}},{}),e=>e.code==='permission-denied');
+});
+
+async function creationFixture(create=async()=>({project:{id:'created'}}),reducedMotion=false,invite=async()=>({code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20}),projects=[]) {
+  const handlers={},calls=[],destinations=[],animations=[],status={};let observer;
+  const requestId='12345678-1234-4234-8234-123456789abc';
+  const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
+  const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
+  const locale=localeFixture();
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
+    calls.push({action,input});
+    if(action==='account')return {profile:{name:'팀원'},projects};
+    if(action==='invites.create')return invite();
+    return create(input);
+  }});
+  await Promise.resolve();await Promise.resolve();
+  return {app,calls,destinations,animations,status,observer,requestId,locale,handlers,
+    click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
+    input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
+    submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
+  };
+}
+test('creation shows title, software kind and invitation as three steps, retaining the selected kind on back',async()=>{
+  const f=await creationFixture();await f.click('create');
+  assert.match(f.app.innerHTML,/<input name="name"/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  for(const label of ['제목','목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
+  await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
+  await f.submit({name:'우리 팀'});
+  assert.match(f.app.innerHTML,/name="projectType" value="game"/);assert.match(f.app.innerHTML,/value="problem-solving"/);
+  assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  f.input('projectType','game');await f.click('creation-back');
+  assert.match(f.app.innerHTML,/value="우리 팀"/);
+  await f.submit({name:'변경한 이름'});assert.match(f.app.innerHTML,/value="game" checked/);
+  assert.ok(f.app.innerHTML.includes(projectKind('game').question));
+  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0);
+  await f.submit({projectType:'game'});
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'game',requestId:f.requestId}});
+  assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="creation-invite"/);assert.match(f.app.innerHTML,/초대 QR코드/);
+  assert.deepEqual(f.destinations,[]);
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+});
+test('a software kind is required and a failed save retries the same request before the optional invite',async()=>{
+  let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
+  await f.click('create');await f.submit({name:'재시도'});await f.submit({});
+  assert.match(f.status.textContent,/게임 또는 문제 해결/);assert.equal(attempts,0);
+  await f.submit({projectType:'problem-solving'});
+  assert.match(f.status.textContent,/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);
+  await f.submit({projectType:'problem-solving'});
+  const writes=f.calls.filter(c=>c.action==='projects.create');
+  assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
+  assert.equal(writes[0].input.projectType,'problem-solving');
+  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+});
+test('the invitation step issues a real callable request for the just-created project',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.submit({projectType:'game'});
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
+  assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
+});
+test('software kind previews match the problem form while retaining the game question',()=>{
+  assert.deepEqual(PROJECT_TYPES.map(type=>type.id),['game','problem-solving']);
+  assert.equal(projectKind('problem-solving').question,openingQuestion(formPreparationItems()));assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
+  for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
+});
+test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
+  const f=await creationFixture();await f.click('create');assert.doesNotMatch(f.app.innerHTML,/creation-close|취소/);f.input('name','이전 계정의 초안');
+  await f.click('home');assert.match(f.app.innerHTML,/<h1>프로젝트<\/h1>/);
+  await f.click('create');assert.match(f.app.innerHTML,/value="이전 계정의 초안"/);
+  f.observer({ready:true,user:{uid:'other'}});await Promise.resolve();await Promise.resolve();
+  await f.click('create');assert.doesNotMatch(f.app.innerHTML,/이전 계정의 초안/);
+});
+
+test('the active pill travels forward and backward within the same step track',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'pill'});await f.click('creation-back');
+  assert.match(f.app.innerHTML,/class="creation-track" style="--creation-step:0"/);
+  assert.equal(f.animations.length,2);
+  assert.equal(f.animations[0][1].transform,'translateX(100%)');
+  assert.equal(f.animations[1][0].transform,'translateX(100%)');
+  assert.equal(f.animations[1][1].transform,'translateX(0%)');
+});
+
+test('language changes retain the creation draft, selected kind and account boundary',async()=>{
+  const f=await creationFixture();await f.click('create');f.input('name','한글 제목 \/ Game');
+  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목 \/ Game/);
+  await f.submit({name:'한글 제목 \/ Game'});f.input('projectType','problem-solving');
+  f.locale.setLanguage('ko');f.locale.setLanguage('en');
+  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What problem would you like to solve/);
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 \/ Game/);
+  assert.match(f.app.innerHTML,/Sign in with Google/);
+});
+test('language preference survives reload and unavailable browser storage does not break switching',()=>{
+  const storage=new Map();const context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
+  const make=()=>runInNewContext(localeCode+'\n({language,setLanguage,t})',{...context});
+  const a=make();a.setLanguage('en');assert.equal(make().t('초대'),'Invite');a.setLanguage('invalid');assert.equal(a.language(),'en');
+  const blocked=runInNewContext(localeCode+'\n({language,setLanguage})',{localStorage:{getItem(){throw Error();},setItem(){throw Error();}}});
+  blocked.setLanguage('en');assert.equal(blocked.language(),'en');
+});
+test('changing language keeps unsaved contact fields without querying or saving',async()=>{
+  const locale=localeFixture(),handlers={},values={name:'작성 중 이름',email:'unsaved@example.test',github:'draft-handle',phone:''};
+  let form,calls=0,lastHtml='';
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:()=>null,querySelectorAll:()=>form?[form]:[]};
+  Object.defineProperty(app,'innerHTML',{set(html){
+    lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
+  }});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+  mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
+  await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
+  locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
+});
+
+test('reduced motion keeps the current step without running the sliding animation',async()=>{
+  const f=await creationFixture(undefined,true);await f.click('create');await f.submit({name:'접근성'});
+  assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
+});
+
+async function projectFixture(openingOverride,uid='owner',options={}){
+  const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[];let observer,html='';
+  const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
+  Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
+    inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
+    calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  return {app,locale,settings,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+}
+test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
+  const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  for(const label of ['논의','팀','기록','아이디어','보고서'])assert.ok(f.app.innerHTML.includes(label));
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
+  await f.click('project-tab','team');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
+  await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
+});
+test('an empty idea map guides users to sessions without showing an empty canvas or creating nodes',async()=>{
+ for(const opening of [null,{schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:'작성 중인 원문',revision:1,preparation:{schema:'purpose-v1',stage:'write',spans:[],statement:'',reason:''}}],mappings:[]},{question:projectKind('game').question,answers:[]}]){
+  const before=structuredClone(opening),f=await projectFixture(opening);
+  assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.match(f.app.innerHTML,/논의에서 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-map|data-workspace-action="graph-align"/);
+  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Start in Discussions/);
+  await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/cloud-ideas-empty/);
+  assert.deepEqual(f.calls,['account','projects.get']);assert.deepEqual(opening,before);
+ }
+});
+test('settings is a page with visibility controls and four language options, retaining the session draft on return',async()=>{
+  const f=await projectFixture();await f.click('project-tab','sessions');f.input('번역하면 안 되는 초안');
+  assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.doesNotMatch(f.app.innerHTML,/settings-back/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
+  for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
+  assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.doesNotMatch(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
+  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30,studentId:20}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
+  assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-unsaved"'));assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'no unsaved bar before any change');
+  f.locale.setLanguage('ja',{persist:false});assert.doesNotMatch(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'a previewed language shows the unsaved bar');assert.match(f.app.innerHTML,/data-workspace-action="settings-reset"/);
+  await f.click('settings-reset');assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'reset returns to the saved language');assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
+  // Without a saved choice, contacts default to private.
+  assert.doesNotMatch(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls,['account','projects.get']);
+});
+test('signing out from a project clears the settings contents and private draft',async()=>{
+  const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/비공개 초안|연락처 이름|owner@example.test/);assert.equal(f.settings.open,false);assert.equal(f.settings.innerHTML,'');
+});
+
+test('visibility accepts four booleans and leaves legacy requests without visibility unchanged',()=>{
+  const fields={name:'팀원',email:'member@example.test',github:'member',phone:''},visibility={name:false,email:false,github:true,phone:false};
+  assert.deepEqual(profileInput({...fields,visibility}),{...fields,studentId:'',visibility:{...visibility,name:true}});assert.equal(profileInput({...fields,studentId:'2023',visibility:{...visibility,studentId:true}}).visibility.studentId,true);assert.throws(()=>profileInput({...fields,visibility:{...visibility,studentId:'yes'}}));
+  assert.equal(profileInput({...fields,github:''}).github,'','GitHub is optional');assert.equal(profileInput({...fields,github:' @octo '}).github,'octo');assert.throws(()=>profileInput({...fields,github:'bad handle'}));assert.throws(()=>profileInput({...fields,github:3}));assert.deepEqual(profileInput(fields),{...fields,studentId:''});
+  for(const value of [null,[],{}, {...visibility,email:'false'},{...visibility,admin:true}])assert.throws(()=>profileInput({...fields,visibility:value}));
+});
+test('all four languages persist and Chinese/Japanese cover the English UI keys and placeholders',()=>{
+  const dictionaries=runInNewContext(localeCode+'\n({translations:dictionaries.en,chinese:dictionaries.zh,japanese:dictionaries.ja})');
+  for(const dictionary of [dictionaries.chinese,dictionaries.japanese])for(const key of Object.keys(dictionaries.translations)){
+    assert.equal(typeof dictionary[key],'string',key);assert.ok(dictionary[key]);
+    assert.deepEqual((dictionary[key].match(/\{\w+\}/g)||[]).sort(),(dictionaries.translations[key].match(/\{\w+\}/g)||[]).sort());
+  }
+  const storage=new Map(),context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
+  const make=()=>runInNewContext(localeCode+'\n({language,setLanguage,t})',{...context});
+  for(const [lang,label] of [['ko','설정'],['en','Settings'],['zh','设置'],['ja','設定']]){const f=make();f.setLanguage(lang);assert.equal(make().language(),lang);assert.equal(f.t('설정'),label);assert.equal(f.t('사용자가 쓴 원문'),'사용자가 쓴 원문');}
+});
+
+test('profile lengths are bounded and names cannot be hidden',()=>{
+ const fields={name:'a'.repeat(60),email:'a'.repeat(242)+'@example.com',github:'a'.repeat(39),phone:'1'.repeat(30)};
+ assert.equal(profileInput(fields).name.length,60);
+ for(const key of Object.keys(fields))assert.throws(()=>profileInput({...fields,[key]:fields[key]+'a'}));
+});
+test('language previews are not persisted until saved',()=>{
+ const storage=new Map(),f=runInNewContext(localeCode+'\n({language,setLanguage})',{localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}});
+ f.setLanguage('ja',{persist:false});assert.equal(f.language(),'ja');assert.equal(storage.size,0);
+ f.setLanguage('ja');assert.equal(storage.get('teamflow.language'),'ja');
+});
+
+test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
+ const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
+ await f.click('create');await f.submit({name:'초대 실패'});await f.submit({projectType:'game'});
+ assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/논의 준비하기/);
+ assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
+ await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+});
+test('opening graph preserves exact source text and revisions as unconfirmed individual proposals',()=>{
+ const raw='  원문\n줄바꿈 <script> ';const data={question:'함께 생각할 질문',answers:[{uid:'a',content:raw,revision:3,updatedAt:1},{uid:'b',content:'같은 제안',revision:1},{uid:'c',content:'같은 제안',revision:2},{uid:'blank',content:'  '} ]};
+ const graph=openingGraph(data);assert.equal(graph.nodes.length,4);assert.equal(graph.edges.length,3);
+ assert.equal(graph.nodes[1].content,raw);assert.equal(graph.nodes[1].revision,3);assert.equal(graph.nodes[1].kind,'proposal');
+ assert.notEqual(graph.nodes[2].id,graph.nodes[3].id);assert.deepEqual(openingGraph(null),{nodes:[],edges:[]});assert.equal(data.answers.length,4);
+});
+
+test('purpose gaps are empty derived placeholders beside sibling results, not stored answers or evidence',()=>{
+ const content='게임을 만들고 싶다',preparation={schema:'purpose-v1',stage:'review',statement:content,reason:'',spans:[{label:'goal',start:0,end:content.length}]};
+ const opening={schema:'purpose-v1',answers:[],mappings:[{id:'one',uid:'owner',revision:1,content,preparation}]},before=structuredClone(opening);
+ const graph=openingGraph(opening,'game'),gap=graph.nodes.find(n=>n.temporary);
+ assert.equal(gap.role,'importance');assert.equal(gap.content,'');assert.equal(gap.kind,'gap');assert.ok(gap.question);assert.ok(gap.reason);
+ assert.equal(gap.source,undefined);assert.equal(gap.uid,undefined);assert.equal(gap.span,undefined);assert.equal(gap.anchor,'purpose:one');
+ assert.deepEqual(graph.edges.map(e=>e.from),['purpose:one','purpose:one']);assert.equal(graph.edges[1].temporary,true);
+ assert.deepEqual(opening,before);assert.equal(openingGraph(opening,'game').nodes.at(-1).id,gap.id);
+});
+
+test('only each member’s latest snapshot is drawn; older snapshots stay stored and legacy roles are not interpreted',()=>{
+ const content='目標と理由',base={schema:'purpose-v1',stage:'review',statement:'方向',reason:'',spans:[]};
+ const old={id:'old',uid:'owner',revision:2,content,preparation:base},latest={id:'new',uid:'owner',revision:4,content,preparation:{...base,spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}]}};
+ const opening={schema:'purpose-v1',answers:[],mappings:[latest,old]};
+ assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,0);
+ assert.ok(!openingGraph(opening,'game').nodes.some(n=>n.id==='purpose:old'));assert.deepEqual(opening.mappings.map(m=>m.id),['new','old']);
+ opening.mappings.push({id:'other',uid:'other',revision:1,content,preparation:base});
+ assert.equal(openingGraph(opening,'game').nodes.filter(n=>n.temporary).length,2);
+ opening.mappings=[{...old,preparation:{stage:'review',problem:'以前',reason:'',spans:[]}}];
+ assert.equal(openingGraph(opening,'problem-solving').nodes.filter(n=>n.temporary).length,0);
+});
+
+test('the map previews only my own preparation; other members’ preparation and stored connections stay hidden',async()=>{
+ const raw='<原文>',preparation={schema:'purpose-v1',stage:'review',statement:raw,reason:'',spans:[]};
+ const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:raw,revision:1,preparation},{uid:'other',content:'남의 준비',revision:1,preparation}],mappings:[{id:'a',uid:'other',revision:1,content:'남의 연결',preparation}]});
+ assert.match(f.app.innerHTML,/내 준비 \/ 미리보기/);assert.match(f.app.innerHTML,/cloud-preview-note/);assert.doesNotMatch(f.app.innerHTML,/남의 준비|남의 연결/);
+ await f.click('graph-node',undefined,'gap:purpose:mine:importance');
+ assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.doesNotMatch(f.app.innerHTML,/data-id="gap:purpose:mine:goal"[^>]*>(?:(?!<\/button>).)*<strong>/s,"empty slots show only their label");assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.match(f.app.innerHTML,/&lt;原文>/);assert.match(f.app.innerHTML,/data-workspace-action="graph-fill-gap"/);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Still empty/);assert.match(f.app.innerHTML,/What difficulties or harm/);
+ assert.deepEqual(f.calls,['account','projects.get']);
+});
+
+test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
+  const edges={},handlers={},positions={},model=openingGraph({question:'질문',answers:[{uid:'a',content:'제안',revision:1}]});
+  const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150}));
+  const svg={setAttribute(){},querySelector:()=>edges};
+  const stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
+  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>handlers[name]=fn};
+  mountOpeningGraph(root,model,positions);
+  assert.match(edges.innerHTML,/d="M \d/);assert.doesNotMatch(edges.innerHTML,/object Object|NaN|undefined/);
+  const previous=edges.innerHTML,previousY=parseFloat(cards[1].style.top);
+  handlers.keydown({key:'ArrowDown',shiftKey:true,preventDefault(){},target:{closest:()=>cards[1]}});
+  assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,previousY+24);
+});
+
+test('drag physics: cards never overlap, strings stretch to a limit before pulling, untouched cards stay',()=>{
+  const box=(x,y)=>({x,y,width:300,height:120});
+  const start=new Map([['a',box(0,0)],['b',box(420,0)],['c',box(0,400)],['far',box(1200,800)]]),edges=[{from:'a',to:'b'}],rest=[420];
+  const overlap=(p,q)=>p.x<q.x+q.width&&q.x<p.x+p.width&&p.y<q.y+q.height&&q.y<p.y+p.height;
+  const dropped=settleGraph(start,edges,'c',box(10,20),rest);
+  assert.ok(!overlap(dropped.get('c'),dropped.get('a')),'a card dropped onto another pushes it away');const offset=(id,m)=>({x:m.get(id).x-m.get('c').x,y:m.get(id).y-m.get('c').y});
+  assert.deepEqual(offset('far',dropped),{x:1200-10,y:800-20},'unrelated cards keep their place relative to the held card');
+  const slack=settleGraph(start,edges,'b',box(520,0),rest);assert.deepEqual(slack.get('a'),start.get('a'),'a string stretches before it pulls');
+  const taut=settleGraph(start,edges,'b',box(1600,0),rest),pulled=taut.get('a'),gapX=1600-pulled.x;
+  assert.ok(pulled.x>0,'past the stretch limit the linked card is pulled');assert.ok(Math.abs(gapX-stretchLimit(420))<2,'and kept at the stretch limit');
+  const led=settleGraph(start,edges,'a',box(0,300),rest),[la,lb]=[led.get('a'),led.get('b')];assert.ok(Math.abs(Math.hypot(lb.x-la.x,lb.y-la.y)-420)<2,'an edge leaving the held card never stretches');
+});
+
+test('edges always leave the source on its right middle and enter the target on its left middle',()=>{
+  const a={x:100,y:100,width:300,height:120},below={x:100,y:500,width:300,height:120},behind={x:0,y:0,width:300,height:100};
+  for(const b of [below,behind]){const nums=fixedRoute(a,b).match(/-?[\d.]+/g).map(Number);assert.deepEqual(nums.slice(0,2),[400,160]);assert.deepEqual(nums.slice(-2),[b.x,b.y+b.height/2]);}
+});
+
+test('dragging pulls connected nodes like strings, leaves other edges untouched, and arrows move along a single link',()=>{
+  const model={nodes:['a','b','c','d'].map(id=>({id})),edges:[{from:'a',to:'b'},{from:'b',to:'c'}]};
+  const edges={},handlers={},positions={},clicked=[];
+  const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:100,getAttribute:()=>n.id==='a'?'true':'false',click:()=>clicked.push(n.id),setPointerCapture(){}}));
+  const svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
+  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>handlers[name]=fn};
+  mountOpeningGraph(root,model,positions);
+  const at=id=>({x:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.left),y:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.top)});
+  const before={b:at('b'),c:at('c'),d:at('d')};
+  handlers.keydown({key:'ArrowRight',shiftKey:false,preventDefault(){},target:{closest:()=>null}});assert.deepEqual(clicked,['b']);
+  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:()=>cards[0]}});
+  handlers.pointermove({clientX:0,clientY:3000});
+  assert.ok(at('b').y>before.b.y,'b follows a once the string is stretched to its limit');assert.ok(at('c').y>before.c.y,'c follows b in turn');assert.deepEqual(at('d'),before.d,'unconnected node stays');
+  const relative={x:at('d').x-at('a').x,y:at('d').y-at('a').y};handlers.pointerup({type:'pointerup'});assert.ok(positions.a&&positions.b&&positions.c);assert.deepEqual({x:positions.d.x-positions.a.x,y:positions.d.y-positions.a.y},relative,'trimming translates all nodes equally');
+});
+
+test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
+  let finish;
+  const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
+  assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
+  finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
+});
+
+test('problem graphs stay empty until explicit connection and preserve historical mapped sources',()=>{
+  const source='대학생이 팀플에서 불편을 겪는다',preparation={stage:'review',problem:'불편을 겪는다',reason:'경험',spans:[{label:'who',start:0,end:3},{label:'when',start:5,end:8},{label:'what',start:10,end:12}]};
+  const opening={question:'질문',answers:[{uid:'one',content:source,revision:3}]};
+  assert.deepEqual(openingGraph(opening,'problem-solving'),{nodes:[],edges:[]});
+  opening.mappings=[{id:'saved',uid:'one',content:source,revision:2,preparation}];
+  const graph=openingGraph(opening,'problem-solving');assert.equal(graph.nodes.length,4);assert.equal(graph.edges.length,3);assert.equal(graph.nodes[0].kind,'problem');assert.equal(graph.nodes[1].content,source.slice(0,3));
+  opening.answers[0].content='새로운 원문';assert.equal(openingGraph(opening,'problem-solving').nodes[0].source,source);
+});
+
+test('first session stages persist source and spans and finish as ready without touching the map',async()=>{
+  const handlers={},calls=[],draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,handler)=>handlers[event]=handler};let mapped=false;
+  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,save:async input=>{calls.push(['save',input]);return {answer:{revision:draft.revision+1}};},connect:async input=>{calls.push(['connect',input]);return {answer:{revision:draft.revision+1}};},goMap:()=>mapped=true});
+  const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
+  draft.raw='대학생이 팀플을 준비한다';await next();assert.equal(draft.stage,'elements');assert.equal(mapped,false);
+  draft.spans=[];await next();assert.equal(draft.stage,'elements');assert.match(root.innerHTML,/필수 항목을 입력해야/);
+  await next();assert.equal(draft.stage,'elements');draft.spans=[{label:'goal',start:0,end:4},{label:'importance',start:5,end:9}];await next();assert.equal(draft.stage,'review');assert.equal(mapped,false);assert.equal(calls.filter(c=>c[0]==='connect').length,0);
+  await next();assert.equal(draft.stage,'ready');assert.equal(mapped,false);assert.equal(calls.filter(c=>c[0]==='connect').length,0);assert.equal(calls.at(-1)[0],'save');assert.equal(calls.at(-1)[1].preparation.stage,'ready');assert.equal(calls.at(-1)[1].answer,'대학생이 팀플을 준비한다');
+});
+
+test('preparation validates exact non-overlapping ranges and rejects forged source text',()=>{
+ const raw='누가 언제 불편',base={stage:'review',spans:[{label:'who',start:0,end:2}],problem:'문제',reason:''};
+ assert.deepEqual(preparationInput(base,raw),base);
+ for(const value of [{...base,stage:'final'},{...base,spans:[{label:'who',start:0,end:50}]},{...base,spans:[{label:'who',start:0,end:2,text:'위조'}]},{...base,spans:[{label:'who',start:0,end:2},{label:'what',start:1,end:3}]},{...base,problem:'x'.repeat(4001)},{...base,uid:'other'}])assert.throws(()=>preparationInput(value,raw));
+});
+
+test('a browser first-session draft restores only at the same server revision',()=>{
+ const cached={schema:'purpose-v1',raw:'대학생은 팀플에서 불편했다',revision:2,stage:'elements',spans:[{label:'goal',start:0,end:3}],statement:'',reason:'',busy:true};
+ const answer={content:'저장 원문',revision:2};const draft=firstSessionDraft(answer,cached);assert.equal(draft.raw,cached.raw);assert.equal(draft.busy,false);
+ assert.equal(firstSessionDraft({...answer,revision:3},cached).raw,'저장 원문');
+ assert.equal(firstSessionDraft(answer,{...cached,spans:[{label:'goal',start:0,end:999}]}).raw,'저장 원문');
+});
+
+test('purpose extraction finds goals and importance while preserving exact source ranges',()=>{
+ const raw='팀플 자료를 찾는 도구를 만들고 싶다.\n판단의 근거가 중요하기 때문이다.';
+ const spans=purposeAnalysis(raw);assert.deepEqual(spans.map(s=>s.label),['goal','importance']);
+ assert.equal(raw.slice(spans[0].start,spans[0].end),'팀플 자료를 찾는 도구를 만들고 싶다.');
+ assert.equal(raw.slice(spans[1].start,spans[1].end),'판단의 근거가 중요하기 때문이다.');
+ assert.deepEqual(purposeAnalysis('안녕하세요'),[]);
+ const inline='We want to help teams because evidence matters.';assert.deepEqual(purposeAnalysis(inline).map(s=>s.label),['goal','importance']);
+ assert.deepEqual(purposeAnalysis('자료 도구를 만들고 싶다\n중요하다고 생각한다').map(s=>s.label),['goal','importance']);
+});
+test('informal difficulty, intent and an unverified report reference are separate drafts, not a fabricated solution',()=>{
+ const raw='AI시대가 되어 너무 팀플이 힘들더라 근데 팀플 의사결정은 옛날이랑 똑같아서 너무 어려움;;; 이걸 해결해야함.. 앤트로픽 2026년 10월 16일 보고서를 보셈';
+ assert.deepEqual(purposeAnalysis(raw).map(s=>[s.label,raw.slice(s.start,s.end)]),[
+  ['importance','AI시대가 되어 너무 팀플이 힘들더라'],['importance','근데 팀플 의사결정은 옛날이랑 똑같아서 너무 어려움;;;'],['goal','이걸 해결해야함..'],['evidence','앤트로픽 2026년 10월 16일 보고서를 보셈']
+ ]);
+ assert.deepEqual(purposeAnalysis('어려운 문제를 해결하고 싶다. 보고서를 만들고 싶다.').map(s=>s.label),['goal','goal']);
+ assert.deepEqual(purposeAnalysis('문제 해결이 중요하기 때문이다.').map(s=>s.label),['importance']);
+ const because='도구를 만들고 싶다 왜냐하면 회의가 어렵기 때문이다.';
+ assert.deepEqual(purposeAnalysis(because).map(s=>[s.label,because.slice(s.start,s.end)]),[['goal','도구를 만들고 싶다'],['importance','왜냐하면 회의가 어렵기 때문이다.']]);
+});
+test('repainting drops blank remnants, restores old failed drafts and can finish through server validation',async()=>{
+ const raw='목표 \n 이유 👩‍💻',roles=['goal','importance','solution','evidence'];
+ let spans=selectSpan(raw,[],'goal',0,raw.length,roles);
+ spans=selectSpan(raw,spans,'importance',0,2,roles);
+ spans=selectSpan(raw,spans,'evidence',5,raw.length,roles);
+ assert.deepEqual(spans.map(s=>s.text),['목표','이유 👩‍💻']);
+ assert.deepEqual(selectSpan(raw,spans,'solution',2,5,roles),spans);
+ const cached={schema:'purpose-v1',raw,revision:1,stage:'elements',spans:[...spans.map(({label,start,end})=>({label,start,end})),{label:'goal',start:2,end:5}],statement:'',reason:''};
+ const draft=firstSessionDraft({revision:1},cached);assert.equal(draft.spans.length,2);
+ // Reassign the first text to the missing goal, keeping its exact range.
+ draft.spans=selectSpan(raw,draft.spans,'goal',0,2,roles);
+ const handlers={},saved=[],status={textContent:'',hidden:true},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>status,addEventListener:(event,fn)=>handlers[event]=fn};
+ mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},save:async input=>{preparationInput(input.preparation,input.answer);saved.push(input);return {answer:{revision:draft.revision+1}};}});
+ const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
+ await next();assert.equal(draft.stage,'review');await next();assert.equal(draft.stage,'ready');assert.equal(saved.length,2);assert.equal(status.hidden,true);
+ assert.equal(saved.at(-1).answer,raw);assert.deepEqual(saved.at(-1).preparation.spans,[{label:'goal',start:0,end:2},{label:'evidence',start:5,end:raw.length}]);
+});
+test('purpose drafts never reinterpret legacy selections, and purpose preparation rejects legacy role labels',()=>{
+ const old={content:'옛 원문',revision:2,preparation:{stage:'review',spans:[{label:'who',start:0,end:1}],problem:'옛 문제',reason:'옛 이유'}};
+ const draft=firstSessionDraft(old);assert.equal(draft.raw,'옛 원문');assert.equal(draft.stage,'write');assert.deepEqual(draft.spans,[]);assert.equal(draft.statement,'');
+ const prep={schema:'purpose-v1',stage:'review',spans:[{label:'goal',start:0,end:1}],statement:'목표',reason:''};
+ assert.deepEqual(preparationInput(prep,'원문'),prep);assert.throws(()=>preparationInput({...prep,spans:[{label:'who',start:0,end:1}]},'원문'));
+ const mixed={schema:'purpose-v1',question:'질문',answers:[],mappings:[{id:'old',uid:'one',revision:2,content:old.content,preparation:old.preparation},{id:'new',uid:'one',revision:3,content:'목표 이유',preparation:{...prep,spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}]}}]};
+ const graph=openingGraph(mixed,'problem-solving');assert.ok(graph.nodes.some(n=>n.id==='problem:old'&&n.label==='문제 초안 \/ 미확정'));assert.ok(graph.nodes.some(n=>n.label==='해결이 필요한 이유'));assert.ok(graph.edges.some(e=>e.relation==='has_importance'));
+});
+
+test('preparation scope keeps the goal always required and lists three states for the other items',async()=>{
+ const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
+ assert.match(f.app.innerHTML,/aria-label="해결법 \/ 권장" checked/);assert.match(f.app.innerHTML,/aria-label="자료 \/ 이번엔 제외" checked/);
+ assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,9);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
+ assert.match(f.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should we prepare this time/);
+});
+
+test('required preparation gaps block repeated attempts; optional items remain available and excluded spans are preserved',async()=>{
+ const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,fn)=>handlers[event]=fn};
+ draft.raw='목표 이유 해결법 자료';draft.stage='elements';draft.spans=[{label:'goal',start:0,end:2},{label:'evidence',start:10,end:12}];
+ const original=structuredClone(draft.spans),saved=[];
+ mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'required',evidence:'later'}},save:async input=>{saved.push(input);return {answer:{revision:1}};}});
+ assert.match(root.innerHTML,/data-field="importance"/);assert.match(root.innerHTML,/data-field="evidence"/);
+ const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
+ await next();assert.equal(draft.stage,'elements');assert.equal(draft.warned,'["solution"]');assert.match(root.innerHTML,/field-solution needs-input/);assert.doesNotMatch(root.innerHTML,/field-importance needs-input/);
+ await next();assert.equal(draft.stage,'elements');assert.equal(saved.length,0);draft.spans.splice(1,0,{label:'solution',start:6,end:9});original.splice(1,0,{label:'solution',start:6,end:9});await next();assert.equal(draft.stage,'review');assert.deepEqual(saved[0].preparation.spans,original);
+ const restored=firstSessionDraft({content:draft.raw,revision:1,preparation:saved[0].preparation});assert.deepEqual(restored.spans,original);
+});
+
+test('requested solutions and materials use exact source nodes; excluded items get no placeholder and children follow item order',()=>{
+ const content='목표\n해결법: 도구 만들기\n자료: https://example.test/a',spans=purposeAnalysis(content);
+ assert.deepEqual(spans.map(s=>s.label),['goal','solution','evidence']);assert.equal(content.slice(spans[2].start,spans[2].end),'자료: https://example.test/a');
+ const prep={schema:'purpose-v1',stage:'review',statement:'목표',reason:'',spans};assert.deepEqual(preparationInput(prep,content),prep);
+ assert.throws(()=>preparationInput({...prep,spans:[{label:'arbitrary',start:0,end:2}]},content));
+ const opening={schema:'purpose-v1',requirements:{items:{goal:'required',importance:'later',solution:'required',evidence:'optional'}},answers:[],mappings:[{id:'one',uid:'owner',revision:1,content,preparation:prep}]},before=structuredClone(opening),graph=openingGraph(opening,'problem-solving');
+ assert.deepEqual(graph.nodes.filter(n=>n.kind==='element').map(n=>n.content),spans.map(s=>content.slice(s.start,s.end)));
+ assert.equal(graph.nodes.some(n=>n.temporary),false);
+ assert.ok(graph.edges.some(e=>e.relation==='has_material'));assert.ok(graph.edges.some(e=>e.relation==='has_solution'));assert.deepEqual(opening,before);
+ const empty=openingGraph({...opening,mappings:[{...opening.mappings[0],preparation:{...prep,spans:[]}}]},'problem-solving');
+ assert.deepEqual(empty.nodes.filter(n=>n.temporary).map(n=>[n.role,n.mode]),[['goal','required'],['solution','required'],['evidence','optional']]);
+ const mixed=openingGraph({...opening,mappings:[{...opening.mappings[0],preparation:{...prep,spans:[spans[2]]}}]},'problem-solving');
+ assert.deepEqual(mixed.nodes.slice(1).map(n=>n.role||n.span.label),['goal','solution','evidence']);
+});
+
+
+test('scope saving sends the selected values and revision through Functions; members see a read-only checklist',async()=>{
+ const opening={schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}},answers:[],mappings:[]};
+ const f=await projectFixture(structuredClone(opening));await f.click('project-tab','sessions');
+ assert.doesNotMatch(f.app.innerHTML,/session-scope-summary|data-preparation-item/);
+ await f.click('requirements-edit');assert.doesNotMatch(f.app.innerHTML,/data-first-session/);
+ const items={goal:'required',importance:'optional',solution:'required',evidence:'later'};await f.submit(items);
+ const sent=f.inputs.find(x=>x.action==='projects.requirements');assert.deepEqual(JSON.parse(JSON.stringify(sent.input)),{projectId:'project',roundId:null,items,expectedRevision:2});
+ assert.match(f.app.innerHTML,/data-first-session/);assert.doesNotMatch(f.app.innerHTML,/data-preparation-item|session-scope-summary/);
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');assert.match(member.app.innerHTML,/data-first-session/);assert.doesNotMatch(member.app.innerHTML,/session-scope-summary|data-preparation-item|준비 범위 수정/);
+});
+
+
+test('preparation, member waiting and active answering are separate screens with one explicit start',async()=>{
+ const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:[],mappings:[]};
+ const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
+ assert.match(owner.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
+ assert.match(member.app.innerHTML,/함께 다룰 내용을 정하고 있어요/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|이대로 시작하기/);
+ await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
+ assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|이대로 시작하기/);
+ await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ await owner.click('requirements-cancel');assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
+});
+
+test('legacy answers and graph snapshots keep a session active without rewriting any stored data',()=>{
+ for(const project of [{openingAnswers:{member:{content:'既存 원문',revision:2}}},{openingMappings:{one:{id:'one',content:'원문'}}},{openingRequirements:{startedAt:123,revision:2}}]){
+  const before=structuredClone(project);assert.equal(openingPhase(project),'active');assert.deepEqual(project,before);
+ }
+ assert.equal(openingPhase({}),'preparing');assert.equal(openingPhase({openingRequirements:{revision:3,items:preparationItems()}}),'preparing');
+});
+
+
+test('project settings are separate from profile settings and expose role-specific departure actions',async()=>{
+ const owner=await projectFixture();await owner.click('project-tab','sessions');owner.input('보존할 미저장 원문');await owner.click('project-tab','settings');
+ assert.match(owner.app.innerHTML,/프로젝트 설정/);assert.match(owner.app.innerHTML,/프로젝트 삭제/);assert.doesNotMatch(owner.app.innerHTML,/프로필 정보|data-workspace-form="project-leave"|data-first-session/);
+ await owner.click('project-danger');assert.match(owner.app.innerHTML,/name="confirmation"/);assert.match(owner.app.innerHTML,/게임 제목/);
+ await owner.submitProject('project-delete',{confirmation:'다른 이름'});assert.ok(!owner.calls.includes('projects.delete'));assert.deepEqual(owner.navigations,[]);
+ await owner.click('project-danger-cancel');await owner.click('project-tab','sessions');assert.match(owner.app.innerHTML,/보존할 미저장 원문/);
+ await owner.click('project-tab','settings');await owner.click('project-danger');await owner.submitProject('project-delete',{confirmation:'게임 제목'});
+ assert.deepEqual(JSON.parse(JSON.stringify(owner.inputs.find(x=>x.action==='projects.delete').input)),{projectId:'project',expectedRevision:6,confirmation:'게임 제목'});assert.deepEqual(owner.navigations,['./']);
+ const member=await projectFixture(undefined,'member');await member.click('project-tab','settings');assert.match(member.app.innerHTML,/프로젝트 나가기/);assert.doesNotMatch(member.app.innerHTML,/프로젝트 삭제/);
+ await member.click('project-danger');assert.match(member.app.innerHTML,/data-workspace-form="project-leave"/);assert.doesNotMatch(member.app.innerHTML,/name="confirmation"/);await member.submitProject('project-leave',{});
+ assert.deepEqual(JSON.parse(JSON.stringify(member.inputs.find(x=>x.action==='projects.leave').input)),{projectId:'project',expectedRevision:6});assert.deepEqual(member.navigations,['./']);
+});
+
+test('ownership transfer requires member selection and confirmation, then shows member actions while retaining drafts',async()=>{
+ const f=await projectFixture(undefined,'owner',{members:[{uid:'owner',name:'나',role:'owner'},{uid:'member',name:'다음 소유자',role:'member'}],call:async(action,input)=>{
+  assert.equal(action,'projects.transfer');assert.equal(input.newOwnerUid,'member');return {project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'member',accessRevision:7}};
+ }});
+ await f.click('project-tab','sessions');f.input('남길 미저장 답변');await f.click('project-tab','settings');await f.click('project-transfer');
+ assert.match(f.app.innerHTML,/<select[^>]*name="newOwnerUid"/);assert.doesNotMatch(f.app.innerHTML,/<option[^>]*value="owner"/);
+ await f.submitProject('project-transfer',{newOwnerUid:'outsider'});assert.ok(!f.calls.includes('projects.transfer'));
+ await f.submitProject('project-transfer',{newOwnerUid:'member'});assert.match(f.app.innerHTML,/다음 소유자 님에게 소유권을 넘길까요/);assert.ok(!f.calls.includes('projects.transfer'));
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Transfer ownership to 다음 소유자/);
+ await f.submitProject('project-transfer',{newOwnerUid:'member'});assert.equal(f.calls.filter(x=>x==='projects.transfer').length,1);
+ assert.match(f.app.innerHTML,/Leave project/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="project-transfer"|data-workspace-action="invite"/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/남길 미저장 답변/);
+ const alone=await projectFixture();await alone.click('project-tab','settings');assert.match(alone.app.innerHTML,/먼저 다른 팀원을 초대/);assert.doesNotMatch(alone.app.innerHTML,/data-workspace-action="project-transfer"/);
+});
+
+test('invite tools reload the original code and QR, offering renewal only for unusable invitations',async()=>{
+ let current={status:'active',code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20,uses:1};
+ const f=await projectFixture(undefined,'owner',{call:async()=>current});
+ await f.click('project-tab','team');await f.click('invite');assert.match(f.settings.innerHTML,/초대 QR코드/);assert.match(f.settings.innerHTML,/x{22}/);
+ assert.doesNotMatch(f.settings.innerHTML,/issue-invite|revoke|비활성화/);
+ await f.click('modal-close');await f.click('invite');assert.equal(f.calls.filter(x=>x==='invites.get').length,2);assert.ok(!f.calls.includes('invites.create'));
+ for(const status of ['expired','exhausted','missing']){current={status};await f.click('invite');assert.doesNotMatch(f.settings.innerHTML,/초대 QR코드|revoke/);assert.match(f.settings.innerHTML,status==='missing'?/초대 코드 만들기/:/초대 재발급/);}
+ current={status:'recover'};await f.click('invite');assert.match(f.settings.innerHTML,/data-workspace-form="invite-recover"/);assert.doesNotMatch(f.settings.innerHTML,/issue-invite|revoke/);
+ current={status:'active',code:'y'.repeat(22),expiresAt:Date.now()+60000,maxUses:20};await f.submitProject('invite-recover',{code:current.code});assert.match(f.settings.innerHTML,/y{22}/);assert.match(f.settings.innerHTML,/초대 QR코드/);
+});
+
+test('legacy invite recovery preserves code, expiration and usage; invalid invitations can be renewed',async()=>{
+ const uid='owner',id='a'.repeat(32),code='x'.repeat(22),hash=createHash('sha256').update(code).digest('hex'),expiresAt=Date.now()+60000;
+ const data=new Map([[`tmgo_profiles/${uid}`,{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:uid,memberIds:[uid],activeInviteHash:hash}],[`tmgo_invites/${hash}`,{projectId:id,createdBy:uid,expiresAt,maxUses:20,uses:4}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value}),create:(ref,value)=>{assert.ok(!data.has(ref.path));data.set(ref.path,value);}})};
+ const call=(action,input={})=>handleWorkspace({auth:{uid},data:{action,expectedUid:uid,input:{projectId:id,...input}}},db);
+ assert.deepEqual(await call('invites.get'),{status:'recover',expiresAt});
+ await assert.rejects(call('invites.create'),e=>e.code==='failed-precondition');
+ await assert.rejects(call('invites.get',{code:'y'.repeat(22)}),e=>e.code==='invalid-argument');
+ const restored=await call('invites.get',{code});assert.deepEqual(restored,{status:'active',code,expiresAt,maxUses:20,uses:4});assert.deepEqual(await call('invites.get'),restored);assert.deepEqual(await call('invites.create'),restored);
+ data.get(`tmgo_invites/${hash}`).expiresAt=Date.now()-1;assert.deepEqual(await call('invites.get'),{status:'expired'});
+ const renewed=await call('invites.create');assert.notEqual(renewed.code,code);assert.equal(renewed.status,'active');assert.equal(renewed.uses,0);assert.ok(renewed.expiresAt>expiresAt);
+ const nextHash=data.get(`tmgo_projects/${id}`).activeInviteHash;data.get(`tmgo_invites/${nextHash}`).uses=20;assert.deepEqual(await call('invites.get'),{status:'exhausted'});
+ assert.notEqual((await call('invites.create')).code,renewed.code);
+ assert.equal(inviteStatus(null,{},null),'missing');
+});
+
+
+test('the discussion rail follows saved preparation and source stages without inventing shared decisions',async()=>{
+ for(const [phase,stage,index,steps] of [['preparing','write',0,3],['active','write',1,4],['active','elements',1,4],['active','review',1,4]]){
+  const opening={phase,schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:phase==='preparing'?[]:[{uid:'owner',content:'원문 보존',revision:1,preparation:{schema:'purpose-v1',stage,spans:[],statement:'',reason:''}}],mappings:[]},before=structuredClone(opening);
+  const f=await projectFixture(opening);await f.click('project-tab','sessions');
+  assert.match(f.app.innerHTML,new RegExp(`data-discussion-flow data-stage="${index}"`));assert.match(f.app.innerHTML,/aria-label="논의 흐름"/);
+  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,steps);assert.equal((f.app.innerHTML.match(/is-unavailable/g)||[]).length,0);assert.match(f.app.innerHTML,/안건 정하기/);assert.equal(f.app.innerHTML.includes('마무리'),steps===4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 판단|확정된 판단/);assert.deepEqual(opening,before);
+ }
+});
+
+test('the goal is always required, even for older saved scopes, and excluding importance shortens the question',()=>{
+ assert.equal(preparationItems({items:{goal:'later',importance:'optional'}}).goal,'required');
+ assert.equal(preparationItems({items:{goal:'later',importance:'optional'}}).importance,'optional');
+ assert.equal(openingQuestion({importance:'required'}),projectKind('game').question);
+ assert.equal(openingQuestion({importance:'later'}),'현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?');
+});
+
+test('contacts without an explicit public choice are hidden from teammates; the name is always shared',()=>{
+ const saved={name:'팀원',email:'member@example.test',github:'member',phone:'010-1234-5678',studentId:'20231234'};
+ assert.deepEqual(sharedProfile(saved),{name:'팀원',email:'',github:'',phone:'',studentId:''});
+ assert.deepEqual(ownProfile(saved).visibility,{name:true,email:false,github:false,phone:false,studentId:false});
+ assert.deepEqual(sharedProfile({...saved,visibility:{name:false,email:true,github:false,phone:false,studentId:true}}),{name:'팀원',email:'member@example.test',github:'',phone:'',studentId:'20231234'});
+ assert.deepEqual(ownProfile(saved),{...saved,visibility:{name:true,email:false,github:false,phone:false,studentId:false}});
+});
+
+test('the first-session navigator lists the scope with mode colors and only owners get the edit button',()=>{
+ const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
+ const owner=render(true),member=render(false);
+ assert.match(owner,/class="prep-scope"/);assert.doesNotMatch(owner,/<li class="mode-required">|<strong>해결\/달성하려는 것<\/strong>/);assert.match(owner,/<ul class="prep-recommended"><li class="mode-optional">/);assert.doesNotMatch(owner,/해결법|자료/);assert.doesNotMatch(owner,/항상 필수|is-locked/);
+ assert.match(owner,/data-workspace-action="requirements-edit"/);assert.doesNotMatch(member,/requirements-edit/);assert.doesNotMatch(owner,/first-preparation-list/);
+});
+
+test('the opening question joins the questions of every included item and translates sentence by sentence',()=>{
+ const goal='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?',solution='어떤 방법으로 해결하거나 달성할 수 있나요?',evidence='이 방향이나 해결법을 뒷받침하는 자료가 있나요?';
+ assert.equal(openingQuestion({importance:'required',solution:'later',evidence:'later'}),projectKind('game').question);
+ assert.equal(openingQuestion({importance:'optional',solution:'required',evidence:'later'}),`${projectKind('game').question} ${solution}`);
+ assert.equal(openingQuestion({importance:'later',solution:'optional',evidence:'required'}),`${goal} ${solution} ${evidence}`);
+ assert.equal(translateQuestion(`${goal} ${solution}`,x=>`[${x}]`),`[${goal}] [${solution}]`);
+});
+
+test('shared meeting results use exact source IDs and node decisions while private preparation stays a separate preview',()=>{
+ const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
+ const root='purpose:frozen',child=root+':importance:1',decision={status:'accepted',reason:'공통 목표'};
+ const meeting={id:'meeting',phase:'active',revision:2,question:'질문',requirements:{items:preparationItems()},candidates:[candidate],decisions:{[root]:decision,[child]:{status:'deferred',reason:'자료 필요'}},notes:{}};
+ const graph=meetingGraph(meeting);assert.equal(graph.nodes.find(n=>n.id===child).decision.status,'deferred');assert.equal(graph.nodes.find(n=>n.id===child).source,content);
+ const opening={schema:'purpose-v1',answers:[{...candidate,uid:'owner'}],sharedMappings:[{...candidate,meetingId:'meeting',decision,nodeDecisions:meeting.decisions}],mappings:[]},before=structuredClone(opening);
+ const shared=openingGraph(opening,'game','owner');assert.equal(shared.nodes[0].label,'팀이 채택한 방향');assert.equal(shared.nodes.find(n=>n.id===child).reason,'자료 필요');assert.equal(shared.nodes[0].source,content);
+ const preview=openingGraph(opening,'game','owner',true);assert.equal(preview.nodes[0].label,'내 준비 \/ 미리보기');assert.deepEqual(opening,before);
+ const html=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:child,drafts:{},confirming:false,t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});assert.match(html,/meeting-review/);assert.doesNotMatch(html,/준비한 원문|meeting-node-content|<select/);const wrap=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:child,drafts:{},confirming:true,map:'<div data-cloud-map>실제 맵</div>',t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
+ assert.match(wrap,/<section class="meeting-wrap-step">/);assert.match(wrap,/data-workspace-form="meeting-finish"/);assert.match(wrap,/마치고 다음 안건 고르기/);assert.doesNotMatch(wrap,/meeting-review|data-meeting-map/);
+ assert.match(wrap,/data-cloud-map>실제 맵/);assert.match(wrap,/아이디어 맵에 반영했어요/);assert.doesNotMatch(wrap,/wrap-group|맵에 남아요|정리돼요/);
+ assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="deferred" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.match(html,/decision-mark decision-deferred/);assert.match(html,/decision-pill/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
+ const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|판단·의견 저장|팀원의 의견/);
+ const completed=renderMeeting({meeting:{...meeting,phase:'completed',notes:{member:{[child]:{text:'원문 근거를 더 확인하자'}}}},members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.match(completed,/원문 근거를 더 확인하자/);assert.match(completed,/남긴 의견/);
+});
+
+test('the idea map drops accepted labels and the discussion shortcut, versions list finished meetings, and the team tab hands over ownership',async()=>{
+ const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
+ const root='purpose:frozen',child=root+':importance:1',decisions={[root]:{status:'accepted',reason:'공통 목표'},[child]:{status:'deferred',reason:'자료 필요'}};
+ const meeting={id:'meeting',phase:'completed',revision:3,question:'다음 질문',completedAt:Date.UTC(2026,9,21),completedBy:'owner',requirements:{items:preparationItems()},candidates:[candidate],decisions,notes:{}};
+ const opening={schema:'purpose-v1',phase:'planning',answers:[],mappings:[],meeting,history:[meeting],sharedMappings:[{...candidate,meetingId:'meeting',decision:decisions[root],nodeDecisions:decisions}]};
+ const members=[{uid:'owner',name:'연락처 이름',role:'owner'},{uid:'member',name:'작성자',role:'member'}],f=await projectFixture(opening,'owner',{members});
+ await f.click('project-tab','ideas');const ideas=f.app.innerHTML;
+ assert.doesNotMatch(ideas,/ \/ 채택|data-tab="sessions"[^>]*>논의 /);assert.match(ideas,/meeting-deferred[^>]*>.*?decision-mark decision-deferred/s);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
+ assert.doesNotMatch(ideas,/map-mode|내 준비 미리보기|회의에서 함께 남긴 판단이에요/);
+ await f.click('graph-node',undefined,child);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-facts/);assert.match(panel,/판단 이유<\/dt><dd>자료 필요/);assert.doesNotMatch(panel,/graph-close|답변 원문|경험 원문|<p>이유<\/p>/);
+ await f.click('graph-node',undefined,child);assert.doesNotMatch(f.app.innerHTML,/cloud-map-inspector/,'clicking the selected node again closes the panel');
+ await f.click('project-tab','versions');const versions=f.app.innerHTML;
+ assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.doesNotMatch(f.app.innerHTML,/판단한 사람|판단 범위|준비한 원문|회의 때의 연결에 판단 결과|님이 기록/);
+ await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
+ await f.click('member-transfer',undefined,'member');assert.match(f.app.innerHTML,/project-transfer-zone/);assert.match(f.app.innerHTML,/<input type="hidden" name="newOwnerUid" value="member">/);
+ const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','team');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
+});
+
+test('editing a ready preparation withdraws readiness on the server without changing the source or painted ranges',async()=>{
+ const draft=firstSessionDraft({content:'목표 이유',revision:4,preparation:{schema:'purpose-v1',stage:'ready',statement:'목표',reason:'',spans:[{label:'goal',start:0,end:2}]} }),handlers={},calls=[];
+ const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(type,fn)=>handlers[type]=fn};
+ mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:5}};}});
+ await handlers.click({target:{closest:()=>({dataset:{firstAction:'back'}})}});assert.equal(calls[0].preparation.stage,'review');assert.equal(draft.revision,5);assert.equal(draft.raw,'목표 이유');assert.deepEqual(draft.spans,[{label:'goal',start:0,end:2}]);assert.equal(draft.busy,false);
+});
+
+test('separate proposals from the same author remain separate in preview, meeting and shared maps',()=>{
+ const raw='첫 목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:4},{label:'importance',start:5,end:7}],statement:'첫 목표',reason:''};
+ const answers=[{uid:'owner',content:raw,revision:2,preparation},{uid:'owner',proposalId:'second',content:'둘째목표 이유',revision:1,preparation:{...preparation,statement:'둘째목표'}}],opening={schema:'purpose-v1',answers,mappings:[]};
+ const preview=openingGraph(opening,'problem-solving','owner');assert.equal(preview.nodes.filter(n=>n.kind==='purpose').length,2);
+ const meeting={id:'meeting',question:'함께 보기',requirements:null,candidates:answers.map((a,i)=>({...a,id:'c'+i})),decisions:{},notes:{},phase:'active'};
+ assert.equal(meetingGraph(meeting).nodes.filter(n=>n.kind==='purpose').length,2);
+ const shared=openingGraph({...opening,sharedMappings:meeting.candidates.map(c=>({...c,decision:{status:'accepted'}}))},'problem-solving','owner');assert.equal(shared.nodes.filter(n=>n.kind==='purpose').length,2);
+ assert.equal(openingGraph(opening,'problem-solving','other').nodes.length,0);
+});
+test('Dagre places unequal nodes left to right without overlap and keeps manual positions only until alignment',()=>{
+ const nodes=['a','b','c','d','e'].map(id=>({id})),edges=[{from:'a',to:'c'},{from:'b',to:'d'},{from:'c',to:'e'},{from:'d',to:'e'}],model={nodes,edges},before=structuredClone(model);
+ const sizes=Object.fromEntries(nodes.map((n,i)=>[n.id,{width:300,height:80+i*70}]));
+ const layout=layoutOpeningGraph(model,{},sizes);for(const e of edges)assert.ok(layout.positions.get(e.from).x<layout.positions.get(e.to).x);
+ for(const [i,a] of [...layout.positions.values()].entries())for(const b of [...layout.positions.values()].slice(i+1))assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);
+ assert.deepEqual(model,before);assert.equal(layoutOpeningGraph(model,{a:{x:900,y:800}},sizes).positions.get('a').x,900);assert.notEqual(layout.positions.get('a').x,900);
+ const cyclic=layoutOpeningGraph({nodes,edges:[...edges,{from:'e',to:'a'}]}, {},sizes);assert.ok([...cyclic.positions.values()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
+});
+test('zoom scales the full canvas and pointer movement, restores 100% and fits without changing model positions',()=>{
+ const markup=mapControls(x=>x,name=>`<svg data-icon="${name}"></svg>`);assert.match(markup,/^<div class="cloud-map-controls"[^>]*><button type="button" class="map-align" data-workspace-action="graph-align"><svg data-icon="align"><\/svg> 맵 정렬<\/button>/,'re-layout sits first in the shared map tools');assert.match(markup,/data-cloud-zoom="reset"[^>]*aria-label="배율 100%로 복원"/);assert.match(markup,/data-cloud-zoom="fit"[^>]*aria-label="전체 보기"[^>]*><svg data-icon="fit"><\/svg><\/button>/);
+ const model={nodes:[{id:'a'},{id:'b'}],edges:[{from:'a',to:'b'}]},positions={},view={},events={},zoomEvents={},output={},surface={style:{}},edges={};
+ const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150,setPointerCapture(){}})),svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
+ const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
+ mountOpeningGraph(root,model,positions,view);const startX=parseFloat(cards[0].style.left);
+ const zoom=action=>zoomEvents.click({target:{closest:()=>({dataset:{cloudZoom:action}})}});zoom('in');assert.equal(view.zoom,1.2);assert.equal(stage.style.transform,'scale(1.2)');
+ events.pointerdown({target:{closest:()=>cards[0]},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,44,'released graph trims global left whitespace');assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
+ const saved=structuredClone(positions);zoom('out');zoom('reset');assert.equal(view.zoom,1);assert.deepEqual(positions,saved);zoom('fit');const boxes=Object.values(saved),z=view.zoom,span=Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),tall=Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y));assert.ok(span*z<=800-48+.01&&tall*z<=400-48+.01,'fit frames the cards inside the view');assert.equal(root.scrollLeft,Math.max(0,Math.min(...boxes.map(p=>p.x))*z-24),'and scrolls to the first card, not to empty space');assert.deepEqual(positions,saved);
+ const before=view.zoom;let stopped=false;events.wheel({ctrlKey:true,deltaY:-100,clientX:400,clientY:200,preventDefault(){stopped=true;}});assert.ok(view.zoom>before&&stopped,'pinch or Ctrl+wheel zooms the map, not the page');const plain=view.zoom;events.wheel({deltaY:100,preventDefault(){throw new Error('plain wheel must scroll');}});assert.equal(view.zoom,plain);
+});
+test('an individual question and the extra-proposal action appear without adding multiple empty forms up front',()=>{
+ assert.match(personalQuestion({items:{importance:'required'}}),/왜 그 생각을 했나요/);assert.doesNotMatch(personalQuestion({items:{importance:'later'}}),/왜/);
+ const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let added=0;
+ draft.raw='목표';mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,addAnother:()=>added++});assert.doesNotMatch(root.innerHTML,/다른 안 준비하기/);
+ draft.stage='ready';draft.spans=[{label:'goal',start:0,end:2}];mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},addAnother:()=>added++});assert.match(root.innerHTML,/다른 안 준비하기/);handlers.click({target:{closest:()=>({dataset:{firstAction:'add'}})}});assert.equal(added,1);
+});
+test('multiple preparations have proposal navigation while meeting start stays in the discussion rail',async()=>{
+ const prep={schema:'purpose-v1',stage:'ready',spans:[],statement:'첫 안',reason:''},opening={schema:'purpose-v1',phase:'active',question:'질문',answers:[{uid:'owner',content:'원문1',revision:1,preparation:prep},{uid:'owner',proposalId:'second',content:'원문2',revision:1,preparation:{...prep,statement:'두 번째 안'}}],preparations:[{uid:'owner',stage:'ready',revision:1},{uid:'owner',proposalId:'second',stage:'ready',revision:1}],mappings:[]};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-proposals/);assert.match(f.app.innerHTML,/안 2/);assert.doesNotMatch(f.app.innerHTML,/<h2>논의<\/h2>/);
+ assert.ok(f.app.innerHTML.indexOf('data-meeting-entry')<f.app.innerHTML.indexOf('class="discussion-content"'));assert.match(f.app.innerHTML,/2개 안 준비 완료/);
+ await f.click('proposal-select',null,'second');assert.match(f.app.innerHTML,/data-id="second" aria-current="page"/);
+});
+test('goal-only preparation hides the empty scope card and retains scope editing without changing required semantics',()=>{
+ const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'later',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
+ assert.doesNotMatch(render(true),/class="prep-scope"|<ul><\/ul>|<strong>해결\/달성하려는 것<\/strong>/);assert.match(render(true),/requirements-edit/);assert.doesNotMatch(render(false),/requirements-edit/);
+ assert.equal(preparationItems({items:{goal:'later'}}).goal,'required');
+});
+
+
+test('new problem preparations use explicit fields; legacy source selections and stale caches stay isolated',()=>{
+ const draft=firstSessionDraft(undefined,undefined,true);assert.equal(draft.schema,FORM_SCHEMA);
+ draft.fields={problem:'  결정이 어렵다\n다음 줄 ',importance:'팀장이 부담을 느낀다',effect:'결정 시간을 줄인다',solution:'',evidence:''};
+ const input=formSubmission(draft);assert.deepEqual(preparationInput(input.preparation,input.answer),input.preparation);
+ const saved=formDraft({content:input.answer,revision:3,preparation:input.preparation});assert.deepEqual(saved.fields,draft.fields);
+ assert.equal(input.answer.slice(input.preparation.spans[0].start,input.preparation.spans[0].end),draft.fields.problem);
+ assert.deepEqual(missingPreparation(input.preparation,input.answer),[]);
+ assert.equal(formDraft({revision:4},{...draft,revision:3}).fields.problem,'');
+ const legacy={content:'목표',revision:3,preparation:{schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2}],statement:'목표',reason:''}},before=structuredClone(legacy);
+ assert.equal(firstSessionDraft(legacy,{...draft,revision:3},true).schema,'purpose-v1');assert.deepEqual(legacy,before);
+});
+test('forms reject repeated incomplete completion, retain drafts, and permit empty optional fields',async()=>{
+ const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'required',effect:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:1}};}});
+ const finish=()=>handlers.submit({preventDefault(){},target:{matches:()=>true}});
+ d.fields.problem='어려운 결정';d.fields.importance='  ';await finish();await finish();assert.equal(d.stage,'write');assert.equal(calls.length,0);assert.match(root.innerHTML,/aria-invalid="true"/);assert.match(root.innerHTML,/이 문제로 어떤 불편이나 피해/);
+ d.fields.importance='팀원 사이에 갈등이 생긴다';await finish();assert.equal(d.stage,'ready');assert.equal(calls.length,1);assert.equal(d.fields.effect,'');
+ assert.match(root.innerHTML,/준비한 내용/);assert.doesNotMatch(root.innerHTML,/형광펜|BERT|다시 누르면/);
+});
+test('preparation forms hide excluded saved content and group required questions before recommended ones',()=>{
+ for(const stage of ['write','ready']){
+  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'보존할 해결법',evidence:'보존할 자료'});d.stage=stage;const before=structuredClone(d),root={innerHTML:'',querySelectorAll:()=>[],addEventListener(){}};
+  mountPreparationForm(root,d,{t:x=>x,icon:name=>`<svg data-icon="${name}"></svg>`,esc:String,requirements:{items:{importance:'optional',effect:'required',solution:'later',evidence:'later'}},save:async()=>{}});
+  assert.doesNotMatch(root.innerHTML,/보존할 해결법|보존할 자료|preparation-solution|preparation-evidence/);
+  assert.ok(root.innerHTML.indexOf('preparation-effect')<root.innerHTML.indexOf('preparation-importance'));assert.match(root.innerHTML,/preparation-group mode-optional/);assert.match(root.innerHTML,/data-icon="check"/);assert.match(root.innerHTML,/data-icon="triangle"/);
+  assert.doesNotMatch(root.innerHTML,/preparation-question-icon/);assert.match(root.innerHTML,/<small class="preparation-requirement"><svg data-icon="check"><\/svg> 필수<\/small>/);
+  assert.deepEqual(d,before);assert.ok(formSubmission(d).answer.includes('보존할 해결법'));
+ }
+});
+test('form graph starts at the problem (no empty bundle node) and keeps the rationale claim and expected effect',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'결정이 어렵다',importance:'회의가 길어진다',effect:'회의 시간을 줄인다'});d.stage='ready';const input=formSubmission(d),opening={schema:'purpose-v1',requirements:{items:formPreparationItems()},answers:[{uid:'one',revision:1,content:input.answer,preparation:input.preparation}],mappings:[]},before=structuredClone(opening);
+ const model=openingGraph(opening,'problem-solving','one');assert.deepEqual(model.nodes.filter(n=>!n.temporary).map(n=>n.type),['problem','claim','expected_effect']);assert.equal(model.nodes[0].content,d.fields.problem);
+ assert.deepEqual(model.edges.map(e=>e.relation),['motivated_by','has_solution','expects_effect']);assert.deepEqual(opening,before);
+ d.fields.effect='';const partial=formSubmission(d),gaps=openingGraph({...opening,answers:[{...opening.answers[0],content:partial.answer,preparation:partial.preparation}]},'problem-solving','one');assert.deepEqual(gaps.nodes.filter(n=>n.temporary).map(n=>n.role),['effect','solution']);
+});
+test('meeting entry is outside the progress list and ignores answers missing the current required scope',async()=>{
+ const opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],preparations:[{uid:'owner',stage:'ready',revision:1,missingRequired:true}]},f=await projectFixture(opening);await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/<\/ol><section class="meeting-entry"/);assert.match(f.app.innerHTML,/0개 안 준비 완료/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start" disabled/);assert.match(f.app.innerHTML,/aria-label="준비 현황 새로고침"/);assert.doesNotMatch(f.app.innerHTML,/팀원 1명|meeting-entry[^>]*><p>/);
+});
+
+test('completed meetings open only the agenda deck and have no completed-meeting shortcut',async()=>{
+ const opening={schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],meeting:{id:'finished',phase:'completed',revision:2,candidates:[],notes:{},decisions:{}}},f=await projectFixture(opening);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-agenda-deck/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-action="meeting-start"/);
+ assert.doesNotMatch(f.app.innerHTML,/마친 회의 보기|meeting-results/);await f.click('meeting-prepare');assert.match(f.app.innerHTML,/data-agenda-deck/);
+});
+
+test('deep problem graph keeps missing intermediate links and fills only the accepted slot',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'결정이 어렵다',effect:'시간을 줄인다'});d.stage='ready';const input=formSubmission(d),base={id:'initial',uid:'one',revision:1,content:input.answer,preparation:input.preparation,decision:{status:'accepted'},requirements:{items:formPreparationItems()}};
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},before=structuredClone(opening),graph=openingGraph(opening,'problem-solving'),role=id=>graph.nodes.find(n=>n.id===id)?.span?.label||graph.nodes.find(n=>n.id===id)?.role;
+ assert.ok(graph.edges.some(e=>role(e.from)==='importance'&&role(e.to)==='solution'));assert.ok(graph.edges.some(e=>role(e.from)==='solution'&&role(e.to)==='effect'));assert.deepEqual(opening,before);
+ const cards=agendaCards(opening,'problem-solving'),card=cards.find(c=>c.role==='solution'&&c.fills);assert.equal(card.source,d.fields.problem);
+ const next=formDraft(null,null,card);next.fields.solution='논의의 빈 부분을 보여 준다';next.stage='ready';const saved=formSubmission(next),followup={id:'followup',roundId:'next',uid:'one',revision:1,agenda:card,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}};
+ const filled=openingGraph({...opening,sharedMappings:[base,followup]},'problem-solving');assert.ok(filled.nodes.some(n=>n.id.startsWith('purpose:initial:problem')));assert.ok(!filled.nodes.some(n=>n.id==='purpose:initial'));assert.ok(!filled.nodes.some(n=>n.id===card.targetId));assert.ok(filled.edges.some(e=>e.to==='purpose:followup'&&e.temporary));assert.ok(filled.edges.some(e=>e.from==='purpose:followup'&&e.to.includes(':effect:')));
+ const deferred=openingGraph({...opening,sharedMappings:[base,{...followup,decision:{status:'deferred'}}]},'problem-solving');assert.ok(deferred.nodes.some(n=>n.id===card.targetId));assert.ok(deferred.edges.some(e=>e.relation==='proposes_fill'&&e.temporary));
+ const alternatives=openingGraph({...opening,sharedMappings:[base,followup,{...followup,id:'alternative',proposalId:'another'}]},'problem-solving');assert.ok(alternatives.edges.some(e=>e.to==='purpose:followup'));assert.ok(alternatives.edges.some(e=>e.to==='purpose:alternative'));assert.ok(!alternatives.edges.some(e=>e.from==='purpose:followup'&&e.to==='purpose:alternative'));assert.ok(alternatives.edges.every(e=>alternatives.nodes.some(n=>n.id===e.from)&&alternatives.nodes.some(n=>n.id===e.to)));
+});
+
+test('the agenda deck is one list without filter tabs, and a queued agenda comes off with a red X',async()=>{
+ const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
+ const cards=[{id:'map',title:'채울 칸',recommended:true,source:'근거',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
+ const html=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
+ assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 2/,'only cards the map asks for');assert.doesNotMatch(html,/직접 고른 안건/);assert.match(html,/<h3>채울 칸<\/h3>/);
+ assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
+ const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:1,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');assert.match(renderAgendaDeck({cards:[cards[1]],owner:true,t:x=>x,esc:String,icon:()=>''}),/<h3>직접 고른 안건<\/h3>/,'with nothing asked by the map, the explore cards remain');
+ const noted=renderAgendaDeck({cards,choices:{},owner:true,memos:[{content:'다음에 시간 재보기'}],t:x=>x,esc:String,icon:()=>''});assert.match(noted,/class="agenda-memos"[\s\S]*<li>다음에 시간 재보기<\/li>/,'meeting memos are listed as notes beside the deck');
+});
+
+test('history retains dropped connected nodes and complete text, and never edits the frozen meeting',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'긴 문제 '.repeat(45),importance:'반복되는 피해',effect:'예상 변화'});d.stage='ready';const input=formSubmission(d),candidate={id:'past',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
+ const meeting={id:'old',phase:'completed',completedAt:100,completedBy:'one',requirements:{items:formPreparationItems()},candidates:[candidate],decisions:{'purpose:past':{status:'rejected',reason:'범위가 너무 크다',by:'one'},'purpose:past:problem:0':{status:'accepted',reason:'이전 이유',by:'one'}},notes:{}},before=structuredClone(meeting),graph=historyGraph(meeting,[meeting]);
+ assert.ok(graph.nodes.some(n=>n.content===d.fields.problem));assert.ok(graph.nodes.filter(n=>!n.temporary).every(n=>n.decision.status==='rejected'));assert.ok(graph.edges.some(e=>e.rejected));assert.ok(graph.edges.every(e=>graph.nodes.some(n=>n.id===e.from)&&graph.nodes.some(n=>n.id===e.to)));
+ const html=renderHistory({history:[meeting],selected:'purpose:past:problem:0',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||''):x,icon:()=>'',esc:String,dateLabel:String});
+ assert.ok(html.includes(d.fields.problem));assert.match(html,/범위가 너무 크다/);assert.match(html,/data-history-map/);assert.doesNotMatch(html,/data-workspace-form|meeting-review/);assert.deepEqual(meeting,before);
+ assert.match(html,/role="tab" aria-selected="true" data-workspace-action="history-view" data-id="graph"/);assert.doesNotMatch(html,/history-timeline/,'a single meeting needs no meeting switcher');
+ const later={...meeting,id:'new',completedAt:200,candidates:[{...candidate,agenda:{title:'보류한 판단 다시 살펴보기',targetId:'purpose:past:effect:2'}}]},two=renderHistory({history:[later,meeting],members:[],t:(x,args)=>args?x.replace('{n}',args.n||''):x,icon:()=>'',esc:String,dateLabel:String});
+ const chain=two.slice(two.indexOf('history-timeline'),two.indexOf('</nav>'));assert.ok(chain.indexOf('data-id="old"')<chain.indexOf('data-id="new"'),'the timeline runs oldest to newest');assert.match(chain,/aria-pressed="true" data-workspace-action="history-meeting" data-id="new"/);assert.match(chain,/<strong>보류한 판단 다시 살펴보기<\/strong>/);
+ const kept={...meeting,decisions:{'purpose:past':{status:'accepted',reason:'함께 진행',by:'one'},'purpose:past:effect:2':{status:'deferred',reason:'근거 필요',by:'one'}},memos:{'memo:a':{candidateId:'past',parentId:'purpose:past:effect:2',content:'다음에 재 보기',createdBy:'one'}}};
+ const minutes=renderHistory({history:[kept],view:'minutes',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,icon:()=>'',esc:String,dateLabel:String});
+ assert.doesNotMatch(minutes,/data-history-map/);assert.match(minutes,/작성자님의 A안/);assert.match(minutes,/함께 진행/);assert.match(minutes,/minutes-memo">다음에 재 보기/);assert.match(minutes,/minutes-followup/);
+ const order=[...minutes.matchAll(/<li class="minutes-[a-z]+"><span>([^<]+?)\s*</g)].map(m=>m[1]);assert.deepEqual(order,['해결하려는 문제','해결이 필요한 이유','해결법','기대효과'],'minutes follow the link order with empty slots in place');
+ const tt=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x;
+ const next={...kept,id:'next',completedAt:300,decisions:{'purpose:past':{status:'accepted',reason:'',by:'one'},'purpose:past:effect:2':{status:'accepted',reason:'근거 확인',by:'one'}},memos:{},edits:{'purpose:past:importance:1':{content:'바뀐 피해',by:'one'}}};
+ const current={nodes:[{id:'a',kind:'element',label:'기대효과',content:'예상 변화',decision:{status:'accepted'}},{id:'g',kind:'gap',temporary:true,label:'해결법'}]};
+ const md=meetingMarkdown(next,[next,kept],{members:[{uid:'one',name:'작성자'}],t:tt,dateLabel:String,current});
+ assert.match(md,/^# 2번째 회의 \/ 300\n/);assert.match(md,/### 작성자님의 A안 — 채택\n/);assert.match(md,/- 기대효과: 예상 변화 → 채택 \(이유: 근거 확인\)/);assert.match(md,/- 해결법: \(비어 있음\)/);
+ assert.match(md,/## 이번 회의에서 바뀐 것\n- 기대효과: 보류 → 채택\n- 해결이 필요한 이유 문구 수정: "반복되는 피해" → "바뀐 피해"/);
+ assert.match(md,/## 현재 아이디어 맵\n- 채택 1 \/ 보류 0 \/ 제외 0\n\n### 채택된 내용\n- 기대효과: 예상 변화\n\n### 비어 있는 칸\n- 해결법\n$/);
+ assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[기대효과\] 다음에 재 보기/);
+ const timed={...next,startedAt:Date.UTC(2026,9,21,5,2),completedAt:Date.UTC(2026,9,21,6,10)},clock=v=>new Date(v).toISOString().slice(11,16);
+ assert.match(meetingMarkdown(timed,[timed,kept],{members:[],t:tt,dateLabel:()=>'10월 21일',timeLabel:clock}),/\n- 시간: 10월 21일 \/ 05:02–06:10 \(68분\)\n/,'the report says when the meeting ran');
+ assert.match(renderHistory({history:[timed,kept],members:[],t:tt,icon:()=>'',esc:String,dateLabel:()=>'10월 21일',timeLabel:clock}),/<span>10월 21일 \/ 05:02–06:10 \(68분\)<\/span>/);
+ const tab=renderHistory({history:[kept],view:'markdown',members:[],t:tt,icon:()=>'',esc:String,dateLabel:String});assert.match(tab,/data-workspace-action="history-copy"/);assert.match(tab,/<textarea readonly data-history-markdown[^>]*># 1번째 회의/);
+});
+
+test('meeting edits and memos are separate from the frozen source and have a linked add affordance only for the owner',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'원문 문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation},id='purpose:c:problem:0';
+ const meeting={id:'m',candidates:[candidate],requirements:{items:formPreparationItems()},decisions:{},notes:{},edits:{[id]:{content:'바뀐 문제',by:'owner'}},memos:{'memo:one':{candidateId:'c',parentId:id,content:'나중에 토의',createdBy:'owner'}}},before=structuredClone(meeting),graph=meetingGraph(meeting);
+ assert.equal(graph.nodes.find(n=>n.id===id).originalContent,'원문 문제');assert.equal(graph.nodes.find(n=>n.id===id).content,'바뀐 문제');assert.ok(graph.edges.some(e=>e.from===id&&e.to==='memo:one'&&e.memo));assert.equal(graph.nodes.find(n=>n.id==='memo:one').decision,undefined);
+ assert.ok(meetingFocus(meeting,id,true).model.nodes.some(n=>n.kind==='memo-add'));assert.ok(!meetingFocus(meeting,id,false).model.nodes.some(n=>n.kind==='memo-add'));assert.deepEqual(meeting,before);
+});
+
+test('one click on a node opens the in-place editor for the facilitator while members have no add-memo affordance',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),meeting={id:'m',phase:'active',candidates:[{id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{}},opening={schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]},f=await projectFixture(opening);
+ await f.click('project-tab','sessions');await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/meeting-memo-add/);assert.match(f.app.innerHTML,/class="meeting-inline-editor" data-meeting-editor="purpose:c:problem:0"/);assert.doesNotMatch(f.app.innerHTML,/바깥을 누르면 저장돼요|더블클릭하여 수정/);
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');await member.click('meeting-node',undefined,'purpose:c:problem:0');assert.doesNotMatch(member.app.innerHTML,/meeting-memo-add|data-meeting-editor/);
+});
+
+test('node text stays read-only while saving, and a failed save retains the draft for retry',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'원문',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),meeting={id:'m',revision:1,phase:'active',candidates:[{id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{}},opening={schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]};let reject;
+ const f=await projectFixture(opening,'owner',{call:()=>new Promise((_,r)=>reject=r)});await f.click('project-tab','sessions');
+ const editor={dataset:{meetingEditor:'purpose:c:problem:0'},value:'바꾼 글',closest:()=>null};f.handlers.input({target:editor});const saving=f.handlers.focusout({target:editor});assert.equal(editor.readOnly,true);reject(new Error('network'));await saving;
+ assert.equal(editor.readOnly,false);assert.match(f.app.innerHTML,/바꾼 글<\/textarea>/);assert.equal(meetingGraph(meeting).nodes.find(n=>n.id===editor.dataset.meetingEditor).content,'원문');
+});
+
+test('a follow-up history includes only its earlier connected proposal, with the original gap and new decision',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),base={id:'base',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
+ const old={id:'old',completedAt:100,requirements:{items:formPreparationItems()},candidates:[base,{...base,id:'unrelated'}],decisions:{'purpose:base':{status:'accepted'}},notes:{}},card={role:'solution',targetId:'gap:purpose:base:solution',fills:true},next=formDraft(null,null,card);next.fields.solution='방법';next.stage='ready';const saved=formSubmission(next),follow={id:'next',completedAt:200,requirements:{items:{solution:'required'}},candidates:[{id:'new',uid:'one',roundId:'new-round',revision:1,content:saved.answer,preparation:saved.preparation,agenda:card}],decisions:{'purpose:new':{status:'accepted'}},notes:{}};
+ const before=structuredClone([follow,old]),graph=historyGraph(follow,[follow,old]);assert.ok(graph.nodes.some(n=>n.id==='gap:purpose:base:solution'));assert.ok(graph.nodes.some(n=>n.content==='방법'&&!n.context));assert.ok(graph.nodes.some(n=>n.content==='문제'&&n.context));assert.ok(!graph.nodes.some(n=>n.candidateId==='unrelated'));assert.ok(graph.edges.some(e=>e.from===card.targetId&&e.to==='purpose:new'));assert.deepEqual([follow,old],before);
+});
+
+test('memos are notes: they never become agenda cards, while earlier memo follow-ups still keep their connections',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),base={id:'base',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
+ const memos={'memo:child':{parentId:'memo:parent',candidateId:'base',content:'상세 메모'},'memo:parent':{parentId:'gap:purpose:base:solution',candidateId:'base',content:'나중에 볼 메모'}};
+ const old={id:'old',completedAt:100,requirements:{items:formPreparationItems()},candidates:[base],decisions:{'purpose:base':{status:'accepted'}},memos},initial={schema:'purpose-v1',answers:[],sharedMappings:[{...base,memos,decision:{status:'accepted'}}]};
+ assert.ok(agendaCards(initial,'problem-solving').filter(c=>c.role==='memo').every(c=>c.directOnly),'memo agendas require explicit selection');
+ // Follow-ups stored before this rule (agenda role memo) still render and link.
+ const card={id:'memo:memo:child',role:'memo',targetId:'memo:child',title:'메모 이어서 이야기하기'};const next=formDraft(null,null,card);next.fields.memo='함께 검토한 내용';next.stage='ready';const saved=formSubmission(next),candidate={id:'new',uid:'one',roundId:'round',revision:1,content:saved.answer,preparation:saved.preparation,agenda:card},follow={id:'follow',completedAt:200,requirements:{items:{memo:'required'}},candidates:[candidate],decisions:{'purpose:new':{status:'accepted'}}};
+ const opening={...initial,sharedMappings:[...initial.sharedMappings,{...candidate,decision:{status:'accepted'}}]},graph=openingGraph(opening,'problem-solving'),history=historyGraph(follow,[follow,old]);
+ for(const model of [graph,history]){assert.ok(model.edges.some(e=>e.from==='memo:parent'&&e.to==='memo:child'));assert.ok(model.edges.some(e=>e.from==='memo:child'&&e.to==='purpose:new'));assert.ok(model.nodes.some(n=>n.id==='purpose:base:problem:0'));}
+ assert.ok(agendaCards(opening,'problem-solving').filter(c=>c.role==='memo').every(c=>c.directOnly));
+ const solutionCard={role:'solution',targetId:'gap:purpose:base:solution',fills:true},solution=formDraft(null,null,solutionCard);solution.fields.solution='해결법';solution.stage='ready';const ready=formSubmission(solution),filled=openingGraph({...opening,sharedMappings:[...opening.sharedMappings,{id:'solution',uid:'one',roundId:'solution-round',revision:1,content:ready.answer,preparation:ready.preparation,agenda:solutionCard,decision:{status:'accepted'}}]},'problem-solving');
+ assert.ok(!filled.nodes.some(n=>n.id===solutionCard.targetId));assert.ok(filled.edges.some(e=>e.from==='purpose:solution'&&e.to==='memo:parent'));
+});
+
+test('an existing source can open a separate form proposal without changing its original spans',async()=>{
+ const draft=firstSessionDraft({content:'원래 목표',revision:2,preparation:{schema:'purpose-v1',stage:'write',statement:'',reason:'',spans:[{label:'goal',start:0,end:5}]} }),before=structuredClone(draft),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let request;
+ mountFirstSession(root,draft,{t:x=>x,esc:String,icon:()=>'',offerForm:true,addAnother:options=>request=options});assert.match(root.innerHTML,/새 폼으로 다른 안 준비하기/);
+ await handlers.click({target:{closest:()=>({dataset:{firstAction:'new-form'}})}});assert.deepEqual(request,{fresh:true});assert.deepEqual(draft,before);
+});
+
+test('home sorting changes order without mutating project data',async()=>{
+ const projects=[{id:'a',name:'가 프로젝트',updatedAt:1,createdAt:3},{id:'b',name:'나 프로젝트',updatedAt:3,createdAt:1},{id:'c',name:'다 프로젝트',updatedAt:2,createdAt:2}],before=structuredClone(projects),f=await creationFixture(undefined,false,undefined,projects);
+ const order=()=>[...f.app.innerHTML.matchAll(/class="cloud-project" href="\?workspace=([^"]+)/g)].map(m=>m[1]);assert.deepEqual(order(),['b','c','a']);
+ f.handlers.change({target:{matches:()=>true,value:'name'}});assert.deepEqual(order(),['a','b','c']);f.handlers.change({target:{matches:()=>true,value:'created'}});assert.deepEqual(order(),['a','c','b']);assert.deepEqual(projects,before);
+});
+
+test('batch preparation shows agenda tabs and only enables a meeting when every agenda is represented',async()=>{
+ const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],d=formDraft(null,null,agendas[0]);d.fields.solution='첫 답변';d.stage='ready';const saved=formSubmission(d),id=randomUUID(),answers=[{uid:'owner',agendaId:'one',agenda:agendas[0],content:saved.answer,revision:1,preparation:saved.preparation},{uid:'owner',proposalId:id,agendaId:'two',agenda:agendas[1],content:saved.answer,revision:1,preparation:{...saved.preparation,stage:'write'}}];
+ const opening={schema:'purpose-v1',phase:'active',roundId:'a'.repeat(24),agendas,agenda:agendas[0],requirements:{items:{solution:'required'}},answers,mappings:[],preparations:answers.map(a=>({uid:a.uid,proposalId:a.proposalId,agendaId:a.agendaId,stage:a.preparation.stage,revision:1}))};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/preparation-agendas/);assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.match(f.app.innerHTML,/meeting-start" disabled/);assert.doesNotMatch(f.app.innerHTML,/이번에 다룰 질문과 준비할 내용을 정해요/);
+ await f.click('preparation-agenda',undefined,'two');assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="preparation-agenda" data-id="two"/);assert.doesNotMatch(f.app.innerHTML,/data-proposals/);
+ opening.preparations[1].stage='ready';opening.answers[1].preparation.stage='ready';const ready=await projectFixture(opening);await ready.click('project-tab','sessions');assert.match(ready.app.innerHTML,/2\/2개 안건 준비 완료/);assert.doesNotMatch(ready.app.innerHTML,/meeting-start" disabled/);
+});
+
+test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',phase:'planning',answers:[],sharedMappings:[candidate],meeting:{id:'m',phase:'completed'},plan:{revision:2,choices:{}}},cards=agendaCards(opening,'problem-solving').slice(0,2);opening.plan.choices=Object.fromEntries(cards.map(c=>[c.id,'queued']));
+ const f=await projectFixture(opening,'owner',{call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/담은 안건 함께 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
+});
+
+test('an accepted follow-up resolves the old deferred agenda without deleting its original node',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),base={id:'base',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'deferred'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},card=agendaCards(opening,'problem-solving').find(c=>c.role==='effect'&&c.recommended),next=formDraft(null,null,card);next.fields.effect='검토한 효과';next.stage='ready';const input=formSubmission(next);opening.sharedMappings.push({id:'review',uid:'owner',roundId:'next',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}});
+ assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.id===card.id));assert.ok(openingGraph(opening,'problem-solving').nodes.some(n=>n.id===card.targetId));
+});
+
+test('the profile menu carries icons, a help submenu with real shortcuts, and a red logout below a divider',async()=>{
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),menu=html.slice(html.indexOf('account-dropdown'),html.indexOf('</details>'));
+ assert.ok(menu.indexOf('data-account-help')<menu.indexOf('data-account-divider')&&menu.indexOf('data-account-divider')<menu.indexOf('data-account-logout'),'help, then a divider, then logout');
+ assert.match(menu,/data-account-settings[^>]*><svg/);assert.match(menu,/data-account-help-toggle><svg/);assert.match(menu,/class="account-logout" data-account-logout hidden><svg/);
+ assert.doesNotMatch(menu,/data-workspace-action="shortcuts"/);assert.match(menu,/<button type="button" role="menuitem" disabled>.*개인정보 처리방침.*준비 중/s,'policies are marked as not ready rather than linked');
+});
+
+test('the session definition file is consistent: unique items, known modes, and map links that name real items',async()=>{
+ const {SESSION_DEFINITION:def,PREPARATION_ITEMS:purpose,FORM_ITEMS:form,AGENDA_ITEMS:agenda}=await import('../functions/project-types.mjs');
+ const raw=JSON.parse(await readFile(new URL('../functions/session-definition.json',import.meta.url),'utf8'));assert.deepEqual(def,raw,'the module reads the JSON file as is');
+ const modes=def.modes.map(m=>m.id);
+ for(const list of [purpose,form,agenda]){const ids=list.map(i=>i.id);assert.equal(new Set(ids).size,ids.length,'item ids are unique per list');for(const item of list){assert.ok(item.label&&item.question&&item.relation,item.id);if(item.defaultMode)assert.ok(modes.includes(item.defaultMode),item.id);}}
+ const formIds=form.map(i=>i.id);for(const role of [...def.graph.formChain,...def.graph.formAlwaysShown,...Object.entries(def.graph.formBranches).flat()])assert.ok(formIds.includes(role),role);
+ assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution'),type:'solution'},'extends copies the purpose item, then overrides');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
+ for(const id of def.projectTypes.map(p=>p.id))assert.ok(['game','problem-solving'].includes(id));for(const id of [...def.agendaCards.explore.skipItems,def.agendaCards.review.defaultRole])assert.ok(agenda.some(i=>i.id===id),id);
+});
+test('the browser build can inline the session definition in place of the JSON import',async()=>{
+ const line="import SESSION from './session-definition.json' with {type:'json'};",[source,build]=await Promise.all(['../functions/project-types.mjs','../scripts/build.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
+ assert.equal(source.split(line).length,2,'exactly one import for the build to replace');assert.ok(build.includes(JSON.stringify(line).slice(1,-1))||build.includes(line),'the build replaces that same line');
+});
+
+test('in a meeting the facilitator can fill an empty slot and remove a node; the map bridges the gap and the record keeps both',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),c={id:'c',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
+ const problem='purpose:c:problem:0',importance='purpose:c:importance:1',effect='purpose:c:effect:2',slot='gap:purpose:c:solution';
+ const meeting={id:'m',phase:'active',revision:3,startedAt:1,requirements:{items:formPreparationItems()},candidates:[c],decisions:{'purpose:c':{status:'accepted',reason:'진행'}},notes:{},edits:{[slot]:{content:'카드로 다음 안건 고르기',by:'one',filled:true}},removals:{[importance]:{label:'해결이 필요한 이유',content:'피해',by:'one'}}};
+ const graph=meetingGraph(meeting),filled=graph.nodes.find(n=>n.id===slot);
+ assert.ok(filled&&!filled.temporary&&filled.filled&&filled.content==='카드로 다음 안건 고르기','an edit on an empty slot fills it');
+ assert.ok(graph.nodes.find(n=>n.id===importance)?.temporary,'a removed middle node becomes a gap');assert.ok(graph.edges.some(e=>e.from===problem&&e.to===importance));assert.ok(graph.edges.some(e=>e.from===importance&&e.to===slot));
+ const kept=meetingGraph(meeting,{keepRemoved:true}).nodes.find(n=>n.id===importance);assert.equal(kept.removed.content,'피해','records keep the removed node, marked');
+ const shared={schema:'purpose-v1',answers:[],sharedMappings:[{...c,decision:{status:'accepted'},edits:meeting.edits,removals:meeting.removals,requirements:meeting.requirements}]},map=openingGraph(shared,'problem-solving');
+ assert.equal(map.nodes.find(n=>n.id===slot).decision.status,'accepted','a filled slot follows the proposal decision');assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(!agendaCards(shared,'problem-solving').some(card=>card.targetId===slot),'a filled slot is no longer an agenda');
+ const t=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,base={members:[{uid:'one',name:'작성자'}],uid:'one',drafts:{},t,esc:String,icon:x=>x};
+ assert.match(renderMeeting({...base,meeting:{...meeting,edits:{},removals:{}},owner:true,selected:slot}),/data-workspace-action="meeting-fill" data-id="gap:purpose:c:solution"/);
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:effect}),/data-workspace-action="meeting-remove" data-id="purpose:c:effect:2"/);
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:effect,removing:effect}),/meeting-remove-confirm[\s\S]*data-workspace-action="meeting-remove-confirm" data-id="purpose:c:effect:2"/);
+ assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-remove|meeting-fill/,'members cannot remove or fill');
+ const done={...meeting,phase:'completed',completedAt:2},md=meetingMarkdown(done,[done],{members:base.members,t,dateLabel:String});
+ assert.match(md,/- 해결법 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
+ assert.match(renderHistory({history:[done],view:'minutes',members:base.members,t,icon:()=>'',esc:String,dateLabel:String}),/minutes-removed[\s\S]*<s>피해<\/s>/);
+});
+
+test('saved meeting changes appear on the live map, the wrap reuses it, and closing keeps the same nodes and links',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의에서 다음 판단을 찾기 어렵다',importance:'같은 이야기를 반복한다',effect:'회의 준비 시간을 줄인다'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation};
+ const problem='purpose:c:problem:0',importance='purpose:c:importance:1',slot='gap:purpose:c:solution';
+ const meeting={id:'live',revision:4,phase:'active',question:'질문',candidates:[candidate,{...candidate,id:'dropped',uid:'other'}],requirements:{items:formPreparationItems()},decisions:{[slot]:{status:'accepted',reason:'빈칸에 채운 해결법의 판단 근거'},'purpose:c':{status:'accepted',reason:'팀 목표와 연결'},'purpose:c:effect:2':{status:'deferred',reason:'검증 필요'},'purpose:dropped':{status:'rejected',reason:'이번 방향에서 제외'}},edits:{[slot]:{content:'다음 안건 카드',filled:true},[problem]:{content:'수정한 문제'}},memos:{'memo:note':{candidateId:'c',parentId:problem,content:'학생 팀 인터뷰',createdBy:'owner'}},removals:{[importance]:{content:d.fields.importance}},notes:{}};
+ const opening={schema:'purpose-v1',phase:'active',meeting,answers:[],sharedMappings:[]},before=structuredClone(opening),live=openingGraph(opening,'problem-solving','other');
+ assert.ok(live.nodes.some(n=>n.id===problem&&n.content==='수정한 문제'));assert.ok(live.nodes.some(n=>n.id===slot&&!n.temporary&&n.decision.status==='accepted'));assert.equal(live.nodes.find(n=>n.id===slot).reason,'빈칸에 채운 해결법의 판단 근거');assert.ok(live.nodes.some(n=>n.id==='memo:note'&&!n.decision));assert.ok(live.edges.some(e=>e.from===problem&&e.to===importance));assert.ok(live.edges.some(e=>e.from===importance&&e.to===slot));
+ assert.ok(live.nodes.find(n=>n.id===importance)?.temporary);assert.ok(!live.nodes.some(n=>n.id.includes('dropped')));assert.deepEqual(opening,before);
+ const completed={...opening,meeting:{...meeting,phase:'completed'},sharedMappings:meetingMappings(meeting)};assert.deepEqual(openingGraph(completed,'problem-solving','other'),live);
+ const f=await projectFixture(opening);const ideaCards=f.app.innerHTML.match(/<button class="cloud-map-node[\s\S]*?<\/button>/g);await f.click('project-tab','sessions');await f.click('meeting-wrap');
+ assert.deepEqual(f.app.innerHTML.replaceAll(' data-map-text class="is-editable"',' ').match(/<button class="cloud-map-node[\s\S]*?<\/button>/g),ideaCards.map(s=>s.replaceAll(' data-map-text class="is-editable"',' ')),'the wrap displays the same nodes, labels, decisions, and selection controls as the map');
+ assert.match(f.app.innerHTML,/data-cloud-map data-wrap-map/);assert.match(f.app.innerHTML,/아이디어 맵에 반영했어요/);assert.doesNotMatch(f.app.innerHTML,/wrap-group|data-meeting-map|data-meeting-editor/);
+ const form=f.app.innerHTML.slice(f.app.innerHTML.indexOf('<form data-workspace-form="meeting-finish"'));assert.doesNotMatch(form,/data-cloud-node/,'map buttons sit outside the finish form');
+ await f.click('meeting-wrap-cancel');assert.match(f.app.innerHTML,/data-meeting-map/);assert.deepEqual(opening,before);
+ const privateOnly=openingGraph({...opening,meeting:{...meeting,phase:'completed'},answers:[{...candidate,preparation:{...candidate.preparation,stage:'write'}}]},'problem-solving','other');assert.equal(privateOnly.nodes.length,0,'unshared preparation stays private');
+});
+
+test('wrapping waits for the scheduled decision save instead of discarding the detached form',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),meeting={id:'m',revision:1,phase:'active',candidates:[{id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{}};let pending,saves=0;
+ const f=await projectFixture({schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]},'owner',{setTimeout:fn=>{pending=fn;return 1;},clearTimeout(){}});await f.click('project-tab','sessions');
+ const form={dataset:{meetingId:'m',nodeId:'purpose:c'},querySelector:()=>null,querySelectorAll:()=>[],requestSubmit:()=>saves++},target={name:'status',value:'accepted',closest:()=>form,matches:()=>false};
+ f.handlers.change({target});await f.click('meeting-wrap');assert.match(f.app.innerHTML,/data-meeting-map/);assert.doesNotMatch(f.app.innerHTML,/meeting-wrap-step/);assert.equal(saves,0);
+ pending();assert.equal(saves,1);await f.click('meeting-wrap');assert.match(f.app.innerHTML,/meeting-wrap-step/);
+});
+
+test('one missing solution yields one card for that slot, never neighbor explore cards for the same missing role',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const input=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation,decision:{status:'accepted'}}]},cards=agendaCards(opening,'problem-solving');
+ assert.equal(cards.filter(c=>c.role==='solution').length,1);assert.equal(cards.find(c=>c.role==='solution').targetId,'gap:purpose:c:solution');
+});
+test('owners edit the shared map with revision checks while history and source stay frozen',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'원문 문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),c={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation},meeting={id:'finished',phase:'completed',revision:2,completedAt:1,candidates:[c],requirements:{items:formPreparationItems()},decisions:{'purpose:c':{status:'accepted'}},notes:{}},history=structuredClone(meeting),opening={schema:'purpose-v1',phase:'planning',meeting,history:[meeting],answers:[],map:{revision:3,edits:{},memos:{}},sharedMappings:[{...c,meetingId:'finished',decision:{status:'accepted'}}]},id='purpose:c:problem:0';
+ const f=await projectFixture(opening,'owner',{call:async(action,input)=>{assert.equal(action,'map.edit');assert.equal(input.expectedRevision,3);assert.equal(input.expectedMeetingRevision,2);return {map:{revision:4,edits:{[id]:{content:input.text}},memos:{}}};}});
+ const button={dataset:{workspaceAction:'graph-node',id}},text={};await f.handlers.click({target:{matches:()=>false,closest:selector=>selector==='[data-map-text]'?text:button}});assert.match(f.app.innerHTML,/data-map-editor="purpose:c:problem:0"/);
+ const editor={dataset:{mapEditor:id},value:'맵에서 수정한 문제',closest:()=>null};f.handlers.input({target:editor});await f.handlers.focusout({target:editor});assert.match(f.app.innerHTML,/맵에서 수정한 문제/);assert.equal(c.content,saved.answer);assert.deepEqual(meeting,history);
+ assert.match(f.app.innerHTML,/node-record/);assert.doesNotMatch(f.app.innerHTML,/inspector-facts[\s\S]*<dt> 출처/);
+ const member=await projectFixture(opening,'member');assert.doesNotMatch(member.app.innerHTML,/data-map-text|map-add-memo/);
+});
+test('Markdown preview is off by default and is a real toggle',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const input=formSubmission(d),meeting={id:'m',phase:'completed',completedAt:1,candidates:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation}],requirements:{items:formPreparationItems()},decisions:{'purpose:c':{status:'accepted'}},notes:{}},f=await projectFixture({schema:'purpose-v1',phase:'planning',meeting,history:[meeting],sharedMappings:[],answers:[]});
+ await f.click('project-tab','versions');await f.click('history-view',undefined,'markdown');assert.match(f.app.innerHTML,/role="switch" aria-checked="false"/);assert.doesNotMatch(f.app.innerHTML,/class="markdown-preview"/);await f.click('history-preview');assert.match(f.app.innerHTML,/class="markdown-preview"/);await f.click('history-preview');assert.doesNotMatch(f.app.innerHTML,/class="markdown-preview"/);
+});
+
+test('a failed profile save still reveals its error after removing the saving and success messages',async()=>{
+ const f=await projectFixture(undefined,'owner',{call:async()=>{throw Object.assign(new Error('저장 실패'),{code:'functions/invalid-argument'});}});await f.click('settings');
+ const status={textContent:'',hidden:true},form={dataset:{workspaceForm:'settings'},values:{name:'가상',email:'owner@example.test'},querySelectorAll:()=>[],querySelector:()=>status};
+ await f.handlers.submit({preventDefault(){},target:{closest:()=>form}});assert.equal(status.hidden,false);assert.equal(status.textContent,'저장 실패');
+});
+
+
+test('one deferred solution yields one review, never missing-solution cards from neighboring nodes',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'해결법',effect:'효과'});d.stage='ready';const saved=formSubmission(d),span=saved.preparation.spans.findIndex(s=>s.label==='solution'),id=`purpose:c:solution:${span}`;
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'c',uid:'owner',revision:1,...saved,content:saved.answer,decision:{status:'accepted'},nodeDecisions:{[id]:{status:'deferred',reason:'검토'}}}]},cards=agendaCards(opening,'problem-solving');
+ assert.deepEqual(cards.filter(c=>c.role==='solution').map(c=>[c.id,c.fills]),[['review:'+id,undefined]]);
+});
+test('trimming global blank space preserves every relative node position and edge route',()=>{
+ const positions=new Map([['a',{x:904,y:444,width:300,height:100}],['b',{x:1324,y:544,width:300,height:150}]]);const before=fixedRoute(positions.get('a'),positions.get('b'));trimGraphSpace(positions);
+ assert.equal(positions.get('a').x,44);assert.equal(positions.get('a').y,44);assert.equal(positions.get('b').x-positions.get('a').x,420);assert.equal(positions.get('b').y-positions.get('a').y,100);assert.doesNotMatch(fixedRoute(positions.get('a'),positions.get('b')),/NaN/);assert.notEqual(before,fixedRoute(positions.get('a'),positions.get('b')));
+});
+test('the meeting exposes memo agenda selection and Jev suggestions, and an erased node asks before removal',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),id='purpose:c:problem:0',memo='memo:'+'a'.repeat(24),meeting={id:'m',phase:'active',revision:2,candidates:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation}],requirements:{items:formPreparationItems()},decisions:{'purpose:c':{status:'accepted'}},memos:{[memo]:{parentId:id,candidateId:'c',content:'조사할 자료',createdBy:'owner'}},notes:{}};
+ const opening={schema:'purpose-v1',phase:'active',answers:[],meeting,map:{revision:0,memos:{},edits:{}}},f=await projectFixture(opening,'owner',{call:async action=>{assert.equal(action,'memos.recommend');return {suggestions:[{id:'evidence',score:.8}]};}});
+ await f.click('project-tab','sessions');await f.click('meeting-node',undefined,memo);assert.match(f.app.innerHTML,/data-workspace-action="memo-plan"/);assert.match(f.app.innerHTML,/data-memo-parent/);await f.click('memo-plan',undefined,memo);assert.match(f.app.innerHTML,/Jev 추천/);
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);await f.handlers.focusout({target:{dataset:{mapEditor:id},value:''}});assert.match(f.app.innerHTML,/data-workspace-action="map-remove-confirm"/);assert.ok(!f.calls.includes('map.remove'));await f.click('map-remove-cancel');assert.match(f.app.innerHTML,/문제/);
+});
+test('Markdown preview replaces the textarea and long record headers number unique questions compactly',()=>{
+ const meeting={id:'m',candidates:[],decisions:{},question:['질문1','질문2','질문1','질문3','질문4'].join('\n\n')},header=recordQuestions(meeting,x=>x,String);
+ assert.equal((header.match(/<li>/g)||[]).length,4);assert.match(header,/<ol start="4">/);assert.match(header,/나머지 안건 보기/);const html=renderHistory({history:[{...meeting,completedAt:1}],view:'markdown',preview:true,members:[],t:x=>x,esc:String,icon:()=>'',dateLabel:String});assert.match(html,/data-history-markdown[^>]* hidden /);assert.match(html,/class="markdown-preview"/);
+ const two={candidates:[{agenda:{id:'a',title:'해결법',question:'방법은?',source:'같은 얘기를 반복한다'}},{agenda:{id:'b',title:'해결법',question:'방법은?',source:'지난 결정을 다시 묻는다'}}]},agendas=recordQuestions(two,x=>x,String);
+ assert.match(agendas,/<strong>해결법<\/strong><small class="record-question-source">같은 얘기를 반복한다<\/small>[\s\S]*<small class="record-question-source">지난 결정을 다시 묻는다<\/small>/,'same-titled agendas are told apart by their source');
+});
+test('copy buttons keep their label and briefly switch the icon and color after a successful write',async()=>{
+ const copied=[],classes=new Set(),symbol={innerHTML:'copy'};let reset;const f=await projectFixture(undefined,'owner',{navigator:{clipboard:{writeText:async text=>copied.push(text)}},setTimeout:fn=>{reset=fn;return 1;},clearTimeout(){}});
+ const button={dataset:{workspaceAction:'copy-code',value:'invite-code'},querySelector:()=>symbol,classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},textContent:'복사'};await f.handlers.click({target:{closest:()=>button}});
+ assert.deepEqual(copied,['invite-code']);assert.equal(button.textContent,'복사');assert.ok(classes.has('is-copied'));reset();assert.ok(!classes.has('is-copied'));
+});
+
+test('sub-sessions are chosen by the shape of the hole and read their neighbors into the question',()=>{
+ const mk=fields=>{const d=formDraft();Object.assign(d.fields,fields);d.stage='ready';const s=formSubmission(d);return {schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation,requirements:{items:{...formPreparationItems(),importance:'optional',effect:'optional'}},decision:{status:'accepted'}}]};};
+ const asked=fields=>agendaCards(mk(fields),'problem-solving').filter(c=>c.recommended),fill=c=>c.question.replace(/\{(\w+)\}/g,(_,k)=>c.questionValues[k]);
+ const pair=asked({problem:'안건을 정하기 어렵다',importance:'같은 얘기를 반복한다'});assert.equal(pair.length,1,'solution and effect are one sub-session, not two cards');
+ assert.equal(pair[0].subSession,'bridge-forward');assert.deepEqual(pair[0].roles,['solution','effect']);assert.deepEqual(pair[0].targetIds,['gap:purpose:a:solution','gap:purpose:a:effect']);assert.deepEqual(pair[0].modes,{solution:'required',effect:'optional'});assert.match(fill(pair[0]),/‘같은 얘기를 반복한다’라는 불편/);
+ const effect=asked({problem:'P',importance:'반복',solution:'카드로 고른다'});assert.equal(effect[0].subSession,'effect-check');assert.equal(effect[0].id,'gap:gap:purpose:a:effect','single-slot shapes keep their card id');assert.match(fill(effect[0]),/‘카드로 고른다’라는 방법으로 ‘반복’라는 불편/);
+ assert.equal(asked({problem:'P',importance:'반복',effect:'시간 절약'})[0].subSession,'bridge');assert.equal(asked({problem:'문제',solution:'S',effect:'E'})[0].subSession,'need-check');
+ const deferred=mk({problem:'P',importance:'I',solution:'S',effect:'E'});deferred.sharedMappings[0].nodeDecisions={'purpose:a:effect:2':{status:'deferred',reason:'수치 없음'}};
+ const revisit=agendaCards(deferred,'problem-solving').filter(c=>c.recommended);assert.equal(revisit.length,1);assert.equal(revisit[0].subSession,'revisit');assert.match(fill(revisit[0]),/‘수치 없음’라는 보류 이유/);
+});
+
+test('a pair answer fills both slots as one path; leaving the effect empty hands over to the effect check',()=>{
+ const base=(()=>{const d=formDraft();Object.assign(d.fields,{problem:'P',importance:'반복'});d.stage='ready';const s=formSubmission(d);return {id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation,requirements:{items:{...formPreparationItems(),effect:'optional'}},decision:{status:'accepted'}};})();
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},card=agendaCards(opening,'problem-solving').find(c=>c.subSession==='bridge-forward');
+ const draft=formDraft(null,null,card);assert.deepEqual(Object.keys(draft.fields),['solution','effect']);draft.fields.effect='시간을 줄인다';draft.fields.solution='카드로 고른다';draft.stage='ready';
+ const sub=formSubmission(draft);assert.deepEqual(sub.preparation.spans.map(s=>s.label),['solution','effect'],'slots are written in chain order');
+ const half=formDraft(null,null,card);half.fields.solution='카드로 고른다';half.stage='ready';const halfSub=formSubmission(half);
+ assert.deepEqual(missingPreparation(halfSub.preparation,halfSub.answer,{items:card.modes}),[],'the effect is recommended, not required');
+ const answered=(s,decision,id)=>({...opening,sharedMappings:[base,{id,uid:'u',roundId:'r',revision:1,content:s.answer,preparation:s.preparation,agenda:card,decision}]});
+ const pending=openingGraph(answered(sub,{status:'deferred'},'f'),'problem-solving');assert.ok(pending.edges.some(e=>e.from==='purpose:f'&&e.to==='purpose:f:effect:1'),'the pair stays one path before it is accepted');
+ const done=openingGraph(answered(sub,{status:'accepted'},'f'),'problem-solving');
+ assert.ok(!done.nodes.some(n=>n.temporary&&['solution','effect'].includes(n.role)),'both slots are filled');assert.ok(done.edges.some(e=>e.from==='purpose:a:importance:1'&&e.to==='purpose:f'));assert.ok(done.edges.some(e=>e.from==='purpose:f'&&e.to==='purpose:f:effect:1'));
+ const next=agendaCards(answered(halfSub,{status:'accepted'},'h'),'problem-solving').filter(c=>c.recommended);assert.equal(next[0].subSession,'effect-check');assert.match(next[0].questionValues.solution,/카드로 고른다/);
+});
+
+test('the facilitator can mark an agenda answer as not fitting its slot',()=>{
+ const card={id:'sub:bridge-forward:x',subSession:'bridge-forward',role:'solution',roles:['solution','effect'],targetIds:['gap:x:solution','gap:x:effect'],targetId:'gap:x:solution',fills:true,modes:{solution:'required',effect:'optional'}};
+ const d=formDraft(null,null,card);d.fields.solution='엉뚱한 답';d.stage='ready';const s=formSubmission(d),c={id:'c',uid:'one',revision:1,content:s.answer,preparation:s.preparation,agenda:card};
+ const meeting={id:'m',phase:'active',revision:1,requirements:{items:{}},candidates:[c],decisions:{},notes:{}},base={members:[],uid:'one',drafts:{},t:x=>x,esc:String,icon:x=>x};
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:'purpose:c'}),/data-workspace-action="meeting-misplaced" data-id="purpose:c"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:'purpose:c'}),/meeting-misplaced/);
+ const moved={...meeting,decisions:{'purpose:c':{status:'rejected',reason:'자리에 맞지 않음',misplaced:true}}};assert.match(renderMeeting({...base,meeting:moved,owner:true,selected:'purpose:c'}),/자리에 맞지 않아 메모로 옮겼어요/);
+});

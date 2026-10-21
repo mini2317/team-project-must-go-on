@@ -1,0 +1,24 @@
+name: Workspace checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm ci --prefix functions
+      - run: npm run check
+      - run: npm test
+      - run: npx --yes firebase-tools@15.17.0 emulators:exec --project demo-teamflow --only auth,firestore,functions,storage 'npm run test:functions'

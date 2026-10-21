@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "teamprojectmustgoon"
+  },
+  "targets": {
+    "teamprojectmustgoon": {
+      "hosting": {
+        "app": [
+          "team-project-must-go-on"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

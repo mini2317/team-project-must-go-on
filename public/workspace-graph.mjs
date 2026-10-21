@@ -1,0 +1,123 @@
+import {preparationGraph} from '../functions/preparation-graph.mjs';
+import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
+
+const NODE_WIDTH=248,NODE_HEIGHT=146;
+export function resizeGraph(layout) {
+  const points=[...layout.positions.values()];
+  layout.width=Math.max(500,...points.map(p=>p.x+(p.width??NODE_WIDTH)+100));
+  layout.height=Math.max(270,...points.map(p=>p.y+(p.height??NODE_HEIGHT)+100));
+  return layout;
+}
+export function dragPosition(start,dx,dy,zoom) {
+  return {...start,x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
+}
+export const openingGraph=preparationGraph;
+export function trimGraphSpace(positions){
+  if(!positions.size)return {x:0,y:0};
+  const x=Math.min(...[...positions.values()].map(p=>p.x))-44,y=Math.min(...[...positions.values()].map(p=>p.y))-44;
+  for(const p of positions.values()){p.x-=x;p.y-=y;}return {x,y};
+}
+export function layoutOpeningGraph(model,positions={},sizes={}){
+  const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
+  for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
+  model.edges.forEach((edge,i)=>{if(graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});
+  dagre.layout(graph);
+  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}));trimGraphSpace(placed);return resizeGraph({positions:placed});
+}
+const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
+// Drag physics: only edges pointing into the held card are elastic (they stretch up to a limit before pulling);
+// edges leaving it and every other edge keep their length, so cards further along follow naturally. Cards push each other apart. The held card stays under the pointer; nothing else moves unless a limit is hit.
+// ponytail: fixed slack, tune here if the strings feel too loose or too tight.
+export const stretchLimit=rest=>rest+Math.min(120,rest*.3);
+export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations=40}={}){
+  const p=new Map([...start].map(([id,v])=>[id,{...v}]));p.set(fixedId,{...fixedPos});
+  const shift=(id,dx,dy)=>{if(id===fixedId)return;const v=p.get(id);v.x+=dx;v.y+=dy;};
+  // Moves b by (dx,dy) and a by the opposite, splitting the correction when neither is held.
+  const share=(a,b,dx,dy)=>{if(a===fixedId)shift(b,dx,dy);else if(b===fixedId)shift(a,-dx,-dy);else{shift(a,-dx/2,-dy/2);shift(b,dx/2,dy/2);}};
+  const ids=[...p.keys()];
+  for(let k=0;k<iterations;k++){
+    let changed=false;
+    edges.forEach((e,i)=>{const a=p.get(e.from),b=p.get(e.to);if(!a||!b)return;
+      const ca=center(a),cb=center(b),d=Math.hypot(cb.x-ca.x,cb.y-ca.y),limit=e.to===fixedId?stretchLimit(rest[i]||0):rest[i]||0;if(rest[i]&&d>limit+.5){const over=d-limit;share(e.from,e.to,(ca.x-cb.x)/d*over,(ca.y-cb.y)/d*over);changed=true;}});
+    for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=p.get(ids[i]),b=p.get(ids[j]);
+      const ox=Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)+gap,oy=Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)+gap;if(ox<=.5||oy<=.5)continue;
+      const ca=center(a),cb=center(b);if(ox<oy)share(ids[i],ids[j],(cb.x>=ca.x?1:-1)*ox,0);else share(ids[i],ids[j],0,(cb.y>=ca.y?1:-1)*oy);changed=true;}
+    if(!changed)break;
+  }
+  // Cards pushed past the top/left edge bring the whole map back into view.
+  const minX=Math.min(0,...[...p.values()].map(v=>v.x)),minY=Math.min(0,...[...p.values()].map(v=>v.y));
+  if(minX<0||minY<0)for(const v of p.values()){v.x-=minX;v.y-=minY;}
+  return p;
+}
+export function fixedRoute(a,b){
+  const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
+  return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
+}
+// Shared map tools (idea map, meeting, records): re-layout, then zoom.
+export function mapControls(t,icon){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
+export function mountOpeningGraph(root,model,positions={},view={}){
+  if(!root?.querySelectorAll)return;
+  const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
+  const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
+  const layout=layoutOpeningGraph(model,positions,sizes);
+  const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+parent.width+100;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
+  for(const [id,p] of layout.positions)positions[id]={...p};
+  const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
+  function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}
+  const draw=()=>{
+    stage.style.width=`${Math.max(1,...[...layout.positions.values()].map(p=>p.x+p.width+44))}px`;
+    stage.style.height=`${Math.max(1,...[...layout.positions.values()].map(p=>p.y+p.height+44))}px`;
+    for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
+    const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
+    // Edge ports are fixed: always out of the source's right middle and into the target's left middle, wherever the nodes sit.
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to))}" marker-end="url(#cloud-arrow)"/>`).join('');
+    scale();
+  };
+  draw();
+  // A meeting map opens zoomed out just enough to fit its width (not below 60%) so one option reads on one screen.
+  if(firstView&&(root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined||root.dataset?.wrapMap!==undefined)&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
+  root.scrollLeft=view.left||0;root.scrollTop=view.top||0;
+  const zoomTo=value=>{const x=(root.scrollLeft+root.clientWidth/2)/zoom,y=(root.scrollTop+root.clientHeight/2)/zoom;zoom=Math.max(.001,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-root.clientWidth/2);root.scrollTop=Math.max(0,y*zoom-root.clientHeight/2);};
+  // Fit frames the cards themselves (not the whole stage), so no empty strip is shown on any side.
+  const fit=()=>{const boxes=[...layout.positions.values()];if(!boxes.length)return;const left=Math.min(...boxes.map(p=>p.x)),top=Math.min(...boxes.map(p=>p.y)),right=Math.max(...boxes.map(p=>p.x+p.width)),bottom=Math.max(...boxes.map(p=>p.y+p.height)),pad=24;
+    zoom=Math.max(.1,Math.min(2,(root.clientWidth-pad*2)/(right-left),(root.clientHeight-pad*2)/(bottom-top)));scale();root.scrollLeft=Math.max(0,left*zoom-pad);root.scrollTop=Math.max(0,top*zoom-pad);};
+  controls?.addEventListener('click',e=>{const action=e.target.closest('[data-cloud-zoom]')?.dataset.cloudZoom;if(!action)return;if(action==='fit'){fit();return;}zoomTo(action==='reset'?1:Math.max(.1,zoom+(action==='in'?.2:-.2)));});
+  root.addEventListener('scroll',()=>{view.left=root.scrollLeft;view.top=root.scrollTop;});
+  // Pinch (trackpad, or Ctrl/Cmd + wheel) zooms the map around the pointer instead of the whole page.
+  const zoomAt=(value,clientX,clientY)=>{const box=root.getBoundingClientRect?.()||{left:0,top:0},ox=clientX-box.left,oy=clientY-box.top,x=(root.scrollLeft+ox)/zoom,y=(root.scrollTop+oy)/zoom;zoom=Math.max(.1,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-ox);root.scrollTop=Math.max(0,y*zoom-oy);};
+  root.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomAt(zoom*Math.exp(-e.deltaY*.01),e.clientX,e.clientY);},{passive:false});
+  let pinchFrom=null;
+  root.addEventListener('gesturestart',e=>{e.preventDefault();pinchFrom=zoom;});
+  root.addEventListener('gesturechange',e=>{if(pinchFrom===null)return;e.preventDefault();zoomAt(pinchFrom*e.scale,e.clientX,e.clientY);});
+  root.addEventListener('gestureend',e=>{e.preventDefault();pinchFrom=null;});
+  if((root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
+  let drag=null,suppress=false;
+  // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
+  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input'))return;const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
+    drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
+    drag.pulled=new Set([...drag.target].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));ease(drag.target,drag.id);});
+  // Pulled cards glide toward where the strings put them rather than snapping there.
+  let easing=null,goal=null,held=null;
+  function ease(target,heldId){
+    goal=target;held=heldId||null;
+    if(held)layout.positions.set(held,{...target.get(held)});
+    if(easing)return;
+    const step=()=>{let moving=false;for(const [id,goalPos] of goal){const p=layout.positions.get(id);if(!p||id===held&&drag)continue;const dx=goalPos.x-p.x,dy=goalPos.y-p.y;if(Math.abs(dx)<.5&&Math.abs(dy)<.5){layout.positions.set(id,{...goalPos});continue;}moving=true;layout.positions.set(id,{...p,x:p.x+dx*.28,y:p.y+dy*.28});}
+      draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
+    if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
+  }
+  const release=e=>{if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
+  root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
+  root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
+  // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.
+  root.addEventListener('click',e=>{const card=e.target.closest('[data-cloud-node]');if(card)view.focusId=card.dataset.cloudNode;});
+  root.addEventListener('keydown',e=>{if(e.target.matches?.('textarea,input'))return;const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];if(!step)return;
+    const current=e.target.closest('[data-cloud-node]')||cards.find(c=>c.getAttribute('aria-pressed')==='true');
+    if(current&&!e.shiftKey){const from=center(layout.positions.get(current.dataset.cloudNode)),[sx,sy]=step;
+      const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});
+      // Only an unambiguous single neighbor is selected; otherwise the key does nothing.
+      if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
+    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);trimGraphSpace(layout.positions);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
+  if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
+}

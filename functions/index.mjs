@@ -1,0 +1,15 @@
+import {initializeApp} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+import {defineSecret} from 'firebase-functions/params';
+import {recommendMemo} from './memo-suggestions.mjs';
+import {onCall,HttpsError} from 'firebase-functions/v2/https';
+import {handleWorkspace} from './workspace.mjs';
+
+initializeApp();
+export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore()));
+
+const jevKey=defineSecret('TYPESAFE_API_KEY');
+export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{
+  if(request.data?.action!=='memos.recommend')throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
+  return handleWorkspace(request,getFirestore(),{recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value())});
+});

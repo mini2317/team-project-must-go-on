@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 프로젝트·프로필·초대는 권한을 검사하는 callable 함수에서만 접근한다.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
