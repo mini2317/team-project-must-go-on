@@ -647,5 +647,6 @@
   "이 자리에 맞지 않음": "Doesn't fit here",
   "제외와 달리 내용은 메모로 남고, 이 자리는 다시 비어요.": "Unlike excluding, the text is kept as a memo and this slot becomes empty again.",
   "자리에 맞지 않아 메모로 옮겼어요.": "Moved to a memo because it didn't fit here.",
-  "자리에 맞지 않음": "Doesn't fit here"
+  "자리에 맞지 않음": "Doesn't fit here",
+  "노드에서 떼기": "Detach from node"
 }
