@@ -834,3 +834,8 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .history-timeline button>strong{padding:8px 12px 2px;font-size:13px;font-weight:550;line-height:1.5;color:#263149;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .history-timeline button>small{padding:0 12px 9px;font-size:11px;color:var(--muted)}
 .history-timeline button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px #dfe4ff}.history-timeline button[aria-pressed=true]>span{background:#dfe4ff;color:#3646a8}
+/* Headings removed from team / ideas / records: their action buttons sit on the right. */
+.team-directory>header>.team-actions,.cloud-ideas>header>div{margin-left:auto}
+/* Markdown report: one copy button over a read-only, monospace text box. */
+.history-markdown>div{display:flex;justify-content:flex-end;margin-bottom:12px}.history-markdown>div button{display:inline-flex;align-items:center;gap:6px}
+.history-markdown textarea{width:100%;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:16px;border:1px solid var(--line);border-radius:10px;background:#f8f9fc;color:#263149;resize:vertical;white-space:pre;overflow:auto}

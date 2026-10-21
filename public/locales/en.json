@@ -535,5 +535,19 @@
   "노드로 보기": "Node view",
   "회의록": "Minutes",
   "기록 보기 방식": "Record view",
-  "Gmail": "Gmail"
+  "Gmail": "Gmail",
+  "마크다운": "Markdown",
+  "질문": "Question",
+  "안건": "Agenda",
+  "결과": "Result",
+  "안별 결과": "Results by option",
+  "비어 있음": "empty",
+  "문구 수정": "text edited",
+  "이번 회의에서 바뀐 것": "Changed in this meeting",
+  "없음": "None",
+  "현재 아이디어 맵": "Current idea map",
+  "채택된 내용": "Accepted",
+  "보류 중인 내용": "Deferred",
+  "비어 있는 칸": "Empty slots",
+  "비어 있던 {label} 칸": "the empty {label} slot"
 }

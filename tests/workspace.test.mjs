@@ -1,4 +1,4 @@
-import {historyGraph,renderHistory} from '../public/history.mjs';
+import {historyGraph,renderHistory,meetingMarkdown} from '../public/history.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
 import {formDraft,formSubmission,mountPreparationForm} from '../public/preparation-form.mjs';
@@ -773,6 +773,15 @@ test('history retains dropped connected nodes and complete text, and never edits
  const minutes=renderHistory({history:[kept],view:'minutes',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,icon:()=>'',esc:String,dateLabel:String});
  assert.doesNotMatch(minutes,/data-history-map/);assert.match(minutes,/작성자님의 A안/);assert.match(minutes,/함께 진행/);assert.match(minutes,/minutes-memo">다음에 재 보기/);assert.match(minutes,/minutes-followup/);
  const order=[...minutes.matchAll(/<li class="minutes-[a-z]+"><span>([^<]+?)\s*</g)].map(m=>m[1]);assert.deepEqual(order,['해결하려는 문제','해결이 필요한 이유','해결법','기대효과'],'minutes follow the link order with empty slots in place');
+ const tt=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x;
+ const next={...kept,id:'next',completedAt:300,decisions:{'purpose:past':{status:'accepted',reason:'',by:'one'},'purpose:past:effect:2':{status:'accepted',reason:'근거 확인',by:'one'}},memos:{},edits:{'purpose:past:importance:1':{content:'바뀐 피해',by:'one'}}};
+ const current={nodes:[{id:'a',kind:'element',label:'기대효과',content:'예상 변화',decision:{status:'accepted'}},{id:'g',kind:'gap',temporary:true,label:'해결법'}]};
+ const md=meetingMarkdown(next,[next,kept],{members:[{uid:'one',name:'작성자'}],t:tt,dateLabel:String,current});
+ assert.match(md,/^# 2번째 회의 · 300\n/);assert.match(md,/### 작성자님의 A안 — 채택\n/);assert.match(md,/- 기대효과: 예상 변화 → 채택 \(이유: 근거 확인\)/);assert.match(md,/- 해결법: \(비어 있음\)/);
+ assert.match(md,/## 이번 회의에서 바뀐 것\n- 기대효과: 보류 → 채택\n- 해결이 필요한 이유 문구 수정: "반복되는 피해" → "바뀐 피해"/);
+ assert.match(md,/## 현재 아이디어 맵\n- 채택 1 · 보류 0 · 제외 0\n\n### 채택된 내용\n- 기대효과: 예상 변화\n\n### 비어 있는 칸\n- 해결법\n$/);
+ assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[기대효과\] 다음에 재 보기/);
+ const tab=renderHistory({history:[kept],view:'markdown',members:[],t:tt,icon:()=>'',esc:String,dateLabel:String});assert.match(tab,/data-workspace-action="history-copy"/);assert.match(tab,/<textarea readonly data-history-markdown[^>]*># 1번째 회의/);
 });
 
 test('meeting edits and memos are separate from the frozen source and have a linked add affordance only for the owner',()=>{
