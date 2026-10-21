@@ -520,5 +520,19 @@
   "메모 이어서 이야기하기": "Continue from a memo",
   "회의에서 나중에 이야기할 내용으로 남긴 메모예요.": "This memo was left in the meeting for a later discussion.",
   "나중에 이야기할 메모": "Memos for later discussion",
-  "파란 점선으로 맵에 남고, 다음 안건 후보로 이어져요.": "These remain on the map with blue dashed lines and become next-agenda candidates."
+  "파란 점선으로 맵에 남고, 다음 안건 후보로 이어져요.": "These remain on the map with blue dashed lines and become next-agenda candidates.",
+  "정렬": "Sort",
+  "최근 업데이트순": "Recently updated",
+  "이름순": "Name",
+  "프로젝트 생성일순": "Recently created",
+  "다음 안건 정하기": "Choose next topics",
+  "담은 안건 함께 준비하기": "Prepare selected topics",
+  "함께 준비할 안건": "Topics to prepare",
+  "{ready}/{total}개 안건 준비 완료": "{ready}/{total} topics ready",
+  "각 안건마다 한 개 이상의 준비를 마친 뒤 회의를 시작해 주세요.": "Prepare at least one proposal for each topic before starting the meeting.",
+  "준비할 안건은 한 번에 20개까지 담을 수 있습니다.": "You can select up to 20 topics at a time.",
+  "저장된 안건을 다른 안건으로 바꿀 수 없습니다.": "A saved proposal cannot be moved to another topic.",
+  "노드로 보기": "Node view",
+  "회의록": "Minutes",
+  "기록 보기 방식": "Record view"
 }

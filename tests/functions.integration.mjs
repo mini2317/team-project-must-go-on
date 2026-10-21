@@ -384,3 +384,29 @@ test('required form fields are enforced by Functions, incomplete drafts survive 
  const legacy={...formSubmission(draft),expectedRevision:3};legacy.preparation.schema='purpose-v1';legacy.preparation.spans=legacy.preparation.spans.filter(s=>s.label!=='effect').map(s=>({...s,label:s.label==='problem'?'goal':s.label}));await rejects(call(who,'projects.answer',{projectId,...legacy}),'INVALID_ARGUMENT');
  const bad={...formSubmission(draft),expectedRevision:3};bad.preparation.spans[0].label='goal';await rejects(call(who,'projects.answer',{projectId,...bad}),'INVALID_ARGUMENT');
 });
+
+test('a batch prepares same-role agendas separately and carries every target into one meeting',async()=>{
+ const owner=await savedUser('batchowner'),member=await savedUser('batchmember'),projectId=(await call(owner,'projects.create',{name:'여러 안건 함께',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'첫 문제',importance:'첫 피해',effect:'첫 변화'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const initialProposal=randomUUID();d.fields.problem='다른 문제';await call(owner,'projects.answer',{projectId,proposalId:initialProposal,...formSubmission(d)});
+ const begin=async()=>{const v=await call(owner,'projects.get',{projectId});return call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))});};
+ let {meeting}=await begin();for(const c of meeting.candidates)meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+c.id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ const view=await call(owner,'projects.get',{projectId}),cards=agendaCards(view.opening,'problem-solving').filter(c=>c.fills&&c.role==='solution');assert.equal(cards.length,2);let revision=0;
+ for(const card of cards)revision=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:revision,cardId:card.id,choice:'queued'})).plan.revision;
+ const request={projectId,meetingId:meeting.id,expectedRevision:revision,cardIds:cards.map(c=>c.id)};
+ await rejects(call(member,'agendas.start',request),'PERMISSION_DENIED');await rejects(call(owner,'agendas.start',{...request,cardIds:[cards[0].id,cards[0].id]}),'INVALID_ARGUMENT');
+ const batch=await call(owner,'agendas.start',request),roundId=batch.roundId;assert.equal(batch.agendas.length,2);await rejects(call(owner,'agendas.start',request),'FAILED_PRECONDITION');
+ const answer=formDraft(null,null,cards[0]);answer.fields.solution='첫 안건의 해결법';answer.stage='ready';
+ await rejects(call(owner,'projects.answer',{projectId,roundId,...formSubmission(answer)}),'INVALID_ARGUMENT');
+ await call(owner,'projects.answer',{projectId,roundId,agendaId:cards[0].id,...formSubmission(answer)});await rejects(begin(),'FAILED_PRECONDITION');
+ await rejects(call(owner,'projects.answer',{projectId,roundId,agendaId:cards[1].id,...formSubmission({...answer,revision:1})}),'INVALID_ARGUMENT');
+ const second=randomUUID();answer.fields.solution='다른 안건의 해결법';await call(owner,'projects.answer',{projectId,roundId,agendaId:cards[1].id,proposalId:second,...formSubmission(answer)});
+ const privateView=await call(member,'projects.get',{projectId});assert.deepEqual(privateView.opening.answers,[]);assert.equal(privateView.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).length,2);
+ let follow=(await begin()).meeting;assert.deepEqual(follow.candidates.map(c=>c.agenda.id).sort(),cards.map(c=>c.id).sort());
+ for(const c of follow.candidates)follow=(await call(owner,'meetings.review',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision,nodeId:'purpose:'+c.id,status:'accepted',reason:''})).meeting;
+ const result=await call(owner,'meetings.finish',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision}),graph=preparationGraph({schema:'purpose-v1',sharedMappings:result.sharedMappings,answers:[]},'problem-solving');
+ for(const card of cards){assert.ok(!graph.nodes.some(n=>n.id===card.targetId));const node=graph.nodes.find(n=>n.agenda?.id===card.id);assert.ok(node);assert.equal(node.content,card.id===cards[0].id?'첫 안건의 해결법':'다른 안건의 해결법');}
+ const history=(await call(owner,'projects.get',{projectId})).opening.history;assert.equal(history.length,2);assert.equal(history[0].candidates.length,2);
+});
