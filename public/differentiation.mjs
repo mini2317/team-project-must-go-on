@@ -18,9 +18,9 @@ export const QUESTIONS = [
     reason:'제안 방식에 부담 감소라는 편익이 연결돼 있지만, 둘을 잇는 작동 원리의 기록은 확인되지 않습니다.',
     inputs:['problem','solution','alternative','benefit','comparison'], output:'mechanism', links:[['solution','explained_by','answer'],['answer','explains','benefit']]},
   {id:'verification', ruleId:'plan-verification', title:'준비 부담이 줄었는지 무엇을 비교해 확인할까요?', short:'편익 검증 방법', label:'검증 계획',
-    prompt:'비교할 과업과 방식, 관찰할 시간·행동·오류를 적어 주세요. 계획을 남기는 것이 효과를 입증하는 것은 아닙니다.',
+    prompt:'비교할 과업과 방식, 관찰할 시간/행동/오류를 적어 주세요. 계획을 남기는 것이 효과를 입증하는 것은 아닙니다.',
     placeholder:'같은 과업에서 … 방식과 … 방식을 비교한다. …을 관찰하고, …이면 다시 검토한다.',
-    reason:'기대효과는 주장으로 남아 있습니다. 실제 편익을 확인할 비교·관찰 방법의 기록이 필요합니다.',
+    reason:'기대효과는 주장으로 남아 있습니다. 실제 편익을 확인할 비교/관찰 방법의 기록이 필요합니다.',
     inputs:['problem','solution','alternative','benefit','comparison','mechanism'], output:'verification', links:[['benefit','tested_by','answer']]}
 ];
 const clone = value => structuredClone(value);

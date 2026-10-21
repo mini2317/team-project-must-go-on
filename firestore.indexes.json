@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {"collectionGroup": "tmgo_invites", "fieldPath": "cleanupAt", "ttl": true, "indexes": []},
+    {"collectionGroup": "tmgo_limits", "fieldPath": "cleanupAt", "ttl": true, "indexes": []}
+  ]
+}

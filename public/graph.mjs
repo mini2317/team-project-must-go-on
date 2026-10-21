@@ -118,7 +118,7 @@ export function withMissingElements(graph) {
     for(const [type,relation] of Object.entries({subject:'has_subject',context:'occurs_in',observation:'manifests_as'})) {
       if(edges.some(e=>e.from===problem.id && e.relation===relation)) continue;
       const id=`missing:${problem.id}:${type}`;
-      nodes.push({id,type,title:{subject:'누가 겪는 문제인가요?',context:'언제·어디서 발생하나요?',observation:'어떤 점이 불편한가요?'}[type],temporary:true,parentId:problem.id});
+      nodes.push({id,type,title:{subject:'누가 겪는 문제인가요?',context:'언제/어디서 발생하나요?',observation:'어떤 점이 불편한가요?'}[type],temporary:true,parentId:problem.id});
       edges.push({from:problem.id,to:id,relation,temporary:true});
     }
   }
