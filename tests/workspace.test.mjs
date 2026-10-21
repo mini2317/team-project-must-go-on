@@ -675,6 +675,7 @@ test('Dagre places unequal nodes left to right without overlap and keeps manual 
  const cyclic=layoutOpeningGraph({nodes,edges:[...edges,{from:'e',to:'a'}]}, {},sizes);assert.ok([...cyclic.positions.values()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
 });
 test('zoom scales the full canvas and pointer movement, restores 100% and fits without changing model positions',()=>{
+ const markup=mapControls(x=>x,name=>`<svg data-icon="${name}"></svg>`);assert.match(markup,/data-cloud-zoom="reset"[^>]*aria-label="배율 100%로 복원"/);assert.match(markup,/data-cloud-zoom="fit"[^>]*aria-label="전체 보기"[^>]*><svg data-icon="fit"><\/svg><\/button>/);
  const model={nodes:[{id:'a'},{id:'b'}],edges:[{from:'a',to:'b'}]},positions={},view={},events={},zoomEvents={},output={},surface={style:{}},edges={};
  const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150,setPointerCapture(){}})),svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
  const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
@@ -720,6 +721,15 @@ test('forms reject repeated incomplete completion, retain drafts, and permit emp
  d.fields.problem='어려운 결정';d.fields.importance='  ';await finish();await finish();assert.equal(d.stage,'write');assert.equal(calls.length,0);assert.match(root.innerHTML,/aria-invalid="true"/);assert.match(root.innerHTML,/이 문제로 어떤 불편이나 피해/);
  d.fields.importance='팀원 사이에 갈등이 생긴다';await finish();assert.equal(d.stage,'ready');assert.equal(calls.length,1);assert.equal(d.fields.effect,'');
  assert.match(root.innerHTML,/준비한 내용/);assert.doesNotMatch(root.innerHTML,/형광펜|BERT|다시 누르면/);
+});
+test('preparation forms hide excluded saved content and group required questions before recommended ones',()=>{
+ for(const stage of ['write','ready']){
+  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'보존할 해결법',evidence:'보존할 자료'});d.stage=stage;const before=structuredClone(d),root={innerHTML:'',querySelectorAll:()=>[],addEventListener(){}};
+  mountPreparationForm(root,d,{t:x=>x,icon:name=>`<svg data-icon="${name}"></svg>`,esc:String,requirements:{items:{importance:'optional',effect:'required',solution:'later',evidence:'later'}},save:async()=>{}});
+  assert.doesNotMatch(root.innerHTML,/보존할 해결법|보존할 자료|preparation-solution|preparation-evidence/);
+  assert.ok(root.innerHTML.indexOf('preparation-effect')<root.innerHTML.indexOf('preparation-importance'));assert.match(root.innerHTML,/preparation-group mode-optional/);assert.match(root.innerHTML,/data-icon="check"/);assert.match(root.innerHTML,/data-icon="triangle"/);
+  assert.deepEqual(d,before);assert.ok(formSubmission(d).answer.includes('보존할 해결법'));
+ }
 });
 test('form graph starts at the problem (no empty bundle node) and keeps the rationale claim and expected effect',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'결정이 어렵다',importance:'회의가 길어진다',effect:'회의 시간을 줄인다'});d.stage='ready';const input=formSubmission(d),opening={schema:'purpose-v1',requirements:{items:formPreparationItems()},answers:[{uid:'one',revision:1,content:input.answer,preparation:input.preparation}],mappings:[]},before=structuredClone(opening);
