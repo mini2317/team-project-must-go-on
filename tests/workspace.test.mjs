@@ -416,7 +416,7 @@ test('preparation scope keeps the goal always required and lists three states fo
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
  assert.match(f.app.innerHTML,/aria-label="해결법 · 권장" checked/);assert.match(f.app.innerHTML,/aria-label="자료 · 이번엔 제외" checked/);
- assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,9);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.match(f.app.innerHTML,/항상 필수/);
+ assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,9);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결·달성하려는 것/);
  assert.match(f.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should we prepare this time/);
 });
@@ -564,7 +564,7 @@ test('contacts without an explicit public choice are hidden from teammates; the 
 test('the first-session navigator lists the scope with mode colors and only owners get the edit button',()=>{
  const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
  const owner=render(true),member=render(false);
- assert.match(owner,/class="prep-scope"/);assert.match(owner,/<li class="mode-required">/);assert.match(owner,/<ul class="prep-recommended"><li class="mode-optional">/);assert.doesNotMatch(owner,/해결법|자료/);assert.ok(owner.indexOf('mode-required')<owner.indexOf('mode-optional'));
+ assert.match(owner,/class="prep-scope"/);assert.doesNotMatch(owner,/<li class="mode-required">|<strong>해결·달성하려는 것<\/strong>/);assert.match(owner,/<ul class="prep-recommended"><li class="mode-optional">/);assert.doesNotMatch(owner,/해결법|자료/);assert.doesNotMatch(owner,/항상 필수|is-locked/);
  assert.match(owner,/data-workspace-action="requirements-edit"/);assert.doesNotMatch(member,/requirements-edit/);assert.doesNotMatch(owner,/first-preparation-list/);
 });
 
@@ -633,4 +633,9 @@ test('multiple preparations have proposal navigation while meeting start stays i
  const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-proposals/);assert.match(f.app.innerHTML,/안 2/);assert.doesNotMatch(f.app.innerHTML,/<h2>논의<\/h2>/);
  assert.ok(f.app.innerHTML.indexOf('data-meeting-entry')<f.app.innerHTML.indexOf('class="discussion-content"'));assert.match(f.app.innerHTML,/2개 안 준비 완료/);
  await f.click('proposal-select',null,'second');assert.match(f.app.innerHTML,/data-id="second" aria-current="page"/);
+});
+test('goal-only preparation hides the empty scope card and retains scope editing without changing required semantics',()=>{
+ const render=canEditScope=>{const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){}};mountFirstSession(root,firstSessionDraft(),{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'later',solution:'later',evidence:'later'}},canEditScope});return root.innerHTML;};
+ assert.doesNotMatch(render(true),/class="prep-scope"|<ul><\/ul>|<strong>해결·달성하려는 것<\/strong>/);assert.match(render(true),/requirements-edit/);assert.doesNotMatch(render(false),/requirements-edit/);
+ assert.equal(preparationItems({items:{goal:'later'}}).goal,'required');
 });
