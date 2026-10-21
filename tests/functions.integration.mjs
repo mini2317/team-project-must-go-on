@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
+import {formDraft,formSubmission} from '../public/preparation-form.mjs';
+import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/mock.mjs';
 
 const project='demo-teamflow';
@@ -62,7 +64,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const result=await call(owner,'projects.requirements',input);assert.deepEqual(result.requirements,{revision:1,items});
     await rejects(call(owner,'projects.requirements',{...input,items:{...items,solution:'later'}}),'FAILED_PRECONDITION');
     const shared=(await call(member,'projects.get',{projectId:id})).opening;assert.deepEqual(shared.requirements,result.requirements);assert.deepEqual(shared.answers,initial.answers);assert.deepEqual(shared.mappings,initial.mappings);
-    const answer='해결법: 도구 만들기\n자료: 참고 링크',preparation={schema:'purpose-v1',stage:'review',statement:'도구 만들기',reason:'',spans:[{label:'solution',start:0,end:11},{label:'evidence',start:12,end:21}]};
+    const answer='목표\n해결법: 도구 만들기\n자료: 참고 링크',preparation={schema:'purpose-v1',stage:'review',statement:'도구 만들기',reason:'',spans:[{label:'goal',start:0,end:2},{label:'solution',start:3,end:14},{label:'evidence',start:15,end:24}]};
     const own=(await call(outsider,'projects.create',{name:'준비 범위 보존',projectType:'problem-solving',requestId:randomUUID()})).project.id;
     await call(outsider,'projects.start',{projectId:own,expectedRevision:0,items});
     const connected=await call(outsider,'projects.connect',{projectId:own,expectedRevision:0,answer,preparation});
@@ -138,8 +140,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
-    assert.match(start.opening.question,/해결하거나 달성/);// Same base question; the game project's scope also includes the solution item, so its question adds that sentence.
-    assert.ok(game.opening.question.startsWith(start.opening.question));assert.match(game.opening.question,/어떤 방법으로 해결하거나 달성할 수 있나요\?$/);
+    assert.match(start.opening.question,/어떤 문제를 해결/);assert.match(start.opening.question,/어떤 불편이나 피해/);assert.match(start.opening.question,/누구에게 무엇이 달라/);
+    assert.match(game.opening.question,/해결하거나 달성/);assert.match(game.opening.question,/어떤 방법으로 해결하거나 달성할 수 있나요\?$/);
     await call(owner,'projects.start',{projectId:problem.id,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
     await call(owner,'projects.answer',{projectId:problem.id,answer:raw,preparation:prep,expectedRevision:0});
@@ -225,7 +227,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const created=(await call(owner,'projects.create',{name:'소유권 보존 검사',projectType:'game',requestId:randomUUID()})).project;
     const projectId=created.id,[invite,repeated]=await Promise.all([call(owner,'invites.create',{projectId}),call(owner,'invites.create',{projectId})]);assert.deepEqual(repeated,invite);await call(member,'invites.accept',{code:invite.code});
     await call(owner,'projects.start',{projectId,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
-    await call(owner,'projects.connect',{projectId,answer:'  보존할 원문\n두 번째 줄',expectedRevision:0,preparation:{schema:'purpose-v1',stage:'review',spans:[{label:'goal',start:2,end:8}],statement:'보존할 목표',reason:''}});
+    await call(owner,'projects.connect',{projectId,answer:'  보존할 원문\n두 번째 줄',expectedRevision:0,preparation:{schema:'purpose-v1',stage:'review',spans:[{label:'goal',start:2,end:8},{label:'importance',start:9,end:15}],statement:'보존할 목표',reason:''}});
     const before=await call(owner,'projects.get',{projectId}),input={projectId,newOwnerUid:member.uid,expectedRevision:before.project.accessRevision};
     await rejects(call(member,'projects.transfer',input),'PERMISSION_DENIED');await rejects(call(outsider,'projects.transfer',input),'PERMISSION_DENIED');
     for(const invalid of [{...input,newOwnerUid:owner.uid},{...input,newOwnerUid:outsider.uid},{...input,newOwnerUid:''},{...input,ownerId:member.uid}])await rejects(call(owner,'projects.transfer',invalid),'INVALID_ARGUMENT');
@@ -316,4 +318,24 @@ test('callable authentication, onboarding, project ownership, invitation and con
     for(let i=0;i<20;i++)await rejects(call(spammer,'invites.preview',{code:'x'.repeat(22)}),'NOT_FOUND');
     await rejects(call(spammer,'invites.preview',{code:'x'.repeat(22)}),'RESOURCE_EXHAUSTED');
   });
+});
+
+test('required form fields are enforced by Functions, incomplete drafts survive and scope changes invalidate readiness',async()=>{
+ const who=await savedUser('required-form'),projectId=(await call(who,'projects.create',{name:'필수 폼 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const items=formPreparationItems();const initial=await call(who,'projects.get',{projectId});assert.deepEqual(initial.opening.requirements.items,items);
+ await call(who,'projects.start',{projectId,items,expectedRevision:0});
+ const draft=formDraft();draft.fields.problem='의사결정이 어렵다';draft.stage='ready';const partial=formSubmission(draft);
+ await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');
+ draft.stage='write';await call(who,'projects.answer',{projectId,...formSubmission(draft)});draft.revision=1;
+ assert.equal((await call(who,'projects.get',{projectId})).opening.answers[0].preparation.stage,'write');
+ Object.assign(draft.fields,{importance:'팀원들이 반복 회의로 시간을 쓴다',effect:'회의 시간을 줄일 수 있다'});draft.stage='ready';
+ await call(who,'projects.answer',{projectId,...formSubmission(draft)});draft.revision=2;
+ const ready=(await call(who,'projects.get',{projectId})).opening;assert.equal(ready.preparations[0].missingRequired,false);assert.equal(ready.answers[0].preparation.schema,FORM_SCHEMA);
+ await call(who,'projects.requirements',{projectId,items:{...items,solution:'required'},expectedRevision:1});
+ const changed=(await call(who,'projects.get',{projectId}));assert.equal(changed.opening.preparations[0].missingRequired,true);assert.equal(changed.opening.answers[0].revision,2);
+ await rejects(call(who,'meetings.start',{projectId,expectedRevision:0,scopeRevision:2,accessRevision:changed.project.accessRevision,answerRevisions:{[who.uid]:2}}),'FAILED_PRECONDITION');
+ draft.fields.solution='논의 흐름을 보여 주는 도구를 만든다';await call(who,'projects.answer',{projectId,...formSubmission(draft)});
+ const meeting=await call(who,'meetings.start',{projectId,expectedRevision:0,scopeRevision:2,accessRevision:changed.project.accessRevision,answerRevisions:{[who.uid]:3}});assert.equal(meeting.meeting.candidates.length,1);
+ const legacy={...formSubmission(draft),expectedRevision:3};legacy.preparation.schema='purpose-v1';legacy.preparation.spans=legacy.preparation.spans.filter(s=>s.label!=='effect').map(s=>({...s,label:s.label==='problem'?'goal':s.label}));await rejects(call(who,'projects.answer',{projectId,...legacy}),'INVALID_ARGUMENT');
+ const bad={...formSubmission(draft),expectedRevision:3};bad.preparation.spans[0].label='goal';await rejects(call(who,'projects.answer',{projectId,...bad}),'INVALID_ARGUMENT');
 });
