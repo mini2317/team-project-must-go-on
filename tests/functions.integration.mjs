@@ -44,6 +44,7 @@ test('next agendas preserve meeting history, isolate drafts and reject stale rou
  follow=(await call(owner,'meetings.review',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision,nodeId:`purpose:${follow.candidates[0].id}`,status:'accepted',reason:'채택'})).meeting;
  const result=await call(owner,'meetings.finish',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision});assert.equal(result.sharedMappings.length,2);assert.deepEqual(result.sharedMappings.find(m=>m.id===snapshot[0].id),snapshot[0]);
  const graph=preparationGraph({schema:'purpose-v1',sharedMappings:result.sharedMappings,answers:[]},'problem-solving');assert.ok(!graph.nodes.some(n=>n.id===card.targetId));assert.ok(graph.nodes.some(n=>n.content===fresh.fields.solution));
+ const history=(await call(member,'projects.get',{projectId})).opening.history;assert.deepEqual(history.map(m=>m.id),[follow.id,meeting.id],'members see finished meetings newest first');assert.equal(history[1].decisions[`purpose:${meeting.candidates[0].id}`].reason,'다음 단계 진행');
 });
 
 test('callable authentication, onboarding, project ownership, invitation and contacts end to end',async t=>{

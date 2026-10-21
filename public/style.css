@@ -772,6 +772,9 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node.gap>span{background:repeating-linear-gradient(135deg,var(--node-head) 0 10px,#ffffff99 10px 20px)}
 .cloud-map-node.meeting-accepted,.cloud-map-node.meeting-deferred{border-style:solid;border-color:var(--node-line)}
 .cloud-map-node.gap.meeting-accepted,.cloud-map-node.gap.meeting-deferred{border-style:dashed}
+/* Empty slots are just a faint outline with their label; deferred cards get an amber border next to their mark. */
+.cloud-map-node.gap{opacity:.45}
+.cloud-map-node.meeting-deferred{border:2px solid #f59e0b}.cloud-map-node.gap.meeting-deferred{border-style:dashed}
 .cloud-map-node[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
 /* Wrap-up step: content grouped by what the meeting decided. */
 .meeting-wrap-step{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px}
@@ -782,3 +785,10 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .wrap-group li{padding:12px 14px;border-radius:10px;background:#f7f8fb}.wrap-group.wrap-accepted li{background:#effaf3}.wrap-group.wrap-deferred li{background:#fdf8e7}.wrap-group.wrap-rejected li{background:#fbf1f1}
 .wrap-owner{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}.wrap-group li strong{font-size:15px;font-weight:550;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .meeting-wrap-step .meeting-actions{display:flex;justify-content:space-between;gap:12px;margin-top:10px}
+/* Versions: one card per finished meeting, reusing the wrap-up outcome groups. */
+.version-history{max-width:1120px;margin:0 auto}.version-history>h2{font-size:16px;color:#63718a;font-weight:500;margin-bottom:24px}
+.version-entry{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px 28px;margin-bottom:20px}
+.version-entry header h3{font-size:18px;margin:0;display:flex;align-items:baseline;gap:10px}.version-entry header h3 small{font-size:13px;color:var(--muted);font-weight:500}
+.version-entry header p{margin:8px 0 4px;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}.version-entry header>small{display:block;margin-bottom:12px;font-size:13px;color:var(--muted)}
+.wrap-reason{margin:8px 0 0;font-size:13px;color:#5b6780;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.team-member>.member-transfer{margin-top:14px;padding:6px 12px;font-size:13px;color:#4559c5}

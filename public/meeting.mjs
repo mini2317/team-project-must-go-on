@@ -2,6 +2,7 @@ import {openingGraph,mapControls} from './workspace-graph.mjs';
 
 const statuses={accepted:'채택',deferred:'보류',rejected:'제외'};
 const MARK_ICONS={accepted:'check',deferred:'minus',rejected:'close'};
+export const decisionMark=(status,t,icon)=>status?`<i class="decision-mark decision-${status}" title="${t(statuses[status])}" aria-hidden="true">${icon(MARK_ICONS[status])}</i><span class="sr-only">${t(statuses[status])}</span>`:`<i class="decision-mark is-none" aria-hidden="true"></i><span class="sr-only">${t('아직 판단하지 않음')}</span>`;
 export function meetingGraph(meeting){
   const model=openingGraph({schema:'purpose-v1',question:meeting.question,requirements:meeting.requirements,mappings:meeting.candidates,answers:[]},'problem-solving');
   for(const node of model.nodes){
@@ -9,6 +10,15 @@ export function meetingGraph(meeting){
     if(candidate){node.candidateId=candidate.id;node.decision=meeting.decisions[node.id]||meeting.decisions[`purpose:${candidate.id}`]||null;}
   }
   return model;
+}
+// Proposals get short names people can call out in a meeting ("A안", "B안") instead of their raw text.
+const proposalLabel=(meeting,c,name,t)=>{const i=meeting.candidates.indexOf(c);return t('{name}님의 {letter}안',{name:name(c.uid),letter:i<26?String.fromCharCode(65+i):String(i+1)});};
+// Actual content grouped by what each decision did to it; used by the wrap-up preview and the version history.
+export function outcomeGroups(meeting,{name,t,esc,icon,outcomes}){
+  const full=meetingGraph(meeting),root=n=>meeting.decisions[`purpose:${n.candidateId}`];
+  // A dropped proposal is not drawn at all, so all of its nodes are dropped regardless of their own decisions.
+  const status=n=>root(n)?.status==='rejected'?'rejected':n.decision?.status||'deferred',items=full.nodes.filter(n=>n.candidateId&&!n.temporary&&n.content);
+  return outcomes.map(([id,title,hint])=>{const list=items.filter(n=>status(n)===id);return list.length?`<section class="wrap-group wrap-${id}"><h4>${decisionMark(id,t,icon)} ${t(title)} <small>${list.length}</small></h4>${hint?`<p>${t(hint)}</p>`:''}<ul>${list.map(n=>{const reason=meeting.decisions[n.id]?.reason||root(n)?.reason;return `<li><span class="wrap-owner">${esc(proposalLabel(meeting,meeting.candidates.find(c=>c.id===n.candidateId),name,t))} · ${t(n.label||'제안')}</span><strong>${esc(n.content.length>140?n.content.slice(0,140)+'…':n.content)}</strong>${reason?`<p class="wrap-reason">${esc(reason)}</p>`:''}</li>`;}).join('')}</ul></section>`:'';}).join('');
 }
 // The meeting shows one proposal at a time: the one chosen in the tabs, or the one the selected node belongs to.
 export function meetingFocus(meeting,selected){
@@ -19,25 +29,22 @@ export function meetingFocus(meeting,selected){
 }
 export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirming,t,esc,icon}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),full=meetingGraph(meeting);
-  // Proposals get short names people can call out in a meeting ("A안", "B안") instead of their raw text.
-  const proposalName=c=>{const i=meeting.candidates.indexOf(c);return t('{name}님의 {letter}안',{name:name(c.uid),letter:i<26?String.fromCharCode(65+i):String(i+1)});};
-  const mark=status=>status?`<i class="decision-mark decision-${status}" title="${t(statuses[status])}" aria-hidden="true">${icon(MARK_ICONS[status])}</i><span class="sr-only">${t(statuses[status])}</span>`:`<i class="decision-mark is-none" aria-hidden="true"></i><span class="sr-only">${t('아직 판단하지 않음')}</span>`;
+  const proposalName=c=>proposalLabel(meeting,c,name,t);
+  const mark=status=>decisionMark(status,t,icon);
   const results=meeting.candidates.map(c=>({candidate:c,decision:meeting.decisions[`purpose:${c.id}`]||{status:'deferred',reason:''}}));
   const recordedNotes=Object.entries(meeting.notes||{}).flatMap(([author,notes])=>Object.entries(notes).filter(([,note])=>note.text).map(([nodeId,note])=>({author,nodeId,...note})));
   if(meeting.phase==='completed')return `<section class="meeting-completed"><h3>${t('회의를 마쳤어요.')}</h3><p>${t('채택한 내용과 보류한 내용, 판단 이유를 팀의 맵에 남겼어요.')}</p><ul>${results.map(({candidate:c,decision:d})=>`<li><span class="meeting-status ${d.status}">${t(statuses[d.status])}</span><strong>${esc(proposalName(c))}</strong>${d.reason?`<p>${esc(d.reason)}</p>`:''}</li>`).join('')}</ul>${recordedNotes.length?`<section class="meeting-record"><h4>${t('남긴 의견')}</h4>${recordedNotes.map(note=>`<article><strong>${esc(name(note.author))} · ${esc(full.nodes.find(n=>n.id===note.nodeId)?.label||t('제안'))}</strong><p>${esc(full.nodes.find(n=>n.id===note.nodeId)?.content||'')}</p><p>${esc(note.text)}</p></article>`).join('')}</section>`:''}<div class="meeting-actions"><button class="primary" data-workspace-action="project-tab" data-tab="ideas">${t('아이디어 맵 보기')} ${icon('next')}</button><button data-workspace-action="meeting-prepare">${t('다음 안건 고르기')}</button></div></section>`;
   // Wrap-up is its own step: it previews, by outcome, the actual content each decision sends where, then finishes.
   if(confirming&&owner){
-    // A dropped proposal is not drawn at all, so all of its nodes are dropped regardless of their own decisions.
-    const status=n=>meeting.decisions[`purpose:${n.candidateId}`]?.status==='rejected'?'rejected':n.decision?.status||'deferred',items=full.nodes.filter(n=>n.candidateId&&!n.temporary&&n.content);
-    const outcomes=[['accepted','맵에 남는 것','팀이 채택한 내용으로 아이디어 맵에 남아요.'],['deferred','다음에 다시 볼 것','맵에 점선으로 남고, 다음 안건을 고를 때 카드로 다시 나와요. 판단하지 않은 것도 여기로 가요.'],['rejected','빼는 것','다음 안건 후보에서 빠지고 맵에는 흐리게 남아요. 안 전체를 제외하면 맵에 그리지 않아요.']];
-    const groups=outcomes.map(([id,title,hint])=>{const list=items.filter(n=>status(n)===id);return list.length?`<section class="wrap-group wrap-${id}"><h4>${mark(id)} ${t(title)} <small>${list.length}</small></h4><p>${t(hint)}</p><ul>${list.map(n=>`<li><span class="wrap-owner">${esc(proposalName(meeting.candidates.find(c=>c.id===n.candidateId)))} · ${t(n.label||'제안')}</span><strong>${esc(n.content.length>140?n.content.slice(0,140)+'…':n.content)}</strong></li>`).join('')}</ul></section>`:'';}).join('');
+    const outcomes=[['accepted','맵에 남는 것','팀이 채택한 내용으로 아이디어 맵에 남아요.'],['deferred','다음에 다시 볼 것','맵에 주황 테두리로 남고, 다음 안건을 고를 때 카드로 다시 나와요. 판단하지 않은 것도 여기로 가요.'],['rejected','빼는 것','다음 안건 후보에서 빠지고 맵에는 흐리게 남아요. 안 전체를 제외하면 맵에 그리지 않아요.']];
+    const groups=outcomeGroups(meeting,{name,t,esc,icon,outcomes});
     return `<form class="meeting-wrap-step" data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><header><h3>${t('회의 마무리')}</h3><p>${t('판단한 내용이 아래처럼 정리돼요. 확인한 뒤 마치면 다음 안건을 고르는 단계로 넘어가요.')}</p></header>${groups||`<p class="muted">${t('정리할 내용이 없어요.')}</p>`}<p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions"><button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button><button type="submit" class="primary">${t('마치고 다음 안건 고르기')} ${icon('next')}</button></footer></form>`;
   }
   const {candidate,model}=meetingFocus(meeting,selected),node=model.nodes.find(n=>n.id===selected)||null;
   // Without a selected node the panel reviews the whole proposal (stored under its root id).
   const target=node?.id||(candidate&&`purpose:${candidate.id}`),rootDecision=candidate&&meeting.decisions[`purpose:${candidate.id}`],decision=meeting.decisions[target];
   const draft=drafts[`${meeting.id}:${target}`]||{};
-  const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="meeting-node" data-id="${esc(n.id)}" aria-pressed="${n.id===node?.id}"><span>${icon(n.temporary?'info':n.span?'observation':'solution')} ${t(n.label||'제안')}${n.temporary?'':mark(n.decision?.status)}</span><strong>${esc(n.temporary?t(n.question):n.content)}</strong>${n.uid?`<small>${esc(name(n.uid))}</small>`:''}</button>`).join('');
+  const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="meeting-node" data-id="${esc(n.id)}" aria-pressed="${n.id===node?.id}"><span>${icon(n.temporary?'info':n.span?'observation':'solution')} ${t(n.label||'제안')}${n.temporary?'':mark(n.decision?.status)}</span>${n.temporary?'':`<strong>${esc(n.content)}</strong>`}${n.uid?`<small>${esc(name(n.uid))}</small>`:''}</button>`).join('');
   const toggle=`<fieldset class="decision-toggle"><legend>${t(node?'이 노드에 대한 판단':'이 안 전체에 대한 판단')}</legend><div data-decision-index="${Object.keys(statuses).indexOf(draft.status??decision?.status)}"><span class="decision-pill" aria-hidden="true"></span>${Object.entries(statuses).map(([status,label])=>`<label class="decision-${status}"><input type="radio" name="status" value="${status}" ${(draft.status??decision?.status)===status?'checked':''}><span>${t(label)}</span></label>`).join('')}</div></fieldset><label>${t('판단 이유')} <span>${t('선택')}</span><textarea name="reason" maxlength="2000" placeholder="${t('판단을 고른 뒤 적으면 자동으로 저장돼요.')}">${esc(draft.reason??decision?.reason??'')}</textarea></label>`;
   // Results only: the owner records decisions while the team talks face to face; there is no separate comment thread or save button.
   const review=owner?`<form data-workspace-form="meeting-review" data-meeting-id="${esc(meeting.id)}" data-node-id="${esc(target)}" data-revision="${meeting.revision}">${toggle}<p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:'';

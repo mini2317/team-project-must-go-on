@@ -1,7 +1,7 @@
 import {agendaCards} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
 import {formDraft,formSubmission,mountPreparationForm} from '../public/preparation-form.mjs';
-import {meetingGraph,renderMeeting,meetingFocus} from '../public/meeting.mjs';
+import {meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
@@ -20,7 +20,7 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
@@ -95,7 +95,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,agendaCards,renderAgendaDeck,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects:[]};
@@ -190,7 +190,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -206,7 +206,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,agendaCards,renderAgendaDeck,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
@@ -315,8 +315,8 @@ test('the map previews only my own preparation; other members’ preparation and
  const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:raw,revision:1,preparation},{uid:'other',content:'남의 준비',revision:1,preparation}],mappings:[{id:'a',uid:'other',revision:1,content:'남의 연결',preparation}]});
  assert.match(f.app.innerHTML,/내 준비 · 미리보기/);assert.match(f.app.innerHTML,/cloud-preview-note/);assert.doesNotMatch(f.app.innerHTML,/남의 준비|남의 연결/);
  await f.click('graph-node',undefined,'gap:purpose:mine:importance');
- assert.match(f.app.innerHTML,/가노드 · 아직 연결되지 않음/);assert.match(f.app.innerHTML,/왜 필요한가요\?/);assert.match(f.app.innerHTML,/&lt;原文>/);assert.match(f.app.innerHTML,/data-workspace-action="graph-fill-gap"/);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Placeholder · not yet connected/);assert.match(f.app.innerHTML,/Why is this needed\?/);
+ assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.doesNotMatch(f.app.innerHTML,/data-id="gap:purpose:mine:goal"[^>]*>(?:(?!<\/button>).)*<strong>/s,"empty slots show only their label");assert.match(f.app.innerHTML,/왜 필요한가요\?/);assert.match(f.app.innerHTML,/&lt;原文>/);assert.match(f.app.innerHTML,/data-workspace-action="graph-fill-gap"/);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Still empty/);assert.match(f.app.innerHTML,/Why is this needed\?/);
  assert.deepEqual(f.calls,['account','projects.get']);
 });
 
@@ -343,6 +343,7 @@ test('drag physics: cards never overlap, strings stretch to a limit before pulli
   const slack=settleGraph(start,edges,'b',box(650,0),rest);assert.deepEqual(slack.get('a'),start.get('a'),'a string stretches before it pulls');
   const taut=settleGraph(start,edges,'b',box(1600,0),rest),pulled=taut.get('a'),gapX=1600-pulled.x;
   assert.ok(pulled.x>0,'past the stretch limit the linked card is pulled');assert.ok(Math.abs(gapX-stretchLimit(420))<2,'and kept at the stretch limit');
+  const led=settleGraph(start,edges,'a',box(0,300),rest),[la,lb]=[led.get('a'),led.get('b')];assert.ok(Math.abs(Math.hypot(lb.x-la.x,lb.y-la.y)-420)<2,'an edge leaving the held card never stretches');
 });
 
 test('edges always leave the source on its right middle and enter the target on its left middle',()=>{
@@ -369,7 +370,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
   let finish;
   const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
-  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
   run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
   assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
   finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
@@ -631,6 +632,21 @@ test('shared meeting results use exact source IDs and node decisions while priva
  assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="deferred" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.match(html,/decision-mark decision-deferred/);assert.match(html,/decision-pill/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
  const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|판단·의견 저장|팀원의 의견/);
  const completed=renderMeeting({meeting:{...meeting,phase:'completed',notes:{member:{[child]:{text:'원문 근거를 더 확인하자'}}}},members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.match(completed,/원문 근거를 더 확인하자/);assert.match(completed,/남긴 의견/);
+});
+
+test('the idea map drops accepted labels and the discussion shortcut, versions list finished meetings, and the team tab hands over ownership',async()=>{
+ const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2},{label:'importance',start:3,end:5}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
+ const root='purpose:frozen',child=root+':importance:1',decisions={[root]:{status:'accepted',reason:'공통 목표'},[child]:{status:'deferred',reason:'자료 필요'}};
+ const meeting={id:'meeting',phase:'completed',revision:3,question:'다음 질문',completedAt:Date.UTC(2026,9,21),completedBy:'owner',requirements:{items:preparationItems()},candidates:[candidate],decisions,notes:{}};
+ const opening={schema:'purpose-v1',phase:'planning',answers:[],mappings:[],meeting,history:[meeting],sharedMappings:[{...candidate,meetingId:'meeting',decision:decisions[root],nodeDecisions:decisions}]};
+ const members=[{uid:'owner',name:'연락처 이름',role:'owner'},{uid:'member',name:'작성자',role:'member'}],f=await projectFixture(opening,'owner',{members});
+ await f.click('project-tab','ideas');const ideas=f.app.innerHTML;
+ assert.doesNotMatch(ideas,/ · 채택|data-tab="sessions"[^>]*>논의 /);assert.match(ideas,/meeting-deferred[^>]*>.*?decision-mark decision-deferred/s);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
+ await f.click('project-tab','versions');const versions=f.app.innerHTML;
+ assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/작성자님의 A안 · /);assert.match(versions,/wrap-reason">자료 필요/);assert.match(versions,/연락처 이름 님이 기록/);
+ await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
+ await f.click('member-transfer',undefined,'member');assert.match(f.app.innerHTML,/project-transfer-zone/);assert.match(f.app.innerHTML,/<input type="hidden" name="newOwnerUid" value="member">/);
+ const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','team');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
 });
 
 test('editing a ready preparation withdraws readiness on the server without changing the source or painted ranges',async()=>{
