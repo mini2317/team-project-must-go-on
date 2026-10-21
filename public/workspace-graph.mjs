@@ -13,7 +13,8 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
 // Drag physics: only edges pointing into the held card are elastic (they stretch up to a limit before pulling);
 // edges leaving it and every other edge keep their length, so cards further along follow naturally. Cards push each other apart. The held card stays under the pointer; nothing else moves unless a limit is hit.
-export const stretchLimit=rest=>Math.max(rest*1.6,rest+240);
+// ponytail: fixed slack, tune here if the strings feel too loose or too tight.
+export const stretchLimit=rest=>rest+Math.min(120,rest*.3);
 export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations=40}={}){
   const p=new Map([...start].map(([id,v])=>[id,{...v}]));p.set(fixedId,{...fixedPos});
   const shift=(id,dx,dy)=>{if(id===fixedId)return;const v=p.get(id);v.x+=dx;v.y+=dy;};

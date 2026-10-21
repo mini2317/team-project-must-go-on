@@ -250,7 +250,8 @@ test('signing out from a project clears the settings contents and private draft'
 
 test('visibility accepts four booleans and leaves legacy requests without visibility unchanged',()=>{
   const fields={name:'팀원',email:'member@example.test',github:'member',phone:''},visibility={name:false,email:false,github:true,phone:false};
-  assert.deepEqual(profileInput({...fields,visibility}),{...fields,visibility:{...visibility,name:true}});assert.deepEqual(profileInput(fields),fields);
+  assert.deepEqual(profileInput({...fields,visibility}),{...fields,visibility:{...visibility,name:true}});
+  assert.equal(profileInput({...fields,github:''}).github,'','GitHub is optional');assert.equal(profileInput({...fields,github:' @octo '}).github,'octo');assert.throws(()=>profileInput({...fields,github:'bad handle'}));assert.throws(()=>profileInput({...fields,github:3}));assert.deepEqual(profileInput(fields),fields);
   for(const value of [null,[],{}, {...visibility,email:'false'},{...visibility,admin:true}])assert.throws(()=>profileInput({...fields,visibility:value}));
 });
 test('all four languages persist and Chinese/Japanese cover the English UI keys and placeholders',()=>{
@@ -341,7 +342,7 @@ test('drag physics: cards never overlap, strings stretch to a limit before pulli
   const dropped=settleGraph(start,edges,'c',box(10,20),rest);
   assert.ok(!overlap(dropped.get('c'),dropped.get('a')),'a card dropped onto another pushes it away');const offset=(id,m)=>({x:m.get(id).x-m.get('c').x,y:m.get(id).y-m.get('c').y});
   assert.deepEqual(offset('far',dropped),{x:1200-10,y:800-20},'unrelated cards keep their place relative to the held card');
-  const slack=settleGraph(start,edges,'b',box(650,0),rest);assert.deepEqual(slack.get('a'),start.get('a'),'a string stretches before it pulls');
+  const slack=settleGraph(start,edges,'b',box(520,0),rest);assert.deepEqual(slack.get('a'),start.get('a'),'a string stretches before it pulls');
   const taut=settleGraph(start,edges,'b',box(1600,0),rest),pulled=taut.get('a'),gapX=1600-pulled.x;
   assert.ok(pulled.x>0,'past the stretch limit the linked card is pulled');assert.ok(Math.abs(gapX-stretchLimit(420))<2,'and kept at the stretch limit');
   const led=settleGraph(start,edges,'a',box(0,300),rest),[la,lb]=[led.get('a'),led.get('b')];assert.ok(Math.abs(Math.hypot(lb.x-la.x,lb.y-la.y)-420)<2,'an edge leaving the held card never stretches');
@@ -765,7 +766,9 @@ test('history retains dropped connected nodes and complete text, and never edits
  assert.ok(graph.nodes.some(n=>n.content===d.fields.problem));assert.ok(graph.nodes.filter(n=>!n.temporary).every(n=>n.decision.status==='rejected'));assert.ok(graph.edges.some(e=>e.rejected));assert.ok(graph.edges.every(e=>graph.nodes.some(n=>n.id===e.from)&&graph.nodes.some(n=>n.id===e.to)));
  const html=renderHistory({history:[meeting],selected:'purpose:past:problem:0',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||''):x,icon:()=>'',esc:String,dateLabel:String});
  assert.ok(html.includes(d.fields.problem));assert.match(html,/범위가 너무 크다/);assert.match(html,/data-history-map/);assert.doesNotMatch(html,/data-workspace-form|meeting-review/);assert.deepEqual(meeting,before);
- assert.match(html,/role="tab" aria-selected="true" data-workspace-action="history-view" data-id="graph"/);assert.doesNotMatch(html,/history-meetings/,'a single meeting needs no meeting switcher');
+ assert.match(html,/role="tab" aria-selected="true" data-workspace-action="history-view" data-id="graph"/);assert.doesNotMatch(html,/history-timeline/,'a single meeting needs no meeting switcher');
+ const later={...meeting,id:'new',completedAt:200,candidates:[{...candidate,agenda:{title:'보류한 판단 다시 살펴보기',targetId:'purpose:past:effect:2'}}]},two=renderHistory({history:[later,meeting],members:[],t:(x,args)=>args?x.replace('{n}',args.n||''):x,icon:()=>'',esc:String,dateLabel:String});
+ const chain=two.slice(two.indexOf('history-timeline'),two.indexOf('</nav>'));assert.ok(chain.indexOf('data-id="old"')<chain.indexOf('data-id="new"'),'the timeline runs oldest to newest');assert.match(chain,/aria-pressed="true" data-workspace-action="history-meeting" data-id="new"/);assert.match(chain,/<strong>보류한 판단 다시 살펴보기<\/strong>/);
  const kept={...meeting,decisions:{'purpose:past':{status:'accepted',reason:'함께 진행',by:'one'},'purpose:past:effect:2':{status:'deferred',reason:'근거 필요',by:'one'}},memos:{'memo:a':{candidateId:'past',parentId:'purpose:past:effect:2',content:'다음에 재 보기',createdBy:'one'}}};
  const minutes=renderHistory({history:[kept],view:'minutes',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,icon:()=>'',esc:String,dateLabel:String});
  assert.doesNotMatch(minutes,/data-history-map/);assert.match(minutes,/작성자님의 A안/);assert.match(minutes,/함께 진행/);assert.match(minutes,/minutes-memo">다음에 재 보기/);assert.match(minutes,/minutes-followup/);
