@@ -61,7 +61,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   };
   draw();
   // A meeting map opens zoomed out just enough to fit its width (not below 60%) so one option reads on one screen.
-  if(firstView&&(root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
+  if(firstView&&(root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined||root.dataset?.wrapMap!==undefined)&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
   root.scrollLeft=view.left||0;root.scrollTop=view.top||0;
   const zoomTo=value=>{const x=(root.scrollLeft+root.clientWidth/2)/zoom,y=(root.scrollTop+root.clientHeight/2)/zoom;zoom=Math.max(.001,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-root.clientWidth/2);root.scrollTop=Math.max(0,y*zoom-root.clientHeight/2);};
   controls?.addEventListener('click',e=>{const action=e.target.closest('[data-cloud-zoom]')?.dataset.cloudZoom;if(!action)return;zoomTo(action==='fit'?Math.min((root.clientWidth-24)/parseFloat(stage.style.width),(root.clientHeight-24)/parseFloat(stage.style.height)):action==='reset'?1:Math.max(.1,zoom+(action==='in'?.2:-.2)));});
