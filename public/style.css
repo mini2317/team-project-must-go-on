@@ -705,7 +705,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .first-status[hidden]{display:none}.first-status{margin-top:16px;color:#a13d36}.first-status .icon{flex:none;width:16px;height:16px;margin-top:3px}.first-status span{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .cloud-map-frame{flex:1;min-width:0}.cloud-map-surface{position:relative;overflow:hidden}.cloud-map-surface>.cloud-map-stage{position:absolute;transform-origin:0 0}.cloud-map-controls{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-bottom:10px}.cloud-map-controls button{min-width:36px;height:36px;padding:6px 10px}.cloud-map-controls button .icon{margin:0}.cloud-map-controls [data-cloud-zoom=reset]{min-width:66px;font-variant-numeric:tabular-nums}.meeting-board .cloud-map-frame{width:100%}
-.proposal-list{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 24px}.proposal-list button{display:flex;align-items:flex-start;gap:12px;max-width:320px;padding:12px 16px;text-align:left;white-space:normal}.proposal-list button span{display:block;font-size:12px;color:var(--muted);margin-top:4px}.proposal-list button[aria-current]{border-color:var(--accent);color:var(--accent)}.meeting-candidates button{display:block;max-width:320px}.meeting-candidates button strong{display:block;white-space:normal;font-weight:550}.meeting-candidates button small{display:block;color:var(--muted);margin-top:8px}
+.meeting-candidates button{display:block;max-width:320px}.meeting-candidates button strong{display:block;white-space:normal;font-weight:550}.meeting-candidates button small{display:block;color:var(--muted);margin-top:8px}
 
 
 
@@ -730,3 +730,11 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .decision-toggle input:focus-visible+span{outline:3px solid #b7c2ff;outline-offset:1px}
 .meeting-node-owner{margin:-6px 0 12px;font-size:13px;color:var(--muted)}
 .meeting-notes p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.9;margin-top:14px}
+/* Proposal switcher as Google-style tabs: text tabs on a baseline, active one underlined. */
+.proposal-list{display:flex;gap:4px;margin:0 0 24px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.proposal-tab{position:relative;display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border:0;border-radius:8px 8px 0 0;background:none;font-size:15px;font-weight:600;color:#5f6b80;white-space:nowrap;cursor:pointer}
+.proposal-tab:hover{background:#eef1f8;color:#263149}
+.proposal-tab[aria-selected="true"]{color:var(--accent)}
+.proposal-tab[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
+.proposal-tab:focus-visible{outline:3px solid #b7c2ff;outline-offset:-3px}
+.proposal-dot{width:8px;height:8px;border-radius:50%;border:1.5px solid #b3bac8;background:transparent}.proposal-dot.is-ready{border-color:#16a34a;background:#16a34a}
