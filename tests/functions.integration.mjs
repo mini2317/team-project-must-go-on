@@ -6,7 +6,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft,formSubmission} from '../public/preparation-form.mjs';
 import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
-import {selectSpan} from '../public/mock.mjs';
+import {selectSpan} from '../public/spans.mjs';
 
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;

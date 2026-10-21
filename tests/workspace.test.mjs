@@ -5,7 +5,7 @@ import {formDraft,formSubmission,mountPreparationForm} from '../public/preparati
 import {meetingMappings,memoParents} from '../functions/preparation-graph.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
-import {selectSpan} from '../public/mock.mjs';
+import {selectSpan} from '../public/spans.mjs';
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
@@ -28,7 +28,7 @@ test('a returning guest never flashes the signed-in sidebar while auth is still 
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
  run({app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:false,user:null,configured:null})});assert.match(app.innerHTML,/welcome-page/);assert.doesNotMatch(app.innerHTML,/workspace-sidebar|Firebase 웹 설정 후/);
 });
-test('before modules load the shell keeps the account inside its sidebar, preserving legacy entry points',()=>{
+test('before modules load the shell keeps the account inside its sidebar; retired mockup entry points open the workspace',()=>{
  assert.match(html,/<div hidden data-account-staging>\s*<header id="account"/);
  for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false],['?workspace=one&tab=settings','project-settings',true]]){
   const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:node=>{assert.equal(node,account);account.parent='sidebar';}})};
@@ -36,10 +36,11 @@ test('before modules load the shell keeps the account inside its sidebar, preser
   assert.equal(account.hidden,false);assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,new RegExp(`data-loading-view="${kind}"`));assert.match(app.innerHTML,/workspace-page-heading/);
   assert.equal(app.innerHTML.includes('workspace-project'),project);assert.equal(app.innerHTML.includes('home-join'),search==='');
  }
+ // The old local mockup (?demo, ?project=, ?flow=differentiation) is retired: those addresses show the workspace shell.
  for(const search of ['?demo=1','?project=legacy','?flow=differentiation']){
-  const account={hidden:true,removeAttribute(){}};let overwritten=false;
-  runInNewContext(boot,{URLSearchParams,location:{search},document:{body:{prepend:node=>node.hidden=false},getElementById:id=>id==='account'?account:{set innerHTML(_){overwritten=true;}}}});
-  assert.equal(account.hidden,false);assert.equal(overwritten,false);
+  const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:()=>{account.parent='sidebar';}})};
+  runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
+  assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,/workspace-app/);
  }
 });
 

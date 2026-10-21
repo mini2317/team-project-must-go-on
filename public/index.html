@@ -25,7 +25,6 @@
   <script data-workspace-boot>
     (() => {
       const params=new URLSearchParams(location.search),account=document.getElementById('account');
-      if(params.get('project')||params.has('demo')||params.get('flow')==='differentiation'){account.removeAttribute('data-workspace-account');document.body.prepend(account);return;}
       const app=document.getElementById('app'),project=!!params.get('workspace'),settings=params.get('view')==='settings';
       let signedIn=true;try{signedIn=localStorage.getItem('tmgo.signedIn')==='1';}catch{}
       if(!signedIn&&!project&&!settings&&!params.get('invite')){app.innerHTML='<div class="welcome-page workspace-boot"><header class="welcome-brand" aria-hidden="true"><span class="brand-symbol"></span></header><main class="home-welcome" aria-busy="true"><span class="sr-only" role="status">불러오는 중…</span></main><div class="welcome-account"></div></div>';app.querySelector('.welcome-account').append(account);account.hidden=false;return;}
@@ -36,7 +35,5 @@
       app.querySelector('.sidebar-account').append(account);account.hidden=false;
     })();
   </script>
-  <div id="toast" role="status" aria-live="polite"></div>
-  <dialog id="node-dialog" aria-labelledby="dialog-title"></dialog>
 </body>
 </html>

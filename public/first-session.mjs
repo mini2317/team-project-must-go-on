@@ -1,7 +1,7 @@
 import {FORM_SCHEMA,AGENDA_SCHEMA} from '../functions/project-types.mjs';
 import {formDraft,mountPreparationForm} from './preparation-form.mjs';
 import {PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,questionMarkup} from '../functions/project-types.mjs';
-import {selectSpan,fieldsFromSpans,normalizeSpans} from './mock.mjs';
+import {selectSpan,fieldsFromSpans,normalizeSpans} from './spans.mjs';
 
 export const PURPOSE_SCHEMA='purpose-v1';
 const labels=Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.label])),labelKeys=Object.keys(labels);

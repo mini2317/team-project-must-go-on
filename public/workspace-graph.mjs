@@ -1,7 +1,16 @@
 import {preparationGraph} from '../functions/preparation-graph.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
-import {resizeGraph,dragPosition} from './graph.mjs';
 
+const NODE_WIDTH=248,NODE_HEIGHT=146;
+export function resizeGraph(layout) {
+  const points=[...layout.positions.values()];
+  layout.width=Math.max(500,...points.map(p=>p.x+(p.width??NODE_WIDTH)+100));
+  layout.height=Math.max(270,...points.map(p=>p.y+(p.height??NODE_HEIGHT)+100));
+  return layout;
+}
+export function dragPosition(start,dx,dy,zoom) {
+  return {...start,x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
+}
 export const openingGraph=preparationGraph;
 export function trimGraphSpace(positions){
   if(!positions.size)return {x:0,y:0};
