@@ -5,7 +5,7 @@ import {meetingGraph,renderMeeting,meetingFocus} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute,settleGraph} from '../public/workspace-graph.mjs';
+import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -333,15 +333,16 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   assert.notEqual(edges.innerHTML,previous);assert.equal(positions['answer:a'].y,previousY+24);
 });
 
-test('drag physics keeps cards from overlapping and linked nodes in left-to-right order, leaving untouched nodes still',()=>{
+test('drag physics: cards never overlap, strings stretch to a limit before pulling, untouched cards stay',()=>{
   const box=(x,y)=>({x,y,width:300,height:120});
   const start=new Map([['a',box(0,0)],['b',box(420,0)],['c',box(0,400)],['far',box(1200,800)]]),edges=[{from:'a',to:'b'}],rest=[420];
   const overlap=(p,q)=>p.x<q.x+q.width&&q.x<p.x+p.width&&p.y<q.y+q.height&&q.y<p.y+p.height;
   const dropped=settleGraph(start,edges,'c',box(10,20),rest);
   assert.ok(!overlap(dropped.get('c'),dropped.get('a')),'a card dropped onto another pushes it away');const offset=(id,m)=>({x:m.get(id).x-m.get('c').x,y:m.get(id).y-m.get('c').y});
   assert.deepEqual(offset('far',dropped),{x:1200-10,y:800-20},'unrelated cards keep their place relative to the held card');
-  const crossed=settleGraph(start,edges,'b',box(0,600),rest);
-  assert.ok(crossed.get('a').x+300<=crossed.get('b').x,'the source moves left so the link still runs left to right');
+  const slack=settleGraph(start,edges,'b',box(650,0),rest);assert.deepEqual(slack.get('a'),start.get('a'),'a string stretches before it pulls');
+  const taut=settleGraph(start,edges,'b',box(1600,0),rest),pulled=taut.get('a'),gapX=1600-pulled.x;
+  assert.ok(pulled.x>0,'past the stretch limit the linked card is pulled');assert.ok(Math.abs(gapX-stretchLimit(420))<2,'and kept at the stretch limit');
 });
 
 test('edges always leave the source on its right middle and enter the target on its left middle',()=>{
@@ -358,11 +359,11 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
   mountOpeningGraph(root,model,positions);
   const at=id=>({x:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.left),y:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.top)});
   const before={b:at('b'),c:at('c'),d:at('d')};
-  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:()=>cards[0]}});
-  handlers.pointermove({clientX:-2000,clientY:0});
-  assert.ok(at('b').x<before.b.x,'b follows a when the string is taut');assert.ok(at('c').x<before.c.x,'c follows b in turn');assert.deepEqual(at('d'),before.d,'unconnected node stays');
-  handlers.pointerup({type:'pointerup'});assert.ok(positions.a&&positions.b&&positions.c);assert.equal(positions.d,undefined);
   handlers.keydown({key:'ArrowRight',shiftKey:false,preventDefault(){},target:{closest:()=>null}});assert.deepEqual(clicked,['b']);
+  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:()=>cards[0]}});
+  handlers.pointermove({clientX:0,clientY:3000});
+  assert.ok(at('b').y>before.b.y,'b follows a once the string is stretched to its limit');assert.ok(at('c').y>before.c.y,'c follows b in turn');assert.deepEqual(at('d'),before.d,'unconnected node stays');
+  handlers.pointerup({type:'pointerup'});assert.ok(positions.a&&positions.b&&positions.c);assert.equal(positions.d,undefined);
 });
 
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{

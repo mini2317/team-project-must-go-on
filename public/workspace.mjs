@@ -284,7 +284,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   app.addEventListener('change',event=>{const form=event.target.closest('[data-workspace-form="meeting-review"]');if(form&&event.target.name==='status'){const key=`${form.dataset.meetingId}:${form.dataset.nodeId}`;meetingDrafts[key]={...meetingDrafts[key],status:event.target.value};}
     // Meeting results are recorded as they are chosen: a decision (or a reason after one) saves right away.
-    if(form&&(event.target.name==='status'||event.target.name==='reason'&&form.querySelector('[name=status]:checked')))form.requestSubmit();if(event.target.matches('[data-preparation-item]')&&!busy){requirementsDraft={...(requirementsDraft||(project.projectType==='game'?preparationItems:formPreparationItems)(opening.requirements)),[event.target.name]:event.target.value};const question=app.querySelector('[data-scope-question]');if(question)question.innerHTML=questionMarkup(openingQuestion(requirementsDraft),t,esc);}if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
+    // The toggle is locked (no "saving" text) and the save waits for the pill to finish sliding.
+    if(form&&(event.target.name==='status'||event.target.name==='reason'&&form.querySelector('[name=status]:checked'))){form.querySelectorAll('input,textarea').forEach(el=>el.disabled=el.name==='status');setTimeout(()=>{form.querySelectorAll('input').forEach(el=>el.disabled=false);form.requestSubmit();},event.target.name==='status'?320:0);}if(event.target.matches('[data-preparation-item]')&&!busy){requirementsDraft={...(requirementsDraft||(project.projectType==='game'?preparationItems:formPreparationItems)(opening.requirements)),[event.target.name]:event.target.value};const question=app.querySelector('[data-scope-question]');if(question)question.innerHTML=questionMarkup(openingQuestion(requirementsDraft),t,esc);}if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
   app.addEventListener('click',async event=>{
     if(!event.target.closest('[data-account-menu]'))accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
     const button=event.target.closest('[data-workspace-action]');if(!button)return;if(busy||loading||firstDraft?.busy){event.preventDefault?.();return;}
@@ -370,7 +371,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const version=epoch,uid=state.user?.uid;
     busy=true;form.querySelectorAll('button,input,textarea,select').forEach(b=>b.disabled=true);
     if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=true);
-    const status=form.querySelector('[data-workspace-status]');status.textContent=t(kind==='project-delete'?'삭제 중…':kind==='project-leave'?'나가는 중…':'저장 중…');status.hidden=false;
+    const status=form.querySelector('[data-workspace-status]');if(kind!=='meeting-review'){status.textContent=t(kind==='project-delete'?'삭제 중…':kind==='project-leave'?'나가는 중…':'저장 중…');status.hidden=false;}
     try {
       if(kind==='meeting-review'||kind==='meeting-finish'){
         const input={projectId:project.id,roundId:opening.roundId||null,meetingId:form.dataset.meetingId,expectedRevision:Number(form.dataset.revision),...(kind==='meeting-review'?{nodeId:form.dataset.nodeId,status:data.status,reason:data.reason||''}:{})};

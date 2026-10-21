@@ -192,6 +192,9 @@ export async function handleWorkspace(request,db) {
           if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
           if(!['accepted','deferred','rejected'].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','판단과 이유를 확인해 주세요.');
           meeting.decisions={...previous.decisions,[input.nodeId]:{status:input.status,reason:input.reason,by:uid,updatedAt:now}};
+          // A decision on the whole proposal also applies to each of its nodes; their own reasons are kept.
+          const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`);
+          if(whole)for(const id of meetingTargets(whole))if(id!==input.nodeId)meeting.decisions[id]={status:input.status,reason:previous.decisions?.[id]?.reason||'',by:uid,updatedAt:now};
         }else if(input.reason!==undefined)error('invalid-argument','판단과 함께 이유를 보내 주세요.');
         if(input.note!==undefined){
           if(typeof input.note!=='string'||input.note.length>2000)error('invalid-argument','의견은 2,000자 이내로 적어 주세요.');
