@@ -2,9 +2,26 @@ import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema
 
 const GRAPH=SESSION_DEFINITION.graph;
 
+// The live map and the completed snapshot use the same saved meeting content.
+export function meetingMappings(meeting){
+  return meeting.candidates.map(candidate=>{
+    const belongs=id=>id===`purpose:${candidate.id}`||id.startsWith(`purpose:${candidate.id}:`)||id.startsWith(`gap:purpose:${candidate.id}:`);
+    return {...candidate,meetingId:meeting.id,requirements:meeting.requirements,question:meeting.question,
+      decision:meeting.decisions[`purpose:${candidate.id}`]||{status:'deferred',reason:''},
+      nodeDecisions:Object.fromEntries(Object.entries(meeting.decisions).filter(([id])=>belongs(id))),
+      edits:Object.fromEntries(Object.entries(meeting.edits||{}).filter(([id])=>belongs(id))),
+      memos:Object.fromEntries(Object.entries(meeting.memos||{}).filter(([,memo])=>memo.candidateId===candidate.id)),
+      removals:Object.fromEntries(Object.entries(meeting.removals||{}).filter(([id])=>belongs(id)||meeting.memos?.[id]?.candidateId===candidate.id))};
+  });
+}
+
 // With viewerUid, the map is a private preview of the viewer's own preparation: nothing is official before a meeting.
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
+  if(!preview&&opening.meeting?.phase==='active'){
+    const live=meetingMappings(opening.meeting),ids=new Set(live.map(m=>m.id));
+    opening={...opening,sharedMappings:[...(opening.sharedMappings||[]).filter(m=>!ids.has(m.id)),...live]};
+  }
   const shared=!preview&&opening.sharedMappings?.length;
   if(shared)opening={...opening,mappings:opening.sharedMappings,answers:[]};
   else if(viewerUid){

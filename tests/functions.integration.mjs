@@ -423,9 +423,15 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  meeting=(await call(owner,'meetings.review',{...input(),nodeId:slot,text:'카드로 다음 안건을 고른다'})).meeting;assert.equal(meeting.edits[slot].filled,true);
  meeting=(await call(owner,'meetings.review',{...input(),nodeId:importance,remove:true})).meeting;assert.equal(meeting.removals[importance].content,'회의가 길어진다');
  await rejects(call(owner,'meetings.review',{...input(),nodeId:importance,text:'다시'}),'FAILED_PRECONDITION');
- meeting=(await call(owner,'meetings.review',{...input(),nodeId:`purpose:${cid}`,status:'accepted',reason:'진행'})).meeting;await call(owner,'meetings.finish',input());
+ meeting=(await call(owner,'meetings.review',{...input(),nodeId:`purpose:${cid}`,status:'accepted',reason:'진행'})).meeting;
+ const live=await call(member,'projects.get',{projectId}),liveMap=preparationGraph(live.opening,'problem-solving',member.uid);
+ assert.equal(live.opening.history.length,0,'the map reflects saved judgments before the meeting is closed');
+ assert.ok(liveMap.nodes.some(n=>n.id===slot&&!n.temporary&&n.content==='카드로 다음 안건을 고른다'));
+ assert.ok(!liveMap.nodes.some(n=>n.id===importance));
+ await call(owner,'meetings.finish',input());
  const after=await call(member,'projects.get',{projectId}),map=preparationGraph({schema:'purpose-v1',sharedMappings:after.opening.sharedMappings,answers:[]},'problem-solving');
  const filled=map.nodes.find(n=>n.id===slot);assert.ok(filled&&!filled.temporary&&filled.content==='카드로 다음 안건을 고른다');assert.equal(filled.decision.status,'accepted');
  assert.ok(!map.nodes.some(n=>n.id===importance));assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===slot));
+ assert.deepEqual(map,liveMap,'closing preserves the map already shown to the members');
  assert.equal(after.opening.history[0].removals[importance].label,'해결이 필요한 이유');assert.ok(after.opening.history[0].startedAt<=after.opening.history[0].completedAt);
 });

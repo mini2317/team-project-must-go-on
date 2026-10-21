@@ -2,7 +2,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards} from './agendas.mjs';
-import {preparationGraph} from './preparation-graph.mjs';
+import {preparationGraph,meetingMappings} from './preparation-graph.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -253,7 +253,7 @@ export async function handleWorkspace(request,db) {
       for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
       Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
       const mappings={...project.openingSharedMappings};
-      for(const candidate of meeting.candidates)mappings[candidate.id]={...candidate,meetingId:meeting.id,requirements:meeting.requirements,question:meeting.question,decision:decisions[`purpose:${candidate.id}`],edits:Object.fromEntries(Object.entries(meeting.edits||{}).filter(([id])=>belongsTo(candidate,id))),memos:Object.fromEntries(Object.entries(meeting.memos||{}).filter(([,memo])=>memo.candidateId===candidate.id)),removals:Object.fromEntries(Object.entries(meeting.removals||{}).filter(([id])=>belongsTo(candidate,id)||meeting.memos?.[id]?.candidateId===candidate.id)),nodeDecisions:Object.fromEntries(Object.entries(decisions).filter(([id])=>belongsTo(candidate,id)))};
+      for(const mapping of meetingMappings(meeting))mappings[mapping.id]=mapping;
       const update={openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
       meetingSize(project,update);tx.update(ref,update);return {meeting,sharedMappings:Object.values(mappings)};
     });
