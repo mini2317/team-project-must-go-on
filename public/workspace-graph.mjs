@@ -1,44 +1,8 @@
-import {preparationItems,answerKey,FORM_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems} from '../functions/project-types.mjs';
+import {preparationGraph} from '../functions/preparation-graph.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 import {resizeGraph,edgeRoute,dragPosition} from './graph.mjs';
 
-// With viewerUid, the map is a private preview of the viewer's own preparation: nothing is official before a meeting.
-export function openingGraph(opening,projectType,viewerUid,preview=false){
-  if(!opening)return {nodes:[],edges:[]};
-  const shared=!preview&&opening.sharedMappings?.length;
-  if(shared)opening={...opening,mappings:opening.sharedMappings,answers:[]};
-  else if(viewerUid){
-    const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true}));
-    opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};
-  }
-  if(projectType==='problem-solving'||opening.schema==='purpose-v1'){
-    const nodes=[],edges=[];
-    const latest=new Map();
-    for(const mapping of opening.mappings||[])if(isPreparationSchema(mapping.preparation.schema)&&(!latest.has(answerKey(mapping))||mapping.revision>latest.get(answerKey(mapping)).revision))latest.set(answerKey(mapping),mapping);
-    // Older revisions of the same member's mapping are kept in storage but not drawn again.
-    for(const mapping of opening.mappings||[]){
-      if(isPreparationSchema(mapping.preparation.schema)&&latest.get(answerKey(mapping))!==mapping)continue;
-      if(shared&&mapping.decision?.status==='rejected')continue;
-      const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
-      nodes.push({id,type:form?'proposal':'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
-      // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
-      const definition=preparationDefinition(prep.schema),ROLE_ORDER=['who','when','what',...definition.map(item=>item.id)],children=[];
-      for(const [i,span] of prep.spans.entries()){
-        const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
-        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||{who:'대상',when:'상황',what:'불편',goal:'해결·달성하려는 것',importance:'해결이 필요한 이유',solution:'해결법',evidence:'자료'}[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||{who:'has_subject',when:'occurs_in',what:'manifests_as',goal:'describes_goal',importance:'has_importance',solution:'has_solution',evidence:'has_material'}[span.label]});
-      }
-      // Only explicit preparation roles are checked; this does not infer missing meaning from prose. Excluded items get no placeholder.
-      const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
-      if(purpose&&latest.get(answerKey(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(opening.requirements||(form||['goal','importance'].includes(item.id)))&&modes[item.id]!=='later'))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
-        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
-      for(const child of children.sort((x,y)=>x.order-y.order||x.start-y.start)){nodes.push(child.node);edges.push({from:id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});}
-    }
-    if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 · 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
-    return {nodes,edges};
-  }
-  const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
-  return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
-}
+export const openingGraph=preparationGraph;
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
   for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});

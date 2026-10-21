@@ -84,6 +84,14 @@ test('login waits until Firebase finishes restoring the existing session',async(
   await f.elements.login.click();assert.equal(f.calls.includes('popup'),false);
   restore({displayName:'복원한 팀원'});assert.equal(f.elements.identity.textContent,'복원한 팀원');assert.equal(f.elements.logout.disabled,false);assert.equal(f.elements.status.textContent,'');assert.equal(f.attributes['aria-busy'],'false');
 });
+test('workspace identity waits for the saved profile and never flashes the old Google avatar initial',async()=>{
+ const locale=localeFixture(),context=runInNewContext(code+'\n({mountAccount,setAccountProfile})',locale),f=fixture({restored:{uid:'one',displayName:'Old Google name'}});
+ f.root.hasAttribute=name=>name==='data-workspace-account';await context.mountAccount(f.root,config,async()=>f.sdk);
+ assert.equal(f.elements.identity.textContent,'');assert.equal(f.elements.avatar.textContent,'');
+ context.setAccountProfile('other',{name:'다른 사람'});assert.equal(f.elements.identity.textContent,'');
+ context.setAccountProfile('one',{name:'새 프로필'});assert.equal(f.elements.identity.textContent,'새 프로필');assert.equal(f.elements.avatar.textContent,'새');
+ locale.setLanguage('en');assert.equal(f.elements.avatar.textContent,'새');await f.elements.logout.click();assert.equal(f.elements.avatar.textContent,'');
+});
 test('SDK loading stays silent and restoration failures reveal useful errors',async()=>{
  const f=fixture();let complete;
  const pending=mount(f.root,config,()=>new Promise(resolve=>complete=resolve));

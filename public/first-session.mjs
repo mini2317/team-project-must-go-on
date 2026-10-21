@@ -1,11 +1,12 @@
-import {FORM_SCHEMA} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA} from '../functions/project-types.mjs';
 import {formDraft,mountPreparationForm} from './preparation-form.mjs';
 import {PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,questionMarkup} from '../functions/project-types.mjs';
 import {selectSpan,fieldsFromSpans,normalizeSpans} from './mock.mjs';
 
 export const PURPOSE_SCHEMA='purpose-v1';
 const labels=Object.fromEntries(PREPARATION_ITEMS.map(item=>[item.id,item.label])),labelKeys=Object.keys(labels);
-export function firstSessionDraft(answer,cached,useForm=false){
+export function firstSessionDraft(answer,cached,useForm=false,agenda){
+  if(agenda)return formDraft(answer,cached,agenda);
   if(answer?.preparation?.schema&&cached?.schema&&answer.preparation.schema!==cached.schema)cached=null;
   if(answer?.preparation?.schema===FORM_SCHEMA||cached?.schema===FORM_SCHEMA||useForm&&!answer?.preparation&&!cached?.schema)return formDraft(answer,cached);
   const prep=answer?.preparation?.schema===PURPOSE_SCHEMA?answer.preparation:null;
@@ -53,9 +54,9 @@ function glyphs(editor,raw){
   }
   return result;
 }
-export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false}){
+export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda}){
   if(!root?.addEventListener)return;
-  if(draft.schema===FORM_SCHEMA)return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother});
+  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));
   const visible=()=>Object.entries(labels).filter(([key])=>modes[key]!=='later'||d.pen===key||d.spans.some(span=>span.label===key));

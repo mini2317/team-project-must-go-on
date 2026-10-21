@@ -11,7 +11,8 @@
   <script type="module" src="./account.mjs"></script>
 </head>
 <body>
-  <header id="account" class="account-bar" aria-label="계정" aria-busy="true" hidden>
+  <div hidden data-account-staging>
+  <header id="account" class="account-bar" aria-label="계정" aria-busy="true" data-workspace-account>
     <details class="account-menu" data-account-menu>
       <summary><span class="account-avatar" data-account-avatar aria-hidden="true"></span><strong data-account-identity></strong><span class="account-toggle-label" data-account-label>내 정보</span><span class="account-chevron" aria-hidden="true"></span></summary>
       <div class="account-dropdown"><button type="button" data-account-settings data-workspace-action="settings">설정</button><button type="button" data-account-logout hidden>로그아웃</button></div>
@@ -19,11 +20,12 @@
     <div class="account-actions"><button type="button" data-account-login hidden disabled>Google로 로그인</button></div>
     <p class="account-status" data-account-status role="status" aria-live="polite"></p>
   </header>
+  </div>
   <div id="app"></div>
   <script data-workspace-boot>
     (() => {
       const params=new URLSearchParams(location.search),account=document.getElementById('account');
-      if(params.get('project')||params.has('demo')||params.get('flow')==='differentiation'){account.hidden=false;return;}
+      if(params.get('project')||params.has('demo')||params.get('flow')==='differentiation'){account.removeAttribute('data-workspace-account');document.body.prepend(account);return;}
       const app=document.getElementById('app'),project=!!params.get('workspace'),settings=params.get('view')==='settings';
       let signedIn=true;try{signedIn=localStorage.getItem('tmgo.signedIn')==='1';}catch{}
       if(!signedIn&&!project&&!settings&&!params.get('invite')){app.innerHTML='<div class="welcome-page workspace-boot"><header class="welcome-brand" aria-hidden="true"><span class="brand-symbol"></span></header><main class="home-welcome" aria-busy="true"><span class="sr-only" role="status">불러오는 중…</span></main><div class="welcome-account"></div></div>';app.querySelector('.welcome-account').append(account);account.hidden=false;return;}
