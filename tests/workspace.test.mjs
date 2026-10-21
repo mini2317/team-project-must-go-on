@@ -236,7 +236,7 @@ test('settings is a page with visibility controls and four language options, ret
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('번역하면 안 되는 초안');
   assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.doesNotMatch(f.app.innerHTML,/settings-back/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
   for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
-  assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.match(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
+  assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.doesNotMatch(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
   assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-unsaved"'));assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'no unsaved bar before any change');
   f.locale.setLanguage('ja',{persist:false});assert.doesNotMatch(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'a previewed language shows the unsaved bar');assert.match(f.app.innerHTML,/data-workspace-action="settings-reset"/);
@@ -769,9 +769,9 @@ test('the agenda deck is one list without filter tabs, and a queued agenda comes
  const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
  const cards=[{id:'map',title:'채울 칸',recommended:true,source:'근거',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
  const html=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
- assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 3/);assert.match(html,/<h3>채울 칸<\/h3>/);
+ assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 2/,'only cards the map asks for');assert.doesNotMatch(html,/직접 고른 안건/);assert.match(html,/<h3>채울 칸<\/h3>/);
  assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
- const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:2,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');
+ const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:1,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');assert.match(renderAgendaDeck({cards:[cards[1]],owner:true,t:x=>x,esc:String,icon:()=>''}),/<h3>직접 고른 안건<\/h3>/,'with nothing asked by the map, the explore cards remain');
 });
 
 test('history retains dropped connected nodes and complete text, and never edits the frozen meeting',()=>{
@@ -805,9 +805,9 @@ test('meeting edits and memos are separate from the frozen source and have a lin
  assert.ok(meetingFocus(meeting,id,true).model.nodes.some(n=>n.kind==='memo-add'));assert.ok(!meetingFocus(meeting,id,false).model.nodes.some(n=>n.kind==='memo-add'));assert.deepEqual(meeting,before);
 });
 
-test('two clicks on a node open an inline editor for the facilitator while members have no add-memo affordance',async()=>{
+test('one click on a node opens the in-place editor for the facilitator while members have no add-memo affordance',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),meeting={id:'m',phase:'active',candidates:[{id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{}},opening={schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]},f=await projectFixture(opening);
- await f.click('project-tab','sessions');await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/meeting-memo-add/);await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/data-meeting-editor="purpose:c:problem:0"/);
+ await f.click('project-tab','sessions');await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/meeting-memo-add/);assert.match(f.app.innerHTML,/class="meeting-inline-editor" data-meeting-editor="purpose:c:problem:0"/);assert.doesNotMatch(f.app.innerHTML,/바깥을 누르면 저장돼요|더블클릭하여 수정/);
  const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');await member.click('meeting-node',undefined,'purpose:c:problem:0');assert.doesNotMatch(member.app.innerHTML,/meeting-memo-add|data-meeting-editor/);
 });
 
