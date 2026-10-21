@@ -6,7 +6,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
   const shared=!preview&&opening.sharedMappings?.length;
   if(shared)opening={...opening,mappings:opening.sharedMappings,answers:[]};
   else if(viewerUid){
-    const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true,...(opening.agenda?{agenda:opening.agenda,roundId:opening.roundId}:{})}));
+    const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true,...((a.agenda||opening.agenda)?{agenda:a.agenda||opening.agenda,roundId:opening.roundId}:{})}));
     opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};
   }
   if(projectType==='problem-solving'||opening.schema==='purpose-v1'){

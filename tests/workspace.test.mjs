@@ -8,7 +8,7 @@ import {selectSpan} from '../public/mock.mjs';
 import qrcode from 'qrcode-generator';
 import {openingGraph,mountOpeningGraph,mapControls,layoutOpeningGraph,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
@@ -90,7 +90,7 @@ test('the server rejects an action bound to another account before any database 
   await assert.rejects(handleWorkspace({auth:{uid:'new'},data:{action:'profile.save',input:{},expectedUid:'old'}},{}),e=>e.code==='permission-denied');
 });
 
-async function creationFixture(create=async()=>({project:{id:'created'}}),reducedMotion=false,invite=async()=>({code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20})) {
+async function creationFixture(create=async()=>({project:{id:'created'}}),reducedMotion=false,invite=async()=>({code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20}),projects=[]) {
   const handlers={},calls=[],destinations=[],animations=[],status={};let observer;
   const requestId='12345678-1234-4234-8234-123456789abc';
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
@@ -99,12 +99,12 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
-    if(action==='account')return {profile:{name:'팀원'},projects:[]};
+    if(action==='account')return {profile:{name:'팀원'},projects};
     if(action==='invites.create')return invite();
     return create(input);
   }});
   await Promise.resolve();await Promise.resolve();
-  return {app,calls,destinations,animations,status,observer,requestId,locale,
+  return {app,calls,destinations,animations,status,observer,requestId,locale,handlers,
     click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
     input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
     submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
@@ -207,7 +207,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,historyGraph,renderHistory,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
@@ -644,7 +644,7 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
  await f.click('project-tab','ideas');const ideas=f.app.innerHTML;
  assert.doesNotMatch(ideas,/ · 채택|data-tab="sessions"[^>]*>논의 /);assert.match(ideas,/meeting-deferred[^>]*>.*?decision-mark decision-deferred/s);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
  await f.click('project-tab','versions');const versions=f.app.innerHTML;
- assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.match(versions,/연락처 이름 님이 기록/);
+ assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.doesNotMatch(f.app.innerHTML,/판단한 사람|판단 범위|준비한 원문|회의 때의 연결에 판단 결과|님이 기록/);
  await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
  await f.click('member-transfer',undefined,'member');assert.match(f.app.innerHTML,/project-transfer-zone/);assert.match(f.app.innerHTML,/<input type="hidden" name="newOwnerUid" value="member">/);
  const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','team');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
@@ -742,10 +742,10 @@ test('meeting entry is outside the progress list and ignores answers missing the
  assert.match(f.app.innerHTML,/<\/ol><section class="meeting-entry"/);assert.match(f.app.innerHTML,/0개 안 준비 완료/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start" disabled/);assert.match(f.app.innerHTML,/aria-label="준비 현황 새로고침"/);assert.doesNotMatch(f.app.innerHTML,/팀원 1명|meeting-entry[^>]*><p>/);
 });
 
-test('completed meetings open the agenda deck, and returning from results does not reopen old preparations',async()=>{
+test('completed meetings open only the agenda deck and have no completed-meeting shortcut',async()=>{
  const opening={schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],meeting:{id:'finished',phase:'completed',revision:2,candidates:[],notes:{},decisions:{}}},f=await projectFixture(opening);
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-agenda-deck/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-action="meeting-start"/);
- await f.click('meeting-results');assert.match(f.app.innerHTML,/회의를 마쳤어요/);await f.click('meeting-prepare');assert.match(f.app.innerHTML,/data-agenda-deck/);
+ assert.doesNotMatch(f.app.innerHTML,/마친 회의 보기|meeting-results/);await f.click('meeting-prepare');assert.match(f.app.innerHTML,/data-agenda-deck/);
 });
 
 test('deep problem graph keeps missing intermediate links and fills only the accepted slot',()=>{
@@ -809,4 +809,28 @@ test('an existing source can open a separate form proposal without changing its 
  const draft=firstSessionDraft({content:'원래 목표',revision:2,preparation:{schema:'purpose-v1',stage:'write',statement:'',reason:'',spans:[{label:'goal',start:0,end:5}]} }),before=structuredClone(draft),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let request;
  mountFirstSession(root,draft,{t:x=>x,esc:String,icon:()=>'',offerForm:true,addAnother:options=>request=options});assert.match(root.innerHTML,/새 폼으로 다른 안 준비하기/);
  await handlers.click({target:{closest:()=>({dataset:{firstAction:'new-form'}})}});assert.deepEqual(request,{fresh:true});assert.deepEqual(draft,before);
+});
+
+test('home sorting changes order without mutating project data',async()=>{
+ const projects=[{id:'a',name:'가 프로젝트',updatedAt:1,createdAt:3},{id:'b',name:'나 프로젝트',updatedAt:3,createdAt:1},{id:'c',name:'다 프로젝트',updatedAt:2,createdAt:2}],before=structuredClone(projects),f=await creationFixture(undefined,false,undefined,projects);
+ const order=()=>[...f.app.innerHTML.matchAll(/class="cloud-project" href="\?workspace=([^"]+)/g)].map(m=>m[1]);assert.deepEqual(order(),['b','c','a']);
+ f.handlers.change({target:{matches:()=>true,value:'name'}});assert.deepEqual(order(),['a','b','c']);f.handlers.change({target:{matches:()=>true,value:'created'}});assert.deepEqual(order(),['a','c','b']);assert.deepEqual(projects,before);
+});
+
+test('batch preparation shows agenda tabs and only enables a meeting when every agenda is represented',async()=>{
+ const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],d=formDraft(null,null,agendas[0]);d.fields.solution='첫 답변';d.stage='ready';const saved=formSubmission(d),id=randomUUID(),answers=[{uid:'owner',agendaId:'one',agenda:agendas[0],content:saved.answer,revision:1,preparation:saved.preparation},{uid:'owner',proposalId:id,agendaId:'two',agenda:agendas[1],content:saved.answer,revision:1,preparation:{...saved.preparation,stage:'write'}}];
+ const opening={schema:'purpose-v1',phase:'active',roundId:'a'.repeat(24),agendas,agenda:agendas[0],requirements:{items:{solution:'required'}},answers,mappings:[],preparations:answers.map(a=>({uid:a.uid,proposalId:a.proposalId,agendaId:a.agendaId,stage:a.preparation.stage,revision:1}))};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/preparation-agendas/);assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.match(f.app.innerHTML,/meeting-start" disabled/);assert.doesNotMatch(f.app.innerHTML,/이번에 다룰 질문과 준비할 내용을 정해요/);
+ await f.click('preparation-agenda',undefined,'two');assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="preparation-agenda" data-id="two"/);assert.doesNotMatch(f.app.innerHTML,/data-proposals/);
+ opening.preparations[1].stage='ready';opening.answers[1].preparation.stage='ready';const ready=await projectFixture(opening);await ready.click('project-tab','sessions');assert.match(ready.app.innerHTML,/2\/2개 안건 준비 완료/);assert.doesNotMatch(ready.app.innerHTML,/meeting-start" disabled/);
+});
+
+test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',phase:'planning',answers:[],sharedMappings:[candidate],meeting:{id:'m',phase:'completed'},plan:{revision:2,choices:{}}},cards=agendaCards(opening,'problem-solving').slice(0,2);opening.plan.choices=Object.fromEntries(cards.map(c=>[c.id,'queued']));
+ const f=await projectFixture(opening,'owner',{call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/담은 안건 함께 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
+});
+
+test('an accepted follow-up resolves the old deferred agenda without deleting its original node',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),base={id:'base',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'deferred'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},card=agendaCards(opening,'problem-solving').find(c=>c.role==='effect'&&c.recommended),next=formDraft(null,null,card);next.fields.effect='검토한 효과';next.stage='ready';const input=formSubmission(next);opening.sharedMappings.push({id:'review',uid:'owner',roundId:'next',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}});
+ assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.id===card.id));assert.ok(openingGraph(opening,'problem-solving').nodes.some(n=>n.id===card.targetId));
 });
