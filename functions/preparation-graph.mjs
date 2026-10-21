@@ -71,7 +71,9 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     for(const mapping of opening.mappings||[])if(!(shared&&mapping.decision?.status==='rejected')){
       applyMeetingContent({nodes,edges},mapping.edits,mapping.memos,mapping.removals);
       // A slot filled in a meeting follows its own decision, else the proposal's, like the other nodes.
-      if(shared)for(const node of nodes)if(node.filled&&!node.decision&&node.id.startsWith(`gap:purpose:${mapping.id}:`))node.decision=mapping.nodeDecisions?.[node.id]||mapping.decision;
+      if(shared)for(const node of nodes)if(node.filled&&node.id.startsWith(`gap:purpose:${mapping.id}:`)){
+        node.decision=mapping.nodeDecisions?.[node.id]||mapping.decision;node.reason=node.decision?.reason||mapping.decision?.reason||'';
+      }
     }
     applyMeetingContent({nodes,edges},opening.edits,opening.memos,opening.removals,{keepRemoved:opening.keepRemoved});
     const filled=new Map();

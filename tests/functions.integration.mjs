@@ -427,7 +427,7 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  const live=await call(member,'projects.get',{projectId}),liveMap=preparationGraph(live.opening,'problem-solving',member.uid);
  assert.equal(live.opening.history.length,0,'the map reflects saved judgments before the meeting is closed');
  assert.ok(liveMap.nodes.some(n=>n.id===slot&&!n.temporary&&n.content==='카드로 다음 안건을 고른다'));
- assert.ok(!liveMap.nodes.some(n=>n.id===importance));
+ assert.ok(!liveMap.nodes.some(n=>n.id===importance));assert.equal(liveMap.nodes.find(n=>n.id===slot).reason,'진행');
  await call(owner,'meetings.finish',input());
  const after=await call(member,'projects.get',{projectId}),map=preparationGraph({schema:'purpose-v1',sharedMappings:after.opening.sharedMappings,answers:[]},'problem-solving');
  const filled=map.nodes.find(n=>n.id===slot);assert.ok(filled&&!filled.temporary&&filled.content==='카드로 다음 안건을 고른다');assert.equal(filled.decision.status,'accepted');
