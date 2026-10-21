@@ -39,7 +39,8 @@ export function fixedRoute(a,b){
   const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
   return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
 }
-export function mapControls(t,icon){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 배율')}"><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
+// Shared map tools (idea map, meeting, records): re-layout, then zoom.
+export function mapControls(t,icon){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={}){
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;

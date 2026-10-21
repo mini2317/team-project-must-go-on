@@ -55,12 +55,13 @@ test('the home join action stays in the page heading throughout pending and load
 });
 test('contact profile accepts name, contact email, GitHub handle and optional phone only',()=>{
   const valid={name:'팀원',email:'member@example.test',github:'@team-member',phone:''};
-  assert.deepEqual(profileInput(valid),{...valid,github:'team-member'});
+  assert.deepEqual(profileInput(valid),{...valid,github:'team-member',studentId:''});
+  assert.equal(profileInput({...valid,studentId:' 20231234 '}).studentId,'20231234','student ID is optional and trimmed');assert.throws(()=>profileInput({...valid,studentId:'2023 1234'}));assert.throws(()=>profileInput({...valid,studentId:'1'.repeat(21)}));
   for(const input of [{...valid,name:''},{...valid,email:'invalid'},{...valid,github:'https://github.com/member'},{...valid,github:'invalid--handle'},{...valid,phone:'abc'},{...valid,ownerId:'other'},{...valid,bio:'intro'},{...valid,phone:1}])assert.throws(()=>profileInput(input));
   assert.equal(profileInput({...valid,phone:'010-1234-5678'}).phone,'010-1234-5678');
 });
 test('Google profile fills editable defaults and saved contact values take precedence',()=>{
-  assert.deepEqual(JSON.parse(JSON.stringify(fields({}, {displayName:'구글 이름',email:'google@example.test'}))),{name:'구글 이름',email:'google@example.test',github:'',phone:''});
+  assert.deepEqual(JSON.parse(JSON.stringify(fields({}, {displayName:'구글 이름',email:'google@example.test'}))),{name:'구글 이름',email:'google@example.test',github:'',phone:'',studentId:''});
   assert.equal(fields({email:'contact@example.test',name:'팀 이름'},{email:'google@example.test'}).email,'contact@example.test');
 });
 test('signed-out transition clears rendered project contacts immediately',()=>{
@@ -237,7 +238,7 @@ test('settings is a page with visibility controls and four language options, ret
   assert.doesNotMatch(f.app.innerHTML,/data-language/);await f.click('settings');assert.match(f.app.innerHTML,/<h1>설정<\/h1>/);assert.doesNotMatch(f.app.innerHTML,/settings-back/);assert.match(f.app.innerHTML,/data-workspace-form="settings"/);assert.doesNotMatch(f.app.innerHTML,/<dialog|onboarding-layout/);
   for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
   assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.doesNotMatch(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
-  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
+  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30,studentId:20}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
   assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-unsaved"'));assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'no unsaved bar before any change');
   f.locale.setLanguage('ja',{persist:false});assert.doesNotMatch(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'a previewed language shows the unsaved bar');assert.match(f.app.innerHTML,/data-workspace-action="settings-reset"/);
   await f.click('settings-reset');assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'reset returns to the saved language');assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
@@ -252,8 +253,8 @@ test('signing out from a project clears the settings contents and private draft'
 
 test('visibility accepts four booleans and leaves legacy requests without visibility unchanged',()=>{
   const fields={name:'팀원',email:'member@example.test',github:'member',phone:''},visibility={name:false,email:false,github:true,phone:false};
-  assert.deepEqual(profileInput({...fields,visibility}),{...fields,visibility:{...visibility,name:true}});
-  assert.equal(profileInput({...fields,github:''}).github,'','GitHub is optional');assert.equal(profileInput({...fields,github:' @octo '}).github,'octo');assert.throws(()=>profileInput({...fields,github:'bad handle'}));assert.throws(()=>profileInput({...fields,github:3}));assert.deepEqual(profileInput(fields),fields);
+  assert.deepEqual(profileInput({...fields,visibility}),{...fields,studentId:'',visibility:{...visibility,name:true}});assert.equal(profileInput({...fields,studentId:'2023',visibility:{...visibility,studentId:true}}).visibility.studentId,true);assert.throws(()=>profileInput({...fields,visibility:{...visibility,studentId:'yes'}}));
+  assert.equal(profileInput({...fields,github:''}).github,'','GitHub is optional');assert.equal(profileInput({...fields,github:' @octo '}).github,'octo');assert.throws(()=>profileInput({...fields,github:'bad handle'}));assert.throws(()=>profileInput({...fields,github:3}));assert.deepEqual(profileInput(fields),{...fields,studentId:''});
   for(const value of [null,[],{}, {...visibility,email:'false'},{...visibility,admin:true}])assert.throws(()=>profileInput({...fields,visibility:value}));
 });
 test('all four languages persist and Chinese/Japanese cover the English UI keys and placeholders',()=>{
@@ -600,11 +601,11 @@ test('the goal is always required, even for older saved scopes, and excluding im
 });
 
 test('contacts without an explicit public choice are hidden from teammates; the name is always shared',()=>{
- const saved={name:'팀원',email:'member@example.test',github:'member',phone:'010-1234-5678'};
- assert.deepEqual(sharedProfile(saved),{name:'팀원',email:'',github:'',phone:''});
- assert.deepEqual(ownProfile(saved).visibility,{name:true,email:false,github:false,phone:false});
- assert.deepEqual(sharedProfile({...saved,visibility:{name:false,email:true,github:false,phone:false}}),{name:'팀원',email:'member@example.test',github:'',phone:''});
- assert.deepEqual(ownProfile(saved),{...saved,visibility:{name:true,email:false,github:false,phone:false}});
+ const saved={name:'팀원',email:'member@example.test',github:'member',phone:'010-1234-5678',studentId:'20231234'};
+ assert.deepEqual(sharedProfile(saved),{name:'팀원',email:'',github:'',phone:'',studentId:''});
+ assert.deepEqual(ownProfile(saved).visibility,{name:true,email:false,github:false,phone:false,studentId:false});
+ assert.deepEqual(sharedProfile({...saved,visibility:{name:false,email:true,github:false,phone:false,studentId:true}}),{name:'팀원',email:'member@example.test',github:'',phone:'',studentId:'20231234'});
+ assert.deepEqual(ownProfile(saved),{...saved,visibility:{name:true,email:false,github:false,phone:false,studentId:false}});
 });
 
 test('the first-session navigator lists the scope with mode colors and only owners get the edit button',()=>{
@@ -681,7 +682,7 @@ test('Dagre places unequal nodes left to right without overlap and keeps manual 
  const cyclic=layoutOpeningGraph({nodes,edges:[...edges,{from:'e',to:'a'}]}, {},sizes);assert.ok([...cyclic.positions.values()].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)));
 });
 test('zoom scales the full canvas and pointer movement, restores 100% and fits without changing model positions',()=>{
- const markup=mapControls(x=>x,name=>`<svg data-icon="${name}"></svg>`);assert.match(markup,/data-cloud-zoom="reset"[^>]*aria-label="배율 100%로 복원"/);assert.match(markup,/data-cloud-zoom="fit"[^>]*aria-label="전체 보기"[^>]*><svg data-icon="fit"><\/svg><\/button>/);
+ const markup=mapControls(x=>x,name=>`<svg data-icon="${name}"></svg>`);assert.match(markup,/^<div class="cloud-map-controls"[^>]*><button type="button" class="map-align" data-workspace-action="graph-align"><svg data-icon="align"><\/svg> 맵 정렬<\/button>/,'re-layout sits first in the shared map tools');assert.match(markup,/data-cloud-zoom="reset"[^>]*aria-label="배율 100%로 복원"/);assert.match(markup,/data-cloud-zoom="fit"[^>]*aria-label="전체 보기"[^>]*><svg data-icon="fit"><\/svg><\/button>/);
  const model={nodes:[{id:'a'},{id:'b'}],edges:[{from:'a',to:'b'}]},positions={},view={},events={},zoomEvents={},output={},surface={style:{}},edges={};
  const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150,setPointerCapture(){}})),svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
  const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
@@ -864,4 +865,11 @@ test('agenda queue starts all chosen cards with one action and has no finished-m
 test('an accepted follow-up resolves the old deferred agenda without deleting its original node',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),base={id:'base',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'deferred'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},card=agendaCards(opening,'problem-solving').find(c=>c.role==='effect'&&c.recommended),next=formDraft(null,null,card);next.fields.effect='검토한 효과';next.stage='ready';const input=formSubmission(next);opening.sharedMappings.push({id:'review',uid:'owner',roundId:'next',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}});
  assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.id===card.id));assert.ok(openingGraph(opening,'problem-solving').nodes.some(n=>n.id===card.targetId));
+});
+
+test('the profile menu carries icons, a help submenu with real shortcuts, and a red logout below a divider',async()=>{
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),menu=html.slice(html.indexOf('account-dropdown'),html.indexOf('</details>'));
+ assert.ok(menu.indexOf('data-account-help')<menu.indexOf('data-account-divider')&&menu.indexOf('data-account-divider')<menu.indexOf('data-account-logout'),'help, then a divider, then logout');
+ assert.match(menu,/data-account-settings[^>]*><svg/);assert.match(menu,/data-account-help-toggle><svg/);assert.match(menu,/class="account-logout" data-account-logout hidden><svg/);
+ assert.match(menu,/data-workspace-action="shortcuts"/);assert.match(menu,/<button type="button" role="menuitem" disabled>.*개인정보 처리방침.*준비 중/s,'policies are marked as not ready rather than linked');
 });

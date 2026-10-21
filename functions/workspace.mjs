@@ -15,17 +15,20 @@ function object(value,keys) {
   return value;
 }
 export function profileInput(value) {
-  object(value,['name','email','github','phone','visibility']);
-  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))if(typeof value[key]==='string'&&value[key].length>max)error('invalid-argument',`${key}: 최대 ${max}자로 입력해 주세요.`);
+  object(value,['name','email','github','phone','studentId','visibility']);
+  for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30,studentId:20}))if(typeof value[key]==='string'&&value[key].length>max)error('invalid-argument',`${key}: 최대 ${max}자로 입력해 주세요.`);
   const name=required(value.name,'이름',60),email=required(value.email,'이메일',254),github=typeof value.github==='string'?value.github.trim().replace(/^@/,''):'';
   if(value.github!==undefined&&typeof value.github!=='string')error('invalid-argument','GitHub 핸들을 확인해 주세요.');
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))error('invalid-argument','연락받을 이메일 주소를 확인해 주세요.');
   if(github&&!/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(github))error('invalid-argument','GitHub 사용자 이름만 입력해 주세요.');
   if(value.phone!==undefined&&typeof value.phone!=='string')error('invalid-argument','전화번호를 확인해 주세요.');
   const phone=(value.phone||'').trim();
+  if(value.studentId!==undefined&&typeof value.studentId!=='string')error('invalid-argument','학번을 확인해 주세요.');
+  const studentId=(value.studentId||'').trim();
+  if(studentId&&!/^[A-Za-z\d-]{1,20}$/.test(studentId))error('invalid-argument','학번은 영문·숫자로 입력해 주세요.');
   if(phone&&(!/^[+()\d .-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7))error('invalid-argument','전화번호를 확인해 주세요.');
-  if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean'))error('invalid-argument','공개 설정을 확인해 주세요.');}
-  return {name,email,github,phone,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
+  if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone','studentId']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean')||value.visibility.studentId!==undefined&&typeof value.visibility.studentId!=='boolean')error('invalid-argument','공개 설정을 확인해 주세요.');}
+  return {name,email,github,phone,studentId,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
 }
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
@@ -50,7 +53,7 @@ const inviteCode=value=>{
   if(typeof value!=='string'||!/^[A-Za-z\d_-]{22}$/.test(value.trim()))error('invalid-argument','초대 코드를 확인해 주세요.');
   return value.trim();
 };
-const contactKeys=['name','email','github','phone'];
+const contactKeys=['name','email','github','phone','studentId'];
 // Contacts other than the name are shared only when explicitly marked public; missing settings mean private.
 export const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true]))});
 export const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true?p[key]||'':'']));

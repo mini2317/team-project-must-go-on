@@ -555,5 +555,18 @@
   "재설정": "Reset",
   "목록에서 빼기": "Remove from list",
   "판단": "Decision",
-  "판단 이유": "Reason for decision"
+  "판단 이유": "Reason for decision",
+  "맵 도구": "Map tools",
+  "학번": "Student ID",
+  "도움말": "Help",
+  "단축키": "Shortcuts",
+  "개인정보 처리방침": "Privacy policy",
+  "이용약관": "Terms of service",
+  "연결된 노드로 이동": "Move to a linked node",
+  "선택한 노드 옮기기": "Move the selected node",
+  "회의에서 선택한 노드 고치기": "Edit the selected node in a meeting",
+  "고치던 내용 취소": "Cancel the edit",
+  "고친 내용 저장": "Save the edit",
+  "학번은 영문·숫자로 입력해 주세요.": "Use letters and numbers for the student ID.",
+  "맵 정렬": "Arrange"
 }

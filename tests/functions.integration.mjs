@@ -139,8 +139,8 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await rejects(call(outsider,'projects.get',{projectId:id}),'PERMISSION_DENIED');
   });
   await t.test('contacts stay private unless marked public, while owners keep their own values',async()=>{
-    const fields={name:'변경한 이름',email:member.email,github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false};
-    assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true});
+    const fields={name:'변경한 이름',email:member.email,github:'member-changed',phone:'010-1234-5678'},hidden={name:false,email:false,github:false,phone:false,studentId:false};
+    assert.deepEqual((await call(member,'account')).profile.visibility,{name:true,email:true,github:true,phone:true,studentId:false});
     await call(member,'profile.save',{...fields,visibility:hidden});
     const team=(await call(owner,'projects.get',{projectId:id})).members.find(m=>m.uid===member.uid);
     for(const key of Object.keys(fields))assert.equal(team[key],key==='name'?fields.name:'');

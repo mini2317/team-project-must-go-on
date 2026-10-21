@@ -83,8 +83,9 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     login.hidden=restoring||!!user;logout.hidden=!user;
     login.disabled=logout.disabled=!ready||busy;
     login.textContent=t(busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
-    logout.textContent=t('로그아웃');logout.setAttribute('aria-label',t('로그아웃'));
-    const settings=root.querySelector('[data-account-settings]');settings.textContent=t('설정');settings.setAttribute('aria-label',t('설정'));
+    // Menu labels sit in their own spans so the icons beside them survive a language change.
+    for(const label of root.querySelectorAll?.('[data-account-text]')||[]){label.dataset.source??=label.textContent;label.textContent=t(label.dataset.source);}
+    root.querySelector('[data-account-help]')?.toggleAttribute('hidden',!user);root.querySelector('[data-account-divider]')?.toggleAttribute('hidden',!user);
     root.querySelector('[data-account-label]').textContent=waiting?'':name||t('내 정보');
     // Avatar shows the first letter of the account name instead of a generic silhouette.
     const avatar=root.querySelector('[data-account-avatar]');if(avatar){avatar.textContent=restoring||waiting?'':[...name.trim()][0]?.toUpperCase()||'';avatar.classList?.toggle('has-initial',!!avatar.textContent);}
@@ -92,6 +93,8 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
   }
   paintAccount=()=>render(lastMessage);
   watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});
+  // The help submenu opens on hover/focus; a tap toggles it for touch screens.
+  root.querySelector('[data-account-help-toggle]')?.addEventListener('click',event=>{const help=event.currentTarget.closest('[data-account-help]'),open=!help.classList.contains('is-open');help.classList.toggle('is-open',open);event.currentTarget.setAttribute('aria-expanded',String(open));});
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=root.querySelector('[data-account-menu]');menu?.removeAttribute('open');menu?.querySelector('summary')?.focus();}});
   publish({emulators:!!runtime.emulators});
   if(!config){render('Firebase 설정 후 로그인할 수 있습니다.');publish({ready:true,configured:false,user:null});return;}
