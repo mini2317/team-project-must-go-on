@@ -860,7 +860,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 /* Preparation form: 필수 and 권장 carry the same green/yellow as the scope picker (badge, icon, left rule). */
 .preparation-group .preparation-field{border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0 18px 18px}
 .preparation-field label{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin:0 -18px 16px;padding:16px 18px;gap:16px}
-.preparation-group.mode-required .preparation-field label{background:var(--mode-required);color:#fff}
+.preparation-group.mode-required .preparation-field label{background:#15803d;color:#fff}
 .preparation-group.mode-optional .preparation-field label{background:var(--mode-optional);color:#3b2a00}
 .preparation-group .preparation-requirement{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:750;color:inherit;padding:0}
 .preparation-requirement .icon{width:20px;height:20px;margin:0;stroke-width:3}
