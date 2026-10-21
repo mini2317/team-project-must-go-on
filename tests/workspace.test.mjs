@@ -873,3 +873,17 @@ test('the profile menu carries icons, a help submenu with real shortcuts, and a 
  assert.match(menu,/data-account-settings[^>]*><svg/);assert.match(menu,/data-account-help-toggle><svg/);assert.match(menu,/class="account-logout" data-account-logout hidden><svg/);
  assert.match(menu,/data-workspace-action="shortcuts"/);assert.match(menu,/<button type="button" role="menuitem" disabled>.*개인정보 처리방침.*준비 중/s,'policies are marked as not ready rather than linked');
 });
+
+test('the session definition file is consistent: unique items, known modes, and map links that name real items',async()=>{
+ const {SESSION_DEFINITION:def,PREPARATION_ITEMS:purpose,FORM_ITEMS:form,AGENDA_ITEMS:agenda}=await import('../functions/project-types.mjs');
+ const raw=JSON.parse(await readFile(new URL('../functions/session-definition.json',import.meta.url),'utf8'));assert.deepEqual(def,raw,'the module reads the JSON file as is');
+ const modes=def.modes.map(m=>m.id);
+ for(const list of [purpose,form,agenda]){const ids=list.map(i=>i.id);assert.equal(new Set(ids).size,ids.length,'item ids are unique per list');for(const item of list){assert.ok(item.label&&item.question&&item.relation,item.id);if(item.defaultMode)assert.ok(modes.includes(item.defaultMode),item.id);}}
+ const formIds=form.map(i=>i.id);for(const role of [...def.graph.formChain,...def.graph.formAlwaysShown,...Object.entries(def.graph.formBranches).flat()])assert.ok(formIds.includes(role),role);
+ assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution'),type:'solution'},'extends copies the purpose item, then overrides');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
+ for(const id of def.projectTypes.map(p=>p.id))assert.ok(['game','problem-solving'].includes(id));for(const id of [...def.agendaCards.explore.skipItems,def.agendaCards.review.defaultRole])assert.ok(agenda.some(i=>i.id===id),id);
+});
+test('the browser build can inline the session definition in place of the JSON import',async()=>{
+ const line="import SESSION from './session-definition.json' with {type:'json'};",[source,build]=await Promise.all(['../functions/project-types.mjs','../scripts/build.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
+ assert.equal(source.split(line).length,2,'exactly one import for the build to replace');assert.ok(build.includes(JSON.stringify(line).slice(1,-1))||build.includes(line),'the build replaces that same line');
+});

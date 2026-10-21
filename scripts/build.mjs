@@ -13,6 +13,8 @@ const sources=await Promise.all(assets.map(async file=>{
   if(file==='qrcode.mjs')return await readFile('node_modules/qrcode-generator/dist/qrcode.mjs','utf8');
   const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js'].includes(file);
   const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
+  // Browsers get the session definition inlined, so no JSON-module import support is needed.
+  if(file==='project-types.mjs'){const definition=await readFile('functions/session-definition.json','utf8'),line="import SESSION from './session-definition.json' with {type:'json'};";if(!source.includes(line))throw new Error('project-types.mjs: session definition import not found');return source.replace(line,`const SESSION=${JSON.stringify(JSON.parse(definition))};`);}
   return vendor?source.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/firebase-app\.js/g,'./firebase-app.js').replace(/^\/\/# sourceMappingURL=.*$/gm,''):source;
 }));
 const version=createHash('sha256').update(sources.join('\0')).digest('hex').slice(0,12);
