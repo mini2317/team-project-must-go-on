@@ -11,8 +11,8 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   return resizeGraph({positions:new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}))});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
-// Drag physics: an edge is an elastic string that stretches up to a limit before it pulls the linked node,
-// and cards push each other apart. The held card stays under the pointer; nothing else moves unless a limit is hit.
+// Drag physics: only the held card's own edges are elastic (they stretch up to a limit before pulling);
+// every other edge keeps its length, so cards further along follow naturally. Cards push each other apart. The held card stays under the pointer; nothing else moves unless a limit is hit.
 export const stretchLimit=rest=>Math.max(rest*1.6,rest+240);
 export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations=40}={}){
   const p=new Map([...start].map(([id,v])=>[id,{...v}]));p.set(fixedId,{...fixedPos});
@@ -23,7 +23,7 @@ export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations
   for(let k=0;k<iterations;k++){
     let changed=false;
     edges.forEach((e,i)=>{const a=p.get(e.from),b=p.get(e.to);if(!a||!b)return;
-      const ca=center(a),cb=center(b),d=Math.hypot(cb.x-ca.x,cb.y-ca.y),limit=stretchLimit(rest[i]||0);if(rest[i]&&d>limit+.5){const over=d-limit;share(e.from,e.to,(ca.x-cb.x)/d*over,(ca.y-cb.y)/d*over);changed=true;}});
+      const ca=center(a),cb=center(b),d=Math.hypot(cb.x-ca.x,cb.y-ca.y),limit=e.from===fixedId||e.to===fixedId?stretchLimit(rest[i]||0):rest[i]||0;if(rest[i]&&d>limit+.5){const over=d-limit;share(e.from,e.to,(ca.x-cb.x)/d*over,(ca.y-cb.y)/d*over);changed=true;}});
     for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){const a=p.get(ids[i]),b=p.get(ids[j]);
       const ox=Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)+gap,oy=Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)+gap;if(ox<=.5||oy<=.5)continue;
       const ca=center(a),cb=center(b);if(ox<oy)share(ids[i],ids[j],(cb.x>=ca.x?1:-1)*ox,0);else share(ids[i],ids[j],0,(cb.y>=ca.y?1:-1)*oy);changed=true;}

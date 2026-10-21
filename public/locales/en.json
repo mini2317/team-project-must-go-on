@@ -471,5 +471,16 @@
   "이 안에 대한 의견을 남겨 주세요.": "Leave a comment on this option.",
   "노드를 고르면 그 노드만 따로 판단할 수 있어요.": "Pick a node to decide on it separately.",
   "회의에서 검토할 안": "Options under review",
-  "판단을 고른 뒤 적으면 자동으로 저장돼요.": "Saved automatically once a decision is chosen."
+  "판단을 고른 뒤 적으면 자동으로 저장돼요.": "Saved automatically once a decision is chosen.",
+  "회의 마무리": "Wrap up the meeting",
+  "판단한 내용이 아래처럼 정리돼요. 확인한 뒤 마치면 다음 안건을 고르는 단계로 넘어가요.": "Here is where each decision sends its content. Finish to move on to choosing the next agenda.",
+  "맵에 남는 것": "Stays on the map",
+  "팀이 채택한 내용으로 아이디어 맵에 남아요.": "Recorded on the idea map as adopted by the team.",
+  "다음에 다시 볼 것": "To revisit",
+  "맵에 점선으로 남고, 다음 안건을 고를 때 카드로 다시 나와요. 판단하지 않은 것도 여기로 가요.": "Stays on the map as dashed and comes back as a card when choosing the next agenda. Undecided items go here too.",
+  "빼는 것": "Dropped",
+  "다음 안건 후보에서 빠지고 맵에는 흐리게 남아요. 안 전체를 제외하면 맵에 그리지 않아요.": "Left out of next-agenda candidates and shown faded on the map; a whole dropped option is not drawn.",
+  "정리할 내용이 없어요.": "Nothing to sort out.",
+  "회의로 돌아가기": "Back to the meeting",
+  "마치고 다음 안건 고르기": "Finish and choose the next agenda"
 }
