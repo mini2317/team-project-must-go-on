@@ -238,7 +238,9 @@ test('settings is a page with visibility controls and four language options, ret
   for(const lang of ['ko','en','zh','ja'])assert.ok(f.app.innerHTML.includes(`data-language value="${lang}"`));
   assert.doesNotMatch(f.app.innerHTML,/name="public-name"/);assert.match(f.app.innerHTML,/항상 공개/);assert.doesNotMatch(f.app.innerHTML,/이름은 항상 팀원에게 공개됩니다|언어는 변경 저장을 누르면/);assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30}))assert.match(f.app.innerHTML,new RegExp(`name="${key}"[^>]*maxlength="${max}"`));
-  assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-save"'));
+  assert.ok(f.app.innerHTML.indexOf('language-settings-title')<f.app.innerHTML.indexOf('class="settings-unsaved"'));assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'no unsaved bar before any change');
+  f.locale.setLanguage('ja',{persist:false});assert.doesNotMatch(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'a previewed language shows the unsaved bar');assert.match(f.app.innerHTML,/data-workspace-action="settings-reset"/);
+  await f.click('settings-reset');assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'reset returns to the saved language');assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
   // Without a saved choice, contacts default to private.
   assert.doesNotMatch(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls,['account','projects.get']);
@@ -644,6 +646,9 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
  const members=[{uid:'owner',name:'연락처 이름',role:'owner'},{uid:'member',name:'작성자',role:'member'}],f=await projectFixture(opening,'owner',{members});
  await f.click('project-tab','ideas');const ideas=f.app.innerHTML;
  assert.doesNotMatch(ideas,/ · 채택|data-tab="sessions"[^>]*>논의 /);assert.match(ideas,/meeting-deferred[^>]*>.*?decision-mark decision-deferred/s);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
+ assert.doesNotMatch(ideas,/map-mode|내 준비 미리보기|회의에서 함께 남긴 판단이에요/);
+ await f.click('graph-node',undefined,child);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-facts/);assert.match(panel,/판단 이유<\/dt><dd>자료 필요/);assert.doesNotMatch(panel,/graph-close|답변 원문|경험 원문|<p>이유<\/p>/);
+ await f.click('graph-node',undefined,child);assert.doesNotMatch(f.app.innerHTML,/cloud-map-inspector/,'clicking the selected node again closes the panel');
  await f.click('project-tab','versions');const versions=f.app.innerHTML;
  assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.doesNotMatch(f.app.innerHTML,/판단한 사람|판단 범위|준비한 원문|회의 때의 연결에 판단 결과|님이 기록/);
  await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
@@ -758,6 +763,15 @@ test('deep problem graph keeps missing intermediate links and fills only the acc
  const filled=openingGraph({...opening,sharedMappings:[base,followup]},'problem-solving');assert.ok(filled.nodes.some(n=>n.id.startsWith('purpose:initial:problem')));assert.ok(!filled.nodes.some(n=>n.id==='purpose:initial'));assert.ok(!filled.nodes.some(n=>n.id===card.targetId));assert.ok(filled.edges.some(e=>e.to==='purpose:followup'&&e.temporary));assert.ok(filled.edges.some(e=>e.from==='purpose:followup'&&e.to.includes(':effect:')));
  const deferred=openingGraph({...opening,sharedMappings:[base,{...followup,decision:{status:'deferred'}}]},'problem-solving');assert.ok(deferred.nodes.some(n=>n.id===card.targetId));assert.ok(deferred.edges.some(e=>e.relation==='proposes_fill'&&e.temporary));
  const alternatives=openingGraph({...opening,sharedMappings:[base,followup,{...followup,id:'alternative',proposalId:'another'}]},'problem-solving');assert.ok(alternatives.edges.some(e=>e.to==='purpose:followup'));assert.ok(alternatives.edges.some(e=>e.to==='purpose:alternative'));assert.ok(!alternatives.edges.some(e=>e.from==='purpose:followup'&&e.to==='purpose:alternative'));assert.ok(alternatives.edges.every(e=>alternatives.nodes.some(n=>n.id===e.from)&&alternatives.nodes.some(n=>n.id===e.to)));
+});
+
+test('the agenda deck is one list without filter tabs, and a queued agenda comes off with a red X',async()=>{
+ const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
+ const cards=[{id:'map',title:'채울 칸',recommended:true,source:'근거',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
+ const html=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
+ assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 3/);assert.match(html,/<h3>채울 칸<\/h3>/);
+ assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
+ const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:2,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');
 });
 
 test('history retains dropped connected nodes and complete text, and never edits the frozen meeting',()=>{

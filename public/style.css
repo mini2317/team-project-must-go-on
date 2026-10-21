@@ -839,3 +839,24 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 /* Markdown report: one copy button over a read-only, monospace text box. */
 .history-markdown>div{display:flex;justify-content:flex-end;margin-bottom:12px}.history-markdown>div button{display:inline-flex;align-items:center;gap:6px}
 .history-markdown textarea{width:100%;font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:16px;border:1px solid var(--line);border-radius:10px;background:#f8f9fc;color:#263149;resize:vertical;white-space:pre;overflow:auto}
+/* Queue: taking an agenda off the list is a small red X. */
+.agenda-queue article>button.agenda-remove{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:#fde8e8;color:#c62828}.agenda-queue article>button.agenda-remove:hover{background:#f9cfcf}.agenda-remove .icon{width:14px;height:14px;margin:0}
+/* Idea map panel: facts with icons, no close button; scrolls inside the map's height. */
+.cloud-map-inspector{align-self:flex-start;max-height:65vh;overflow:auto}.cloud-map-inspector h4{display:flex;align-items:center;gap:6px}.cloud-map-inspector h4 .icon,.cloud-gap-status .icon{width:15px;height:15px;color:var(--muted)}
+.inspector-facts{display:grid;gap:16px;margin:18px 0 0}.inspector-facts>div{display:grid;gap:6px}.inspector-facts dt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.inspector-facts dt .icon{width:15px;height:15px}.inspector-facts dd{margin:0;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.inspector-facts dd .decision-mark{margin:0}.inspector-facts .sr-only{display:none}
+@media(max-width:900px){.cloud-map-inspector{max-height:none}}
+/* Unsaved settings bar: appears on edit, shakes red when the user tries to leave without saving or resetting. */
+.settings-unsaved{position:sticky;bottom:20px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:28px;padding:12px 12px 12px 20px;border-radius:12px;background:#1f2433;color:#fff;box-shadow:0 8px 24px #1f243340;animation:unsaved-in .2s ease-out}
+.settings-unsaved[hidden]{display:none}.settings-unsaved p{margin:0;font-size:15px;font-weight:550}.settings-unsaved>div{display:flex;gap:8px;margin-left:auto}
+.settings-unsaved .text{color:#fff;background:none;border:0;text-decoration:underline;text-underline-offset:3px}.settings-unsaved .primary{background:#3aa864;border-color:#3aa864}
+.settings-unsaved.is-warning{background:#d83c3e;animation:unsaved-shake .45s cubic-bezier(.36,.07,.19,.97)}
+@keyframes unsaved-in{from{transform:translateY(12px);opacity:0}}@keyframes unsaved-shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
+@media(prefers-reduced-motion:reduce){.settings-unsaved,.settings-unsaved.is-warning{animation:none}}
+/* 공개 checkbox as a switch; "항상 공개" as a locked chip. */
+.profile-visibility input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:38px!important;height:22px!important;margin:0;border-radius:999px;background:#c9cfdb;cursor:pointer;transition:background .2s}
+.profile-visibility input[type=checkbox]:before{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .2s}
+.profile-visibility input[type=checkbox]:checked{background:var(--accent)}.profile-visibility input[type=checkbox]:checked:before{transform:translateX(16px)}
+.profile-visibility input[type=checkbox]:focus-visible{outline:2px solid #6275e8;outline-offset:2px}
+.profile-visibility:has(input:checked)>span:not(.sr-only){color:#4559c5;font-weight:600}
+span.profile-visibility{display:inline-flex;align-self:end;padding:4px 10px;border-radius:999px;background:#eef0f8;color:#5b6780;font-size:12px;cursor:default;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.profile-visibility input[type=checkbox],.profile-visibility input[type=checkbox]:before{transition:none}}

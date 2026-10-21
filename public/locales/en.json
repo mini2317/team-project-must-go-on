@@ -549,5 +549,11 @@
   "채택된 내용": "Accepted",
   "보류 중인 내용": "Deferred",
   "비어 있는 칸": "Empty slots",
-  "비어 있던 {label} 칸": "the empty {label} slot"
+  "비어 있던 {label} 칸": "the empty {label} slot",
+  "저장하지 않은 변경 사항이 있어요!": "Careful — you have unsaved changes!",
+  "저장하지 않은 변경 사항": "Unsaved changes",
+  "재설정": "Reset",
+  "목록에서 빼기": "Remove from list",
+  "판단": "Decision",
+  "판단 이유": "Reason for decision"
 }
