@@ -32,6 +32,7 @@ export const questionMarkup=(question,t,esc)=>{const [main,...more]=String(quest
 
 // The legacy span editor remains readable; new preparations use explicit fields, without automatic classification.
 export const FORM_SCHEMA='problem-form-v1';
+export const AGENDA_SCHEMA='agenda-form-v1';
 export const FORM_ITEMS=[
   {id:'problem',label:'해결하려는 문제',question:'어떤 문제를 해결하고 싶나요?',hint:'언제, 어디서, 누가 겪는 문제인지 적어 주세요.',type:'problem',relation:'identifies_problem',defaultMode:'required',locked:true},
   {id:'importance',label:'해결이 필요한 이유',question:'이 문제로 어떤 불편이나 피해가 생기나요?',hint:'예: 같은 논의를 반복해 회의가 길어지고, 팀장이 결정 부담을 떠안아요.',type:'claim',relation:'motivated_by',defaultMode:'required'},
@@ -39,11 +40,13 @@ export const FORM_ITEMS=[
   {...PREPARATION_ITEMS[2],type:'solution'},
   {...PREPARATION_ITEMS[3],type:'reference',relation:'cites'}
 ];
-export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA;
-export const preparationDefinition=schema=>schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
+export const AGENDA_ITEMS=[...FORM_ITEMS, {...PREPARATION_ITEMS[0],type:'problem'}];
+export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
+export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
 export const formPreparationItems=value=>Object.fromEntries(FORM_ITEMS.map(item=>[item.id,item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
 export function missingPreparation(preparation,raw,requirements){
   if(!isPreparationSchema(preparation?.schema))return [];
+  if(preparation.schema===AGENDA_SCHEMA)return AGENDA_ITEMS.filter(item=>requirements?.items?.[item.id]==='required'&&!preparation.spans.some(span=>span.label===item.id&&raw.slice(span.start,span.end).trim()));
   const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?FORM_ITEMS:PREPARATION_ITEMS,modes=(form?formPreparationItems:preparationItems)(requirements);
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }

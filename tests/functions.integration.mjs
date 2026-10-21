@@ -1,3 +1,5 @@
+import {agendaCards} from '../functions/agendas.mjs';
+import {preparationGraph} from '../functions/preparation-graph.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
@@ -21,6 +23,28 @@ async function call(who,action,input={}) {
 }
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
+
+test('next agendas preserve meeting history, isolate drafts and reject stale rounds and non-owner changes',async()=>{
+ const owner=await savedUser('deckowner'),member=await savedUser('deckmember'),projectId=(await call(owner,'projects.create',{name:'안건 순환',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'결정이 어렵다',importance:'회의가 길어진다',effect:'시간을 줄인다'});d.stage='ready';const initial=formSubmission(d);await call(owner,'projects.answer',{projectId,...initial});
+ const begin=async()=>{const view=await call(owner,'projects.get',{projectId});return call(owner,'meetings.start',{projectId,roundId:view.opening.roundId,expectedRevision:view.opening.meeting?.revision||0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:Object.fromEntries(view.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid,p.revision]))});};
+ let {meeting}=await begin();meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:`purpose:${meeting.candidates[0].id}`,status:'accepted',reason:'다음 단계 진행'})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ const view=await call(owner,'projects.get',{projectId}),snapshot=structuredClone(view.opening.sharedMappings),card=agendaCards(view.opening,'problem-solving').find(c=>c.fills&&c.role==='solution'),choose={projectId,meetingId:meeting.id,expectedRevision:0,cardId:card.id};
+ await rejects(call(member,'agendas.choose',{...choose,choice:'queued'}),'PERMISSION_DENIED');await rejects(call(owner,'agendas.start',choose),'FAILED_PRECONDITION');
+ const plan=(await call(owner,'agendas.choose',{...choose,choice:'queued'})).plan;await rejects(call(owner,'agendas.choose',{...choose,choice:'deferred'}),'FAILED_PRECONDITION');
+ const started=await call(owner,'agendas.start',{...choose,expectedRevision:plan.revision}),roundId=started.roundId;assert.equal(started.agenda.targetId,card.targetId);
+ const next=await call(member,'projects.get',{projectId});assert.equal(next.opening.phase,'active');assert.equal(next.opening.meeting,null);assert.deepEqual(next.opening.answers,[]);assert.deepEqual(next.opening.sharedMappings,snapshot);
+ await rejects(call(owner,'projects.answer',{projectId,...initial}),'FAILED_PRECONDITION');await rejects(call(owner,'projects.answer',{projectId,roundId,...initial}),'INVALID_ARGUMENT');
+ const fresh=formDraft(null,null,card);fresh.fields.solution='判断の抜けを可視化する';fresh.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(fresh)});
+ assert.deepEqual((await call(member,'projects.get',{projectId})).opening.answers,[]);let follow=(await begin()).meeting;
+ assert.equal(follow.candidates[0].roundId,roundId);assert.equal(follow.candidates[0].agenda.targetId,card.targetId);
+ await rejects(call(owner,'meetings.finish',{projectId,meetingId:follow.id,expectedRevision:follow.revision}),'FAILED_PRECONDITION');
+ follow=(await call(owner,'meetings.review',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision,nodeId:`purpose:${follow.candidates[0].id}`,status:'accepted',reason:'채택'})).meeting;
+ const result=await call(owner,'meetings.finish',{projectId,roundId,meetingId:follow.id,expectedRevision:follow.revision});assert.equal(result.sharedMappings.length,2);assert.deepEqual(result.sharedMappings.find(m=>m.id===snapshot[0].id),snapshot[0]);
+ const graph=preparationGraph({schema:'purpose-v1',sharedMappings:result.sharedMappings,answers:[]},'problem-solving');assert.ok(!graph.nodes.some(n=>n.id===card.targetId));assert.ok(graph.nodes.some(n=>n.content===fresh.fields.solution));
+});
 
 test('callable authentication, onboarding, project ownership, invitation and contacts end to end',async t=>{
   const owner=await savedUser('owner'),member=await savedUser('member'),outsider=await savedUser('outsider'),newcomer=await user('new');
@@ -271,7 +295,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const result=await call(facilitator,'meetings.finish',finish);assert.equal(result.meeting.phase,'completed');assert.equal(result.sharedMappings.length,2);
     const shared=await call(guest,'projects.get',{projectId});assert.deepEqual(shared.opening.sharedMappings,result.sharedMappings);assert.deepEqual(shared.opening.meeting.candidates,frozen);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).content,raw);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).nodeDecisions[childId].reason,'자료 추가 확인');assert.equal(shared.opening.sharedMappings.find(m=>m.uid===guest.uid).decision.status,'deferred');
     await rejects(call(facilitator,'meetings.review',{...review,expectedRevision:result.meeting.revision}),'FAILED_PRECONDITION');
-    const next=(await call(facilitator,'meetings.start',await startInput())).meeting;assert.notEqual(next.id,meeting.id);assert.equal(next.candidates.length,1);assert.equal((await call(guest,'projects.get',{projectId})).opening.sharedMappings.length,2);
+    assert.equal(shared.opening.phase,'planning');await rejects(call(facilitator,'meetings.start',await startInput()),'FAILED_PRECONDITION');
   });
   await t.test('repainted source ranges save and finish without blank fragments or changed source text',async()=>{
     const painter=await savedUser('painter');
@@ -307,11 +331,11 @@ test('callable authentication, onboarding, project ownership, invitation and con
     await call(writer,'projects.answer',{projectId,proposalId,answer:'다른 방향',preparation,expectedRevision:2});
     start.answerRevisions[writer.uid+'/'+proposalId]=3;
     const meeting=(await call(writer,'meetings.start',start)).meeting;assert.equal(meeting.candidates.length,2);assert.notEqual(meeting.candidates[0].id,meeting.candidates[1].id);assert.equal(new Set(meeting.candidates.map(c=>c.uid)).size,1);
+    for(let i=0;i<18;i++)await call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0});
+    await rejects(call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0}),'RESOURCE_EXHAUSTED');
     const review=await call(writer,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:1,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'첫 번째 검토'});
     const finished=await call(writer,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:review.meeting.revision});assert.equal(finished.sharedMappings.length,2);assert.deepEqual(new Set(finished.sharedMappings.map(m=>m.decision.status)),new Set(['accepted','deferred']));
     const after=(await call(writer,'projects.get',{projectId})).opening;assert.equal(after.answers.find(a=>!a.proposalId).content,raw);assert.equal(after.answers.find(a=>a.proposalId===proposalId).revision,3);
-    for(let i=0;i<18;i++)await call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0});
-    await rejects(call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0}),'RESOURCE_EXHAUSTED');
   });
   await t.test('invite guessing is rate limited on the server' ,async()=>{
     const spammer=await savedUser('spammer');
