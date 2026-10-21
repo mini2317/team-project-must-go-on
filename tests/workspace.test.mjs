@@ -138,9 +138,9 @@ test('the invitation step issues a real callable request for the just-created pr
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
   assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
 });
-test('both requested software kinds use the common purpose question',()=>{
+test('software kind previews match the problem form while retaining the game question',()=>{
   assert.deepEqual(PROJECT_TYPES.map(type=>type.id),['game','problem-solving']);
-  assert.equal(projectKind('game').question,projectKind('problem-solving').question);assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
+  assert.equal(projectKind('problem-solving').question,openingQuestion(formPreparationItems()));assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
   for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
@@ -165,7 +165,7 @@ test('language changes retain the creation draft, selected kind and account boun
   f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목 · Game/);
   await f.submit({name:'한글 제목 · Game'});f.input('projectType','problem-solving');
   f.locale.setLanguage('ko');f.locale.setLanguage('en');
-  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);
+  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What problem would you like to solve/);
   f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 · Game/);
   assert.match(f.app.innerHTML,/Sign in with Google/);
 });
