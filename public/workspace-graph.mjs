@@ -3,12 +3,17 @@ import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 import {resizeGraph,dragPosition} from './graph.mjs';
 
 export const openingGraph=preparationGraph;
+export function trimGraphSpace(positions){
+  if(!positions.size)return {x:0,y:0};
+  const x=Math.min(...[...positions.values()].map(p=>p.x))-44,y=Math.min(...[...positions.values()].map(p=>p.y))-44;
+  for(const p of positions.values()){p.x-=x;p.y-=y;}return {x,y};
+}
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
   for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
   model.edges.forEach((edge,i)=>{if(graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});
   dagre.layout(graph);
-  return resizeGraph({positions:new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}))});
+  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}));trimGraphSpace(placed);return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
 // Drag physics: only edges pointing into the held card are elastic (they stretch up to a limit before pulling);
@@ -47,12 +52,12 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   const layout=layoutOpeningGraph(model,positions,sizes);
   const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+parent.width+100;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
-  for(const [id,p] of layout.positions)if(!positions[id]||id==='memo-add')positions[id]={...p};
+  for(const [id,p] of layout.positions)positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}
   const draw=()=>{
-    stage.style.width=`${Math.max(layout.width,...[...layout.positions.values()].map(p=>p.x+p.width+60))}px`;
-    stage.style.height=`${Math.max(layout.height,...[...layout.positions.values()].map(p=>p.y+p.height+60))}px`;
+    stage.style.width=`${Math.max(1,...[...layout.positions.values()].map(p=>p.x+p.width+44))}px`;
+    stage.style.height=`${Math.max(1,...[...layout.positions.values()].map(p=>p.y+p.height+44))}px`;
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // Edge ports are fixed: always out of the source's right middle and into the target's left middle, wherever the nodes sit.
@@ -83,7 +88,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(!drag)return;if(drag.moved){if(e.type==='pointercancel'){drag.target=drag.start;ease(drag.start);}else for(const id of drag.pulled)positions[id]={...drag.target.get(id)};suppress=true;}drag=null;};
+  const release=e=>{if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
   // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.

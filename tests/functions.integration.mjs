@@ -427,11 +427,11 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  const live=await call(member,'projects.get',{projectId}),liveMap=preparationGraph(live.opening,'problem-solving',member.uid);
  assert.equal(live.opening.history.length,0,'the map reflects saved judgments before the meeting is closed');
  assert.ok(liveMap.nodes.some(n=>n.id===slot&&!n.temporary&&n.content==='카드로 다음 안건을 고른다'));
- assert.ok(!liveMap.nodes.some(n=>n.id===importance));assert.equal(liveMap.nodes.find(n=>n.id===slot).reason,'진행');
+ assert.ok(liveMap.nodes.find(n=>n.id===importance)?.temporary);assert.equal(liveMap.nodes.find(n=>n.id===slot).reason,'진행');
  await call(owner,'meetings.finish',input());
  const after=await call(member,'projects.get',{projectId}),map=preparationGraph({schema:'purpose-v1',sharedMappings:after.opening.sharedMappings,answers:[]},'problem-solving');
  const filled=map.nodes.find(n=>n.id===slot);assert.ok(filled&&!filled.temporary&&filled.content==='카드로 다음 안건을 고른다');assert.equal(filled.decision.status,'accepted');
- assert.ok(!map.nodes.some(n=>n.id===importance));assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===slot));
+ assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===importance));assert.ok(map.edges.some(e=>e.from===importance&&e.to===slot));
  assert.deepEqual(map,liveMap,'closing preserves the map already shown to the members');
  assert.equal(after.opening.history[0].removals[importance].label,'해결이 필요한 이유');assert.ok(after.opening.history[0].startedAt<=after.opening.history[0].completedAt);
 });
@@ -468,4 +468,29 @@ test('new invitations and rate limit writes carry Firestore timestamps for TTL w
  const read=async path=>{const r=await fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/${path}`,{headers:{authorization:'Bearer owner'}});assert.equal(r.status,200);return (await r.json()).fields;};
  const stored=await read('tmgo_invites/'+createHash('sha256').update(invite.code).digest('hex'));assert.equal(Date.parse(stored.cleanupAt.timestampValue),invite.expiresAt);
  const limited=await read('tmgo_limits/'+createHash('sha256').update(owner.uid+':invites.create').digest('hex'));assert.ok(Date.parse(limited.cleanupAt.timestampValue)>Date.now()+23*3600000);
+});
+
+test('map removals preserve middle gaps and history; memo reattachment rejects cycles and keeps revisions',async()=>{
+ const owner=await savedUser('mapowner'),member=await savedUser('mapmember'),projectId=(await call(owner,'projects.create',{name:'맵 삭제와 메모 연결',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
+ let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'검토'})).meeting;
+ let graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving'),problem=graph.nodes.find(n=>n.span?.label==='problem').id,solution=graph.nodes.find(n=>n.span?.label==='solution').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
+ let map={revision:0},input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
+ const note=await call(owner,'map.memo',{...input(),parentId:problem,content:'독립된 맵 메모'});map=note.map;
+ map=(await call(owner,'map.edit',{...input(),nodeId:note.memoId,text:'진행 회의 노드에 붙인 맵 메모도 수정 가능'})).map;
+ let linked=await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,parentId:problem,content:'회의 메모'});meeting=linked.meeting;
+ meeting=(await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,memoId:linked.memoId,parentId:effect,content:'회의 메모'})).meeting;assert.equal(meeting.memos[linked.memoId].parentId,effect);
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;const history=structuredClone(view.opening.history);
+ await rejects(call(member,'map.remove',{...input(),nodeId:solution}),'PERMISSION_DENIED');await rejects(call(owner,'map.remove',{...input(),expectedRevision:0,nodeId:solution}),'FAILED_PRECONDITION');
+ map=(await call(owner,'map.memo',{...input(),memoId:note.memoId,parentId:null})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.ok(!graph.edges.some(e=>e.to===note.memoId));
+ map=(await call(owner,'map.memo',{...input(),memoId:note.memoId,parentId:problem})).map;
+ const child=await call(owner,'map.memo',{...input(),parentId:note.memoId,content:'자식 메모'});map=child.map;
+ await rejects(call(owner,'map.memo',{...input(),memoId:note.memoId,parentId:child.memoId}),'INVALID_ARGUMENT');
+ map=(await call(owner,'map.memo',{...input(),memoId:linked.memoId,parentId:problem})).map;
+ map=(await call(owner,'map.remove',{...input(),nodeId:solution})).map;view=await call(owner,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');
+ const gap=graph.nodes.find(n=>n.id===solution);assert.ok(gap.temporary&&gap.deleted);assert.equal(gap.content,'');assert.ok(graph.edges.some(e=>e.to===solution));assert.ok(graph.edges.some(e=>e.from===solution&&e.to===effect));assert.equal(agendaCards(view.opening,'problem-solving').filter(c=>c.targetId===solution).length,1);
+ assert.ok(graph.edges.some(e=>e.from===problem&&e.to===linked.memoId));assert.deepEqual(view.opening.history,history,'map edits and reattachment never rewrite a finished meeting');
+ map=(await call(owner,'map.remove',{...input(),nodeId:note.memoId})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.ok(!graph.nodes.some(n=>n.id===note.memoId));assert.ok(graph.nodes.some(n=>n.id===child.memoId),'child note survives removal of its parent');
 });
