@@ -870,7 +870,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-controls .map-align{display:inline-flex;align-items:center;gap:6px;margin-right:auto}.cloud-map-controls .map-align .icon{margin:0}
 .project-list-tools label{display:inline-flex;align-items:center;gap:10px;margin:0;line-height:1}.project-list-tools select{margin:0!important}
 /* Profile menu: solid panel, icons on every row, help submenu to the side, red bold logout under a divider. */
-.workspace-sidebar{position:relative;z-index:35}.account-dropdown{background:#fff;opacity:1;backdrop-filter:none;overflow:visible}
+.workspace-sidebar{position:sticky;top:0;z-index:35}.account-dropdown{background:#fff;opacity:1;backdrop-filter:none;overflow:visible}
 .account-dropdown button{display:flex;align-items:center;gap:10px;color:#263149}.account-dropdown button .icon{width:17px;height:17px;margin:0;flex:none;color:#5b6780}
 .account-help{position:relative}.account-help>button{width:100%}.account-sub-chevron{margin-left:auto;display:inline-flex}.account-sub-chevron .icon{width:15px!important;height:15px!important}
 .account-submenu{display:none;position:absolute;left:calc(100% + 8px);bottom:-6px;min-width:220px;padding:6px;background:#fff;border:1px solid #dce2ed;border-radius:12px;box-shadow:0 8px 24px #24304b1f;z-index:40}
@@ -924,3 +924,4 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .record-question-source{margin-left:8px;font-size:12px;color:var(--muted)}
 /* Facilitator: an agenda answer that does not fit its slot. */
 .meeting-misplace{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}.meeting-misplace button{display:inline-flex;align-items:center;gap:6px;font-size:14px}.meeting-misplace p{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+.memo-connection .memo-detach{margin-left:8px;color:#c62828}
