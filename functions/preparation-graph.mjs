@@ -2,6 +2,12 @@ import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema
 
 const GRAPH=SESSION_DEFINITION.graph;
 
+export function memoParents(model,id){
+  const descendants=new Set([id]);let size;
+  do{size=descendants.size;for(const edge of model.edges)if(descendants.has(edge.from))descendants.add(edge.to);}while(size!==descendants.size);
+  return model.nodes.filter(n=>!descendants.has(n.id)&&n.kind!=='question'&&n.kind!=='memo-add');
+}
+
 // The live map and the completed snapshot use the same saved meeting content.
 export function meetingMappings(meeting){
   return meeting.candidates.map(candidate=>{
@@ -75,8 +81,10 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         node.decision=mapping.nodeDecisions?.[node.id]||mapping.decision;node.reason=node.decision?.reason||mapping.decision?.reason||'';
       }
     }
+    // A note is not a rejected decision: keep it standalone when its source proposal leaves the live map.
+    for(const mapping of opening.mappings||[])if(shared&&mapping.decision?.status==='rejected')applyMeetingContent({nodes,edges},{},mapping.memos,mapping.removals);
     applyMeetingContent({nodes,edges},opening.edits,opening.memos,opening.removals,{keepRemoved:opening.keepRemoved});
-    applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos);
+    applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos,opening.map?.removals);
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
       const replacement=filled.get(node.agenda.targetId),target=nodes.find(n=>n.id===node.agenda.targetId)||replacement;if(!target)continue;
@@ -96,7 +104,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
 }
 
 // Meeting changes over the frozen preparation: text edits (an edit on an empty slot fills it), memos, and removals.
-// A removed node drops out and its parent links straight to its children; records keep it, marked, with keepRemoved.
+// Removed content stays in records; a missing middle link stays in the live graph as an empty slot.
 export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
   for(const node of model.nodes)if(edits[node.id]){
     node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];
@@ -104,15 +112,24 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
   }
   let pending=Object.entries(memos),added;
   do{added=false;pending=pending.filter(([id,memo])=>{
-    if(model.nodes.some(n=>n.id===id))return false;const parent=model.nodes.find(n=>n.id===memo.parentId);if(memo.parentId&&!parent)return true;
+    const existing=model.nodes.find(n=>n.id===id);if(existing){
+      if(existing.kind==='memo'){existing.content=memo.content;existing.memo=memo;for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].to===id&&model.edges[i].memo)model.edges.splice(i,1);if(memo.parentId&&model.nodes.some(n=>n.id===memo.parentId))model.edges.push({from:memo.parentId,to:id,relation:'memo_for',memo:true});}
+      return false;
+    }
+    const parent=model.nodes.find(n=>n.id===memo.parentId);if(memo.parentId&&!parent)return true;
     model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||parent?.meetingId||null,memo});if(parent)model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
   });}while(added&&pending.length);
+  for(const [id,memo] of pending)model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||null,memo});
   for(const [id,removal] of Object.entries(removals||{})){
     const node=model.nodes.find(n=>n.id===id);if(!node)continue;
     if(keepRemoved){node.removed=removal;continue;}
     const into=model.edges.filter(e=>e.to===id),out=model.edges.filter(e=>e.from===id);
+    if(node.kind!=='memo'&&into.some(e=>!e.memo)&&out.some(e=>!e.memo)){
+      const role=node.span?.label||node.role,item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===role);
+      Object.assign(node,{kind:'gap',temporary:true,deleted:true,content:'',role,anchor:into.find(e=>!e.memo).from,question:item?.question||node.label,reason:'연결된 내용 사이에서 지워진 부분이에요.'});delete node.span;delete node.decision;continue;
+    }
     for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===id||model.edges[i].to===id)model.edges.splice(i,1);
-    for(const a of into)for(const b of out)if(!model.edges.some(e=>e.from===a.from&&e.to===b.to))model.edges.push({...b,from:a.from});
+    for(const child of model.nodes.filter(n=>n.kind==='memo'&&n.memo?.parentId===id))child.memo={...child.memo,parentId:null};
     model.nodes.splice(model.nodes.indexOf(node),1);
   }
   return model;

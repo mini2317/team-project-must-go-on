@@ -617,5 +617,15 @@
   "판단을 뒷받침할 자료를 확인해요.": "Review material supporting the decision.",
   "정해진 항목 밖의 생각이나 할 일을 논의해요.": "Discuss ideas or tasks outside the listed categories.",
   "Jev 추천을 가져오지 못했어요. 다시 요청하거나 직접 논의 종류를 골라 주세요.": "Jev suggestions are unavailable. Try again or choose a discussion type directly.",
-  "Jev 서버 키가 설정되지 않았어요. 직접 논의 종류를 고를 수 있어요.": "The Jev server key is not configured. You can choose a discussion type directly."
+  "Jev 서버 키가 설정되지 않았어요. 직접 논의 종류를 고를 수 있어요.": "The Jev server key is not configured. You can choose a discussion type directly.",
+  "연결할 노드": "Node to attach to",
+  "연결하지 않음": "No connection",
+  "연결 저장": "Save connection",
+  "연결된 내용 사이에서 지워진 부분이에요.": "This part was removed between connected nodes.",
+  "나머지 안건 보기": "Show remaining topics",
+  "자세히": "Details",
+  "복사하지 못했어요.": "Could not copy.",
+  "순환하지 않는 연결할 노드를 선택해 주세요.": "Choose a node that does not create a cycle.",
+  "진행 중 회의의 메모 연결 기능을 사용해 주세요.": "Use the note connection in the active meeting.",
+  "이 노드를 지울까요? 앞뒤 노드 사이에 있던 자리는 빈칸으로 남아요.": "Remove this node? If it sat between two nodes, its place stays as an empty slot."
 }

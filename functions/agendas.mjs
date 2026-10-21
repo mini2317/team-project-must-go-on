@@ -31,8 +31,16 @@ export function agendaCards(opening,projectType){
     }
   }
   const anchors=graph.nodes.filter(n=>!n.temporary&&n.content&&(CARDS.explore.anchorRoles.includes(n.span?.label)||n.kind==='purpose'));
-  // A missing item already has one actionable card; its neighbors must not suggest the same item again.
-  const gaps=new Set(cards.filter(c=>c.fills).map(c=>c.role));
-  for(const anchor of anchors)for(const item of AGENDA_ITEMS.filter(item=>!CARDS.explore.skipItems.includes(item.id)&&!gaps.has(item.id)))cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});
+  // Existing (including deferred) content is not missing. Ask once per connected group, never once per neighbor.
+  const explored=new Set();
+  for(const anchor of anchors){
+    const connected=new Set([anchor.id]);let size;
+    do{size=connected.size;for(const e of graph.edges.filter(e=>!e.memo))if(connected.has(e.from)||connected.has(e.to)){connected.add(e.from);connected.add(e.to);}}while(size!==connected.size);
+    const roles=new Set(graph.nodes.filter(n=>connected.has(n.id)).map(n=>n.span?.label||n.role)),group=[...connected].sort()[0];
+    for(const item of AGENDA_ITEMS.filter(item=>!CARDS.explore.skipItems.includes(item.id)&&!roles.has(item.id))){
+      const key=group+':'+item.id;if(explored.has(key))continue;explored.add(key);
+      cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});
+    }
+  }
   return cards;
 }

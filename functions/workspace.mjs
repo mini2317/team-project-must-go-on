@@ -3,7 +3,7 @@ import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards} from './agendas.mjs';
-import {preparationGraph,meetingMappings} from './preparation-graph.mjs';
+import {preparationGraph,meetingMappings,memoParents} from './preparation-graph.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -88,7 +88,8 @@ const meetingTargets=candidate=>{
   if(candidate.preparation.schema===AGENDA_SCHEMA)return [root];
   return [root,...candidate.preparation.spans.map((span,i)=>`${root}:${span.label}:${i}`)];
 };
-const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{}});
+const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{}});
+const activeTarget=(project,id)=>project.openingMeeting?.phase==='active'&&(project.openingMeeting.candidates.some(c=>belongsTo(c,id))||Object.hasOwn(project.openingMeeting.memos||{},id));
 const projectGraph=project=>preparationGraph({schema:'purpose-v1',answers:[],meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType);
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
@@ -106,7 +107,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','meetings.memo','map.edit','map.memo','memos.recommend','agendas.choose','agendas.start','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','meetings.memo','map.edit','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -181,8 +182,8 @@ export async function handleWorkspace(request,db,services={}) {
     const kind=projectKind(project.projectType);
     return {project:summary(id,project),opening:kind?{schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
-  if(['map.edit','map.memo','memos.recommend'].includes(action)){
-    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.edit'?['nodeId','text']:action==='map.memo'?['parentId','content']:['nodeId'])]);
+  if(['map.edit','map.remove','map.memo','memos.recommend'].includes(action)){
+    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:['nodeId'])]);
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     const check=project=>{joined(project,uid);if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 맵을 수정하거나 안건을 정할 수 있습니다.');if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
     if(action==='memos.recommend'){
@@ -194,17 +195,25 @@ export async function handleWorkspace(request,db,services={}) {
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();check(project);const graph=projectGraph(project),now=Date.now(),next=(project.mapRevision||0)+1;
       let update;
-      if(action==='map.edit'){
+      if(action==='map.edit'||action==='map.remove'){
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&n.kind!=='question');
-        if(!node||typeof input.text!=='string'||!input.text.trim()||input.text.length>4000||node.kind==='memo'&&input.text.length>2000)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
-        if(project.openingMeeting?.phase==='active'&&node.meetingId===project.openingMeeting.id)error('failed-precondition','진행 중 회의의 노드는 회의 수정 기능으로 저장해 주세요.');
-        const edit={content:input.text,by:uid,updatedAt:now};
-        update=project.mapMemos?.[node.id]?{mapMemos:{...project.mapMemos,[node.id]:{...project.mapMemos[node.id],...edit}}}:{mapEdits:{...project.mapEdits,[node.id]:edit}};
+        if(!node)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
+        if(activeTarget(project,node.id))error('failed-precondition','진행 중 회의의 노드는 회의 수정 기능으로 저장해 주세요.');
+        if(action==='map.remove')update={mapRemovals:{...project.mapRemovals,[node.id]:{label:node.label||'',content:node.content,by:uid,updatedAt:now}}};
+        else{
+          if(typeof input.text!=='string'||!input.text.trim()||input.text.length>4000||node.kind==='memo'&&input.text.length>2000)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
+          const edit={content:input.text,by:uid,updatedAt:now};
+          update=project.mapMemos?.[node.id]?{mapMemos:{...project.mapMemos,[node.id]:{...project.mapMemos[node.id],...edit}}}:{mapEdits:{...project.mapEdits,[node.id]:edit}};
+        }
       }else{
-        if(input.parentId!==undefined&&input.parentId!==null&&!graph.nodes.some(n=>n.id===input.parentId))error('invalid-argument','메모를 연결할 노드를 확인해 주세요.');
-        if(typeof input.content!=='string'||input.content.length>2000)error('invalid-argument','메모는 2,000자 이내로 적어 주세요.');
-        if(graph.nodes.filter(n=>n.kind==='memo').length>=100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
-        const memoId='memo:'+randomBytes(12).toString('hex'),memo={parentId:input.parentId||null,content:input.content,createdBy:uid,by:uid,updatedAt:now};
+        const existing=graph.nodes.find(n=>n.id===input.memoId&&n.kind==='memo');
+        if(input.memoId!==undefined&&!existing)error('invalid-argument','메모를 확인해 주세요.');
+        if(existing&&activeTarget(project,existing.id))error('failed-precondition','진행 중 회의의 메모 연결 기능을 사용해 주세요.');
+        if(input.parentId!==undefined&&input.parentId!==null&&!memoParents(graph,input.memoId).some(n=>n.id===input.parentId))error('invalid-argument','순환하지 않는 연결할 노드를 선택해 주세요.');
+        const content=input.content??existing?.content;
+        if(typeof content!=='string'||content.length>2000)error('invalid-argument','메모는 2,000자 이내로 적어 주세요.');
+        if(!existing&&graph.nodes.filter(n=>n.kind==='memo').length>=100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
+        const memoId=existing?.id||'memo:'+randomBytes(12).toString('hex'),memo={...existing?.memo,parentId:input.parentId===undefined?existing?.memo?.parentId||null:input.parentId,content,createdBy:existing?.uid||uid,by:uid,updatedAt:now};
         update={mapMemos:{...project.mapMemos,[memoId]:memo}};
         Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),memoId};
       }
@@ -239,12 +248,18 @@ export async function handleWorkspace(request,db,services={}) {
         if(typeof input.content!=='string'||input.content.length>2000)error('invalid-argument','메모는 2,000자 이내로 적어 주세요.');
         let id=input.memoId,memo=id&&Object.hasOwn(previous.memos||{},id)?previous.memos[id]:null;
         if(id!==undefined&&(typeof id!=='string'||!/^memo:[a-f\d]{24}$/.test(id)||!memo))error('invalid-argument','메모를 확인해 주세요.');
+        if(previous.removals?.[id])error('failed-precondition','이미 지운 메모예요.');
         if(!memo){
           const graph=preparationGraph({schema:'purpose-v1',mappings:previous.candidates,answers:[],requirements:previous.requirements},'problem-solving');
           const parent=graph.nodes.find(n=>n.id===input.parentId),parentMemo=Object.hasOwn(previous.memos||{},input.parentId)?previous.memos[input.parentId]:null,candidate=parent&&previous.candidates.find(c=>parent.id===`purpose:${c.id}`||parent.id.startsWith(`purpose:${c.id}:`)||parent.id.startsWith(`gap:purpose:${c.id}:`));
           if(!candidate&&!parentMemo)error('invalid-argument','메모를 연결할 노드를 확인해 주세요.');
           if(Object.keys(previous.memos||{}).length>=100)error('resource-exhausted','회의 메모는 최대 100개까지 만들 수 있습니다.');
           id='memo:'+randomBytes(12).toString('hex');memo={parentId:input.parentId,candidateId:candidate?.id||parentMemo.candidateId,createdBy:uid};
+        }else if(input.parentId!==undefined){
+          const graph=preparationGraph({schema:'purpose-v1',mappings:previous.candidates,answers:[],requirements:previous.requirements,edits:previous.edits,memos:previous.memos,removals:previous.removals},'problem-solving');
+          if(input.parentId!==null&&!memoParents(graph,id).some(n=>n.id===input.parentId))error('invalid-argument','순환하지 않는 연결할 노드를 선택해 주세요.');
+          const candidate=previous.candidates.find(c=>belongsTo(c,input.parentId||''));
+          memo={...memo,parentId:input.parentId,candidateId:candidate?.id||previous.memos?.[input.parentId]?.candidateId||memo.candidateId};
         }
         meeting.memos={...previous.memos,[id]:{...memo,content:input.content,by:uid,updatedAt:now}};const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,memoId:id};
       }
@@ -259,7 +274,7 @@ export async function handleWorkspace(request,db,services={}) {
           if(input.remove!==true||input.status!==undefined||input.text!==undefined||input.note!==undefined)error('invalid-argument','지우기 요청을 확인해 주세요.');
           if(project.ownerId!==uid)error('permission-denied','진행자만 노드를 지울 수 있습니다.');
           const node=graph.nodes.find(n=>n.id===input.nodeId);
-          if(target&&previous.candidates.some(c=>input.nodeId===`purpose:${c.id}`)||slot&&!filled)error('invalid-argument','지울 수 있는 노드를 선택해 주세요.');
+          if(!memo&&!node||slot&&!filled)error('invalid-argument','지울 수 있는 노드를 선택해 주세요.');
           const content=memo?previous.memos[input.nodeId].content:previous.edits?.[input.nodeId]?.content??node?.content??'';
           meeting.removals={...previous.removals,[input.nodeId]:{label:memo?'메모':node?.label||'',content,by:uid,updatedAt:now}};
           const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
