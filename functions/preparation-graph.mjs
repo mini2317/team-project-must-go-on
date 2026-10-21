@@ -51,8 +51,12 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         for(const child of children)if(child.node.temporary)child.node.anchor=edges.find(e=>e.to===child.node.id)?.from||id;
       }else for(const child of children)edges.push({from:id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});
     }
-    for(const mapping of opening.mappings||[])if(!(shared&&mapping.decision?.status==='rejected'))applyMeetingContent({nodes,edges},mapping.edits,mapping.memos);
-    applyMeetingContent({nodes,edges},opening.edits,opening.memos);
+    for(const mapping of opening.mappings||[])if(!(shared&&mapping.decision?.status==='rejected')){
+      applyMeetingContent({nodes,edges},mapping.edits,mapping.memos,mapping.removals);
+      // A slot filled in a meeting follows its own decision, else the proposal's, like the other nodes.
+      if(shared)for(const node of nodes)if(node.filled&&!node.decision&&node.id.startsWith(`gap:purpose:${mapping.id}:`))node.decision=mapping.nodeDecisions?.[node.id]||mapping.decision;
+    }
+    applyMeetingContent({nodes,edges},opening.edits,opening.memos,opening.removals,{keepRemoved:opening.keepRemoved});
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
       const replacement=filled.get(node.agenda.targetId),target=nodes.find(n=>n.id===node.agenda.targetId)||replacement;if(!target)continue;
@@ -71,12 +75,25 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
 }
 
-export function applyMeetingContent(model,edits={},memos={}){
-  for(const node of model.nodes)if(edits[node.id]){node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];}
+// Meeting changes over the frozen preparation: text edits (an edit on an empty slot fills it), memos, and removals.
+// A removed node drops out and its parent links straight to its children; records keep it, marked, with keepRemoved.
+export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
+  for(const node of model.nodes)if(edits[node.id]){
+    node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];
+    if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}
+  }
   let pending=Object.entries(memos),added;
   do{added=false;pending=pending.filter(([id,memo])=>{
     if(model.nodes.some(n=>n.id===id))return false;const parent=model.nodes.find(n=>n.id===memo.parentId);if(!parent)return true;
     model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,memo});model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
   });}while(added&&pending.length);
+  for(const [id,removal] of Object.entries(removals||{})){
+    const node=model.nodes.find(n=>n.id===id);if(!node)continue;
+    if(keepRemoved){node.removed=removal;continue;}
+    const into=model.edges.filter(e=>e.to===id),out=model.edges.filter(e=>e.from===id);
+    for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===id||model.edges[i].to===id)model.edges.splice(i,1);
+    for(const a of into)for(const b of out)if(!model.edges.some(e=>e.from===a.from&&e.to===b.to))model.edges.push({...b,from:a.from});
+    model.nodes.splice(model.nodes.indexOf(node),1);
+  }
   return model;
 }

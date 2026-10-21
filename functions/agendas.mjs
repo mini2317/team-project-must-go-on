@@ -7,7 +7,8 @@ const CARDS=SESSION_DEFINITION.agendaCards;
 export function agendaCards(opening,projectType){
   const graph=preparationGraph(opening,projectType),cards=[],addressed=new Set(graph.nodes.filter(n=>n.agenda&&n.decision?.status==='accepted').map(n=>n.agenda.targetId));
   for(const node of graph.nodes){
-    if(node.kind==='memo'&&node.content.trim()){if(!addressed.has(node.id))cards.push({id:`memo:${node.id}`,role:'memo',targetId:node.id,title:CARDS.memo.title,question:CARDS.memo.question,reason:CARDS.memo.reason,source:node.content,recommended:true});continue;}
+    // Memos are notes, not decisions to review: they never become agenda cards.
+    if(node.kind==='memo')continue;
     if(node.temporary){
       let parent=graph.nodes.find(n=>n.id===node.anchor),seen=new Set([node.id]);
       while(parent&&!parent.content&&!seen.has(parent.id)){seen.add(parent.id);parent=graph.nodes.find(n=>n.id===(graph.edges.find(e=>e.to===parent.id)?.from));}

@@ -10,13 +10,19 @@ const inFlowOrder=(model,items)=>{const ids=new Set(items.map(n=>n.id)),depth=ne
 
 // A plain report of one meeting's outcomes and the map as it stands now, meant to be pasted into an AI chat.
 // It states results (what was decided, what changed, what is open), not how each node was built.
-export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,current=null}){
+// When the meeting ran: start–end and length; meetings saved before start times were kept show only the date.
+export function meetingTime(meeting,{t,dateLabel,timeLabel=()=>''}){
+  if(!meeting.startedAt||!meeting.completedAt||!timeLabel(meeting.startedAt))return dateLabel(meeting.completedAt);
+  const minutes=Math.max(1,Math.round((meeting.completedAt-meeting.startedAt)/60000));
+  return `${dateLabel(meeting.startedAt)} · ${timeLabel(meeting.startedAt)}–${timeLabel(meeting.completedAt)} (${t('{n}분',{n:minutes})})`;
+}
+export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabel,current=null}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),model=historyGraph(meeting,history),one=v=>String(v||'').replace(/\s+/g,' ').trim();
   const label=n=>t(n.label||'제안'),status=s=>t(statuses[s]||'보류'),letter=i=>i<26?String.fromCharCode(65+i):String(i+1),because=r=>r?` (${t('이유')}: ${one(r)})`:'';
-  const own=model.nodes.filter(n=>!n.context&&n.kind!=='memo'),judged=own.filter(n=>!n.temporary);
+  const own=model.nodes.filter(n=>!n.context&&n.kind!=='memo'&&!n.removed),judged=own.filter(n=>!n.temporary);
   const prior={};for(const m of history.filter(m=>m.id!==meeting.id&&m.completedAt<meeting.completedAt).sort((a,b)=>a.completedAt-b.completedAt))Object.assign(prior,m.decisions);
   const original=new Map(meetingGraph({...meeting,edits:{}}).nodes.map(n=>[n.id,n.content]));
-  const out=[`# ${t('{n}번째 회의',{n:history.length-history.indexOf(meeting)})} · ${dateLabel(meeting.completedAt)}`,'',`- ${t('질문')}: ${one(meeting.question)}`];
+  const out=[`# ${t('{n}번째 회의',{n:history.length-history.indexOf(meeting)})} · ${dateLabel(meeting.completedAt)}`,'',...(timeLabel&&meeting.startedAt?[`- ${t('시간')}: ${meetingTime(meeting,{t,dateLabel,timeLabel})}`]:[]),`- ${t('질문')}: ${one(meeting.question)}`];
   const agenda=meeting.candidates.find(c=>c.agenda)?.agenda,target=agenda&&model.nodes.find(n=>n.id===agenda.targetId);
   if(agenda)out.push(`- ${t('안건')}: ${one(t(agenda.title||'제안'))}`);
   if(target)out.push(`- ${t('대상')}: ${target.temporary?t('비어 있던 {label} 칸',{label:label(target)}):`${label(target)} — ${one(target.content)}`}`);
@@ -27,9 +33,10 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,current=
     for(const n of inFlowOrder(model,own.filter(n=>n.candidateId===c.id)))out.push(n.temporary?`- ${label(n)}: (${t('비어 있음')})`:`- ${label(n)}: ${one(n.content)} → ${status(n.decision?.status)}${n.record?.whole||meeting.decisions[n.id]?.reason===root?.reason?'':because(meeting.decisions[n.id]?.reason)}`);
   });
   const changes=[...judged.filter(n=>prior[n.id]&&prior[n.id].status!==n.decision?.status).map(n=>`- ${label(n)}: ${status(prior[n.id].status)} → ${status(n.decision?.status)}`),
-    ...Object.entries(meeting.edits||{}).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);return n?`- ${label(n)} ${t('문구 수정')}: "${one(original.get(id))}" → "${one(edit.content)}"`:'';}).filter(Boolean)];
+    ...Object.entries(meeting.edits||{}).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);if(!n||n.removed)return '';return edit.filled||!original.get(id)?`- ${label(n)} ${t('빈 칸 채움')}: "${one(edit.content)}"`:`- ${label(n)} ${t('문구 수정')}: "${one(original.get(id))}" → "${one(edit.content)}"`;}).filter(Boolean),
+    ...Object.entries(meeting.removals||{}).map(([,removal])=>`- ${t(removal.label||'제안')} ${t('지움')}: "${one(removal.content)}"`)];
   out.push('',`## ${t('이번 회의에서 바뀐 것')}`,...(changes.length?changes:[`- ${t('없음')}`]));
-  const memos=model.nodes.filter(n=>!n.context&&n.kind==='memo'&&n.content.trim());
+  const memos=model.nodes.filter(n=>!n.context&&n.kind==='memo'&&!n.removed&&n.content.trim());
   if(memos.length)out.push('',`## ${t('메모')}`,...memos.map(m=>{const parent=model.nodes.find(n=>n.id===m.memo?.parentId);return `- ${parent?`[${label(parent)}] `:''}${one(m.content)}`;}));
   const later=judged.filter(n=>n.decision?.status==='deferred');
   if(later.length)out.push('',`## ${t('다음에 다시 볼 것')}`,...later.map(n=>`- ${label(n)}: ${one(n.content)}`));
@@ -44,14 +51,14 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,current=
 
 export function historyGraph(meeting,history=[]){
   const candidates=new Map(meeting.candidates.map(c=>[c.id,{...c,requirements:meeting.requirements}])),decisions={};
-  const edits={},memos={};
+  const edits={},memos={},removals={};
   const previous=history.filter(m=>m.id!==meeting.id&&m.completedAt<=meeting.completedAt).sort((a,b)=>a.completedAt-b.completedAt);
-  for(const prior of previous){Object.assign(decisions,prior.decisions);Object.assign(edits,prior.edits);Object.assign(memos,prior.memos);}
-  Object.assign(decisions,meeting.decisions);Object.assign(edits,meeting.edits);Object.assign(memos,meeting.memos);
+  for(const prior of previous){Object.assign(decisions,prior.decisions);Object.assign(edits,prior.edits);Object.assign(memos,prior.memos);Object.assign(removals,prior.removals);}
+  Object.assign(decisions,meeting.decisions);Object.assign(edits,meeting.edits);Object.assign(memos,meeting.memos);Object.assign(removals,meeting.removals);
   for(const c of candidates.values())if(c.agenda){
     for(const prior of previous)for(const source of prior.candidates)if((belongs(c.agenda.targetId,source)||prior.memos?.[c.agenda.targetId]?.candidateId===source.id)&&!candidates.has(source.id))candidates.set(source.id,{...source,requirements:prior.requirements});
   }
-  const model=meetingGraph({...meeting,candidates:[...candidates.values()],decisions,edits,memos}),current=new Set(meeting.candidates.map(c=>c.id));
+  const model=meetingGraph({...meeting,candidates:[...candidates.values()],decisions,edits,memos,removals},{keepRemoved:true}),current=new Set(meeting.candidates.map(c=>c.id));
   for(const node of model.nodes){
     const root=decisions[`purpose:${node.candidateId}`],own=decisions[node.id],whole=root?.status==='rejected'||!own;
     node.context=!current.has(node.candidateId);node.record={decision:whole?root:own,whole};
@@ -63,35 +70,35 @@ export function historyGraph(meeting,history=[]){
 }
 
 // A finished meeting is one sheet: a heading with the tally, then the same record as a node map or as minutes.
-export function renderHistory({history,meetingId,selected,view='graph',members,t,esc,icon,dateLabel,current=null}){
+export function renderHistory({history,meetingId,selected,view='graph',members,t,esc,icon,dateLabel,timeLabel,current=null}){
   if(!history.length)return `<section class="project-empty-view"><div class="project-empty-content">${icon('history')}<h3>${t('아직 마친 회의가 없어요.')}</h3><p>${t('회의를 마무리하면 누가 낸 어떤 내용을 어떻게 판단했는지 여기에 남아요.')}</p></div></section>`;
   const meeting=history.find(m=>m.id===meetingId)||history[0],model=historyGraph(meeting,history),name=id=>members.find(m=>m.uid===id)?.name||t('팀원');
   const node=model.nodes.find(n=>n.id===selected),decision=node?.record?.decision;
   const candidate=node&&history.flatMap(m=>m.candidates).find(c=>c.id===node.candidateId),ordinal=candidate?meeting.candidates.findIndex(c=>c.id===candidate.id):-1;
   const title=m=>t('{n}번째 회의',{n:history.length-history.indexOf(m)}),letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
-  const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&n.decision),tally=Object.entries(statuses).map(([status,label])=>`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${judged.filter(n=>n.decision.status===status).length}</strong></li>`).join('');
+  const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=Object.entries(statuses).map(([status,label])=>`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${judged.filter(n=>n.decision.status===status).length}</strong></li>`).join('');
   // Meetings read as a small chain of node cards, oldest first; fixed-width cards keep a long history to one scrolling row.
   const meetings=history.length>1?`<nav class="history-timeline" aria-label="${t('마친 회의')}"><ol>${[...history].reverse().map(m=>{const topic=m.candidates.find(c=>c.agenda?.title)?.agenda.title;return `<li><button aria-pressed="${m.id===meeting.id}" data-workspace-action="history-meeting" data-id="${esc(m.id)}"><span>${title(m)}</span><strong>${esc(topic?t(topic):m.question||'')}</strong><small>${dateLabel(m.completedAt)}</small></button></li>`;}).join('')}</ol></nav>`:'';
   const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['graph','노드로 보기'],['minutes','회의록'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   let body;
   if(view==='markdown'){
-    const md=meetingMarkdown(meeting,history,{members,t,dateLabel,current});
+    const md=meetingMarkdown(meeting,history,{members,t,dateLabel,timeLabel,current});
     body=`<div class="history-markdown"><div><button class="primary" data-workspace-action="history-copy">${icon('copy')} ${t('복사')}</button></div><textarea readonly data-history-markdown aria-label="${t('마크다운')}" rows="${Math.min(40,md.split('\n').length+1)}">${esc(md)}</textarea></div>`;
   }else if(view==='minutes'){
     // Minutes: each proposal of this meeting in order, its items with their decisions and memos, then what to revisit.
     const memosFor=id=>model.nodes.filter(n=>n.kind==='memo'&&n.memo?.parentId===id&&n.content.trim());
     const proposals=meeting.candidates.map((c,i)=>{
       const root=meeting.decisions[`purpose:${c.id}`],items=inFlowOrder(model,model.nodes.filter(n=>n.candidateId===c.id&&!n.context&&n.kind!=='memo'));
-      const lines=items.map(n=>n.temporary?`<li class="minutes-empty"><span>${t(n.label||'제안')}</span><p>${t('아직 비어 있어요')}</p></li>`:`<li class="minutes-${n.decision?.status||'deferred'}"><span>${t(n.label||'제안')} ${decisionMark(n.decision?.status,t,icon)}</span><p>${esc(n.content)}</p>${n.record?.whole?'':meeting.decisions[n.id]?.reason?`<p class="minutes-reason">${esc(meeting.decisions[n.id].reason)}</p>`:''}${memosFor(n.id).map(m=>`<p class="minutes-memo">${esc(m.content)}</p>`).join('')}</li>`).join('');
+      const lines=items.map(n=>n.removed?`<li class="minutes-removed"><span>${t(n.label||'제안')} · ${t('회의에서 지움')}</span><p><s>${esc(n.removed.content||n.content)}</s></p></li>`:n.temporary?`<li class="minutes-empty"><span>${t(n.label||'제안')}</span><p>${t('아직 비어 있어요')}</p></li>`:`<li class="minutes-${n.decision?.status||'deferred'}"><span>${t(n.label||'제안')} ${decisionMark(n.decision?.status,t,icon)}</span><p>${esc(n.content)}</p>${n.record?.whole?'':meeting.decisions[n.id]?.reason?`<p class="minutes-reason">${esc(meeting.decisions[n.id].reason)}</p>`:''}${memosFor(n.id).map(m=>`<p class="minutes-memo">${esc(m.content)}</p>`).join('')}</li>`).join('');
       return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc(t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)}))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
     }).join('');
     const later=judged.filter(n=>n.decision.status==='deferred');
     body=`<div class="history-minutes">${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(n.content)}</li>`).join('')}</ul></section>`:''}</div>`;
   }else{
-    const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'||n.type==='memo'?'':icon(n.temporary?'info':n.type==='solution'?'solution':'problem')} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`<strong>${esc(n.content)}</strong>`}${n.context?`<small>${t('이전 회의의 연결')}</small>`:n.uid?`<small>${esc(name(n.uid))}</small>`:''}</button>`).join('');
+    const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}${n.removed?' record-removed':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'||n.type==='memo'?'':icon(n.temporary?'info':n.type==='solution'?'solution':'problem')} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`<strong>${esc(n.content)}</strong>`}${n.removed?`<small>${t('회의에서 지움')}</small>`:n.context?`<small>${t('이전 회의의 연결')}</small>`:n.uid?`<small>${esc(name(n.uid))}</small>`:''}</button>`).join('');
     const notes=node?Object.entries(meeting.notes||{}).filter(([,notes])=>notes[node.id]?.text):[];
     const panel=node?`<aside class="history-inspector"><header><h3>${t(node.label||'제안')}</h3><button data-workspace-action="history-close" aria-label="${t('닫기')}">${icon('close')}</button></header>${node.temporary?`<p>${t('이 회의에서 아직 비어 있던 내용이에요.')}</p>`:`<p class="history-content">${esc(node.content)}</p>${node.kind==='memo'?'':`<p class="history-decision">${decisionMark(node.decision?.status,t,icon)} ${t(statuses[node.decision?.status]||'보류')}</p>`}<dl><div><dt>${t('작성자')}</dt><dd>${esc(name(node.uid))}${ordinal>=0?` · ${t('{letter}안',{letter:letter(ordinal)})}`:''}</dd></div></dl>${node.kind==='memo'?'':`<h4>${t('판단 이유')}</h4><p class="history-content">${esc(decision?.reason||meeting.decisions[`purpose:${node.candidateId}`]?.reason||t('남긴 이유가 없어요.'))}</p>`}`}${node.context?`<p class="muted">${t('선택한 안건과 연결된 이전 회의의 내용이에요.')}</p>`:''}${notes.length?`<section><h4>${t('남긴 의견')}</h4>${notes.map(([uid,values])=>`<article><strong>${esc(name(uid))}</strong><p class="history-content">${esc(values[node.id].text)}</p></article>`).join('')}</section>`:''}</aside>`:'';
     body=`<div class="cloud-map-layout history-board"><section class="cloud-map-frame">${mapControls(t,icon)}<div class="cloud-map" data-history-map tabindex="0" aria-label="${t('당시 연결과 판단')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${panel}</div>`;
   }
-  return `<section class="decision-history">${meetings}<article class="history-sheet"><header class="history-heading"><div><h3>${title(meeting)}</h3><span>${dateLabel(meeting.completedAt)}</span></div><p>${esc(meeting.question||'')}</p><ul class="history-tally">${tally}</ul></header>${views}${body}</article></section>`;
+  return `<section class="decision-history">${meetings}<article class="history-sheet"><header class="history-heading"><div><h3>${title(meeting)}</h3><span>${meetingTime(meeting,{t,dateLabel,timeLabel})}</span></div><p>${esc(meeting.question||'')}</p><ul class="history-tally">${tally}</ul></header>${views}${body}</article></section>`;
 }

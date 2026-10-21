@@ -884,3 +884,22 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .shortcut-list{display:grid;gap:10px;margin:0}.shortcut-list>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center}.shortcut-list dd{margin:0;font-size:14px}.shortcut-list kbd{display:inline-block;padding:3px 8px;border:1px solid #d6dbe6;border-bottom-width:2px;border-radius:6px;background:#f8f9fc;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#263149}
 .cloud-map-controls .map-align{white-space:nowrap;flex:none}
 .account-dropdown button{justify-content:flex-start;text-align:left;white-space:nowrap}
+/* D119: map align keeps its label width; team skeleton cards; meeting actions inside the side panel; memos as notes. */
+.cloud-map-controls .map-align{width:auto;min-width:0;padding:6px 12px;display:inline-flex;align-items:center;gap:6px}
+.skeleton-team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.skeleton-team>div{height:150px;padding:20px;border:1px solid #e4e7ef;border-radius:8px;background:#fff}.skeleton-team>div>i{display:block;width:32px;height:32px;border-radius:7px;margin-bottom:18px}
+.skeleton-team>div>i,.skeleton-team .skeleton-line{background:#e6eaf1;background-image:linear-gradient(90deg,transparent,#ffffff80,transparent);background-size:200% 100%;animation:skeleton-shimmer 1.6s ease-in-out infinite}.skeleton-team .skeleton-line{width:60%;height:14px;margin-bottom:12px}.skeleton-team .skeleton-line+.skeleton-line{width:40%}
+@media(max-width:900px){.skeleton-team{grid-template-columns:minmax(0,1fr)}}
+.meeting-inspector .meeting-panel-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}.meeting-inspector .meeting-panel-actions button{font-size:15px;min-height:44px;padding:10px 12px;margin:0}
+.agenda-side{display:grid;gap:16px;align-content:start;position:sticky;top:24px}.agenda-side .agenda-queue{position:static}
+.agenda-memos{padding:16px 18px;background:#fff8d6;border:1px solid #e6d58a}.agenda-memos h3{font-size:14px;margin:0 0 8px}.agenda-memos ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1200px){.agenda-side{position:static}}
+/* In-place editor: no field border or focus ring of its own, and no extra space under the text. */
+.project-home .cloud-map-node .meeting-inline-editor,.project-home .cloud-map-node .meeting-inline-editor:focus{border:0;outline:none;box-shadow:none;background:transparent;margin:0}
+.cloud-map-node .meeting-inline-editor:not(:last-child){padding-bottom:0}
+.history-board .cloud-map-node.record-removed{opacity:.4;border-style:dashed}.history-board .cloud-map-node.record-removed>strong{text-decoration:line-through}
+.minutes-proposal li.minutes-removed{opacity:.6}.minutes-proposal li.minutes-removed s{color:#7a8499}
+/* Facilitator remove/fill controls in the meeting panel. */
+.meeting-inspector>.meeting-remove{display:inline-flex;align-items:center;gap:6px;margin-top:18px;padding:8px 12px;border:0;background:none;color:#c62828;font-size:14px}.meeting-inspector>.meeting-remove:hover{background:#fdecec}.meeting-remove .icon{width:15px;height:15px;margin:0}
+.meeting-remove-confirm{margin-top:18px;padding:14px;border:1px solid #f3c0c0;border-radius:10px;background:#fff5f5}.meeting-remove-confirm p{margin:0 0 10px;font-size:13px;color:#8a2c2c}.meeting-remove-confirm>div{display:flex;gap:8px;justify-content:flex-end}.meeting-remove-confirm .danger{background:#d32f2f;border-color:#d32f2f;color:#fff}
+.meeting-inspector>button.primary[data-workspace-action="meeting-fill"]{display:inline-flex;align-items:center;gap:6px;margin-top:12px}
+.cloud-map-node.gap:has(.meeting-inline-editor){opacity:1;background:#fff}

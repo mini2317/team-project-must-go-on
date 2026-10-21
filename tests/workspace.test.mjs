@@ -19,7 +19,7 @@ const setAccountProfile=()=>{};
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
-const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES})');
+const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
 const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups,agendaCards,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
@@ -773,6 +773,7 @@ test('the agenda deck is one list without filter tabs, and a queued agenda comes
  assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 2/,'only cards the map asks for');assert.doesNotMatch(html,/직접 고른 안건/);assert.match(html,/<h3>채울 칸<\/h3>/);
  assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
  const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:1,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');assert.match(renderAgendaDeck({cards:[cards[1]],owner:true,t:x=>x,esc:String,icon:()=>''}),/<h3>직접 고른 안건<\/h3>/,'with nothing asked by the map, the explore cards remain');
+ const noted=renderAgendaDeck({cards,choices:{},owner:true,memos:[{content:'다음에 시간 재보기'}],t:x=>x,esc:String,icon:()=>''});assert.match(noted,/class="agenda-memos"[\s\S]*<li>다음에 시간 재보기<\/li>/,'meeting memos are listed as notes beside the deck');
 });
 
 test('history retains dropped connected nodes and complete text, and never edits the frozen meeting',()=>{
@@ -796,6 +797,9 @@ test('history retains dropped connected nodes and complete text, and never edits
  assert.match(md,/## 이번 회의에서 바뀐 것\n- 기대효과: 보류 → 채택\n- 해결이 필요한 이유 문구 수정: "반복되는 피해" → "바뀐 피해"/);
  assert.match(md,/## 현재 아이디어 맵\n- 채택 1 · 보류 0 · 제외 0\n\n### 채택된 내용\n- 기대효과: 예상 변화\n\n### 비어 있는 칸\n- 해결법\n$/);
  assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[기대효과\] 다음에 재 보기/);
+ const timed={...next,startedAt:Date.UTC(2026,9,21,5,2),completedAt:Date.UTC(2026,9,21,6,10)},clock=v=>new Date(v).toISOString().slice(11,16);
+ assert.match(meetingMarkdown(timed,[timed,kept],{members:[],t:tt,dateLabel:()=>'10월 21일',timeLabel:clock}),/\n- 시간: 10월 21일 · 05:02–06:10 \(68분\)\n/,'the report says when the meeting ran');
+ assert.match(renderHistory({history:[timed,kept],members:[],t:tt,icon:()=>'',esc:String,dateLabel:()=>'10월 21일',timeLabel:clock}),/<span>10월 21일 · 05:02–06:10 \(68분\)<\/span>/);
  const tab=renderHistory({history:[kept],view:'markdown',members:[],t:tt,icon:()=>'',esc:String,dateLabel:String});assert.match(tab,/data-workspace-action="history-copy"/);assert.match(tab,/<textarea readonly data-history-markdown[^>]*># 1번째 회의/);
 });
 
@@ -825,14 +829,16 @@ test('a follow-up history includes only its earlier connected proposal, with the
  const before=structuredClone([follow,old]),graph=historyGraph(follow,[follow,old]);assert.ok(graph.nodes.some(n=>n.id==='gap:purpose:base:solution'));assert.ok(graph.nodes.some(n=>n.content==='방법'&&!n.context));assert.ok(graph.nodes.some(n=>n.content==='문제'&&n.context));assert.ok(!graph.nodes.some(n=>n.candidateId==='unrelated'));assert.ok(graph.edges.some(e=>e.from===card.targetId&&e.to==='purpose:new'));assert.deepEqual([follow,old],before);
 });
 
-test('memo follow-ups preserve parent connections regardless of storage order and stop recommending resolved memos',()=>{
+test('memos are notes: they never become agenda cards, while earlier memo follow-ups still keep their connections',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),base={id:'base',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
  const memos={'memo:child':{parentId:'memo:parent',candidateId:'base',content:'상세 메모'},'memo:parent':{parentId:'gap:purpose:base:solution',candidateId:'base',content:'나중에 볼 메모'}};
  const old={id:'old',completedAt:100,requirements:{items:formPreparationItems()},candidates:[base],decisions:{'purpose:base':{status:'accepted'}},memos},initial={schema:'purpose-v1',answers:[],sharedMappings:[{...base,memos,decision:{status:'accepted'}}]};
- const card=agendaCards(initial,'problem-solving').find(c=>c.targetId==='memo:child');assert.ok(card);const next=formDraft(null,null,card);next.fields.memo='함께 검토한 내용';next.stage='ready';const saved=formSubmission(next),candidate={id:'new',uid:'one',roundId:'round',revision:1,content:saved.answer,preparation:saved.preparation,agenda:card},follow={id:'follow',completedAt:200,requirements:{items:{memo:'required'}},candidates:[candidate],decisions:{'purpose:new':{status:'accepted'}}};
+ assert.ok(!agendaCards(initial,'problem-solving').some(c=>c.role==='memo'),'no agenda card is made from a memo');
+ // Follow-ups stored before this rule (agenda role memo) still render and link.
+ const card={id:'memo:memo:child',role:'memo',targetId:'memo:child',title:'메모 이어서 이야기하기'};const next=formDraft(null,null,card);next.fields.memo='함께 검토한 내용';next.stage='ready';const saved=formSubmission(next),candidate={id:'new',uid:'one',roundId:'round',revision:1,content:saved.answer,preparation:saved.preparation,agenda:card},follow={id:'follow',completedAt:200,requirements:{items:{memo:'required'}},candidates:[candidate],decisions:{'purpose:new':{status:'accepted'}}};
  const opening={...initial,sharedMappings:[...initial.sharedMappings,{...candidate,decision:{status:'accepted'}}]},graph=openingGraph(opening,'problem-solving'),history=historyGraph(follow,[follow,old]);
  for(const model of [graph,history]){assert.ok(model.edges.some(e=>e.from==='memo:parent'&&e.to==='memo:child'));assert.ok(model.edges.some(e=>e.from==='memo:child'&&e.to==='purpose:new'));assert.ok(model.nodes.some(n=>n.id==='purpose:base:problem:0'));}
- assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.targetId==='memo:child'));assert.ok(agendaCards(opening,'problem-solving').some(c=>c.targetId==='memo:parent'));
+ assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.role==='memo'));
  const solutionCard={role:'solution',targetId:'gap:purpose:base:solution',fills:true},solution=formDraft(null,null,solutionCard);solution.fields.solution='해결법';solution.stage='ready';const ready=formSubmission(solution),filled=openingGraph({...opening,sharedMappings:[...opening.sharedMappings,{id:'solution',uid:'one',roundId:'solution-round',revision:1,content:ready.answer,preparation:ready.preparation,agenda:solutionCard,decision:{status:'accepted'}}]},'problem-solving');
  assert.ok(!filled.nodes.some(n=>n.id===solutionCard.targetId));assert.ok(filled.edges.some(e=>e.from==='purpose:solution'&&e.to==='memo:parent'));
 });
@@ -886,4 +892,24 @@ test('the session definition file is consistent: unique items, known modes, and 
 test('the browser build can inline the session definition in place of the JSON import',async()=>{
  const line="import SESSION from './session-definition.json' with {type:'json'};",[source,build]=await Promise.all(['../functions/project-types.mjs','../scripts/build.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
  assert.equal(source.split(line).length,2,'exactly one import for the build to replace');assert.ok(build.includes(JSON.stringify(line).slice(1,-1))||build.includes(line),'the build replaces that same line');
+});
+
+test('in a meeting the facilitator can fill an empty slot and remove a node; the map bridges the gap and the record keeps both',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),c={id:'c',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
+ const problem='purpose:c:problem:0',importance='purpose:c:importance:1',effect='purpose:c:effect:2',slot='gap:purpose:c:solution';
+ const meeting={id:'m',phase:'active',revision:3,startedAt:1,requirements:{items:formPreparationItems()},candidates:[c],decisions:{'purpose:c':{status:'accepted',reason:'진행'}},notes:{},edits:{[slot]:{content:'카드로 다음 안건 고르기',by:'one',filled:true}},removals:{[importance]:{label:'해결이 필요한 이유',content:'피해',by:'one'}}};
+ const graph=meetingGraph(meeting),filled=graph.nodes.find(n=>n.id===slot);
+ assert.ok(filled&&!filled.temporary&&filled.filled&&filled.content==='카드로 다음 안건 고르기','an edit on an empty slot fills it');
+ assert.ok(!graph.nodes.some(n=>n.id===importance),'a removed node leaves the map');assert.ok(graph.edges.some(e=>e.from===problem&&e.to===slot),'its parent links straight to its children');assert.ok(!graph.edges.some(e=>e.from===importance||e.to===importance));
+ const kept=meetingGraph(meeting,{keepRemoved:true}).nodes.find(n=>n.id===importance);assert.equal(kept.removed.content,'피해','records keep the removed node, marked');
+ const shared={schema:'purpose-v1',answers:[],sharedMappings:[{...c,decision:{status:'accepted'},edits:meeting.edits,removals:meeting.removals,requirements:meeting.requirements}]},map=openingGraph(shared,'problem-solving');
+ assert.equal(map.nodes.find(n=>n.id===slot).decision.status,'accepted','a filled slot follows the proposal decision');assert.ok(!map.nodes.some(n=>n.id===importance));assert.ok(!agendaCards(shared,'problem-solving').some(card=>card.targetId===slot),'a filled slot is no longer an agenda');
+ const t=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,base={members:[{uid:'one',name:'작성자'}],uid:'one',drafts:{},t,esc:String,icon:x=>x};
+ assert.match(renderMeeting({...base,meeting:{...meeting,edits:{},removals:{}},owner:true,selected:slot}),/data-workspace-action="meeting-fill" data-id="gap:purpose:c:solution"/);
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:effect}),/data-workspace-action="meeting-remove" data-id="purpose:c:effect:2"/);
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:effect,removing:effect}),/meeting-remove-confirm[\s\S]*data-workspace-action="meeting-remove-confirm" data-id="purpose:c:effect:2"/);
+ assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-remove|meeting-fill/,'members cannot remove or fill');
+ const done={...meeting,phase:'completed',completedAt:2},md=meetingMarkdown(done,[done],{members:base.members,t,dateLabel:String});
+ assert.match(md,/- 해결법 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
+ assert.match(renderHistory({history:[done],view:'minutes',members:base.members,t,icon:()=>'',esc:String,dateLabel:String}),/minutes-removed[\s\S]*<s>피해<\/s>/);
 });

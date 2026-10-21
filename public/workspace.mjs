@@ -7,7 +7,7 @@ import qrcode from './qrcode.mjs';
 import {openingGraph,mountOpeningGraph,mapControls} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile} from './account.mjs';
 import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems} from './project-types.mjs';
-import {t,language,setLanguage,watchLanguage,dateLabel,LANGUAGES} from './locale.mjs';
+import {t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES} from './locale.mjs';
 
 const errorText=error=>{
   const code=String(error?.code||'');
@@ -35,7 +35,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let projectTab=projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
-  let meetingEditing=null,editCaret=null,textPress=null,pressCaret=null;
+  let meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingRemoving=null;
   let meetingSelection=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,mapPreview=false;
   let recordMeeting=null,recordSelection=null,recordView='graph',recordPositions={},recordViews={};
   let agendaIndex=0;
@@ -152,11 +152,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const fields=[['name','이름'],['email','Gmail'],['github','GitHub 핸들'],['phone','전화번호'],['studentId','학번']].filter(([key])=>(key==='name'||profile.visibility?.[key]===true)&&profile[key]);
     paint(()=>renderInvite(preview),t('프로젝트 초대'),`<section class="invite-preview"><h2>${esc(preview.project.name)}</h2><p>${t('공개한 항목만 같은 프로젝트 팀원에게 보여요.')}</p>${fields.length?`<dl class="shared-profile">${fields.map(([key,label])=>`<div><dt>${t(label)}</dt><dd>${key==='github'?'@':''}${esc(profile[key])}</dd></div>`).join('')}</dl>`:`<p>${t('공개할 프로필 정보가 없어요.')}</p>`}<form data-workspace-form="accept"><button type="submit" class="primary full">${t('프로젝트 참여하기')} ${icon('next')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form><div class="invite-secondary"><button class="text" data-workspace-action="profile">${t('프로필 수정')}</button><a href="./">${t('취소하고 메인으로')}</a></div></section>`);
   }
-  // On my own card, contacts teammates cannot see are marked so they are not mistaken for public ones.
-  function onlyMe(m,key){return m.uid===state.user.uid&&m.visibility&&m.visibility[key]!==true?` <small class="contact-private">${t('나만 보임')}</small>`:'';}
   function renderTeam(){
     const owner=project.ownerId===state.user.uid;
-    return `<section class="team-directory"><header><div class="team-actions"><button class="text" data-workspace-action="refresh">${t('새로고침')}</button>${owner?`<button class="primary" data-workspace-action="invite">${icon('plus')} ${t('팀원 초대')}</button>`:''}</div></header>${owner&&projectDanger==='transfer'&&transferTarget?renderOwnershipTransfer():''}<div class="team-grid">${members.map(m=>`<article class="team-member"><div class="team-member-heading"><div class="member-initial" aria-hidden="true">${esc(m.name?.slice(0,1)||'·')}</div><h3>${esc(m.name||t('비공개 팀원'))}${m.uid===state.user.uid?`<span>${t('나')}</span>`:''}</h3>${m.role==='owner'?`<span class="member-role">${t('소유자')}</span>`:''}</div>${m.email?`<a href="mailto:${esc(m.email)}" class="gmail-link">${GOOGLE_G}${esc(m.email)}${onlyMe(m,'email')}</a>`:''}${m.github?`<a href="https://github.com/${encodeURIComponent(m.github)}" target="_blank" rel="noopener noreferrer" class="github-link">${GITHUB_MARK} @${esc(m.github)}${onlyMe(m,'github')}</a>`:''}${m.phone?`<a href="tel:${esc(m.phone)}">${esc(m.phone)}${onlyMe(m,'phone')}</a>`:''}${m.studentId?`<p class="member-student">${t('학번')} ${esc(m.studentId)}${onlyMe(m,'studentId')}</p>`:''}${owner&&m.uid!==state.user.uid?`<button class="text member-transfer" data-workspace-action="member-transfer" data-id="${esc(m.uid)}">${t('소유자로 지정')}</button>`:''}</article>`).join('')}</div></section>`;
+    return `<section class="team-directory"><header><div class="team-actions"><button class="text" data-workspace-action="refresh">${t('새로고침')}</button>${owner?`<button class="primary" data-workspace-action="invite">${icon('plus')} ${t('팀원 초대')}</button>`:''}</div></header>${owner&&projectDanger==='transfer'&&transferTarget?renderOwnershipTransfer():''}<div class="team-grid">${members.map(m=>`<article class="team-member"><div class="team-member-heading"><div class="member-initial" aria-hidden="true">${esc(m.name?.slice(0,1)||'·')}</div><h3>${esc(m.name||t('비공개 팀원'))}${m.uid===state.user.uid?`<span>${t('나')}</span>`:''}</h3>${m.role==='owner'?`<span class="member-role">${t('소유자')}</span>`:''}</div>${m.email?`<a href="mailto:${esc(m.email)}" class="gmail-link">${GOOGLE_G}${esc(m.email)}</a>`:''}${m.github?`<a href="https://github.com/${encodeURIComponent(m.github)}" target="_blank" rel="noopener noreferrer" class="github-link">${GITHUB_MARK} @${esc(m.github)}</a>`:''}${m.phone?`<a href="tel:${esc(m.phone)}">${esc(m.phone)}</a>`:''}${m.studentId?`<p class="member-student">${t('학번')} ${esc(m.studentId)}</p>`:''}${owner&&m.uid!==state.user.uid?`<button class="text member-transfer" data-workspace-action="member-transfer" data-id="${esc(m.uid)}">${t('소유자로 지정')}</button>`:''}</article>`).join('')}</div></section>`;
   }
   function renderIdeas(){
     const shared=!!opening?.sharedMappings?.length&&!mapPreview,graph=openingGraph(opening,project.projectType,state.user.uid,mapPreview),selected=graph.nodes.find(n=>n.id===graphSelection);
@@ -167,12 +165,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const anchor=graph.nodes.find(n=>n.id===selected.anchor);
       // Panel lists what is known about the node (decision, reason, author, source), not the card text again.
       const row=(symbol,label,value)=>`<div><dt>${icon(symbol)} ${t(label)}</dt><dd>${value}</dd></div>`,verdict=selected.decision?.status;
-      const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')} · ${t(selected.mode==='later'?'이번에는 요청하지 않음':PREPARATION_MODES.find(mode=>mode.id===selected.mode)?.label||'필수')}</p><p>${esc(t(selected.question))}</p><h4>${icon('spark')} ${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${icon('next')} ${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<dl class="inspector-facts">${verdict?row('check','판단',`${decisionMark(verdict,t,icon)} ${t({accepted:'채택',deferred:'보류',rejected:'제외'}[verdict])}`):''}${selected.reason?row('info','판단 이유',esc(selected.reason)):''}${selected.uid?row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))):''}${selected.uid?row('session','출처',`${t('함께 생각할 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}`):''}</dl>`;
+      const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')} · ${t(selected.mode==='later'?'이번에는 요청하지 않음':PREPARATION_MODES.find(mode=>mode.id===selected.mode)?.label||'필수')}</p><p>${esc(t(selected.question))}</p><h4>${icon('spark')} ${t('왜 필요한가요?')}</h4><p>${esc(t(selected.reason))}</p><h4>${icon('next')} ${t('연결할 프로젝트 방향')}</h4><p>${esc(anchor?.content||'')}</p>${info(t('원문에 이미 있다면 형광펜으로 연결하고, 없다면 답변을 보완하세요.'))}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:`<p>${t('이 답변의 작성자가 원문을 보완할 수 있어요.')}</p>`}`:`<dl class="inspector-facts">${verdict?row('check','상태',`${decisionMark(verdict,t,icon)} ${t({accepted:'채택',deferred:'보류',rejected:'제외'}[verdict])}`):''}${selected.reason?row('info','판단 이유',esc(selected.reason)):''}${selected.uid?row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))):''}${selected.uid?row('session','출처',`${t('함께 생각할 질문')} · ${t('{revision}번째 저장',{revision:selected.revision})}`):''}</dl>`;
       inspector=`<aside class="cloud-map-inspector"><h3>${t(selected.label||(selected.kind==='question'?'함께 생각할 질문':'제안'))}</h3>${detail}</aside>`;
     }
     return `<section class="cloud-ideas">${shared?'':`<p class="cloud-preview-note">${icon('info')}<span>${t('내 준비가 맵에 어떻게 들어갈지 보여 주는 미리보기예요. 나에게만 보이고, 회의를 마무리해야 확정돼요.')}</span></p>`}<div class="cloud-map-layout"><section class="cloud-map-frame">${mapControls(t,icon)}<div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${inspector}</div></section>`;
   }
-  function renderRecords(){return renderHistory({history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,members,t,esc,icon,dateLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?openingGraph(opening,project.projectType,state.user.uid,false):null});}
+  function renderRecords(){return renderHistory({history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?openingGraph(opening,project.projectType,state.user.uid,false):null});}
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
     const emptyText={reports:'보고서를 준비하고 있어요.'};
@@ -255,10 +253,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function renderSession(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
-    if(planning())return renderAgendaDeck({cards:agendaCards(opening,project.projectType),choices:opening.plan?.choices,index:agendaIndex,owner:project.ownerId===state.user.uid,t,esc,icon});
+    if(planning())return renderAgendaDeck({cards:agendaCards(opening,project.projectType),memos:openingGraph(opening,project.projectType).nodes.filter(n=>n.kind==='memo'&&n.content?.trim()),choices:opening.plan?.choices,index:agendaIndex,owner:project.ownerId===state.user.uid,t,esc,icon});
     if(opening.phase==='preparing')return project.ownerId===state.user.uid?renderRequirements():`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`;
     if(editingRequirements)return renderRequirements();
-    if(opening.meeting&&!meetingPreparing)return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,editing:meetingEditing,t,esc,icon});
+    if(opening.meeting&&!meetingPreparing)return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,editing:meetingEditing,removing:meetingRemoving,t,esc,icon});
     // The first-session navigator already lists the scope and holds the edit button.
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderAgendaTabs()+(activeAgenda()?`<div class="agenda-context"><h3>${t(activeAgenda().title)}</h3><p>${esc(activeAgenda().source)}</p></div>`:'')+renderProposals()+renderOpening();
     const items=preparationItems(opening.requirements);
@@ -288,7 +286,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function renderPending(){
     const kind=view==='settings'?'settings':workspaceId?projectTab==='settings'?'project-settings':projectTab:'projects',line='<i class="skeleton-line"></i>';
-    const blocks=kind==='ideas'?'<div class="skeleton-map"><div></div><div></div></div>':kind==='sessions'?line+'<div class="skeleton-session-progress"></div><div class="skeleton-editor"><div></div><aside></aside></div>':kind==='settings'?'<div class="skeleton-settings">'+Array.from({length:4},()=>line+'<div></div>').join('')+line+'<div class="skeleton-pill"></div></div>':'<div class="skeleton-list">'+Array.from({length:3},()=>'<div>'+line+line+'</div>').join('')+'</div>';
+    const blocks=kind==='ideas'?'<div class="skeleton-map"><div></div><div></div></div>':kind==='sessions'?line+'<div class="skeleton-session-progress"></div><div class="skeleton-editor"><div></div><aside></aside></div>':kind==='settings'?'<div class="skeleton-settings">'+Array.from({length:4},()=>line+'<div></div>').join('')+line+'<div class="skeleton-pill"></div></div>':kind==='team'?'<div class="skeleton-team">'+Array.from({length:3},()=>'<div><i></i>'+line+line+'</div>').join('')+'</div>':'<div class="skeleton-list">'+Array.from({length:3},()=>'<div>'+line+line+'</div>').join('')+'</div>';
     paint(renderPending,view==='settings'?t('설정'):project?.name||t(workspaceId?'':'프로젝트'),`<div class="workspace-skeleton" data-loading-view="${kind}"><span class="sr-only" role="status">${t('불러오는 중…')}</span><div aria-hidden="true">${blocks}</div></div>`,workspaceId?'project':view==='settings'?'settings':'projects',kind==='projects'&&view==='projects'&&!invitation&&!creation?`<button class="home-join" disabled>${icon('subject')} ${t('초대 코드로 참여')}</button>`:'');
   }
   async function refresh() {
@@ -356,7 +354,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='history-node'){recordSelection=button.dataset.id;renderProject();return;}
     if(action==='history-close'){recordSelection=null;renderProject();return;}
     // The facilitator edits a node's text in place with one click; the caret lands where they clicked.
-    if(action==='meeting-node'){const id=button.dataset.id,text=event.target.closest?.('[data-meeting-text]');if(project.ownerId===state.user.uid&&(textPress===id||text)){editCaret=text?caretOffset(text,event)??pressCaret:pressCaret;meetingEditing=id;meetingSelection=id;renderProject();return;}if(meetingSelection===id)return;meetingSelection=id;renderProject();return;}
+    if(action==='meeting-node'){const id=button.dataset.id,text=event.target.closest?.('[data-meeting-text]');meetingRemoving=null;if(project.ownerId===state.user.uid&&button.classList?.contains('gap')){editCaret=0;meetingEditing=id;meetingSelection=id;renderProject();return;}if(project.ownerId===state.user.uid&&(textPress===id||text)){editCaret=text?caretOffset(text,event)??pressCaret:pressCaret;meetingEditing=id;meetingSelection=id;renderProject();return;}if(meetingSelection===id)return;meetingSelection=id;renderProject();return;}
     if(action==='meeting-prepare'){if(planning()){renderProject();return;}meetingPreparing=true;meetingConfirming=false;renderProject();return;}
     if(action==='agenda-prev'||action==='agenda-next'){agendaIndex=Math.max(0,agendaIndex+(action==='agenda-next'?1:-1));renderProject();return;}
         if(action==='meeting-open'){meetingPreparing=false;renderProject();return;}
@@ -395,8 +393,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='join'){modal();return;}
     if(action==='modal-close'){app.querySelector('#workspace-dialog').close();return;}
     if(action==='refresh'){await refresh();return;}
+    // Empty slots are filled in place; removing asks once, then is kept in the meeting record.
+    if(action==='meeting-fill'){meetingEditing=button.dataset.id;meetingSelection=button.dataset.id;editCaret=0;renderProject();return;}
+    if(action==='meeting-remove'){meetingRemoving=button.dataset.id;renderProject();return;}
+    if(action==='meeting-remove-cancel'){meetingRemoving=null;renderProject();return;}
     const version=epoch;busy=true;button.disabled=true;
     try {
+      if(action==='meeting-remove-confirm'){const snapshot=opening.meeting;const result=await call('meetings.review',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,nodeId:button.dataset.id,remove:true});if(version===epoch){opening.meeting=result.meeting;meetingRemoving=null;meetingSelection=null;meetingEditing=null;renderProject();}}
       if(action==='meeting-memo-add'){const snapshot=opening.meeting;const result=await call('meetings.memo',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,parentId:button.dataset.id,content:''});if(version===epoch){opening.meeting=result.meeting;meetingPositions[result.memoId]=meetingPositions['memo-add'];meetingSelection=result.memoId;meetingEditing=result.memoId;renderProject();}}
       if(action==='meeting-start'){
         const ready=(opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision}))).filter(p=>p.stage==='ready'&&!p.missingRequired);
@@ -428,7 +431,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   app.addEventListener('focusout',async event=>{
     const id=event.target.dataset?.meetingEditor;if(!id||busy||!opening?.meeting||project.ownerId!==state.user.uid)return;
     const snapshot=opening.meeting,version=epoch,text=event.target.value,memo=snapshot.memos?.[id],node=meetingGraph(snapshot).nodes.find(n=>n.id===id);
-    if(!node)return;if(text===node.content){meetingEditing=null;renderProject();return;}
+    if(!node)return;if(text===node.content||node.temporary&&!text.trim()){meetingEditing=null;renderProject();return;}
     busy=true;event.target.readOnly=true;
     try{const result=await call(memo?'meetings.memo':'meetings.review',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,...(memo?{memoId:id,content:text}:{nodeId:id,text})});if(version===epoch){opening.meeting=result.meeting;meetingEditing=null;delete meetingDrafts[`${snapshot.id}:${id}`];renderProject();}}
     catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;}
