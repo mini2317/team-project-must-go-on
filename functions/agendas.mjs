@@ -5,6 +5,7 @@ import {AGENDA_ITEMS} from './project-types.mjs';
 export function agendaCards(opening,projectType){
   const graph=preparationGraph(opening,projectType),cards=[];
   for(const node of graph.nodes){
+    if(node.kind==='memo'&&node.content.trim()){if(!graph.nodes.some(n=>n.agenda?.targetId===node.id&&n.decision?.status==='accepted'))cards.push({id:`memo:${node.id}`,role:'memo',targetId:node.id,title:'메모 이어서 이야기하기',question:'이 메모에서 이어서 이야기할 내용은 무엇인가요?',reason:'회의에서 나중에 이야기할 내용으로 남긴 메모예요.',source:node.content,recommended:true});continue;}
     if(node.temporary){
       let parent=graph.nodes.find(n=>n.id===node.anchor),seen=new Set([node.id]);
       while(parent&&!parent.content&&!seen.has(parent.id)){seen.add(parent.id);parent=graph.nodes.find(n=>n.id===(graph.edges.find(e=>e.to===parent.id)?.from));}
@@ -16,6 +17,6 @@ export function agendaCards(opening,projectType){
     }
   }
   const anchors=graph.nodes.filter(n=>!n.temporary&&n.content&&(['problem','goal'].includes(n.span?.label)||n.kind==='purpose'));
-  for(const anchor of anchors)for(const item of AGENDA_ITEMS.filter(item=>item.id!=='goal'))cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:'이 판단에서 이어서 검토할 내용을 직접 선택했어요.',source:anchor.content,recommended:false});
+  for(const anchor of anchors)for(const item of AGENDA_ITEMS.filter(item=>!['goal','memo'].includes(item.id)))cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:'이 판단에서 이어서 검토할 내용을 직접 선택했어요.',source:anchor.content,recommended:false});
   return cards;
 }

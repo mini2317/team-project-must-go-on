@@ -24,6 +24,26 @@ async function call(who,action,input={}) {
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
 
+test('facilitator edits and linked memos preserve prepared sources, history and revision permissions',async()=>{
+ const owner=await savedUser('editowner'),member=await savedUser('editmember'),projectId=(await call(owner,'projects.create',{name:'회의 문구 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'원래 문제',importance:'원래 피해',effect:'원래 기대효과'});d.stage='ready';const prepared=formSubmission(d);await call(owner,'projects.answer',{projectId,...prepared});
+ const view=await call(owner,'projects.get',{projectId});let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ const frozen=structuredClone(meeting.candidates),nodeId=`purpose:${meeting.candidates[0].id}:problem:0`,input=()=>({projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ await rejects(call(member,'meetings.review',{...input(),nodeId,text:'타인의 수정'}),'PERMISSION_DENIED');await rejects(call(owner,'meetings.review',{...input(),nodeId,text:'  '}),'INVALID_ARGUMENT');
+ const stale=input();meeting=(await call(owner,'meetings.review',{...input(),nodeId,text:'회의에서 수정한 문제\n줄바꿈'})).meeting;assert.deepEqual(meeting.candidates,frozen);await rejects(call(owner,'meetings.review',{...stale,nodeId,text:'낡은 수정'}),'FAILED_PRECONDITION');
+ await rejects(call(member,'meetings.memo',{...input(),parentId:nodeId,content:''}),'PERMISSION_DENIED');await rejects(call(owner,'meetings.memo',{...input(),parentId:'forged',content:''}),'INVALID_ARGUMENT');
+ const added=await call(owner,'meetings.memo',{...input(),parentId:nodeId,content:''});meeting=added.meeting;const memoId=added.memoId;
+ await rejects(call(owner,'meetings.memo',{...input(),memoId:'__proto__',content:'오염'}),'INVALID_ARGUMENT');
+ meeting=(await call(owner,'meetings.memo',{...input(),memoId,content:'나중에 원인 조사\n담당자 정하기'})).meeting;assert.equal(meeting.memos[memoId].parentId,nodeId);assert.deepEqual(meeting.candidates,frozen);
+ meeting=(await call(owner,'meetings.review',{...input(),nodeId:`purpose:${meeting.candidates[0].id}`,status:'accepted',reason:'진행'})).meeting;
+ const finished=await call(owner,'meetings.finish',input()),shared=finished.sharedMappings[0],model=preparationGraph({schema:'purpose-v1',sharedMappings:finished.sharedMappings,answers:[]},'problem-solving');
+ assert.equal(shared.content,prepared.answer);assert.equal(shared.edits[nodeId].content,'회의에서 수정한 문제\n줄바꿈');assert.ok(model.nodes.some(n=>n.id===nodeId&&n.content===shared.edits[nodeId].content&&n.originalContent===d.fields.problem));assert.ok(model.edges.some(e=>e.from===nodeId&&e.to===memoId&&e.memo));assert.equal(model.nodes.find(n=>n.id===memoId).content,'나중에 원인 조사\n담당자 정하기');
+ const history=(await call(member,'projects.get',{projectId})).opening.history[0];assert.deepEqual(history.candidates,frozen);assert.equal(history.memos[memoId].content,shared.memos[memoId].content);
+ assert.ok(agendaCards({schema:'purpose-v1',sharedMappings:finished.sharedMappings,answers:[]},'problem-solving').some(card=>card.role==='memo'&&card.targetId===memoId));
+ meeting=finished.meeting;await rejects(call(owner,'meetings.memo',{...input(),memoId,content:'완료 뒤 수정'}),'FAILED_PRECONDITION');
+});
+
 test('next agendas preserve meeting history, isolate drafts and reject stale rounds and non-owner changes',async()=>{
  const owner=await savedUser('deckowner'),member=await savedUser('deckmember'),projectId=(await call(owner,'projects.create',{name:'안건 순환',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});

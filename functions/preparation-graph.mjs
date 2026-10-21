@@ -48,6 +48,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         for(const child of children)if(child.node.temporary)child.node.anchor=edges.find(e=>e.to===child.node.id)?.from||id;
       }else for(const child of children)edges.push({from:id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});
     }
+    for(const mapping of opening.mappings||[])if(!(shared&&mapping.decision?.status==='rejected'))applyMeetingContent({nodes,edges},mapping.edits,mapping.memos);
+    applyMeetingContent({nodes,edges},opening.edits,opening.memos);
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
       const replacement=filled.get(node.agenda.targetId),target=nodes.find(n=>n.id===node.agenda.targetId)||replacement;if(!target)continue;
@@ -64,4 +66,14 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
+}
+
+export function applyMeetingContent(model,edits={},memos={}){
+  for(const node of model.nodes)if(edits[node.id]){node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];}
+  let pending=Object.entries(memos),added;
+  do{added=false;pending=pending.filter(([id,memo])=>{
+    if(model.nodes.some(n=>n.id===id))return false;const parent=model.nodes.find(n=>n.id===memo.parentId);if(!parent)return true;
+    model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,memo});model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
+  });}while(added&&pending.length);
+  return model;
 }

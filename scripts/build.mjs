@@ -1,7 +1,7 @@
 import {mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
-export const assets=['index.html','app.js','style.css','graph.mjs','mock.mjs','evidence-file.mjs','differentiation.mjs','differentiation-ui.mjs','account.mjs','workspace.mjs','workspace-graph.mjs','first-session.mjs','preparation-form.mjs','meeting.mjs','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js'];
+export const assets=['index.html','app.js','style.css','graph.mjs','mock.mjs','evidence-file.mjs','differentiation.mjs','differentiation-ui.mjs','account.mjs','workspace.mjs','workspace-graph.mjs','first-session.mjs','preparation-form.mjs','meeting.mjs','history.mjs','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js'];
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(`public/locales/${lang}.json`,'utf8'))])));
 const emulators=!process.argv.includes('--production')&&process.env.FIREBASE_EMULATORS==='1';
 const config=emulators?{apiKey:'demo-key',authDomain:'demo-teamflow.firebaseapp.com',projectId:'demo-teamflow',appId:'1:123:web:demo'}:await loadFirebaseConfig();
@@ -19,7 +19,7 @@ const version=createHash('sha256').update(sources.join('\0')).digest('hex').slic
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for(const [index,file] of assets.entries()){
-  const source=sources[index].replaceAll('../node_modules/@dagrejs/dagre/dist/dagre.esm.js','./dagre.mjs').replaceAll('../functions/project-types.mjs','./project-types.mjs').replaceAll('../functions/preparation-graph.mjs','./preparation-graph.mjs').replaceAll('../functions/agendas.mjs','./agendas.mjs').replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|workspace-graph\.mjs|first-session\.mjs|preparation-form\.mjs|meeting\.mjs|agenda-deck\.mjs|dagre\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|preparation-graph\.mjs|agendas\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
+  const source=sources[index].replaceAll('../node_modules/@dagrejs/dagre/dist/dagre.esm.js','./dagre.mjs').replaceAll('../functions/project-types.mjs','./project-types.mjs').replaceAll('../functions/preparation-graph.mjs','./preparation-graph.mjs').replaceAll('../functions/agendas.mjs','./agendas.mjs').replace(/\.\/(app\.js|style\.css|graph\.mjs|mock\.mjs|evidence-file\.mjs|differentiation\.mjs|differentiation-ui\.mjs|account\.mjs|workspace\.mjs|workspace-graph\.mjs|first-session\.mjs|preparation-form\.mjs|meeting\.mjs|history\.mjs|agenda-deck\.mjs|dagre\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|preparation-graph\.mjs|agendas\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
   await writeFile(`dist/${file}`,source);
 }
 await writeFile('dist/.nojekyll','');

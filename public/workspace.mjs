@@ -1,3 +1,4 @@
+import {historyGraph,renderHistory} from './history.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark,outcomeGroups} from './meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from './agenda-deck.mjs';
@@ -30,11 +31,13 @@ const GITHUB_MARK='<svg class="github-mark" viewBox="0 0 16 16" width="16" heigh
 export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite');
   const workspaceId=params.get('workspace');
-  const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','버전','branch'],['reports','보고서','report'],['settings','설정','settings']];
+  const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['team','팀','subject'],['versions','기록','history'],['reports','보고서','report'],['settings','설정','settings']];
   let projectTab=projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
+  let meetingEditing=null,lastTextClick=null,textPress=null;
   let meetingSelection=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,mapPreview=false;
+  let recordMeeting=null,recordSelection=null,recordPositions={},recordViews={};
   let agendaIndex=0,agendaCatalog=false,agendaDeferred=false,meetingResults=false;
   let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null,transferTarget='';
   let currentRender=null,settingsDraft=null,lastLanguage=language(),view=params.get('view')==='settings'?'settings':'projects';
@@ -133,7 +136,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderIdeas(){
     const shared=!!opening?.sharedMappings?.length&&!mapPreview,graph=openingGraph(opening,project.projectType,state.user.uid,mapPreview),selected=graph.nodes.find(n=>n.id===graphSelection);
     if(!graph.nodes.some(n=>n.kind!=='question'&&!n.temporary))return `<section class="project-empty-view cloud-ideas-empty"><h2>${t('아이디어 맵')}</h2><div class="project-empty-content">${icon('map')}<h3>${t(shared?'이번 회의에서 채택하거나 보류한 방향이 없어요.':'아직 미리 볼 준비가 없어요.')}</h3><p>${t(shared?'회의 결과는 논의에서 다시 확인하고, 다음 준비를 이어갈 수 있어요.':'준비하기에서 생각을 적고 표시하면 맵에 어떻게 들어갈지 여기에서 미리 볼 수 있어요. 나에게만 보여요.')}</p><button class="primary" data-workspace-action="project-tab" data-tab="sessions">${t('논의에서 시작하기')} ${icon('next')}</button></div></section>`;
-    const cards=graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.decision?' meeting-'+n.decision.status:''}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.temporary?'info':n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',problem:'problem',effect:'next',goal:'solution',importance:'info',solution:'solution',evidence:'report'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'함께 생각할 질문':'제안 · 미확정'))}${n.decision&&n.decision.status!=='accepted'?decisionMark(n.decision.status,t,icon):''}</span>${n.temporary?'':`<strong>${esc(n.kind==='question'?translateQuestion(n.content,t):n.content)}</strong>`}${n.temporary?'':n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('');
+    const cards=graph.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.decision?' meeting-'+n.decision.status:''}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}" data-cloud-node="${esc(n.id)}" data-workspace-action="graph-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(n.temporary?'info':n.kind==='question'?'session':n.kind==='problem'?'problem':n.kind==='purpose'?'solution':n.span?{who:'subject',when:'context',what:'observation',problem:'problem',effect:'next',goal:'solution',importance:'info',solution:'solution',evidence:'report',memo:'edit'}[n.span.label]:'edit')} ${t(n.label||(n.kind==='question'?'함께 생각할 질문':'제안 · 미확정'))}${n.decision&&n.decision.status!=='accepted'?decisionMark(n.decision.status,t,icon):''}</span>${n.temporary?'':`<strong>${esc(n.kind==='question'?translateQuestion(n.content,t):n.content)}</strong>`}${n.temporary?'':n.uid?`<small>${esc(members.find(m=>m.uid===n.uid)?.name||t('팀원'))}</small>`:''}</button>`).join('');
     let inspector='';
     if(selected){
       const anchor=graph.nodes.find(n=>n.id===selected.anchor);
@@ -142,21 +145,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
     return `<section class="cloud-ideas"><header><h2>${t('아이디어 맵')}</h2><div><button data-workspace-action="graph-align">${icon('align')} ${t('좌→우 정렬')}</button>${opening.sharedMappings?.length?`<button data-workspace-action="map-mode">${t(mapPreview?'공동 맵 보기':'내 준비 미리보기')}</button>`:''}</div></header><p class="cloud-preview-note">${icon('info')}<span>${t(shared?'회의에서 함께 남긴 판단이에요. 보류한 내용은 주황 테두리로 표시해요.':'내 준비가 맵에 어떻게 들어갈지 보여 주는 미리보기예요. 나에게만 보이고, 회의를 마무리해야 확정돼요.')}</span></p><div class="cloud-map-layout"><section class="cloud-map-frame">${mapControls(t,icon)}<div class="cloud-map" data-cloud-map tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${inspector}</div></section>`;
   }
-  // Versions: each finished meeting, newest first, with whose content was decided how.
-  function renderVersions(){
-    const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),history=opening?.history||[];
-    if(!history.length)return `<section class="project-empty-view"><h2>${t('버전')}</h2><div class="project-empty-content">${icon('branch')}<h3>${t('아직 마친 회의가 없어요.')}</h3><p>${t('회의를 마무리하면 누가 낸 어떤 내용을 어떻게 판단했는지 여기에 남아요.')}</p></div></section>`;
-    const outcomes=[['accepted','채택'],['deferred','보류'],['rejected','제외']];
-    return `<section class="version-history"><h2>${t('버전')}</h2>${history.map((m,i)=>`<article class="version-entry"><header><h3>${t('{n}번째 회의',{n:history.length-i})} <small>${dateLabel(m.completedAt)}</small></h3><p>${esc(m.question||'')}</p><small>${t('{name} 님이 기록',{name:esc(name(m.completedBy))})} · ${t('안 {count}개',{count:m.candidates.length})}</small></header>${outcomeGroups(m,{name,t,esc,icon,outcomes})}</article>`).join('')}</section>`;
-  }
+  function renderRecords(){return renderHistory({history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,members,t,esc,icon,dateLabel});}
   function renderProject() {
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
     const emptyText={reports:'보고서를 준비하고 있어요.'};
-    const content=projectTab==='ideas'?renderIdeas():projectTab==='versions'?renderVersions():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
+    const content=projectTab==='ideas'?renderIdeas():projectTab==='versions'?renderRecords():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&!planning()&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
-    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingFocus(opening.meeting,meetingSelection).model,meetingPositions,meetingView);
+    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingFocus(opening.meeting,meetingSelection,project.ownerId===state.user.uid).model,meetingPositions,meetingView);
+    const editor=app.querySelector('[data-meeting-editor]');if(editor){editor.focus();editor.setSelectionRange?.(editor.value.length,editor.value.length);}
     const deck=app.querySelector('[data-agenda-card]');if(deck){let start;deck.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('button'))start={x:e.clientX,y:e.clientY};});deck.addEventListener('pointerup',e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*2)app.querySelector(`[data-workspace-action="agenda-${dx<0?'next':'prev'}"]:not(:disabled)`)?.click();});deck.addEventListener('pointercancel',()=>start=null);}
+    if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0];if(meeting)mountOpeningGraph(app.querySelector('[data-history-map]'),historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}));}
     if(projectTab==='ideas')mountOpeningGraph(app.querySelector('[data-cloud-map]'),openingGraph(opening,project.projectType,state.user.uid,mapPreview),graphPositions,graphView);
   }
   function renderCreation() {
@@ -214,7 +213,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(planning()&&!meetingResults)return renderAgendaDeck({cards:agendaCards(opening,project.projectType),choices:opening.plan?.choices,index:agendaIndex,catalog:agendaCatalog,deferred:agendaDeferred,owner:project.ownerId===state.user.uid,t,esc,icon});
     if(opening.phase==='preparing')return project.ownerId===state.user.uid?renderRequirements():`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`;
     if(editingRequirements)return renderRequirements();
-    if(opening.meeting&&!meetingPreparing)return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,t,esc,icon});
+    if(opening.meeting&&!meetingPreparing)return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,editing:meetingEditing,t,esc,icon});
     // The first-session navigator already lists the scope and holds the edit button.
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return (opening.agenda?`<div class="agenda-context"><h3>${t(opening.agenda.title)}</h3><p>${esc(opening.agenda.source)}</p></div>`:'')+renderProposals()+renderOpening();
     const items=preparationItems(opening.requirements);
@@ -259,10 +258,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     try {
       const account=await call('account');if(version!==epoch)return;
       profile=account.profile;setAccountProfile(state.user.uid,profile);accountLoaded=true;projects=account.projects;
-      if(view==='settings'){if(workspaceId&&profile){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;if((opening?.roundId||null)!==(result.opening?.roundId||null)){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingPreparing=false;meetingResults=false;meetingSelection=null;meetingDrafts={};}project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;editingRequirements=false;}loading=false;renderSettings();return;}
+      if(view==='settings'){if(workspaceId&&profile){const result=await call('projects.get',{projectId:workspaceId});if(version!==epoch)return;if((opening?.roundId||null)!==(result.opening?.roundId||null)){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingPreparing=false;meetingResults=false;meetingSelection=null;meetingEditing=null;meetingDrafts={};}project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;editingRequirements=false;}loading=false;renderSettings();return;}
       if(!profile||editing){loading=false;renderProfile();return;}
       if(invitation){let preview;try{preview=await call('invites.preview',{code:invitation});}catch(error){if(!INVALID_INVITE.includes(error?.code))throw error;if(version===epoch){loading=false;renderInvalidInvite();}return;}if(version===epoch){loading=false;renderInvite(preview);}return;}
-      if(workspaceId){let result;try{result=await call('projects.get',{projectId:workspaceId});}catch(error){if(!UNAVAILABLE_PROJECT.includes(error?.code))throw error;if(version===epoch){loading=false;renderProjectUnavailable();}return;}if(version!==epoch)return;if((opening?.roundId||null)!==(result.opening?.roundId||null)){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingPreparing=false;meetingResults=false;meetingSelection=null;meetingDrafts={};}project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;editingRequirements=false;loading=false;renderProject();return;}
+      if(workspaceId){let result;try{result=await call('projects.get',{projectId:workspaceId});}catch(error){if(!UNAVAILABLE_PROJECT.includes(error?.code))throw error;if(version===epoch){loading=false;renderProjectUnavailable();}return;}if(version!==epoch)return;if((opening?.roundId||null)!==(result.opening?.roundId||null)){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingPreparing=false;meetingResults=false;meetingSelection=null;meetingEditing=null;meetingDrafts={};}project=result.project;members=result.members;opening=result.opening||null;requirementsDraft=null;editingRequirements=false;loading=false;renderProject();return;}
       loading=false;
       if(creation){renderCreation();return;}
       renderHome();
@@ -296,14 +295,18 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // The decision pill slides from the previous choice like the project-creation progress pill.
     if(form&&event.target.name==='status'){const track=form.querySelector('[data-decision-index]'),pill=track?.querySelector('.decision-pill'),from=Number(track?.dataset.decisionIndex),to=[...form.querySelectorAll('[name=status]')].indexOf(event.target);if(track)track.dataset.decisionIndex=String(to);if(pill&&from>=0&&from!==to&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)pill.animate?.([{transform:`translateX(calc(${from} * (100% + 4px)))`},{transform:`translateX(calc(${to} * (100% + 4px)))`}],{duration:360,easing:'cubic-bezier(.22,.68,0,1)'});}
     if(form&&(event.target.name==='status'||event.target.name==='reason'&&form.querySelector('[name=status]:checked'))){form.querySelectorAll('input,textarea').forEach(el=>el.disabled=el.name==='status');setTimeout(()=>{form.querySelectorAll('input').forEach(el=>el.disabled=false);form.requestSubmit();},event.target.name==='status'?380:0);}if(event.target.matches('[data-preparation-item]')&&!busy){requirementsDraft={...(requirementsDraft||(project.projectType==='game'?preparationItems:formPreparationItems)(opening.requirements)),[event.target.name]:event.target.value};const question=app.querySelector('[data-scope-question]');if(question)question.innerHTML=questionMarkup(openingQuestion(requirementsDraft),t,esc);}if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
+  app.addEventListener('pointerdown',event=>{textPress=event.target.closest('[data-meeting-text]')?.closest('[data-cloud-node]')?.dataset.cloudNode||null;});
   app.addEventListener('click',async event=>{
     if(!event.target.closest('[data-account-menu]'))accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
-    const button=event.target.closest('[data-workspace-action]');if(!button)return;if(busy||loading||firstDraft?.busy){event.preventDefault?.();return;}
+    if(event.target.matches?.('[data-meeting-editor]'))return;const button=event.target.closest('[data-workspace-action]');if(!button)return;if(busy||loading||firstDraft?.busy){event.preventDefault?.();return;}
     const action=button.dataset.workspaceAction;
     if(action==='home'){if(!profile||workspaceId||invitation)return;event.preventDefault?.();globalThis.history?.replaceState(null,'',location.pathname);view='projects';editing=false;if(creation?.project){creation=null;await refresh();}else renderHome();return;}
     if(action==='login'){accountRoot?.querySelector('[data-account-login]')?.click();return;}
     if(action==='save-language'){setLanguage(language());message(t('변경 사항을 저장했어요.'),true);return;}
-    if(action==='meeting-node'){meetingSelection=button.dataset.id;renderProject();return;}
+    if(action==='history-meeting'){if(!(opening?.history||[]).some(m=>m.id===button.dataset.id))return;recordMeeting=button.dataset.id;recordSelection=null;renderProject();return;}
+    if(action==='history-node'){recordSelection=button.dataset.id;renderProject();return;}
+    if(action==='history-close'){recordSelection=null;renderProject();return;}
+    if(action==='meeting-node'){const id=button.dataset.id;if(project.ownerId===state.user.uid&&(textPress===id||event.target.closest('[data-meeting-text]'))){const now=Date.now();if(lastTextClick?.id===id&&now-lastTextClick.at<550){meetingEditing=id;meetingSelection=id;lastTextClick=null;renderProject();return;}lastTextClick={id,at:now};}if(meetingSelection===id)return;meetingSelection=id;renderProject();return;}
     if(action==='meeting-prepare'){if(planning()){meetingResults=false;renderProject();return;}meetingPreparing=true;meetingConfirming=false;renderProject();return;}
     if(action==='agenda-filter'){agendaCatalog=button.dataset.id==='catalog';agendaDeferred=button.dataset.id==='deferred';agendaIndex=0;renderProject();return;}
     if(action==='agenda-prev'||action==='agenda-next'){agendaIndex=Math.max(0,agendaIndex+(action==='agenda-next'?1:-1));renderProject();return;}
@@ -338,14 +341,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='refresh'){await refresh();return;}
     const version=epoch;busy=true;button.disabled=true;
     try {
+      if(action==='meeting-memo-add'){const snapshot=opening.meeting;const result=await call('meetings.memo',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,parentId:button.dataset.id,content:''});if(version===epoch){opening.meeting=result.meeting;meetingPositions[result.memoId]=meetingPositions['memo-add'];meetingSelection=result.memoId;meetingEditing=result.memoId;renderProject();}}
       if(action==='meeting-start'){
         const ready=(opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision}))).filter(p=>p.stage==='ready'&&!p.missingRequired);
         const result=await call('meetings.start',{projectId:project.id,roundId:opening.roundId||null,expectedRevision:opening.meeting?.revision||0,answerRevisions:Object.fromEntries(ready.map(p=>[answerKey(p),p.revision])),scopeRevision:opening.requirements?.revision||0,accessRevision:project.accessRevision||0});
-        if(version===epoch){opening.meeting=result.meeting;meetingPreparing=false;meetingSelection=null;meetingPositions={};meetingConfirming=false;renderProject();}
+        if(version===epoch){opening.meeting=result.meeting;meetingPreparing=false;meetingSelection=null;meetingEditing=null;meetingPositions={};meetingConfirming=false;renderProject();}
       }
       if(['agenda-queue','agenda-defer','agenda-start'].includes(action)){
         const result=await call(action==='agenda-start'?'agendas.start':'agendas.choose',{projectId:project.id,meetingId:opening.meeting.id,expectedRevision:opening.plan?.revision||0,cardId:button.dataset.id,...(action==='agenda-start'?{}:{choice:action==='agenda-queue'?'queued':'deferred'})});
-        if(version===epoch){opening.plan=result.plan;if(action==='agenda-start'){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingResults=false;meetingPreparing=false;meetingSelection=null;meetingDrafts={};meetingPositions={};requirementsDraft=null;editingRequirements=false;mapPreview=false;await refresh();app.querySelector('.discussion-content')?.scrollIntoView?.({block:'start'});}else{agendaIndex=0;renderProject();}}
+        if(version===epoch){opening.plan=result.plan;if(action==='agenda-start'){selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingResults=false;meetingPreparing=false;meetingSelection=null;meetingEditing=null;meetingDrafts={};meetingPositions={};requirementsDraft=null;editingRequirements=false;mapPreview=false;await refresh();app.querySelector('.discussion-content')?.scrollIntoView?.({block:'start'});}else{agendaIndex=0;renderProject();}}
       }
       if(action==='creation-invite'){const draft=creation;const result=await call('invites.create',{projectId:draft.project.id});if(creation===draft){draft.invite=result;renderCreation();}}
       if(action==='invite'){const result=await call('invites.get',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
@@ -353,7 +357,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(action==='copy-code'||action==='copy-link'){await navigator.clipboard.writeText(button.dataset.value);button.textContent=t('복사됨');}
     } catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
   });
-  app.addEventListener('input',event=>{
+  app.addEventListener('input',event=>{const editorId=event.target.dataset?.meetingEditor;if(editorId&&opening?.meeting){const key=`${opening.meeting.id}:${editorId}`;meetingDrafts[key]={...meetingDrafts[key],text:event.target.value};}
+
     const meetingForm=event.target.closest('[data-workspace-form="meeting-review"]');
     if(meetingForm&&['note','reason','status'].includes(event.target.name)){const key=`${meetingForm.dataset.meetingId}:${meetingForm.dataset.nodeId}`;meetingDrafts[key]={...meetingDrafts[key],[event.target.name]:event.target.value};}
     if(settingsDraft&&event.target.closest('[data-workspace-form="settings"]')){const key=event.target.name;if(key.startsWith('public-'))settingsDraft.visibility[key.slice(7)]=event.target.checked;else if(['name','email','github','phone'].includes(key))settingsDraft[key]=event.target.value;}
@@ -362,6 +367,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       creation[event.target.name]=event.target.value;
       if(event.target.name==='projectType'){const preview=app.querySelector('[data-first-question]');preview.textContent=translateQuestion(projectKind(creation.projectType)?.question||'',t);preview.parentElement.hidden=false;}
     }
+  });
+  app.addEventListener('focusout',async event=>{
+    const id=event.target.dataset?.meetingEditor;if(!id||busy||!opening?.meeting||project.ownerId!==state.user.uid)return;
+    const snapshot=opening.meeting,version=epoch,text=event.target.value,memo=snapshot.memos?.[id],node=meetingGraph(snapshot).nodes.find(n=>n.id===id);
+    if(!node)return;if(text===node.content){meetingEditing=null;renderProject();return;}
+    busy=true;event.target.readOnly=true;
+    try{const result=await call(memo?'meetings.memo':'meetings.review',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,...(memo?{memoId:id,content:text}:{nodeId:id,text})});if(version===epoch){opening.meeting=result.meeting;meetingEditing=null;delete meetingDrafts[`${snapshot.id}:${id}`];renderProject();}}
+    catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;}
+  });
+  app.addEventListener('keydown',event=>{
+    if(busy||loading)return;
+    if(event.target.dataset?.meetingEditor){if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();event.target.blur();}if(event.key==='Escape'){event.preventDefault();meetingEditing=null;delete meetingDrafts[`${opening.meeting.id}:${event.target.dataset?.meetingEditor}`];renderProject();}return;}
+    if(event.key==='F2'&&project?.ownerId===state.user?.uid&&opening?.meeting?.phase==='active'){const id=event.target.closest('[data-cloud-node]')?.dataset.cloudNode;if(meetingGraph(opening.meeting).nodes.some(n=>n.id===id&&!n.temporary)){event.preventDefault();meetingSelection=id;meetingEditing=id;renderProject();}}
   });
   app.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-workspace-form]');if(!form)return;event.preventDefault();if(busy||firstDraft?.busy)return;
@@ -402,6 +420,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     } catch(error){if(version===epoch)status.textContent=errorText(error);}finally{busy=false;form.querySelectorAll('button,input,textarea,select').forEach(b=>b.disabled=false);if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=false);}
   });
   const stopLanguage=watchLanguage(localize);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;meetingResults=false;agendaIndex=0;agendaCatalog=false;agendaDeferred=false;profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;meetingResults=false;agendaIndex=0;agendaCatalog=false;agendaDeferred=false;recordMeeting=null;recordSelection=null;recordPositions={};recordViews={};profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}state=next;editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
   return ()=>{stopLanguage();stopAccount?.();};
 }
