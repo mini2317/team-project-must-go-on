@@ -45,3 +45,6 @@ firebase.config.json
 *-debug.*.log
 .firebase/
 team-project-must-go-on/venv/
+
+# Firebase emulator secret overrides
+**/.secret.local

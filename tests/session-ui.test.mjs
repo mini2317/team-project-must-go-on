@@ -196,7 +196,7 @@ test('the map marks assigned gaps and highlights its missing-content button only
   const room={id:'r',nodes:[{id:'p',type:'problem',title:'문제'}],edges:[],recommendations:[{targetIds:['p'],plannedAgendaId:'a',gap:{id:'g',type:'solution',title:'해결안 연결 필요',temporary:true,edges:[]}}]};
   const context={room,graphProject:'r',graphScope:'all',graphSelection:null,graphPanel:null,graphView:null,mapMode:'graph',selectedSourceId:null,showGaps:true,sourceTraces:()=>[],withRecommendedGaps,layoutGraph,graphPaths:()=>'',activeMeeting:()=>null,heading:()=>'',icon:name=>`<svg data-icon="${name}"></svg>`,esc:x=>String(x??''),TYPES:{problem:'문제 정의',solution:'해결안'}};
   const render=()=>runInNewContext(code+';function nodeSizes(){return {}};mapContent()',context);
-  const html=render();assert.ok(html.includes('small has-gaps'));assert.ok(html.includes('빠진 부분 표시 · 1'));assert.ok(/is-empty\s+is-planned/.test(html));assert.ok(html.includes('다음 회의 안건으로 지정됨'));assert.ok(html.includes('data-icon="check"'));assert.ok(html.includes('해결안 누락 · 안건으로 지정됨'));
+  const html=render();assert.ok(html.includes('small has-gaps'));assert.ok(html.includes('빠진 부분 표시 \/ 1'));assert.ok(/is-empty\s+is-planned/.test(html));assert.ok(html.includes('다음 회의 안건으로 지정됨'));assert.ok(html.includes('data-icon="check"'));assert.ok(html.includes('해결안 누락 \/ 안건으로 지정됨'));
   room.recommendations=[];const complete=render();assert.ok(!complete.includes('has-gaps'));assert.ok(!complete.includes('안건으로 지정됨'));
   room.recommendations=[{targetIds:['not-visible'],gap:{id:'hidden',temporary:true}}];assert.ok(!render().includes('has-gaps'));
 });
@@ -233,7 +233,7 @@ test('the evidence inspector accepts multiple source kinds without a document vi
   const code=source.slice(source.indexOf('function evidenceSourceRow('),source.indexOf('function collectionValues('));
   const node={id:'e',type:'evidence',status:'draft',title:'근거 설명',sources:[{id:'u',type:'url',url:'javascript:alert(1)'},{id:'q',type:'quote',text:'  인용\n다음  ',reference:'관찰'},{id:'f',type:'file',file:{id:'file',name:'관찰.pdf',kind:'pdf'}}]};
   const html=runInNewContext(code+';evidenceInspector(node)',{node,room:{nodes:[node,{id:'o',type:'observation',title:'불편'}],edges:[{from:'e',to:'o',relation:'supports'}]},evidenceSources,sourceUrl,icon:()=>'',esc:x=>String(x??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;'),TYPES:{observation:'불편'}});
-  assert.ok(html.includes('type="file"'));assert.ok(!html.includes('type="file" multiple'));assert.ok(html.includes('작성 중 · 맵에 표시됨'));assert.ok(html.includes('  인용\n다음  '));assert.ok(html.includes('관찰.pdf'));assert.ok(!html.includes('href="javascript:'));assert.ok(!html.includes('file-preview'));assert.ok(!html.includes('name="title"'));assert.ok(html.includes('name="description"'));
+  assert.ok(html.includes('type="file"'));assert.ok(!html.includes('type="file" multiple'));assert.ok(html.includes('작성 중 \/ 맵에 표시됨'));assert.ok(html.includes('  인용\n다음  '));assert.ok(html.includes('관찰.pdf'));assert.ok(!html.includes('href="javascript:'));assert.ok(!html.includes('file-preview'));assert.ok(!html.includes('name="title"'));assert.ok(html.includes('name="description"'));
 });
 
 test('editing an attachment note preserves the selected citation without copying it into the note',()=>{
@@ -259,7 +259,7 @@ test('a session completed with its final agenda shows next preparation and compl
   const room={meetings:[{id:'done',title:'세션 1',status:'published',phase:'active'}],sessions:[{id:'a',meetingId:'done',status:'published',type:'problem',flow:true,answers:[]}],nodes:[]};
   const html=renderHub(room);assert.ok(html.includes('<h1>다음 세션 준비</h1>'));assert.ok(!html.includes('data-action="close-meeting"'));assert.ok(!html.includes('id="agenda-picker"'));
   const history=source.slice(source.indexOf('function historyContent('),source.indexOf('function render('));
-  const rendered=runInNewContext(history+';historyContent()',{room,heading:()=>'',esc:x=>String(x??''),TYPES:{}});assert.ok(rendered.includes('세션 1 · 완료'));assert.ok(!rendered.includes('진행 중'));
+  const rendered=runInNewContext(history+';historyContent()',{room,heading:()=>'',esc:x=>String(x??''),TYPES:{}});assert.ok(rendered.includes('세션 1 \/ 완료'));assert.ok(!rendered.includes('진행 중'));
 });
 
 test('an evidence agenda lists independent nodes, edits one at a time and previews all of their live connections',()=>{
@@ -267,5 +267,5 @@ test('an evidence agenda lists independent nodes, edits one at a time and previe
   const s={id:'agenda',type:'evidence',targetId:'target',question:'근거를 모으자',answers:[]},nodes=[{id:'target',type:'observation',title:'불편'},{id:'e1',type:'evidence',sessionId:'agenda',title:'첫 번째 관찰',status:'draft',sources:[]},{id:'e2',type:'evidence',sessionId:'agenda',title:'두 번째 조사',status:'draft',sources:[{id:'q',type:'quote',text:'정확한 인용',reference:'조사 기록'}]}];
   let previewIds;
   const html=runInNewContext(code+';evidenceAgenda(s)',{s,room:{id:'room',nodes,edges:[{from:'e1',to:'target',relation:'supports'},{from:'e2',to:'target',relation:'challenges'}]},readLocal:()=> 'e2',writeLocal:()=>{},evidenceSources,sourceUrl,icon:()=>'',esc:x=>String(x??''),TYPES:{observation:'불편'},recommendationDiagram:r=>{previewIds=r.contextIds;return '<svg></svg>';}});
-  assert.deepEqual(Array.from(previewIds),['target','e1','e2']);assert.equal((html.match(/data-action="select-evidence"/g)||[]).length,2);assert.equal((html.match(/id="evidence-form"/g)||[]).length,1);assert.ok(html.includes('>두 번째 조사</textarea>'));assert.ok(html.includes('data-action="new-agenda-evidence"'));assert.ok(html.includes('data-action="finish-evidence-agenda"'));assert.ok(html.includes('id="agenda-evidence-files" type="file" multiple'));assert.ok(html.includes('근거 2개 · 작성 중 2개'));
+  assert.deepEqual(Array.from(previewIds),['target','e1','e2']);assert.equal((html.match(/data-action="select-evidence"/g)||[]).length,2);assert.equal((html.match(/id="evidence-form"/g)||[]).length,1);assert.ok(html.includes('>두 번째 조사</textarea>'));assert.ok(html.includes('data-action="new-agenda-evidence"'));assert.ok(html.includes('data-action="finish-evidence-agenda"'));assert.ok(html.includes('id="agenda-evidence-files" type="file" multiple'));assert.ok(html.includes('근거 2개 \/ 작성 중 2개'));
 });

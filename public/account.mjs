@@ -25,9 +25,9 @@ export async function callWorkspace(action,input={}) {
   if(!functionsClient)functionsClient=import('./firebase-functions.js').then(sdk=>{
     const functions=sdk.getFunctions(client.app,'asia-northeast3');
     if(client.runtime.emulators)sdk.connectFunctionsEmulator(functions,'127.0.0.1',5001);
-    return sdk.httpsCallable(functions,'workspace',{timeout:30000});
+    return {workspace:sdk.httpsCallable(functions,'workspace',{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions',{timeout:30000})};
   });
-  const callable=await functionsClient;
+  const callable=(await functionsClient)[action==='memos.recommend'?'memoSuggestions':'workspace'];
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
   const result=await callable({action,input,expectedUid:uid});
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
@@ -89,7 +89,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     root.querySelector('[data-account-label]').textContent=waiting?'':name||t('내 정보');
     // Avatar shows the first letter of the account name instead of a generic silhouette.
     const avatar=root.querySelector('[data-account-avatar]');if(avatar){avatar.textContent=restoring||waiting?'':[...name.trim()][0]?.toUpperCase()||'';avatar.classList?.toggle('has-initial',!!avatar.textContent);}
-    status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 · 실제 계정/데이터와 분리':''));
+    status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 / 실제 계정/데이터와 분리':''));
   }
   paintAccount=()=>render(lastMessage);
   watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});

@@ -40,7 +40,7 @@ test('facilitator edits and linked memos preserve prepared sources, history and 
  const finished=await call(owner,'meetings.finish',input()),shared=finished.sharedMappings[0],model=preparationGraph({schema:'purpose-v1',sharedMappings:finished.sharedMappings,answers:[]},'problem-solving');
  assert.equal(shared.content,prepared.answer);assert.equal(shared.edits[nodeId].content,'회의에서 수정한 문제\n줄바꿈');assert.ok(model.nodes.some(n=>n.id===nodeId&&n.content===shared.edits[nodeId].content&&n.originalContent===d.fields.problem));assert.ok(model.edges.some(e=>e.from===nodeId&&e.to===memoId&&e.memo));assert.equal(model.nodes.find(n=>n.id===memoId).content,'나중에 원인 조사\n담당자 정하기');
  const history=(await call(member,'projects.get',{projectId})).opening.history[0];assert.deepEqual(history.candidates,frozen);assert.equal(history.memos[memoId].content,shared.memos[memoId].content);
- assert.ok(!agendaCards({schema:'purpose-v1',sharedMappings:finished.sharedMappings,answers:[]},'problem-solving').some(card=>card.role==='memo'),'memos are notes, not agenda cards');
+ assert.ok(agendaCards({schema:'purpose-v1',sharedMappings:finished.sharedMappings,answers:[]},'problem-solving').filter(card=>card.role==='memo').every(card=>card.directOnly),'memo discussions require explicit selection');
  meeting=finished.meeting;await rejects(call(owner,'meetings.memo',{...input(),memoId,content:'완료 뒤 수정'}),'FAILED_PRECONDITION');
 });
 
@@ -434,4 +434,38 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  assert.ok(!map.nodes.some(n=>n.id===importance));assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===slot));
  assert.deepEqual(map,liveMap,'closing preserves the map already shown to the members');
  assert.equal(after.opening.history[0].removals[importance].label,'해결이 필요한 이유');assert.ok(after.opening.history[0].startedAt<=after.opening.history[0].completedAt);
+});
+
+test('map editing and standalone memo agendas enforce owner and revision checks and freeze meeting history',async()=>{
+ const owner=await savedUser('mapowner'),member=await savedUser('mapmember'),projectId=(await call(owner,'projects.create',{name:'독립 메모 검토',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ let view=await call(owner,'projects.get',{projectId}),mapInput=()=>({projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
+ await rejects(call(member,'map.memo',{...mapInput(),content:'불가'}),'PERMISSION_DENIED');await rejects(call(owner,'map.memo',{...mapInput(),parentId:'forged',content:'불가'}),'INVALID_ARGUMENT');
+ const added=await call(owner,'map.memo',{...mapInput(),content:'알고리즘 비교/근거 조사'}),memoId=added.memoId;
+ await rejects(call(owner,'map.edit',{...mapInput(),nodeId:memoId,text:'낡은 수정'}),'FAILED_PRECONDITION');view=await call(owner,'projects.get',{projectId});
+ await call(owner,'map.edit',{...mapInput(),nodeId:memoId,text:'자유·메모 / 알고리즘 비교'});view=await call(member,'projects.get',{projectId});let graph=preparationGraph(view.opening,'problem-solving',member.uid);assert.equal(graph.nodes.find(n=>n.id===memoId).content,'자유·메모 / 알고리즘 비교');assert.equal(graph.edges.length,0);
+ await rejects(call(member,'map.edit',{...mapInput(),nodeId:memoId,text:'변경'}),'PERMISSION_DENIED');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:'forged'}),'INVALID_ARGUMENT');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:memoId}),'FAILED_PRECONDITION');
+ const card=agendaCards(view.opening,'problem-solving').find(c=>c.targetId===memoId&&c.role==='solution');assert.ok(card.directOnly);
+ const plan=await call(owner,'agendas.choose',{projectId,meetingId:null,mapRevision:view.opening.map.revision,expectedRevision:0,cardId:card.id,choice:'queued'});
+ const started=await call(owner,'agendas.start',{projectId,meetingId:null,mapRevision:view.opening.map.revision,expectedRevision:plan.plan.revision,cardIds:[card.id]}),roundId=started.roundId;
+ assert.equal(started.agenda.targetId,memoId);assert.equal(started.agenda.role,'solution');const d=formDraft(null,null,started.agenda);d.fields.solution='그래프의 빈 연결을 찾아 질문을 추천한다';d.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(d)});
+ view=await call(owner,'projects.get',{projectId});let meeting=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ assert.equal(meeting.contextMemos[memoId].content,'자유·메모 / 알고리즘 비교');const nodeId='purpose:'+meeting.candidates[0].id;
+ await rejects(call(owner,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'잘못된 경로'}),'FAILED_PRECONDITION');
+ meeting=(await call(owner,'meetings.review',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId,status:'accepted',reason:'원리에 부합'})).meeting;await call(owner,'meetings.finish',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ view=await call(owner,'projects.get',{projectId});const frozen=structuredClone(view.opening.history);await call(owner,'map.edit',{...mapInput(),nodeId,text:'회의 뒤 맵에서 다듬은 해결법'});view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving',member.uid);assert.ok(graph.edges.some(e=>e.from===memoId&&e.to===nodeId));assert.equal(graph.nodes.find(n=>n.id===nodeId).content,'회의 뒤 맵에서 다듬은 해결법');assert.deepEqual(view.opening.history,frozen);
+});
+
+test('only owners remove members; revoked access and old invitation codes cannot restore membership',async()=>{
+ const owner=await savedUser('kickowner'),member=await savedUser('kickmember'),other=await savedUser('kickother'),projectId=(await call(owner,'projects.create',{name:'팀원 내보내기',projectType:'game',requestId:randomUUID()})).project.id,invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ const view=await call(owner,'projects.get',{projectId}),input={projectId,expectedRevision:view.project.accessRevision,memberUid:member.uid};
+ await rejects(call(other,'projects.remove',input),'PERMISSION_DENIED');await rejects(call(member,'projects.remove',input),'PERMISSION_DENIED');await rejects(call(owner,'projects.remove',{...input,memberUid:owner.uid}),'INVALID_ARGUMENT');
+ await call(owner,'projects.remove',input);await rejects(call(member,'projects.get',{projectId}),'PERMISSION_DENIED');await rejects(call(member,'invites.accept',{code:invite.code}),'PERMISSION_DENIED');await rejects(call(owner,'projects.remove',input),'FAILED_PRECONDITION');assert.equal((await call(owner,'projects.get',{projectId})).members.length,1);
+});
+
+test('new invitations and rate limit writes carry Firestore timestamps for TTL without changing logical expiry',async()=>{
+ const owner=await savedUser('ttlowner'),projectId=(await call(owner,'projects.create',{name:'TTL 확인',projectType:'game',requestId:randomUUID()})).project.id,invite=await call(owner,'invites.create',{projectId});
+ const read=async path=>{const r=await fetch(`http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/${path}`,{headers:{authorization:'Bearer owner'}});assert.equal(r.status,200);return (await r.json()).fields;};
+ const stored=await read('tmgo_invites/'+createHash('sha256').update(invite.code).digest('hex'));assert.equal(Date.parse(stored.cleanupAt.timestampValue),invite.expiresAt);
+ const limited=await read('tmgo_limits/'+createHash('sha256').update(owner.uid+':invites.create').digest('hex'));assert.ok(Date.parse(limited.cleanupAt.timestampValue)>Date.now()+23*3600000);
 });

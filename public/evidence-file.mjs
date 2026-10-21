@@ -30,7 +30,7 @@ export function validateSources(value,complete=false) {
     if(s.type==='file'){const file=attachment(s.file);if(!file)throw new Error('첨부 파일이 없습니다.');return {id:s.id,type:'file',file};}
     if(s.type==='url'){const url=string(s.url,2000);if(complete&&!sourceUrl(url))throw new Error('URL은 https:// 또는 http://로 시작하는 주소를 입력해 주세요.');return {id:s.id,type:'url',url};}
     if(s.type==='quote'){const text=string(s.text,10000),reference=string(s.reference,2000);if(complete&&!text.trim())throw new Error('인용문을 입력하거나 빈 출처를 빼 주세요.');return {id:s.id,type:'quote',text,reference};}
-    throw new Error('파일·URL·인용문 중 하나로 출처를 추가해 주세요.');
+    throw new Error('파일/URL/인용문 중 하나로 출처를 추가해 주세요.');
   });
 }
 export function citation(value,excerpt) {
@@ -50,7 +50,7 @@ export function quoteFrom(file,page,start,end) {
   const text=file.pages[page-1];
   if(typeof text!=='string'||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end>text.length)throw new Error('인용할 원문 범위를 선택해 주세요.');
   const excerpt=text.slice(start,end),sourceFile=citation({...file,page,start,end},excerpt);
-  return {sourceFile,sourceExcerpt:excerpt,sourceRef:`${file.name} · ${file.kind==='pdf'?page+'쪽':'문자 '+(start+1)+'–'+end}`};
+  return {sourceFile,sourceExcerpt:excerpt,sourceRef:`${file.name} / ${file.kind==='pdf'?page+'쪽':'문자 '+(start+1)+'–'+end}`};
 }
 async function fileStore(mode,operation) {
   return new Promise((resolve,reject)=>{

@@ -5,7 +5,7 @@ export const TYPES = { problem: '문제 정의', subject: '대상', context: '�
 export const ELEMENTS = { subject: 'who', context: 'when', observation: 'what' };
 export const RELATIONS = { subject: 'has_subject', context: 'occurs_in', observation: 'manifests_as', solution: 'considers', decision: 'selected_by' };
 export const QUESTIONS = {
-  subject:'누가 이 문제를 겪나요?', context:'언제·어디서·어떤 조건에서 일어나나요?', observation:'구체적으로 어떤 불편이 있나요?',
+  subject:'누가 이 문제를 겪나요?', context:'언제/어디서/어떤 조건에서 일어나나요?', observation:'구체적으로 어떤 불편이 있나요?',
   problem: '최근 겪은 불편한 상황은 무엇인가요? 누가, 언제, 어떤 어려움을 겪었는지 설명해 주세요.',
   solution: '이 문제를 해결할 방법 하나는 무엇인가요?',
   evidence: '이 내용이 타당한지 확인할 근거는 무엇인가요? 관찰, 조사 결과, 자료의 출처와 한계도 적어 주세요.',
@@ -69,7 +69,7 @@ export function recommendations(room) {
     if(!solutions.length)add(node,'solution','문제는 정의했지만 해결 방법을 아직 연결하지 않았습니다.',{title:'해결 방법 찾기'});
     else if(solutions.length===1)add(node,'solution','해결안이 하나뿐이라 다른 방법과 비교할 수 없습니다.',{key:`${node.id}:alternative`,contextIds:[node.id,solutions[0].id],title:'다른 대안도 살펴보기',gapTitle:'비교할 다른 해결안',question:'현재 해결안과 비교할 다른 방법은 무엇인가요?'});
     else if(!children(solutions[0].id,'selected_by').some(d=>solutions.every(n=>children(n.id,'selected_by').some(x=>x.id===d.id)))) {
-      add(node,'decision','해결안은 여러 개지만 같은 판단에 함께 연결된 비교 기록이 없습니다.',{key:`${node.id}:comparison`,contextIds:[node.id,...solutions.map(n=>n.id)],targetIds:solutions.map(n=>n.id),title:'대안을 함께 비교하기',gapTitle:'함께 비교한 판단 기록',question:'이 대안들을 어떤 기준으로 비교했나요? 선택·제외 이유와 남은 우려를 함께 기록해 주세요.'});
+      add(node,'decision','해결안은 여러 개지만 같은 판단에 함께 연결된 비교 기록이 없습니다.',{key:`${node.id}:comparison`,contextIds:[node.id,...solutions.map(n=>n.id)],targetIds:solutions.map(n=>n.id),title:'대안을 함께 비교하기',gapTitle:'함께 비교한 판단 기록',question:'이 대안들을 어떤 기준으로 비교했나요? 선택/제외 이유와 남은 우려를 함께 기록해 주세요.'});
     }
   }
   for(const node of room.nodes) {
@@ -77,7 +77,7 @@ export function recommendations(room) {
     const evidence=room.edges.filter(e=>e.to===node.id&&['supports','challenges'].includes(e.relation)&&byId.get(e.from)?.status!=='draft');
     const drafts=room.edges.filter(e=>e.to===node.id&&e.relation==='supports'&&byId.get(e.from)?.status==='draft').map(e=>e.from);
     const challenged=evidence.some(e=>e.relation==='challenges');
-    if(challenged&&!room.sessions.some(s=>s.status==='published'&&s.planKey===`${node.id}:evidence`&&s.reviewStamp===reviewStamp(room,node.id)))add(node,'evidence','반박 자료가 연결되어 있습니다. 지지·반박 자료의 내용과 한계를 함께 검토해야 합니다.',{contextIds:[node.id,...evidence.map(e=>e.from)],gap:false,title:'반박 근거 함께 검토하기',question:'지지·반박 자료의 내용과 한계를 비교하면 무엇을 알 수 있나요?'});
+    if(challenged&&!room.sessions.some(s=>s.status==='published'&&s.planKey===`${node.id}:evidence`&&s.reviewStamp===reviewStamp(room,node.id)))add(node,'evidence','반박 자료가 연결되어 있습니다. 지지/반박 자료의 내용과 한계를 함께 검토해야 합니다.',{contextIds:[node.id,...evidence.map(e=>e.from)],gap:false,title:'반박 근거 함께 검토하기',question:'지지/반박 자료의 내용과 한계를 비교하면 무엇을 알 수 있나요?'});
     else if(['observation','solution'].includes(node.type)&&!evidence.some(e=>e.relation==='supports'))add(node,'evidence',drafts.length?'작성 중인 근거가 연결되어 있습니다. 설명과 출처를 보완해 주세요.':`${TYPES[node.type]}은 있지만 이를 뒷받침하는 근거가 직접 연결되어 있지 않습니다.`,{title:drafts.length?'작성 중인 근거 이어쓰기':'근거 확인하기',...(drafts.length?{contextIds:[node.id,...drafts],gap:false,draftNodeId:drafts[0]}:{}),question:node.type==='observation'?'이 불편을 확인할 수 있는 경험이나 자료는 무엇인가요?':'이 해결안의 효과와 한계를 판단할 근거는 무엇인가요?'});
   }
   const priority=r=>ELEMENTS[r.type]?0:r.type==='evidence'?1:r.type==='solution'?2:3;
@@ -137,7 +137,7 @@ export function sampleAnalysis(raw) {
     const fields={...DEMO_FIELDS};
     return {method:'sample',fields,spans:Object.entries(fields).map(([label,value])=>({label,text:value,start:raw.indexOf(value),end:raw.indexOf(value)+value.length})),missing:[]};
   }
-  // shortcut: 한국어 조사·불편 표현의 규칙 초안이다. 실제 AI 단계에서 추출 모델로 교체한다.
+  // shortcut: 한국어 조사/불편 표현의 규칙 초안이다. 실제 AI 단계에서 추출 모델로 교체한다.
   const problem=/(?:못|어렵|불편|부족|없|힘들|모르|지연|반복|늦|실패|위험|헷갈|막히|놓치)/u;
   const sentences=[...raw.matchAll(/[^.!?。]+[.!?。]*/gu)];
   const sentence=sentences.find(s=>problem.test(s[0]))||sentences[0];
@@ -215,7 +215,7 @@ function problemGraph(session) {
 function evidenceValues(input) {
   const relation=input.relation||'supports';
   if(!['supports','challenges'].includes(relation))fail('뒷받침 또는 반박을 선택해 주세요.');
-  const sourceExcerpt=optionalSourceText(input.sourceExcerpt,'인용·관찰 내용');
+  const sourceExcerpt=optionalSourceText(input.sourceExcerpt,'인용/관찰 내용');
   return {relation,sourceRef:input.sourceRef?text(input.sourceRef,'자료 출처',2000):'',sourceExcerpt,sourceFile:citation(input.sourceFile,sourceExcerpt)};
 }
 function connections(room,node,input) {
@@ -333,7 +333,7 @@ export function createMock(storage) {
       } else if(action==='review') {
         if(session.stage!=='review')fail('후보 검토 단계에서 수정해 주세요.');
         const review=session.reviews.find(r=>r.answerId===input.answerId);
-        if(!review||!['keep','exclude'].includes(input.status))fail('유지·제외를 선택해 주세요.');
+        if(!review||!['keep','exclude'].includes(input.status))fail('유지/제외를 선택해 주세요.');
         const answer=session.answers.find(a=>a.id===input.answerId);
         Object.assign(review,{status:input.status,reason:optionalSourceText(input.reason,'판단 이유'),problemTitle:input.status==='keep'?(optionalSourceText(input.problemTitle,'문제 정의')||review.problemTitle||answer.candidate.title):'',problemDetail:input.status==='keep'?text(input.problemDetail||answer.raw,'문제 설명'):'',version:review.version+1});
       } else if(action==='finalize'||action==='back-review') {

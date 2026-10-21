@@ -22,8 +22,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     const live=meetingMappings(opening.meeting),ids=new Set(live.map(m=>m.id));
     opening={...opening,sharedMappings:[...(opening.sharedMappings||[]).filter(m=>!ids.has(m.id)),...live]};
   }
-  const shared=!preview&&opening.sharedMappings?.length;
-  if(shared)opening={...opening,mappings:opening.sharedMappings,answers:[]};
+  const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);
+  if(shared)opening={...opening,mappings:opening.sharedMappings||[],answers:[]};
   else if(viewerUid){
     const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true,...((a.agenda||opening.agenda)?{agenda:a.agenda||opening.agenda,roundId:opening.roundId}:{})}));
     opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};
@@ -44,7 +44,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         continue;
       }
       // Form proposals have no content of their own, so no separate bundle node is drawn; the problem starts the chain.
-      if(!form)nodes.push({id,type:'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 · 미리보기':purpose?'프로젝트 방향 · 초안':'문제 초안 · 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
+      if(!form)nodes.push({id,type:'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 / 미리보기':purpose?'프로젝트 방향 / 초안':'문제 초안 / 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
       // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
       const definition=preparationDefinition(prep.schema),ROLE_ORDER=[...GRAPH.legacyRoles,...definition.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
@@ -54,7 +54,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
       if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
-        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
+        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form){
         let previous=[];
@@ -76,6 +76,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       }
     }
     applyMeetingContent({nodes,edges},opening.edits,opening.memos,opening.removals,{keepRemoved:opening.keepRemoved});
+    applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos);
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
       const replacement=filled.get(node.agenda.targetId),target=nodes.find(n=>n.id===node.agenda.targetId)||replacement;if(!target)continue;
@@ -87,7 +88,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     }
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
-    if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 · 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
+    if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
     return {nodes,edges};
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
@@ -103,8 +104,8 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
   }
   let pending=Object.entries(memos),added;
   do{added=false;pending=pending.filter(([id,memo])=>{
-    if(model.nodes.some(n=>n.id===id))return false;const parent=model.nodes.find(n=>n.id===memo.parentId);if(!parent)return true;
-    model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,memo});model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
+    if(model.nodes.some(n=>n.id===id))return false;const parent=model.nodes.find(n=>n.id===memo.parentId);if(memo.parentId&&!parent)return true;
+    model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||parent?.meetingId||null,memo});if(parent)model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
   });}while(added&&pending.length);
   for(const [id,removal] of Object.entries(removals||{})){
     const node=model.nodes.find(n=>n.id===id);if(!node)continue;
