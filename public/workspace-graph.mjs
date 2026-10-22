@@ -1,5 +1,5 @@
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
-import {nodeText,renderNodeImages} from './preparation-form.mjs';
+import {nodeText,nodeDescription,renderNodeAssets} from './preparation-form.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 
 const NODE_WIDTH=248,NODE_HEIGHT=146;
@@ -23,18 +23,23 @@ export function trimGraphSpace(positions){
 export const supportEdge=(model,edge)=>!edge.memo&&nodeRole(model.nodes.find(n=>n.id===edge.from))==='evidence';
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
-  for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
-  model.edges.forEach((edge,i)=>{if(!supportEdge(model,edge)&&graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});
-  dagre.layout(graph);
+  const evidence=n=>nodeRole(n)==='evidence',main=model.nodes.filter(n=>!evidence(n));
+  // Evidence is placed below its target afterwards; its temporary Dagre position must not push other evidence away.
+  for(const node of main)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
+  model.edges.forEach((edge,i)=>{if(graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});dagre.layout(graph);
   const kept=id=>{const saved=positions[id];return saved&&Number.isFinite(saved.x)&&saved.x>=0&&Number.isFinite(saved.y)&&saved.y>=0;};
-  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,kept(node.id)?{width:p.width,height:p.height,x:saved.x,y:saved.y}:{width:p.width,height:p.height,x:p.x-p.width/2,y:p.y-p.height/2}];}));
-  for(const node of model.nodes.filter(n=>nodeRole(n)==='evidence'&&!kept(n.id))){
-    const targets=model.edges.filter(e=>e.from===node.id&&!e.memo).map(e=>placed.get(e.to)).filter(Boolean);if(!targets.length)continue;
-    const p=placed.get(node.id);p.x=targets.reduce((sum,q)=>sum+q.x+q.width/2,0)/targets.length-p.width/2;p.y=Math.max(...targets.map(q=>q.y+q.height))+90;
-    let hit;while((hit=[...placed].find(([id,q])=>id!==node.id&&q.x<p.x+p.width+24&&p.x<q.x+q.width+24&&q.y<p.y+p.height+24&&p.y<q.y+q.height+24)))p.y=hit[1].y+hit[1].height+44;
+  const placed=new Map(model.nodes.map(node=>{const size=sizes[node.id]||{width:300,height:146},p=graph.node(node.id)||{...size,x:44+size.width/2,y:44+size.height/2},saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:kept(node.id)?saved.x:p.x-p.width/2,y:kept(node.id)?saved.y:p.y-p.height/2}];}));
+  const occupied=new Map([...placed].filter(([id])=>!evidence(model.nodes.find(n=>n.id===id))||kept(id)));
+  const avoid=(id,p)=>{let hit;while((hit=[...occupied].find(([other,q])=>other!==id&&q.x<p.x+p.width+24&&p.x<q.x+q.width+24&&q.y<p.y+p.height+24&&p.y<q.y+q.height+24)))p.y=hit[1].y+hit[1].height+32;};
+  if(model.nodes.some(n=>kept(n.id)))for(const node of main.filter(n=>!kept(n.id)))avoid(node.id,placed.get(node.id));
+  const groups=new Map();
+  for(const node of model.nodes.filter(evidence)){const targets=model.edges.filter(e=>!e.memo&&e.from===node.id).map(e=>e.to),key=targets.join('|');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(node);}
+  for(const [key,nodes] of groups)for(const [i,node] of nodes.entries()){
+    if(kept(node.id))continue;const p=placed.get(node.id),targets=key.split('|').map(id=>placed.get(id)).filter(Boolean);
+    p.x=targets.length?Math.max(44,targets.reduce((sum,q)=>sum+q.x,0)/targets.length)+(nodes.length>1?i%2*(p.width+32):0):44;
+    p.y=targets.length?Math.max(...targets.map(q=>q.y+q.height))+72:Math.max(0,...[...occupied.values()].map(q=>q.y+q.height))+72;
+    avoid(node.id,p);occupied.set(node.id,p);
   }
-  // A node new to an arranged map (a draft, a fresh addition) takes the layout's spot, moved down until it covers no card.
-  if(model.nodes.some(n=>kept(n.id)))for(const node of model.nodes.filter(n=>!kept(n.id))){const p=placed.get(node.id);let hit;while((hit=[...placed].find(([id,q])=>id!==node.id&&q.x<p.x+p.width+24&&p.x<q.x+q.width+24&&q.y<p.y+p.height+24&&p.y<q.y+q.height+24)))p.y=hit[1].y+hit[1].height+44;}
   trimGraphSpace(placed);return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
@@ -69,7 +74,7 @@ export function fixedRoute(a,b,support=false){
 }
 // A node in the delete dialog keeps its canvas header, content and images.
 export const nodeIcon=n=>n.temporary?'info':n.kind==='question'?'session':nodeRole(n)==='evidence'?'file':nodeRole(n)==='effect'?'check':nodeRole(n)==='importance'?'info':n.type==='solution'||nodeRole(n)==='solution'?'solution':'problem';
-export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(nodeText(n)||'')}</strong>${renderNodeImages(n,{esc})}`)}</div>`;}
+export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(nodeDescription(n)||'')}</strong>${renderNodeAssets(n,{t,esc,icon})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=>{}){
@@ -112,8 +117,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
   // Pressing empty space and dragging pans the map; pressing a card drags the card.
   root.addEventListener('pointerdown',e=>{suppress=false;if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
-    if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
-  root.addEventListener('pointermove',e=>{if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
+    if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const control=e.target.closest?.('button,a,input,textarea,select');if(control&&control!==card)return;e.preventDefault();const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointermove',e=>{if((drag||pan)&&e.buttons===0){release(e);return;}if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
     drag.pulled=new Set([...drag.target].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));ease(drag.target,drag.id);});
   // Pulled cards glide toward where the strings put them rather than snapping there.
@@ -127,7 +132,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
   const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
-  root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
+  root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
+  root.addEventListener('dragstart',e=>{if(e.target.closest?.('[data-cloud-node]'))e.preventDefault();});
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
   // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.
   root.addEventListener('click',e=>{const card=e.target.closest('[data-cloud-node]');if(card)view.focusId=card.dataset.cloudNode;else if(!e.target.closest('button,a,input,textarea,select')){delete view.focusId;delete view.revealId;onDeselect();}});

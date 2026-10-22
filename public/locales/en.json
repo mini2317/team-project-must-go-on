@@ -797,5 +797,10 @@
   "아직 자료가 없어요.": "No materials yet.",
   "아이디어 맵에 노드를 만든 뒤 자료를 연결할 수 있어요.": "Create a node on the idea map to attach materials.",
   "자료 변경": "Material updated",
-  "마지막 자료를 빼면 근거 노드도 비워져요.": "Removing the last material also clears its evidence node."
+  "마지막 자료를 빼면 근거 노드도 비워져요.": "Removing the last material also clears its evidence node.",
+  "순서 바꾸기": "Reorder",
+  "드래그해서 순서 바꾸기": "Drag to reorder",
+  "자료 수정": "Edit material",
+  "자료 빼기": "Remove material",
+  "설명 수정": "Edit description"
 }
