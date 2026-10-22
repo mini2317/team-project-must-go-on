@@ -4,7 +4,7 @@ const statuses={accepted:'채택',deferred:'보류',rejected:'제외'};
 const MARK_ICONS={accepted:'check',deferred:'minus',rejected:'close'};
 export const decisionMark=(status,t,icon)=>status?`<i class="decision-mark decision-${status}" title="${t(statuses[status])}" aria-hidden="true">${icon(MARK_ICONS[status])}</i><span class="sr-only">${t(statuses[status])}</span>`:`<i class="decision-mark is-none" aria-hidden="true"></i><span class="sr-only">${t('아직 판단하지 않음')}</span>`;
 export function meetingGraph(meeting,{keepRemoved=false}={}){
-  const model=openingGraph({schema:'purpose-v1',question:meeting.question,requirements:meeting.requirements,mappings:meeting.candidates,answers:[],edits:meeting.edits,memos:{...meeting.contextMemos,...meeting.memos},removals:meeting.removals,keepRemoved},'problem-solving');
+  const model=openingGraph({schema:'purpose-v1',question:meeting.question,requirements:meeting.requirements,mappings:meeting.candidates,answers:[],decisions:meeting.decisions,edits:meeting.edits,memos:{...meeting.contextMemos,...meeting.memos},removals:meeting.removals,keepRemoved},'problem-solving');
   for(const node of model.nodes){
     const candidate=meeting.candidates.find(c=>node.id===`purpose:${c.id}`||node.id.startsWith(`purpose:${c.id}:`)||node.id.startsWith(`gap:purpose:${c.id}:`));
     if(candidate){node.candidateId=candidate.id;if(node.kind!=='memo')node.decision=meeting.decisions[node.id]||meeting.decisions[`purpose:${candidate.id}`]||null;}

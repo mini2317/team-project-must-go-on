@@ -3,7 +3,7 @@ import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards} from './agendas.mjs';
-import {preparationGraph,meetingMappings,memoParents} from './preparation-graph.mjs';
+import {preparationGraph,meetingMappings,memoParents,additionPlan} from './preparation-graph.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -89,7 +89,7 @@ const meetingTargets=candidate=>{
   if(candidate.preparation.schema===AGENDA_SCHEMA)return [root,...candidate.preparation.spans.slice(1).map((span,i)=>`${root}:${span.label}:${i+1}`)];
   return [root,...candidate.preparation.spans.map((span,i)=>`${root}:${span.label}:${i}`)];
 };
-const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{}});
+const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{},nodes:project.mapNodes||{}});
 const activeTarget=(project,id)=>project.openingMeeting?.phase==='active'&&(project.openingMeeting.candidates.some(c=>belongsTo(c,id))||Object.hasOwn(project.openingMeeting.memos||{},id));
 const projectGraph=project=>preparationGraph({schema:'purpose-v1',answers:[],meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType);
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
@@ -108,7 +108,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','meetings.memo','map.edit','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','meetings.memo','map.edit','map.add','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -183,8 +183,8 @@ export async function handleWorkspace(request,db,services={}) {
     const kind=projectKind(project.projectType);
     return {project:summary(id,project),opening:kind?{schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
   }
-  if(['map.edit','map.remove','map.memo','memos.recommend'].includes(action)){
-    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:['nodeId'])]);
+  if(['map.edit','map.remove','map.memo','map.add','memos.recommend'].includes(action)){
+    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:['nodeId'])]);
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     const check=project=>{joined(project,uid);if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 맵을 수정하거나 안건을 정할 수 있습니다.');if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
     if(action==='memos.recommend'){
@@ -206,6 +206,17 @@ export async function handleWorkspace(request,db,services={}) {
           const edit={content:input.text,by:uid,updatedAt:now};
           update=project.mapMemos?.[node.id]?{mapMemos:{...project.mapMemos,[node.id]:{...project.mapMemos[node.id],...edit}}}:{mapEdits:{...project.mapEdits,[node.id]:edit}};
         }
+      }else if(action==='map.add'){
+        // Three ways in: write the roles between this node and another (link), attach the next role alone (append, leaving its next slot empty for a later agenda), or copy this node's links (sibling).
+        const plan=additionPlan(graph,{mode:input.mode,from:input.nodeId,target:input.targetId,role:input.role}),texts=input.texts,stamp={by:uid,createdAt:now},nodes={};
+        if(!plan||activeTarget(project,input.nodeId)||input.mode==='link'&&activeTarget(project,input.targetId))error('invalid-argument','노드를 추가할 위치를 확인해 주세요.');
+        if(!Array.isArray(texts)||texts.length!==plan.drafts.length||texts.some(text=>typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','새 노드의 내용을 적어 주세요.');
+        const ids=plan.drafts.map(()=>'added:'+randomBytes(12).toString('hex')),real=id=>id.startsWith('draft:')?ids[+id.slice(6)]:id;
+        plan.drafts.forEach((draft,i)=>{nodes[ids[i]]={role:draft.role,content:texts[i],from:draft.from.map(real),to:draft.to.map(real),...stamp};});
+        if(plan.gap)nodes['added:'+randomBytes(12).toString('hex')]={role:plan.gap.role,gap:true,from:plan.gap.from.map(real),to:[],...stamp};
+        if(Object.keys(project.mapNodes||{}).length+Object.keys(nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
+        update={mapNodes:{...project.mapNodes,...nodes}};
+        Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),nodeIds:Object.keys(nodes)};
       }else{
         const existing=graph.nodes.find(n=>n.id===input.memoId&&n.kind==='memo');
         if(input.memoId!==undefined&&!existing)error('invalid-argument','메모를 확인해 주세요.');

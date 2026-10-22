@@ -650,5 +650,21 @@
   "이 메모를 지울까요?": "Remove this memo?",
   "이 노드를 지울까요?": "Remove this node?",
   "다른 노드와 이어져 있으면 그 자리는 빈칸으로 남아요.": "If it is linked to other nodes, its place stays as an empty slot.",
-  "지운 내용이 있던 자리예요.": "Something was removed from this spot."
+  "지운 내용이 있던 자리예요.": "Something was removed from this spot.",
+  "노드 추가": "Add node",
+  "다른 추가 방법": "More ways to add",
+  "같은 연결로 {label} 하나 더": "Another {label} with the same links",
+  "다른 노드와 잇기": "Connect to another node",
+  "맵에서 이을 노드를 고르면, 사이에 들어갈 노드를 그 자리에서 적어요.": "Pick the node to connect on the map, then write the nodes that go between right there.",
+  "사이에 노드를 넣어 이을 수 있는 노드가 없어요.": "No node here can be connected with nodes in between.",
+  "다음 노드만 붙이기": "Attach only the next node",
+  "붙인 노드 다음 칸은 비워 두고, 채우는 회의를 추천해요.": "The slot after it stays empty, and a meeting to fill it is suggested.",
+  "맵의 반투명 노드에 사이에 들어갈 내용을 적어 주세요.": "Write what goes between in the translucent nodes on the map.",
+  "같은 연결로 하나 더 만들어요. 반투명 노드에 내용을 적어 주세요.": "This adds one more with the same links. Write it in the translucent node.",
+  "반투명 노드에 내용을 적어 주세요.": "Write it in the translucent node.",
+  "추가하기": "Add",
+  "비워 두면 다음 회의 안건으로 추천돼요.": "Left empty, it is suggested as a next meeting agenda.",
+  "{label} 내용": "{label} content",
+  "추가한 노드 다음 단계가 비어 있어요.": "The step after the added node is empty.",
+  "노드를 고르면 내용과 할 수 있는 일이 여기에 보여요.": "Select a node to see its content and what you can do here."
 }

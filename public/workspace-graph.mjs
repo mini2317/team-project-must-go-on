@@ -22,7 +22,11 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
   model.edges.forEach((edge,i)=>{if(graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});
   dagre.layout(graph);
-  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:saved&&Number.isFinite(saved.x)&&saved.x>=0?saved.x:p.x-p.width/2,y:saved&&Number.isFinite(saved.y)&&saved.y>=0?saved.y:p.y-p.height/2}];}));trimGraphSpace(placed);return resizeGraph({positions:placed});
+  const kept=id=>{const saved=positions[id];return saved&&Number.isFinite(saved.x)&&saved.x>=0&&Number.isFinite(saved.y)&&saved.y>=0;};
+  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,kept(node.id)?{width:p.width,height:p.height,x:saved.x,y:saved.y}:{width:p.width,height:p.height,x:p.x-p.width/2,y:p.y-p.height/2}];}));
+  // A node new to an arranged map (a draft, a fresh addition) takes the layout's spot, moved down until it covers no card.
+  if(model.nodes.some(n=>kept(n.id)))for(const node of model.nodes.filter(n=>!kept(n.id))){const p=placed.get(node.id);let hit;while((hit=[...placed].find(([id,q])=>id!==node.id&&q.x<p.x+p.width+24&&p.x<q.x+q.width+24&&q.y<p.y+p.height+24&&p.y<q.y+q.height+24)))p.y=hit[1].y+hit[1].height+44;}
+  trimGraphSpace(placed);return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
 // Drag physics: only edges pointing into the held card are elastic (they stretch up to a limit before pulling);

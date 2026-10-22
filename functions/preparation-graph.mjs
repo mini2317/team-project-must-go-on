@@ -1,6 +1,49 @@
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,agendaRoles} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,SUB_SESSIONS,agendaRoles} from './project-types.mjs';
 
-const GRAPH=SESSION_DEFINITION.graph;
+const GRAPH=SESSION_DEFINITION.graph,CHAIN=GRAPH.formChain;
+
+export const nodeRole=node=>node?.span?.label||node?.role;
+// Adding a node on the map follows the session's chain (문제 → 이유 → 해결법 → 기대효과, 자료 off 문제):
+// what may come right after a role, and which roles must be written between two nodes to link them.
+export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...Object.entries(GRAPH.formBranches).filter(([,host])=>host===role).map(([branch])=>branch)];
+export const addable=node=>!!node&&!node.temporary&&!['memo','question','memo-add','draft'].includes(node.kind)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(GRAPH.formBranches,nodeRole(node)));
+export function linkPlan(model,fromId,toId){
+  const a=model.nodes.find(n=>n.id===fromId),b=model.nodes.find(n=>n.id===toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
+  const [start,end]=CHAIN.indexOf(nodeRole(a))<CHAIN.indexOf(nodeRole(b))?[a,b]:[b,a],i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
+  return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
+}
+// A sibling copies every link into and out of the node, so it stands as an alternative in the same place.
+export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from),to:model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to)});
+// What one map addition creates before anything is saved: drafts in order (draft:0, draft:1, …) with their links,
+// and for an appended node the empty slot after it that a later agenda fills. The server saves the same plan.
+export function additionPlan(model,{mode,from,target,role}={}){
+  const node=model.nodes.find(n=>n.id===from);if(!addable(node))return null;
+  if(mode==='link'){const plan=linkPlan(model,from,target);return plan&&{drafts:plan.roles.map((role,i)=>({role,from:[i?`draft:${i-1}`:plan.start.id],to:i===plan.roles.length-1?[plan.end.id]:[]}))};}
+  if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
+  if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};
+  return null;
+}
+// Each draft is asked like a one-slot sub-session when its neighbors match a template; otherwise by the item's own question.
+export function draftPrompt(model,plan,i){
+  const draft=plan.drafts[i],find=id=>model.nodes.find(n=>n.id===id),roleOf=id=>id?.startsWith('draft:')?plan.drafts[+id.slice(6)]?.role:nodeRole(find(id));
+  const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;},values={};
+  const prev=draft.from[0],next=draft.to[0],before=find(prev),beforeThat=before&&find(model.edges.find(e=>!e.memo&&e.to===before.id)?.from);
+  for(const n of [beforeThat,before,find(next)])if(n?.content)values[nodeRole(n)]=short(n.content);
+  const template=SUB_SESSIONS.find(t=>t.slots.length===1&&t.slots[0]===draft.role&&t.after===roleOf(prev)&&(!t.before||t.before===roleOf(next)));
+  const text=template?.prompts[draft.role];
+  if(text&&[...text.matchAll(/\{(\w+)\}/g)].every(([,key])=>values[key]))return {text,values};
+  const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===draft.role);return {text:item?.question||'',values:{},hint:item?.hint||''};
+}
+// Nodes the owner added on the map, with their links; a link whose other end is gone is dropped.
+export function applyMapNodes(model,added={}){
+  const items=preparationDefinition(AGENDA_SCHEMA),relation=role=>items.find(i=>i.id===role)?.relation,has=id=>model.nodes.some(n=>n.id===id);
+  for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',type:item.type,label:item.label,content:n.content,role:n.role,uid:n.by,added:true});}
+  for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
+    for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relation(n.role)});
+    for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relation(nodeRole(target))});}}
+  return model;
+}
 
 export function memoParents(model,id){
   const descendants=new Set([id]);let size;
@@ -90,7 +133,10 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     // A note is not a rejected decision: keep it standalone when its source proposal leaves the live map.
     for(const mapping of opening.mappings||[])if(shared&&mapping.decision?.status==='rejected')applyMeetingContent({nodes,edges},{},mapping.memos,mapping.removals);
     applyMeetingContent({nodes,edges},opening.edits,opening.memos,opening.removals,{keepRemoved:opening.keepRemoved});
+    applyMapNodes({nodes,edges},opening.map?.nodes);
     applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos,opening.map?.removals);
+    // Meeting views and records judge frozen candidates by the meeting's saved decisions, so an accepted fill takes its slot there too.
+    if(opening.decisions)for(const node of nodes){const owner=(opening.mappings||[]).find(m=>node.id===`purpose:${m.id}`||node.id.startsWith(`purpose:${m.id}:`)||node.id.startsWith(`gap:purpose:${m.id}:`));if(owner&&node.kind!=='memo'&&!node.temporary)node.decision=opening.decisions[node.id]||opening.decisions[`purpose:${owner.id}`]||null;}
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
