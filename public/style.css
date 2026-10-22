@@ -1280,7 +1280,10 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .cloud-map-node:not(:has(textarea)){user-select:none;-webkit-user-select:none}.cloud-map-node strong:empty{display:none!important}
 
 .image-editor [hidden]{display:none!important}.image-name-field{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:12px;color:var(--muted)}.image-name-field input{flex:1;min-width:0;max-width:360px;height:34px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;font:inherit;color:var(--ink)}
-.image-tool-pill{position:absolute;z-index:0;inset:3px auto 3px 3px;width:calc((100% - 9px)/2);border-radius:5px;background:#fff;box-shadow:0 1px 4px #2530471a;transform:translateX(calc(var(--image-tool-index)* (100% + 3px)));transition:transform .3s cubic-bezier(.22,.68,0,1)}
+.image-tool-pill{position:absolute;z-index:0;inset:3px auto 3px 3px;width:calc((100% - 9px)/2);border-radius:5px;background:#fff;box-shadow:0 1px 4px #2530471a;transform:translateX(calc(var(--image-tool-index)* (100% + 3px)))}
 .image-editor.is-readonly .image-editor-body{grid-template-columns:1fr}.image-editor.is-readonly{height:min(640px,92dvh)}.image-editor>footer>div{align-items:center;flex-wrap:wrap}.image-editor>footer .image-restore{font-size:12px}
 .node-inspector>.inspector-judgment{padding-top:12px;padding-bottom:12px}.inspector-judgment-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.node-inspector .inspector-judgment-heading h4{margin:0}.inspector-verdict{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:20px}.inspector-verdict .decision-mark{width:14px;height:14px;margin:0}.inspector-verdict .decision-mark .icon{width:10px;height:10px}.inspector-verdict .sr-only{display:none}.inspector-judgment .inspector-facts{padding-top:10px!important}
 @media(prefers-reduced-motion:reduce){.image-tool-pill{transition:none}}@media(max-width:600px){.image-name-field{display:block}.image-name-field input{display:block;width:100%;margin-top:4px}.image-editor>footer button{padding:8px 10px}}
+/* A lifted row rides above the list while it is dragged. */
+[data-order-item].is-lifted{position:relative;z-index:5;box-shadow:0 10px 28px rgba(30,40,60,.18);border-radius:10px;background:#fff;cursor:grabbing}
+@media(prefers-reduced-motion:reduce){[data-order-item]{transition:none!important}}

@@ -689,3 +689,21 @@ test('members edit map content and materials, create incoming nodes and links, b
  map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[]}})).map;view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.edits[evidenceId].material.blocks.length,0);assert.deepEqual(view.opening.history,history);assert.deepEqual(view.opening.answers[0].preparation,prepared.preparation);assert.equal(before.edits[evidenceId].material.blocks[2].file.path,file.path);
  const extra=await call(member,'map.material',{...input(),nodeId:effect,material:{text:'',blocks:[{kind:'link',url:'https://example.test/only'}]}});const oldIds=new Set(Object.keys(map.nodes));map=extra.map;const onlyId=Object.keys(map.nodes).find(id=>!oldIds.has(id));map=(await call(member,'map.material',{...input(),nodeId:onlyId,material:{text:'',blocks:[]}})).map;const after=await call(member,'projects.get',{projectId});assert.ok(preparationGraph(after.opening,'problem-solving').nodes.find(n=>n.id===onlyId)?.temporary);assert.deepEqual(after.opening.history,history);
 });
+
+test('members fill empty slots in place: by editing them, by linking through them, and by writing into a removed node\'s slot',async()=>{
+ const owner=await savedUser('fillowner'),member=await savedUser('fillmember'),projectId=(await call(owner,'projects.create',{name:'빈칸 채우기',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
+ let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
+ let graph=preparationGraph(view.opening,'problem-solving');const gap=graph.nodes.find(n=>n.temporary&&n.role==='solution').id,reason=graph.nodes.find(n=>n.span?.label==='importance').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
+ let map={revision:view.opening.map?.revision||0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
+ const linked=await call(member,'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['링크로 채운 방법']});map=linked.map;assert.equal(linked.nodeIds[0],gap);
+ graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');const filled=graph.nodes.find(n=>n.id===gap);
+ assert.ok(!filled.temporary&&filled.content==='링크로 채운 방법');assert.equal(graph.nodes.filter(n=>(n.span?.label||n.role)==='solution').length,1,'no second 해법 beside the slot');assert.ok(graph.edges.some(e=>e.from===reason&&e.to===gap)&&graph.edges.some(e=>e.from===gap&&e.to===effect));
+ map=(await call(owner,'map.remove',{...input(),nodeId:gap})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.ok(graph.nodes.find(n=>n.id===gap).temporary);
+ map=(await call(member,'map.edit',{...input(),nodeId:gap,text:'다시 채운 방법'})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');
+ assert.equal(graph.nodes.find(n=>n.id===gap).content,'다시 채운 방법');assert.ok(!graph.nodes.find(n=>n.id===gap).temporary);
+ await rejects(call(member,'map.remove',{...input(),nodeId:'gap:forged'}),'INVALID_ARGUMENT');
+});

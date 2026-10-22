@@ -105,7 +105,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     identity.title=user?.email||'';
     login.hidden=restoring||!!user;logout.hidden=!user;
     login.disabled=logout.disabled=!ready||busy;
-    login.textContent=t(busy?'로그인 중…':runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
+    login.textContent=t(runtime.emulators?'테스트 계정 로그인':'Google로 로그인');
     // Menu labels sit in their own spans so the icons beside them survive a language change.
     for(const label of root.querySelectorAll?.('[data-account-text]')||[]){label.dataset.source??=label.textContent;label.textContent=t(label.dataset.source);}
     root.querySelector('[data-account-help]')?.toggleAttribute('hidden',!user);root.querySelector('[data-account-divider]')?.toggleAttribute('hidden',!user);
@@ -137,7 +137,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     });
     logout.addEventListener('click',async()=>{
       if(!ready||busy)return;
-      busy=true;render('로그아웃 중…');
+      busy=true;render();
       try { await sdk.signOut(auth);busy=false;render('로그아웃했습니다.'); }
       catch(error) { busy=false;render(authMessage(error)); }
     });
