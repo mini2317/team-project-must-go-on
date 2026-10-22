@@ -5,6 +5,7 @@ const GRAPH=SESSION_DEFINITION.graph,CHAIN=GRAPH.formChain;
 export const nodeRole=node=>node?.span?.label||node?.role;
 // One 자료 page is one node: an optional description and its link, quote and file blocks.
 // Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
+export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+$/i.test(value))return null;try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&url.hostname?url:null;}catch{return null;}}
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
   const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');

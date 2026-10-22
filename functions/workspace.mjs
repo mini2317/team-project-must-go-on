@@ -3,7 +3,7 @@ import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards} from './agendas.mjs';
-import {preparationGraph,materialPage,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole} from './preparation-graph.mjs';
+import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole} from './preparation-graph.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -62,7 +62,7 @@ function blockInput(m){
     const text=v=>v===undefined||typeof v==='string'&&v.length<=2000;
     if(!['text','link','quote','file','image'].includes(m.kind)||!text(m.text)||!text(m.source)&&!(typeof m.source==='string'&&m.source.length<=500))error('invalid-argument','자료 항목을 확인해 주세요.');
     if(m.kind==='text'&&(!m.text?.trim()||m.url!==undefined||m.quote!==undefined||m.file!==undefined))error('invalid-argument','자료 내용을 적어 주세요.');
-    if(m.kind==='link'&&(typeof m.url!=='string'||m.url.length>2000||!/^https?:\/\/\S+$/i.test(m.url)))error('invalid-argument','링크 주소는 http:// 또는 https://로 시작해야 해요.');
+    if(m.kind==='link'&&(typeof m.url!=='string'||m.url.length>2000||!materialUrl(m.url)))error('invalid-argument','링크 주소는 http:// 또는 https://로 시작해야 해요.');
     if(m.kind==='quote'&&(typeof m.quote!=='string'||!m.quote.trim()||m.quote.length>4000||m.source!==undefined&&m.source.length>500))error('invalid-argument','인용문을 확인해 주세요.');
     if(m.kind==='image'&&!/^image\//.test(m.file?.type||''))error('invalid-argument','이미지 파일을 골라 주세요.');
     if(m.kind==='file'||m.kind==='image'){object(m.file,['path','name','size','type']);if(typeof m.file.path!=='string'||!/^projects\/[a-f\d]{32}\/files\/[^/]{1,128}\/[^/]{1,100}$/.test(m.file.path)||typeof m.file.name!=='string'||!m.file.name||m.file.name.length>200||!Number.isSafeInteger(m.file.size)||m.file.size<1||m.file.size>10*1024*1024||typeof m.file.type!=='string'||m.file.type.length>100)error('invalid-argument','파일 정보를 확인해 주세요.');}

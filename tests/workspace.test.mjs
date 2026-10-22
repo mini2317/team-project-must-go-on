@@ -1,8 +1,9 @@
+import {moveItem,orderGrip,mountReordering} from '../public/reorder.mjs';
 import {moveCrop,resizeCrop,resizedBox} from '../public/image-editor.mjs';
 import {historyGraph,renderHistory,meetingMarkdown,recordQuestions} from '../public/history.mjs';
 import {agendaCards,MEMO_TOPICS} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
-import {formDraft,formSubmission,mountPreparationForm,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,materialText,nodeText} from '../public/preparation-form.mjs';
+import {formDraft,formSubmission,mountPreparationForm,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,materialText,nodeText} from '../public/preparation-form.mjs';
 import {meetingMappings,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,linkable,applyMapLinks,dedupeGaps} from '../functions/preparation-graph.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
@@ -23,10 +24,10 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
- const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
  run({app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:false,user:null,configured:null})});assert.match(app.innerHTML,/welcome-page/);assert.doesNotMatch(app.innerHTML,/workspace-sidebar|Firebase 웹 설정 후/);
 });
 test('before modules load the shell keeps the account inside its sidebar; retired mockup entry points open the workspace',()=>{
@@ -100,7 +101,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects};
@@ -195,7 +196,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -211,7 +212,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
@@ -369,7 +370,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
   const at=id=>({x:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.left),y:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.top)});
   const before={b:at('b'),c:at('c'),d:at('d')};
   handlers.keydown({key:'ArrowRight',shiftKey:false,preventDefault(){},target:{closest:()=>null}});assert.deepEqual(clicked,['b']);
-  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null}});
+  handlers.pointerdown({preventDefault(){},button:0,clientX:0,clientY:0,pointerId:1,target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null}});
   handlers.pointermove({clientX:0,clientY:3000});
   assert.ok(at('b').y>before.b.y,'b follows a once the string is stretched to its limit');assert.ok(at('c').y>before.c.y,'c follows b in turn');assert.deepEqual(at('d'),before.d,'unconnected node stays');
   const relative={x:at('d').x-at('a').x,y:at('d').y-at('a').y};handlers.pointerup({type:'pointerup'});assert.ok(positions.a&&positions.b&&positions.c);assert.deepEqual({x:positions.d.x-positions.a.x,y:positions.d.y-positions.a.y},relative,'trimming translates all nodes equally');
@@ -378,7 +379,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
   let finish;
   const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
-  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
   run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
   assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
   finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
@@ -691,7 +692,12 @@ test('zoom scales the full canvas and pointer movement, restores 100% and fits w
  const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
  mountOpeningGraph(root,model,positions,view);const startX=parseFloat(cards[0].style.left);
  const zoom=action=>zoomEvents.click({target:{closest:()=>({dataset:{cloudZoom:action}})}});zoom('in');assert.equal(view.zoom,1.2);assert.equal(stage.style.transform,'scale(1.2)');
- events.pointerdown({target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,44,'released graph trims global left whitespace');assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
+ events.pointerdown({preventDefault(){},target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,44,'released graph trims global left whitespace');assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
+ for(const end of ['lostpointercapture','no-buttons']){
+  events.pointerdown({preventDefault(){},target:{closest:s=>s==='[data-cloud-node]'?cards[0]:null},button:0,pointerId:2,clientX:100,clientY:100});events.pointermove({buttons:1,clientX:180,clientY:140});
+  if(end==='no-buttons')events.pointermove({buttons:0,clientX:180,clientY:140,type:'pointermove'});else events.lostpointercapture({type:end});
+  const released=structuredClone(positions);events.pointermove({buttons:0,clientX:700,clientY:600});assert.deepEqual(positions,released,'a released preview does not follow the cursor');
+ }
  const saved=structuredClone(positions);zoom('out');zoom('reset');assert.equal(view.zoom,1);assert.deepEqual(positions,saved);zoom('fit');const boxes=Object.values(saved),z=view.zoom,span=Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),tall=Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y));assert.ok(span*z<=800-48+.01&&tall*z<=400-48+.01,'fit frames the cards inside the view');assert.equal(root.scrollLeft,Math.max(0,Math.min(...boxes.map(p=>p.x))*z-24),'and scrolls to the first card, not to empty space');assert.deepEqual(positions,saved);
  const before=view.zoom;let stopped=false;events.wheel({ctrlKey:true,deltaY:-100,clientX:400,clientY:200,preventDefault(){stopped=true;}});assert.ok(view.zoom>before&&stopped,'pinch or Ctrl+wheel zooms the map, not the page');const plain=view.zoom;events.wheel({deltaY:100,preventDefault(){throw new Error('plain wheel must scroll');}});assert.equal(view.zoom,plain);
 });
@@ -1115,6 +1121,9 @@ test('a click that lands after an editor blur re-rendered the panel is replayed 
  const f=await projectFixture(null);let replayed=0;const twin={dataset:{workspaceAction:'node-add',id:'n'},click(){replayed++;}};f.app.querySelectorAll=()=>[twin];
  f.handlers.pointerdown({target:{closest:selector=>selector==='[data-workspace-action]'?{isConnected:false,dataset:{workspaceAction:'node-add',id:'n'}}:null}});f.handlers.pointerup({});await new Promise(r=>setTimeout(r,10));assert.equal(replayed,1);
  f.handlers.pointerdown({target:{closest:selector=>selector==='[data-workspace-action]'?{isConnected:true,dataset:{workspaceAction:'node-add',id:'n'}}:null}});f.handlers.pointerup({});await new Promise(r=>setTimeout(r,10));assert.equal(replayed,1,'a button still on the page gets its own click');
+ const clicked=[],wrong={dataset:{workspaceAction:'material-add',id:'n',kind:'link'},click:()=>clicked.push('link')},right={dataset:{workspaceAction:'material-add',id:'n',kind:'quote'},click:()=>clicked.push('quote')};f.app.querySelectorAll=()=>[wrong,right];
+ f.handlers.pointerdown({target:{closest:selector=>selector==='[data-workspace-action]'?{isConnected:false,dataset:right.dataset}:null}});f.handlers.pointerup({});await new Promise(r=>setTimeout(r,10));assert.deepEqual(clicked,['quote'],'a replay keeps the requested material kind');
+
 });
 test('the map change log reads who changed what, newest first',()=>{
  const log=[{id:'1',at:1,by:'a',type:'node.add',after:[{id:'added:x',label:'solution',content:'카드로 고른다'}]},{id:'2',at:2,by:'b',type:'link.retarget',before:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'카드'}},after:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'기록'}}}];
@@ -1127,11 +1136,11 @@ test('each page is one node, and an evidence page is an optional description wit
  d.materials=[{text:'회의 기록을 보면 반복이 많다',blocks:[{kind:'quote',quote:'회의가 길다',source:'팀원 인터뷰'},{kind:'link',url:'https://example.test/report'}]},{text:'',blocks:[{kind:'file',file}]},{text:' ',blocks:[]}];d.stage='ready';
  const s=formSubmission(d),labels=s.preparation.spans.map(span=>span.label);
  assert.equal(labels.filter(l=>l==='solution').length,2,'an empty page is skipped');assert.equal(labels.filter(l=>l==='evidence').length,2,'one node per evidence page');
- assert.deepEqual(JSON.parse(JSON.stringify(s.preparation.materials)),[{text:'회의 기록을 보면 반복이 많다',blocks:[{kind:'link',url:'https://example.test/report'},{kind:'quote',quote:'회의가 길다',source:'팀원 인터뷰'}]},{blocks:[{kind:'file',file}]}]);
- assert.match(s.answer,/회의 기록을 보면 반복이 많다\nhttps:\/\/example.test\/report\n“회의가 길다”\n— 팀원 인터뷰/);
+ assert.deepEqual(JSON.parse(JSON.stringify(s.preparation.materials)),[{text:'회의 기록을 보면 반복이 많다',blocks:[{kind:'quote',quote:'회의가 길다',source:'팀원 인터뷰'},{kind:'link',url:'https://example.test/report'}]},{blocks:[{kind:'file',file}]}]);
+ assert.match(s.answer,/회의 기록을 보면 반복이 많다\n“회의가 길다”\n— 팀원 인터뷰\nhttps:\/\/example.test\/report/);
  const graph=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}]},'problem-solving');
- const evidence=graph.nodes.filter(n=>n.span?.label==='evidence');assert.deepEqual(evidence.map(n=>[n.material.text||'',n.material.blocks.map(b=>b.kind)]),[['회의 기록을 보면 반복이 많다',['link','quote']],['',['file']]]);assert.equal(graph.nodes.filter(n=>n.span?.label==='solution').length,2);
- const html=evidence.map(n=>renderMaterials(n.material,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<p class="material-desc">회의 기록을 보면 반복이 많다<\/p>/);assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer">/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download"/);
+ const evidence=graph.nodes.filter(n=>n.span?.label==='evidence');assert.deepEqual(evidence.map(n=>[n.material.text||'',n.material.blocks.map(b=>b.kind)]),[['회의 기록을 보면 반복이 많다',['quote','link']],['',['file']]]);assert.equal(graph.nodes.filter(n=>n.span?.label==='solution').length,2);
+ const html=evidence.map(n=>renderMaterials(n.material,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<p class="material-desc">회의 기록을 보면 반복이 많다<\/p>/);assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer" class="material-link-card"/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download"/);
  const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.extras.solution,['기록을 남긴다']);assert.equal(back.materials.length,2);assert.equal(back.materials[0].text,'회의 기록을 보면 반복이 많다');
  const old=formDraft({content:'자료\n링크',revision:1,preparation:{schema:'problem-form-v1',stage:'ready',spans:[{label:'evidence',start:3,end:5}],materials:[{blocks:[{kind:'text',text:'이전 메모'},{kind:'link',url:'https://a.test'}]}]}});assert.deepEqual(old.materials,[{text:'이전 메모',blocks:[{kind:'link',url:'https://a.test'}]}],'an earlier 글 block becomes the description');
  const single=formDraft({content:'자료\n링크',revision:1,preparation:{schema:'problem-form-v1',stage:'ready',spans:[{label:'evidence',start:3,end:5}],materials:[{kind:'link',url:'https://a.test'}]}});assert.deepEqual(single.materials,[{text:'',blocks:[{kind:'link',url:'https://a.test'}]}],'a material saved before pages is one page');
@@ -1155,13 +1164,13 @@ test('the pager sits beside the hint with icon buttons, and evidence takes a des
  assert.equal(p.spans.filter(s=>s.label==='solution').length,2);assert.deepEqual(JSON.parse(JSON.stringify(p.materials)).map(page=>[page.text||'',page.blocks.map(b=>b.kind)]),[['조사 자료',['link']],['',['file']]]);
  await handlers.change({target:{dataset:{addFile:''},files:[{name:'big.bin',size:11*1024*1024}]}});
 });
-test('picking a neighbor to link shows 연결하기 instead of an empty panel that keeps eating clicks',async()=>{
+test('picking a directly connectable node saves once without a confirmation panel',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:x':{role:'solution',content:'카드로 고른다',from:[],to:[],by:'owner'}},links:{},log:[]}};
  const reason=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='같은 얘기를 반복한다').id,sent=[];
  const f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent.push(JSON.parse(JSON.stringify({action,input})));return {map:{...opening.map,revision:2,links:{k:{from:reason,to:'added:x',state:'added',at:1}}}};}});
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,'added:x');await f.click('node-add',undefined,'added:x');await f.click('graph-node',undefined,reason);
- assert.match(f.app.innerHTML,/data-workspace-action="node-link-save"/);assert.doesNotMatch(f.app.innerHTML,/cloud-map-inspector is-empty/);
- await f.click('node-link-save');assert.deepEqual(sent.at(-1).input,{projectId:'project',expectedRevision:1,expectedMeetingRevision:0,op:'add',from:reason,to:'added:x'});
+ assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="node-link-save"|두 노드를 바로 이어요/);assert.equal(sent.length,1);
+ assert.deepEqual(sent.at(-1).input,{projectId:'project',expectedRevision:1,expectedMeetingRevision:0,op:'add',from:reason,to:'added:x'});
  await f.click('graph-node',undefined,reason);assert.match(f.app.innerHTML,/class="node-links/,'node clicks select again after linking');
 });
 test('entries of one agenda slot are siblings, and the next slot follows each of them',()=>{
@@ -1209,7 +1218,7 @@ test('agenda tabs close with a small ×: at once when nothing is written, after 
 test('images are evidence blocks that show themselves, and the 자료 tab gathers what the map holds',async()=>{
  const img={path:'projects/'+'a'.repeat(32)+'/files/owner/i-photo.png',name:'photo.png',size:2048,type:'image/png'},d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});
  d.materials=[{text:'현장 사진',blocks:[{kind:'image',file:img},{kind:'link',url:'https://example.test'}]}];d.stage='ready';const s=formSubmission(d);
- assert.deepEqual(s.preparation.materials[0].blocks.map(b=>b.kind),['link','image']);assert.match(s.answer,/\[이미지\] photo.png/);
+ assert.deepEqual(s.preparation.materials[0].blocks.map(b=>b.kind),['image','link']);assert.match(s.answer,/\[이미지\] photo.png/);
  assert.match(renderMaterial({kind:'image',file:img},{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>''}),/data-workspace-action="image-open"[^>]*><img data-storage-src="projects\/a{32}\/files\/owner\/i-photo.png" alt="photo.png">/);
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
  const f=await projectFixture(opening);await f.click('project-tab','materials');
@@ -1241,15 +1250,15 @@ test('selected-node sections group records with their author, and materials lead
 });
 test('image thumbnails are shared by canvas, preview cards, meetings and records without nested controls',()=>{
  const img={path:'projects/project/files/owner/a.png',name:'a.png',size:100,type:'image/png'},d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'현장 사진',blocks:[{kind:'image',file:img},{kind:'image',file:{...img,name:'둘째 사진',path:img.path+'2'}}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'b',uid:'owner',content:s.answer,preparation:s.preparation},meeting={id:'m',phase:'active',question:'질문',candidates:[candidate],decisions:{},notes:{},requirements:{items:formPreparationItems()},revision:1},options={t:x=>x,esc:x=>String(x).replaceAll('"','&quot;').replaceAll('<','&lt;'),icon:()=>''};
- const node=meetingGraph(meeting).nodes.find(n=>n.material),thumb=renderNodeImages(node,options);
- assert.match(thumb,/class="node-images has-many"/);assert.equal((thumb.match(/<img /g)||[]).length,2);assert.doesNotMatch(thumb,/<button/);assert.match(thumb,/data-workspace-action="image-open"/);
- assert.equal(renderNodeImages({...node,temporary:true},options),'');assert.equal(renderNodeImages({...node,removed:{}},options),'');
- assert.match(renderNodeImages({material:{blocks:[{kind:'image',file:{path:'x" onload="bad',name:'<script>'}}]}},options),/data-storage-src="x&quot; onload=&quot;bad" alt="&lt;script>"/);
+ const node=meetingGraph(meeting).nodes.find(n=>n.material),thumb=renderNodeAssets(node,options);
+ assert.match(thumb,/class="node-assets"/);assert.equal((thumb.match(/<img /g)||[]).length,2);assert.doesNotMatch(thumb,/<button/);assert.match(thumb,/data-workspace-action="image-open"/);
+ assert.equal(renderNodeAssets({...node,temporary:true},options),'');assert.equal(renderNodeAssets({...node,removed:{}},options),'');
+ assert.match(renderNodeAssets({material:{blocks:[{kind:'image',file:{path:'x" onload="bad',name:'<script>'}}]}},options),/data-storage-src="x&quot; onload=&quot;bad" alt="&lt;script>"/);
 
  const named=renderMaterial({kind:'image',file:{...img,name:'photo" title="changed'}},{...options,t:(x,v)=>x.replace('{name}',v.name)});assert.match(named,/aria-label="photo&quot; title=&quot;changed 크게 보기"/);assert.doesNotMatch(named,/aria-label="photo" title=/);
- assert.match(nodeCard(node,options),/node-images has-many/);
- const html=renderMeeting({meeting,members:[],uid:'owner',owner:true,selected:node.id,drafts:{},...options});assert.match(html,/<button class="cloud-map-node[\s\S]*<span class="node-images has-many">/);
- const record=renderHistory({history:[{...meeting,phase:'completed',completedAt:1}],members:[],selected:null,dateLabel:()=>'',timeLabel:()=>'',...options});assert.match(record,/node-images has-many/);
+ assert.match(nodeCard(node,options),/node-assets/);
+ const html=renderMeeting({meeting,members:[],uid:'owner',owner:true,selected:node.id,drafts:{},...options});assert.match(html,/<button class="cloud-map-node[\s\S]*<span class="node-assets">/);
+ const record=renderHistory({history:[{...meeting,phase:'completed',completedAt:1}],members:[],selected:null,dateLabel:()=>'',timeLabel:()=>'',...options});assert.match(record,/node-assets/);
 });
 
 
@@ -1336,7 +1345,7 @@ test('a blank click waits for an inline save; a failed save keeps the edit and s
  for(const fails of [false,true]){
   let complete;const f=await projectFixture(structuredClone(base),'owner',{call:()=>new Promise((resolve,reject)=>complete=()=>fails?reject({code:'functions/failed-precondition'}):resolve({map:{revision:1,edits:{[id]:{content:'고친 문제'}}}}))});
   const text={closest:()=>({dataset:{cloudNode:id}})};f.handlers.pointerdown({target:{closest:selector=>selector==='[data-meeting-text],[data-map-text]'?text:null}});await f.click('graph-node',undefined,id);assert.match(f.app.innerHTML,/data-map-editor/);
-  f.handlers.pointerdown({button:0,clientX:100,clientY:100,target:{closest:selector=>selector==='[data-cloud-map],[data-meeting-map]'?{}:null}});
+  f.handlers.pointerdown({preventDefault(){},button:0,clientX:100,clientY:100,target:{closest:selector=>selector==='[data-cloud-map],[data-meeting-map]'?{}:null}});
   f.handlers.input({target:{dataset:{mapEditor:id},value:'고친 문제'}});const save=f.handlers.focusout({target:{dataset:{mapEditor:id},value:'고친 문제'}});f.handlers.pointerup({clientX:100,clientY:100});complete();await save;
   assert.equal(f.app.innerHTML.includes('data-map-editor'),fails);
   assert.equal(new RegExp(`data-cloud-node="${id}"[^>]*aria-pressed="true"`).test(f.app.innerHTML),fails);
@@ -1354,4 +1363,39 @@ test('evidence follows the exact answer page, including an agenda answer, with t
  const card={role:'solution',targetId:target.id},next=formDraft(null,null,card);next.fields.solution='다른 방법';next.materials=[{target:{role:'solution',index:0},text:'다른 방법의 근거',blocks:[]}];const ns=formSubmission(next),combined=sharedGraph({schema:'purpose-v1',sharedMappings:[base,{id:'new',uid:'u',roundId:'r',revision:1,agenda:card,content:ns.answer,preparation:ns.preparation,decision:{status:'accepted'}}]},'problem-solving');
  const ev=combined.nodes.find(n=>n.content==='다른 방법의 근거'),answer=combined.nodes.find(n=>n.content==='다른 방법');assert.ok(combined.edges.some(e=>e.from===ev.id&&e.to===answer.id));assert.ok(!combined.edges.some(e=>e.from===answer.id&&e.to===ev.id));
  const bad=structuredClone(prep);bad.materials[0].target.index=9;assert.throws(()=>preparationInput(bad,s.answer));
+});
+
+test('evidence and attachment order survive a preparation round trip without changing their targets or files',()=>{
+ const d=formDraft(),file={path:'projects/'+'a'.repeat(32)+'/files/u/photo.png',name:'photo.png',size:4,type:'image/png'};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});
+ d.materials=[{text:'첫 근거',target:{role:'importance',index:0},blocks:[{kind:'link',url:'https://example.test'},{kind:'image',file},{kind:'quote',quote:'인용'}]},{text:'둘째 근거',target:{role:'importance',index:0},blocks:[{kind:'quote',quote:'다른 인용'}]}];
+ assert.equal(moveItem(d.materials[0].blocks,2,0),true);assert.equal(moveItem(d.materials,1,0),true);assert.equal(moveItem(d.materials,-1,0),false);assert.equal(moveItem(d.materials,0,2),false);
+ const s=formSubmission(d),back=formDraft({content:s.answer,preparation:preparationInput(s.preparation,s.answer)});
+ assert.deepEqual(back.materials,d.materials);assert.deepEqual(back.materials[1].blocks.map(b=>b.kind),['quote','link','image']);assert.equal(back.materials[1].blocks[2].file.path,file.path);
+});
+
+test('reorder handles use pointer release or local arrow keys, and cancel without moving data',()=>{
+ const events={},calls=[],classes=()=>({add(){},remove(){}}),list={dataset:{orderList:'blocks:2'},querySelectorAll:()=>rows};
+ const rows=[0,1,2].map(i=>({dataset:{orderItem:String(i)},classList:classes(),closest:()=>list,getBoundingClientRect:()=>({top:i*50,height:40})}));
+ const handle={classList:classes(),closest:s=>s==='[data-order-list]'?list:rows[0],setPointerCapture(){},hasPointerCapture:()=>true,releasePointerCapture(){}};
+ const target={closest:()=>handle},root={addEventListener:(name,fn)=>events[name]=fn};mountReordering(root,(...args)=>calls.push(args));
+ const e={target,button:0,pointerId:1,preventDefault(){},stopPropagation(){}};
+ events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:120});events.pointerup(e);assert.deepEqual(calls,[['blocks:2',0,2]]);
+ events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:70});events.pointercancel(e);events.pointerup(e);assert.equal(calls.length,1);
+ events.pointerdown(e);events.pointermove({...e,buttons:0,clientY:120});events.pointerup(e);assert.equal(calls.length,1);
+ events.keydown({...e,key:'ArrowDown'});assert.deepEqual(calls[1],['blocks:2',0,1]);
+ assert.match(orderGrip({t:x=>x,icon:()=>''}),/data-order-handle aria-label="순서 바꾸기"/);
+});
+
+test('rich evidence cards keep full export text but separate images and site cards from the description',()=>{
+ const esc=s=>String(s).replaceAll('<','&lt;').replaceAll('"','&quot;'),o={t:x=>x,esc,icon:()=>''},url='https://example.test/path?q='+('long'.repeat(100)),node={id:'ev',content:'serialized attachments',material:{text:'설명',blocks:[{kind:'link',name:'조사',url},{kind:'image',file:{path:'projects/p/f.png',name:'사진.png'}},{kind:'quote',quote:'인용'}]}};
+ assert.equal(nodeDescription(node),'설명');assert.match(nodeText(node),/https:\/\/example.test\/path\?q=/);const assets=renderNodeAssets(node,o);assert.match(assets,/node-asset-link/);assert.match(assets,/<img[^>]+data-storage-src="projects\/p\/f.png"/);assert.match(assets,/인용/);assert.doesNotMatch(assets,/<a|<button|<strong>serialized/);
+ const panel=renderNodeContent(node,{...o,editable:true});for(const action of ['material-edit','material-remove','material-add','material-description'])assert.ok(panel.includes(action));assert.match(panel,/data-order-list="map:ev"/);assert.match(panel,/href="https:\/\/example.test\/path/);
+ for(const bad of ['http://','https://[broken','javascript:alert(1)'])assert.doesNotMatch(renderMaterial({kind:'link',url:bad},o),/href=/);
+});
+
+test('tall evidence is laid out against real occupied cards, without temporary evidence positions stretching edges',()=>{
+ const main={nodes:[{id:'problem',role:'problem'},{id:'effect',role:'effect'}],edges:[{from:'problem',to:'effect'}]},baseline=layoutOpeningGraph(main),nodes=[...main.nodes,...['ev1','ev2','ev3'].map(id=>({id,role:'evidence'}))],model={nodes,edges:[...main.edges,...nodes.slice(2).map(n=>({from:n.id,to:'problem'}))]},sizes={ev1:{width:300,height:600},ev2:{width:300,height:200},ev3:{width:300,height:200}};
+ const out=layoutOpeningGraph(model,{},sizes);assert.deepEqual(out.positions.get('problem'),baseline.positions.get('problem'));assert.deepEqual(out.positions.get('effect'),baseline.positions.get('effect'));
+ const p=out.positions.get('problem'),a=out.positions.get('ev1'),b=out.positions.get('ev2'),c=out.positions.get('ev3');assert.equal(a.y,p.y+p.height+72);assert.equal(b.y,a.y);assert.equal(c.y,a.y+a.height+32);assert.ok(out.height<1200);
+ const saved={ev1:{x:900,y:1000}},fixed=layoutOpeningGraph(model,saved,sizes).positions.get('ev1');assert.equal(fixed.x,900);assert.equal(fixed.y,1000);
 });

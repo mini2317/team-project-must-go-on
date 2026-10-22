@@ -639,9 +639,9 @@ test('photo edits require membership and current versions, preserve preparation 
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file:original},{kind:'link',url:'https://example.test'}]}];d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
  let view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  view=await call(owner,'projects.get',{projectId});const prepared=structuredClone(view.opening.answers),candidates=structuredClone(meeting.candidates),nodeId=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.material).id;
- const input=(path=original.path)=>({projectId,nodeId,index:1,path,file:file(owner,'crop.png'),expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,roundId:view.opening.roundId||null,meetingId:meeting.id});
+ const input=(path=original.path)=>({projectId,nodeId,index:0,path,file:file(owner,'crop.png'),expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,roundId:view.opening.roundId||null,meetingId:meeting.id});
  await rejects(call(await savedUser('imageoutsider'),'map.image',input()),'PERMISSION_DENIED');
- await rejects(call(owner,'map.image',{...input(),index:0}),'FAILED_PRECONDITION');
+ await rejects(call(owner,'map.image',{...input(),index:1}),'FAILED_PRECONDITION');
  await rejects(call(owner,'map.image',{...input(),file:file(member,'fake.png')}),'PERMISSION_DENIED');
  await rejects(call(owner,'map.image',{...input(),file:{...file(owner,'bad.png'),type:'text/html'}}),'INVALID_ARGUMENT');
  await rejects(call(owner,'map.image',{...input(),meetingId:'old'}),'FAILED_PRECONDITION');
@@ -674,6 +674,9 @@ test('members edit map content and materials, create incoming nodes and links, b
  meeting=(await call(member,'map.edit',{...input(),nodeId:problem,text:'팀원이 고친 문제'})).meeting;assert.equal(meeting.edits[problem].content,'팀원이 고친 문제');assert.deepEqual(meeting.candidates[0].preparation,prepared.preparation);assert.equal(Object.keys(meeting.decisions).length,0);
  const add=await call(member,'map.add',{...input(),mode:'prepend',nodeId:effect,role:'evidence',texts:['효과 근거']});map=add.map;const evidenceId=add.nodeIds[0],file={path:`projects/${projectId}/files/${member.uid}/e.png`,name:'e.png',size:10,type:'image/png'};
  map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[{kind:'image',file},{kind:'link',name:'조사',url:'https://example.test'}]}})).map;
+ const ordered={text:'효과 근거',blocks:[{kind:'link',name:'수정한 조사',url:'https://example.test/changed'},{kind:'quote',quote:'추가 인용',source:'인터뷰'},{kind:'image',file}]};
+ map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:ordered})).map;assert.deepEqual(map.edits[evidenceId].material,ordered);
+ await rejects(call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'잘못된 링크',blocks:[{kind:'link',url:'https://'}]}}),'INVALID_ARGUMENT');
  const before=structuredClone(map),stale=input();map=(await call(owner,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[{kind:'image',file:{...file,name:'바뀐 이름.png'}},{kind:'quote',name:'인용',quote:'인용 글'}]}})).map;assert.equal(map.edits[evidenceId].material.blocks[0].file.name,'바뀐 이름.png');
  await rejects(call(member,'map.material',{...stale,nodeId:evidenceId,material:{text:'낡은 수정',blocks:[]}}),'FAILED_PRECONDITION');
  await rejects(call(outsider,'map.material',{...input(),nodeId:evidenceId,material:{text:'침입',blocks:[]}}),'PERMISSION_DENIED');
@@ -683,6 +686,6 @@ test('members edit map content and materials, create incoming nodes and links, b
  const note=await call(member,'map.memo',{...input(),content:'팀원 메모'});map=note.map;map=(await call(member,'map.remove',{...input(),nodeId:note.memoId})).map;
  meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(member,'projects.get',{projectId});meeting=view.opening.meeting;const history=structuredClone(view.opening.history);
- map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[]}})).map;view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.edits[evidenceId].material.blocks.length,0);assert.deepEqual(view.opening.history,history);assert.deepEqual(view.opening.answers[0].preparation,prepared.preparation);assert.equal(before.edits[evidenceId].material.blocks[0].file.path,file.path);
+ map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[]}})).map;view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.edits[evidenceId].material.blocks.length,0);assert.deepEqual(view.opening.history,history);assert.deepEqual(view.opening.answers[0].preparation,prepared.preparation);assert.equal(before.edits[evidenceId].material.blocks[2].file.path,file.path);
  const extra=await call(member,'map.material',{...input(),nodeId:effect,material:{text:'',blocks:[{kind:'link',url:'https://example.test/only'}]}});const oldIds=new Set(Object.keys(map.nodes));map=extra.map;const onlyId=Object.keys(map.nodes).find(id=>!oldIds.has(id));map=(await call(member,'map.material',{...input(),nodeId:onlyId,material:{text:'',blocks:[]}})).map;const after=await call(member,'projects.get',{projectId});assert.ok(preparationGraph(after.opening,'problem-solving').nodes.find(n=>n.id===onlyId)?.temporary);assert.deepEqual(after.opening.history,history);
 });
