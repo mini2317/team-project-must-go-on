@@ -1,8 +1,9 @@
 import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,AGENDA_ITEMS,PREPARATION_MODES,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {materialPage} from '../functions/preparation-graph.mjs';
 
 // Every question can take several answers, written one page at a time (‹ 1/2 ›); each page becomes its own node.
-// A 자료 page is one piece of evidence built from blocks: 메모, 링크, 인용문, 파일.
-export const MATERIAL_KINDS=[{id:'text',label:'글',add:'메모 추가하기'},{id:'link',label:'링크',add:'링크 추가하기'},{id:'quote',label:'인용문',add:'인용문 추가하기'},{id:'file',label:'파일',add:'파일 추가하기'}];
+// A 자료 page is one piece of evidence: an optional description, then any links, quotes and files.
+export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',label:'인용문',icon:'quote'},{id:'file',label:'파일',icon:'file'}];
 export const MAX_FILE_BYTES=10*1024*1024;
 const KIND_ORDER=MATERIAL_KINDS.map(k=>k.id);
 const ordered=blocks=>[...blocks].sort((a,b)=>KIND_ORDER.indexOf(a.kind)-KIND_ORDER.indexOf(b.kind));
@@ -14,10 +15,8 @@ function blockText(m){
   return note;
 }
 const blockMeta=m=>({kind:m.kind,...(m.text?.trim()?{text:m.text.trim()}:{}),...(m.kind==='link'?{url:m.url.trim()}:{}),...(m.kind==='quote'?{quote:m.quote.trim(),...(m.source?.trim()?{source:m.source.trim()}:{})}:{}),...(m.kind==='file'?{file:{path:m.file.path,name:m.file.name,size:m.file.size,type:m.file.type||''}}:{})});
-// The text an evidence page leaves in the answer (and on its node); its typed blocks travel beside it in preparation.materials.
-export const materialText=page=>ordered(page.blocks||[]).map(blockText).filter(Boolean).join('\n');
-// Saved materials are pages of blocks; one saved before pages existed is a page of its own.
-export const materialBlocks=entry=>entry?.blocks||(entry?.kind?[entry]:[]);
+// The text an evidence page leaves in the answer (and on its node); the typed page travels beside it in preparation.materials.
+export const materialText=page=>[page?.text?.trim(),...ordered(page?.blocks||[]).map(blockText)].filter(Boolean).join('\n');
 const sizeLabel=bytes=>bytes>=1048576?`${(bytes/1048576).toFixed(1)}MB`:`${Math.max(1,Math.round(bytes/1024))}KB`;
 // How a saved block reads on a node panel or a record: a real link, a quote with its source, or a file to download.
 export function renderMaterial(m,{t,esc,icon}){
@@ -27,7 +26,7 @@ export function renderMaterial(m,{t,esc,icon}){
   if(m.kind==='file'&&m.file)return `<div class="material-view">${icon('file')}<div><button type="button" class="material-download" data-workspace-action="material-download" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}">${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></button></div></div>`;
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
-export const renderMaterials=(entry,options)=>materialBlocks(entry).map(m=>renderMaterial(m,options)).join('');
+export const renderMaterials=(entry,options)=>{const page=materialPage(entry);return page?`${page.text?`<p class="material-desc">${options.esc(page.text)}</p>`:''}${page.blocks.map(m=>renderMaterial(m,options)).join('')}`:'';};
 const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras[id]||[])];
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 
@@ -37,11 +36,11 @@ export function formDraft(answer,cached,agenda){
   const fields=Object.fromEntries(items.map(item=>[item.id,item.id==='evidence'?texts(item.id).join('\n'):texts(item.id)[0]||'']));
   const extras=Object.fromEntries(items.filter(item=>item.id!=='evidence').map(item=>[item.id,texts(item.id).slice(1)]));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
-  const materials=prep?.materials?prep.materials.map(entry=>({blocks:materialBlocks(entry).map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))})):texts('evidence').map(text=>({blocks:[{kind:'text',text}]}));
+  const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
   const base={schema,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
   syncEvidence(base);
   if(cached?.schema===schema&&cached.revision===base.revision&&['write','ready'].includes(cached.stage)&&items.every(item=>typeof cached.fields?.[item.id]==='string'&&cached.fields[item.id].length<=4000)){
-    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>({blocks:materialBlocks(entry).map(m=>({...m,uploading:false}))})):base.materials;
+    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
     const draft={...base,...cached,extras:{...base.extras,...cached.extras},materials,busy:false};delete draft.page;syncEvidence(draft);return draft;
   }
   return base;
@@ -51,7 +50,7 @@ export function formSubmission(draft){
   const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?draft.roles.map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
-    for(const [text,page] of pages){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;spans.push({label:item.id,start,end:raw.length});if(page)materials.push({blocks:ordered(page.blocks).filter(b=>blockText(b)).map(blockMeta)});}
+    for(const [text,page] of pages){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;spans.push({label:item.id,start,end:raw.length});if(page)materials.push({...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:ordered(page.blocks).filter(b=>blockText(b)).map(blockMeta)});}
   }
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
@@ -72,24 +71,27 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   // The preview follows the choice being made; choosing exactly the suggested nodes is no override, as when it is saved.
   const override=ids=>ids?.length&&ids.join()!==(links?.suggested||[]).map(o=>o.id).join()?ids:undefined;
   const showPreview=()=>{if(d.stage==='ready')preview?.(root.querySelector('[data-preparation-preview]'),formSubmission({...d,links:choosing?override(choosing):d.links}),{choosing:!!choosing,chosen:chosen()});};
-  const pager=(item,count,index)=>`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="pager-step" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1}/${count}</span><button type="button" class="pager-step" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="pager-add" data-preparation-action="page-add" data-role="${item.id}">${icon('plus')} ${t('답 하나 더')}</button>${count>1?`<button type="button" class="text pager-remove" data-preparation-action="page-remove" data-role="${item.id}">${icon('close')} ${t('이 답 빼기')}</button>`:''}</div>`;
-  const evidencePage=page=>MATERIAL_KINDS.map(kind=>{
-    const blocks=page.blocks.map((m,i)=>[m,i]).filter(([m])=>m.kind===kind.id);
-    const input=(m,i,field,label,type='text')=>`<label class="block-field"><span class="sr-only">${t(label)}</span>${type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="${field==='quote'?4000:2000}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`}</label>`;
-    const body=(m,i)=>kind.id==='link'?input(m,i,'url','링크 주소','url')+input(m,i,'text','설명 (선택)'):kind.id==='quote'?input(m,i,'quote','인용문','area')+input(m,i,'source','출처 (선택)'):kind.id==='file'?(m.file?`<p class="material-file">${icon('file')} ${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></p>`:m.uploading?`<p class="material-file" role="status">${t('파일을 올리고 있어요.')}</p>`:`<label class="block-field"><span class="sr-only">${t('파일 (10MB까지)')}</span><input type="file" data-block-file="${i}"></label>`):input(m,i,'text','메모','area');
-    return `<section class="material-group"><h4>${t(kind.label)}</h4>${blocks.map(([m,i])=>`<div class="material-block">${body(m,i)}<button type="button" class="block-remove" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 블록 빼기')}" title="${t('이 블록 빼기')}">${icon('close')}</button></div>`).join('')}<button type="button" class="block-add" data-preparation-action="block-add" data-kind="${kind.id}">${icon('plus')} ${t(kind.add)}</button></section>`;
-  }).join('');
+  // Pages sit at the top right of the question: ‹ 1/2 › to move, + for another answer, the bin to drop this one.
+  const pager=(item,count,index)=>`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
+  const evidencePage=page=>{
+    const input=(m,i,field,label,type='text')=>type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="4000" aria-label="${t(label)}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" aria-label="${t(label)}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`;
+    const body=(m,i)=>m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file" role="status">${t('파일을 올리고 있어요.')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
+    const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}"><span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
+    // 파일 opens the file picker at once, so no empty file block is ever shown.
+    const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file aria-label="${t('파일 (10MB까지)')}"></label></div>`;
+    return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t('어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks">${blocks}</div>`:''}${adds}`;
+  };
   // A new required item can make a previously ready answer incomplete without deleting its saved values.
   if(d.stage==='ready'&&missing().length)d.stage='write';
   function render(){
     const ready=d.stage==='ready';
-    if(!ready&&['required','optional'].includes(modes.evidence)&&items.some(item=>item.id==='evidence')&&!d.materials.length)d.materials.push({blocks:[]});
+    if(!ready&&['required','optional'].includes(modes.evidence)&&items.some(item=>item.id==='evidence')&&!d.materials.length)d.materials.push({text:d.fields.evidence||'',blocks:[]});
     const editor=(item,bad)=>{
       const pages=pagesOf(d,item.id),index=current(item.id);
       const body=item.id==='evidence'?`<div class="material-page">${evidencePage(pages[index])}</div>`:`<textarea id="preparation-${item.id}" data-preparation-field="${item.id}" data-index="${index}" maxlength="4000" ${modes[item.id]==='required'?'required':''} aria-describedby="preparation-${item.id}-hint${bad?' preparation-'+item.id+'-error':''}" ${bad?'aria-invalid="true"':''}>${esc(pages[index]||'')}</textarea>`;
-      return pager(item,pages.length,index)+body;
+      return body;
     };
-    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${editor(item,bad)}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
+    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div>${editor(item,bad)}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>`:`<button class="primary" type="submit">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`:'';
     root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':'내 제안')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>`:''}<form data-preparation-form novalidate>${ready?nodesView():groups}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
@@ -100,15 +102,16 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   const page=()=>d.materials[current('evidence')];
   root.addEventListener('input',e=>{
     const key=e.target.dataset?.preparationField,field=e.target.dataset?.blockField;
+    if(e.target.dataset?.pageField==='text'&&page()){page().text=e.target.value;changed();return;}
     if(items.some(item=>item.id===key)){const i=+e.target.dataset.index||0;if(i)d.extras[key][i-1]=e.target.value;else d.fields[key]=e.target.value;changed();return;}
     if(field&&page()?.blocks[+e.target.dataset.index]){page().blocks[+e.target.dataset.index][field]=e.target.value;changed();}
   });
   root.addEventListener('change',async e=>{
-    const index=e.target.dataset?.blockFile;if(index===undefined)return;const file=e.target.files?.[0],m=page()?.blocks[+index];if(!file||!m)return;
+    if(e.target.dataset?.addFile===undefined)return;const file=e.target.files?.[0],current=page();if(!file||!current)return;
     if(file.size>MAX_FILE_BYTES){error=t('파일은 10MB까지 올릴 수 있어요.');render();return;}
     if(!upload){error=t('파일을 올릴 수 없어요.');render();return;}
-    m.uploading=true;error='';render();
-    try{m.file=await upload(file);}catch(err){error=err.message||t('파일을 올리지 못했어요.');}finally{m.uploading=false;changed();render();}
+    const m={kind:'file',uploading:true,file:{name:file.name,size:file.size}};current.blocks.push(m);error='';render();
+    try{m.file=await upload(file);}catch(err){current.blocks.splice(current.blocks.indexOf(m),1);error=err.message||t('파일을 올리지 못했어요.');}finally{m.uploading=false;changed();render();}
   });
   // Returns whether the answer is now ready; a missing required item or a bad link stops it and is shown in place.
   async function finish(){
@@ -126,9 +129,9 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     if(pick&&choosing&&!d.busy){choosing=choosing.includes(pick)?choosing.filter(id=>id!==pick):[...choosing,pick];render();return;}
     const target=e.target.closest('[data-preparation-action]'),action=target?.dataset.preparationAction,role=target?.dataset.role;if(d.busy||!action)return;
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
-    if(action==='page-add'){if(role==='evidence')d.materials.push({blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
+    if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
     if(action==='page-remove'){const i=current(role);if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
-    if(action==='block-add'){page()?.blocks.push({kind:target.dataset.kind,text:''});render();return;}
+    if(action==='block-add'){page()?.blocks.push({kind:target.dataset.kind});render();root.querySelector(`[data-block-field][data-index="${page().blocks.length-1}"]`)?.focus();return;}
     if(action==='block-remove'){page()?.blocks.splice(+target.dataset.index,1);if(!d.materials.some(materialText))d.fields.evidence='';changed();render();return;}
     if(action==='links-edit'){choosing=[...chosen()];render();return;}
     if(action==='links-cancel'){choosing=null;render();return;}

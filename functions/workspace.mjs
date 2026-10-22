@@ -53,7 +53,8 @@ export function preparationInput(value,raw) {
 // Evidence pages beside the evidence spans, in the same order. Each page is blocks: text, an http(s) link, a quote with its source, or an uploaded file's reference.
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
-  return value.map(page=>{object(page,['blocks']);if(!Array.isArray(page.blocks)||!page.blocks.length||page.blocks.length>10)error('invalid-argument','자료 항목을 확인해 주세요.');return {blocks:page.blocks.map(blockInput)};});
+  // A page needs a description or at least one block; the description is optional when there are blocks.
+  return value.map(page=>{object(page,['blocks','text']);if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.text?.trim()?{text:page.text}:{}),blocks:page.blocks.map(blockInput)};});
 }
 function blockInput(m){
     object(m,['kind','text','url','quote','source','file']);

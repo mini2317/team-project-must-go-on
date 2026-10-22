@@ -1082,3 +1082,37 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .agenda-form>.agenda-context>span{display:block;font-size:13px;color:var(--muted)}
 .agenda-forms-actions{display:flex;justify-content:flex-end;gap:10px;padding-top:4px}
 .agenda-forms-actions button{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:12px 22px;font-size:16px}
+/* Question body: hint on the left, ‹ 1 / 2 › + and the bin on the right; evidence is a description then one-line blocks. */
+.preparation-subhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+.preparation-subhead .preparation-hint{flex:1;min-width:0;margin:0}
+.answer-pager{flex:none;display:inline-flex;align-items:center;gap:2px;margin:0;color:var(--muted);font-size:13px}
+.answer-pager>span{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--text,#1e1e1e)}
+.project-home .icon-button,.icon-button{display:grid;place-items:center;width:32px;height:32px;min-height:0;margin:0;padding:0;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--muted);font-size:20px;line-height:1}
+.icon-button:hover:not(:disabled){background:#eef0f4;color:var(--text,#1e1e1e)}
+.icon-button:disabled{opacity:.3;cursor:default}
+.icon-button .icon{width:17px;height:17px;margin:0}
+.preparation-form textarea{resize:none;field-sizing:content;min-height:96px}
+.preparation-form .material-description{min-height:72px}
+.material-page{display:grid;gap:0}
+.material-blocks{display:grid;gap:8px;margin-top:10px}
+.material-block{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 4px 4px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.material-block.kind-quote{align-items:flex-start;padding-top:8px}
+.material-block:focus-within{border-color:var(--accent)}
+.material-block .block-icon{flex:none;display:grid;place-items:center;width:18px;color:var(--muted)}
+.material-block .block-icon .icon{width:17px;height:17px;margin:0}
+.project-home .material-block input,.project-home .material-block textarea{flex:1;min-width:0;width:auto;min-height:0;margin:0;padding:6px 0;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;font-size:15px}
+.project-home .material-block textarea{min-height:48px}
+.material-block .block-stack{flex:1;min-width:0;display:grid;gap:2px}
+.project-home .material-block .block-stack input{font-size:13px;color:var(--muted)}
+.material-block .block-file{flex:1;min-width:0;font-size:15px;overflow-wrap:anywhere}
+.material-block .block-file small{color:var(--muted)}
+.block-adds{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.project-home .block-add,.block-add{position:relative;display:inline-flex;align-items:center;gap:6px;height:34px;min-height:0;margin:0;padding:0 14px;border:1px solid var(--line);border-style:solid;border-radius:999px;background:#fff;box-shadow:none;color:var(--text,#1e1e1e);font-size:13px;font-weight:550;cursor:pointer}
+.block-add:hover{background:#f5f6f8}
+.block-add:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.block-add .icon{width:15px;height:15px;margin:0}
+.block-add .file-input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.material-desc{margin:0 0 6px;line-height:1.6}
+@media(max-width:600px){.preparation-subhead{flex-direction:column;align-items:stretch}.answer-pager{align-self:flex-end}}
+.project-home .material-block textarea{min-height:24px;padding:4px 0}
+.material-block.kind-quote .block-icon{margin-top:4px}
