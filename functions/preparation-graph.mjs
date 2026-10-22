@@ -220,8 +220,11 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
 // Removed content stays in records; a removed node that was linked stays in the live graph as an empty slot.
 export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
   for(const node of model.nodes)if(edits[node.id]){
-    node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];
-    if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}
+    const edit=edits[node.id];node.edit=edit;
+    if(edit.material)node.material=edit.material;
+    if(edit.content!==undefined){node.originalContent=node.content;node.content=edit.content;
+      if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}
+    }
   }
   let pending=Object.entries(memos),added;
   do{added=false;pending=pending.filter(([id,memo])=>{

@@ -1,4 +1,5 @@
 import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,AGENDA_ITEMS,PREPARATION_MODES,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {mountImageEditor} from './image-editor.mjs';
 import {materialPage} from '../functions/preparation-graph.mjs';
 
 // Every question can take several answers, written one page at a time (‹ 1/2 ›); each page becomes its own node.
@@ -20,26 +21,27 @@ const blockMeta=m=>({kind:m.kind,...(m.text?.trim()?{text:m.text.trim()}:{}),...
 export const materialText=page=>[page?.text?.trim(),...ordered(page?.blocks||[]).map(blockText)].filter(Boolean).join('\n');
 const sizeLabel=bytes=>bytes>=1048576?`${(bytes/1048576).toFixed(1)}MB`:`${Math.max(1,Math.round(bytes/1024))}KB`;
 // How a saved block reads on a node panel or a record: a real link, a quote with its source, or a file to download.
-export function renderMaterial(m,{t,esc,icon}){
+export function renderMaterial(m,{t,esc,icon,nodeId='',index=''}){
   const note=m.text?`<p class="material-note">${esc(m.text)}</p>`:'';
   if(m.kind==='link'&&/^https?:\/\//i.test(m.url||''))return `<div class="material-view">${icon('link')}<div><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url)}</a>${note}</div></div>`;
   if(m.kind==='quote')return `<div class="material-view"><blockquote><p>${esc(m.quote)}</p>${m.source?`<cite>${esc(m.source)}</cite>`:''}</blockquote></div>`;
   // An image shows itself (loaded through the storage rules after render) and opens larger on click.
-  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
+  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-node="${esc(nodeId)}" data-index="${index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
   if(m.kind==='file'&&m.file)return `<div class="material-view">${icon('file')}<div><button type="button" class="material-download" data-workspace-action="material-download" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}">${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></button></div></div>`;
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
-export const renderMaterials=(entry,options)=>{const page=materialPage(entry);return page?`${page.text?`<p class="material-desc">${options.esc(page.text)}</p>`:''}${page.blocks.map(m=>renderMaterial(m,options)).join('')}`:'';};
+export const renderMaterials=(entry,options)=>{const page=materialPage(entry);return page?`${page.text?`<p class="material-desc">${options.esc(page.text)}</p>`:''}${page.blocks.map((m,index)=>renderMaterial(m,{...options,index})).join('')}`:'';};
 export function renderNodeContent(node,options){
   const page=materialPage(node.material),edited=node.originalContent!==undefined;
   const text=!page||edited?`<p class="inspector-content">${options.esc(node.content||'')}</p>`:'';
-  return text+(page?renderMaterials(edited?{blocks:page.blocks}:page,options):'');
+  return text+(page?renderMaterials(edited?{blocks:page.blocks}:page,{...options,nodeId:node.id}):'');
 }
 // Canvas cards are already buttons: thumbnails contain no nested controls and reserve their space before loading.
+export const nodeText=node=>node.material&&node.originalContent===undefined?materialText(materialPage(node.material)):node.content;
 export function renderNodeImages(node,{esc}){
   if(node.temporary||node.removed)return '';
-  const images=materialPage(node.material)?.blocks.filter(m=>m.kind==='image'&&m.file)||[];
-  return images.length?`<span class="node-images${images.length>1?' has-many':''}">${images.map(m=>`<img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false">`).join('')}</span>`:'';
+  const images=(materialPage(node.material)?.blocks||[]).map((m,index)=>({...m,index})).filter(m=>m.kind==='image'&&m.file);
+  return images.length?`<span class="node-images${images.length>1?' has-many':''}">${images.map(m=>`<img data-workspace-action="image-open" data-node="${esc(node.id)}" data-index="${m.index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false">`).join('')}</span>`:'';
 }
 const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras[id]||[])];
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
@@ -69,7 +71,7 @@ export function formSubmission(draft){
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
-export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,footer=true,rendered=()=>{}}){
+export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,footer=true,rendered=()=>{}}){
   const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?agendaModes(agenda):formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='';
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
@@ -89,7 +91,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   const pager=(item,count,index)=>`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
   const evidencePage=page=>{
     const input=(m,i,field,label,type='text')=>type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="4000" aria-label="${t(label)}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" aria-label="${t(label)}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`;
-    const body=(m,i)=>m.kind==='image'&&m.file?.path?`<span class="block-image"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"><span>${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></span></span>`:m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file" role="status">${t('파일을 올리고 있어요.')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
+    const body=(m,i)=>m.kind==='image'&&m.file?.path?`<button type="button" class="block-image" data-preparation-action="image-edit" data-index="${i}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"><span>${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></span></button>`:m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file" role="status">${t('파일을 올리고 있어요.')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
     const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}"><span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
     // 파일 opens the file picker at once, so no empty file block is ever shown.
     const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('이미지')}<input type="file" accept="image/*" class="file-input" data-add-file="image" aria-label="${t('이미지 (10MB까지)')}"></label><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file="file" aria-label="${t('파일 (10MB까지)')}"></label></div>`;
@@ -143,6 +145,10 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     const pick=e.target.closest?.('[data-preview-pick]')?.dataset.previewPick;
     if(pick&&choosing&&!d.busy){choosing=choosing.includes(pick)?choosing.filter(id=>id!==pick):[...choosing,pick];render();return;}
     const target=e.target.closest('[data-preparation-action]'),action=target?.dataset.preparationAction,role=target?.dataset.role;if(d.busy||!action)return;
+    if(action==='image-edit'){
+      const block=page()?.blocks[+target.dataset.index];if(!block?.file||!imageUrl)return;
+      mountImageEditor(root,{file:block.file,load:()=>imageUrl(block.file.path),upload,t,esc,icon,apply:file=>{block.file=file;changed();render();}});return;
+    }
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
     if(action==='page-remove'){const i=current(role);if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}

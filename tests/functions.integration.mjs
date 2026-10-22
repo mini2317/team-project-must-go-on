@@ -630,3 +630,34 @@ test('the owner takes an agenda out of the round: its answers stay stored but le
  meeting=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  assert.deepEqual(meeting.candidates.map(c=>c.uid),[owner.uid],'only the kept agenda joins the meeting');
 });
+
+test('photo edits require owner and current versions, preserve preparation and freeze completed photos',async()=>{
+ const owner=await savedUser('photoowner'),member=await savedUser('photomember'),projectId=(await call(owner,'projects.create',{name:'사진 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const file=(who,name)=>({path:`projects/${projectId}/files/${who.uid}/${name}`,name,size:100,type:'image/png'}),original=file(owner,'original.png');
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file:original},{kind:'link',url:'https://example.test'}]}];d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ let view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ view=await call(owner,'projects.get',{projectId});const prepared=structuredClone(view.opening.answers),candidates=structuredClone(meeting.candidates),nodeId=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.material).id;
+ const input=(path=original.path)=>({projectId,nodeId,index:1,path,file:file(owner,'crop.png'),expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,roundId:view.opening.roundId||null,meetingId:meeting.id});
+ await rejects(call(member,'map.image',input()),'PERMISSION_DENIED');
+ await rejects(call(owner,'map.image',{...input(),index:0}),'FAILED_PRECONDITION');
+ await rejects(call(owner,'map.image',{...input(),file:file(member,'fake.png')}),'PERMISSION_DENIED');
+ await rejects(call(owner,'map.image',{...input(),file:{...file(owner,'bad.png'),type:'text/html'}}),'INVALID_ARGUMENT');
+ await rejects(call(owner,'map.image',{...input(),meetingId:'old'}),'FAILED_PRECONDITION');
+ await rejects(call(owner,'map.image',{...input(),roundId:'a'.repeat(24)}),'FAILED_PRECONDITION');
+ const stale=input();meeting=(await call(owner,'map.image',input())).meeting;assert.deepEqual(meeting.candidates,candidates);
+ await rejects(call(owner,'map.image',stale),'FAILED_PRECONDITION');
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId,text:'회의에서 수정한 설명'})).meeting;
+ assert.equal(meeting.edits[nodeId].material.blocks.find(b=>b.kind==='image').file.name,'crop.png','text changes keep photo edits');
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});
+ const history=structuredClone(view.opening.history);assert.equal(history[0].edits[nodeId].material.blocks.find(b=>b.kind==='image').file.name,'crop.png');
+ const current={...input(file(owner,'crop.png').path),expectedMeetingRevision:view.opening.meeting.revision,file:file(owner,'replacement.png')};
+ const map=(await call(owner,'map.image',current)).map;
+ await rejects(call(owner,'map.image',current),'FAILED_PRECONDITION');
+ await rejects(call(owner,'map.image',{...current,expectedRevision:map.revision,path:original.path}),'FAILED_PRECONDITION');
+ await call(owner,'map.edit',{projectId,nodeId,text:'현재 맵의 설명',expectedRevision:map.revision,expectedMeetingRevision:view.opening.meeting.revision});view=await call(member,'projects.get',{projectId});
+ const node=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.id===nodeId);assert.equal(node.material.blocks.find(b=>b.kind==='image').file.name,'replacement.png');assert.equal(node.content,'현재 맵의 설명');assert.equal(node.material.blocks.find(b=>b.kind==='link').url,'https://example.test');assert.deepEqual(view.opening.history,history);
+ assert.deepEqual((await call(owner,'projects.get',{projectId})).opening.answers,prepared,'source preparation remains unchanged');
+});
