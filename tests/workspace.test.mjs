@@ -1,4 +1,4 @@
-import {cropBox,resizedBox} from '../public/image-editor.mjs';
+import {moveCrop,resizeCrop,resizedBox} from '../public/image-editor.mjs';
 import {historyGraph,renderHistory,meetingMarkdown,recordQuestions} from '../public/history.mjs';
 import {agendaCards,MEMO_TOPICS} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
@@ -1267,8 +1267,8 @@ test('material panels show a changed node text once and keep its attached source
 });
 
 test('image crop stays inside the source and resizing preserves aspect ratio within the limit',()=>{
- assert.deepEqual(cropBox({x:600,y:300},{x:-5,y:-4},640,320),{x:0,y:0,width:600,height:300});
- assert.deepEqual(cropBox({x:999,y:999},{x:999,y:999},640,320),{x:639,y:319,width:1,height:1});
+ assert.deepEqual(resizeCrop({x:20,y:20,width:600,height:280},'nw',{x:-5,y:-4},640,320),{x:0,y:0,width:620,height:300});
+ assert.deepEqual(resizeCrop({x:20,y:20,width:600,height:280},'nw',{x:999,y:999},640,320),{x:619,y:299,width:1,height:1});
  assert.deepEqual(resizedBox({width:600,height:300},300),{width:300,height:150});
  assert.deepEqual(resizedBox({width:600,height:300},100,'height'),{width:200,height:100});
  for(const n of [0,-1,4097,1.5,'no'])assert.equal(resizedBox({width:600,height:300},n),null);
@@ -1291,4 +1291,54 @@ test('photo-only overrides keep source text and export the current attachment wi
  const original=meetingGraph(meeting).nodes.find(n=>n.material);meeting.edits[original.id]={material:{...original.material,blocks:[{kind:'image',file:{...file,path:file.path+'new',name:'new.png'}}]}};
  const edited=meetingGraph(meeting).nodes.find(n=>n.id===original.id);assert.equal(edited.content,original.content);assert.equal(edited.originalContent,undefined);assert.match(nodeText(edited),/new.png/);assert.doesNotMatch(nodeText(edited),/old.png/);
  const md=meetingMarkdown(meeting,[meeting],{t:x=>x,dateLabel:()=>''});assert.match(md,/new.png/);assert.match(md,/사진 변경/);assert.doesNotMatch(md,/old.png|문구 수정|undefined/);assert.equal(candidate.preparation.materials[0].blocks[0].file.name,'old.png');
+});
+
+test('crop handles preserve the opposite edge, movement stays inside the image and unlocked resize is independent',()=>{
+ const crop={x:100,y:80,width:400,height:200};
+ assert.deepEqual(moveCrop(crop,999,-999,640,320),{...crop,x:240,y:0});
+ assert.deepEqual(resizeCrop(crop,'se',{x:550,y:300},640,320),{...crop,width:450,height:220});
+ assert.deepEqual(resizeCrop(crop,'nw',{x:60,y:40},640,320),{x:60,y:40,width:440,height:240});
+ assert.deepEqual(resizeCrop(crop,'e',{x:600,y:10},640,320),{...crop,width:500});
+ for(const handle of ['n','ne','e','se','s','sw','w','nw'])for(const p of [{x:-999,y:-999},{x:999,y:999}]){
+  const r=resizeCrop(crop,handle,p,640,320);assert.ok(r.x>=0&&r.y>=0&&r.width>=1&&r.height>=1&&r.x+r.width<=640&&r.y+r.height<=320);
+ }
+ assert.deepEqual(resizedBox(crop,300,'width',false,{width:400,height:90}),{width:300,height:90});
+ assert.deepEqual(resizedBox(crop,120,'height',false,{width:300,height:90}),{width:300,height:120});
+ assert.deepEqual(resizedBox({width:300,height:120},600),{width:600,height:240},'locking again preserves the newly chosen ratio');
+});
+
+test('cancelling a replacement picker leaves the editor open; Esc on the editor itself closes it',async()=>{
+ const source=(await readFile(new URL('../public/image-editor.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
+ const elements=new Map(),node=()=>({style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},querySelector:find});
+ function find(selector){if(!elements.has(selector))elements.set(selector,node());return elements.get(selector);}
+ const handlers={},dialog={...node(),isConnected:false,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers[name]=fn,showModal(){this.open=true;},close(){this.open=false;},remove(){this.isConnected=false;}};
+ const mount=runInNewContext(source+'\nmountImageEditor',{document:{createElement:()=>dialog}});
+ mount({append:e=>{e.isConnected=true;}},{file:{name:'photo.png'},load:()=>new Promise(()=>{}),upload:()=>{},apply:()=>{},t:x=>x,esc:String,icon:()=>''});
+ handlers.cancel({target:{tagName:'INPUT'},preventDefault(){throw Error('picker cancellation is not a dialog dismissal');}});assert.equal(dialog.open,true);assert.equal(dialog.isConnected,true);
+ let prevented=false;handlers.cancel({target:dialog,preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(dialog.open,false);assert.equal(dialog.isConnected,false);
+});
+
+test('canvas blank clicks deselect, while a pan, a node click and a control keep the selection',()=>{
+ const events={},card={dataset:{cloudNode:'a'},style:{},offsetHeight:100,getAttribute:()=>null,focus(){}},svg={setAttribute(){},querySelector:()=>({})},stage={style:{},querySelectorAll:()=>[card],querySelector:()=>svg};
+ const root={querySelectorAll:()=>[],querySelector:()=>stage,addEventListener:(name,fn,opts)=>{(events[name]??=[]).push({fn,capture:!!opts?.capture});},scrollLeft:0,scrollTop:0,classList:{add(){},remove(){}}},view={focusId:'a'};let cleared=0;
+ mountOpeningGraph(root,{nodes:[{id:'a'}],edges:[]},{},view,()=>cleared++);
+ const fire=(name,e)=>{let stopped=false;for(const {fn} of [...events[name]||[]].sort((a,b)=>Number(b.capture)-Number(a.capture))){if(stopped)break;fn({preventDefault(){},stopPropagation(){stopped=true;},...e});}};
+ const blank={closest:()=>null};fire('pointerdown',{button:0,clientX:50,clientY:50,target:blank});fire('pointerup',{type:'pointerup'});fire('click',{target:blank});assert.equal(cleared,1);assert.equal(view.focusId,undefined);
+ fire('pointerdown',{button:0,clientX:50,clientY:50,target:blank});fire('pointermove',{clientX:80,clientY:50});fire('pointerup',{type:'pointerup'});fire('click',{target:blank});assert.equal(cleared,1,'dragging the background only pans');
+ fire('click',{target:{closest:s=>s==='[data-cloud-node]'?card:null}});assert.equal(view.focusId,'a');assert.equal(cleared,1);
+ fire('click',{target:{closest:s=>s==='button,a,input,textarea,select'?{}:null}});assert.equal(cleared,1);
+ fire('pointerdown',{button:0,clientX:50,clientY:50,target:blank});fire('pointermove',{clientX:80,clientY:50});fire('pointercancel',{type:'pointercancel'});fire('pointerdown',{button:0,clientX:50,clientY:50,target:blank});fire('pointerup',{type:'pointerup'});fire('click',{target:blank});assert.equal(cleared,2,'a cancelled gesture never eats the next tap');
+});
+
+test('a blank click waits for an inline save; a failed save keeps the edit and selection',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'피해',effect:'효과'});d.stage='ready';const s=formSubmission(d),base={schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}]},id=sharedGraph(base,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;
+ for(const fails of [false,true]){
+  let complete;const f=await projectFixture(structuredClone(base),'owner',{call:()=>new Promise((resolve,reject)=>complete=()=>fails?reject({code:'functions/failed-precondition'}):resolve({map:{revision:1,edits:{[id]:{content:'고친 문제'}}}}))});
+  const text={closest:()=>({dataset:{cloudNode:id}})};f.handlers.pointerdown({target:{closest:selector=>selector==='[data-meeting-text],[data-map-text]'?text:null}});await f.click('graph-node',undefined,id);assert.match(f.app.innerHTML,/data-map-editor/);
+  f.handlers.pointerdown({button:0,clientX:100,clientY:100,target:{closest:selector=>selector==='[data-cloud-map],[data-meeting-map]'?{}:null}});
+  f.handlers.input({target:{dataset:{mapEditor:id},value:'고친 문제'}});const save=f.handlers.focusout({target:{dataset:{mapEditor:id},value:'고친 문제'}});f.handlers.pointerup({clientX:100,clientY:100});complete();await save;
+  assert.equal(f.app.innerHTML.includes('data-map-editor'),fails);
+  assert.equal(new RegExp(`data-cloud-node="${id}"[^>]*aria-pressed="true"`).test(f.app.innerHTML),fails);
+  if(fails)assert.match(f.app.innerHTML,/고친 문제/);else assert.match(f.app.innerHTML,/노드를 고르면 내용과 할 수 있는 일/);
+ }
 });
