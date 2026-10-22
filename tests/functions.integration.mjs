@@ -236,7 +236,9 @@ test('callable authentication, onboarding, project ownership, invitation and con
       const path=`projects/${id}/files/${owner.uid}/check.txt`,data=new TextEncoder().encode('test attachment');
       await uploadBytes(ref(a,path),data,{contentType:'text/plain'});
       assert.deepEqual(new Uint8Array(await getBytes(ref(b,path))),data);
-      await Promise.all([uploadBytes(ref(c,`projects/${id}/files/${outsider.uid}/bad.txt`),data),uploadBytes(ref(b,path),data),uploadBytes(ref(a,path),data),getBytes(ref(c,path)),deleteObject(ref(a,path)),uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/large.bin`),new Uint8Array(10*1024*1024+1))].map(promise=>assert.rejects(promise,e=>e.code==='storage/unauthorized')));
+      // Isolate denied requests so transport retries cannot obscure which permission check failed.
+      const denied=[()=>uploadBytes(ref(c,`projects/${id}/files/${outsider.uid}/bad.txt`),data),()=>uploadBytes(ref(b,path),data),()=>uploadBytes(ref(a,path),data),()=>getBytes(ref(c,path)),()=>deleteObject(ref(a,path)),()=>uploadBytes(ref(a,`projects/${id}/files/${owner.uid}/large.bin`),new Uint8Array(10*1024*1024+1))];
+      for(const request of denied)await assert.rejects(request(),e=>e.code==='storage/unauthorized');
       await s.test('leaving and deletion revoke access, and deletion has no restore path',async()=>{
         const before=await call(owner,'projects.get',{projectId:id}),revision=before.project.accessRevision;
         const input={projectId:id,expectedRevision:revision};

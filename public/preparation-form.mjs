@@ -25,11 +25,22 @@ export function renderMaterial(m,{t,esc,icon}){
   if(m.kind==='link'&&/^https?:\/\//i.test(m.url||''))return `<div class="material-view">${icon('link')}<div><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url)}</a>${note}</div></div>`;
   if(m.kind==='quote')return `<div class="material-view"><blockquote><p>${esc(m.quote)}</p>${m.source?`<cite>${esc(m.source)}</cite>`:''}</blockquote></div>`;
   // An image shows itself (loaded through the storage rules after render) and opens larger on click.
-  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${t('{name} 크게 보기',{name:m.file.name})}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
+  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
   if(m.kind==='file'&&m.file)return `<div class="material-view">${icon('file')}<div><button type="button" class="material-download" data-workspace-action="material-download" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}">${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></button></div></div>`;
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
 export const renderMaterials=(entry,options)=>{const page=materialPage(entry);return page?`${page.text?`<p class="material-desc">${options.esc(page.text)}</p>`:''}${page.blocks.map(m=>renderMaterial(m,options)).join('')}`:'';};
+export function renderNodeContent(node,options){
+  const page=materialPage(node.material),edited=node.originalContent!==undefined;
+  const text=!page||edited?`<p class="inspector-content">${options.esc(node.content||'')}</p>`:'';
+  return text+(page?renderMaterials(edited?{blocks:page.blocks}:page,options):'');
+}
+// Canvas cards are already buttons: thumbnails contain no nested controls and reserve their space before loading.
+export function renderNodeImages(node,{esc}){
+  if(node.temporary||node.removed)return '';
+  const images=materialPage(node.material)?.blocks.filter(m=>m.kind==='image'&&m.file)||[];
+  return images.length?`<span class="node-images${images.length>1?' has-many':''}">${images.map(m=>`<img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false">`).join('')}</span>`:'';
+}
 const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras[id]||[])];
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 

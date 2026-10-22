@@ -1,4 +1,5 @@
 import {preparationGraph} from '../functions/preparation-graph.mjs';
+import {renderNodeImages} from './preparation-form.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 
 const NODE_WIDTH=248,NODE_HEIGHT=146;
@@ -57,9 +58,9 @@ export function fixedRoute(a,b){
   const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
   return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
 }
-// One node drawn outside a map (delete dialog, link rows): the same card, header colour and icon as on the map.
+// A node in the delete dialog keeps its canvas header, content and images.
 export const nodeIcon=n=>n.temporary?'info':n.kind==='question'?'session':n.type==='solution'||(n.span?.label||n.role)==='solution'?'solution':'problem';
-export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(n.content||'')}</strong>`)}</div>`;}
+export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(n.content||'')}</strong>${renderNodeImages(n,{esc})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={}){
@@ -97,7 +98,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   root.addEventListener('gesturestart',e=>{e.preventDefault();pinchFrom=zoom;});
   root.addEventListener('gesturechange',e=>{if(pinchFrom===null)return;e.preventDefault();zoomAt(pinchFrom*e.scale,e.clientX,e.clientY);});
   root.addEventListener('gestureend',e=>{e.preventDefault();pinchFrom=null;});
-  if((root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
+  if((root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined||view.revealId)){const selected=view.revealId?cards.find(card=>card.dataset.cloudNode===view.revealId):cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}delete view.revealId;}
   let drag=null,pan=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
   // Pressing empty space and dragging pans the map; pressing a card drags the card.
