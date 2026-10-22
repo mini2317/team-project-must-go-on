@@ -802,5 +802,10 @@
   "드래그해서 순서 바꾸기": "Drag to reorder",
   "자료 수정": "Edit material",
   "자료 빼기": "Remove material",
-  "설명 수정": "Edit description"
+  "설명 수정": "Edit description",
+  "파일 이름": "File name",
+  "파일 수정": "Edit file",
+  "파일 이름을 입력해 주세요.": "Enter a file name.",
+  "다운로드": "Download",
+  "사진": "Photo"
 }
