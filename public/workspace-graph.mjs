@@ -40,7 +40,8 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
     p.y=targets.length?Math.max(...targets.map(q=>q.y+q.height))+72:Math.max(0,...[...occupied.values()].map(q=>q.y+q.height))+72;
     avoid(node.id,p);occupied.set(node.id,p);
   }
-  trimGraphSpace(placed);return resizeGraph({positions:placed});
+  // Cards stay where they were put: empty space on the left is no longer trimmed away automatically.
+  return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
 // Drag physics: only edges pointing into the held card are elastic (they stretch up to a limit before pulling);
@@ -131,7 +132,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
+  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
   root.addEventListener('dragstart',e=>{if(e.target.closest?.('[data-cloud-node]'))e.preventDefault();});
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
@@ -143,6 +144,6 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});
       // Only an unambiguous single neighbor is selected; otherwise the key does nothing.
       if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
-    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);trimGraphSpace(layout.positions);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
+    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
   if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
 }

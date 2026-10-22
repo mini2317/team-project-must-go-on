@@ -4,6 +4,7 @@ import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards} from './agendas.mjs';
 import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole} from './preparation-graph.mjs';
+import {checkPlan} from './crisper.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -296,7 +297,7 @@ export async function handleWorkspace(request,db,services={}) {
       }else if(action==='map.add'){
         // Three ways in: write the roles between this node and another (link), attach the next role alone (append, leaving its next slot empty for a later agenda), or copy this node's links (sibling).
         const plan=additionPlan(graph,{mode:input.mode,from:input.nodeId,target:input.targetId,role:input.role}),texts=input.texts,stamp={by:uid,createdAt:now},nodes={};
-        if(!plan)error('invalid-argument','노드를 추가할 위치를 확인해 주세요.');
+        if(!checkPlan(graph,plan))error('invalid-argument','노드를 추가할 위치를 확인해 주세요.');
         if(!Array.isArray(texts)||texts.length!==plan.drafts.length||texts.some(text=>typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','새 노드의 내용을 적어 주세요.');
         // Steps that fall on an existing empty slot fill it (a map edit); the rest become new nodes, and links close the path.
         if(plan.drafts.some(d=>d.gapId&&activeTarget(project,d.gapId)))error('failed-precondition','진행 중 회의의 빈칸은 회의에서 채워 주세요.');

@@ -1,22 +1,19 @@
 import {preparationGraph} from './preparation-graph.mjs';
+import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS} from './project-types.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
-const roleOf=node=>node?.span?.label||node?.role;
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
 
-// Sub-sessions are picked by the shape of the hole: which slots are empty in the chain and what sits on either side.
-// The returned card reads those neighbors into its prompts and names the slots it fills. Rules only, no model.
+// Sub-sessions are picked by the shape of the hole: each template names a CRISPER rule matched on the empty slot.
+// The card reads the neighbors that rule binds into its prompts and fills the slot plus any the rule marks. Rules only, no model.
 function subSession(graph,gap,handled){
-  const near=(id,dir)=>graph.edges.filter(e=>!e.memo&&(dir==='in'?e.to:e.from)===id).map(e=>graph.nodes.find(n=>n.id===(dir==='in'?e.from:e.to))).find(Boolean);
-  const filled=(node,role)=>node&&!node.temporary&&node.content&&roleOf(node)===role;
-  const prev=near(gap.id,'in'),next=near(gap.id,'out'),role=gap.role;
-  const card=(template,slots,values)=>{const t=TEMPLATES[template];slots.forEach(slot=>handled.add(slot.id));const prompts=Object.fromEntries(slots.map(slot=>[slot.role,{text:t.prompts[slot.role],values:Object.fromEntries(Object.entries(values).map(([k,v])=>[k,short(v)]))}]));
-    return {id:slots.length>1?`sub:${template}:${gap.id}`:`gap:${gap.id}`,subSession:template,role:slots[0].role,...(slots.length>1?{roles:slots.map(slot=>slot.role),targetIds:slots.map(slot=>slot.id)}:{}),targetId:gap.id,fills:true,modes:t.modes,prompts,slotLabels:slots.map(slot=>slot.label),title:t.title,question:prompts[slots[0].role].text,questionValues:prompts[slots[0].role].values,reason:t.reason,source:prev?.content||'',sourceLabel:prev?.label||'관련 판단',recommended:true};};
-  if(role==='solution'&&filled(prev,'importance')&&next?.temporary&&roleOf(next)==='effect')return card('bridge-forward',[gap,next],{importance:prev.content});
-  if(role==='solution'&&filled(prev,'importance')&&filled(next,'effect'))return card('bridge',[gap],{importance:prev.content,effect:next.content});
-  if(role==='effect'&&filled(prev,'solution')){const reason=near(prev.id,'in');if(filled(reason,'importance'))return card('effect-check',[gap],{solution:prev.content,importance:reason.content});}
-  if(role==='importance'&&filled(prev,'problem')&&filled(next,'solution'))return card('need-check',[gap],{problem:prev.content});
+  for(const t of SUB_SESSIONS.filter(t=>t.rule)){
+    const found=match(graph,rule(t.rule),gap);if(!found)continue;
+    const slots=[gap,...found.slots],values=ruleValues(found.bound),prev=step(graph,gap.id,'prev');slots.forEach(slot=>handled.add(slot.id));
+    const prompts=Object.fromEntries(slots.map(slot=>[slot.role,{text:t.prompts[slot.role],values}]));
+    return {id:slots.length>1?`sub:${t.id}:${gap.id}`:`gap:${gap.id}`,subSession:t.id,role:slots[0].role,...(slots.length>1?{roles:slots.map(slot=>slot.role),targetIds:slots.map(slot=>slot.id)}:{}),targetId:gap.id,fills:true,modes:t.modes,prompts,slotLabels:slots.map(slot=>slot.label),title:t.title,question:prompts[slots[0].role].text,questionValues:values,reason:t.reason,source:prev?.content||'',sourceLabel:prev?.label||'관련 판단',recommended:true};
+  }
   return null;
 }
 export const MEMO_TOPICS=[
@@ -59,9 +56,7 @@ export function agendaCards(opening,projectType){
   // Existing (including deferred) content is not missing. Ask once per connected group, never once per neighbor.
   const explored=new Set();
   for(const anchor of anchors){
-    const connected=new Set([anchor.id]);let size;
-    do{size=connected.size;for(const e of graph.edges.filter(e=>!e.memo))if(connected.has(e.from)||connected.has(e.to)){connected.add(e.from);connected.add(e.to);}}while(size!==connected.size);
-    const roles=new Set(graph.nodes.filter(n=>connected.has(n.id)).map(n=>n.span?.label||n.role)),group=[...connected].sort()[0];
+    const connected=component(graph,anchor.id),roles=new Set(graph.nodes.filter(n=>connected.has(n.id)).map(nodeRole)),group=[...connected].sort()[0];
     for(const item of AGENDA_ITEMS.filter(item=>!CARDS.explore.skipItems.includes(item.id)&&!roles.has(item.id))){
       const key=group+':'+item.id;if(explored.has(key))continue;explored.add(key);
       cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});

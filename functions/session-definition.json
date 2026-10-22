@@ -182,6 +182,92 @@
       "evidence": "has_material"
     }
   },
+  "crisper": {
+    "description": "CRISPER: type constraints and named graph rules that agenda recommendation, sessions and direct map editing all read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning.",
+    "schema": {
+      "order": [
+        "problem",
+        "importance",
+        "solution",
+        "effect"
+      ],
+      "supports": {
+        "from": "evidence",
+        "to": [
+          "problem",
+          "importance",
+          "solution",
+          "effect",
+          "goal"
+        ]
+      }
+    },
+    "rules": {
+      "bridge-forward": {
+        "focus": {
+          "role": "solution",
+          "state": "empty"
+        },
+        "prev": {
+          "role": "importance",
+          "state": "filled",
+          "as": "importance"
+        },
+        "next": {
+          "role": "effect",
+          "state": "empty",
+          "slot": true
+        }
+      },
+      "effect-check": {
+        "focus": {
+          "role": "effect",
+          "state": "empty"
+        },
+        "prev": {
+          "role": "solution",
+          "state": "filled",
+          "as": "solution",
+          "prev": {
+            "role": "importance",
+            "state": "filled",
+            "as": "importance"
+          }
+        }
+      },
+      "bridge": {
+        "focus": {
+          "role": "solution",
+          "state": "empty"
+        },
+        "prev": {
+          "role": "importance",
+          "state": "filled",
+          "as": "importance"
+        },
+        "next": {
+          "role": "effect",
+          "state": "filled",
+          "as": "effect"
+        }
+      },
+      "need-check": {
+        "focus": {
+          "role": "importance",
+          "state": "empty"
+        },
+        "prev": {
+          "role": "problem",
+          "state": "filled",
+          "as": "problem"
+        },
+        "next": {
+          "role": "solution",
+          "state": "filled"
+        }
+      }
+    }
+  },
   "agendaCards": {
     "review": {
       "title": "보류한 판단 다시 살펴보기",
@@ -202,7 +288,7 @@
     }
   },
   "subSessions": {
-    "description": "Sub-sessions of the problem-definition session, chosen by the shape of a hole in the chain problem -> importance -> solution -> effect. Each reads its neighbors, asks with their real content, and fills fixed slots.",
+    "description": "Sub-sessions of the problem-definition session. Each names the CRISPER rule (crisper.rules) that finds its hole in the chain problem -> importance -> solution -> effect, asks with the neighbors that rule binds, and fills the focus plus any slot it marks.",
     "templates": [
       {
         "id": "bridge-forward",
@@ -211,7 +297,7 @@
           "solution",
           "effect"
         ],
-        "after": "importance",
+        "rule": "bridge-forward",
         "modes": {
           "solution": "required",
           "effect": "optional"
@@ -228,7 +314,7 @@
         "slots": [
           "effect"
         ],
-        "after": "solution",
+        "rule": "effect-check",
         "modes": {
           "effect": "required"
         },
@@ -243,8 +329,7 @@
         "slots": [
           "solution"
         ],
-        "after": "importance",
-        "before": "effect",
+        "rule": "bridge",
         "modes": {
           "solution": "required"
         },
@@ -259,8 +344,7 @@
         "slots": [
           "importance"
         ],
-        "after": "problem",
-        "before": "solution",
+        "rule": "need-check",
         "modes": {
           "importance": "required"
         },

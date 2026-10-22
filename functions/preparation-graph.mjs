@@ -1,8 +1,10 @@
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,SUB_SESSIONS,agendaRoles} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,agendaRoles} from './project-types.mjs';
 
-const GRAPH=SESSION_DEFINITION.graph,CHAIN=GRAPH.formChain;
+// Graph rules (type constraints, plans, prompts) live in CRISPER; they are re-exported here for existing callers.
+import {nodeRole,linked} from './crisper.mjs';
 
-export const nodeRole=node=>node?.span?.label||node?.role;
+const GRAPH=SESSION_DEFINITION.graph;
+export {nodeRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './crisper.mjs';
 // One 자료 page is one node: an optional description and its link, quote and file blocks.
 // Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
 export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+$/i.test(value))return null;try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&url.hostname?url:null;}catch{return null;}}
@@ -12,35 +14,6 @@ export function materialPage(entry){
   return {...(text?{text}:{}),...(entry.target?{target:{...entry.target}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
 }
 const materialOf=(prep,i)=>prep.materials&&prep.spans[i]?.label==='evidence'?materialPage(prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length]):undefined;
-// Adding a node on the map follows the session's chain (문제 → 이유 → 해결법 → 기대효과, 자료 off 문제):
-// what may come right after a role, and which roles must be written between two nodes to link them.
-export const previousRoles=role=>CHAIN.includes(role)?[...(CHAIN.indexOf(role)>0?[CHAIN[CHAIN.indexOf(role)-1]]:[]),'evidence']:[];
-export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...(role==='evidence'?['problem','importance','solution','effect','goal']:[])];
-export const addable=node=>!!node&&!node.temporary&&!['memo','question','memo-add','draft'].includes(node.kind)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(GRAPH.formBranches,nodeRole(node)));
-// A direct link joins a role to the next one, or a branch (자료) to its host.
-export const linkable=(fromRole,toRole)=>CHAIN.includes(fromRole)&&CHAIN[CHAIN.indexOf(fromRole)+1]===toRole||fromRole==='evidence'&&['goal',...CHAIN].includes(toRole);
-const linked=(model,from,to)=>model.edges.some(e=>!e.memo&&e.from===from&&e.to===to);
-// Linking two nodes: the earlier role starts; roles between them are written as new nodes, or none when they are next to each other.
-export function linkPlan(model,fromId,toId){
-  const a=model.nodes.find(n=>n.id===fromId),b=model.nodes.find(n=>n.id===toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
-  const [start,end]=linkable(nodeRole(b),nodeRole(a))||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
-  if(linkable(nodeRole(start),nodeRole(end)))return linked(model,start.id,end.id)?null:{start,end,roles:[]};
-  const i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
-  return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
-}
-// Moving one end of an existing link: the kept end stays, the new end must still follow the chain.
-export function retargetable(model,edge,keep,id){
-  const node=model.nodes.find(n=>n.id===id),other=model.nodes.find(n=>n.id===(keep==='from'?edge.from:edge.to));
-  if(!node||!other||node.temporary||['memo','question','draft','memo-add'].includes(node.kind)||id===edge.from||id===edge.to)return false;
-  const [from,to]=keep==='from'?[other,node]:[node,other];return linkable(nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id);
-}
-// Where an agenda answer attaches by default: the node before the slot it fills, or the node it was asked from.
-export function suggestedLinks(model,agenda){
-  const target=model.nodes.find(n=>n.id===agenda?.targetId);if(!target)return [];
-  if(!target.temporary)return [target.id];
-  const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
-}
-export const linkOptions=(model,role)=>model.nodes.filter(n=>!n.temporary&&n.content&&!['memo','question','draft','memo-add'].includes(n.kind)&&(role==='evidence'?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
 // Map link edits the owner made, applied over the drawn graph by time; a removed link stays removed until added again. Nodes are never touched.
 export function applyMapLinks(model,links={},filled=new Map()){
   const real=id=>filled.get(id)?.id||id,has=id=>model.nodes.some(n=>n.id===id),items=preparationDefinition(AGENDA_SCHEMA);
@@ -50,44 +23,6 @@ export function applyMapLinks(model,links={},filled=new Map()){
     else if(has(from)&&has(to)&&!linked(model,from,to))model.edges.push({from,to,relation:nodeRole(model.nodes.find(n=>n.id===from))==='evidence'?'supports':items.find(item=>item.id===nodeRole(model.nodes.find(n=>n.id===to)))?.relation});
   }
   return model;
-}
-// A sibling copies every link into and out of the node, so it stands as an alternative in the same place.
-export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from),to:model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to)});
-// What one map addition creates before anything is saved: drafts in order (draft:0, draft:1, …) with their links,
-// and for an appended node the empty slot after it that a later agenda fills. The server saves the same plan.
-export function additionPlan(model,{mode,from,target,role}={}){
-  const node=model.nodes.find(n=>n.id===from);if(!addable(node))return null;
-  if(mode==='link'){
-    const plan=linkPlan(model,from,target);if(!plan)return null;if(!plan.roles.length)return {drafts:[],link:{from:plan.start.id,to:plan.end.id}};
-    // An empty slot already on the way is filled for its role instead of adding a node next to it; only missing steps are new.
-    const linked=(a,b)=>model.edges.some(e=>!e.memo&&e.from===a&&e.to===b),drafts=[],links=[];let prev=plan.start.id;
-    const connect=(a,b)=>{if(a.startsWith('draft:'))drafts[+a.slice(6)].to.push(b);else if(b.startsWith('draft:'))drafts[+b.slice(6)].from.push(a);else if(!linked(a,b))links.push({from:a,to:b});};
-    plan.roles.forEach((role,i)=>{
-      const open=n=>n.temporary&&nodeRole(n)===role&&!drafts.some(d=>d.gapId===n.id),gap=model.nodes.find(n=>open(n)&&linked(prev,n.id))||(i===plan.roles.length-1?model.nodes.find(n=>open(n)&&linked(n.id,plan.end.id)):null);
-      const before=drafts.at(-1);
-      if(gap){drafts.push({role,gapId:gap.id,from:[prev],to:[]});if(!linked(prev,gap.id))connect(prev,gap.id);if(before?.gapId)before.to=[gap.id];prev=gap.id;}
-      else{drafts.push({role,from:[],to:[]});connect(prev,`draft:${i}`);if(before?.gapId)before.to=[`draft:${i}`];prev=`draft:${i}`;}
-    });
-    // A filled slot keeps its own links; its from/to only tell the prompt what sits around it.
-    if(drafts.at(-1).gapId)drafts.at(-1).to=[plan.end.id];
-    connect(prev,plan.end.id);
-    return {drafts,...(links.length?{links}:{})};
-  }
-  if(mode==='prepend'){if(!previousRoles(nodeRole(node)).includes(role))return null;return {drafts:[{role,from:[],to:[from]}]};}
-  if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
-  if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};
-  return null;
-}
-// Each draft is asked like a one-slot sub-session when its neighbors match a template; otherwise by the item's own question.
-export function draftPrompt(model,plan,i){
-  const draft=plan.drafts[i],find=id=>model.nodes.find(n=>n.id===id),roleOf=id=>id?.startsWith('draft:')?plan.drafts[+id.slice(6)]?.role:nodeRole(find(id));
-  const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;},values={};
-  const prev=draft.from[0],next=draft.to[0],before=find(prev),beforeThat=before&&find(model.edges.find(e=>!e.memo&&e.to===before.id)?.from);
-  for(const n of [beforeThat,before,find(next)])if(n?.content)values[nodeRole(n)]=short(n.content);
-  const template=SUB_SESSIONS.find(t=>t.slots.length===1&&t.slots[0]===draft.role&&t.after===roleOf(prev)&&(!t.before||t.before===roleOf(next)));
-  const text=template?.prompts[draft.role];
-  if(text&&[...text.matchAll(/\{(\w+)\}/g)].every(([,key])=>values[key]))return {text,values};
-  const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===draft.role);return {text:item?.question||'',values:{},hint:item?.hint||''};
 }
 // An empty slot is drawn once per place: it goes when a node of its role already sits between the same neighbors
 // (a deleted sibling of a 해법 that is still there), or when another empty slot already does. Slots an answer is filling stay.
