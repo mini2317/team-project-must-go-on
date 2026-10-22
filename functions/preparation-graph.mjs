@@ -3,8 +3,14 @@ import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema
 const GRAPH=SESSION_DEFINITION.graph,CHAIN=GRAPH.formChain;
 
 export const nodeRole=node=>node?.span?.label||node?.role;
-// The typed blocks (메모, 링크, 인용문, 파일) saved beside the i-th span, when that span is a 자료 page; a material saved before pages is one block.
-const materialOf=(prep,i)=>{if(!prep.materials||prep.spans[i]?.label!=='evidence')return undefined;const entry=prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length];return entry?.blocks||(entry?.kind?[entry]:undefined);};
+// One 자료 page is one node: an optional description and its link, quote and file blocks.
+// Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
+export function materialPage(entry){
+  if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
+  const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
+  return {...(text?{text}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+}
+const materialOf=(prep,i)=>prep.materials&&prep.spans[i]?.label==='evidence'?materialPage(prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length]):undefined;
 // Adding a node on the map follows the session's chain (문제 → 이유 → 해결법 → 기대효과, 자료 off 문제):
 // what may come right after a role, and which roles must be written between two nodes to link them.
 export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...Object.entries(GRAPH.formBranches).filter(([,host])=>host===role).map(([branch])=>branch)];
@@ -128,7 +134,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
           // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
           if(span.label!==role){previous=current;current=[];role=span.label;}
           const material=materialOf(prep,i);current.push(nodeId);
-          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{materials:material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
         }
         continue;
       }
@@ -139,7 +145,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const material=materialOf(prep,i);
-        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(material?{materials:material}:{}),...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
+        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(material?{material}:{}),...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
       }
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
