@@ -1243,6 +1243,8 @@ test('image thumbnails are shared by canvas, preview cards, meetings and records
  assert.match(thumb,/class="node-images has-many"/);assert.equal((thumb.match(/<img /g)||[]).length,2);assert.doesNotMatch(thumb,/<button|data-workspace-action/);
  assert.equal(renderNodeImages({...node,temporary:true},options),'');assert.equal(renderNodeImages({...node,removed:{}},options),'');
  assert.match(renderNodeImages({material:{blocks:[{kind:'image',file:{path:'x" onload="bad',name:'<script>'}}]}},options),/data-storage-src="x&quot; onload=&quot;bad" alt="&lt;script>"/);
+
+ const named=renderMaterial({kind:'image',file:{...img,name:'photo" title="changed'}},{...options,t:(x,v)=>x.replace('{name}',v.name)});assert.match(named,/aria-label="photo&quot; title=&quot;changed 크게 보기"/);assert.doesNotMatch(named,/aria-label="photo" title=/);
  assert.match(nodeCard(node,options),/node-images has-many/);
  const html=renderMeeting({meeting,members:[],uid:'owner',owner:true,selected:node.id,drafts:{},...options});assert.match(html,/<button class="cloud-map-node[\s\S]*<span class="node-images has-many">/);
  const record=renderHistory({history:[{...meeting,phase:'completed',completedAt:1}],members:[],selected:null,dateLabel:()=>'',timeLabel:()=>'',...options});assert.match(record,/node-images has-many/);

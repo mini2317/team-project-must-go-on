@@ -25,7 +25,7 @@ export function renderMaterial(m,{t,esc,icon}){
   if(m.kind==='link'&&/^https?:\/\//i.test(m.url||''))return `<div class="material-view">${icon('link')}<div><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url)}</a>${note}</div></div>`;
   if(m.kind==='quote')return `<div class="material-view"><blockquote><p>${esc(m.quote)}</p>${m.source?`<cite>${esc(m.source)}</cite>`:''}</blockquote></div>`;
   // An image shows itself (loaded through the storage rules after render) and opens larger on click.
-  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${t('{name} 크게 보기',{name:m.file.name})}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
+  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
   if(m.kind==='file'&&m.file)return `<div class="material-view">${icon('file')}<div><button type="button" class="material-download" data-workspace-action="material-download" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}">${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></button></div></div>`;
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
