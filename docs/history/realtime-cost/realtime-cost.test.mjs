@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {estimate,messageOverageUSD,payloadBytes,sampleCursor} from '../scripts/realtime-cost.mjs';
+import {estimate,messageOverageUSD,payloadBytes,sampleCursor} from './realtime-cost.mjs';
 
 test('representative production-schema cursor is 196 UTF-8 bytes, not a wire-byte measurement',()=>{
   assert.equal(payloadBytes,196);assert.equal(Buffer.byteLength(JSON.stringify(sampleCursor)),196);

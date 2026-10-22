@@ -1,5 +1,7 @@
 # Jev 의미 판별 준비와 첫 점검
 
+> 보관 기록(2026-10-22 정리): 내린 목업의 고정 질문 답변 적합성 실험입니다. 현재 앱의 기능이 아닙니다. 입력 준비 코드는 태그 `v0.1.0-mockup`에 있고, 평가 스크립트와 사례는 [jev-evaluation](jev-evaluation/)으로 옮겼습니다.
+
 상태: Open-Jev·공식 Jev 각각 같은 합성 12건 실행 완료. 제품 적용·학습·독립 성능 평가 아님. 갱신일: 2026-10-18.
 
 ## 확인할 문제
@@ -10,7 +12,7 @@
 
 ## 실행한 것
 
-[12개 합성 사례](../tests/fixtures/jev-cases.json)는 작업 비교·작동 원리·검증 계획마다 위 네 종류의 답변 하나씩이다. 작성자가 임시 라벨을 정했으며 실제 학생 답변·독립 검수·학습 자료가 아니다. 결과를 보고 문항·라벨·프롬프트를 바꿔 점수를 올리지 않았다.
+[12개 합성 사례](jev-evaluation/jev-cases.json)는 작업 비교·작동 원리·검증 계획마다 위 네 종류의 답변 하나씩이다. 작성자가 임시 라벨을 정했으며 실제 학생 답변·독립 검수·학습 자료가 아니다. 결과를 보고 문항·라벨·프롬프트를 바꿔 점수를 올리지 않았다.
 
 이전에 로컬에 확보한 `sshalimov04/open-jev-base` revision `bf071a696e3a6ea486bfc16c22cedbfb9c3ee207`의 원래 선택지 점수 헤드를 사용했다. 추출용 추가 학습 헤드를 사용하지 않았다. Python·PyTorch·Transformers 기존 환경과 캐시를 재사용하며 네트워크 다운로드·외부 API 호출 없이 MPS에서 실행했다. 입력은 241~334 tokens였고 512 초과 시 잘라내지 않고 실패하도록 했다.
 
@@ -33,11 +35,11 @@
 
 ```sh
 node scripts/prepare-jev.mjs
-python3 scripts/test_jev_eval.py
+python3 docs/history/jev-evaluation/test_jev_eval.py
 # 기존 PyTorch/Transformers 환경과 위 캐시가 있는 로컬 머신에서만 실행
-.venv-study/bin/python scripts/evaluate-jev.py --backend openjev --output output/jev-session/openjev-next.jsonl
+.venv-study/bin/python docs/history/jev-evaluation/evaluate-jev.py --backend openjev --output output/jev-session/openjev-next.jsonl
 # TYPESAFE_API_KEY를 환경에 설정한 뒤 공식 비교를 명시적으로 실행
-python3 scripts/evaluate-jev.py --backend typesafe --output "output/jev-session/typesafe-$(date +%Y%m%d-%H%M%S).jsonl"
+python3 docs/history/jev-evaluation/evaluate-jev.py --backend typesafe --output "output/jev-session/typesafe-$(date +%Y%m%d-%H%M%S).jsonl"
 ```
 
 입력 준비의 기본 출력은 `output/jev-session/requests.json`이다. 이미 있으면 덮어쓰지 않으며, 새 경로를 첫 인자로 줄 수 있다. 평가도 기존 출력 파일을 덮어쓰지 않는다. 실행 모델·입력 SHA-256·분포·소요 시간·혼동표를 JSONL에 기록하고 오류 전까지 완료한 행은 보존한다. 공식 응답의 선택지·확률 합·최대 확률 선택·confidence를 검사하며 리다이렉트는 허용하지 않는다. API 실패를 임의 성공 값으로 바꾸거나 자동 재시도하지 않는다.

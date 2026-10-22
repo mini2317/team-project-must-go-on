@@ -14,6 +14,17 @@
 
 모든 데이터 변경은 인증·멤버십·권한을 검사하는 Firebase Functions를 거칩니다. 브라우저가 Firestore에 직접 쓰지 않습니다. 세션 정의의 일부(질문·준비 항목·연결 순서·서브 세션 틀)는 `functions/session-definition.json`에 있고, DSL 파서나 실행기는 아직 없습니다.
 
+## 폴더
+
+| 폴더 | 내용 |
+| --- | --- |
+| `public/` | 브라우저 앱(화면, 번역 `locales/`) |
+| `functions/` | Firebase Functions: 권한 검사와 모든 데이터 변경, 브라우저와 함께 쓰는 그래프 규칙, 세션 정의(`session-definition.json`) |
+| `firebase/` | Firestore·Storage 보안 규칙, 인덱스, Storage CORS, 웹 설정 예시 |
+| `tests/` | 단위 검사와 에뮬레이터 통합 검사 |
+| `scripts/` | 빌드·로컬 서버·설정 읽기 |
+| `docs/` | [Firebase 설정](docs/firebase-setup.md), 지난 실험과 비교는 `docs/history/` |
+
 ## 실행과 검증
 
 Node.js 24.12 이상을 사용합니다.

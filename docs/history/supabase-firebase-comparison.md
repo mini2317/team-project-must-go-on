@@ -1,6 +1,8 @@
 # Supabase와 Firebase의 커서 사용량·비용 비교
 
-2026-10-19 후속: 사용자가 Firebase 사용 경험을 이유로 전환을 선택했습니다. 새 로그인은 [Firebase 설정 안내](firebase-setup.md)를 따릅니다. 아래 비교는 선택 전의 계산·검토 기록이며 속도 우위의 실측 근거가 아닙니다.
+> 보관 기록(2026-10-22 정리): 공급자 선택 전의 계산 기록입니다. 계산 코드와 검사는 [realtime-cost](realtime-cost/)로 옮겼고 기본 검사에서는 빠졌습니다.
+
+2026-10-19 후속: 사용자가 Firebase 사용 경험을 이유로 전환을 선택했습니다. 새 로그인은 [Firebase 설정 안내](../firebase-setup.md)를 따릅니다. 아래 비교는 선택 전의 계산·검토 기록이며 속도 우위의 실측 근거가 아닙니다.
 
 상태: 공식 요금/한도 확인·로컬 payload 크기 확인·가정별 계산 완료. 클라우드 지연·관측 누락·로그인 성공 측정은 미실행. 갱신일: 2026-10-19 (Asia/Seoul).
 
@@ -8,16 +10,16 @@
 
 사용자는 비교 측정을 요청했고 양쪽 테스트 프로젝트가 아직 없다고 답했다. 저장소의 연결값이 없고 Supabase 대시보드는 로그인 전이었다. 기존 Firebase 계정의 다른 프로젝트는 테스트에 사용하지 않았다. 외부 프로젝트 생성·권한 변경·유료 결제·클라우드 부하 송신을 하지 않았다.
 
-직접 확인한 것은 보존된 [커서 코드](../public/collaboration.mjs)의 50ms 전송 제한과 동일 필드의 합성 JSON 크기다. UUID 형태의 scope/clientId/userId·좌표·revision·visible로 구성한 대표 payload는 196 UTF-8 bytes였다. 실제 사용자의 커서 기록을 수집한 값이나 WebSocket/TLS 바이트가 아니다. 현재 Pages는 이 실시간 커서 코드를 실행하지 않는다.
+직접 확인한 것은 보존된 [커서 코드](../../public/collaboration.mjs)의 50ms 전송 제한과 동일 필드의 합성 JSON 크기다. UUID 형태의 scope/clientId/userId·좌표·revision·visible로 구성한 대표 payload는 196 UTF-8 bytes였다. 실제 사용자의 커서 기록을 수집한 값이나 WebSocket/TLS 바이트가 아니다. 현재 Pages는 이 실시간 커서 코드를 실행하지 않는다.
 
 재현:
 
 ```sh
-node scripts/realtime-cost.mjs
-node --test tests/realtime-cost.test.mjs
+node docs/history/realtime-cost/realtime-cost.mjs
+node --test docs/history/realtime-cost/realtime-cost.test.mjs
 ```
 
-[계산 코드](../scripts/realtime-cost.mjs)는 네트워크나 키를 사용하지 않는다. 원본 결과는 로컬 `output/realtime-comparison/usage-estimates-2026-10-19.json`에 보관했다.
+[계산 코드](realtime-cost/realtime-cost.mjs)는 네트워크나 키를 사용하지 않는다. 원본 결과는 로컬 `output/realtime-comparison/usage-estimates-2026-10-19.json`에 보관했다.
 
 ## 공식 조건 (확인일 2026-10-19)
 
