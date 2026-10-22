@@ -925,3 +925,13 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 /* Facilitator: an agenda answer that does not fit its slot. */
 .meeting-misplace{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}.meeting-misplace button{display:inline-flex;align-items:center;gap:6px;font-size:14px}.meeting-misplace p{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
 .memo-connection .memo-detach{margin-left:8px;color:#c62828}
+/* D128: one map toolbar row: arrange and add memo on the left, zoom on the right. */
+.cloud-map-controls .map-align{margin-right:0}.cloud-map-controls .map-tools-gap{flex:1}
+.cloud-map-controls .map-add-memo{float:none;margin:0;width:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;white-space:nowrap}
+.cloud-map{cursor:grab}.cloud-map.is-panning{cursor:grabbing;user-select:none}.cloud-map .cloud-map-node{cursor:pointer}
+/* Delete actions are red and bold; their confirmation is a modal over the page. */
+.node-remove{display:inline-flex;align-items:center;gap:6px;color:#c62828!important;font-weight:700}.node-remove .icon{color:#c62828}.node-remove:hover{background:#fdecec}
+.remove-dialog{width:min(420px,calc(100% - 32px));padding:24px;border:1px solid #f0c4c4;border-radius:14px;box-shadow:0 20px 60px #1f243340}.remove-dialog::backdrop{background:#1f243359}
+.remove-dialog h3{margin:0 0 12px;font-size:18px;color:#263149}.remove-dialog p{margin:0 0 10px;font-size:14px;line-height:1.7;color:#5b6780}
+.remove-dialog .remove-dialog-target{padding:10px 12px;border-radius:10px;background:#f7f8fb;color:#263149;white-space:pre-wrap;overflow-wrap:anywhere}.remove-dialog .remove-dialog-target span{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.remove-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.remove-dialog .danger{background:#d32f2f;border-color:#d32f2f;color:#fff}

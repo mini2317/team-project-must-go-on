@@ -911,7 +911,7 @@ test('in a meeting the facilitator can fill an empty slot and remove a node; the
  const t=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,base={members:[{uid:'one',name:'작성자'}],uid:'one',drafts:{},t,esc:String,icon:x=>x};
  assert.match(renderMeeting({...base,meeting:{...meeting,edits:{},removals:{}},owner:true,selected:slot}),/data-workspace-action="meeting-fill" data-id="gap:purpose:c:solution"/);
  assert.match(renderMeeting({...base,meeting,owner:true,selected:effect}),/data-workspace-action="meeting-remove" data-id="purpose:c:effect:2"/);
- assert.match(renderMeeting({...base,meeting,owner:true,selected:effect,removing:effect}),/meeting-remove-confirm[\s\S]*data-workspace-action="meeting-remove-confirm" data-id="purpose:c:effect:2"/);
+ assert.match(renderMeeting({...base,meeting,owner:true,selected:effect,removing:effect}),/<dialog class="remove-dialog" data-remove-dialog data-cancel="meeting-remove-cancel"[\s\S]*data-workspace-action="meeting-remove-confirm" data-id="purpose:c:effect:2"[\s\S]*<\/dialog>/);
  assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-remove|meeting-fill/,'members cannot remove or fill');
  const done={...meeting,phase:'completed',completedAt:2},md=meetingMarkdown(done,[done],{members:base.members,t,dateLabel:String});
  assert.match(md,/- 해결법 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
@@ -1024,4 +1024,13 @@ test('the facilitator can mark an agenda answer as not fitting its slot',()=>{
  const meeting={id:'m',phase:'active',revision:1,requirements:{items:{}},candidates:[c],decisions:{},notes:{}},base={members:[],uid:'one',drafts:{},t:x=>x,esc:String,icon:x=>x};
  assert.match(renderMeeting({...base,meeting,owner:true,selected:'purpose:c'}),/data-workspace-action="meeting-misplaced" data-id="purpose:c"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:'purpose:c'}),/meeting-misplaced/);
  const moved={...meeting,decisions:{'purpose:c':{status:'rejected',reason:'자리에 맞지 않음',misplaced:true}}};assert.match(renderMeeting({...base,meeting:moved,owner:true,selected:'purpose:c'}),/자리에 맞지 않아 메모로 옮겼어요/);
+});
+
+test('removing a node that is linked to anything leaves an empty slot; an unlinked memo disappears',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'P',importance:'I',solution:'S',effect:'E'});d.stage='ready';const s=formSubmission(d);
+ const meeting={id:'m',phase:'active',revision:1,requirements:{items:formPreparationItems()},candidates:[{id:'c',uid:'u',revision:1,content:s.answer,preparation:s.preparation}],decisions:{},notes:{},memos:{'memo:x':{parentId:null,candidateId:'c',content:'메모'}}};
+ const end=meeting.candidates[0].preparation.spans.find(span=>span.label==='effect'),effect=`purpose:c:effect:${meeting.candidates[0].preparation.spans.indexOf(end)}`;
+ const graph=meetingGraph({...meeting,removals:{[effect]:{label:'기대효과',content:'E'},'memo:x':{label:'메모',content:'메모'}}});
+ const slot=graph.nodes.find(n=>n.id===effect);assert.ok(slot?.temporary&&slot.deleted,'the end of the chain stays as an empty slot');assert.ok(graph.edges.some(e=>e.to===effect),'still linked from its parent');
+ assert.ok(!graph.nodes.some(n=>n.id==='memo:x'),'an unlinked memo is removed');
 });

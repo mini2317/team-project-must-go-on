@@ -54,7 +54,7 @@ export function fixedRoute(a,b){
   return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
 }
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
-export function mapControls(t,icon){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
+export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={}){
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
@@ -91,10 +91,12 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   root.addEventListener('gesturechange',e=>{if(pinchFrom===null)return;e.preventDefault();zoomAt(pinchFrom*e.scale,e.clientX,e.clientY);});
   root.addEventListener('gestureend',e=>{e.preventDefault();pinchFrom=null;});
   if((root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined)){const selected=cards.find(card=>card.getAttribute('aria-pressed')==='true'),p=selected&&layout.positions.get(selected.dataset.cloudNode);if(p){root.scrollLeft=Math.max(0,p.x*zoom-(root.clientWidth-p.width*zoom)/2);root.scrollTop=Math.max(0,p.y*zoom-(root.clientHeight-p.height*zoom)/2);}}
-  let drag=null,suppress=false;
+  let drag=null,pan=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
-  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input'))return;const card=e.target.closest('[data-cloud-node]');if(!card||e.button!==0)return;const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
-  root.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
+  // Pressing empty space and dragging pans the map; pressing a card drags the card.
+  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
+    if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointermove',e=>{if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
     drag.pulled=new Set([...drag.target].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));ease(drag.target,drag.id);});
   // Pulled cards glide toward where the strings put them rather than snapping there.
@@ -107,7 +109,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
+  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;const offset=trimGraphSpace(target);for(const [id,p] of target)positions[id]={...p};ease(target);root.scrollLeft=Math.max(0,root.scrollLeft-offset.x*zoom);root.scrollTop=Math.max(0,root.scrollTop-offset.y*zoom);suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
   // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.

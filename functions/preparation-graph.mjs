@@ -112,7 +112,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
 }
 
 // Meeting changes over the frozen preparation: text edits (an edit on an empty slot fills it), memos, and removals.
-// Removed content stays in records; a missing middle link stays in the live graph as an empty slot.
+// Removed content stays in records; a removed node that was linked stays in the live graph as an empty slot.
 export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
   for(const node of model.nodes)if(edits[node.id]){
     node.originalContent=node.content;node.content=edits[node.id].content;node.edit=edits[node.id];
@@ -132,9 +132,10 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
     const node=model.nodes.find(n=>n.id===id);if(!node)continue;
     if(keepRemoved){node.removed=removal;continue;}
     const into=model.edges.filter(e=>e.to===id),out=model.edges.filter(e=>e.from===id);
-    if(node.kind!=='memo'&&into.some(e=>!e.memo)&&out.some(e=>!e.memo)){
+    // A node linked to any other node leaves an empty slot in its place; only unlinked nodes and memos disappear.
+    if(node.kind!=='memo'&&(into.some(e=>!e.memo)||out.some(e=>!e.memo))){
       const role=node.span?.label||node.role,item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===role);
-      Object.assign(node,{kind:'gap',temporary:true,deleted:true,content:'',role,anchor:into.find(e=>!e.memo).from,question:item?.question||node.label,reason:'연결된 내용 사이에서 지워진 부분이에요.'});delete node.span;delete node.decision;continue;
+      Object.assign(node,{kind:'gap',temporary:true,deleted:true,content:'',role,anchor:into.find(e=>!e.memo)?.from||node.anchor||out.find(e=>!e.memo)?.to,question:item?.question||node.label,reason:'지운 내용이 있던 자리예요.'});delete node.span;delete node.decision;continue;
     }
     for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===id||model.edges[i].to===id)model.edges.splice(i,1);
     for(const child of model.nodes.filter(n=>n.kind==='memo'&&n.memo?.parentId===id))child.memo={...child.memo,parentId:null};
