@@ -37,9 +37,9 @@ export function preparationInput(value,raw) {
   if(value.links!==undefined&&(!Array.isArray(value.links)||!value.links.length||value.links.length>5||value.links.some(id=>typeof id!=='string'||!id||id.length>300)||new Set(value.links).size!==value.links.length))error('invalid-argument','연결할 노드를 확인해 주세요.');
   if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   if([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)&&!['write','ready'].includes(value.stage))error('invalid-argument','폼의 준비 단계를 확인해 주세요.');
-  // 해법 and 자료 can repeat (each entry is its own node); other slots take one entry.
+  // Every slot can take several answers (pages); each is its own node.
   const counts={};for(const span of value.spans)counts[span?.label]=(counts[span?.label]||0)+1;
-  if(value.schema===AGENDA_SCHEMA&&(value.spans.length>16||Object.entries(counts).some(([label,n])=>n>(['solution','evidence'].includes(label)?10:1))))error('invalid-argument','안건의 칸마다 내용 하나씩 적어 주세요.');
+  if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
   const spans=value.spans.map(span=>{
     object(span,['label','start','end']);
@@ -50,10 +50,12 @@ export function preparationInput(value,raw) {
   for(const key of [contentKey,'reason'])if(typeof value[key]!=='string'||value[key].length>(key===contentKey?4000:2000))error('invalid-argument','입력 내용의 길이를 확인해 주세요.');
   return {...(purpose?{schema:value.schema}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{})};
 }
-// Typed evidence beside the evidence spans, in the same order: text, an http(s) link, a quote with its source, or an uploaded file's reference.
+// Evidence pages beside the evidence spans, in the same order. Each page is blocks: text, an http(s) link, a quote with its source, or an uploaded file's reference.
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
-  return value.map(m=>{
+  return value.map(page=>{object(page,['blocks']);if(!Array.isArray(page.blocks)||!page.blocks.length||page.blocks.length>10)error('invalid-argument','자료 항목을 확인해 주세요.');return {blocks:page.blocks.map(blockInput)};});
+}
+function blockInput(m){
     object(m,['kind','text','url','quote','source','file']);
     const text=v=>v===undefined||typeof v==='string'&&v.length<=2000;
     if(!['text','link','quote','file'].includes(m.kind)||!text(m.text)||!text(m.source)&&!(typeof m.source==='string'&&m.source.length<=500))error('invalid-argument','자료 항목을 확인해 주세요.');
@@ -62,7 +64,6 @@ function materialsInput(value,count){
     if(m.kind==='quote'&&(typeof m.quote!=='string'||!m.quote.trim()||m.quote.length>4000||m.source!==undefined&&m.source.length>500))error('invalid-argument','인용문을 확인해 주세요.');
     if(m.kind==='file'){object(m.file,['path','name','size','type']);if(typeof m.file.path!=='string'||!/^projects\/[a-f\d]{32}\/files\/[^/]{1,128}\/[^/]{1,100}$/.test(m.file.path)||typeof m.file.name!=='string'||!m.file.name||m.file.name.length>200||!Number.isSafeInteger(m.file.size)||m.file.size<1||m.file.size>10*1024*1024||typeof m.file.type!=='string'||m.file.type.length>100)error('invalid-argument','파일 정보를 확인해 주세요.');}
     return JSON.parse(JSON.stringify(m));
-  });
 }
 const projectId=value=>{
   if(typeof value!=='string'||!/^[a-f\d]{32}$/.test(value))error('invalid-argument','프로젝트를 확인해 주세요.');
@@ -444,7 +445,7 @@ export async function handleWorkspace(request,db,services={}) {
       if(openingPhase(project)!=='active')error('failed-precondition','준비 범위를 정하고 세션을 시작해 주세요.');
       const agenda=answerAgenda(project,input);
       if(projectAgendas(project).length?(!agenda||preparation?.schema!==AGENDA_SCHEMA||preparation.spans.some(span=>!agendaRoles(agenda).includes(span.label))):input.agendaId!==undefined||preparation?.schema===AGENDA_SCHEMA)error('invalid-argument','현재 안건에 맞는 준비 내용을 보내 주세요.');
-      if(preparation?.materials?.some(m=>m.file&&!m.file.path.startsWith(`projects/${projectId(input.projectId)}/files/${uid}/`)))error('permission-denied','이 프로젝트에 직접 올린 파일만 붙일 수 있어요.');
+      if(preparation?.materials?.some(page=>page.blocks.some(m=>m.file&&!m.file.path.startsWith(`projects/${projectId(input.projectId)}/files/${uid}/`))))error('permission-denied','이 프로젝트에 직접 올린 파일만 붙일 수 있어요.');
       if(preparation?.links){const graph=projectGraph(project),role=preparation.spans[0]?.label,allowed=new Set([...linkOptions(graph,role).map(n=>n.id),...suggestedLinks(graph,agenda)]);if(preparation.links.some(id=>!allowed.has(id)))error('invalid-argument','이 판단과 이어질 수 있는 노드를 골라 주세요.');}
       if(preparation&&!isPreparationSchema(preparation.schema)&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
       if(preparation&&(preparation.stage==='ready'||action==='projects.connect')){const missing=missingPreparation(preparation,input.answer,answerRequirements(project,input));if(missing.length)error('invalid-argument','필수 항목을 입력해 주세요: '+missing.map(item=>item.label).join(' / '));}
