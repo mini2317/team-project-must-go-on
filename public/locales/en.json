@@ -621,13 +621,11 @@
   "연결할 노드": "Node to attach to",
   "연결하지 않음": "No connection",
   "연결 저장": "Save connection",
-  "연결된 내용 사이에서 지워진 부분이에요.": "This part was removed between connected nodes.",
   "나머지 안건 보기": "Show remaining topics",
   "자세히": "Details",
   "복사하지 못했어요.": "Could not copy.",
   "순환하지 않는 연결할 노드를 선택해 주세요.": "Choose a node that does not create a cycle.",
   "진행 중 회의의 메모 연결 기능을 사용해 주세요.": "Use the note connection in the active meeting.",
-  "이 노드를 지울까요? 앞뒤 노드 사이에 있던 자리는 빈칸으로 남아요.": "Remove this node? If it sat between two nodes, its place stays as an empty slot.",
   "해결 방향 잇기": "Connect a solution path",
   "불편과 피해까지 정해졌어요. 해결법과 그 기대효과를 한 쌍으로 적어요. 기대효과는 비워 둬도 돼요.": "The problem and its harm are set. Write a solution and its expected effect as a pair; the effect can be left blank.",
   "‘{importance}’라는 불편이나 피해를 줄이려면 무엇을 바꾸면 될까요?": "What could change to reduce the harm “{importance}”?",
@@ -648,5 +646,9 @@
   "제외와 달리 내용은 메모로 남고, 이 자리는 다시 비어요.": "Unlike excluding, the text is kept as a memo and this slot becomes empty again.",
   "자리에 맞지 않아 메모로 옮겼어요.": "Moved to a memo because it didn't fit here.",
   "자리에 맞지 않음": "Doesn't fit here",
-  "노드에서 떼기": "Detach from node"
+  "노드에서 떼기": "Detach from node",
+  "이 메모를 지울까요?": "Remove this memo?",
+  "이 노드를 지울까요?": "Remove this node?",
+  "다른 노드와 이어져 있으면 그 자리는 빈칸으로 남아요.": "If it is linked to other nodes, its place stays as an empty slot.",
+  "지운 내용이 있던 자리예요.": "Something was removed from this spot."
 }
