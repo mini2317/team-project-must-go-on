@@ -7,10 +7,39 @@ export const nodeRole=node=>node?.span?.label||node?.role;
 // what may come right after a role, and which roles must be written between two nodes to link them.
 export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...Object.entries(GRAPH.formBranches).filter(([,host])=>host===role).map(([branch])=>branch)];
 export const addable=node=>!!node&&!node.temporary&&!['memo','question','memo-add','draft'].includes(node.kind)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(GRAPH.formBranches,nodeRole(node)));
+// A direct link joins a role to the next one, or a branch (자료) to its host.
+export const linkable=(fromRole,toRole)=>CHAIN.includes(fromRole)&&CHAIN[CHAIN.indexOf(fromRole)+1]===toRole||GRAPH.formBranches[toRole]===fromRole;
+const linked=(model,from,to)=>model.edges.some(e=>!e.memo&&e.from===from&&e.to===to);
+// Linking two nodes: the earlier role starts; roles between them are written as new nodes, or none when they are next to each other.
 export function linkPlan(model,fromId,toId){
   const a=model.nodes.find(n=>n.id===fromId),b=model.nodes.find(n=>n.id===toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
-  const [start,end]=CHAIN.indexOf(nodeRole(a))<CHAIN.indexOf(nodeRole(b))?[a,b]:[b,a],i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
+  const [start,end]=linkable(nodeRole(b),nodeRole(a))||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
+  if(linkable(nodeRole(start),nodeRole(end)))return linked(model,start.id,end.id)?null:{start,end,roles:[]};
+  const i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
   return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
+}
+// Moving one end of an existing link: the kept end stays, the new end must still follow the chain.
+export function retargetable(model,edge,keep,id){
+  const node=model.nodes.find(n=>n.id===id),other=model.nodes.find(n=>n.id===(keep==='from'?edge.from:edge.to));
+  if(!node||!other||node.temporary||['memo','question','draft','memo-add'].includes(node.kind)||id===edge.from||id===edge.to)return false;
+  const [from,to]=keep==='from'?[other,node]:[node,other];return linkable(nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id);
+}
+// Where an agenda answer attaches by default: the node before the slot it fills, or the node it was asked from.
+export function suggestedLinks(model,agenda){
+  const target=model.nodes.find(n=>n.id===agenda?.targetId);if(!target)return [];
+  if(!target.temporary)return [target.id];
+  const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
+}
+export const linkOptions=(model,role)=>model.nodes.filter(n=>!n.temporary&&n.content&&!['memo','question','draft','memo-add'].includes(n.kind)&&linkable(nodeRole(n),role));
+// Map link edits the owner made, applied over the drawn graph by time; a removed link stays removed until added again. Nodes are never touched.
+export function applyMapLinks(model,links={},filled=new Map()){
+  const real=id=>filled.get(id)?.id||id,has=id=>model.nodes.some(n=>n.id===id),items=preparationDefinition(AGENDA_SCHEMA);
+  for(const link of Object.values(links||{}).sort((a,b)=>(a.at||0)-(b.at||0))){
+    const from=real(link.from),to=real(link.to);
+    if(link.state==='removed'){for(let i=model.edges.length-1;i>=0;i--)if(!model.edges[i].memo&&model.edges[i].from===from&&model.edges[i].to===to)model.edges.splice(i,1);}
+    else if(has(from)&&has(to)&&!linked(model,from,to))model.edges.push({from,to,relation:items.find(item=>item.id===nodeRole(model.nodes.find(n=>n.id===to)))?.relation});
+  }
+  return model;
 }
 // A sibling copies every link into and out of the node, so it stands as an alternative in the same place.
 export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from),to:model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to)});
@@ -18,7 +47,7 @@ export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to
 // and for an appended node the empty slot after it that a later agenda fills. The server saves the same plan.
 export function additionPlan(model,{mode,from,target,role}={}){
   const node=model.nodes.find(n=>n.id===from);if(!addable(node))return null;
-  if(mode==='link'){const plan=linkPlan(model,from,target);return plan&&{drafts:plan.roles.map((role,i)=>({role,from:[i?`draft:${i-1}`:plan.start.id],to:i===plan.roles.length-1?[plan.end.id]:[]}))};}
+  if(mode==='link'){const plan=linkPlan(model,from,target);return plan&&{drafts:plan.roles.map((role,i)=>({role,from:[i?`draft:${i-1}`:plan.start.id],to:i===plan.roles.length-1?[plan.end.id]:[]})),...(plan.roles.length?{}:{link:{from:plan.start.id,to:plan.end.id}})};}
   if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
   if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};
   return null;
@@ -60,7 +89,8 @@ export function meetingMappings(meeting){
       nodeDecisions:Object.fromEntries(Object.entries(meeting.decisions).filter(([id])=>belongs(id))),
       edits:Object.fromEntries(Object.entries(meeting.edits||{}).filter(([id])=>belongs(id))),
       memos:Object.fromEntries(Object.entries(meeting.memos||{}).filter(([,memo])=>memo.candidateId===candidate.id)),
-      removals:Object.fromEntries(Object.entries(meeting.removals||{}).filter(([id])=>belongs(id)||meeting.memos?.[id]?.candidateId===candidate.id))};
+      removals:Object.fromEntries(Object.entries(meeting.removals||{}).filter(([id])=>belongs(id)||meeting.memos?.[id]?.candidateId===candidate.id)),
+      ...(meeting.links?.[candidate.id]?{links:meeting.links[candidate.id]}:{})};
   });
 }
 
@@ -89,11 +119,11 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
       if(prep.schema===AGENDA_SCHEMA){
         // One node per slot. The first keeps the proposal id; later slots of a sub-session get their own id, target and decision.
-        const roles=agendaRoles(mapping.agenda);let previous=null;
+        const roles=agendaRoles(mapping.agenda),links=mapping.links??prep.links;let previous=null;
         for(const [i,span] of prep.spans.entries()){
           const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span.label);if(!item)continue;
           const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=i?mapping.nodeDecisions?.[nodeId]||mapping.decision:mapping.decision;
-          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(previous?{follows:previous}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(i?{}:{links})}:{}),...(previous?{follows:previous}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
           previous=nodeId;
         }
         continue;
@@ -139,6 +169,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     if(opening.decisions)for(const node of nodes){const owner=(opening.mappings||[]).find(m=>node.id===`purpose:${m.id}`||node.id.startsWith(`purpose:${m.id}:`)||node.id.startsWith(`gap:purpose:${m.id}:`));if(owner&&node.kind!=='memo'&&!node.temporary)node.decision=opening.decisions[node.id]||opening.decisions[`purpose:${owner.id}`]||null;}
     const filled=new Map();
     for(const node of nodes.filter(n=>n.agenda)){
+      // Links chosen in preparation or the meeting replace where the answer attaches; it then fills no slot.
+      if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({from:filled.get(from)?.id||from,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
       if(target.temporary&&node.decision?.status==='accepted'){
         for(const edge of edges){if(edge.to===target.id){edge.to=node.id;delete edge.temporary;}if(edge.from===target.id)edge.from=node.id;}
@@ -148,6 +180,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     }
     // Slots answered together stay one path (solution -> its effect) even before they fill the map.
     for(const node of nodes.filter(n=>n.follows&&nodes.some(m=>m.id===n.follows)))if(!edges.some(e=>e.from===node.follows&&e.to===node.id))edges.push({from:node.follows,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});
+    applyMapLinks({nodes,edges},opening.map?.links,filled);
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
