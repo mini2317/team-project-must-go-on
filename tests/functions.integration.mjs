@@ -589,3 +589,18 @@ test('agenda answers carry a chosen link target that the server checks, and the 
  const after=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');for(const id of reasons)assert.ok(after.edges.some(e=>e.from===id&&e.to==='purpose:'+candidate.id));
  assert.ok(after.nodes.some(n=>n.id===card.targetId),'pointing elsewhere leaves the original slot empty');
 });
+
+test('typed materials and repeated 해법 are accepted only in shape, and files must be the uploader\'s own under the project',async()=>{
+ const owner=await savedUser('matowner'),other=await savedUser('matother'),projectId=(await call(owner,'projects.create',{name:'자료 종류',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(other,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ await call(owner,'projects.start',{projectId,items:{...formPreparationItems(),solution:'optional',evidence:'optional'},expectedRevision:0});
+ const base=()=>{const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'방법 하나'});d.extras.solution=['방법 둘'];d.stage='ready';return d;};
+ const file=uid=>({kind:'file',file:{path:`projects/${projectId}/files/${uid}/f-plan.pdf`,name:'plan.pdf',size:100,type:'application/pdf'}});
+ // Sent as raw payloads (the form itself drops some of these), so the server's own checks are what is tested.
+ for(const material of [{kind:'link',url:'javascript:alert(1)'},{kind:'quote',quote:' '},{kind:'text',text:'x',url:'https://a.test'},{kind:'video',text:'x'},{kind:'file',file:{path:'elsewhere/x',name:'x',size:1,type:''}},{kind:'text',text:'x',extra:1}]){const d=base();d.materials=[{kind:'text',text:'자료'}];const input=formSubmission(d);input.preparation.materials=[material];
+  await rejects(call(owner,'projects.answer',{projectId,...input}),'INVALID_ARGUMENT');}
+ {const d=base();d.materials=[{kind:'text',text:'자료'}];const input=formSubmission(d);input.preparation.materials=[{kind:'text',text:'a'},{kind:'text',text:'b'}];await rejects(call(owner,'projects.answer',{projectId,...input}),'INVALID_ARGUMENT');}
+ const d=base();d.materials=[file(other.uid)];await rejects(call(owner,'projects.answer',{projectId,...formSubmission(d)}),'PERMISSION_DENIED');
+ d.materials=[{kind:'link',url:'https://example.test',text:'보고서'},{kind:'quote',quote:'인용',source:'출처'},file(owner.uid)];const saved=await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ assert.deepEqual(saved.answer.preparation.materials.map(m=>m.kind),['link','quote','file']);assert.equal(saved.answer.preparation.spans.filter(s=>s.label==='solution').length,2);
+});

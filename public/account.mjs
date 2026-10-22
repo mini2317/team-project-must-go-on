@@ -19,6 +19,23 @@ let accountState={ready:false,configured:null,user:null,error:''};
 const observers=new Set();
 function publish(value) {accountState={...accountState,...value};for(const listener of observers)listener(accountState);}
 export function watchAccount(listener) {observers.add(listener);listener(accountState);return ()=>observers.delete(listener);}
+// Files live in Storage under the project and the uploader (storage.rules: members only, add-only, 10MB). Reading goes through rules too, never a public URL.
+let storageClient=null;
+function storage(){
+  if(!client)throw new Error('Google 로그인이 필요합니다.');
+  storageClient??=import('./firebase-storage.js').then(sdk=>{const bucket=sdk.getStorage(client.app,`gs://${client.app.options.storageBucket||client.app.options.projectId+'.firebasestorage.app'}`);if(client.runtime.emulators)sdk.connectStorageEmulator(bucket,'127.0.0.1',9199);return {sdk,bucket};});
+  return storageClient;
+}
+export async function uploadProjectFile(projectId,file) {
+  const uid=accountState.user?.uid;if(!uid)throw new Error('Google 로그인이 필요합니다.');
+  const {sdk,bucket}=await storage(),safe=String(file.name||'file').replace(/[^\w.\-가-힣]/g,'_').slice(-50),path=`projects/${projectId}/files/${uid}/${crypto.randomUUID()}-${safe}`;
+  await sdk.uploadBytes(sdk.ref(bucket,path),file,{contentType:file.type||'application/octet-stream'});
+  return {path,name:String(file.name||'file').slice(0,200),size:file.size,type:String(file.type||'').slice(0,100)};
+}
+export async function downloadProjectFile(path,name) {
+  const {sdk,bucket}=await storage(),blob=await sdk.getBlob(sdk.ref(bucket,path)),url=URL.createObjectURL(blob),link=Object.assign(document.createElement('a'),{href:url,download:name||'file'});
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 export async function callWorkspace(action,input={}) {
   const uid=accountState.user?.uid;
   if(!uid||!client)throw new Error('Google 로그인이 필요합니다.');

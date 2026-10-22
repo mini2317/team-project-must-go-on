@@ -712,8 +712,8 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 /* Keep meeting controls outside the narrow progress steps, including on phones. */
 .discussion-flow .meeting-entry{display:grid;gap:12px;padding:16px 0 0;margin:6px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
 .meeting-ready-count{font-size:13px;color:var(--muted);line-height:1.5}.meeting-entry-actions{display:flex;align-items:center;gap:8px}.meeting-entry-actions>.primary{flex:1;min-height:44px;padding:10px 12px;font-size:15px;white-space:nowrap}.meeting-entry-actions .icon{margin:0}.meeting-refresh{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0}.meeting-entry-actions>span{font-size:13px;color:var(--muted);line-height:1.6}
-.preparation-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px;max-width:900px}.preparation-form>header{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:24px}.preparation-form h2{font-size:23px;line-height:1.5}.preparation-form header button{white-space:nowrap;font-size:13px}.preparation-field{margin:0 0 28px}.preparation-group+.preparation-group{border-top:1px solid var(--line);padding-top:28px;margin-top:8px}.preparation-field label{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;font-size:18px;font-weight:650;line-height:1.65}.preparation-requirement{font-size:13px;font-weight:650;white-space:nowrap;padding-top:3px}.preparation-hint{font-size:14px;line-height:1.8;color:var(--muted);margin:8px 0 12px}.preparation-field textarea{width:100%;min-height:130px;resize:vertical;font-size:17px;line-height:1.9;padding:14px 16px;border:1px solid var(--line);border-radius:8px}.preparation-field textarea[aria-invalid=true]{border-color:#ba4b42;outline:1px solid #ba4b42}.preparation-value{font-size:17px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.preparation-form footer{display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap}.preparation-form footer button{font-size:17px;min-height:50px;padding:12px 22px}.preparation-form .first-info{color:#a13d36}.cloud-map-node.role-problem{border-color:#a8c4ff}.cloud-map-node.role-effect{border-color:#8bb49a}
-@media(max-width:760px){.discussion-flow .meeting-entry{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-top:14px;margin-top:18px}.meeting-entry-actions>.primary{flex:none;min-height:46px;padding:10px 16px}.meeting-refresh{width:40px;height:46px}.preparation-form{padding:20px 16px}.preparation-form>header{align-items:flex-start;gap:12px}.preparation-form h2{font-size:21px}.preparation-form header button{font-size:12px}.preparation-field label{font-size:17px}.preparation-form footer .primary{width:100%}}
+.preparation-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:28px;max-width:900px}.preparation-form>header{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:24px}.preparation-form h2{font-size:23px;line-height:1.5}.preparation-form header button{white-space:nowrap;font-size:13px}.preparation-field{margin:0 0 28px}.preparation-group+.preparation-group{border-top:1px solid var(--line);padding-top:28px;margin-top:8px}.preparation-field>label{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;font-size:18px;font-weight:650;line-height:1.65}.preparation-requirement{font-size:13px;font-weight:650;white-space:nowrap;padding-top:3px}.preparation-hint{font-size:14px;line-height:1.8;color:var(--muted);margin:8px 0 12px}.preparation-field textarea{width:100%;min-height:130px;resize:vertical;font-size:17px;line-height:1.9;padding:14px 16px;border:1px solid var(--line);border-radius:8px}.preparation-field textarea[aria-invalid=true]{border-color:#ba4b42;outline:1px solid #ba4b42}.preparation-value{font-size:17px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px}.preparation-form footer{display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap}.preparation-form footer button{font-size:17px;min-height:50px;padding:12px 22px}.preparation-form .first-info{color:#a13d36}.cloud-map-node.role-problem{border-color:#a8c4ff}.cloud-map-node.role-effect{border-color:#8bb49a}
+@media(max-width:760px){.discussion-flow .meeting-entry{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-top:14px;margin-top:18px}.meeting-entry-actions>.primary{flex:none;min-height:46px;padding:10px 16px}.meeting-refresh{width:40px;height:46px}.preparation-form{padding:20px 16px}.preparation-form>header{align-items:flex-start;gap:12px}.preparation-form h2{font-size:21px}.preparation-form header button{font-size:12px}.preparation-field>label{font-size:17px}.preparation-form footer .primary{width:100%}}
 
 @media(max-width:400px){.meeting-entry-actions>.primary{font-size:14px;padding:10px 12px}.meeting-entry-actions>.primary .icon{display:none}}
 
@@ -859,14 +859,14 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node>strong.is-editable{cursor:text}
 /* Preparation form: 필수 and 권장 carry the same green/yellow as the scope picker (badge, icon, left rule). */
 .preparation-group .preparation-field{border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0 18px 18px}
-.preparation-field label{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin:0 -18px 16px;padding:16px 18px;gap:16px}
-.preparation-group.mode-required .preparation-field label{background:#15803d;color:#fff}
-.preparation-group.mode-optional .preparation-field label{background:var(--mode-optional);color:#3b2a00}
+.preparation-field>label{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin:0 -18px 16px;padding:16px 18px;gap:16px}
+.preparation-group.mode-required .preparation-field>label{background:#15803d;color:#fff}
+.preparation-group.mode-optional .preparation-field>label{background:var(--mode-optional);color:#3b2a00}
 .preparation-group .preparation-requirement{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:750;color:inherit;padding:0}
 .preparation-requirement .icon{width:20px;height:20px;margin:0;stroke-width:3}
 .decision-mark .icon{stroke-width:3}
 .meeting-wrap-step .cloud-map{height:60vh;min-height:340px}
-@media(max-width:650px){.meeting-wrap-step{padding:18px 12px}.preparation-field label{font-size:16px;gap:10px}.preparation-group .preparation-field{padding:0 12px 12px}.preparation-field label{margin:0 -12px 12px;padding:14px 12px}}
+@media(max-width:650px){.meeting-wrap-step{padding:18px 12px}.preparation-field>label{font-size:16px;gap:10px}.preparation-group .preparation-field{padding:0 12px 12px}.preparation-field>label{margin:0 -12px 12px;padding:14px 12px}}
 .cloud-map-controls .map-align{display:inline-flex;align-items:center;gap:6px;margin-right:auto}.cloud-map-controls .map-align .icon{margin:0}
 .project-list-tools label{display:inline-flex;align-items:center;gap:10px;margin:0;line-height:1}.project-list-tools select{margin:0!important}
 /* Profile menu: solid panel, icons on every row, help submenu to the side, red bold logout under a divider. */
@@ -1013,3 +1013,39 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 @media(max-width:700px){.map-log li{grid-template-columns:1fr;gap:2px}}
 .project-home .preparation-links label input[type=checkbox],.project-home .meeting-links label input[type=checkbox]{flex:none;width:18px;height:18px;min-height:0;margin:3px 0 0;padding:0}
 .preparation-links label span,.meeting-links label span{flex:1;min-width:0;text-align:left}
+/* Preparation: extra entries for a slot, typed evidence, and the map preview of how the answer connects. */
+.preparation-extra{display:flex;gap:6px;align-items:flex-start;margin-top:8px}
+.preparation-extra textarea{flex:1}
+.preparation-extra button{flex:none;margin:0;padding:8px}
+.preparation-more{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:14px}
+.preparation-values{display:grid;gap:6px;margin:6px 0 0;padding-left:20px;line-height:1.7}
+.material-list{display:grid;gap:10px}
+.material-entry{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.material-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.material-kinds label{position:relative;display:inline-flex}
+.material-kinds input{position:absolute;opacity:0;pointer-events:none}
+.material-kinds span{padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer}
+.material-kinds input:checked+span{border-color:var(--accent);background:var(--accent);color:#fff}
+.material-kinds input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.material-field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.material-field input,.material-field textarea{font-size:15px;color:var(--text,#1e1e1e)}
+.material-file{display:flex;align-items:center;gap:6px;margin:0;font-size:14px}
+.material-entry>button.text{justify-self:start;display:inline-flex;align-items:center;gap:4px;font-size:13px}
+.preparation-materials{display:grid;gap:8px;margin-top:6px}
+.material-view{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.material-view>.icon{flex:none;width:16px;height:16px;margin-top:3px;color:var(--muted)}
+.material-view a{color:var(--accent);word-break:break-all}
+.material-view blockquote{margin:0;padding-left:10px;border-left:3px solid #c7cdea}
+.material-view blockquote p{margin:0}
+.material-view cite{display:block;margin-top:4px;font-style:normal;font-size:12px;color:var(--muted)}
+.material-view .material-note{margin:4px 0 0;color:var(--muted);font-size:13px}
+.material-view p{margin:0}
+.material-download{display:inline-flex;align-items:center;gap:6px;margin:0;padding:4px 10px;font-size:13px}
+.material-download small{color:var(--muted)}
+.cloud-map-inspector .material-view,.meeting-inspector .material-view,.history-inspector .material-view{margin:10px 0}
+.preparation-preview{margin-top:14px}
+.preparation-preview h4{margin:0 0 4px;font-size:14px}
+.preparation-preview>p{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.preparation-preview .preview-map{height:300px;min-height:0;cursor:grab}
+.preparation-preview-empty{margin:0;font-size:13px;color:var(--muted)}
+.cloud-map-node.preview-new{opacity:.6;border-style:dashed}

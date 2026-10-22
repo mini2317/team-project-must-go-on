@@ -3,6 +3,8 @@ import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema
 const GRAPH=SESSION_DEFINITION.graph,CHAIN=GRAPH.formChain;
 
 export const nodeRole=node=>node?.span?.label||node?.role;
+// The typed material (링크, 인용문, 파일 …) saved beside the i-th span, when that span is a 자료 entry.
+const materialOf=(prep,i)=>prep.materials&&prep.spans[i]?.label==='evidence'?prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length]:undefined;
 // Adding a node on the map follows the session's chain (문제 → 이유 → 해결법 → 기대효과, 자료 off 문제):
 // what may come right after a role, and which roles must be written between two nodes to link them.
 export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...Object.entries(GRAPH.formBranches).filter(([,host])=>host===role).map(([branch])=>branch)];
@@ -119,12 +121,14 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
       if(prep.schema===AGENDA_SCHEMA){
         // One node per slot. The first keeps the proposal id; later slots of a sub-session get their own id, target and decision.
-        const roles=agendaRoles(mapping.agenda),links=mapping.links??prep.links;let previous=null;
+        const roles=agendaRoles(mapping.agenda),links=mapping.links??prep.links;let previous=[],current=[],role=null;
         for(const [i,span] of prep.spans.entries()){
           const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span.label);if(!item)continue;
           const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=i?mapping.nodeDecisions?.[nodeId]||mapping.decision:mapping.decision;
-          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(i?{}:{links})}:{}),...(previous?{follows:previous}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
-          previous=nodeId;
+          // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
+          if(span.label!==role){previous=current;current=[];role=span.label;}
+          const material=materialOf(prep,i);current.push(nodeId);
+          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(i?{}:{links})}:{}),...(previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
         }
         continue;
       }
@@ -134,7 +138,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       const definition=preparationDefinition(prep.schema),ROLE_ORDER=[...GRAPH.legacyRoles,...definition.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
-        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
+        const material=materialOf(prep,i);
+        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(material?{material}:{}),...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
       }
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
@@ -179,7 +184,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       else edges.push({from:target.id,to:node.id,relation:node.agenda.fills?'proposes_fill':preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation,temporary:node.decision?.status!=='accepted'});
     }
     // Slots answered together stay one path (solution -> its effect) even before they fill the map.
-    for(const node of nodes.filter(n=>n.follows&&nodes.some(m=>m.id===n.follows)))if(!edges.some(e=>e.from===node.follows&&e.to===node.id))edges.push({from:node.follows,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});
+    for(const node of nodes.filter(n=>n.follows))for(const from of node.follows)if(nodes.some(m=>m.id===from)&&!edges.some(e=>e.from===from&&e.to===node.id))edges.push({from,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});
     applyMapLinks({nodes,edges},opening.map?.links,filled);
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
