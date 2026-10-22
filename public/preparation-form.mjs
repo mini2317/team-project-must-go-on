@@ -3,7 +3,7 @@ import {materialPage} from '../functions/preparation-graph.mjs';
 
 // Every question can take several answers, written one page at a time (‹ 1/2 ›); each page becomes its own node.
 // A 자료 page is one piece of evidence: an optional description, then any links, quotes and files.
-export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',label:'인용문',icon:'quote'},{id:'file',label:'파일',icon:'file'}];
+export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',label:'인용문',icon:'quote'},{id:'image',label:'이미지',icon:'image'},{id:'file',label:'파일',icon:'file'}];
 export const MAX_FILE_BYTES=10*1024*1024;
 const KIND_ORDER=MATERIAL_KINDS.map(k=>k.id);
 const ordered=blocks=>[...blocks].sort((a,b)=>KIND_ORDER.indexOf(a.kind)-KIND_ORDER.indexOf(b.kind));
@@ -12,17 +12,20 @@ function blockText(m){
   if(m.kind==='link')return m.url?.trim()?[note,m.url.trim()].filter(Boolean).join('\n'):'';
   if(m.kind==='quote')return m.quote?.trim()?[`“${m.quote.trim()}”`,m.source?.trim()&&`— ${m.source.trim()}`].filter(Boolean).join('\n'):'';
   if(m.kind==='file')return m.file?`[파일] ${m.file.name}`:'';
+  if(m.kind==='image')return m.file?`[이미지] ${m.file.name}`:'';
   return note;
 }
-const blockMeta=m=>({kind:m.kind,...(m.text?.trim()?{text:m.text.trim()}:{}),...(m.kind==='link'?{url:m.url.trim()}:{}),...(m.kind==='quote'?{quote:m.quote.trim(),...(m.source?.trim()?{source:m.source.trim()}:{})}:{}),...(m.kind==='file'?{file:{path:m.file.path,name:m.file.name,size:m.file.size,type:m.file.type||''}}:{})});
+const blockMeta=m=>({kind:m.kind,...(m.text?.trim()?{text:m.text.trim()}:{}),...(m.kind==='link'?{url:m.url.trim()}:{}),...(m.kind==='quote'?{quote:m.quote.trim(),...(m.source?.trim()?{source:m.source.trim()}:{})}:{}),...(['file','image'].includes(m.kind)?{file:{path:m.file.path,name:m.file.name,size:m.file.size,type:m.file.type||''}}:{})});
 // The text an evidence page leaves in the answer (and on its node); the typed page travels beside it in preparation.materials.
 export const materialText=page=>[page?.text?.trim(),...ordered(page?.blocks||[]).map(blockText)].filter(Boolean).join('\n');
 const sizeLabel=bytes=>bytes>=1048576?`${(bytes/1048576).toFixed(1)}MB`:`${Math.max(1,Math.round(bytes/1024))}KB`;
 // How a saved block reads on a node panel or a record: a real link, a quote with its source, or a file to download.
 export function renderMaterial(m,{t,esc,icon}){
   const note=m.text?`<p class="material-note">${esc(m.text)}</p>`:'';
-  if(m.kind==='link'&&/^https?:\/\//i.test(m.url||''))return `<div class="material-view">${icon('map')}<div><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url)}</a>${note}</div></div>`;
+  if(m.kind==='link'&&/^https?:\/\//i.test(m.url||''))return `<div class="material-view">${icon('link')}<div><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url)}</a>${note}</div></div>`;
   if(m.kind==='quote')return `<div class="material-view"><blockquote><p>${esc(m.quote)}</p>${m.source?`<cite>${esc(m.source)}</cite>`:''}</blockquote></div>`;
+  // An image shows itself (loaded through the storage rules after render) and opens larger on click.
+  if(m.kind==='image'&&m.file)return `<figure class="material-image"><button type="button" data-workspace-action="image-open" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" aria-label="${t('{name} 크게 보기',{name:m.file.name})}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"></button><figcaption>${esc(m.file.name)}</figcaption></figure>`;
   if(m.kind==='file'&&m.file)return `<div class="material-view">${icon('file')}<div><button type="button" class="material-download" data-workspace-action="material-download" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}">${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></button></div></div>`;
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
@@ -55,7 +58,7 @@ export function formSubmission(draft){
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
-export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,footer=true}){
+export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,footer=true,rendered=()=>{}}){
   const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?agendaModes(agenda):formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='';
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
@@ -75,10 +78,10 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   const pager=(item,count,index)=>`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
   const evidencePage=page=>{
     const input=(m,i,field,label,type='text')=>type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="4000" aria-label="${t(label)}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" aria-label="${t(label)}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`;
-    const body=(m,i)=>m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file" role="status">${t('파일을 올리고 있어요.')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
+    const body=(m,i)=>m.kind==='image'&&m.file?.path?`<span class="block-image"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"><span>${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></span></span>`:m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file" role="status">${t('파일을 올리고 있어요.')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
     const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}"><span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
     // 파일 opens the file picker at once, so no empty file block is ever shown.
-    const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file aria-label="${t('파일 (10MB까지)')}"></label></div>`;
+    const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('이미지')}<input type="file" accept="image/*" class="file-input" data-add-file="image" aria-label="${t('이미지 (10MB까지)')}"></label><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file="file" aria-label="${t('파일 (10MB까지)')}"></label></div>`;
     return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t('어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks">${blocks}</div>`:''}${adds}`;
   };
   // A new required item can make a previously ready answer incomplete without deleting its saved values.
@@ -95,7 +98,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>`:`<button class="primary" type="submit">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`:'';
     root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':'내 제안')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>`:''}<form data-preparation-form novalidate>${ready?nodesView():groups}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
-    root.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();
+    root.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();rendered(root);
   }
   async function persist(){const input=formSubmission(d);if(input.answer.length>4000)throw new Error(t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));const result=await save(input);d.raw=input.answer;d.revision=result.answer.revision;}
   const changed=()=>{syncEvidence(d);d.raw=formSubmission(d).answer;remember(d);};
@@ -107,10 +110,11 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     if(field&&page()?.blocks[+e.target.dataset.index]){page().blocks[+e.target.dataset.index][field]=e.target.value;changed();}
   });
   root.addEventListener('change',async e=>{
-    if(e.target.dataset?.addFile===undefined)return;const file=e.target.files?.[0],current=page();if(!file||!current)return;
+    if(e.target.dataset?.addFile===undefined)return;const file=e.target.files?.[0],current=page(),kind=e.target.dataset.addFile==='image'?'image':'file';if(!file||!current)return;
+    if(kind==='image'&&!/^image\//.test(file.type||'')){error=t('이미지 파일을 골라 주세요.');render();return;}
     if(file.size>MAX_FILE_BYTES){error=t('파일은 10MB까지 올릴 수 있어요.');render();return;}
     if(!upload){error=t('파일을 올릴 수 없어요.');render();return;}
-    const m={kind:'file',uploading:true,file:{name:file.name,size:file.size}};current.blocks.push(m);error='';render();
+    const m={kind,uploading:true,file:{name:file.name,size:file.size}};current.blocks.push(m);error='';render();
     try{m.file=await upload(file);}catch(err){current.blocks.splice(current.blocks.indexOf(m),1);error=err.message||t('파일을 올리지 못했어요.');}finally{m.uploading=false;changed();render();}
   });
   // Returns whether the answer is now ready; a missing required item or a bad link stops it and is shown in place.

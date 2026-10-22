@@ -606,3 +606,25 @@ test('typed materials and repeated 해법 are accepted only in shape, and files 
  assert.deepEqual(saved.answer.preparation.materials.map(page=>[page.text||'',page.blocks.map(m=>m.kind)]),[['보고서 설명',['link','quote']],['',['file']]]);
  {const d=base();d.materials=[{text:'설명만 있는 자료',blocks:[]}];const ok=await call(owner,'projects.answer',{projectId,expectedRevision:saved.answer.revision,...formSubmission({...d,revision:saved.answer.revision})});assert.equal(ok.answer.preparation.materials[0].text,'설명만 있는 자료');}assert.equal(saved.answer.preparation.spans.filter(s=>s.label==='solution').length,2);
 });
+
+test('the owner takes an agenda out of the round: its answers stay stored but leave the meeting, and the last one cannot go',async()=>{
+ const owner=await savedUser('dropowner'),member=await savedUser('dropmember'),projectId=(await call(owner,'projects.create',{name:'안건 빼기',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
+ let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});
+ const cards=agendaCards(view.opening,'problem-solving'),picks=[cards.find(c=>c.subSession==='bridge'),cards.find(c=>c.role==='evidence')];let plan=view.opening.plan;
+ for(const c of picks)plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardId:c.id,choice:'queued'})).plan;
+ const {roundId}=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardIds:picks.map(c=>c.id)});
+ const ev=formDraft(null,null,picks[1]);ev.materials=[{text:'사진',blocks:[{kind:'image',file:{path:`projects/${projectId}/files/${member.uid}/x.txt`,name:'x.txt',size:5,type:'text/plain'}}]}];ev.stage='ready';
+ await rejects(call(member,'projects.answer',{projectId,roundId,agendaId:picks[1].id,proposalId:randomUUID(),...formSubmission(ev)}),'INVALID_ARGUMENT');
+ ev.materials[0].blocks[0].file.type='image/png';await call(member,'projects.answer',{projectId,roundId,agendaId:picks[1].id,proposalId:randomUUID(),...formSubmission(ev)});
+ const sol=formDraft(null,null,picks[0]);sol.fields.solution='방법';sol.stage='ready';await call(owner,'projects.answer',{projectId,roundId,agendaId:picks[0].id,...formSubmission(sol)});
+ await rejects(call(member,'agendas.drop',{projectId,roundId,agendaId:picks[1].id}),'PERMISSION_DENIED');
+ const dropped=await call(owner,'agendas.drop',{projectId,roundId,agendaId:picks[1].id});assert.deepEqual(dropped.agendas.map(a=>a.id),[picks[0].id]);assert.equal(dropped.plan.choices[picks[1].id],'deferred');
+ await rejects(call(owner,'agendas.drop',{projectId,roundId,agendaId:picks[0].id}),'FAILED_PRECONDITION');
+ view=await call(owner,'projects.get',{projectId});assert.ok(view.opening.preparations.some(p=>p.uid===member.uid),'the answer is kept');
+ meeting=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ assert.deepEqual(meeting.candidates.map(c=>c.uid),[owner.uid],'only the kept agenda joins the meeting');
+});

@@ -1116,3 +1116,58 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 @media(max-width:600px){.preparation-subhead{flex-direction:column;align-items:stretch}.answer-pager{align-self:flex-end}}
 .project-home .material-block textarea{min-height:24px;padding:4px 0}
 .material-block.kind-quote .block-icon{margin-top:4px}
+/* A node drawn outside a map keeps its card look but sits in the flow. */
+.cloud-map-node.static-node{position:static;width:auto;max-width:none;cursor:default;box-shadow:none}
+.remove-dialog .cloud-map-node.static-node{margin:4px 0 20px}
+.remove-dialog .static-node strong{display:block}
+/* Links fold under one toggle; each neighbour is a small node card with its arrow and tools. */
+.cloud-map-inspector .node-links,.figma-canvas .cloud-map-inspector .node-links{margin-top:6px;padding:6px 0 0;border-top:0}
+.cloud-map-inspector .links-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;margin:0;padding:6px 2px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:13px;font-weight:650;color:var(--text,#1e1e1e);text-align:left}
+.cloud-map-inspector .links-toggle small{color:var(--muted);font-weight:500}
+.cloud-map-inspector .links-toggle .icon{width:16px;height:16px;margin:0 0 0 auto;transition:transform .15s}
+.node-links:not(.is-open) .links-toggle .icon{transform:rotate(-90deg)}
+.node-links .link-row{display:flex;align-items:center;gap:6px;padding:0;border:0}
+.node-links .link-row .link-direction{flex:none;display:grid;place-items:center;width:18px;color:var(--muted)}
+.node-links .link-row .link-direction .icon{width:15px;height:15px;margin:0}
+.node-links .link-row .static-node{flex:1;min-width:0;font-size:13px}
+.node-links .link-row .static-node>span{padding:6px 10px;font-size:12px}
+.node-links .link-row .static-node>span .icon{width:14px;height:14px}
+.node-links .link-row .static-node strong{padding:6px 10px 8px;font-size:13px;font-weight:550;line-height:1.5}
+.node-links .link-tools{flex:none;display:flex;flex-direction:column;gap:2px}
+.cloud-map-inspector .node-links .links-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;margin-top:8px;font-size:13px}
+.danger-divider{height:0;margin:18px 16px 4px;border:0;border-top:2px solid #e3e6ec}
+.meeting-inspector .danger-divider{margin:18px 0 4px}
+/* Agenda tabs along the top of the preparation page; the × shows on hover or focus, like a browser tab. */
+.agenda-strip{position:sticky;top:0;z-index:4;margin:0 0 18px;padding:6px 0;background:var(--bg,#f6f7f9)}
+.agenda-strip ol{display:flex;gap:6px;margin:0;padding:0;list-style:none;overflow-x:auto}
+.agenda-tab{position:relative;display:flex;align-items:center;flex:none;max-width:260px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.agenda-tab-title{display:flex;align-items:center;gap:8px;min-width:0;min-height:38px;margin:0;padding:6px 34px 6px 12px;border:0;background:none;box-shadow:none;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agenda-tab-title span{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#eef0f4;font-size:12px;color:var(--muted)}
+.agenda-tab-close{position:absolute;right:6px;top:50%;display:grid;place-items:center;width:22px;height:22px;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--muted);transform:translateY(-50%);opacity:0;transition:opacity .12s}
+.agenda-tab:hover .agenda-tab-close,.agenda-tab:focus-within .agenda-tab-close{opacity:1}
+.agenda-tab-close:hover{background:#e7e9ee;color:var(--text,#1e1e1e)}
+.agenda-tab-close .icon{width:13px;height:13px;margin:0}
+@media(hover:none){.agenda-tab-close{opacity:1}}
+/* Images as evidence: thumbnails in blocks and panels, a grid in 자료, and a large view. */
+.material-block .block-image{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:14px}
+.material-block .block-image img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:#eef0f4}
+.material-image{margin:8px 0}
+.material-image button{display:block;width:100%;margin:0;padding:0;border:0;border-radius:8px;overflow:hidden;background:#eef0f4;box-shadow:none;cursor:zoom-in}
+.material-image img{display:block;width:100%;max-height:220px;object-fit:cover}
+.material-image figcaption{margin-top:4px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.image-missing{display:block;padding:12px;font-size:13px;color:var(--muted)}
+.materials-view{max-width:1100px;margin:auto;display:grid;gap:28px}
+.materials-group h3{margin:0 0 12px;font-size:17px}
+.materials-group h3 small{color:var(--muted);font-weight:500}
+.materials-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.materials-group.kind-link .materials-list,.materials-group.kind-quote .materials-list,.materials-group.kind-file .materials-list{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.materials-item{padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.materials-item .material-view{margin:0;border:0;padding:0;background:none}
+.materials-item .material-image{margin:0}
+.material-source{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.image-viewer{max-width:min(92vw,1100px);padding:12px;border:0;border-radius:14px}
+.image-viewer::backdrop{background:rgba(15,20,30,.6)}
+.image-viewer img{display:block;max-width:100%;max-height:78vh;margin:auto;border-radius:8px}
+.image-viewer footer{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+.image-viewer footer span{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+.image-viewer footer button{display:inline-flex;align-items:center;gap:6px;margin:0}

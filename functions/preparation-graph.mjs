@@ -71,6 +71,20 @@ export function draftPrompt(model,plan,i){
   if(text&&[...text.matchAll(/\{(\w+)\}/g)].every(([,key])=>values[key]))return {text,values};
   const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===draft.role);return {text:item?.question||'',values:{},hint:item?.hint||''};
 }
+// An empty slot is drawn once per place: it goes when a node of its role already sits between the same neighbors
+// (a deleted sibling of a 해법 that is still there), or when another empty slot already does. Slots an answer is filling stay.
+export function dedupeGaps(model){
+  const place=id=>`${model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from).sort()}>${model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to).sort()}`;
+  const filling=new Set(model.nodes.map(n=>n.fillTarget??n.agenda?.targetId).filter(Boolean)),taken=new Set(model.nodes.filter(n=>!n.temporary&&n.kind!=='memo').map(n=>`${nodeRole(n)}|${place(n.id)}`));
+  for(const node of model.nodes.filter(n=>n.temporary)){
+    const at=place(node.id),key=`${nodeRole(node)}|${at}`;if(at==='>'||filling.has(node.id))continue;
+    if(!taken.has(key)){taken.add(key);continue;}
+    for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===node.id||model.edges[i].to===node.id)model.edges.splice(i,1);
+    for(const memo of model.nodes.filter(n=>n.kind==='memo'&&n.memo?.parentId===node.id))memo.memo={...memo.memo,parentId:null};
+    model.nodes.splice(model.nodes.indexOf(node),1);
+  }
+  return model;
+}
 // Nodes the owner added on the map, with their links; a link whose other end is gone is dropped.
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),relation=role=>items.find(i=>i.id===role)?.relation,has=id=>model.nodes.some(n=>n.id===id);
@@ -192,6 +206,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     // Slots answered together stay one path (solution -> its effect) even before they fill the map.
     for(const node of nodes.filter(n=>n.follows))for(const from of node.follows)if(nodes.some(m=>m.id===from)&&!edges.some(e=>e.from===from&&e.to===node.id))edges.push({from,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});
     applyMapLinks({nodes,edges},opening.map?.links,filled);
+    dedupeGaps({nodes,edges});
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
@@ -225,6 +240,7 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
     // A node linked to any other node leaves an empty slot in its place; only unlinked nodes and memos disappear.
     if(node.kind!=='memo'&&(into.some(e=>!e.memo)||out.some(e=>!e.memo))){
       const role=node.span?.label||node.role,item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===role);
+      for(const key of ['uid','material','edit','decision'])delete node[key];
       Object.assign(node,{kind:'gap',temporary:true,deleted:true,content:'',role,anchor:into.find(e=>!e.memo)?.from||node.anchor||out.find(e=>!e.memo)?.to,question:item?.question||node.label,reason:'지운 내용이 있던 자리예요.'});delete node.span;delete node.decision;continue;
     }
     for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===id||model.edges[i].to===id)model.edges.splice(i,1);

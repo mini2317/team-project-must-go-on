@@ -32,6 +32,12 @@ export async function uploadProjectFile(projectId,file) {
   await sdk.uploadBytes(sdk.ref(bucket,path),file,{contentType:file.type||'application/octet-stream'});
   return {path,name:String(file.name||'file').slice(0,200),size:file.size,type:String(file.type||'').slice(0,100)};
 }
+// Images are read through the same rules and shown from a local object URL, cached per path for this page.
+const objectUrls=new Map();
+export function projectFileUrl(path){
+  if(!objectUrls.has(path))objectUrls.set(path,storage().then(({sdk,bucket})=>sdk.getBlob(sdk.ref(bucket,path))).then(blob=>URL.createObjectURL(blob)).catch(error=>{objectUrls.delete(path);throw error;}));
+  return objectUrls.get(path);
+}
 export async function downloadProjectFile(path,name) {
   const {sdk,bucket}=await storage(),blob=await sdk.getBlob(sdk.ref(bucket,path)),url=URL.createObjectURL(blob),link=Object.assign(document.createElement('a'),{href:url,download:name||'file'});
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
