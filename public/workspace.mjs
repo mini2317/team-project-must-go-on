@@ -203,18 +203,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function preparationLinks(agenda){
     if(!agenda)return null;const graph=openingGraph(opening,project.projectType),options=linkOptions(graph,agenda.role);
     const info=id=>{const n=graph.nodes.find(n=>n.id===id);return n&&{id,label:t(n.label||'제안'),content:n.content||t('메모')};};
-    return {suggested:suggestedLinks(graph,agenda).map(info).filter(Boolean),options:options.map(n=>info(n.id)),mountPreview:(el,input)=>mountPreparationPreview(el,input,agenda)};
+    return {suggested:suggestedLinks(graph,agenda).map(info).filter(Boolean),options:options.map(n=>info(n.id))};
   }
   // A preview of the answer on the map as if it were adopted: the shared map runs the same rules, and only the answer's nodes and their neighbors are shown, the answer's half-transparent.
-  function mountPreparationPreview(el,input,agenda){
+ function mountPreparationPreview(el,input,agenda,{choosing=false,chosen=[]}={}){
     if(!el?.isConnected)return;
-    if(!input.preparation.spans.length){el.innerHTML=`<p class="preparation-preview-empty">${t('내용을 적으면 맵에 어떻게 이어지는지 여기에 보여요.')}</p>`;return;}
-    const draft={id:'preview',uid:state.user.uid,roundId:opening.roundId,revision:0,content:input.answer,preparation:input.preparation,agenda,decision:{status:'accepted'}};
-    const graph=openingGraph({...opening,schema:'purpose-v1',answers:[],sharedMappings:[...(opening.sharedMappings||[]),draft]},project.projectType),mine=id=>id==='purpose:preview'||id.startsWith('purpose:preview:');
-    const keep=new Set(graph.nodes.filter(n=>mine(n.id)).map(n=>n.id));for(const e of graph.edges)if(!e.memo&&(mine(e.from)||mine(e.to))){keep.add(e.from);keep.add(e.to);}
+    const draft={id:'preview',uid:state.user.uid,roundId:opening.roundId,revision:0,content:input.answer,preparation:input.preparation,...(agenda?{agenda}:{}),decision:{status:'accepted'}};
+    const graph=openingGraph({...opening,schema:'purpose-v1',answers:[],sharedMappings:[...(opening.sharedMappings||[]),draft]},project.projectType),mine=id=>id==='purpose:preview'||id.startsWith('purpose:preview:')||id.startsWith('gap:purpose:preview:');
+    // While choosing, every node this answer may attach to is shown and can be clicked; the chosen ones are marked.
+    const options=choosing&&agenda?linkOptions(graph,agenda.role).filter(n=>!mine(n.id)).map(n=>n.id):[];
+    const keep=new Set([...graph.nodes.filter(n=>mine(n.id)).map(n=>n.id),...options]);for(const e of graph.edges)if(!e.memo&&(mine(e.from)||mine(e.to))){keep.add(e.from);keep.add(e.to);}
     const model={nodes:graph.nodes.filter(n=>keep.has(n.id)),edges:graph.edges.filter(e=>keep.has(e.from)&&keep.has(e.to))};
-    const card=n=>`<div class="cloud-map-node ${n.kind}${mine(n.id)?' preview-new':''}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}" data-cloud-node="${esc(n.id)}"><span>${icon(n.temporary?'info':n.type==='solution'?'solution':'problem')} ${t(n.label||'제안')}</span>${n.temporary?'':`<strong>${esc(n.content||'')}</strong>`}</div>`;
-    el.innerHTML=`<h4>${t('맵 미리보기')}</h4><p>${t('반투명 노드가 이번에 준비한 내용이에요. 회의에서 채택하면 이렇게 이어져요.')}</p><div class="cloud-map preview-map" data-preview-map data-wrap-map tabindex="0" aria-label="${t('맵 미리보기')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${model.nodes.map(card).join('')}</div></div></div>`;
+    const card=n=>{const pick=options.includes(n.id);return `<div class="cloud-map-node ${n.kind}${mine(n.id)?' preview-new':''}${pick?' preview-pick':''}${pick&&chosen.includes(n.id)?' is-picked':''}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}" data-cloud-node="${esc(n.id)}" ${pick?`data-preview-pick="${esc(n.id)}" role="checkbox" tabindex="0" aria-checked="${chosen.includes(n.id)}"`:''}><span>${icon(pick&&chosen.includes(n.id)?'check':n.temporary?'info':n.type==='solution'?'solution':'problem')} ${t(n.label||'제안')}</span>${n.temporary?'':`<strong>${esc(n.content||'')}</strong>`}</div>`;};
+    el.innerHTML=`<p class="preview-key">${t('반투명 노드가 이번에 준비한 내용이에요. 회의에서 채택하면 이렇게 이어져요.')}</p><div class="cloud-map preview-map" data-preview-map data-wrap-map tabindex="0" aria-label="${t('맵 미리보기')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${model.nodes.map(card).join('')}</div></div></div>`;
     mountOpeningGraph(el.querySelector('[data-preview-map]'),model,{},{});
   }
   function endAdding(){adding=null;addMenu=false;for(const id of Object.keys(graphPositions))if(id.startsWith('draft:'))delete graphPositions[id];}
@@ -249,7 +250,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(adding&&owner&&shared)inspector=addPanel(graph.base||graph);
     else if(selected){
       const row=(symbol,label,value)=>`<div><dt>${icon(symbol)} ${t(label)}</dt><dd>${value}</dd></div>`,verdict=selected.decision?.status,card=selected.temporary?agendaCards(opening,project.projectType).find(c=>c.targetId===selected.id&&c.fills):null,queued=card&&opening.plan?.choices[card.id]==='queued';
-      const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p><p>${esc(t(selected.question))}</p><p>${esc(t(selected.reason))}</p>${shared&&owner&&card?`<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`:!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:''}`:`${selected.material?renderMaterial(selected.material,{t,esc,icon}):''}<dl class="inspector-facts">${verdict?row('check','상태',`${decisionMark(verdict,t,icon)} ${t({accepted:'채택',deferred:'보류',rejected:'제외'}[verdict])}`):''}${selected.reason&&selected.kind!=='memo'?row('info','판단 이유',esc(selected.reason)):''}${selected.uid?row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))):''}</dl>`;
+      const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p><p>${esc(t(selected.question))}</p><p>${esc(t(selected.reason))}</p>${shared&&owner&&card?`<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`:!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:''}`:`${(selected.materials||[]).map(m=>renderMaterial(m,{t,esc,icon})).join('')}<dl class="inspector-facts">${verdict?row('check','상태',`${decisionMark(verdict,t,icon)} ${t({accepted:'채택',deferred:'보류',rejected:'제외'}[verdict])}`):''}${selected.reason&&selected.kind!=='memo'?row('info','판단 이유',esc(selected.reason)):''}${selected.uid?row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원'))):''}</dl>`;
       const recorded=(opening.history||[]).some(m=>m.id===selected.meetingId),source=selected.meetingId?`<button type="button" class="node-record-link" data-workspace-action="node-record" data-id="${esc(selected.meetingId)}" data-node-id="${esc(selected.id)}" ${recorded?'':`disabled title="${t('회의를 마치면 기록을 볼 수 있어요.')}"`}>${icon('history')} ${t(recorded?'회의 기록 보기':'진행 중 회의')}</button>`:'';
       const removal=owner&&shared&&!selected.temporary&&selected.kind!=='question'?`<button class="node-remove" data-workspace-action="map-remove" data-id="${esc(selected.id)}">${icon('close')} ${t(selected.kind==='memo'?'메모 지우기':'노드 지우기')}</button>${mapRemoving===selected.id?`<dialog class="remove-dialog" data-remove-dialog data-cancel="map-remove-cancel" aria-labelledby="remove-dialog-title"><h3 id="remove-dialog-title">${t(selected.kind==='memo'?'이 메모를 지울까요?':'이 노드를 지울까요?')}</h3><p class="remove-dialog-target"><span>${t(selected.label||'제안')}</span>${esc((selected.content||'').slice(0,80))}</p>${selected.kind==='memo'?'':`<p>${t('다른 노드와 이어져 있으면 그 자리는 빈칸으로 남아요.')}</p>`}<footer><button autofocus data-workspace-action="map-remove-cancel">${t('취소')}</button><button class="danger" data-workspace-action="map-remove-confirm" data-id="${esc(selected.id)}">${t('지우기')}</button></footer></dialog>`:''}`:'';
       const addition=owner&&shared&&addable(selected)&&!inMeeting(selected.id)?`<div class="node-add-split"><button type="button" class="node-add" data-workspace-action="node-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('노드 추가')}</button><button type="button" class="node-add-more" data-workspace-action="node-add-menu" aria-label="${t('다른 추가 방법')}" aria-haspopup="menu" aria-expanded="${addMenu}">${icon('up')}</button>${addMenu?`<div class="node-add-menu" role="menu"><button type="button" role="menuitem" data-workspace-action="node-add-sibling" data-id="${esc(selected.id)}">${icon('plus')} ${t('같은 연결로 {label} 하나 더',{label:t(selected.label||'제안')})}</button></div>`:''}</div>`:'';
@@ -315,10 +316,33 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(activeAgenda())firstDraft.agendaId=activeAgenda().id;
     return firstDraft;
   }
+  // Each agenda's own answer: the one already saved, else its draft, else a new slot ('' first, as the single form uses).
+  function agendaSlots(){
+    const prefix=`teamflow.first-purpose.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}`,mine=opening.answers.filter(a=>a.uid===state.user.uid);
+    return activeAgendas().map(agenda=>{
+      const own=mine.find(a=>agendaIdFor(a)===agenda.id);let id=own?own.proposalId||'':Object.keys(proposalDrafts).find(key=>proposalDrafts[key]?.agendaId===agenda.id);
+      if(id===undefined)id=mine.some(a=>!a.proposalId)||Object.hasOwn(proposalDrafts,'')?crypto.randomUUID():'';
+      if(!proposalDrafts[id]){let cached;try{cached=JSON.parse(globalThis.localStorage?.getItem(prefix+(id?'.'+id:''))||'null');}catch{}proposalDrafts[id]=firstSessionDraft(own,cached,project.projectType==='problem-solving',agenda);}
+      proposalDrafts[id].agendaId=agenda.id;return {id,agenda,draft:proposalDrafts[id]};
+    });
+  }
+  function agendaFormsActions(){
+    const ready=agendaSlots().every(slot=>slot.draft.stage==='ready');
+    return `<footer class="agenda-forms-actions" data-agenda-forms-actions>${ready?`<button type="button" data-workspace-action="agendas-edit">${t('수정하기')}</button>`:`<button type="button" class="primary" data-workspace-action="agendas-finish">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`;
+  }
+  function renderAgendaForms(){
+    return `<div class="agenda-forms">${agendaSlots().map((slot,i)=>`<section class="agenda-form"><div class="agenda-context"><span>${t('안건 {n}',{n:i+1})}</span><h3>${t(slot.agenda.title)}</h3>${slot.agenda.source?`<p>${esc(slot.agenda.source)}</p>`:''}</div><div data-first-session data-proposal="${esc(slot.id)}"></div></section>`).join('')}${agendaFormsActions()}</div>`;
+  }
+  // One agenda (or the first round) is one form; several agendas are one page of forms that finish together.
+  let formControllers=[];
   function bindFirstSession(){
-    ensureFirstDraft();
-    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}${selectedProposal?'.'+selectedProposal:''}`;
-    const editorEpoch=epoch,editorUid=state.user.uid,editorProposal=selectedProposal,editorRound=opening.roundId||null,editorAgenda=activeAgenda();
+    ensureFirstDraft();formControllers=[];
+    if(activeAgendas().length>1){for(const slot of agendaSlots())formControllers.push(bindForm(app.querySelector(`[data-first-session][data-proposal="${slot.id}"]`),slot.id,slot.agenda,slot.draft,false));return;}
+    formControllers.push(bindForm(app.querySelector('[data-first-session]'),selectedProposal,activeAgenda(),firstDraft,true));
+  }
+  function bindForm(root,editorProposal,editorAgenda,draft,single){
+    const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}${editorProposal?'.'+editorProposal:''}`;
+    const editorEpoch=epoch,editorUid=state.user.uid,editorRound=opening.roundId||null;
     const send=async(action,input)=>{
       const result=await call(action,{projectId:project.id,roundId:editorRound,...(editorAgenda?{agendaId:editorAgenda.id}:{}),...(editorProposal?{proposalId:editorProposal}:{}),...input});
       if(editorEpoch!==epoch||state.user?.uid!==editorUid)throw new Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));
@@ -328,8 +352,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const entry=app.querySelector('[data-meeting-entry]');if(entry)entry.outerHTML=renderMeetingEntry();
       return result;
     };
-    mountFirstSession(app.querySelector('[data-first-session]'),firstDraft,{t,icon,esc,question:personalQuestion(opening.requirements),offerForm:project.projectType==='problem-solving',requirements:editorAgenda?{items:{[editorAgenda.role]:'required'}}:opening.requirements,canEditScope:project.ownerId===state.user.uid&&!editorAgenda,agenda:editorAgenda,links:preparationLinks(editorAgenda),upload:file=>uploadProjectFile(project.id,file),
-      remember:draft=>{proposalDrafts[selectedProposal]=draft;const list=app.querySelector('[data-proposals]');if(list)list.outerHTML=renderProposals();const tabs=app.querySelector('.preparation-agendas');if(tabs)tabs.outerHTML=renderAgendaTabs();const flow=app.querySelector('[data-discussion-flow]');if(flow&&flow.dataset.stage!==String(discussionStage())){flow.dataset.stage=String(discussionStage());flow.innerHTML=discussionFlow();}const entry=app.querySelector('[data-meeting-entry]');if(entry&&!draft.busy)entry.outerHTML=renderMeetingEntry();try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));globalThis.localStorage?.setItem(`teamflow.first-proposals.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}`,JSON.stringify({ids:Object.keys(proposalDrafts),active:selectedProposal,agenda:activeAgenda()?.id||null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
+    return mountFirstSession(root,draft,{t,icon,esc,question:personalQuestion(opening.requirements),offerForm:project.projectType==='problem-solving',requirements:editorAgenda?{items:{[editorAgenda.role]:'required'}}:opening.requirements,canEditScope:project.ownerId===state.user.uid&&!editorAgenda,agenda:editorAgenda,links:preparationLinks(editorAgenda),preview:(el,input,choice)=>mountPreparationPreview(el,input,editorAgenda,choice),upload:file=>uploadProjectFile(project.id,file),footer:single,
+      remember:draft=>{proposalDrafts[editorProposal]=draft;const actions=app.querySelector('[data-agenda-forms-actions]');if(actions&&!draft.busy)actions.outerHTML=agendaFormsActions();const list=app.querySelector('[data-proposals]');if(list)list.outerHTML=renderProposals();const tabs=app.querySelector('.preparation-agendas');if(tabs)tabs.outerHTML=renderAgendaTabs();const flow=app.querySelector('[data-discussion-flow]');if(flow&&flow.dataset.stage!==String(discussionStage())){flow.dataset.stage=String(discussionStage());flow.innerHTML=discussionFlow();}const entry=app.querySelector('[data-meeting-entry]');if(entry&&!draft.busy)entry.outerHTML=renderMeetingEntry();try{globalThis.localStorage?.setItem(draftKey,JSON.stringify({...draft,busy:false,pen:null}));globalThis.localStorage?.setItem(`teamflow.first-proposals.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}`,JSON.stringify({ids:Object.keys(proposalDrafts),active:single?editorProposal:selectedProposal,agenda:activeAgenda()?.id||null}));}catch{const status=app.querySelector('[data-first-status]');if(status)status.textContent=t('작성 중인 내용을 이 브라우저에 저장할 수 없습니다.');}},
       addAnother:(options={})=>{const pending=options.fresh?undefined:Object.entries(proposalDrafts).find(([id,d])=>id!==selectedProposal&&inAgenda(d)&&d.stage!=='ready')?.[0]??ownAnswers().find(a=>(a.proposalId||'')!==selectedProposal&&a.preparation?.stage!=='ready')?.proposalId;selectedProposal=pending??crypto.randomUUID();firstDraft=null;renderProject();},
       save:input=>send('projects.answer',input).catch(error=>{throw new Error(errorText(error));}),
       goMap:()=>{projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();}
@@ -355,6 +379,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(editingRequirements)return renderRequirements();
     if(opening.meeting&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:project.ownerId===state.user.uid,selected:meetingSelection,drafts:meetingDrafts,confirming:meetingConfirming,editing:meetingEditing,removing:meetingRemoving,memoActions:memoActions(node),gapAction:gapAction(node),linkActions:meetingLinkActions(node),map:meetingConfirming?renderIdeas():'',t,esc,icon});}
     // The first-session navigator already lists the scope and holds the edit button.
+    if((project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&activeAgendas().length>1)return renderAgendaForms();
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderAgendaTabs()+(activeAgenda()?`<div class="agenda-context"><h3>${t(activeAgenda().title)}</h3><p>${esc(activeAgenda().source)}</p></div>`:'')+renderProposals()+renderOpening();
     const items=preparationItems(opening.requirements);
     return `<section class="session-scope-summary"><header><h3>${t('이번에 준비할 내용')}</h3>${project.ownerId===state.user.uid?`<button class="text" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header><dl>${PREPARATION_MODES.map(mode=>{const labels=PREPARATION_ITEMS.filter(item=>items[item.id]===mode.id).map(item=>t(item.label));return labels.length?`<div><dt><span class="mode-symbol mode-${mode.id}">${mode.symbol}</span> ${t(mode.label)}</dt><dd>${labels.join(' / ')}</dd></div>`:'';}).join('')}</dl></section>${renderOpening()}`;
@@ -488,6 +513,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='node-add-append'){adding={...adding,mode:'append',role:button.dataset.role,texts:[]};renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-cancel'){endAdding();renderProject();return;}
     if(action==='material-download'){try{await downloadProjectFile(button.dataset.id,button.dataset.tab);}catch(error){message(errorText(error));}return;}
+    // One 준비 마치기 for every agenda: each form checks itself, and the first one that is not ready stops and shows why.
+    if(action==='agendas-finish'||action==='agendas-edit'){
+      for(const [i,form] of formControllers.entries()){if(!form)continue;if(action==='agendas-edit'){if(form.ready())await form.edit();continue;}if(form.ready())continue;if(!await form.finish()){app.querySelectorAll?.('.agenda-form')[i]?.scrollIntoView?.({block:'start'});break;}}
+      const actions=app.querySelector('[data-agenda-forms-actions]');if(actions)actions.outerHTML=agendaFormsActions();return;
+    }
     if(action==='link-remove'){const [from,to]=button.dataset.id.split('>');await mapLink({op:'remove',from,to});return;}
     if(action==='link-retarget'){const [from,to]=button.dataset.id.split('>');endAdding();adding={mode:'retarget',from:button.dataset.tab==='from'?from:to,edge:{from,to},keep:button.dataset.tab,texts:[]};mapEditing=null;renderProject();return;}
     if(action==='node-link-save'&&adding){const plan=additionPlan(openingGraph(opening,project.projectType,state.user.uid,mapPreview),adding);if(plan?.link)await mapLink({op:'add',...plan.link});return;}

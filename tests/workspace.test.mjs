@@ -734,11 +734,12 @@ test('forms reject repeated incomplete completion, retain drafts, and permit emp
 });
 test('preparation forms hide excluded saved content and group required questions before recommended ones',()=>{
  for(const stage of ['write','ready']){
-  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'보존할 해결법',evidence:'보존할 자료'});d.stage=stage;const before=structuredClone(d),root={innerHTML:'',querySelectorAll:()=>[],addEventListener(){}};
-  mountPreparationForm(root,d,{t:x=>x,icon:name=>`<svg data-icon="${name}"></svg>`,esc:String,requirements:{items:{importance:'optional',effect:'required',solution:'later',evidence:'later'}},save:async()=>{}});
+  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'보존할 해결법',evidence:'보존할 자료'});d.stage=stage;const before=structuredClone(d),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){}};
+  mountPreparationForm(root,d,{t:x=>x,icon:name=>`<svg data-icon="${name}"></svg>`,esc:String,requirements:{items:{importance:'optional',effect:'required',solution:'later',evidence:'later'}},save:async()=>{},preview:()=>{}});
   assert.doesNotMatch(root.innerHTML,/보존할 해결법|보존할 자료|preparation-solution|preparation-evidence/);
-  assert.ok(root.innerHTML.indexOf('preparation-effect')<root.innerHTML.indexOf('preparation-importance'));assert.match(root.innerHTML,/preparation-group mode-optional/);assert.match(root.innerHTML,/data-icon="check"/);assert.match(root.innerHTML,/data-icon="triangle"/);
-  assert.doesNotMatch(root.innerHTML,/preparation-question-icon/);assert.match(root.innerHTML,/<small class="preparation-requirement"><svg data-icon="check"><\/svg> 필수<\/small>/);
+  if(stage==='write'){assert.ok(root.innerHTML.indexOf('preparation-effect')<root.innerHTML.indexOf('preparation-importance'));assert.match(root.innerHTML,/preparation-group mode-optional/);assert.match(root.innerHTML,/data-icon="check"/);assert.match(root.innerHTML,/data-icon="triangle"/);
+   assert.doesNotMatch(root.innerHTML,/preparation-question-icon/);assert.match(root.innerHTML,/<small class="preparation-requirement"><svg data-icon="check"><\/svg> 필수<\/small>/);}
+  else assert.match(root.innerHTML,/data-preparation-preview/,'a ready answer reads as nodes');
   assert.deepEqual(d,before);assert.ok(formSubmission(d).answer.includes('보존할 해결법'));
  }
 });
@@ -861,14 +862,16 @@ test('home sorting changes order without mutating project data',async()=>{
  f.handlers.change({target:{matches:()=>true,value:'name'}});assert.deepEqual(order(),['a','b','c']);f.handlers.change({target:{matches:()=>true,value:'created'}});assert.deepEqual(order(),['a','c','b']);assert.deepEqual(projects,before);
 });
 
-test('batch preparation shows agenda tabs and only enables a meeting when every agenda is represented',async()=>{
+test('several agendas are one form with one 준비 마치기, and a meeting needs every agenda represented',async()=>{
  const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],d=formDraft(null,null,agendas[0]);d.fields.solution='첫 답변';d.stage='ready';const saved=formSubmission(d),id=randomUUID(),answers=[{uid:'owner',agendaId:'one',agenda:agendas[0],content:saved.answer,revision:1,preparation:saved.preparation},{uid:'owner',proposalId:id,agendaId:'two',agenda:agendas[1],content:saved.answer,revision:1,preparation:{...saved.preparation,stage:'write'}}];
  const opening={schema:'purpose-v1',phase:'active',roundId:'a'.repeat(24),agendas,agenda:agendas[0],requirements:{items:{solution:'required'}},answers,mappings:[],preparations:answers.map(a=>({uid:a.uid,proposalId:a.proposalId,agendaId:a.agendaId,stage:a.preparation.stage,revision:1}))};
- const f=await projectFixture(opening);await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/preparation-agendas/);assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.match(f.app.innerHTML,/meeting-start" disabled/);assert.doesNotMatch(f.app.innerHTML,/이번에 다룰 질문과 준비할 내용을 정해요/);
- await f.click('preparation-agenda',undefined,'two');assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="preparation-agenda" data-id="two"/);assert.doesNotMatch(f.app.innerHTML,/data-proposals/);
- opening.preparations[1].stage='ready';opening.answers[1].preparation.stage='ready';const ready=await projectFixture(opening);await ready.click('project-tab','sessions');assert.match(ready.app.innerHTML,/2\/2개 안건 준비 완료/);assert.doesNotMatch(ready.app.innerHTML,/meeting-start" disabled/);
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');
+ assert.doesNotMatch(f.app.innerHTML,/preparation-agendas/,'no agenda tabs');assert.equal((f.app.innerHTML.match(/class="agenda-form"/g)||[]).length,2);
+ assert.match(f.app.innerHTML,/<h3>첫 안건<\/h3>[\s\S]*data-first-session data-proposal=""[\s\S]*<h3>둘째 안건<\/h3>[\s\S]*data-first-session data-proposal="[^"]+"/);
+ assert.equal((f.app.innerHTML.match(/data-workspace-action="agendas-finish"/g)||[]).length,1,'one finish button for all agendas');
+ assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.match(f.app.innerHTML,/meeting-start" disabled/);assert.doesNotMatch(f.app.innerHTML,/data-proposals/);
+ opening.preparations[1].stage='ready';opening.answers[1].preparation.stage='ready';const ready=await projectFixture(opening);await ready.click('project-tab','sessions');assert.match(ready.app.innerHTML,/2\/2개 안건 준비 완료/);assert.doesNotMatch(ready.app.innerHTML,/meeting-start" disabled/);assert.match(ready.app.innerHTML,/data-workspace-action="agendas-edit"/);
 });
-
 test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',phase:'planning',answers:[],sharedMappings:[candidate],meeting:{id:'m',phase:'completed'},plan:{revision:2,choices:{}}},cards=agendaCards(opening,'problem-solving').slice(0,2);opening.plan.choices=Object.fromEntries(cards.map(c=>[c.id,'queued']));
  const f=await projectFixture(opening,'owner',{call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/담은 안건 함께 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
@@ -1086,15 +1089,17 @@ test('an agenda answer attaches where preparation or the meeting points it inste
  const meeting={id:'m',candidates:[{id:'n',uid:'owner',revision:1,content:input.answer,preparation:{...input.preparation,links:undefined},agenda:card}],decisions:{},requirements:{items:{solution:'required'}},links:{n:['memo:x']}};
  assert.deepEqual(meetingMappings(meeting)[0].links,['memo:x']);assert.ok(meetingGraph(meeting).nodes.find(n=>n.id==='purpose:n').customLinks);
 });
-test('the preparation form asks whether the suggested node is right and saves another choice',async()=>{
- const card={id:'gap:x',role:'solution',targetId:'gap:x',fills:true,modes:{solution:'required'}},d=formDraft(null,null,card),handlers={},calls=[];let checked=[];
- const root={innerHTML:'',querySelectorAll:selector=>selector==='[data-preparation-link]:checked'?checked:[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
- mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,agenda:card,links:{suggested:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'}],options:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'},{id:'b',label:'해결이 필요한 이유',content:'길어진다'}]},save:async input=>{calls.push(input);return {answer:{revision:calls.length}};}});
- assert.match(root.innerHTML,/이 판단이 해당 노드와 연결되는 것이 맞나요/,'shown while writing too');
- d.fields.solution='카드로 고른다';await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.match(root.innerHTML,/이 판단이 해당 노드와 연결되는 것이 맞나요\?[\s\S]*반복한다/);assert.equal(calls[0].preparation.links,undefined);
- const click=action=>handlers.click({target:{closest:()=>({dataset:{preparationAction:action}})}});await click('links-edit');assert.match(root.innerHTML,/data-preparation-link value="a" checked/);
- checked=[{value:'a'},{value:'b'}];await click('links-save');assert.deepEqual(calls.at(-1).preparation.links,['a','b']);assert.match(root.innerHTML,/길어진다/);
- checked=[{value:'a'}];await click('links-edit');await click('links-save');assert.equal(calls.at(-1).preparation.links,undefined,'choosing the suggestion again clears the override');
+test('after 준비 마치기 the answer reads as nodes, and the node it links to is changed by clicking nodes',async()=>{
+ const card={id:'gap:x',role:'solution',targetId:'gap:x',fills:true,modes:{solution:'required'}},d=formDraft(null,null,card),handlers={},calls=[],previews=[];
+ const root={innerHTML:'',querySelectorAll:()=>[],querySelector:selector=>selector==='[data-preparation-preview]'?{}:{focus(){}},addEventListener:(event,fn)=>handlers[event]=fn};
+ mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,agenda:card,links:{suggested:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'}],options:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'},{id:'b',label:'해결이 필요한 이유',content:'길어진다'}]},preview:(el,input,choice)=>previews.push({links:input.preparation.links,...choice}),save:async input=>{calls.push(input);return {answer:{revision:calls.length}};}});
+ assert.doesNotMatch(root.innerHTML,/이어질 노드|이 판단이 해당 노드와/,'nothing about links while writing');assert.equal(previews.length,0);
+ d.fields.solution='카드로 고른다';await handlers.submit({preventDefault(){},target:{matches:()=>true}});
+ assert.match(root.innerHTML,/맵에 이렇게 들어가요[\s\S]*이 판단이 해당 노드와 연결되는 것이 맞나요\?/);assert.doesNotMatch(root.innerHTML,/<textarea/);assert.deepEqual(previews.at(-1),{links:undefined,choosing:false,chosen:['a']});
+ const click=target=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?(target.pick?{dataset:{previewPick:target.pick}}:null):target.action?{dataset:{preparationAction:target.action}}:null}});
+ await click({action:'links-edit'});assert.deepEqual(previews.at(-1),{links:undefined,choosing:true,chosen:['a']},'choosing the suggestion previews as no override');
+ await click({pick:'b'});assert.deepEqual(previews.at(-1).chosen,['a','b']);assert.deepEqual(previews.at(-1).links,['a','b'],'the preview follows the choice being made');await click({pick:'a'});await click({action:'links-save'});assert.deepEqual(calls.at(-1).preparation.links,['b']);
+ await click({action:'links-edit'});await click({pick:'b'});await click({pick:'a'});await click({action:'links-save'});assert.equal(calls.at(-1).preparation.links,undefined,'going back to the suggestion clears the override');
 });
 test('the node panel lists links to cut or move, and a moved link saves through map.link',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',solution:'카드로 고른다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:2,edits:{},memos:{},removals:{},nodes:{'added:x':{role:'solution',content:'기록을 남긴다',from:[],to:[],by:'owner'}},links:{},log:[]}};
@@ -1115,33 +1120,36 @@ test('the map change log reads who changed what, newest first',()=>{
  const html=renderHistory({history:[],mapLog:log,members:[{uid:'a',name:'김기획'},{uid:'b',name:'이정민'}],t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>'',dateLabel:String});
  assert.match(html,/맵 변경 기록/);assert.match(html,/이정민[\s\S]*연결 대상 바꾸기[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*김기획[\s\S]*노드 추가: 해결법 ‘카드로 고른다’/);
 });
-test('several 해법 and typed 자료 entries each become their own node, and the materials read back as links, quotes and files',()=>{
+test('each page of a question becomes its own node, and an evidence page keeps its 메모, 링크, 인용문 and 파일 blocks together',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'카드로 고른다'});d.extras.solution=['기록을 남긴다',' '];
- d.materials=[{kind:'link',url:'https://example.test/report',text:'조사 보고서'},{kind:'quote',quote:'회의가 길다',source:'팀원 인터뷰'},{kind:'file',file:{path:'projects/'+'a'.repeat(32)+'/files/u/x-plan.pdf',name:'plan.pdf',size:2048,type:'application/pdf'}},{kind:'text',text:''}];d.stage='ready';
+ const file={path:'projects/'+'a'.repeat(32)+'/files/u/x-plan.pdf',name:'plan.pdf',size:2048,type:'application/pdf'};
+ d.materials=[{blocks:[{kind:'link',url:'https://example.test/report',text:'조사 보고서'},{kind:'text',text:'회의 기록을 보면 반복이 많다'},{kind:'quote',quote:'회의가 길다',source:'팀원 인터뷰'}]},{blocks:[{kind:'file',file}]},{blocks:[{kind:'text',text:''}]}];d.stage='ready';
  const s=formSubmission(d),labels=s.preparation.spans.map(span=>span.label);
- assert.deepEqual(labels.filter(l=>l==='solution').length,2,'an empty extra is skipped');assert.equal(labels.filter(l=>l==='evidence').length,3);assert.deepEqual(s.preparation.materials.map(m=>m.kind),['link','quote','file']);
- assert.match(s.answer,/“회의가 길다”\n— 팀원 인터뷰/);
+ assert.equal(labels.filter(l=>l==='solution').length,2,'an empty page is skipped');assert.equal(labels.filter(l=>l==='evidence').length,2,'one node per evidence page');
+ assert.deepEqual(s.preparation.materials.map(page=>page.blocks.map(b=>b.kind)),[['text','link','quote'],['file']],'blocks read in type order');assert.match(s.answer,/회의 기록을 보면 반복이 많다\n조사 보고서\nhttps:\/\/example.test\/report\n“회의가 길다”\n— 팀원 인터뷰/);
  const graph=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}]},'problem-solving');
- const solutions=graph.nodes.filter(n=>n.span?.label==='solution'),evidence=graph.nodes.filter(n=>n.span?.label==='evidence');
- assert.equal(solutions.length,2);for(const n of solutions)assert.ok(graph.edges.some(e=>e.to===n.id)&&graph.edges.some(e=>e.from===n.id),'each 해법 sits in the chain');
- assert.deepEqual(evidence.map(n=>n.material?.kind),['link','quote','file']);
- const html=evidence.map(n=>renderMaterial(n.material,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer">/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download" data-id="projects\//);
- const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.extras.solution,['기록을 남긴다']);assert.deepEqual(back.materials.map(m=>m.kind),['link','quote','file']);
+ const evidence=graph.nodes.filter(n=>n.span?.label==='evidence');assert.deepEqual(evidence.map(n=>n.materials.map(b=>b.kind)),[['text','link','quote'],['file']]);assert.equal(graph.nodes.filter(n=>n.span?.label==='solution').length,2);
+ const html=evidence.flatMap(n=>n.materials).map(m=>renderMaterial(m,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer">/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download"/);
+ const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.extras.solution,['기록을 남긴다']);assert.equal(back.materials.length,2);
+ const legacy=formDraft({content:'자료\n링크',revision:1,preparation:{schema:'problem-form-v1',stage:'ready',spans:[{label:'evidence',start:3,end:5}],materials:[{kind:'link',url:'https://a.test'}]}});assert.deepEqual(legacy.materials,[{blocks:[{kind:'link',url:'https://a.test'}]}],'a material saved before pages is one page');
  assert.equal(renderMaterial({kind:'link',url:'javascript:alert(1)'},{t:x=>x,esc:String,icon:()=>''}).includes('href'),false,'only http(s) links become anchors');
 });
-test('the form edits typed materials and extra entries in place, and rejects a link that is not http(s)',async()=>{
+test('a question pages through several answers, and evidence blocks are added by type and removed, rejecting non-http links',async()=>{
  const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
- mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'required',effect:'required',solution:'optional',evidence:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:1}};},upload:async file=>({path:'projects/'+'b'.repeat(32)+'/files/u/f-'+file.name,name:file.name,size:file.size,type:''})});
- assert.match(root.innerHTML,/data-material-kind="0"/);assert.match(root.innerHTML,/data-preparation-action="extra-add" data-role="solution"/);
- const click=(action,data={})=>handlers.click({target:{closest:()=>({dataset:{preparationAction:action,...data}})}});
- await click('extra-add',{role:'solution'});assert.match(root.innerHTML,/data-preparation-extra="solution" data-index="0"/);handlers.input({target:{dataset:{preparationExtra:'solution',index:'0'},value:'두 번째 해법'}});
- handlers.input({target:{dataset:{materialKind:'0'},value:'link'}});assert.match(root.innerHTML,/type="url" data-material-field="url"/);handlers.input({target:{dataset:{materialField:'url',index:'0'},value:'ftp://bad'}});
- Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'첫 해법'});await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,0);assert.match(root.innerHTML,/http:\/\/ 또는 https:\/\//);
- handlers.input({target:{dataset:{materialField:'url',index:'0'},value:'https://ok.test'}});await click('material-add');handlers.input({target:{dataset:{materialKind:'1'},value:'file'}});
- await handlers.change({target:{dataset:{materialFile:'1'},files:[{name:'note.txt',size:10}]}});assert.match(root.innerHTML,/note.txt/);
+ mountPreparationForm(root,d,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,requirements:{items:{importance:'required',effect:'required',solution:'optional',evidence:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:1}};},preview:()=>{},upload:async file=>({path:'projects/'+'b'.repeat(32)+'/files/u/f-'+file.name,name:file.name,size:file.size,type:''})});
+ assert.match(root.innerHTML,/data-preparation-action="page-add" data-role="problem"/);assert.match(root.innerHTML,/<span aria-live="polite">1\/1<\/span>/);
+ for(const kind of ['메모 추가하기','링크 추가하기','인용문 추가하기','파일 추가하기'])assert.ok(root.innerHTML.includes(kind));assert.doesNotMatch(root.innerHTML,/data-material-kind|role="radiogroup"/,'no type selector: blocks are added by type');
+ const click=(action,data={})=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?null:{dataset:{preparationAction:action,...data}}}});
+ handlers.input({target:{dataset:{preparationField:'solution',index:'0'},value:'첫 해법'}});await click('page-add',{role:'solution'});assert.match(root.innerHTML,/2\/2/);handlers.input({target:{dataset:{preparationField:'solution',index:'1'},value:'둘째 해법'}});
+ await click('page-prev',{role:'solution'});assert.match(root.innerHTML,/>첫 해법<\/textarea>/);
+ await click('block-add',{kind:'link'});assert.match(root.innerHTML,/type="url" data-block-field="url" data-index="0"/);handlers.input({target:{dataset:{blockField:'url',index:'0'},value:'ftp://bad'}});
+ Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,0);assert.match(root.innerHTML,/http:\/\/ 또는 https:\/\//);
+ handlers.input({target:{dataset:{blockField:'url',index:'0'},value:'https://ok.test'}});await click('block-add',{kind:'text'});handlers.input({target:{dataset:{blockField:'text',index:'1'},value:'설명 메모'}});
+ await click('block-add',{kind:'quote'});await click('block-remove',{index:'2'});assert.doesNotMatch(root.innerHTML,/data-block-field="quote"/);
+ await click('page-add',{role:'evidence'});await click('block-add',{kind:'file'});await handlers.change({target:{dataset:{blockFile:'0'},files:[{name:'note.txt',size:10}]}});assert.match(root.innerHTML,/note.txt/);
  await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,1);const p=calls[0].preparation;
- assert.deepEqual(p.spans.filter(s=>s.label==='solution').length,2);assert.deepEqual(p.materials.map(m=>m.kind),['link','file']);assert.equal(p.materials[1].file.name,'note.txt');
- await handlers.change({target:{dataset:{materialFile:'0'},files:[{name:'big.bin',size:11*1024*1024}]}});
+ assert.equal(p.spans.filter(s=>s.label==='solution').length,2);assert.deepEqual(p.materials.map(page=>page.blocks.map(b=>b.kind)),[['text','link'],['file']]);
+ await handlers.change({target:{dataset:{blockFile:'0'},files:[{name:'big.bin',size:11*1024*1024}]}});
 });
 test('picking a neighbor to link shows 연결하기 instead of an empty panel that keeps eating clicks',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:x':{role:'solution',content:'카드로 고른다',from:[],to:[],by:'owner'}},links:{},log:[]}};
@@ -1159,4 +1167,11 @@ test('entries of one agenda slot are siblings, and the next slot follows each of
  const sol=graph.nodes.filter(n=>n.content==='카드로 고른다'||n.content==='기록을 남긴다'),effect=graph.nodes.find(n=>n.content==='준비가 준다'),reason=graph.nodes.find(n=>n.content==='같은 얘기를 반복한다');
  assert.equal(sol.length,2);assert.ok(!graph.edges.some(e=>sol.some(a=>a.id===e.from)&&sol.some(b=>b.id===e.to)),'no link between the two 해법');
  for(const n of sol){assert.ok(graph.edges.some(e=>e.from===reason.id&&e.to===n.id));assert.ok(graph.edges.some(e=>e.from===n.id&&e.to===effect.id));}
+});
+test('pointing an answer at chosen nodes links every page of its slot, not only the first',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const s=formSubmission(d),base={id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]};
+ const graph=openingGraph(opening,'problem-solving'),reason=graph.nodes.find(n=>n.content==='피해').id,card=agendaCards(opening,'problem-solving').find(c=>c.subSession==='bridge'),answer=formDraft(null,null,card);
+ answer.fields.solution='첫 해법';answer.extras.solution=['둘째 해법'];answer.links=[reason];answer.stage='ready';const input=formSubmission(answer);
+ const pointed=openingGraph({...opening,sharedMappings:[base,{id:'n',uid:'u',roundId:'r',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}}]},'problem-solving');
+ for(const text of ['첫 해법','둘째 해법'])assert.ok(pointed.edges.some(e=>e.from===reason&&e.to===pointed.nodes.find(n=>n.content===text).id),text);
 });
