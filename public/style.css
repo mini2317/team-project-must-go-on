@@ -1257,3 +1257,19 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
  .image-editor-panel h4{margin-bottom:10px}.image-editor-panel p{margin-bottom:10px}.image-editor-panel .image-editor-status{margin:0;min-height:0}
  .image-size-fields{margin-bottom:8px}.image-editor .image-ratio{margin-bottom:4px}.image-editor>footer{padding:12px 16px;gap:8px}.image-editor>footer button{padding:9px 16px}
 }
+/* Evidence belongs to the answer above it; it is not another colored question. */
+.question-evidence{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.question-evidence>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.question-evidence>header strong{font-size:15px}.question-evidence>header button{font-size:14px;min-height:36px}
+.question-evidence-page{margin-top:12px;padding:14px;background:#f8f9fb;border:1px solid var(--line);border-radius:8px}
+.question-evidence-page+.question-evidence-page{margin-top:16px}
+.question-evidence-page>.text{display:flex;align-items:center;gap:6px;margin-top:12px;color:var(--muted);font-size:13px}
+.question-evidence .material-description{min-height:70px}
+.neighbor-symbol{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:5px;background:#eef1f6;color:#3b4660}
+.neighbor-symbol .icon{width:16px;height:16px}.neighbor-symbol.role-problem{background:#ffe2dc;color:#8a2c1d}.neighbor-symbol.role-importance{background:#fff0c9;color:#7a5200}.neighbor-symbol.role-solution{background:#d6f3e3;color:#1d6b46}.neighbor-symbol.role-effect,.neighbor-symbol.role-goal{background:#dde8ff;color:#2a4a8c}.neighbor-symbol.role-evidence{background:#f0e3fb;color:#5d3383}
+.remove-dialog .cloud-map-node.static-node{width:300px;max-width:100%;margin:20px auto 24px;text-align:left}.remove-dialog .static-node strong{font-size:14px;line-height:1.65;font-weight:550}
+.materials-group>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.materials-group>header h3{margin:0}.materials-group>header button{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}
+.material-tools{display:flex;justify-content:flex-end;gap:12px;margin-top:12px}.material-tools button{display:flex;align-items:center;gap:4px;border:0;background:none;box-shadow:none;padding:4px;min-height:32px;font-size:13px;color:var(--muted)}.material-tools .icon{width:16px;height:16px}.materials-item h4{font-size:15px;margin:0 0 8px}.materials-empty{font-size:14px;color:var(--muted);margin:0;padding:12px 0}
+.material-editor{width:min(520px,calc(100vw - 32px));max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:24px;background:#fff;color:var(--text)}.material-editor::backdrop{background:#18203466}.material-editor form{display:grid;gap:20px}.material-editor h3{font-size:21px;margin:0}.material-editor label{display:grid;gap:8px;font-size:15px;font-weight:600}.material-editor input,.material-editor select,.material-editor textarea{width:100%;font:inherit;font-weight:400;padding:10px;border:1px solid var(--line);border-radius:6px;min-height:44px}.material-editor textarea{min-height:130px}.material-editor footer{display:flex;justify-content:flex-end;gap:10px}.material-editor footer button{min-height:44px;padding:10px 20px}.material-file-pick{padding:16px;background:#f8f9fb;border:1px dashed var(--line);border-radius:8px}.material-file-pick input{padding:0;border:0;min-height:0}
+
+.materials-group.kind-link .materials-list,.materials-group.kind-quote .materials-list,.materials-group.kind-file .materials-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}

@@ -119,6 +119,7 @@
       },
       {
         "extends": "evidence",
+        "defaultMode": "optional",
         "type": "reference",
         "relation": "cites"
       }

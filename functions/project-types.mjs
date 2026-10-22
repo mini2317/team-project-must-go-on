@@ -16,7 +16,7 @@ export const answerKey=answer=>answer.uid+(answer.proposalId?`/${answer.proposal
 export const personalQuestion=items=>preparationItems(items).importance==='later'?SESSION.questions.personalGoalOnly:SESSION.questions.personal;
 // The opening question joins the questions of every included item, keeping the user's combined goal+importance sentence.
 export const openingQuestion=items=>{
-  if(items?.problem)return FORM_ITEMS.filter(item=>formPreparationItems({items})[item.id]!=='later').map(item=>item.question).join(' ');
+  if(items?.problem)return FORM_ITEMS.filter(item=>item.id!=='evidence'&&formPreparationItems({items})[item.id]!=='later').map(item=>item.question).join(' ');
   const modes=preparationItems({items}),rest=PREPARATION_ITEMS.filter(item=>!['goal','importance'].includes(item.id)&&modes[item.id]!=='later').map(item=>item.question);
   return [modes.importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION,...rest].join(' ');
 };
