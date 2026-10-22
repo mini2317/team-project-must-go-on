@@ -1221,6 +1221,7 @@ test('selected-node sections group records with their author, and materials lead
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file:{path:'projects/project/files/owner/photo.png',name:'photo.png',size:2048,type:'image/png'}}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation};
  const meeting={id:'meeting',phase:'completed',question:'질문',revision:1,requirements:{items:formPreparationItems()},candidates:[candidate],decisions:{'purpose:b':{status:'accepted',reason:'채택 이유'}},notes:{}},opening={schema:'purpose-v1',answers:[],history:[meeting],sharedMappings:[{...candidate,meetingId:meeting.id,decision:meeting.decisions['purpose:b']}]};
  const graph=openingGraph(opening,'problem-solving'),evidence=graph.nodes.find(n=>n.material),problem=graph.nodes.find(n=>n.content==='문제');
+ opening.map={memos:{'memo:test':{parentId:problem.id,content:'다음에 조사할 자료',createdBy:'owner'}}};
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('project-tab','materials');
   assert.match(f.app.innerHTML,new RegExp(`class="material-source" data-workspace-action="node-locate" data-id="${evidence.id}"`));
@@ -1231,6 +1232,8 @@ test('selected-node sections group records with their author, and materials lead
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.doesNotMatch(panel,/link-remove|link-retarget|inspector-actions/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
+  const memoRow=f.app.innerHTML.match(/<li class="link-row"><button[^>]*data-id="memo:test"[\s\S]*?<\/li>/)?.[0];assert.ok(memoRow);assert.doesNotMatch(memoRow,/link-remove|link-retarget/,'memo connections keep their existing separate editor');
+  await f.click('graph-neighbor',undefined,'memo:test');const memoPanel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));assert.match(memoPanel,new RegExp(`graph-neighbor" data-id="${problem.id}"`));assert.doesNotMatch(memoPanel,/이어진 노드가 없어요/);
   const before=f.app.innerHTML;await f.click('node-locate',undefined,'missing');assert.equal(f.app.innerHTML,before);assert.deepEqual(f.calls,['account','projects.get'],'viewing sources never writes to the server');
  }
 });
