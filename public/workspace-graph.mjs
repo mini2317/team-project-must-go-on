@@ -65,7 +65,7 @@ export const nodeIcon=n=>n.temporary?'info':n.kind==='question'?'session':n.type
 export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(nodeText(n)||'')}</strong>${renderNodeImages(n,{esc})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
-export function mountOpeningGraph(root,model,positions={},view={}){
+export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=>{}){
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
@@ -104,7 +104,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   let drag=null,pan=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
   // Pressing empty space and dragging pans the map; pressing a card drags the card.
-  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
+  root.addEventListener('pointerdown',e=>{suppress=false;if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
     if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
   root.addEventListener('pointermove',e=>{if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
@@ -123,7 +123,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
   // Selecting a node re-renders the map; keep keyboard focus on the chosen node so arrow keys keep working.
-  root.addEventListener('click',e=>{const card=e.target.closest('[data-cloud-node]');if(card)view.focusId=card.dataset.cloudNode;});
+  root.addEventListener('click',e=>{const card=e.target.closest('[data-cloud-node]');if(card)view.focusId=card.dataset.cloudNode;else if(!e.target.closest('button,a,input,textarea,select')){delete view.focusId;delete view.revealId;onDeselect();}});
   root.addEventListener('keydown',e=>{if(e.target.matches?.('textarea,input'))return;const step={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}[e.key];if(!step)return;
     const current=e.target.closest('[data-cloud-node]')||cards.find(c=>c.getAttribute('aria-pressed')==='true');
     if(current&&!e.shiftKey){const from=center(layout.positions.get(current.dataset.cloudNode)),[sx,sy]=step;

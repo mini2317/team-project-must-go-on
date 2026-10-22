@@ -39,7 +39,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let projectTab=params.get('tab')==='reports'?'materials':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
-  let meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingRemoving=null,meetingSaveTimer=null;
+  let meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingRemoving=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,mapPreview=false;
   let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView='graph',recordPositions={},recordViews={};
   let agendaIndex=0,agendaDropping=null,imageOpen=null,adding=null,addMenu=false,meetingLinking=null,pressed=null,clicked=false,mapEditing=null,mapDrafts={},mapRemoving=null,memoLinks={},memoPlanning=null,planningAgenda=false,removeMember='';
@@ -298,13 +298,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const content=projectTab==='materials'?renderMaterialsTab():projectTab==='ideas'?renderIdeas():projectTab==='versions'?renderRecords():projectTab==='team'?renderTeam():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     paint(renderProject,project.name,`${content}${imageViewer()}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
     if(projectTab==='sessions'&&!planning()&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
-    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!meetingConfirming&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingFocus(opening.meeting,meetingSelection,project.ownerId===state.user.uid).model,meetingPositions,meetingView);
+    if(projectTab==='sessions'&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!meetingConfirming&&!editingRequirements)mountOpeningGraph(app.querySelector('[data-meeting-map]'),meetingFocus(opening.meeting,meetingSelection,project.ownerId===state.user.uid).model,meetingPositions,meetingView,()=>{if(!busy&&meetingSaveTimer===null&&meetingSelection&&!meetingEditing){meetingSelection=null;renderProject();}});
     // Remove confirmations are modal: they open over the page, and Esc means cancel.
     loadImages();const removeDialog=app.querySelector('[data-remove-dialog]');if(removeDialog&&!removeDialog.open){removeDialog.showModal?.();removeDialog.addEventListener?.('cancel',e=>{e.preventDefault();removeDialog.querySelector(`[data-workspace-action="${removeDialog.dataset.cancel}"]`)?.click();});}
     const editor=app.querySelector('[data-meeting-editor],[data-map-editor]');if(editor){const at=Math.min(editCaret??editor.value.length,editor.value.length);editCaret=null;fitEditor(editor);editor.focus();editor.setSelectionRange?.(at,at);}
     const deck=app.querySelector('[data-agenda-card]');if(deck){let start;deck.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('button'))start={x:e.clientX,y:e.clientY};});deck.addEventListener('pointerup',e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*2)app.querySelector(`[data-workspace-action="agenda-${dx<0?'next':'prev'}"]:not(:disabled)`)?.click();});deck.addEventListener('pointercancel',()=>start=null);}
-    if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0];app.querySelector('.history-timeline [aria-pressed=true]')?.scrollIntoView?.({inline:'center',block:'nearest'});if(meeting&&recordView==='graph')mountOpeningGraph(app.querySelector('[data-history-map]'),historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}));}
-    if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)mountOpeningGraph(app.querySelector('[data-cloud-map]'),ideasGraph(),graphPositions,graphView);
+    if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0];app.querySelector('.history-timeline [aria-pressed=true]')?.scrollIntoView?.({inline:'center',block:'nearest'});if(meeting&&recordView==='graph')mountOpeningGraph(app.querySelector('[data-history-map]'),historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}),()=>{if(recordSelection){recordSelection=null;renderProject();}});}
+    if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)mountOpeningGraph(app.querySelector('[data-cloud-map]'),ideasGraph(),graphPositions,graphView,()=>{if(!busy&&graphSelection&&!mapEditing){graphSelection=null;memoPlanning=null;addMenu=false;renderProject();}});
   }
   function renderCreation() {
     const step=creation.step,kind=projectKind(creation.projectType),previousStep=creation.renderedStep??step;creation.renderedStep=step;
@@ -499,8 +499,21 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(form&&(event.target.name==='status'||event.target.name==='reason'&&form.querySelector('[name=status]:checked'))){form.querySelectorAll('input,textarea').forEach(el=>el.disabled=el.name==='status');clearTimeout(meetingSaveTimer);meetingSaveTimer=setTimeout(()=>{meetingSaveTimer=null;form.querySelectorAll('input').forEach(el=>el.disabled=false);form.requestSubmit();},event.target.name==='status'?380:0);}if(event.target.matches('[data-preparation-item]')&&!busy){requirementsDraft={...(requirementsDraft||(project.projectType==='game'?preparationItems:formPreparationItems)(opening.requirements)),[event.target.name]:event.target.value};const question=app.querySelector('[data-scope-question]');if(question)question.innerHTML=questionMarkup(openingQuestion(requirementsDraft),t,esc);}if(event.target.matches('[data-language]')){if(busy||firstDraft?.busy){app.querySelectorAll('[data-language]').forEach(input=>input.checked=input.value===language());return;}setLanguage(event.target.value,{persist:false});}});
   // The caret spot is read on press: the map captures the pointer, so the later click no longer lands on the text.
   // Pressing a button while an editor is open blurs it, and that re-render replaces the button before the click lands: replay it on the new one.
-  app.addEventListener('pointerup',()=>{const button=pressed;pressed=null;if(!button)return;const replay=(tries=0)=>{if(clicked||button.isConnected)return;if(busy&&tries<60){setTimeout(()=>replay(tries+1),50);return;}[...(app.querySelectorAll?.(`[data-workspace-action="${button.dataset.workspaceAction}"]`)||[])].find(b=>['id','tab','role'].every(k=>b.dataset[k]===button.dataset[k]))?.click();};setTimeout(replay,0);});
-  app.addEventListener('pointerdown',event=>{pressed=event.target.closest?.('[data-workspace-action]')||null;clicked=false;const text=event.target.closest?.('[data-meeting-text],[data-map-text]');textPress=text?.closest('[data-cloud-node]')?.dataset.cloudNode||null;pressCaret=text?caretOffset(text,event):null;});
+  app.addEventListener('pointerup',event=>{
+    const blank=blankPress;blankPress=null;
+    if(blank&&Math.hypot(event.clientX-blank.x,event.clientY-blank.y)<4){
+      const clear=()=>{
+        if(blank.version!==epoch||blank.tab!==projectTab||mapEditing||meetingEditing||mapRemoving||meetingRemoving)return;
+        if(blank.tab==='ideas'&&graphSelection===blank.id){graphSelection=null;memoPlanning=null;addMenu=false;delete graphView.focusId;renderProject();}
+        else if(blank.tab==='sessions'&&meetingSelection===blank.id){meetingSelection=null;delete meetingView.focusId;renderProject();}
+      };
+      if(busy)afterInlineSave=clear;else clear();
+    }
+    const button=pressed;pressed=null;if(!button)return;const replay=(tries=0)=>{if(clicked||button.isConnected)return;if(busy&&tries<60){setTimeout(()=>replay(tries+1),50);return;}[...(app.querySelectorAll?.(`[data-workspace-action="${button.dataset.workspaceAction}"]`)||[])].find(b=>['id','tab','role'].every(k=>b.dataset[k]===button.dataset[k]))?.click();};setTimeout(replay,0);});
+  app.addEventListener('pointerdown',event=>{
+    // A blur can repaint the canvas before pointerup; the app keeps this blank click until the edit has saved.
+    blankPress=(mapEditing||meetingEditing)&&event.button===0&&event.target.closest?.('[data-cloud-map],[data-meeting-map]')&&!event.target.closest('[data-cloud-node],button,a,input,textarea,select')?{x:event.clientX,y:event.clientY,tab:projectTab,id:mapEditing||meetingEditing,version:epoch}:null;
+    pressed=event.target.closest?.('[data-workspace-action]')||null;clicked=false;const text=event.target.closest?.('[data-meeting-text],[data-map-text]');textPress=text?.closest('[data-cloud-node]')?.dataset.cloudNode||null;pressCaret=text?caretOffset(text,event):null;});
   app.addEventListener('click',async event=>{
     if(!event.target.closest('[data-account-menu]'))accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
     if(event.target.matches?.('[data-meeting-editor],[data-map-editor]'))return;const button=event.target.closest('[data-workspace-action]');if(!button)return;clicked=true;if(busy||meetingSaveTimer!==null||loading||firstDraft?.busy){event.preventDefault?.();return;}
@@ -676,14 +689,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         const active=inMeeting(node.id);
         const result=await call(active?(node.kind==='memo'?'meetings.memo':'meetings.review'):'map.edit',active?{projectId:project.id,roundId:opening.roundId||null,meetingId:opening.meeting.id,expectedRevision:opening.meeting.revision,...(node.kind==='memo'?{memoId:mapId,content:text}:{nodeId:mapId,text})}:{projectId:project.id,nodeId:mapId,text,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
         if(version===epoch){if(result.map)opening.map=result.map;if(result.meeting)opening.meeting=result.meeting;mapEditing=null;delete mapDrafts[mapId];renderProject();}
-      }catch(error){if(version===epoch){mapEditing=mapId;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;}return;
+      }catch(error){if(version===epoch){mapEditing=mapId;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;const clear=afterInlineSave;afterInlineSave=null;clear?.();}return;
     }
     const id=event.target.dataset?.meetingEditor;if(!id||busy||!opening?.meeting||project.ownerId!==state.user.uid)return;
     const snapshot=opening.meeting,version=epoch,text=event.target.value,memo=snapshot.memos?.[id],node=meetingGraph(snapshot).nodes.find(n=>n.id===id);
     if(!node)return;if(!text.trim()&&!node.temporary){meetingEditing=null;meetingRemoving=id;meetingSelection=id;renderProject();return;}if(text===node.content||node.temporary&&!text.trim()){meetingEditing=null;renderProject();return;}
     busy=true;event.target.readOnly=true;
     try{const result=await call(memo?'meetings.memo':'meetings.review',{projectId:project.id,roundId:opening.roundId||null,meetingId:snapshot.id,expectedRevision:snapshot.revision,...(memo?{memoId:id,content:text}:{nodeId:id,text})});if(version===epoch){opening.meeting=result.meeting;meetingEditing=null;delete meetingDrafts[`${snapshot.id}:${id}`];renderProject();}}
-    catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;}
+    catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;const clear=afterInlineSave;afterInlineSave=null;clear?.();}
   });
   app.addEventListener('keydown',event=>{
     if(busy||loading)return;
