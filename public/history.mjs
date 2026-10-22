@@ -78,7 +78,16 @@ export function historyGraph(meeting,history=[]){
 }
 
 // A finished meeting is one sheet: a heading with the tally, then the same record as a node map or as minutes.
-export function renderHistory({history,meetingId,selected,view='graph',preview=false,members,t,esc,icon,dateLabel,timeLabel,current=null}){
+// Changes made on the map outside meetings (nodes added, edited or removed, links added, cut or moved), newest first.
+export function renderMapLog(log,{members,t,esc,dateLabel,timeLabel=()=>''}){
+  const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),node=n=>n?`${t(n.label||'제안')} ‘${esc(n.content||t('비어 있음'))}’`:t('지워진 노드'),link=l=>l?`${node(l.from)} → ${node(l.to)}`:'';
+  const roleLabel=role=>({problem:'해결하려는 문제',importance:'해결이 필요한 이유',solution:'해결법',effect:'기대효과',evidence:'자료'})[role]||role;
+  const what=e=>e.type==='node.add'?`${t('노드 추가')}: ${e.after.map(n=>node({label:roleLabel(n.label),content:n.content})).join(', ')}`:e.type==='node.edit'?`${t('문구 수정')}: ${node(e.before)} → ‘${esc(e.after?.content||'')}’`:e.type==='node.remove'?`${t('노드 지움')}: ${node(e.before)}`:e.type==='link.add'?`${t('연결 추가')}: ${link(e.after)}`:e.type==='link.remove'?`${t('연결 끊기')}: ${link(e.before)}`:e.type==='link.retarget'?`${t('연결 대상 바꾸기')}: ${link(e.before)} ⇒ ${link(e.after)}`:'';
+  return `<article class="history-sheet map-log-sheet"><header class="history-heading"><div><h3>${t('맵 변경 기록')}</h3><span>${t('{n}건',{n:log.length})}</span></div></header><ol class="map-log">${[...log].reverse().map(e=>`<li><time>${dateLabel(e.at)} ${timeLabel(e.at)}</time><strong>${esc(name(e.by))}</strong><p>${what(e)}</p></li>`).join('')}</ol></article>`;
+}
+export function renderHistory({history,meetingId,selected,view='graph',preview=false,members,t,esc,icon,dateLabel,timeLabel,current=null,mapLog=[]}){
+  const logButton=mapLog.length?`<li><button aria-pressed="${meetingId==='map-log'||!history.length}" data-workspace-action="history-meeting" data-id="map-log"><span>${t('맵 변경 기록')}</span><strong>${t('{n}건',{n:mapLog.length})}</strong><small>${dateLabel(mapLog.at(-1).at)}</small></button></li>`:'';
+  if(mapLog.length&&(meetingId==='map-log'||!history.length))return `<section class="decision-history"><nav class="history-timeline" aria-label="${t('마친 회의')}"><ol>${[...history].reverse().map(m=>{const topic=m.candidates.find(c=>c.agenda?.title)?.agenda.title;return `<li><button aria-pressed="false" data-workspace-action="history-meeting" data-id="${esc(m.id)}"><span>${t('{n}번째 회의',{n:history.length-history.indexOf(m)})}</span><strong>${esc(topic?t(topic):m.question||'')}</strong><small>${dateLabel(m.completedAt)}</small></button></li>`;}).join('')}${logButton}</ol></nav>${renderMapLog(mapLog,{members,t,esc,dateLabel,timeLabel})}</section>`;
   if(!history.length)return `<section class="project-empty-view"><div class="project-empty-content">${icon('history')}<h3>${t('아직 마친 회의가 없어요.')}</h3><p>${t('회의를 마무리하면 누가 낸 어떤 내용을 어떻게 판단했는지 여기에 남아요.')}</p></div></section>`;
   const meeting=history.find(m=>m.id===meetingId)||history[0],model=historyGraph(meeting,history),name=id=>members.find(m=>m.uid===id)?.name||t('팀원');
   const node=model.nodes.find(n=>n.id===selected),decision=node?.record?.decision;
@@ -86,7 +95,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
   const title=m=>t('{n}번째 회의',{n:history.length-history.indexOf(m)}),letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
   const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=Object.entries(statuses).map(([status,label])=>`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${judged.filter(n=>n.decision.status===status).length}</strong></li>`).join('');
   // Meetings read as a small chain of node cards, oldest first; fixed-width cards keep a long history to one scrolling row.
-  const meetings=history.length>1?`<nav class="history-timeline" aria-label="${t('마친 회의')}"><ol>${[...history].reverse().map(m=>{const topic=m.candidates.find(c=>c.agenda?.title)?.agenda.title;return `<li><button aria-pressed="${m.id===meeting.id}" data-workspace-action="history-meeting" data-id="${esc(m.id)}"><span>${title(m)}</span><strong>${esc(topic?t(topic):m.question||'')}</strong><small>${dateLabel(m.completedAt)}</small></button></li>`;}).join('')}</ol></nav>`:'';
+  const meetings=history.length>1||mapLog.length?`<nav class="history-timeline" aria-label="${t('마친 회의')}"><ol>${[...history].reverse().map(m=>{const topic=m.candidates.find(c=>c.agenda?.title)?.agenda.title;return `<li><button aria-pressed="${m.id===meeting.id}" data-workspace-action="history-meeting" data-id="${esc(m.id)}"><span>${title(m)}</span><strong>${esc(topic?t(topic):m.question||'')}</strong><small>${dateLabel(m.completedAt)}</small></button></li>`;}).join('')}${logButton}</ol></nav>`:'';
   const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['graph','노드로 보기'],['minutes','회의록'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   let body;
   if(view==='markdown'){

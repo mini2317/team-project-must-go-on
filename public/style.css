@@ -964,11 +964,11 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .node-add-split{position:relative;display:flex;margin-top:14px}
 .node-add-split>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;margin:0;font-size:14px}
 .node-add-split>.node-add{flex:1;border-radius:8px 0 0 8px}
-.node-add-split>.node-add-more{flex:none;width:44px;padding:0;border-left:0;border-radius:0 8px 8px 0;background:#eef0f4}
+.node-add-split>.node-add-more{flex:none;width:44px;padding:0;border-left:0;border-radius:0 8px 8px 0}
 .node-add-split>.node-add-more .icon{margin:0}
-.node-add-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:8;min-width:100%;padding:4px;background:#fff;border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.14)}
-.node-add-menu button{display:flex;align-items:center;gap:6px;width:100%;margin:0;padding:8px 10px;border:0;border-radius:6px;background:none;font-size:13px;text-align:left;white-space:nowrap}
-.node-add-menu button:hover{background:#f0f4ff}
+.node-add-menu{position:absolute;left:0;right:0;bottom:calc(100% + 4px);z-index:8}
+.node-add-menu button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;margin:0;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+
 .cloud-map-node.draft{opacity:.62;border:2px dashed #7b8bd8;background:#fff;box-shadow:none;cursor:default}
 .cloud-map-node.draft:focus-within{opacity:.92}
 .cloud-map-node.draft .draft-prompt{margin:12px 16px 8px;font-size:13px;line-height:1.6;color:#4a5578;white-space:pre-wrap}
@@ -983,3 +983,33 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .add-panel section>button{display:flex;align-items:center;gap:6px;width:100%;min-height:36px;margin:6px 0;font-size:13px}
 .add-panel .add-actions{display:flex;gap:8px;margin-top:16px}
 .add-panel .add-actions button{flex:1;min-height:38px;margin:0;font-size:13px}
+/* Links of the selected node: one row per neighbor, with change-target and cut tools; link pickers in preparation and meetings. */
+.node-links{margin-top:14px;padding-top:12px;border-top:1px solid #eee}
+.node-links h4{margin:0 0 8px;font-size:12px;font-weight:650;color:#444}
+.node-links ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.node-links li{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;border:1px solid var(--line);border-radius:8px}
+.node-links .link-direction{flex:none;color:var(--muted);font-size:13px}
+.node-links .link-target{flex:1;min-width:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.node-links .link-target small{display:block;font-size:11px;color:var(--muted)}
+.cloud-map-inspector .node-links .link-tool{flex:none;display:grid;place-items:center;width:30px;height:30px;min-height:0;margin:0;padding:0;border:0;background:none}
+.cloud-map-inspector .node-links .link-tool:hover{background:#f0f0f0}
+.cloud-map-inspector .node-links .link-tool .icon{width:15px;height:15px;margin:0}
+.node-links>button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;margin-top:8px;font-size:13px}
+.preparation-links,.meeting-links{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.preparation-links h3,.meeting-links h4{margin:0 0 8px;font-size:15px}
+.preparation-links ul,.meeting-links ul{display:grid;gap:6px;margin:10px 0;padding:0;list-style:none}
+.preparation-links li,.meeting-links li,.preparation-links label,.meeting-links label{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:1.6}
+.preparation-links li small,.meeting-links li small,.preparation-links label small,.meeting-links label small{font-size:12px;color:var(--muted)}
+.preparation-links fieldset,.meeting-links fieldset{display:grid;gap:6px;margin:0;padding:0;border:0}
+.preparation-links legend,.meeting-links legend{margin-bottom:8px;font-size:14px}
+.preparation-links label,.meeting-links label{flex-direction:row;align-items:flex-start;gap:10px;cursor:pointer}
+.preparation-links label span,.meeting-links label span{display:flex;flex-direction:column;gap:2px}
+.preparation-link-actions{display:flex;gap:8px;margin-top:10px}
+.preparation-links>button,.meeting-links>button{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+.map-log{display:grid;gap:0;margin:16px 0 0;padding:0;list-style:none}
+.map-log li{display:grid;grid-template-columns:150px 110px 1fr;gap:12px;padding:12px 4px;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.map-log time{color:var(--muted);font-variant-numeric:tabular-nums}
+.map-log p{margin:0;overflow-wrap:anywhere}
+@media(max-width:700px){.map-log li{grid-template-columns:1fr;gap:2px}}
+.project-home .preparation-links label input[type=checkbox],.project-home .meeting-links label input[type=checkbox]{flex:none;width:18px;height:18px;min-height:0;margin:3px 0 0;padding:0}
+.preparation-links label span,.meeting-links label span{flex:1;min-width:0;text-align:left}
