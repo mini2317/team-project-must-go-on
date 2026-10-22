@@ -521,3 +521,25 @@ test('a solution-and-effect sub-session runs as one agenda; a misplaced answer b
  assert.ok(!graph.nodes.some(n=>n.temporary&&['solution','effect'].includes(n.role)),'both slots are filled');assert.ok(graph.edges.some(e=>e.from==='purpose:'+mine.id&&e.to===`purpose:${mine.id}:effect:1`));
  assert.ok(graph.nodes.some(n=>n.kind==='memo'&&n.content==='다른 프로젝트 이야기'),'the misplaced answer stays on the map as a memo');
 });
+
+test('map.add saves only planned nodes for the owner: links write the roles between, appends leave an agenda slot, siblings copy links',async()=>{
+ const owner=await savedUser('addowner'),member=await savedUser('addmember'),projectId=(await call(owner,'projects.create',{name:'노드 추가',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
+ let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'검토'})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
+ let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r&&!n.temporary).id,[problem,reason,effect]=['problem','importance','effect'].map(role);
+ let map={revision:view.opening.map?.revision||0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting?.revision||0});
+ await rejects(call(member,'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'PERMISSION_DENIED');
+ await rejects(call(owner,'map.add',{...input(),expectedRevision:map.revision+1,mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'FAILED_PRECONDITION');
+ for(const bad of [{mode:'link',nodeId:problem,targetId:reason,texts:['x']},{mode:'link',nodeId:reason,targetId:effect,texts:['a','b']},{mode:'link',nodeId:reason,targetId:effect,texts:['  ']},{mode:'append',nodeId:reason,role:'effect',texts:['x']},{mode:'sibling',nodeId:'forged',texts:['x']},{mode:'other',nodeId:reason,texts:['x']}])await rejects(call(owner,'map.add',{...input(),...bad}),'INVALID_ARGUMENT');
+ let result=await call(owner,'map.add',{...input(),mode:'link',nodeId:effect,targetId:problem,texts:['이유2','방법']});map=result.map;assert.equal(result.nodeIds.length,2);
+ view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');const [a,b]=result.nodeIds;
+ assert.ok(graph.edges.some(e=>e.from===problem&&e.to===a));assert.ok(graph.edges.some(e=>e.from===a&&e.to===b));assert.ok(graph.edges.some(e=>e.from===b&&e.to===effect));assert.equal(graph.nodes.find(n=>n.id===a).role,'importance');
+ result=await call(owner,'map.add',{...input(),mode:'append',nodeId:reason,role:'solution',texts:['붙인 방법']});map=result.map;assert.equal(result.nodeIds.length,2);
+ view=await call(owner,'projects.get',{projectId});assert.equal(agendaCards(view.opening,'problem-solving').find(c=>c.targetId===result.nodeIds[1])?.subSession,'effect-check');
+ result=await call(owner,'map.add',{...input(),mode:'sibling',nodeId:b,texts:['다른 방법']});map=result.map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');
+ assert.ok(graph.edges.some(e=>e.from===a&&e.to===result.nodeIds[0]));assert.ok(graph.edges.some(e=>e.from===result.nodeIds[0]&&e.to===effect));
+ map=(await call(owner,'map.edit',{...input(),nodeId:result.nodeIds[0],text:'고친 방법'})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.equal(graph.nodes.find(n=>n.id===result.nodeIds[0]).content,'고친 방법');
+});
