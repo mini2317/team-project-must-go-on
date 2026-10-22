@@ -11,7 +11,7 @@
     "emulators": "npx --yes firebase-tools@15.17.0 emulators:start --only auth,firestore,functions,storage --project demo-teamflow",
     "start:emulator": "FIREBASE_EMULATORS=1 node scripts/serve.mjs",
     "test:functions": "node --test tests/functions.integration.mjs",
-    "deploy:workspace": "npx --yes firebase-tools@15.17.0 deploy --project teamprojectmustgoon --only functions:workspace,firestore:rules,hosting",
+    "deploy:workspace": "npx --yes firebase-tools@15.17.0 deploy --project teamprojectmustgoon --only functions:workspace,firestore:rules,storage,hosting",
     "deploy:storage": "npx --yes firebase-tools@15.17.0 deploy --project teamprojectmustgoon --only storage"
   },
   "engines": {

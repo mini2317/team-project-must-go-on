@@ -116,3 +116,13 @@ D80: `projects.restore`와 `account.deletedProjects`는 제거됐다. 삭제는 
 ### D92 첫 회의 API
 
 `meetings.start`는 `projectId,expectedRevision,answerRevisions,scopeRevision,accessRevision`으로 소유자가 현재 ready 답변을 공개 스냅샷에 담습니다. `meetings.review`는 `projectId,meetingId,expectedRevision,nodeId,note?`(본인 의견)와 소유자만의 `status,reason`을 받습니다. 상태는 accepted/deferred/rejected입니다. `meetings.finish`는 같은 회의 ID/버전으로 소유자가 마치며 미판단 제안을 보류로 남기고 공동 맵·회의 이력을 원자적으로 저장합니다. 준비 원문은 get 응답에서 본인 것만 제공하며 공개 회의 스냅샷·공동 맵은 현재 팀원에게 보냅니다. 모든 변경은 멤버십·권한·revision 검사 후 Functions에서 이루어집니다. 실시간 동기화·실제 BERT/DSL 실행은 추가하지 않았습니다.
+
+## Storage 내려받기 CORS
+
+자료 파일은 브라우저가 Storage 규칙을 거쳐 `getBlob`으로 받습니다. 브라우저에서 받으려면 버킷에 CORS가 필요합니다. 운영 사이트 두 주소의 GET만 허용하는 설정이 `storage.cors.json`에 있습니다.
+
+```sh
+gsutil cors set storage.cors.json gs://teamprojectmustgoon.firebasestorage.app
+```
+
+CORS는 어느 사이트가 브라우저에서 응답을 읽을 수 있는지만 정합니다. 누가 파일을 읽을 수 있는지는 여전히 `storage.rules`(같은 프로젝트 팀원만)가 정합니다.

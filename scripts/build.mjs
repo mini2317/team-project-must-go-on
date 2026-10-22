@@ -1,7 +1,7 @@
 import {mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
-export const assets=['index.html','app.js','style.css','account.mjs','workspace.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js'];
+export const assets=['index.html','app.js','style.css','account.mjs','workspace.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'];
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(`public/locales/${lang}.json`,'utf8'))])));
 const emulators=!process.argv.includes('--production')&&process.env.FIREBASE_EMULATORS==='1';
 const config=emulators?{apiKey:'demo-key',authDomain:'demo-teamflow.firebaseapp.com',projectId:'demo-teamflow',appId:'1:123:web:demo'}:await loadFirebaseConfig();
@@ -13,7 +13,7 @@ const sources=await Promise.all(assets.map(async file=>{
   if(file==='marked.LICENSE.txt')return await readFile('node_modules/marked/LICENSE','utf8');
   if(file==='marked.mjs')return await readFile('node_modules/marked/lib/marked.esm.js','utf8');
   if(file==='qrcode.mjs')return await readFile('node_modules/qrcode-generator/dist/qrcode.mjs','utf8');
-  const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js'].includes(file);
+  const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'].includes(file);
   const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
   // Browsers get the session definition inlined, so no JSON-module import support is needed.
   if(file==='project-types.mjs'){const definition=await readFile('functions/session-definition.json','utf8'),line="import SESSION from './session-definition.json' with {type:'json'};";if(!source.includes(line))throw new Error('project-types.mjs: session definition import not found');return source.replace(line,`const SESSION=${JSON.stringify(JSON.parse(definition))};`);}
