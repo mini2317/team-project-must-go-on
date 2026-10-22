@@ -438,22 +438,22 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  assert.equal(after.opening.history[0].removals[importance].label,'해결이 필요한 이유');assert.ok(after.opening.history[0].startedAt<=after.opening.history[0].completedAt);
 });
 
-test('map editing and standalone memo agendas enforce owner and revision checks and freeze meeting history',async()=>{
+test('map edits enforce membership and revisions while agenda management stays with the owner',async()=>{
  const owner=await savedUser('mapowner'),member=await savedUser('mapmember'),projectId=(await call(owner,'projects.create',{name:'독립 메모 검토',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
  let view=await call(owner,'projects.get',{projectId}),mapInput=()=>({projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
- await rejects(call(member,'map.memo',{...mapInput(),content:'불가'}),'PERMISSION_DENIED');await rejects(call(owner,'map.memo',{...mapInput(),parentId:'forged',content:'불가'}),'INVALID_ARGUMENT');
+ await rejects(call(await savedUser('outsider'),'map.memo',{...mapInput(),content:'불가'}),'PERMISSION_DENIED');await rejects(call(owner,'map.memo',{...mapInput(),parentId:'forged',content:'불가'}),'INVALID_ARGUMENT');
  const added=await call(owner,'map.memo',{...mapInput(),content:'알고리즘 비교/근거 조사'}),memoId=added.memoId;
  await rejects(call(owner,'map.edit',{...mapInput(),nodeId:memoId,text:'낡은 수정'}),'FAILED_PRECONDITION');view=await call(owner,'projects.get',{projectId});
  await call(owner,'map.edit',{...mapInput(),nodeId:memoId,text:'자유·메모 / 알고리즘 비교'});view=await call(member,'projects.get',{projectId});let graph=preparationGraph(view.opening,'problem-solving',member.uid);assert.equal(graph.nodes.find(n=>n.id===memoId).content,'자유·메모 / 알고리즘 비교');assert.equal(graph.edges.length,0);
- await rejects(call(member,'map.edit',{...mapInput(),nodeId:memoId,text:'변경'}),'PERMISSION_DENIED');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:'forged'}),'INVALID_ARGUMENT');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:memoId}),'FAILED_PRECONDITION');
+ await rejects(call(await savedUser('outsider'),'map.edit',{...mapInput(),nodeId:memoId,text:'변경'}),'PERMISSION_DENIED');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:'forged'}),'INVALID_ARGUMENT');await rejects(call(owner,'memos.recommend',{...mapInput(),nodeId:memoId}),'FAILED_PRECONDITION');
  const card=agendaCards(view.opening,'problem-solving').find(c=>c.targetId===memoId&&c.role==='solution');assert.ok(card.directOnly);
  const plan=await call(owner,'agendas.choose',{projectId,meetingId:null,mapRevision:view.opening.map.revision,expectedRevision:0,cardId:card.id,choice:'queued'});
  const started=await call(owner,'agendas.start',{projectId,meetingId:null,mapRevision:view.opening.map.revision,expectedRevision:plan.plan.revision,cardIds:[card.id]}),roundId=started.roundId;
  assert.equal(started.agenda.targetId,memoId);assert.equal(started.agenda.role,'solution');const d=formDraft(null,null,started.agenda);d.fields.solution='그래프의 빈 연결을 찾아 질문을 추천한다';d.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(d)});
  view=await call(owner,'projects.get',{projectId});let meeting=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  assert.equal(meeting.contextMemos[memoId].content,'자유·메모 / 알고리즘 비교');const nodeId='purpose:'+meeting.candidates[0].id;
- await rejects(call(owner,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'잘못된 경로'}),'FAILED_PRECONDITION');
+ meeting=(await call(member,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'팀원이 맵에서 수정'})).meeting;
  meeting=(await call(owner,'meetings.review',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId,status:'accepted',reason:'원리에 부합'})).meeting;await call(owner,'meetings.finish',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision});
  view=await call(owner,'projects.get',{projectId});const frozen=structuredClone(view.opening.history);await call(owner,'map.edit',{...mapInput(),nodeId,text:'회의 뒤 맵에서 다듬은 해결법'});view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving',member.uid);assert.ok(graph.edges.some(e=>e.from===memoId&&e.to===nodeId));assert.equal(graph.nodes.find(n=>n.id===nodeId).content,'회의 뒤 맵에서 다듬은 해결법');assert.deepEqual(view.opening.history,frozen);
 });
@@ -485,7 +485,7 @@ test('map removals preserve middle gaps and history; memo reattachment rejects c
  let linked=await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,parentId:problem,content:'회의 메모'});meeting=linked.meeting;
  meeting=(await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,memoId:linked.memoId,parentId:effect,content:'회의 메모'})).meeting;assert.equal(meeting.memos[linked.memoId].parentId,effect);
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;const history=structuredClone(view.opening.history);
- await rejects(call(member,'map.remove',{...input(),nodeId:solution}),'PERMISSION_DENIED');await rejects(call(owner,'map.remove',{...input(),expectedRevision:0,nodeId:solution}),'FAILED_PRECONDITION');
+ await rejects(call(await savedUser('outsider'),'map.remove',{...input(),nodeId:solution}),'PERMISSION_DENIED');await rejects(call(owner,'map.remove',{...input(),expectedRevision:0,nodeId:solution}),'FAILED_PRECONDITION');
  map=(await call(owner,'map.memo',{...input(),memoId:note.memoId,parentId:null})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.ok(!graph.edges.some(e=>e.to===note.memoId));
  map=(await call(owner,'map.memo',{...input(),memoId:note.memoId,parentId:problem})).map;
  const child=await call(owner,'map.memo',{...input(),parentId:note.memoId,content:'자식 메모'});map=child.map;
@@ -509,7 +509,7 @@ test('a solution-and-effect sub-session runs as one agenda; a misplaced answer b
  const plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'})).plan;
  const {roundId}=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardIds:[card.id]});
  const pair=formDraft(null,null,card);Object.assign(pair.fields,{solution:'회의 끝에 카드로 고른다',effect:'다음 회의 준비 시간이 준다'});pair.stage='ready';
- const wrong=formDraft(null,null,{...card,roles:['solution','evidence']});wrong.fields.evidence='자료';wrong.fields.solution='x';wrong.stage='ready';
+ const wrong=formDraft(null,null,{...card,roles:['solution','evidence']});wrong.fields.problem='다른 항목';wrong.roles=['solution','problem'];wrong.fields.solution='x';wrong.stage='ready';
  await rejects(call(owner,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(wrong)}),'INVALID_ARGUMENT');
  await call(owner,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(pair)});
  const half=formDraft(null,null,card);half.fields.solution='다른 프로젝트 이야기';half.stage='ready';await call(member,'projects.answer',{projectId,roundId,agendaId:card.id,...formSubmission(half)});
@@ -524,7 +524,7 @@ test('a solution-and-effect sub-session runs as one agenda; a misplaced answer b
  assert.ok(graph.nodes.some(n=>n.kind==='memo'&&n.content==='다른 프로젝트 이야기'),'the misplaced answer stays on the map as a memo');
 });
 
-test('map.add saves only planned nodes for the owner: links write the roles between, appends leave an agenda slot, siblings copy links',async()=>{
+test('map.add saves only planned nodes for project members: links write the roles between, appends leave an agenda slot, siblings copy links',async()=>{
  const owner=await savedUser('addowner'),member=await savedUser('addmember'),projectId=(await call(owner,'projects.create',{name:'노드 추가',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
@@ -533,7 +533,7 @@ test('map.add saves only planned nodes for the owner: links write the roles betw
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
  let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r&&!n.temporary).id,[problem,reason,effect]=['problem','importance','effect'].map(role);
  let map={revision:view.opening.map?.revision||0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting?.revision||0});
- await rejects(call(member,'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'PERMISSION_DENIED');
+ await rejects(call(await savedUser('outsider'),'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'PERMISSION_DENIED');
  await rejects(call(owner,'map.add',{...input(),expectedRevision:map.revision+1,mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'FAILED_PRECONDITION');
  for(const bad of [{mode:'link',nodeId:problem,targetId:reason,texts:['x']},{mode:'link',nodeId:reason,targetId:effect,texts:['a','b']},{mode:'link',nodeId:reason,targetId:effect,texts:['  ']},{mode:'append',nodeId:reason,role:'effect',texts:['x']},{mode:'sibling',nodeId:'forged',texts:['x']},{mode:'other',nodeId:reason,texts:['x']}])await rejects(call(owner,'map.add',{...input(),...bad}),'INVALID_ARGUMENT');
  let result=await call(owner,'map.add',{...input(),mode:'link',nodeId:effect,targetId:problem,texts:['이유2','방법']});map=result.map;assert.equal(result.nodeIds.length,2);
@@ -546,7 +546,7 @@ test('map.add saves only planned nodes for the owner: links write the roles betw
  map=(await call(owner,'map.edit',{...input(),nodeId:result.nodeIds[0],text:'고친 방법'})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.equal(graph.nodes.find(n=>n.id===result.nodeIds[0]).content,'고친 방법');
 });
 
-test('map.link moves, cuts and adds links for the owner without touching nodes, and every map change is logged',async()=>{
+test('map.link moves, cuts and adds links for project members without touching nodes, and every map change is logged',async()=>{
  const owner=await savedUser('linkowner'),member=await savedUser('linkmember'),projectId=(await call(owner,'projects.create',{name:'연결 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
@@ -556,7 +556,7 @@ test('map.link moves, cuts and adds links for the owner without touching nodes, 
  let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r).id,[reason,solution,effect]=['importance','solution','effect'].map(role);
  let map={revision:0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
  map=(await call(owner,'map.add',{...input(),mode:'sibling',nodeId:solution,texts:['다른 방법']})).map;const sibling=Object.keys(map.nodes)[0];
- await rejects(call(member,'map.link',{...input(),op:'remove',from:reason,to:solution}),'PERMISSION_DENIED');
+ await rejects(call(await savedUser('outsider'),'map.link',{...input(),op:'remove',from:reason,to:solution}),'PERMISSION_DENIED');
  for(const bad of [{op:'remove',from:reason,to:effect},{op:'add',from:reason,to:effect},{op:'add',from:reason,to:solution},{op:'retarget',from:reason,to:solution,newId:effect},{op:'swap',from:reason,to:solution}])await rejects(call(owner,'map.link',{...input(),...bad}),'INVALID_ARGUMENT');
  await rejects(call(owner,'map.link',{...input(),op:'retarget',from:reason,to:solution,newId:sibling}),'INVALID_ARGUMENT');
  map=(await call(owner,'map.link',{...input(),op:'remove',from:reason,to:sibling})).map;
@@ -631,7 +631,7 @@ test('the owner takes an agenda out of the round: its answers stay stored but le
  assert.deepEqual(meeting.candidates.map(c=>c.uid),[owner.uid],'only the kept agenda joins the meeting');
 });
 
-test('photo edits require owner and current versions, preserve preparation and freeze completed photos',async()=>{
+test('photo edits require membership and current versions, preserve preparation and freeze completed photos',async()=>{
  const owner=await savedUser('photoowner'),member=await savedUser('photomember'),projectId=(await call(owner,'projects.create',{name:'사진 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
@@ -640,7 +640,7 @@ test('photo edits require owner and current versions, preserve preparation and f
  let view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  view=await call(owner,'projects.get',{projectId});const prepared=structuredClone(view.opening.answers),candidates=structuredClone(meeting.candidates),nodeId=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.material).id;
  const input=(path=original.path)=>({projectId,nodeId,index:1,path,file:file(owner,'crop.png'),expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,roundId:view.opening.roundId||null,meetingId:meeting.id});
- await rejects(call(member,'map.image',input()),'PERMISSION_DENIED');
+ await rejects(call(await savedUser('imageoutsider'),'map.image',input()),'PERMISSION_DENIED');
  await rejects(call(owner,'map.image',{...input(),index:0}),'FAILED_PRECONDITION');
  await rejects(call(owner,'map.image',{...input(),file:file(member,'fake.png')}),'PERMISSION_DENIED');
  await rejects(call(owner,'map.image',{...input(),file:{...file(owner,'bad.png'),type:'text/html'}}),'INVALID_ARGUMENT');
@@ -660,4 +660,29 @@ test('photo edits require owner and current versions, preserve preparation and f
  await call(owner,'map.edit',{projectId,nodeId,text:'현재 맵의 설명',expectedRevision:map.revision,expectedMeetingRevision:view.opening.meeting.revision});view=await call(member,'projects.get',{projectId});
  const node=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.id===nodeId);assert.equal(node.material.blocks.find(b=>b.kind==='image').file.name,'replacement.png');assert.equal(node.content,'현재 맵의 설명');assert.equal(node.material.blocks.find(b=>b.kind==='link').url,'https://example.test');assert.deepEqual(view.opening.history,history);
  assert.deepEqual((await call(owner,'projects.get',{projectId})).opening.answers,prepared,'source preparation remains unchanged');
+});
+
+test('members edit map content and materials, create incoming nodes and links, but cannot judge or manage the project',async()=>{
+ const owner=await savedUser('sharedowner'),member=await savedUser('sharedmember'),outsider=await savedUser('sharedoutsider'),projectId=(await call(owner,'projects.create',{name:'공동 편집 권한',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.materials=[{target:{role:'solution',index:0},text:'해결법 근거',blocks:[{kind:'link',url:'https://example.test/source'}]}];d.stage='ready';const prepared=formSubmission(d);await call(owner,'projects.answer',{projectId,...prepared});let view=await call(member,'projects.get',{projectId});
+ let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
+ const graph=preparationGraph((await call(member,'projects.get',{projectId})).opening,'problem-solving'),problem=graph.nodes.find(n=>n.content==='문제').id,effect=graph.nodes.find(n=>n.content==='효과').id;
+ let map={revision:0},input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
+ await rejects(call(member,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:problem,status:'accepted',reason:''}),'PERMISSION_DENIED');
+ await rejects(call(member,'projects.delete',{projectId,expectedRevision:0,confirmation:'공동 편집 권한'}),'PERMISSION_DENIED');
+ meeting=(await call(member,'map.edit',{...input(),nodeId:problem,text:'팀원이 고친 문제'})).meeting;assert.equal(meeting.edits[problem].content,'팀원이 고친 문제');assert.deepEqual(meeting.candidates[0].preparation,prepared.preparation);assert.equal(Object.keys(meeting.decisions).length,0);
+ const add=await call(member,'map.add',{...input(),mode:'prepend',nodeId:effect,role:'evidence',texts:['효과 근거']});map=add.map;const evidenceId=add.nodeIds[0],file={path:`projects/${projectId}/files/${member.uid}/e.png`,name:'e.png',size:10,type:'image/png'};
+ map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[{kind:'image',file},{kind:'link',name:'조사',url:'https://example.test'}]}})).map;
+ const before=structuredClone(map),stale=input();map=(await call(owner,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[{kind:'image',file:{...file,name:'바뀐 이름.png'}},{kind:'quote',name:'인용',quote:'인용 글'}]}})).map;assert.equal(map.edits[evidenceId].material.blocks[0].file.name,'바뀐 이름.png');
+ await rejects(call(member,'map.material',{...stale,nodeId:evidenceId,material:{text:'낡은 수정',blocks:[]}}),'FAILED_PRECONDITION');
+ await rejects(call(outsider,'map.material',{...input(),nodeId:evidenceId,material:{text:'침입',blocks:[]}}),'PERMISSION_DENIED');
+ await rejects(call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'잘못된 링크',blocks:[{kind:'link',url:'javascript:alert(1)'}]}}),'INVALID_ARGUMENT');
+ await rejects(call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'다른 파일',blocks:[{kind:'image',file:{...file,path:`projects/${'a'.repeat(32)}/files/${member.uid}/x.png`}}]}}),'PERMISSION_DENIED');
+ map=(await call(member,'map.link',{...input(),op:'add',from:evidenceId,to:problem})).map;map=(await call(member,'map.link',{...input(),op:'remove',from:evidenceId,to:effect})).map;
+ const note=await call(member,'map.memo',{...input(),content:'팀원 메모'});map=note.map;map=(await call(member,'map.remove',{...input(),nodeId:note.memoId})).map;
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(member,'projects.get',{projectId});meeting=view.opening.meeting;const history=structuredClone(view.opening.history);
+ map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[]}})).map;view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.edits[evidenceId].material.blocks.length,0);assert.deepEqual(view.opening.history,history);assert.deepEqual(view.opening.answers[0].preparation,prepared.preparation);assert.equal(before.edits[evidenceId].material.blocks[0].file.path,file.path);
+ const extra=await call(member,'map.material',{...input(),nodeId:effect,material:{text:'',blocks:[{kind:'link',url:'https://example.test/only'}]}});const oldIds=new Set(Object.keys(map.nodes));map=extra.map;const onlyId=Object.keys(map.nodes).find(id=>!oldIds.has(id));map=(await call(member,'map.material',{...input(),nodeId:onlyId,material:{text:'',blocks:[]}})).map;const after=await call(member,'projects.get',{projectId});assert.ok(preparationGraph(after.opening,'problem-solving').nodes.find(n=>n.id===onlyId)?.temporary);assert.deepEqual(after.opening.history,history);
 });

@@ -8,15 +8,16 @@ export const nodeRole=node=>node?.span?.label||node?.role;
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
   const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
-  return {...(text?{text}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+  return {...(text?{text}:{}),...(entry.target?{target:{...entry.target}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
 }
 const materialOf=(prep,i)=>prep.materials&&prep.spans[i]?.label==='evidence'?materialPage(prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length]):undefined;
 // Adding a node on the map follows the session's chain (문제 → 이유 → 해결법 → 기대효과, 자료 off 문제):
 // what may come right after a role, and which roles must be written between two nodes to link them.
-export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...Object.entries(GRAPH.formBranches).filter(([,host])=>host===role).map(([branch])=>branch)];
+export const previousRoles=role=>CHAIN.includes(role)?[...(CHAIN.indexOf(role)>0?[CHAIN[CHAIN.indexOf(role)-1]]:[]),'evidence']:[];
+export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...(role==='evidence'?['problem','importance','solution','effect','goal']:[])];
 export const addable=node=>!!node&&!node.temporary&&!['memo','question','memo-add','draft'].includes(node.kind)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(GRAPH.formBranches,nodeRole(node)));
 // A direct link joins a role to the next one, or a branch (자료) to its host.
-export const linkable=(fromRole,toRole)=>CHAIN.includes(fromRole)&&CHAIN[CHAIN.indexOf(fromRole)+1]===toRole||GRAPH.formBranches[toRole]===fromRole;
+export const linkable=(fromRole,toRole)=>CHAIN.includes(fromRole)&&CHAIN[CHAIN.indexOf(fromRole)+1]===toRole||fromRole==='evidence'&&['goal',...CHAIN].includes(toRole);
 const linked=(model,from,to)=>model.edges.some(e=>!e.memo&&e.from===from&&e.to===to);
 // Linking two nodes: the earlier role starts; roles between them are written as new nodes, or none when they are next to each other.
 export function linkPlan(model,fromId,toId){
@@ -38,14 +39,14 @@ export function suggestedLinks(model,agenda){
   if(!target.temporary)return [target.id];
   const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
 }
-export const linkOptions=(model,role)=>model.nodes.filter(n=>!n.temporary&&n.content&&!['memo','question','draft','memo-add'].includes(n.kind)&&linkable(nodeRole(n),role));
+export const linkOptions=(model,role)=>model.nodes.filter(n=>!n.temporary&&n.content&&!['memo','question','draft','memo-add'].includes(n.kind)&&(role==='evidence'?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
 // Map link edits the owner made, applied over the drawn graph by time; a removed link stays removed until added again. Nodes are never touched.
 export function applyMapLinks(model,links={},filled=new Map()){
   const real=id=>filled.get(id)?.id||id,has=id=>model.nodes.some(n=>n.id===id),items=preparationDefinition(AGENDA_SCHEMA);
   for(const link of Object.values(links||{}).sort((a,b)=>(a.at||0)-(b.at||0))){
     const from=real(link.from),to=real(link.to);
     if(link.state==='removed'){for(let i=model.edges.length-1;i>=0;i--)if(!model.edges[i].memo&&model.edges[i].from===from&&model.edges[i].to===to)model.edges.splice(i,1);}
-    else if(has(from)&&has(to)&&!linked(model,from,to))model.edges.push({from,to,relation:items.find(item=>item.id===nodeRole(model.nodes.find(n=>n.id===to)))?.relation});
+    else if(has(from)&&has(to)&&!linked(model,from,to))model.edges.push({from,to,relation:nodeRole(model.nodes.find(n=>n.id===from))==='evidence'?'supports':items.find(item=>item.id===nodeRole(model.nodes.find(n=>n.id===to)))?.relation});
   }
   return model;
 }
@@ -56,6 +57,7 @@ export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to
 export function additionPlan(model,{mode,from,target,role}={}){
   const node=model.nodes.find(n=>n.id===from);if(!addable(node))return null;
   if(mode==='link'){const plan=linkPlan(model,from,target);return plan&&{drafts:plan.roles.map((role,i)=>({role,from:[i?`draft:${i-1}`:plan.start.id],to:i===plan.roles.length-1?[plan.end.id]:[]})),...(plan.roles.length?{}:{link:{from:plan.start.id,to:plan.end.id}})};}
+  if(mode==='prepend'){if(!previousRoles(nodeRole(node)).includes(role))return null;return {drafts:[{role,from:[],to:[from]}]};}
   if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
   if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};
   return null;
@@ -89,7 +91,7 @@ export function dedupeGaps(model){
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),relation=role=>items.find(i=>i.id===role)?.relation,has=id=>model.nodes.some(n=>n.id===id);
   for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
-    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',type:item.type,label:item.label,content:n.content,role:n.role,uid:n.by,added:true});}
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',type:item.type,label:item.label,content:n.content,role:n.role,uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
   for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
     for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relation(n.role)});
     for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relation(nodeRole(target))});}}
@@ -146,9 +148,13 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
           const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span.label);if(!item)continue;
           const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=i?mapping.nodeDecisions?.[nodeId]||mapping.decision:mapping.decision;
           // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
-          if(span.label!==role){previous=current;current=[];role=span.label;}
-          const material=materialOf(prep,i);current.push(nodeId);
-          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          if(span.label!=='evidence'&&span.label!==role){previous=current;current=[];role=span.label;}
+          const material=materialOf(prep,i);if(span.label!=='evidence')current.push(nodeId);
+          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(span.label!=='evidence'&&previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+        }
+        for(const evidence of nodes.filter(n=>n.id.startsWith(id)&&n.material?.target)){
+          const target=nodes.filter(n=>(n.id===id||n.id.startsWith(id+':'))&&nodeRole(n)===evidence.material.target.role)[evidence.material.target.index];
+          if(target){edges.push({from:evidence.id,to:target.id,relation:'supports'});evidence.evidenceAttached=true;}
         }
         continue;
       }
@@ -163,7 +169,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       }
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
-      if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
+      if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(!form||item.id!=='evidence'||modes.evidence==='required')&&(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
         children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form){
@@ -173,8 +179,11 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
           for(const parent of previous)for(const child of layer)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
           previous=layer.map(c=>c.node);
         }
-        // Side branches hang off one chain role (자료 → 문제) instead of joining the chain.
-        for(const [branch,host] of Object.entries(GRAPH.formBranches))for(const child of children.filter(c=>(c.node.span?.label||c.node.role)===branch))for(const parent of children.filter(c=>(c.node.span?.label||c.node.role)===host))edges.push({from:parent.node.id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});
+        // Evidence names an exact answer page; older pages keep their original problem as the default.
+        for(const child of children.filter(c=>(c.node.span?.label||c.node.role)==='evidence')){
+          const target=child.node.material?.target||{role:'problem',index:0},parent=children.filter(c=>(c.node.span?.label||c.node.role)===target.role)[target.index];
+          if(parent)edges.push({from:child.node.id,to:parent.node.id,relation:'supports',...(child.temporary?{temporary:true}:{})});
+        }
         for(const child of children)if(child.node.temporary)child.node.anchor=edges.find(e=>e.to===child.node.id)?.from||id;
       }else for(const child of children)edges.push({from:id,to:child.node.id,relation:child.relation,...(child.temporary?{temporary:true}:{})});
     }
@@ -193,15 +202,15 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     // Meeting views and records judge frozen candidates by the meeting's saved decisions, so an accepted fill takes its slot there too.
     if(opening.decisions)for(const node of nodes){const owner=(opening.mappings||[]).find(m=>node.id===`purpose:${m.id}`||node.id.startsWith(`purpose:${m.id}:`)||node.id.startsWith(`gap:purpose:${m.id}:`));if(owner&&node.kind!=='memo'&&!node.temporary)node.decision=opening.decisions[node.id]||opening.decisions[`purpose:${owner.id}`]||null;}
     const filled=new Map();
-    for(const node of nodes.filter(n=>n.agenda)){
+    for(const node of nodes.filter(n=>n.agenda&&!n.evidenceAttached)){
       // Links chosen in preparation or the meeting replace where the answer attaches; it then fills no slot.
-      if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({from:filled.get(from)?.id||from,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
+      if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({... (nodeRole(node)==='evidence'?{from:node.id,to:filled.get(from)?.id||from}:{from:filled.get(from)?.id||from,to:node.id}),relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
       if(target.temporary&&node.decision?.status==='accepted'){
         for(const edge of edges){if(edge.to===target.id){edge.to=node.id;delete edge.temporary;}if(edge.from===target.id)edge.from=node.id;}
         filled.set(target.id,node);nodes.splice(nodes.indexOf(target),1);
       }else if(replacement&&node.decision?.status==='accepted'){for(const edge of edges.filter(e=>e.to===replacement.id))edges.push({...edge,to:node.id});for(const edge of edges.filter(e=>e.from===replacement.id))edges.push({...edge,from:node.id});}
-      else edges.push({from:target.id,to:node.id,relation:node.agenda.fills?'proposes_fill':preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation,temporary:node.decision?.status!=='accepted'});
+      else edges.push({...(nodeRole(node)==='evidence'?{from:node.id,to:target.id}:{from:target.id,to:node.id}),relation:node.agenda.fills?'proposes_fill':preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation,temporary:node.decision?.status!=='accepted'});
     }
     // Slots answered together stay one path (solution -> its effect) even before they fill the map.
     for(const node of nodes.filter(n=>n.follows))for(const from of node.follows)if(nodes.some(m=>m.id===from)&&!edges.some(e=>e.from===from&&e.to===node.id))edges.push({from,to:node.id,relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});

@@ -780,5 +780,22 @@
   "아래": "bottom",
   "왼쪽 아래": "bottom left",
   "왼쪽": "left",
-  "크기 조정 미리보기": "Resize preview"
+  "크기 조정 미리보기": "Resize preview",
+  "근거 추가": "Add evidence",
+  "근거 지우기": "Remove evidence",
+  "근거를 하나 이상 입력해 주세요.": "Add at least one piece of evidence.",
+  "근거가 연결될 답변을 먼저 적어 주세요.": "Write the answer this evidence supports first.",
+  "이 답의 근거를 먼저 빼 주세요.": "Remove this answer’s evidence first.",
+  "이 노드를 가리키는 노드": "Nodes pointing to this node",
+  "추가": "Add",
+  "이 자료를 뺄까요?": "Remove this material?",
+  "이름 바꾸기": "Rename",
+  "노드 선택": "Select a node",
+  "파일 선택": "Choose a file",
+  "파일을 골라 주세요.": "Choose a file.",
+  "자료를 연결할 노드를 골라 주세요.": "Choose a node for this material.",
+  "아직 자료가 없어요.": "No materials yet.",
+  "아이디어 맵에 노드를 만든 뒤 자료를 연결할 수 있어요.": "Create a node on the idea map to attach materials.",
+  "자료 변경": "Material updated",
+  "마지막 자료를 빼면 근거 노드도 비워져요.": "Removing the last material also clears its evidence node."
 }

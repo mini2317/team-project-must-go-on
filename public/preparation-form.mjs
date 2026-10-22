@@ -16,7 +16,7 @@ function blockText(m){
   if(m.kind==='image')return m.file?`[이미지] ${m.file.name}`:'';
   return note;
 }
-const blockMeta=m=>({kind:m.kind,...(m.text?.trim()?{text:m.text.trim()}:{}),...(m.kind==='link'?{url:m.url.trim()}:{}),...(m.kind==='quote'?{quote:m.quote.trim(),...(m.source?.trim()?{source:m.source.trim()}:{})}:{}),...(['file','image'].includes(m.kind)?{file:{path:m.file.path,name:m.file.name,size:m.file.size,type:m.file.type||''}}:{})});
+const blockMeta=m=>({kind:m.kind,...(m.name?{name:m.name}:{}),...(m.text?.trim()?{text:m.text.trim()}:{}),...(m.kind==='link'?{url:m.url.trim()}:{}),...(m.kind==='quote'?{quote:m.quote.trim(),...(m.source?.trim()?{source:m.source.trim()}:{})}:{}),...(['file','image'].includes(m.kind)?{file:{path:m.file.path,name:m.file.name,size:m.file.size,type:m.file.type||''}}:{})});
 // The text an evidence page leaves in the answer (and on its node); the typed page travels beside it in preparation.materials.
 export const materialText=page=>[page?.text?.trim(),...ordered(page?.blocks||[]).map(blockText)].filter(Boolean).join('\n');
 const sizeLabel=bytes=>bytes>=1048576?`${(bytes/1048576).toFixed(1)}MB`:`${Math.max(1,Math.round(bytes/1024))}KB`;
@@ -52,27 +52,27 @@ export function formDraft(answer,cached,agenda){
   const fields=Object.fromEntries(items.map(item=>[item.id,item.id==='evidence'?texts(item.id).join('\n'):texts(item.id)[0]||'']));
   const extras=Object.fromEntries(items.filter(item=>item.id!=='evidence').map(item=>[item.id,texts(item.id).slice(1)]));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
-  const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
+  const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
   const base={schema,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
   syncEvidence(base);
   if(cached?.schema===schema&&cached.revision===base.revision&&['write','ready'].includes(cached.stage)&&items.every(item=>typeof cached.fields?.[item.id]==='string'&&cached.fields[item.id].length<=4000)){
-    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
+    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
     const draft={...base,...cached,extras:{...base.extras,...cached.extras},materials,busy:false};delete draft.page;syncEvidence(draft);return draft;
   }
   return base;
 }
 export function formSubmission(draft){
   let raw='';const spans=[],materials=[];
-  const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?draft.roles.map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
+  const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
-    for(const [text,page] of pages){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;spans.push({label:item.id,start,end:raw.length});if(page)materials.push({...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:ordered(page.blocks).filter(b=>blockText(b)).map(blockMeta)});}
+    for(const [text,page] of pages){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;spans.push({label:item.id,start,end:raw.length});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:ordered(page.blocks).filter(b=>blockText(b)).map(blockMeta)});}
   }
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
 export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,footer=true,rendered=()=>{}}){
-  const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?agendaModes(agenda):formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='';
+  const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='',activeMaterial=0;
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
   const badLink=()=>d.materials.some(page=>page.blocks?.some(m=>m.kind==='link'&&m.url?.trim()&&!/^https?:\/\/\S+$/i.test(m.url.trim())));
@@ -101,28 +101,37 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   if(d.stage==='ready'&&missing().length)d.stage='write';
   function render(){
     const ready=d.stage==='ready';
-    if(!ready&&['required','optional'].includes(modes.evidence)&&items.some(item=>item.id==='evidence')&&!d.materials.length)d.materials.push({text:d.fields.evidence||'',blocks:[]});
+
     const editor=(item,bad)=>{
       const pages=pagesOf(d,item.id),index=current(item.id);
       const body=item.id==='evidence'?`<div class="material-page">${evidencePage(pages[index])}</div>`:`<textarea id="preparation-${item.id}" data-preparation-field="${item.id}" data-index="${index}" maxlength="4000" ${modes[item.id]==='required'?'required':''} aria-describedby="preparation-${item.id}-hint${bad?' preparation-'+item.id+'-error':''}" ${bad?'aria-invalid="true"':''}>${esc(pages[index]||'')}</textarea>`;
       return body;
     };
-    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div>${editor(item,bad)}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
-    const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
+    const evidence=(role,index)=>{
+      if(modes.evidence==='later'&&role!=='evidence')return '';
+      const defaultRole=items.find(i=>i.id!=='evidence')?.id||'evidence';
+      const pages=d.materials.map((page,i)=>({page,i})).filter(({page})=>(page.target?.role||defaultRole)===role&&(page.target?.index||0)===index);
+      return `<section class="question-evidence"><header><strong>${t('근거')}</strong><button type="button" class="text" data-preparation-action="evidence-add" data-role="${role}" data-answer-index="${index}">${icon('plus')} ${t('근거 추가')}</button></header>${pages.map(({page,i})=>`<div class="question-evidence-page" data-material-index="${i}">${evidencePage(page)}<button type="button" class="text" data-preparation-action="evidence-remove">${icon('trash')} ${t('근거 지우기')}</button></div>`).join('')}${invalid&&modes.evidence==='required'&&!d.materials.some(materialText)?info(t('근거를 하나 이상 입력해 주세요.')):''}</section>`;
+    };
+    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div>${editor(item,bad)}${evidence(item.id,current(item.id))}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
+    const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>`:`<button class="primary" type="submit">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`:'';
-    root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':'내 제안')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>`:''}<form data-preparation-form novalidate>${ready?nodesView():groups}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
+    root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':'내 제안')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>`:''}<form data-preparation-form novalidate>${ready?nodesView():groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
     root.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();rendered(root);
   }
   async function persist(){const input=formSubmission(d);if(input.answer.length>4000)throw new Error(t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));const result=await save(input);d.raw=input.answer;d.revision=result.answer.revision;}
   const changed=()=>{syncEvidence(d);d.raw=formSubmission(d).answer;remember(d);};
-  const page=()=>d.materials[current('evidence')];
+  const page=()=>d.materials[activeMaterial];
+  const locate=e=>{const el=e.target.closest?.('[data-material-index]');if(el?.dataset?.materialIndex!==undefined)activeMaterial=+el.dataset.materialIndex;};
   root.addEventListener('input',e=>{
+    locate(e);
     const key=e.target.dataset?.preparationField,field=e.target.dataset?.blockField;
     if(e.target.dataset?.pageField==='text'&&page()){page().text=e.target.value;changed();return;}
     if(items.some(item=>item.id===key)){const i=+e.target.dataset.index||0;if(i)d.extras[key][i-1]=e.target.value;else d.fields[key]=e.target.value;changed();return;}
     if(field&&page()?.blocks[+e.target.dataset.index]){page().blocks[+e.target.dataset.index][field]=e.target.value;changed();}
   });
   root.addEventListener('change',async e=>{
+    locate(e);
     if(e.target.dataset?.addFile===undefined)return;const file=e.target.files?.[0],current=page(),kind=e.target.dataset.addFile==='image'?'image':'file';if(!file||!current)return;
     if(kind==='image'&&!/^image\//.test(file.type||'')){error=t('이미지 파일을 골라 주세요.');render();return;}
     if(file.size>MAX_FILE_BYTES){error=t('파일은 10MB까지 올릴 수 있어요.');render();return;}
@@ -134,6 +143,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   async function finish(){
     if(d.busy)return false;
     if(missing().length){invalid=true;const first=missing()[0];pageAt[first.id]=0;render();root.querySelector(`[data-preparation-field="${first.id}"]`)?.focus();return false;}
+    if(d.materials.some(m=>materialText(m)&&m.target&&!pagesOf(d,m.target.role)?.[m.target.index]?.trim())){error=t('근거가 연결될 답변을 먼저 적어 주세요.');render();return false;}
     if(badLink()){error=t('링크 주소는 http:// 또는 https://로 시작해야 해요.');render();return false;}
     if(d.materials.some(page=>page.blocks?.some(m=>m.uploading))){error=t('파일을 다 올린 뒤 준비를 마쳐 주세요.');render();return false;}
     d.busy=true;d.stage='ready';error='';render();
@@ -142,16 +152,19 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   async function edit(){if(d.busy)return;d.busy=true;d.stage='write';choosing=null;error='';render();try{await persist();}catch(err){d.stage='ready';error=err.message;}finally{d.busy=false;render();}}
   root.addEventListener('submit',async e=>{if(!e.target.matches('[data-preparation-form]'))return;e.preventDefault();await finish();});
   root.addEventListener('click',async e=>{
+    locate(e);
     const pick=e.target.closest?.('[data-preview-pick]')?.dataset.previewPick;
     if(pick&&choosing&&!d.busy){choosing=choosing.includes(pick)?choosing.filter(id=>id!==pick):[...choosing,pick];render();return;}
     const target=e.target.closest('[data-preparation-action]'),action=target?.dataset.preparationAction,role=target?.dataset.role;if(d.busy||!action)return;
+    if(action==='evidence-add'){activeMaterial=d.materials.length;d.materials.push({text:'',blocks:[],...(role==='evidence'?{}:{target:{role,index:+target.dataset.answerIndex}})});changed();render();return;}
+    if(action==='evidence-remove'){d.materials.splice(activeMaterial,1);if(!d.materials.length)d.fields.evidence='';changed();render();return;}
     if(action==='image-edit'){
       const block=page()?.blocks[+target.dataset.index];if(!block?.file||!imageUrl)return;
       mountImageEditor(root,{file:block.file,load:()=>imageUrl(block.file.path),upload,t,esc,icon,apply:file=>{block.file=file;changed();render();}});return;
     }
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
-    if(action==='page-remove'){const i=current(role);if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
+    if(action==='page-remove'){const i=current(role);if(d.materials.some(m=>m.target?.role===role&&m.target.index===i&&materialText(m))){error=t('이 답의 근거를 먼저 빼 주세요.');render();return;}d.materials=d.materials.filter(m=>m.target?.role!==role||m.target.index!==i);for(const m of d.materials)if(m.target?.role===role&&m.target.index>i)m.target.index--;if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
     if(action==='block-add'){page()?.blocks.push({kind:target.dataset.kind});render();root.querySelector(`[data-block-field][data-index="${page().blocks.length-1}"]`)?.focus();return;}
     if(action==='block-remove'){page()?.blocks.splice(+target.dataset.index,1);if(!d.materials.some(materialText))d.fields.evidence='';changed();render();return;}
     if(action==='links-edit'){choosing=[...chosen()];render();return;}
