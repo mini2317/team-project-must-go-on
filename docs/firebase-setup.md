@@ -21,7 +21,7 @@ npm ci
 npm ci --prefix functions
 ```
 
-루트 `firebase.config.json`은 Git에서 제외한다. 기존 파일을 덮어쓰지 말고 `firebase.config.example.json`의 apiKey·authDomain·projectId·appId를 Firebase 웹 앱 설정으로 채운다. 공개 웹 설정 네 값만 빌드에 들어간다. 서버 키·Google secret·Jev 키는 넣지 않는다. Google 공급자를 켜고 Auth 승인 도메인에 localhost와 운영 호스트를 확인한다.
+루트 `firebase.config.json`은 Git에서 제외한다. 기존 파일을 덮어쓰지 말고 `firebase/firebase.config.example.json`의 apiKey·authDomain·projectId·appId를 Firebase 웹 앱 설정으로 채운다. 공개 웹 설정 네 값만 빌드에 들어간다. 서버 키·Google secret·Jev 키는 넣지 않는다. Google 공급자를 켜고 Auth 승인 도메인에 localhost와 운영 호스트를 확인한다.
 
 ```sh
 npm start
@@ -119,10 +119,10 @@ D80: `projects.restore`와 `account.deletedProjects`는 제거됐다. 삭제는 
 
 ## Storage 내려받기 CORS
 
-자료 파일은 브라우저가 Storage 규칙을 거쳐 `getBlob`으로 받습니다. 브라우저에서 받으려면 버킷에 CORS가 필요합니다. 운영 사이트 두 주소의 GET만 허용하는 설정이 `storage.cors.json`에 있습니다.
+자료 파일은 브라우저가 Storage 규칙을 거쳐 `getBlob`으로 받습니다. 브라우저에서 받으려면 버킷에 CORS가 필요합니다. 운영 사이트 두 주소의 GET만 허용하는 설정이 `firebase/storage.cors.json`에 있습니다.
 
 ```sh
-gsutil cors set storage.cors.json gs://teamprojectmustgoon.firebasestorage.app
+gsutil cors set firebase/storage.cors.json gs://teamprojectmustgoon.firebasestorage.app
 ```
 
-CORS는 어느 사이트가 브라우저에서 응답을 읽을 수 있는지만 정합니다. 누가 파일을 읽을 수 있는지는 여전히 `storage.rules`(같은 프로젝트 팀원만)가 정합니다.
+CORS는 어느 사이트가 브라우저에서 응답을 읽을 수 있는지만 정합니다. 누가 파일을 읽을 수 있는지는 여전히 `firebase/storage.rules`(같은 프로젝트 팀원만)가 정합니다.
