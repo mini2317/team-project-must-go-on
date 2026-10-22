@@ -1285,3 +1285,10 @@ test('only a shared-map owner sees photo editing; preparation and record viewers
  }
  const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('project-tab','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
 });
+
+test('photo-only overrides keep source text and export the current attachment without a false text edit',()=>{
+ const d=formDraft(),file={path:'projects/p/files/owner/old.png',name:'old.png',size:10,type:'image/png'};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'a',uid:'owner',content:s.answer,preparation:s.preparation},meeting={id:'m',phase:'completed',completedAt:1,question:'질문',candidates:[candidate],decisions:{'purpose:a':{status:'accepted'}},notes:{},edits:{}};
+ const original=meetingGraph(meeting).nodes.find(n=>n.material);meeting.edits[original.id]={material:{...original.material,blocks:[{kind:'image',file:{...file,path:file.path+'new',name:'new.png'}}]}};
+ const edited=meetingGraph(meeting).nodes.find(n=>n.id===original.id);assert.equal(edited.content,original.content);assert.equal(edited.originalContent,undefined);assert.match(nodeText(edited),/new.png/);assert.doesNotMatch(nodeText(edited),/old.png/);
+ const md=meetingMarkdown(meeting,[meeting],{t:x=>x,dateLabel:()=>''});assert.match(md,/new.png/);assert.match(md,/사진 변경/);assert.doesNotMatch(md,/old.png|문구 수정|undefined/);assert.equal(candidate.preparation.materials[0].blocks[0].file.name,'old.png');
+});
