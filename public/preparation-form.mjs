@@ -30,6 +30,17 @@ export function renderMaterial(m,{t,esc,icon}){
   return `<div class="material-view"><p>${esc(m.text||'')}</p></div>`;
 }
 export const renderMaterials=(entry,options)=>{const page=materialPage(entry);return page?`${page.text?`<p class="material-desc">${options.esc(page.text)}</p>`:''}${page.blocks.map(m=>renderMaterial(m,options)).join('')}`:'';};
+export function renderNodeContent(node,options){
+  const page=materialPage(node.material),edited=node.originalContent!==undefined;
+  const text=!page||edited?`<p class="inspector-content">${options.esc(node.content||'')}</p>`:'';
+  return text+(page?renderMaterials(edited?{blocks:page.blocks}:page,options):'');
+}
+// Canvas cards are already buttons: thumbnails contain no nested controls and reserve their space before loading.
+export function renderNodeImages(node,{esc}){
+  if(node.temporary||node.removed)return '';
+  const images=materialPage(node.material)?.blocks.filter(m=>m.kind==='image'&&m.file)||[];
+  return images.length?`<span class="node-images${images.length>1?' has-many':''}">${images.map(m=>`<img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false">`).join('')}</span>`:'';
+}
 const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras[id]||[])];
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 

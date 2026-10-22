@@ -984,17 +984,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .add-panel .add-actions{display:flex;gap:8px;margin-top:16px}
 .add-panel .add-actions button{flex:1;min-height:38px;margin:0;font-size:13px}
 /* Links of the selected node: one row per neighbor, with change-target and cut tools; link pickers in preparation and meetings. */
-.node-links{margin-top:14px;padding-top:12px;border-top:1px solid #eee}
-.node-links h4{margin:0 0 8px;font-size:12px;font-weight:650;color:#444}
-.node-links ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
-.node-links li{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 8px;border:1px solid var(--line);border-radius:8px}
-.node-links .link-direction{flex:none;color:var(--muted);font-size:13px}
-.node-links .link-target{flex:1;min-width:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.node-links .link-target small{display:block;font-size:11px;color:var(--muted)}
-.cloud-map-inspector .node-links .link-tool{flex:none;display:grid;place-items:center;width:30px;height:30px;min-height:0;margin:0;padding:0;border:0;background:none}
-.cloud-map-inspector .node-links .link-tool:hover{background:#f0f0f0}
-.cloud-map-inspector .node-links .link-tool .icon{width:15px;height:15px;margin:0}
-.node-links>button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;margin-top:8px;font-size:13px}
+
 .preparation-links,.meeting-links{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .preparation-links h3,.meeting-links h4{margin:0 0 8px;font-size:15px}
 .preparation-links ul,.meeting-links ul{display:grid;gap:6px;margin:10px 0;padding:0;list-style:none}
@@ -1120,21 +1110,46 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node.static-node{position:static;width:auto;max-width:none;cursor:default;box-shadow:none}
 .remove-dialog .cloud-map-node.static-node{margin:4px 0 20px}
 .remove-dialog .static-node strong{display:block}
-/* Links fold under one toggle; each neighbour is a small node card with its arrow and tools. */
-.cloud-map-inspector .node-links,.figma-canvas .cloud-map-inspector .node-links{margin-top:6px;padding:6px 0 0;border-top:0}
-.cloud-map-inspector .links-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;margin:0;padding:6px 2px;border:0;border-radius:6px;background:none;box-shadow:none;font-size:13px;font-weight:650;color:var(--text,#1e1e1e);text-align:left}
+/* Selected-node sections and compact, readable neighbor rows. */
+.meeting-inspector.node-inspector,.history-inspector.node-inspector{padding:0}
+.node-inspector>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid #e6e6e6}
+.node-inspector>header h3{margin:0;font-size:15px}
+.node-inspector>header .meeting-node-owner{margin:4px 0 0;font-size:12px}
+.node-inspector>.meeting-panel-actions{margin:0;padding:16px}
+.node-inspector>header button{display:grid;place-items:center;width:28px;height:28px;min-height:0;padding:4px;border:0;background:none;box-shadow:none}
+.node-inspector>header .icon{width:18px;height:18px;margin:0}
+.figma-canvas .node-inspector>header{margin:0}
+.node-inspector>.inspector-section,.figma-canvas .node-inspector>.inspector-section{margin:0;padding:16px;border-bottom:1px solid #e6e6e6}
+.node-inspector .inspector-section h4{margin:0 0 10px;font-size:13px;font-weight:650;color:#444}
+.node-inspector .inspector-content{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.node-inspector .inspector-section .inspector-facts{margin:0;padding:0;border:0}
+.node-inspector>.inspector-actions{display:block}
+.node-inspector .inspector-actions>button,.node-inspector .node-record-link{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;margin:8px 0 0;padding:8px;font-size:13px}
+.node-inspector .node-record-link .icon:last-child{margin-left:auto}
+.node-inspector .inspector-actions>.node-add-split{margin-top:0}
+.node-inspector .danger-divider{margin:16px 0 8px}
+.cloud-map-inspector .node-links,.figma-canvas .cloud-map-inspector .node-links{margin:0;padding:12px 16px;border-bottom:1px solid #e6e6e6}
+.cloud-map-inspector .links-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-size:13px;font-weight:650;text-align:left}
 .cloud-map-inspector .links-toggle small{color:var(--muted);font-weight:500}
 .cloud-map-inspector .links-toggle .icon{width:16px;height:16px;margin:0 0 0 auto;transition:transform .15s}
 .node-links:not(.is-open) .links-toggle .icon{transform:rotate(-90deg)}
-.node-links .link-row{display:flex;align-items:center;gap:6px;padding:0;border:0}
-.node-links .link-row .link-direction{flex:none;display:grid;place-items:center;width:18px;color:var(--muted)}
-.node-links .link-row .link-direction .icon{width:15px;height:15px;margin:0}
-.node-links .link-row .static-node{flex:1;min-width:0;font-size:13px}
-.node-links .link-row .static-node>span{padding:6px 10px;font-size:12px}
-.node-links .link-row .static-node>span .icon{width:14px;height:14px}
-.node-links .link-row .static-node strong{padding:6px 10px 8px;font-size:13px;font-weight:550;line-height:1.5}
-.node-links .link-tools{flex:none;display:flex;flex-direction:column;gap:2px}
-.cloud-map-inspector .node-links .links-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;margin-top:8px;font-size:13px}
+.node-links ul{margin:6px 0 0;padding:0;list-style:none}
+.node-links .link-row{padding:8px 0;border:0;border-top:1px solid #eee}
+.node-links .link-row:first-child{border-top:0}
+.node-links .linked-node{display:block;width:100%;min-height:0;margin:0;padding:4px 0;border:0;background:none;box-shadow:none;text-align:left}
+.linked-node small{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px;line-height:1.5}
+.linked-node>span{display:block;margin-top:3px;font-size:13px;font-weight:550;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.linked-node:hover>span{text-decoration:underline}
+.node-links .link-tools{display:flex;justify-content:flex-end;gap:12px;margin-top:5px}
+.node-links .link-tools button{display:inline-flex;align-items:center;gap:3px;min-height:28px;margin:0;padding:2px 0;border:0;background:none;box-shadow:none;font-size:11px;color:var(--muted)}
+.node-links .link-tools button:hover{color:var(--ink,#263149)}
+.node-links .icon{width:14px;height:14px;margin:0;flex:none}
+.cloud-map-inspector .node-links .links-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:32px;margin-top:8px;font-size:12px}
+/* Fixed thumbnail slots keep graph measurements and edge anchors stable while images load. */
+.cloud-map-node>.node-images{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;padding:0 16px 12px;background:none;border:0;border-radius:0}
+.cloud-map-node>.node-images.has-many{grid-template-columns:repeat(2,minmax(0,1fr))}
+.node-images>img,.node-images>.image-missing{display:block;width:100%;height:132px;min-width:0;object-fit:contain;background:#f3f4f6;border-radius:4px}
+.node-images.has-many>img,.node-images.has-many>.image-missing{height:96px}
 .danger-divider{height:0;margin:18px 16px 4px;border:0;border-top:2px solid #e3e6ec}
 .meeting-inspector .danger-divider{margin:18px 0 4px}
 /* Agenda tabs along the top of the preparation page; the × shows on hover or focus, like a browser tab. */
@@ -1164,7 +1179,12 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .materials-item{padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .materials-item .material-view{margin:0;border:0;padding:0;background:none}
 .materials-item .material-image{margin:0}
-.material-source{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.materials-item .material-source{display:block;width:100%;min-height:0;margin:12px 0 0;padding:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none;text-align:left}
+.material-source>small{display:block;margin-bottom:5px;font-size:11px;color:var(--muted)}
+.material-source>span{display:flex;align-items:flex-start;gap:6px;font-size:13px;line-height:1.6}
+.material-source strong{flex:1;min-width:0;font-weight:550;white-space:pre-wrap;overflow-wrap:anywhere}
+.material-source .icon{flex:none;width:16px;height:16px;margin:2px 0 0}
+.material-source:hover strong{text-decoration:underline}
 .image-viewer{max-width:min(92vw,1100px);padding:12px;border:0;border-radius:14px}
 .image-viewer::backdrop{background:rgba(15,20,30,.6)}
 .image-viewer img{display:block;max-width:100%;max-height:78vh;margin:auto;border-radius:8px}

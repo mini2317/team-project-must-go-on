@@ -737,5 +737,8 @@
   "받기": "Download",
   "아직 근거로 붙인 자료가 없어요.": "No materials attached as evidence yet.",
   "준비에서 근거에 링크·인용문·이미지·파일을 붙이고 회의에서 다루면 여기에 모여요.": "Attach links, quotes, images and files as evidence while preparing; once discussed in a meeting they gather here.",
-  "근거": "Evidence"
+  "근거": "Evidence",
+  "편집": "Edit",
+  "출처 노드": "Source node",
+  "대상 바꾸기": "Change target"
 }
