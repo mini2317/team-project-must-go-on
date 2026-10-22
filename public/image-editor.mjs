@@ -25,13 +25,20 @@ export function mountImageEditor(root,{file,load,upload,apply,t,esc,icon,editabl
   const pixelsChanged=()=>replacement||crop&&(crop.x||crop.y||crop.width!==source.naturalWidth||crop.height!==source.naturalHeight||size?.width!==source.naturalWidth||size?.height!==source.naturalHeight);
   const name=dialog.querySelector('[data-image-name]'),filename=()=>name.value.trim(),validName=()=>filename().length>0&&filename().length<=200;
   const changed=()=>pixelsChanged()||filename()!==file.name;
+  // The tool pill slides from the old tool to the new one, like the decision pill in meetings; nothing moves when the tool is unchanged.
+  let pillAt=0;
+  function slidePill(to){
+    const tools=dialog.querySelector('.image-editor-tools'),pill=tools?.querySelector('.image-tool-pill');tools?.style.setProperty('--image-tool-index',to);
+    if(!pill||to===pillAt)return;const from=pillAt;pillAt=to;
+    if(!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)pill.animate?.([{transform:`translateX(calc(${from} * (100% + 3px)))`},{transform:`translateX(calc(${to} * (100% + 3px)))`}],{duration:360,easing:'cubic-bezier(.22,.68,0,1)'});
+  }
   function close(){if(busy)return;closed=true;if(ownedUrl)URL.revokeObjectURL(ownedUrl);dialog.close();dialog.remove();}
   function update(focused=null){
     for(const button of dialog.querySelectorAll('button'))button.disabled=busy||loading&&button.dataset.imageAction!=='close'||!editable&&!['close','download'].includes(button.dataset.imageAction);
     dialog.querySelector('[data-image-action=download]').disabled=busy||loading||invalid||!source||!size||!validName();
     dialog.querySelector('[data-image-action=apply]').disabled=!editable||busy||loading||invalid||!source||!size||!validName()||!changed();
     dialog.querySelector('[data-image-action=restore]').disabled=busy||loading||!source||!changed()&&locked;
-    dialog.querySelector('[data-crop-controls]').hidden=mode!=='crop';dialog.querySelector('[data-size-controls]').hidden=mode!=='resize';box.hidden=!editable||mode!=='crop'||!source;mask.style.display=box.hidden?'none':'';stage.classList.toggle('is-cropping',editable&&mode==='crop');dialog.querySelector('.image-editor-tools').style.setProperty('--image-tool-index',mode==='resize'?1:0);
+    dialog.querySelector('[data-crop-controls]').hidden=mode!=='crop';dialog.querySelector('[data-size-controls]').hidden=mode!=='resize';box.hidden=!editable||mode!=='crop'||!source;mask.style.display=box.hidden?'none':'';stage.classList.toggle('is-cropping',editable&&mode==='crop');slidePill(mode==='resize'?1:0);
     for(const button of dialog.querySelectorAll('[aria-pressed]'))button.setAttribute('aria-pressed',String(button.dataset.imageAction===mode));
     const toggle=dialog.querySelector('[data-image-action=ratio]');toggle.setAttribute('aria-checked',String(locked));toggle.querySelector('[data-ratio-icon]').innerHTML=icon(locked?'lock':'unlock');
     for(const input of dialog.querySelectorAll('input'))input.disabled=busy||loading||!editable;
@@ -55,7 +62,7 @@ export function mountImageEditor(root,{file,load,upload,apply,t,esc,icon,editabl
     if(!next.naturalWidth||!next.naturalHeight)throw Error(t('사진을 불러오지 못했어요.'));
     setSource(next,url,localFile);return next;
   }
-  status.textContent=t('사진을 불러오는 중…');
+  status.textContent='';
   Promise.resolve().then(load).then(async url=>{const source=await show(url);if(source)original={source,url};}).catch(()=>{if(dialog.isConnected)status.textContent=t('사진을 불러오지 못했어요.');}).finally(()=>{loading=false;update();});
   const point=e=>{const r=stage.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*source.naturalWidth,y:(e.clientY-r.top)/r.height*source.naturalHeight};};
   const changeCrop=next=>{crop=next;invalid=false;status.textContent='';resetSize();update();};
@@ -96,7 +103,7 @@ export function mountImageEditor(root,{file,load,upload,apply,t,esc,icon,editabl
       catch(error){status.textContent=error.message||t('사진을 처리하지 못했어요.');}finally{busy=false;update();}return;
     }
     if(!editable||action!=='apply'||invalid||!source||!size||!validName()||!changed())return;
-    busy=true;status.textContent=t('사진을 적용하는 중…');update();
+    busy=true;status.textContent='';update();
     try{
       const next=await exportImage(),saved=next?await upload(next):{...file,name:filename()};if(dialog.isConnected&&!closed)await apply(saved);busy=false;close();
     }catch(error){busy=false;status.textContent=error.message||t('사진을 처리하지 못했어요.');update();}

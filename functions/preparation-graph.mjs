@@ -57,7 +57,22 @@ export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to
 // and for an appended node the empty slot after it that a later agenda fills. The server saves the same plan.
 export function additionPlan(model,{mode,from,target,role}={}){
   const node=model.nodes.find(n=>n.id===from);if(!addable(node))return null;
-  if(mode==='link'){const plan=linkPlan(model,from,target);return plan&&{drafts:plan.roles.map((role,i)=>({role,from:[i?`draft:${i-1}`:plan.start.id],to:i===plan.roles.length-1?[plan.end.id]:[]})),...(plan.roles.length?{}:{link:{from:plan.start.id,to:plan.end.id}})};}
+  if(mode==='link'){
+    const plan=linkPlan(model,from,target);if(!plan)return null;if(!plan.roles.length)return {drafts:[],link:{from:plan.start.id,to:plan.end.id}};
+    // An empty slot already on the way is filled for its role instead of adding a node next to it; only missing steps are new.
+    const linked=(a,b)=>model.edges.some(e=>!e.memo&&e.from===a&&e.to===b),drafts=[],links=[];let prev=plan.start.id;
+    const connect=(a,b)=>{if(a.startsWith('draft:'))drafts[+a.slice(6)].to.push(b);else if(b.startsWith('draft:'))drafts[+b.slice(6)].from.push(a);else if(!linked(a,b))links.push({from:a,to:b});};
+    plan.roles.forEach((role,i)=>{
+      const open=n=>n.temporary&&nodeRole(n)===role&&!drafts.some(d=>d.gapId===n.id),gap=model.nodes.find(n=>open(n)&&linked(prev,n.id))||(i===plan.roles.length-1?model.nodes.find(n=>open(n)&&linked(n.id,plan.end.id)):null);
+      const before=drafts.at(-1);
+      if(gap){drafts.push({role,gapId:gap.id,from:[prev],to:[]});if(!linked(prev,gap.id))connect(prev,gap.id);if(before?.gapId)before.to=[gap.id];prev=gap.id;}
+      else{drafts.push({role,from:[],to:[]});connect(prev,`draft:${i}`);if(before?.gapId)before.to=[`draft:${i}`];prev=`draft:${i}`;}
+    });
+    // A filled slot keeps its own links; its from/to only tell the prompt what sits around it.
+    if(drafts.at(-1).gapId)drafts.at(-1).to=[plan.end.id];
+    connect(prev,plan.end.id);
+    return {drafts,...(links.length?{links}:{})};
+  }
   if(mode==='prepend'){if(!previousRoles(nodeRole(node)).includes(role))return null;return {drafts:[{role,from:[],to:[from]}]};}
   if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
   if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};

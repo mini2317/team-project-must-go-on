@@ -258,7 +258,8 @@ export async function handleWorkspace(request,db,services={}) {
         }
         update={mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],...edit}},...logged(project,uid,now,{type:'image.edit',before:snapshot(node),fileBefore:page.blocks[input.index].file.name,fileAfter:block.file.name})};
       }else if(action==='map.edit'||action==='map.remove'){
-        const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&n.kind!=='question');
+        // Writing into an empty slot fills it; removing needs a node that is actually there.
+        const node=graph.nodes.find(n=>n.id===input.nodeId&&(action==='map.edit'||!n.temporary)&&n.kind!=='question');
         if(!node)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
 
         if(action==='map.edit'&&(typeof input.text!=='string'||!input.text.trim()||input.text.length>(node.kind==='memo'?2000:4000)))error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
@@ -272,6 +273,8 @@ export async function handleWorkspace(request,db,services={}) {
           if(typeof input.text!=='string'||!input.text.trim()||input.text.length>4000||node.kind==='memo'&&input.text.length>2000)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
           const edit={content:input.text,by:uid,updatedAt:now};
           update=project.mapMemos?.[node.id]?{mapMemos:{...project.mapMemos,[node.id]:{...project.mapMemos[node.id],...edit}}}:{mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],...edit}}};
+          // Filling the slot a map removal left brings the node back with the new text; the removal stays in the change log.
+          if(node.deleted&&project.mapRemovals?.[node.id]){const removals={...project.mapRemovals};delete removals[node.id];update.mapRemovals=removals;}
           Object.assign(update,logged(project,uid,now,{type:'node.edit',before:snapshot(node),after:snapshot({...node,content:input.text})}));
         }
       }else if(action==='map.link'){
@@ -295,12 +298,18 @@ export async function handleWorkspace(request,db,services={}) {
         const plan=additionPlan(graph,{mode:input.mode,from:input.nodeId,target:input.targetId,role:input.role}),texts=input.texts,stamp={by:uid,createdAt:now},nodes={};
         if(!plan)error('invalid-argument','노드를 추가할 위치를 확인해 주세요.');
         if(!Array.isArray(texts)||texts.length!==plan.drafts.length||texts.some(text=>typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','새 노드의 내용을 적어 주세요.');
-        const ids=plan.drafts.map(()=>'added:'+randomBytes(12).toString('hex')),real=id=>id.startsWith('draft:')?ids[+id.slice(6)]:id;
-        plan.drafts.forEach((draft,i)=>{nodes[ids[i]]={role:draft.role,content:texts[i],from:draft.from.map(real),to:draft.to.map(real),...stamp};});
+        // Steps that fall on an existing empty slot fill it (a map edit); the rest become new nodes, and links close the path.
+        if(plan.drafts.some(d=>d.gapId&&activeTarget(project,d.gapId)))error('failed-precondition','진행 중 회의의 빈칸은 회의에서 채워 주세요.');
+        const ids=plan.drafts.map(d=>d.gapId||'added:'+randomBytes(12).toString('hex')),real=id=>id.startsWith('draft:')?ids[+id.slice(6)]:id,fills={},links={...project.mapLinks};let removals=project.mapRemovals;
+        plan.drafts.forEach((draft,i)=>{
+          if(draft.gapId){fills[draft.gapId]={...project.mapEdits?.[draft.gapId],content:texts[i],by:uid,updatedAt:now};if(removals?.[draft.gapId]){removals={...removals};delete removals[draft.gapId];}return;}
+          nodes[ids[i]]={role:draft.role,content:texts[i],from:draft.from.map(real),to:draft.to.map(real),...stamp};
+        });
+        for(const link of plan.links||[])links[hash(`${link.from}>${link.to}`).slice(0,24)]={from:link.from,to:link.to,state:'added',by:uid,at:now};
         if(plan.gap)nodes['added:'+randomBytes(12).toString('hex')]={role:plan.gap.role,gap:true,from:plan.gap.from.map(real),to:[],...stamp};
         if(Object.keys(project.mapNodes||{}).length+Object.keys(nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
-        update={mapNodes:{...project.mapNodes,...nodes},...logged(project,uid,now,{type:'node.add',mode:input.mode,from:snapshot(graph.nodes.find(n=>n.id===input.nodeId)),after:Object.entries(nodes).filter(([,n])=>!n.gap).map(([id,n])=>({id,label:n.role,content:n.content.slice(0,120)}))})};
-        Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),nodeIds:Object.keys(nodes)};
+        update={mapNodes:{...project.mapNodes,...nodes},...(Object.keys(fills).length?{mapEdits:{...project.mapEdits,...fills}}:{}),...(removals!==project.mapRemovals?{mapRemovals:removals}:{}),...(plan.links?.length?{mapLinks:links}:{}),...logged(project,uid,now,{type:'node.add',mode:input.mode,from:snapshot(graph.nodes.find(n=>n.id===input.nodeId)),after:plan.drafts.map((d,i)=>({id:ids[i],label:d.role,content:texts[i].slice(0,120),...(d.gapId?{filled:true}:{})}))})};
+        Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),nodeIds:[...ids,...Object.keys(nodes).filter(id=>!ids.includes(id))]};
       }else{
         const existing=graph.nodes.find(n=>n.id===input.memoId&&n.kind==='memo');
         if(input.memoId!==undefined&&!existing)error('invalid-argument','메모를 확인해 주세요.');

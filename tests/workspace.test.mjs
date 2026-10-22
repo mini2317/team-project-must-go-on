@@ -1050,7 +1050,7 @@ test('adding a node follows the chain: link writes the roles between, append lea
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),base={id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]};
  const graph=openingGraph(opening,'problem-solving'),at=text=>graph.nodes.find(n=>n.content===text).id,[problem,reason,effect]=['회의가 길다','같은 얘기를 반복한다','결정이 빨라진다'].map(at);
  assert.deepEqual(linkPlan(graph,reason,effect).roles,['solution']);assert.deepEqual(linkPlan(graph,effect,problem).roles,['importance','solution'],'either direction, earliest role first');assert.equal(linkPlan(graph,problem,reason),null,'adjacent roles have nothing to write between');assert.equal(linkPlan(graph,reason,'gap:purpose:b:solution'),null);
- const link=additionPlan(graph,{mode:'link',from:reason,target:effect}),prompt=draftPrompt(graph,link,0);assert.deepEqual(link.drafts,[{role:'solution',from:[reason],to:[effect]}]);assert.match(prompt.text,/\{importance\}.*\{effect\}/);assert.deepEqual(prompt.values,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});
+ const link=additionPlan(graph,{mode:'link',from:reason,target:effect}),prompt=draftPrompt(graph,link,0);assert.deepEqual(link.drafts,[{role:'solution',gapId:'gap:purpose:b:solution',from:[reason],to:[effect]}],'the empty 해법 slot on the way is filled, not doubled');assert.equal(link.links,undefined);assert.match(prompt.text,/\{importance\}.*\{effect\}/);assert.deepEqual(prompt.values,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});
  assert.deepEqual(additionPlan(graph,{mode:'append',from:reason,role:'solution'}),{drafts:[{role:'solution',from:[reason],to:[]}],gap:{role:'effect',from:['draft:0'],to:[]}});assert.equal(additionPlan(graph,{mode:'append',from:reason,role:'effect'}),null);assert.deepEqual(nextRoles('problem'),['importance']);
  assert.deepEqual(additionPlan(graph,{mode:'sibling',from:effect}).drafts,[{role:'effect',from:['gap:purpose:b:solution'],to:[]}]);
  // Saved additions draw as nodes with their links; the empty slot after an appended solution becomes an effect-check agenda.
@@ -1061,13 +1061,13 @@ test('adding a node follows the chain: link writes the roles between, append lea
 test('the node add button picks a node to link, shows the drafts between it half-transparent, and saves through map.add',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
  const graph=openingGraph(opening,'problem-solving'),[reason,effect]=['같은 얘기를 반복한다','결정이 빨라진다'].map(text=>graph.nodes.find(n=>n.content===text).id);let sent;
- const f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent={action,input};return {map:{...opening.map,revision:5,nodes:{'added:x':{role:'solution',content:input.texts[0],from:[reason],to:[effect],by:'owner'}}},nodeIds:['added:x']};}});
+ const f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent={action,input};return {map:{...opening.map,revision:5,edits:{'gap:purpose:b:solution':{content:input.texts[0]}}},nodeIds:['gap:purpose:b:solution']};}});
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,reason);assert.match(f.app.innerHTML,/data-workspace-action="node-add"/);assert.match(f.app.innerHTML,/data-workspace-action="node-add-menu"[^>]*aria-expanded="false"/);
  await f.click('node-add-menu');assert.match(f.app.innerHTML,/data-workspace-action="node-add-sibling"/);
  await f.click('node-add',undefined,reason);assert.match(f.app.innerHTML,/다른 노드와 잇기/);assert.match(f.app.innerHTML,new RegExp(`add-target[^"]*" data-cloud-node="${effect}"`));assert.doesNotMatch(f.app.innerHTML,/data-add-draft/);
- await f.click('graph-node',undefined,effect);assert.match(f.app.innerHTML,/class="cloud-map-node draft role-solution"/);assert.match(f.app.innerHTML,/‘같은 얘기를 반복한다’라는 불편에서 ‘결정이 빨라진다’라는 변화로/);assert.match(f.app.innerHTML,/data-workspace-action="node-add-save" disabled/);
+ await f.click('graph-node',undefined,effect);assert.match(f.app.innerHTML,/class="cloud-map-node draft role-solution"[^>]*data-cloud-node="gap:purpose:b:solution"/,'the existing empty slot becomes the draft');assert.equal((f.app.innerHTML.match(/role-solution/g)||[]).length,1,'no second 해법 next to the slot');assert.match(f.app.innerHTML,/‘같은 얘기를 반복한다’라는 불편에서 ‘결정이 빨라진다’라는 변화로/);assert.match(f.app.innerHTML,/data-workspace-action="node-add-save" disabled/);
  f.handlers.input({target:{dataset:{addDraft:'0'},value:'카드로 고른다'}});await f.click('node-add-save');
- assert.deepEqual(JSON.parse(JSON.stringify(sent)),{action:'map.add',input:{projectId:'project',expectedRevision:4,expectedMeetingRevision:0,mode:'link',nodeId:reason,targetId:effect,texts:['카드로 고른다']}});assert.doesNotMatch(f.app.innerHTML,/data-add-draft/);assert.match(f.app.innerHTML,/data-cloud-node="added:x"[^>]*aria-pressed="true"/);
+ assert.deepEqual(JSON.parse(JSON.stringify(sent)),{action:'map.add',input:{projectId:'project',expectedRevision:4,expectedMeetingRevision:0,mode:'link',nodeId:reason,targetId:effect,texts:['카드로 고른다']}});assert.doesNotMatch(f.app.innerHTML,/data-add-draft/);assert.match(f.app.innerHTML,/data-cloud-node="gap:purpose:b:solution"[^>]*aria-pressed="true"/);assert.match(f.app.innerHTML,/카드로 고른다/);
  // Appending attaches the next role and previews the empty slot after it; cancelling leaves nothing behind.
  await f.click('node-add',undefined,reason);await f.handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:{dataset:{workspaceAction:'node-add-append',role:'solution'}}}});assert.match(f.app.innerHTML,/draft role-effect gap-preview/);await f.click('node-add-cancel');assert.doesNotMatch(f.app.innerHTML,/class="cloud-map-node draft/);
 });
@@ -1239,7 +1239,7 @@ test('selected-node sections group records with their author, and materials lead
   await f.click('node-locate',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
   const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
-  assert.match(panel,/<h4>내용<\/h4>[\s\S]*<h4>판단<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
+  assert.match(panel,/<h4>내용<\/h4>[\s\S]*<h4>상태<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.match(panel,/inspector-actions/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
@@ -1373,23 +1373,24 @@ test('evidence and attachment order survive a preparation round trip without cha
  assert.deepEqual(back.materials,d.materials);assert.deepEqual(back.materials[1].blocks.map(b=>b.kind),['quote','link','image']);assert.equal(back.materials[1].blocks[2].file.path,file.path);
 });
 
-test('reorder handles use pointer release or local arrow keys, and cancel without moving data',()=>{
+test('reorder handles follow the pointer, settle on release, use local arrow keys, and cancel without moving data',async()=>{
  const events={},calls=[],classes=()=>({add(){},remove(){}}),list={dataset:{orderList:'blocks:2'},querySelectorAll:()=>rows};
- const rows=[0,1,2].map(i=>({dataset:{orderItem:String(i)},classList:classes(),closest:()=>list,getBoundingClientRect:()=>({top:i*50,height:40})}));
+ const rows=[0,1,2].map(i=>({dataset:{orderItem:String(i)},style:{},classList:classes(),closest:()=>list,getBoundingClientRect:()=>({top:i*50,height:40,bottom:i*50+40})}));
  const handle={classList:classes(),closest:s=>s==='[data-order-list]'?list:rows[0],setPointerCapture(){},hasPointerCapture:()=>true,releasePointerCapture(){}};
  const target={closest:()=>handle},root={addEventListener:(name,fn)=>events[name]=fn};mountReordering(root,(...args)=>calls.push(args));
- const e={target,button:0,pointerId:1,preventDefault(){},stopPropagation(){}};
- events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:120});events.pointerup(e);assert.deepEqual(calls,[['blocks:2',0,2]]);
- events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:70});events.pointercancel(e);events.pointerup(e);assert.equal(calls.length,1);
- events.pointerdown(e);events.pointermove({...e,buttons:0,clientY:120});events.pointerup(e);assert.equal(calls.length,1);
+ const e={target,button:0,pointerId:1,clientY:20,preventDefault(){},stopPropagation(){}},settle=()=>new Promise(r=>setTimeout(r,200));
+ events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:130});
+ assert.equal(rows[0].style.transform,'translateY(110px)','the lifted row follows the pointer');assert.equal(rows[1].style.transform,'translateY(-50px)','passed rows slide aside');assert.equal(rows[2].style.transform,'translateY(-50px)');
+ events.pointerup(e);await settle();assert.deepEqual(calls,[['blocks:2',0,2]]);
+ events.pointerdown(e);events.pointermove({...e,buttons:1,clientY:70});events.pointercancel(e);events.pointerup(e);await settle();assert.equal(calls.length,1);assert.equal(rows[1].style.transform,'','cancel puts rows back');
+ events.pointerdown(e);events.pointermove({...e,buttons:0,clientY:120});events.pointerup(e);await settle();assert.equal(calls.length,1);
  events.keydown({...e,key:'ArrowDown'});assert.deepEqual(calls[1],['blocks:2',0,1]);
  assert.match(orderGrip({t:x=>x,icon:()=>''}),/data-order-handle aria-label="순서 바꾸기"/);
 });
-
 test('rich evidence cards keep full export text but separate images and site cards from the description',()=>{
  const esc=s=>String(s).replaceAll('<','&lt;').replaceAll('"','&quot;'),o={t:x=>x,esc,icon:()=>''},url='https://example.test/path?q='+('long'.repeat(100)),node={id:'ev',content:'serialized attachments',material:{text:'설명',blocks:[{kind:'link',name:'조사',url},{kind:'image',file:{path:'projects/p/f.png',name:'사진.png'}},{kind:'quote',quote:'인용'}]}};
  assert.equal(nodeDescription(node),'설명');assert.match(nodeText(node),/https:\/\/example.test\/path\?q=/);const assets=renderNodeAssets(node,o);assert.match(assets,/node-asset-link/);assert.match(assets,/<img[^>]+data-storage-src="projects\/p\/f.png"/);assert.match(assets,/인용/);assert.doesNotMatch(assets,/<a|<button|<strong>serialized/);
- const panel=renderNodeContent(node,{...o,editable:true});for(const action of ['material-edit','material-remove','material-add','material-description'])assert.ok(panel.includes(action));assert.match(panel,/data-order-list="map:ev"/);assert.match(panel,/href="https:\/\/example.test\/path/);
+ const panel=renderNodeContent(node,{...o,editable:true});for(const action of ['material-edit','material-remove','material-add'])assert.ok(panel.includes(action));assert.ok(!panel.includes('material-description'),'the node text is the description; no separate edit button');assert.match(panel,/data-order-list="map:ev"/);assert.match(panel,/href="https:\/\/example.test\/path/);
  for(const bad of ['http://','https://[broken','javascript:alert(1)'])assert.doesNotMatch(renderMaterial({kind:'link',url:bad},o),/href=/);
 });
 
@@ -1431,4 +1432,16 @@ test('adding material from a selected node asks no node, and node cards carry no
  await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/<small>연락처 이름<\/small>/,'no author on map cards');
  await f.click('graph-node',undefined,evidence.id);await f.click('material-add',undefined,evidence.id,{kind:'link'});
  assert.match(f.app.innerHTML,/<dialog class="material-editor"[\s\S]*자료 추가/);assert.doesNotMatch(f.app.innerHTML,/연결할 노드|name="nodeId"/,'the selected node is the target');assert.doesNotMatch(f.app.innerHTML,/name="name"/,'links have no name');
+});
+test('empty slots are filled in place from the panel, and a link through one reuses it and only links what is missing',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d);
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:2,edits:{},memos:{},removals:{},nodes:{'added:x':{role:'importance',content:'따로 적은 이유',from:[],to:[],by:'owner'}},links:{},log:[]}};
+ const graph=openingGraph(opening,'problem-solving'),effect=graph.nodes.find(n=>n.content==='결정이 빨라진다').id,gap='gap:purpose:b:solution';
+ const plan=additionPlan(graph,{mode:'link',from:'added:x',target:effect});
+ assert.deepEqual(plan,{drafts:[{role:'solution',gapId:gap,from:['added:x'],to:[effect]}],links:[{from:'added:x',to:gap}]},'the slot before the target is reused and linked from the new start');
+ const sent=[],f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent.push(JSON.parse(JSON.stringify({action,input})));return {map:{...opening.map,revision:3,edits:{[gap]:{content:input.text}}}};}});
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,gap);assert.match(f.app.innerHTML,/data-workspace-action="map-fill" data-id="gap:purpose:b:solution"/);
+ await f.click('map-fill',undefined,gap);assert.match(f.app.innerHTML,/data-map-editor="gap:purpose:b:solution"/);
+ await f.handlers.focusout({target:{dataset:{mapEditor:gap},value:''}});assert.equal(sent.length,0,'leaving an empty slot empty is not a removal');
+ await f.click('map-fill',undefined,gap);await f.handlers.focusout({target:{dataset:{mapEditor:gap},value:'카드로 고른다'}});assert.deepEqual(sent[0],{action:'map.edit',input:{projectId:'project',nodeId:gap,text:'카드로 고른다',expectedRevision:2,expectedMeetingRevision:0}});
 });
