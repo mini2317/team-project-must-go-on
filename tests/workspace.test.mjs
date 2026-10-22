@@ -1203,7 +1203,7 @@ test('the delete dialog keeps its node card while connections use compact labele
  const solution=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='방법').id,f=await projectFixture(opening);
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,solution);
  assert.match(f.app.innerHTML,/<button type="button" class="links-toggle" data-workspace-action="links-toggle" aria-expanded="true">/);assert.match(f.app.innerHTML,/class="link-row"><button type="button" class="linked-node" data-workspace-action="graph-neighbor"[\s\S]*대상 바꾸기[\s\S]*연결 끊기/);assert.doesNotMatch(f.app.innerHTML,/static-node/);
- assert.match(f.app.innerHTML,/<hr class="danger-divider"><button class="node-remove"/);
+ assert.doesNotMatch(f.app.innerHTML,/danger-divider/);assert.match(f.app.innerHTML,/<button class="node-remove"/);
  await f.click('links-toggle');assert.match(f.app.innerHTML,/aria-expanded="false"/);assert.doesNotMatch(f.app.innerHTML,/class="link-row"/);
  await f.click('map-remove',undefined,solution);assert.match(f.app.innerHTML,/<dialog class="remove-dialog"[\s\S]*<div class="cloud-map-node element role-solution static-node">[\s\S]*<strong>방법<\/strong>/);assert.doesNotMatch(f.app.innerHTML,/빈칸으로 남아요/);
 });
@@ -1239,7 +1239,7 @@ test('selected-node sections group records with their author, and materials lead
   await f.click('node-locate',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
   const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
-  assert.match(panel,/<h4>내용<\/h4>[\s\S]*<h4>상태<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
+  assert.doesNotMatch(panel,/<h4>내용<\/h4>/,'the card already shows the text');assert.match(panel,/<h4>자료<\/h4>[\s\S]*<h4>상태<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.match(panel,/inspector-actions/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
@@ -1270,10 +1270,11 @@ test('the local preview stays distinct from the same author’s saved answer in 
 });
 
 
-test('material panels show a changed node text once and keep its attached sources',()=>{
+test('the node panel shows attachments only, never the text the card already shows',()=>{
  const options={t:x=>x,esc:x=>String(x).replaceAll('<','&lt;'),icon:()=>''},material={text:'이전 설명',blocks:[{kind:'link',url:'https://example.test/report'}]};
- const original=renderNodeContent({content:'이전 설명\nhttps://example.test/report',material},options);assert.equal((original.match(/이전 설명/g)||[]).length,1);
- const changed=renderNodeContent({content:'회의에서 고친 설명 <tag>',originalContent:'이전 설명',material},options);assert.match(changed,/회의에서 고친 설명 &lt;tag>/);assert.doesNotMatch(changed,/이전 설명/);assert.match(changed,/href="https:\/\/example.test\/report"/);assert.equal(material.text,'이전 설명');
+ const original=renderNodeContent({content:'이전 설명\nhttps://example.test/report',material},options);assert.doesNotMatch(original,/이전 설명/);assert.match(original,/href="https:\/\/example.test\/report"/);
+ const changed=renderNodeContent({content:'회의에서 고친 설명 <tag>',originalContent:'이전 설명',material},options);assert.doesNotMatch(changed,/고친 설명|이전 설명/);assert.match(changed,/href="https:\/\/example.test\/report"/);assert.equal(material.text,'이전 설명');
+ assert.equal(renderNodeContent({content:'글만 있는 노드'},options),'','nothing to add for a node without attachments');
 });
 
 test('image crop stays inside the source and resizing preserves aspect ratio within the limit',()=>{
@@ -1444,4 +1445,10 @@ test('empty slots are filled in place from the panel, and a link through one reu
  await f.click('map-fill',undefined,gap);assert.match(f.app.innerHTML,/data-map-editor="gap:purpose:b:solution"/);
  await f.handlers.focusout({target:{dataset:{mapEditor:gap},value:''}});assert.equal(sent.length,0,'leaving an empty slot empty is not a removal');
  await f.click('map-fill',undefined,gap);await f.handlers.focusout({target:{dataset:{mapEditor:gap},value:'카드로 고른다'}});assert.deepEqual(sent[0],{action:'map.edit',input:{projectId:'project',nodeId:gap,text:'카드로 고른다',expectedRevision:2,expectedMeetingRevision:0}});
+});
+test('an empty slot leads with the next-meeting agenda, and writing it in is the quiet option without a 내용 heading',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d);
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
+ const f=await projectFixture(opening);await f.click('project-tab','ideas');await f.click('graph-node',undefined,'gap:purpose:b:solution');
+ assert.match(f.app.innerHTML,/<section class="inspector-section inspector-gap">[\s\S]*class="primary" data-workspace-action="agenda-queue"[\s\S]*class="gap-fill" data-workspace-action="map-fill"/);assert.doesNotMatch(f.app.innerHTML,/<h4>내용<\/h4>/);
 });
