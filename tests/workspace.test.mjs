@@ -208,17 +208,17 @@ test('reduced motion keeps the current step without running the sliding animatio
 });
 
 async function projectFixture(openingOverride,uid='owner',options={}){
-  const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[];let observer,html='';
+  const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[],imageEditors=[];let observer,html='';
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id,extra={})=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id,...extra}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,imageEditors,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id,extra={})=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id,...extra}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -1223,8 +1223,8 @@ test('images are evidence blocks that show themselves, and the 자료 tab gather
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
  const f=await projectFixture(opening);await f.click('project-tab','materials');
  assert.match(f.app.innerHTML,/<section class="materials-group kind-image"><header><h3>이미지 <small>1<\/small>[\s\S]*data-storage-src[\s\S]*현장 사진[\s\S]*kind-link/);
- await f.click('image-open',undefined,img.path);assert.match(f.app.innerHTML,/<dialog class="image-viewer"/);await f.click('image-close');assert.doesNotMatch(f.app.innerHTML,/image-viewer/);
- const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('project-tab','materials');assert.match(empty.app.innerHTML,/아이디어 맵에 노드를 만든 뒤 자료를 연결할 수 있어요/);
+ await f.click('image-open',img.name,img.path);assert.equal(f.imageEditors.length,1);assert.equal(f.imageEditors[0].editable,false);assert.doesNotMatch(f.app.innerHTML,/image-viewer|material-rename|material-remove|material-add/);
+ const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('project-tab','materials');assert.match(empty.app.innerHTML,/아직 자료가 없어요/);
 });
 
 
@@ -1290,8 +1290,8 @@ test('shared-map members see photo editing; preparation and record viewers remai
  const node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});
-  assert.equal(f.app.innerHTML.includes('data-workspace-action="image-edit"'),true);
-  await f.click('image-close');await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="image-edit"/);
+  assert.equal(f.imageEditors.at(-1).editable,true);assert.doesNotMatch(f.app.innerHTML,/image-viewer/);
+  await f.click('project-tab','materials');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);
  }
  const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('project-tab','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
 });
@@ -1319,8 +1319,8 @@ test('crop handles preserve the opposite edge, movement stays inside the image a
 
 test('cancelling a replacement picker leaves the editor open; Esc on the editor itself closes it',async()=>{
  const source=(await readFile(new URL('../public/image-editor.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
- const elements=new Map(),node=()=>({style:{},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},querySelector:find});
- function find(selector){if(!elements.has(selector))elements.set(selector,node());return elements.get(selector);}
+ const elements=new Map(),node=()=>({style:{setProperty(){}},value:'',dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},querySelector:find});
+ function find(selector){if(!elements.has(selector))elements.set(selector,{...node(),getContext:()=>({drawImage(){}})});return elements.get(selector);}
  const handlers={},dialog={...node(),isConnected:false,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers[name]=fn,showModal(){this.open=true;},close(){this.open=false;},remove(){this.isConnected=false;}};
  const mount=runInNewContext(source+'\nmountImageEditor',{document:{createElement:()=>dialog}});
  mount({append:e=>{e.isConnected=true;}},{file:{name:'photo.png'},load:()=>new Promise(()=>{}),upload:()=>{},apply:()=>{},t:x=>x,esc:String,icon:()=>''});
@@ -1398,4 +1398,37 @@ test('tall evidence is laid out against real occupied cards, without temporary e
  const out=layoutOpeningGraph(model,{},sizes);assert.deepEqual(out.positions.get('problem'),baseline.positions.get('problem'));assert.deepEqual(out.positions.get('effect'),baseline.positions.get('effect'));
  const p=out.positions.get('problem'),a=out.positions.get('ev1'),b=out.positions.get('ev2'),c=out.positions.get('ev3');assert.equal(a.y,p.y+p.height+72);assert.equal(b.y,a.y);assert.equal(c.y,a.y+a.height+32);assert.ok(out.height<1200);
  const saved={ev1:{x:900,y:1000}},fixed=layoutOpeningGraph(model,saved,sizes).positions.get('ev1');assert.equal(fixed.x,900);assert.equal(fixed.y,1000);
+});
+
+test('materials are read-only, while node files and photos have their own editors and links/quotes have no name field',async()=>{
+ const d=formDraft(),file={path:'projects/project/files/owner/p.png',name:'p.png',type:'image/png',size:10};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'근거',blocks:[{kind:'image',file},{kind:'file',file:{...file,name:'report.pdf',type:'application/pdf'}},{kind:'link',name:'기존 이름 보존',url:'https://example.test'},{kind:'quote',name:'이전 인용 이름',quote:'인용'}]}];d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',sharedMappings:[{id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],answers:[],map:{revision:4}},node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
+ const f=await projectFixture(opening,'member',{call:async()=>({map:{revision:5}})});await f.click('project-tab','materials');assert.doesNotMatch(f.app.innerHTML,/material-add|material-edit|material-remove|material-rename/);assert.match(f.app.innerHTML,/node-locate/);
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,node.id);assert.match(f.app.innerHTML,/aria-label="사진 편집"/);assert.match(f.app.innerHTML,/aria-label="파일 수정" title="이름 바꾸기"/);
+ for(const index of ['2','3']){await f.click('material-edit',undefined,node.id,{index});assert.doesNotMatch(f.app.innerHTML,/name="name"/);await f.click('material-cancel');}
+ await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});await f.imageEditors.at(-1).apply({...file,name:'renamed.png'});const request=f.inputs.find(x=>x.action==='map.material');assert.equal(request.input.expectedRevision,4);assert.equal(request.input.material.blocks[0].file.name,'renamed.png');assert.equal(request.input.material.blocks[0].file.path,file.path);assert.equal(request.input.material.blocks[2].name,'기존 이름 보존');assert.equal(s.preparation.materials[0].blocks[0].file.name,'p.png');
+});
+
+test('the photo editor applies name-only changes without upload, downloads without saving, and slides the tool pill',async()=>{
+ const source=(await readFile(new URL('../public/image-editor.mjs',import.meta.url),'utf8')).replace(/^export /gm,''),make=async(editable=true)=>{
+  const elements=new Map(),handlers={},downloads=[],applied=[],uploads=[],node=()=>({value:'',style:{setProperty(k,v){this[k]=v;}},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(k,v){this[k]=v;},setCustomValidity(){},addEventListener(){},querySelector:find,remove(){},click(){downloads.push({href:this.href,name:this.download});}});
+  function find(selector){if(!elements.has(selector))elements.set(selector,{...node(),getContext:()=>({drawImage(){}})});return elements.get(selector);}
+  const dialog={...node(),isConnected:true,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers[name]=fn,append(){},showModal(){},close(){this.open=false;},remove(){this.isConnected=false;}};
+  const run=runInNewContext(source+'\nmountImageEditor',{document:{createElement:tag=>tag==='dialog'?dialog:node()},Image:class{naturalWidth=640;naturalHeight=320;async decode(){}},setTimeout,URL});
+  run({append(){}},{file:{path:'old',name:'old.png',size:20,type:'image/png'},load:async()=> 'blob:original',upload:async f=>{uploads.push(f);return f;},apply:async f=>applied.push(f),editable,t:x=>x,esc:String,icon:x=>x});await new Promise(r=>setImmediate(r));
+  const click=action=>handlers.click({target:{closest:()=>({dataset:{imageAction:action}})}});
+  return {elements,dialog,downloads,applied,uploads,click,handlers};
+ };
+ const f=await make();f.elements.get('[data-image-name]').value='renamed.png';f.handlers.input({target:f.elements.get('[data-image-name]')});assert.equal(f.elements.get('[data-image-action=apply]').disabled,false);
+ await f.click('resize');assert.equal(f.elements.get('.image-editor-tools').style['--image-tool-index'],1);await f.click('crop');assert.equal(f.elements.get('.image-editor-tools').style['--image-tool-index'],0);
+ await f.click('download');assert.deepEqual(f.downloads,[{href:'blob:original',name:'renamed.png'}]);assert.equal(f.applied.length,0);assert.equal(f.uploads.length,0);
+ await f.click('apply');assert.equal(f.applied[0].name,'renamed.png');assert.equal(f.applied[0].path,'old');assert.equal(f.uploads.length,0);
+ const view=await make(false);await view.click('apply');assert.equal(view.applied.length,0);assert.equal(view.elements.get('[data-image-action=apply]').disabled,true);await view.click('download');assert.equal(view.downloads.length,1);
+});
+test('adding material from a selected node asks no node, and node cards carry no author name',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'현장 자료',blocks:[{kind:'link',url:'https://example.test'}]}];d.stage='ready';const s=formSubmission(d);
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
+ const evidence=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material),f=await projectFixture(opening);
+ await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/<small>연락처 이름<\/small>/,'no author on map cards');
+ await f.click('graph-node',undefined,evidence.id);await f.click('material-add',undefined,evidence.id,{kind:'link'});
+ assert.match(f.app.innerHTML,/<dialog class="material-editor"[\s\S]*자료 추가/);assert.doesNotMatch(f.app.innerHTML,/연결할 노드|name="nodeId"/,'the selected node is the target');assert.doesNotMatch(f.app.innerHTML,/name="name"/,'links have no name');
 });
