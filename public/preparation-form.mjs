@@ -46,10 +46,10 @@ export function renderNodeAssets(node,{t,esc,icon}){
     return m.file?`<span class="node-asset-file">${icon('file')}<span>${esc(m.file.name)}</span></span>`:'';
   }).join('')}</span>`:'';
 }
+// The card already shows the node's text, so the panel shows only what the card cannot: its attachments.
 export function renderNodeContent(node,options){
-  const page=materialPage(node.material),edited=node.originalContent!==undefined;
-  const text=!page||edited?`<p class="inspector-content">${options.esc(node.content||'')}</p>`:'';
-  return text+(page?renderMaterials(edited?{blocks:page.blocks}:page,{...options,nodeId:node.id}):'');
+  const page=materialPage(node.material);if(!page)return '';
+  return renderMaterials({blocks:page.blocks},{...options,nodeId:node.id});
 }
 // Canvas cards are already buttons: thumbnails contain no nested controls and reserve their space before loading.
 export const nodeText=node=>node.material&&node.originalContent===undefined?materialText(materialPage(node.material)):node.content;
