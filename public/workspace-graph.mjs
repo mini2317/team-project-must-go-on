@@ -1,5 +1,5 @@
 import {preparationGraph} from '../functions/preparation-graph.mjs';
-import {renderNodeImages} from './preparation-form.mjs';
+import {nodeText,renderNodeImages} from './preparation-form.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 
 const NODE_WIDTH=248,NODE_HEIGHT=146;
@@ -13,6 +13,8 @@ export function dragPosition(start,dx,dy,zoom) {
   return {...start,x:Math.max(24,Math.min(100000,start.x+dx/zoom)),y:Math.max(24,Math.min(100000,start.y+dy/zoom))};
 }
 export const openingGraph=preparationGraph;
+// The shared canvas never falls back to a member’s unreviewed preparation.
+export const sharedGraph=(opening,projectType)=>openingGraph(opening&&{...opening,answers:[],mappings:[]},projectType);
 export function trimGraphSpace(positions){
   if(!positions.size)return {x:0,y:0};
   const x=Math.min(...[...positions.values()].map(p=>p.x))-44,y=Math.min(...[...positions.values()].map(p=>p.y))-44;
@@ -60,7 +62,7 @@ export function fixedRoute(a,b){
 }
 // A node in the delete dialog keeps its canvas header, content and images.
 export const nodeIcon=n=>n.temporary?'info':n.kind==='question'?'session':n.type==='solution'||(n.span?.label||n.role)==='solution'?'solution':'problem';
-export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(n.content||'')}</strong>${renderNodeImages(n,{esc})}`)}</div>`;}
+export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(nodeText(n)||'')}</strong>${renderNodeImages(n,{esc})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={}){
@@ -102,7 +104,7 @@ export function mountOpeningGraph(root,model,positions={},view={}){
   let drag=null,pan=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
   // Pressing empty space and dragging pans the map; pressing a card drags the card.
-  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
+  root.addEventListener('pointerdown',e=>{if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
     if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
   root.addEventListener('pointermove',e=>{if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);

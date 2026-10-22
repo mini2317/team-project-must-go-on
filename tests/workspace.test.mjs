@@ -1,13 +1,14 @@
+import {cropBox,resizedBox} from '../public/image-editor.mjs';
 import {historyGraph,renderHistory,meetingMarkdown,recordQuestions} from '../public/history.mjs';
 import {agendaCards,MEMO_TOPICS} from '../functions/agendas.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
-import {formDraft,formSubmission,mountPreparationForm,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,materialText} from '../public/preparation-form.mjs';
+import {formDraft,formSubmission,mountPreparationForm,renderMaterial,renderMaterials,renderNodeImages,renderNodeContent,materialText,nodeText} from '../public/preparation-form.mjs';
 import {meetingMappings,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,linkable,applyMapLinks,dedupeGaps} from '../functions/preparation-graph.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from '../public/meeting.mjs';
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/spans.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,layoutOpeningGraph,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
+import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,layoutOpeningGraph,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
@@ -99,7 +100,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects};
@@ -194,7 +195,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -210,16 +211,16 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id)=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id,extra={})=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id,...extra}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
-  const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   for(const label of ['논의','팀','기록','아이디어','자료'])assert.ok(f.app.innerHTML.includes(label));
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','team');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -317,13 +318,13 @@ test('only each member’s latest snapshot is drawn; older snapshots stay stored
  assert.equal(openingGraph(opening,'problem-solving').nodes.filter(n=>n.temporary).length,0);
 });
 
-test('the map previews only my own preparation; other members’ preparation and stored connections stay hidden',async()=>{
- const raw='<原文>',preparation={schema:'purpose-v1',stage:'review',statement:raw,reason:'',spans:[]};
- const f=await projectFixture({schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:raw,revision:1,preparation},{uid:'other',content:'남의 준비',revision:1,preparation}],mappings:[{id:'a',uid:'other',revision:1,content:'남의 연결',preparation}]});
- assert.match(f.app.innerHTML,/내 준비 \/ 미리보기/);assert.match(f.app.innerHTML,/cloud-preview-note/);assert.doesNotMatch(f.app.innerHTML,/남의 준비|남의 연결/);
- await f.click('graph-node',undefined,'gap:purpose:mine:importance');
- assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.doesNotMatch(f.app.innerHTML,/data-id="gap:purpose:mine:goal"[^>]*>(?:(?!<\/button>).)*<strong>/s,"empty slots show only their label");assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.match(f.app.innerHTML,/&lt;原文>/);assert.match(f.app.innerHTML,/data-workspace-action="graph-fill-gap"/);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Still empty/);assert.match(f.app.innerHTML,/What difficulties or harm/);
+test('the actual map never substitutes private preparation for a shared map',async()=>{
+ const raw='<原文>',preparation={schema:'purpose-v1',stage:'ready',statement:raw,reason:'',spans:[]};
+ const opening={schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:raw,revision:1,preparation},{uid:'other',content:'남의 준비',revision:1,preparation}],mappings:[{id:'a',uid:'other',revision:1,content:'남의 연결',preparation}]},original=structuredClone(opening);
+ const f=await projectFixture(opening);assert.match(f.app.innerHTML,/아직 아이디어 맵에 반영된 내용이 없어요/);assert.doesNotMatch(f.app.innerHTML,/原文|남의 준비|남의 연결|cloud-preview-note/);
+ assert.equal(sharedGraph(opening,'problem-solving').nodes.length,0);assert.deepEqual(opening,original);
+ assert.ok(openingGraph(opening,'problem-solving','owner').nodes.length,'private preparation remains available to its own preview');
+ const shared={...opening,sharedMappings:[{...opening.mappings[0],decision:{status:'accepted'}}]};assert.ok(sharedGraph(shared,'problem-solving').nodes.some(n=>n.source==='남의 연결'));
  assert.deepEqual(f.calls,['account','projects.get']);
 });
 
@@ -368,7 +369,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
   const at=id=>({x:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.left),y:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.top)});
   const before={b:at('b'),c:at('c'),d:at('d')};
   handlers.keydown({key:'ArrowRight',shiftKey:false,preventDefault(){},target:{closest:()=>null}});assert.deepEqual(clicked,['b']);
-  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:()=>cards[0]}});
+  handlers.pointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null}});
   handlers.pointermove({clientX:0,clientY:3000});
   assert.ok(at('b').y>before.b.y,'b follows a once the string is stretched to its limit');assert.ok(at('c').y>before.c.y,'c follows b in turn');assert.deepEqual(at('d'),before.d,'unconnected node stays');
   const relative={x:at('d').x-at('a').x,y:at('d').y-at('a').y};handlers.pointerup({type:'pointerup'});assert.ok(positions.a&&positions.b&&positions.c);assert.deepEqual({x:positions.d.x-positions.a.x,y:positions.d.y-positions.a.y},relative,'trimming translates all nodes equally');
@@ -377,7 +378,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
   let finish;
   const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
-  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),setAccountProfile,PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterials,renderNodeImages,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
   run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
   assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
   finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
@@ -690,7 +691,7 @@ test('zoom scales the full canvas and pointer movement, restores 100% and fits w
  const controls={querySelector:()=>output,addEventListener:(name,fn)=>zoomEvents[name]=fn},root={querySelectorAll(){},clientWidth:800,clientHeight:400,parentElement:{querySelector:()=>controls},querySelector:selector=>selector==='[data-cloud-stage]'?stage:surface,addEventListener:(name,fn)=>events[name]=fn};
  mountOpeningGraph(root,model,positions,view);const startX=parseFloat(cards[0].style.left);
  const zoom=action=>zoomEvents.click({target:{closest:()=>({dataset:{cloudZoom:action}})}});zoom('in');assert.equal(view.zoom,1.2);assert.equal(stage.style.transform,'scale(1.2)');
- events.pointerdown({target:{closest:()=>cards[0]},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,44,'released graph trims global left whitespace');assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
+ events.pointerdown({target:{closest:selector=>selector==='[data-cloud-node]'?cards[0]:null},button:0,pointerId:1,clientX:100,clientY:100});events.pointermove({clientX:160,clientY:100});events.pointerup({type:'pointerup'});assert.equal(positions.a.x,44,'released graph trims global left whitespace');assert.doesNotMatch(edges.innerHTML,/NaN|undefined/);
  const saved=structuredClone(positions);zoom('out');zoom('reset');assert.equal(view.zoom,1);assert.deepEqual(positions,saved);zoom('fit');const boxes=Object.values(saved),z=view.zoom,span=Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),tall=Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y));assert.ok(span*z<=800-48+.01&&tall*z<=400-48+.01,'fit frames the cards inside the view');assert.equal(root.scrollLeft,Math.max(0,Math.min(...boxes.map(p=>p.x))*z-24),'and scrolls to the first card, not to empty space');assert.deepEqual(positions,saved);
  const before=view.zoom;let stopped=false;events.wheel({ctrlKey:true,deltaY:-100,clientX:400,clientY:200,preventDefault(){stopped=true;}});assert.ok(view.zoom>before&&stopped,'pinch or Ctrl+wheel zooms the map, not the page');const plain=view.zoom;events.wheel({deltaY:100,preventDefault(){throw new Error('plain wheel must scroll');}});assert.equal(view.zoom,plain);
 });
@@ -1240,7 +1241,7 @@ test('selected-node sections group records with their author, and materials lead
 test('image thumbnails are shared by canvas, preview cards, meetings and records without nested controls',()=>{
  const img={path:'projects/project/files/owner/a.png',name:'a.png',size:100,type:'image/png'},d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'현장 사진',blocks:[{kind:'image',file:img},{kind:'image',file:{...img,name:'둘째 사진',path:img.path+'2'}}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'b',uid:'owner',content:s.answer,preparation:s.preparation},meeting={id:'m',phase:'active',question:'질문',candidates:[candidate],decisions:{},notes:{},requirements:{items:formPreparationItems()},revision:1},options={t:x=>x,esc:x=>String(x).replaceAll('"','&quot;').replaceAll('<','&lt;'),icon:()=>''};
  const node=meetingGraph(meeting).nodes.find(n=>n.material),thumb=renderNodeImages(node,options);
- assert.match(thumb,/class="node-images has-many"/);assert.equal((thumb.match(/<img /g)||[]).length,2);assert.doesNotMatch(thumb,/<button|data-workspace-action/);
+ assert.match(thumb,/class="node-images has-many"/);assert.equal((thumb.match(/<img /g)||[]).length,2);assert.doesNotMatch(thumb,/<button/);assert.match(thumb,/data-workspace-action="image-open"/);
  assert.equal(renderNodeImages({...node,temporary:true},options),'');assert.equal(renderNodeImages({...node,removed:{}},options),'');
  assert.match(renderNodeImages({material:{blocks:[{kind:'image',file:{path:'x" onload="bad',name:'<script>'}}]}},options),/data-storage-src="x&quot; onload=&quot;bad" alt="&lt;script>"/);
 
@@ -1263,4 +1264,24 @@ test('material panels show a changed node text once and keep its attached source
  const options={t:x=>x,esc:x=>String(x).replaceAll('<','&lt;'),icon:()=>''},material={text:'이전 설명',blocks:[{kind:'link',url:'https://example.test/report'}]};
  const original=renderNodeContent({content:'이전 설명\nhttps://example.test/report',material},options);assert.equal((original.match(/이전 설명/g)||[]).length,1);
  const changed=renderNodeContent({content:'회의에서 고친 설명 <tag>',originalContent:'이전 설명',material},options);assert.match(changed,/회의에서 고친 설명 &lt;tag>/);assert.doesNotMatch(changed,/이전 설명/);assert.match(changed,/href="https:\/\/example.test\/report"/);assert.equal(material.text,'이전 설명');
+});
+
+test('image crop stays inside the source and resizing preserves aspect ratio within the limit',()=>{
+ assert.deepEqual(cropBox({x:600,y:300},{x:-5,y:-4},640,320),{x:0,y:0,width:600,height:300});
+ assert.deepEqual(cropBox({x:999,y:999},{x:999,y:999},640,320),{x:639,y:319,width:1,height:1});
+ assert.deepEqual(resizedBox({width:600,height:300},300),{width:300,height:150});
+ assert.deepEqual(resizedBox({width:600,height:300},100,'height'),{width:200,height:100});
+ for(const n of [0,-1,4097,1.5,'no'])assert.equal(resizedBox({width:600,height:300},n),null);
+ assert.equal(resizedBox({width:600,height:300},3000,'height'),null);
+});
+
+test('only a shared-map owner sees photo editing; preparation and record viewers remain read-only',async()=>{
+ const file={path:'projects/project/files/owner/p.png',name:'p.png',type:'image/png',size:10},d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'사진',blocks:[{kind:'image',file}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',sharedMappings:[candidate],answers:[],history:[{id:'m',candidates:[candidate],question:'질문',decisions:{},notes:{},phase:'completed',completedAt:1,requirements:{items:formPreparationItems()}}]};
+ const node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
+ for(const uid of ['owner','member']){
+  const f=await projectFixture(opening,uid);await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});
+  assert.equal(f.app.innerHTML.includes('data-workspace-action="image-edit"'),uid==='owner');
+  await f.click('image-close');await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="image-edit"/);
+ }
+ const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('project-tab','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
 });
