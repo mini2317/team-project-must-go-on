@@ -1,10 +1,11 @@
 // CRISPER: one small rule layer over the judgment graph, shared by agenda recommendation, sessions and direct map editing.
 // It reads a graph snapshot ({nodes, edges} from preparationGraph) and returns plans; it never writes. Functions save a plan
 // only after recomputing it here and checking it, and only when a person pressed the action. It sees roles, states and
-// links, never meaning. Rules are JSON in session-definition.json (crisper.schema, crisper.rules), not a language of their own.
+// links, never meaning. Which links may exist comes from the HISTRON node schema; rules are JSON in session-definition.json
+// (histron, crisper.rules), not a language of their own.
 import {SESSION_DEFINITION,SUB_SESSIONS,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
 
-const SCHEMA=SESSION_DEFINITION.crisper.schema,RULES=SESSION_DEFINITION.crisper.rules,CHAIN=SCHEMA.order,SUPPORTS=SCHEMA.supports;
+const HISTRON=SESSION_DEFINITION.histron,RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;
 const NOT_CONTENT=['memo','question','draft','memo-add'];
 
 // ---- Reading ----
@@ -33,19 +34,29 @@ export function match(model,rule,focus){
 export const rule=name=>RULES[name];
 
 // ---- Type constraints ----
-// A direct link joins a role to the next one in order, or a supporting role (자료) to what it supports.
-export const linkable=(fromRole,toRole)=>CHAIN.includes(fromRole)&&CHAIN[CHAIN.indexOf(fromRole)+1]===toRole||fromRole===SUPPORTS.from&&SUPPORTS.to.includes(toRole);
-export const previousRoles=role=>CHAIN.includes(role)?[...(CHAIN.indexOf(role)>0?[CHAIN[CHAIN.indexOf(role)-1]]:[]),SUPPORTS.from]:[];
-export const nextRoles=role=>[...(CHAIN.includes(role)&&role!==CHAIN.at(-1)?[CHAIN[CHAIN.indexOf(role)+1]]:[]),...(role===SUPPORTS.from?CHAIN.concat(SUPPORTS.to.filter(r=>!CHAIN.includes(r))):[])];
+// A direct link joins a role to one HISTRON lists after it (next), or a supporting role (자료) to what it attaches to.
+export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRole)||NODES[fromRole]?.attachesTo?.includes(toRole));
+export const previousRoles=role=>CHAIN.includes(role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
+export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 const contentNode=node=>!!node&&!node.temporary&&!NOT_CONTENT.includes(node.kind);
 export const addable=node=>contentNode(node)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(SESSION_DEFINITION.graph.formBranches,nodeRole(node)));
 
 // ---- Plans ----
-// Linking two nodes: the earlier role starts; roles between them are written as new nodes, or none when they are next to each other.
+// Whether a path of non-memo links already runs from one node to another; a link back along it would make a loop.
+export function reaches(model,from,to){
+  const seen=new Set([from]),queue=[from];
+  while(queue.length){const id=queue.shift();if(id===to)return true;for(const e of model.edges)if(!e.memo&&e.from===id&&!seen.has(e.to)){seen.add(e.to);queue.push(e.to);}}
+  return false;
+}
+// Linking two nodes: a direct link in the clicked direction when HISTRON allows it (a 해결법 may lead to a new 문제),
+// else a link along the main order with its earlier role first; roles between them are written as new nodes. Never a loop.
 export function linkPlan(model,fromId,toId){
   const a=find(model,fromId),b=find(model,toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
-  const [start,end]=linkable(nodeRole(b),nodeRole(a))||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
-  if(linkable(nodeRole(start),nodeRole(end)))return linked(model,start.id,end.id)?null:{start,end,roles:[]};
+  const direct=(start,end)=>linked(model,start.id,end.id)?null:{start,end,roles:[]},ahead=(x,y)=>CHAIN.indexOf(nodeRole(y))===CHAIN.indexOf(nodeRole(x))+1;
+  if(linkable(nodeRole(a),nodeRole(b))&&!reaches(model,b.id,a.id))return direct(a,b);
+  const [start,end]=linkable(nodeRole(b),nodeRole(a))&&(ahead(b,a)||NODES[nodeRole(b)]?.attachesTo)||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
+  if(reaches(model,end.id,start.id))return null;
+  if(linkable(nodeRole(start),nodeRole(end))&&(ahead(start,end)||NODES[nodeRole(start)]?.attachesTo))return direct(start,end);
   const i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
   return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
 }
@@ -53,7 +64,7 @@ export function linkPlan(model,fromId,toId){
 export function retargetable(model,edge,keep,id){
   const node=find(model,id),other=find(model,keep==='from'?edge.from:edge.to);
   if(!other||!contentNode(node)||id===edge.from||id===edge.to)return false;
-  const [from,to]=keep==='from'?[other,node]:[node,other];return linkable(nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id);
+  const [from,to]=keep==='from'?[other,node]:[node,other];return linkable(nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id)&&!reaches(model,to.id,from.id);
 }
 // Where an agenda answer attaches by default (the node before the slot it fills, or the node it was asked from), and what it may attach to instead.
 export function suggestedLinks(model,agenda){
@@ -61,7 +72,7 @@ export function suggestedLinks(model,agenda){
   if(!target.temporary)return [target.id];
   const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
 }
-export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content&&(role===SUPPORTS.from?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
+export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content&&(NODES[role]?.attachesTo?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
 // A sibling copies every link into and out of the node, so it stands as an alternative in the same place.
 export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from),to:model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to)});
 // What one map addition creates before anything is saved: drafts in order (draft:0, draft:1, …) with their links,

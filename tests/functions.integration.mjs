@@ -544,6 +544,12 @@ test('map.add saves only planned nodes for project members: links write the role
  result=await call(owner,'map.add',{...input(),mode:'sibling',nodeId:b,texts:['다른 방법']});map=result.map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');
  assert.ok(graph.edges.some(e=>e.from===a&&e.to===result.nodeIds[0]));assert.ok(graph.edges.some(e=>e.from===result.nodeIds[0]&&e.to===effect));
  map=(await call(owner,'map.edit',{...input(),nodeId:result.nodeIds[0],text:'고친 방법'})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');assert.equal(graph.nodes.find(n=>n.id===result.nodeIds[0]).content,'고친 방법');
+ // A 해결법 can lead to a new 문제: it starts its own chain with an empty 불편 slot, and never links back up to the 문제 it came from.
+ result=await call(member,'map.add',{...input(),mode:'append',nodeId:b,role:'problem',texts:['투표를 안 하는 사람이 생긴다']});map=result.map;const [side,sideGap]=result.nodeIds;
+ view=await call(owner,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');
+ assert.ok(graph.edges.some(e=>e.from===b&&e.to===side));assert.equal(graph.nodes.find(n=>n.id===side).role,'problem');assert.ok(graph.edges.some(e=>e.from===side&&e.to===sideGap));assert.equal(graph.nodes.find(n=>n.id===sideGap).role,'importance');
+ assert.ok(agendaCards(view.opening,'problem-solving').some(c=>c.targetId===sideGap),'the new 문제 gets its own 불편 agenda');
+ await rejects(call(owner,'map.link',{...input(),op:'add',from:b,to:problem}),'INVALID_ARGUMENT');
 });
 
 test('map.link moves, cuts and adds links for project members without touching nodes, and every map change is logged',async()=>{
