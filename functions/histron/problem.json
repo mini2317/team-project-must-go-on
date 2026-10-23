@@ -19,5 +19,8 @@
     "links",
     "source",
     "edit"
-  ]
+  ],
+  "placement": {
+    "importance": "right"
+  }
 }

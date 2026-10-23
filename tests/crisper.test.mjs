@@ -41,3 +41,10 @@ test('a 해결법 can lead to a new 문제 that grows its own chain, without loo
   assert.equal(linkPlan(linked,'q','p')?.roles.length,undefined,'no link from the new 문제 back up its source chain');
   assert.ok(!retargetable(linked,{from:'p',to:'i'},'to','q'),'moving a link must not close a loop');
 });
+
+test('agenda recommendation actually evaluates CRISPER rules instead of only exporting their helpers',async()=>{
+ const {agendaCards}=await import('../functions/agendas.mjs'),{formDraft,formSubmission}=await import('../public/preparation-form.mjs');
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'불편',effect:'변화'});d.stage='ready';const prepared=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',content:prepared.answer,preparation:prepared.preparation,decision:{status:'accepted'}}]};
+ assert.ok(agendaCards(opening,'problem-solving').some(c=>c.subSession==='bridge'));
+ const bridge=rule('bridge'),previous=bridge.focus.role;try{bridge.focus.role='memo';assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.subSession==='bridge'));}finally{bridge.focus.role=previous;}
+});

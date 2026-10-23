@@ -21,27 +21,48 @@ export function trimGraphSpace(positions){
   const x=Math.min(...[...positions.values()].map(p=>p.x))-44,y=Math.min(...[...positions.values()].map(p=>p.y))-44;
   for(const p of positions.values()){p.x-=x;p.y-=y;}return {x,y};
 }
-export const supportEdge=(model,edge)=>!edge.memo&&nodeRole(model.nodes.find(n=>n.id===edge.from))==='evidence';
+// Placement describes where the target sits relative to the source; it never reverses the logical arrow.
+export const edgeDirection=(model,edge)=>{
+  const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
+  return !edge.memo&&HISTRON.nodes[nodeRole(from)]?.placement?.[nodeRole(to)]||'right';
+};
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
-  const evidence=n=>nodeRole(n)==='evidence',main=model.nodes.filter(n=>!evidence(n));
-  // Evidence is placed below its target afterwards; its temporary Dagre position must not push other evidence away.
-  for(const node of main)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
-  model.edges.forEach((edge,i)=>{if(graph.hasNode(edge.from)&&graph.hasNode(edge.to))graph.setEdge(edge.from,edge.to,{},String(i));});dagre.layout(graph);
-  const kept=id=>{const saved=positions[id];return saved&&Number.isFinite(saved.x)&&saved.x>=0&&Number.isFinite(saved.y)&&saved.y>=0;};
-  const placed=new Map(model.nodes.map(node=>{const size=sizes[node.id]||{width:300,height:146},p=graph.node(node.id)||{...size,x:44+size.width/2,y:44+size.height/2},saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:kept(node.id)?saved.x:p.x-p.width/2,y:kept(node.id)?saved.y:p.y-p.height/2}];}));
-  const occupied=new Map([...placed].filter(([id])=>!evidence(model.nodes.find(n=>n.id===id))||kept(id)));
-  const avoid=(id,p)=>{let hit;while((hit=[...occupied].find(([other,q])=>other!==id&&q.x<p.x+p.width+24&&p.x<q.x+q.width+24&&q.y<p.y+p.height+24&&p.y<q.y+q.height+24)))p.y=hit[1].y+hit[1].height+32;};
-  if(model.nodes.some(n=>kept(n.id)))for(const node of main.filter(n=>!kept(n.id)))avoid(node.id,placed.get(node.id));
-  const groups=new Map();
-  for(const node of model.nodes.filter(evidence)){const targets=model.edges.filter(e=>!e.memo&&e.from===node.id).map(e=>e.to),key=targets.join('|');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(node);}
-  for(const [key,nodes] of groups)for(const [i,node] of nodes.entries()){
-    if(kept(node.id))continue;const p=placed.get(node.id),targets=key.split('|').map(id=>placed.get(id)).filter(Boolean);
-    p.x=targets.length?Math.max(44,targets.reduce((sum,q)=>sum+q.x,0)/targets.length)+(nodes.length>1?i%2*(p.width+32):0):44;
-    p.y=targets.length?Math.max(...targets.map(q=>q.y+q.height))+72:Math.max(0,...[...occupied.values()].map(q=>q.y+q.height))+72;
-    avoid(node.id,p);occupied.set(node.id,p);
+  const horizontal=[],vertical=[];
+  for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
+  for(const [i,edge] of model.edges.entries()){
+    if(!graph.hasNode(edge.from)||!graph.hasNode(edge.to))continue;const direction=edgeDirection(model,edge);
+    if(['up','down'].includes(direction))vertical.push(direction==='down'?{from:edge.from,to:edge.to}:{from:edge.to,to:edge.from});
+    else{const from=direction==='left'?edge.to:edge.from,to=direction==='left'?edge.from:edge.to;horizontal.push({from,to});graph.setEdge(from,to,{},String(i));}
   }
-  // Cards stay where they were put: empty space on the left is no longer trimmed away automatically.
+  dagre.layout(graph);
+  const kept=id=>{const p=positions[id];return p&&Number.isFinite(p.x)&&p.x>=0&&Number.isFinite(p.y)&&p.y>=0;};
+  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:kept(node.id)?saved.x:p.x-p.width/2,y:kept(node.id)?saved.y:p.y-p.height/2}];}));
+  // Horizontal chains move together when a branch or a piece of evidence belongs above/below them.
+  const groups=[],groupOf=new Map();
+  for(const node of model.nodes){
+    if(groupOf.has(node.id))continue;const group={ids:new Set([node.id])};groups.push(group);const pending=[node.id];
+    while(pending.length){const id=pending.pop();groupOf.set(id,group);for(const edge of horizontal){const near=edge.from===id?edge.to:edge.to===id?edge.from:null;if(near&&!group.ids.has(near)){group.ids.add(near);pending.push(near);}}}
+  }
+  const bounds=group=>{const boxes=[...group.ids].map(id=>placed.get(id));return {x:Math.min(...boxes.map(p=>p.x)),y:Math.min(...boxes.map(p=>p.y)),width:Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),height:Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y))};};
+  const shift=(group,dx,dy)=>{for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x+=dx;p.y+=dy;}};
+  for(const group of groups){const saved=[...group.ids].find(kept);if(saved){const base=graph.node(saved),p=placed.get(saved);shift(group,p.x-(base.x-base.width/2),p.y-(base.y-base.height/2));}}
+  const occupied=new Map([...placed].filter(([id])=>kept(id))),done=new Set(),columns=new Map();let row=44;
+  const incoming=group=>vertical.filter(e=>groupOf.get(e.to)===group&&groupOf.get(e.from)!==group);
+  const overlaps=(a,b)=>a.x<b.x+b.width+24&&b.x<a.x+a.width+24&&a.y<b.y+b.height+24&&b.y<a.y+a.height+24;
+  const avoid=(ids,move)=>{let hit;while((hit=[...ids].flatMap(id=>[...occupied].filter(([other,p])=>!ids.has(other)&&overlaps(placed.get(id),p)).map(([,p])=>p.y+p.height-placed.get(id).y+32)).sort((a,b)=>b-a)[0]))move(hit);};
+  // shortcut: conflicting placement cycles use best-effort layout; use a constraint solver if strict placement becomes necessary.
+  while(done.size<groups.length){
+    const group=groups.find(g=>!done.has(g)&&incoming(g).every(e=>done.has(groupOf.get(e.from))))||groups.find(g=>!done.has(g));
+    const saved=[...group.ids].some(kept),links=incoming(group).filter(e=>done.has(groupOf.get(e.from))),box=bounds(group);
+    if(!saved){
+      if(links.length){const key=links.map(e=>e.from).sort().join('|'),column=columns.get(key)||0;columns.set(key,column+1);
+        const dx=links.reduce((sum,e)=>{const a=placed.get(e.from),b=placed.get(e.to);return sum+a.x+a.width/2-b.x-b.width/2;},0)/links.length+(column%2)*(box.width+32),dy=Math.max(...links.map(e=>{const a=placed.get(e.from),b=placed.get(e.to);return a.y+a.height+72-b.y;}));shift(group,dx,dy);
+      }else{shift(group,44-box.x,row-box.y);row+=box.height+44;}
+      avoid(group.ids,dy=>shift(group,0,dy));
+    }else for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x=Math.max(44,p.x);p.y=Math.max(44,p.y);avoid(new Set([id]),dy=>{p.y+=dy;});occupied.set(id,p);}
+    for(const id of group.ids)occupied.set(id,placed.get(id));done.add(group);
+  }
   return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
@@ -69,10 +90,12 @@ export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations
   if(minX<0||minY<0)for(const v of p.values()){v.x-=minX;v.y-=minY;}
   return p;
 }
-export function fixedRoute(a,b,support=false){
-  if(support){const x=a.x+a.width/2,y=a.y,tx=b.x+b.width/2,ty=b.y+b.height,bend=Math.max(48,Math.abs(y-ty)/2);return `M ${x} ${y} C ${x} ${y-bend}, ${tx} ${ty+bend}, ${tx} ${ty}`;}
-  const start={x:a.x+a.width,y:a.y+a.height/2},end={x:b.x,y:b.y+b.height/2},bend=Math.max(48,Math.abs(end.x-start.x)/2);
-  return `M ${start.x} ${start.y} C ${start.x+bend} ${start.y}, ${end.x-bend} ${end.y}, ${end.x} ${end.y}`;
+export function fixedRoute(a,b,direction='right'){
+  const vertical=direction==='up'||direction==='down',positive=direction==='right'||direction==='down',sign=positive?1:-1;
+  const start=vertical?{x:a.x+a.width/2,y:positive?a.y+a.height:a.y}:{x:positive?a.x+a.width:a.x,y:a.y+a.height/2};
+  const end=vertical?{x:b.x+b.width/2,y:positive?b.y:b.y+b.height}:{x:positive?b.x:b.x+b.width,y:b.y+b.height/2};
+  const bend=Math.max(48,Math.abs(vertical?end.y-start.y:end.x-start.x)/2);
+  return vertical?`M ${start.x} ${start.y} C ${start.x} ${start.y+sign*bend}, ${end.x} ${end.y-sign*bend}, ${end.x} ${end.y}`:`M ${start.x} ${start.y} C ${start.x+sign*bend} ${start.y}, ${end.x-sign*bend} ${end.y}, ${end.x} ${end.y}`;
 }
 // A node in the delete dialog keeps its canvas header, content and images.
 // Card icons come from HISTRON (an empty slot has its own); older nodes without a declared role keep the problem/solution mark of their type.
@@ -94,8 +117,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     stage.style.height=`${Math.max(1,...[...layout.positions.values()].map(p=>p.y+p.height+44))}px`;
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
-    // Edge ports are fixed: always out of the source's right middle and into the target's left middle, wherever the nodes sit.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),supportEdge(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
+    // HISTRON picks matching ports too, so dragging never flips an arrow to another side.
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };
   draw();

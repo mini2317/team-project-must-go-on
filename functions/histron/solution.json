@@ -20,5 +20,9 @@
     "links",
     "source",
     "edit"
-  ]
+  ],
+  "placement": {
+    "effect": "right",
+    "problem": "down"
+  }
 }
