@@ -14,7 +14,7 @@ const fits=(node,want={})=>!!node&&(!want.role||nodeRole(node)===want.role)&&(!w
 export const nodes=(model,want)=>model.nodes.filter(n=>fits(n,want));
 const find=(model,id)=>model.nodes.find(n=>n.id===id);
 // The first neighbor along a non-memo link, in drawing order.
-export const step=(model,id,dir)=>model.edges.filter(e=>!e.memo&&(dir==='prev'?e.to:e.from)===id).map(e=>find(model,dir==='prev'?e.from:e.to)).find(Boolean);
+export const step=(model,id,dir,want)=>model.edges.filter(e=>!e.memo&&(dir==='prev'?e.to:e.from)===id).map(e=>find(model,dir==='prev'?e.from:e.to)).find(n=>fits(n,want));
 export const linked=(model,from,to)=>model.edges.some(e=>!e.memo&&e.from===from&&e.to===to);
 // Every node joined to this one by non-memo links, either way.
 export function component(model,id){
@@ -27,7 +27,7 @@ export function component(model,id){
 export function match(model,rule,focus){
   if(!fits(focus,rule.focus))return null;
   const bound={},slots=[];
-  const walk=(node,want)=>{for(const dir of ['prev','next'])if(want[dir]){const near=step(model,node.id,dir);if(!fits(near,want[dir]))return false;if(want[dir].as)bound[want[dir].as]=near;if(want[dir].slot)slots.push(near);if(!walk(near,want[dir]))return false;}return true;};
+  const walk=(node,want)=>{for(const dir of ['prev','next'])if(want[dir]){const candidates=model.edges.filter(e=>!e.memo&&(dir==='prev'?e.to:e.from)===node.id).map(e=>find(model,dir==='prev'?e.from:e.to)).filter(n=>fits(n,want[dir]));if(candidates.length!==1)return false;const near=candidates[0];if(want[dir].as)bound[want[dir].as]=near;if(want[dir].slot)slots.push(near);if(!walk(near,want[dir]))return false;}return true;};
   return walk(focus,rule)?{bound,slots}:null;
 }
 export const rule=name=>RULES[name];
@@ -35,7 +35,7 @@ export const rule=name=>RULES[name];
 // ---- Type constraints ----
 // A direct link joins a role to one HISTRON lists after it (next), or a supporting role (자료) to what it attaches to.
 export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRole)||NODES[fromRole]?.attachesTo?.includes(toRole));
-export const previousRoles=role=>CHAIN.includes(role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
+export const previousRoles=role=>Object.hasOwn(NODES,role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 const contentNode=node=>!!node&&!node.temporary&&!NOT_CONTENT.includes(node.kind);
 // Only roles HISTRON declares can be built on from the map.
@@ -70,7 +70,7 @@ export function retargetable(model,edge,keep,id){
 export function suggestedLinks(model,agenda){
   const target=find(model,agenda?.targetId);if(!target)return [];
   if(!target.temporary)return [target.id];
-  const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
+  const supports=NODES[nodeRole(target)]?.attachesTo?.length,before=model.edges.find(e=>!e.memo&&(supports?e.from:e.to)===target.id)?.[supports?'to':'from'];return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
 }
 export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content&&(NODES[role]?.attachesTo?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
 // A sibling copies every link into and out of the node, so it stands as an alternative in the same place.

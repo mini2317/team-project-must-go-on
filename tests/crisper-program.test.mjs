@@ -42,3 +42,11 @@ test('a node set cannot masquerade as a change plan, and unknown stays unknown u
  const plan={version:1,id:'bad-output',why:'계획 형식을 검증한다.',steps:[{emit:{plan:'$focus'}}]};await assert.rejects(runProgram(plan,{graph,focus}),/valid change plan required/);
  const p=structuredClone(TRAINING);p.steps.at(-1).when={not:{is:['$checks.training.value',true]}};const result=await runProgram(p,{graph,focus,judge:async()=>({scores:{training:.5,dataPlan:.1}})});assert.equal(result.outputs.length,0);assert.equal(result.trace.at(-1).status,'uncertain');
 });
+
+test('truncated graph context cannot become a confident absence or a recommendation',async()=>{
+ const p=structuredClone(TRAINING);p.steps[0].walk.limit=1;let calls=0;
+ const result=await runProgram(p,{graph,focus,judge:async()=>{calls++;return {scores:{training:1,dataPlan:0}};}});
+ assert.equal(calls,0);assert.equal(result.outputs.length,0);assert.equal(result.trace.find(s=>s.op==='judge').status,'incomplete');assert.equal(result.trace.at(-1).status,'uncertain');
+ const missing={version:1,id:'missing',why:'잘린 집합의 빈 검색 결과는 부재의 증거가 아니다.',steps:[p.steps[0],{let:'proof',select:{from:'$context',role:'evidence'}},{when:{not:{exists:'$proof'}},emit:{recommend:{id:'proof',topic:'evidence',role:'evidence',target:'$focus',question:'자료?',because:['$focus']}}}]};
+ const absence=await runProgram(missing,{graph,focus});assert.equal(absence.outputs.length,0);assert.equal(absence.trace.at(-1).status,'uncertain');
+});

@@ -1,3 +1,4 @@
+import {meetingGraph} from '../public/meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {historyGraph} from '../public/history.mjs';
 import {preparationGraph} from '../functions/preparation-graph.mjs';
@@ -318,7 +319,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const input=await startInput(),attempts=await Promise.allSettled([call(facilitator,'meetings.start',input),call(facilitator,'meetings.start',input)]);assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
     let meeting=(await call(guest,'projects.get',{projectId})).opening.meeting;assert.equal(meeting.candidates.length,2);assert.equal(meeting.schema,'opening-meeting-v1');
     const frozen=structuredClone(meeting.candidates),candidate=meeting.candidates.find(c=>c.uid===facilitator.uid),nodeId=`purpose:${candidate.id}`,childId=`${nodeId}:importance:1`;
-    await call(facilitator,'projects.answer',{projectId,answer:'회의 중 바뀐 원문',preparation:{...prep,stage:'write',spans:[]},expectedRevision:1});assert.deepEqual((await call(guest,'projects.get',{projectId})).opening.meeting.candidates,frozen);
+    assert.deepEqual((await call(guest,'projects.get',{projectId})).opening.meeting.candidates,frozen);
     const review={projectId,meetingId:meeting.id,nodeId,expectedRevision:meeting.revision,status:'accepted',reason:'목표에 맞음'};
     await rejects(call(guest,'meetings.review',review),'PERMISSION_DENIED');await rejects(call(outsider,'meetings.review',review),'PERMISSION_DENIED');await rejects(call(facilitator,'meetings.review',{...review,nodeId:'forged-node'}),'INVALID_ARGUMENT');await rejects(call(facilitator,'meetings.review',{...review,status:'automatic'}),'INVALID_ARGUMENT');
     meeting=(await call(guest,'meetings.review',{projectId,meetingId:meeting.id,nodeId,expectedRevision:meeting.revision,note:'찬성하나 근거가 더 필요함'})).meeting;
@@ -363,9 +364,9 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const start={projectId,expectedRevision:0,scopeRevision:1,accessRevision:1,answerRevisions:revisions};await rejects(call(writer,'meetings.start',start),'FAILED_PRECONDITION');
     await call(writer,'projects.answer',{projectId,proposalId,answer:'다른 방향',preparation,expectedRevision:2});
     start.answerRevisions[writer.uid+'/'+proposalId]=3;
-    const meeting=(await call(writer,'meetings.start',start)).meeting;assert.equal(meeting.candidates.length,2);assert.notEqual(meeting.candidates[0].id,meeting.candidates[1].id);assert.equal(new Set(meeting.candidates.map(c=>c.uid)).size,1);
-    for(let i=0;i<18;i++)await call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0});
+    for(let i=0;i<18;i++)await call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation:{...preparation,stage:'write'},expectedRevision:0});
     await rejects(call(writer,'projects.answer',{projectId,proposalId:randomUUID(),answer:raw,preparation,expectedRevision:0}),'RESOURCE_EXHAUSTED');
+    const meeting=(await call(writer,'meetings.start',start)).meeting;assert.equal(meeting.candidates.length,2);assert.notEqual(meeting.candidates[0].id,meeting.candidates[1].id);assert.equal(new Set(meeting.candidates.map(c=>c.uid)).size,1);
     const review=await call(writer,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:1,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'첫 번째 검토'});
     const finished=await call(writer,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:review.meeting.revision});assert.equal(finished.sharedMappings.length,2);assert.deepEqual(new Set(finished.sharedMappings.map(m=>m.decision.status)),new Set(['accepted','deferred']));
     const after=(await call(writer,'projects.get',{projectId})).opening;assert.equal(after.answers.find(a=>!a.proposalId).content,raw);assert.equal(after.answers.find(a=>a.proposalId===proposalId).revision,3);
@@ -437,14 +438,14 @@ test('the facilitator fills an empty slot and removes a node during a meeting; m
  await rejects(call(owner,'meetings.review',{...input(),nodeId:importance,text:'다시'}),'FAILED_PRECONDITION');
  meeting=(await call(owner,'meetings.review',{...input(),nodeId:`purpose:${cid}`,status:'accepted',reason:'진행'})).meeting;
  const live=await call(member,'projects.get',{projectId}),liveMap=preparationGraph(live.opening,'problem-solving',member.uid);
- assert.equal(live.opening.history.length,0,'the map reflects saved judgments before the meeting is closed');
- assert.ok(liveMap.nodes.some(n=>n.id===slot&&!n.temporary&&n.content==='카드로 다음 안건을 고른다'));
- assert.ok(liveMap.nodes.find(n=>n.id===importance)?.temporary);assert.equal(liveMap.nodes.find(n=>n.id===slot).reason,'진행');
+ assert.equal(live.opening.history.length,0);assert.equal(liveMap.nodes.length,0,'nothing is published before finish');const preview=meetingGraph(meeting);
+ assert.ok(preview.nodes.some(n=>n.id===slot&&!n.temporary&&n.content==='카드로 다음 안건을 고른다'));
+ assert.ok(preview.nodes.find(n=>n.id===importance)?.temporary);assert.equal(preview.nodes.find(n=>n.id===slot).decision.reason,'진행');
  await call(owner,'meetings.finish',input());
  const after=await call(member,'projects.get',{projectId}),map=preparationGraph({schema:'purpose-v1',sharedMappings:after.opening.sharedMappings,answers:[]},'problem-solving');
  const filled=map.nodes.find(n=>n.id===slot);assert.ok(filled&&!filled.temporary&&filled.content==='카드로 다음 안건을 고른다');assert.equal(filled.decision.status,'accepted');
- assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===importance));assert.ok(map.edges.some(e=>e.from===importance&&e.to===slot));
- assert.deepEqual(map,liveMap,'closing preserves the map already shown to the members');
+ assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(map.edges.some(e=>e.from===importance&&e.to===`purpose:${cid}:problem:0`));assert.ok(map.edges.some(e=>e.from===`purpose:${cid}:problem:0`&&e.to===slot));
+ assert.equal(liveMap.nodes.length,0);assert.equal(map.nodes.length,preview.nodes.length);assert.deepEqual(map.edges,preview.edges,'finish publishes the preview connections');
  assert.equal(after.opening.history[0].removals[importance].label,'해결이 필요한 이유');assert.ok(after.opening.history[0].startedAt<=after.opening.history[0].completedAt);
 });
 
@@ -463,7 +464,8 @@ test('map edits enforce membership and revisions while agenda management stays w
  assert.equal(started.agenda.targetId,memoId);assert.equal(started.agenda.role,'solution');const d=formDraft(null,null,started.agenda);d.fields.solution='그래프의 빈 연결을 찾아 질문을 추천한다';d.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(d)});
  view=await call(owner,'projects.get',{projectId});let meeting=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  assert.equal(meeting.contextMemos[memoId].content,'자유·메모 / 알고리즘 비교');const nodeId='purpose:'+meeting.candidates[0].id;
- meeting=(await call(member,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'팀원이 맵에서 수정'})).meeting;
+ await rejects(call(member,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'금지'}),'PERMISSION_DENIED');
+ meeting=(await call(owner,'map.edit',{projectId,expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,nodeId,text:'팀원이 맵에서 수정'})).meeting;
  meeting=(await call(owner,'meetings.review',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId,status:'accepted',reason:'원리에 부합'})).meeting;await call(owner,'meetings.finish',{projectId,roundId,meetingId:meeting.id,expectedRevision:meeting.revision});
  view=await call(owner,'projects.get',{projectId});const frozen=structuredClone(view.opening.history);await call(owner,'map.edit',{...mapInput(),nodeId,text:'회의 뒤 맵에서 다듬은 해결법'});view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving',member.uid);assert.ok(graph.edges.some(e=>e.from===memoId&&e.to===nodeId));assert.equal(graph.nodes.find(n=>n.id===nodeId).content,'회의 뒤 맵에서 다듬은 해결법');assert.deepEqual(view.opening.history,frozen);
 });
@@ -488,9 +490,9 @@ test('map removals preserve middle gaps and history; memo reattachment rejects c
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});let view=await call(owner,'projects.get',{projectId});
  let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:'검토'})).meeting;
- let graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving'),problem=graph.nodes.find(n=>n.span?.label==='problem').id,solution=graph.nodes.find(n=>n.span?.label==='solution').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
+ let graph=meetingGraph(meeting),problem=graph.nodes.find(n=>n.span?.label==='problem').id,solution=graph.nodes.find(n=>n.span?.label==='solution').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
  let map={revision:0},input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
- const note=await call(owner,'map.memo',{...input(),parentId:problem,content:'독립된 맵 메모'});map=note.map;
+ const note=await call(owner,'map.memo',{...input(),parentId:null,content:'독립된 맵 메모'});map=note.map;
  map=(await call(owner,'map.edit',{...input(),nodeId:note.memoId,text:'진행 회의 노드에 붙인 맵 메모도 수정 가능'})).map;
  let linked=await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,parentId:problem,content:'회의 메모'});meeting=linked.meeting;
  meeting=(await call(owner,'meetings.memo',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,memoId:linked.memoId,parentId:effect,content:'회의 메모'})).meeting;assert.equal(meeting.memos[linked.memoId].parentId,effect);
@@ -543,13 +545,13 @@ test('map.add saves only planned nodes for project members: links write the role
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
  let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r&&!n.temporary).id,[problem,reason,effect]=['problem','importance','effect'].map(role);
  let map={revision:view.opening.map?.revision||0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting?.revision||0});
- await rejects(call(await savedUser('outsider'),'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'PERMISSION_DENIED');
- await rejects(call(owner,'map.add',{...input(),expectedRevision:map.revision+1,mode:'link',nodeId:reason,targetId:effect,texts:['방법']}),'FAILED_PRECONDITION');
- for(const bad of [{mode:'link',nodeId:problem,targetId:reason,texts:['x']},{mode:'link',nodeId:reason,targetId:effect,texts:['a','b']},{mode:'link',nodeId:reason,targetId:effect,texts:['  ']},{mode:'append',nodeId:reason,role:'effect',texts:['x']},{mode:'sibling',nodeId:'forged',texts:['x']},{mode:'other',nodeId:reason,texts:['x']}])await rejects(call(owner,'map.add',{...input(),...bad}),'INVALID_ARGUMENT');
- let result=await call(owner,'map.add',{...input(),mode:'link',nodeId:effect,targetId:problem,texts:['이유2','방법']});map=result.map;assert.equal(result.nodeIds.length,2);
- view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');const [a,b]=result.nodeIds;
- assert.ok(graph.edges.some(e=>e.from===problem&&e.to===a));assert.ok(graph.edges.some(e=>e.from===a&&e.to===b));assert.ok(graph.edges.some(e=>e.from===b&&e.to===effect));assert.equal(graph.nodes.find(n=>n.id===a).role,'importance');
- result=await call(owner,'map.add',{...input(),mode:'append',nodeId:reason,role:'solution',texts:['붙인 방법']});map=result.map;assert.equal(result.nodeIds.length,2);
+ await rejects(call(await savedUser('outsider'),'map.add',{...input(),mode:'link',nodeId:problem,targetId:effect,texts:['방법']}),'PERMISSION_DENIED');
+ await rejects(call(owner,'map.add',{...input(),expectedRevision:map.revision+1,mode:'link',nodeId:problem,targetId:effect,texts:['방법']}),'FAILED_PRECONDITION');
+ for(const bad of [{mode:'link',nodeId:problem,targetId:reason,texts:['x']},{mode:'link',nodeId:problem,targetId:effect,texts:['a','b']},{mode:'link',nodeId:problem,targetId:effect,texts:['  ']},{mode:'append',nodeId:problem,role:'effect',texts:['x']},{mode:'sibling',nodeId:'forged',texts:['x']},{mode:'other',nodeId:problem,texts:['x']}])await rejects(call(owner,'map.add',{...input(),...bad}),'INVALID_ARGUMENT');
+ let result=await call(owner,'map.add',{...input(),mode:'link',nodeId:effect,targetId:problem,texts:['방법']});map=result.map;assert.equal(result.nodeIds.length,1);
+ view=await call(member,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');const [a,b]=[problem,result.nodeIds[0]];
+ assert.equal(a,problem);assert.ok(graph.edges.some(e=>e.from===a&&e.to===b));assert.ok(graph.edges.some(e=>e.from===b&&e.to===effect));assert.equal(graph.nodes.find(n=>n.id===a).role,'problem');
+ result=await call(owner,'map.add',{...input(),mode:'append',nodeId:problem,role:'solution',texts:['붙인 방법']});map=result.map;assert.equal(result.nodeIds.length,2);
  view=await call(owner,'projects.get',{projectId});assert.equal(agendaCards(view.opening,'problem-solving').find(c=>c.targetId===result.nodeIds[1])?.subSession,'effect-check');
  result=await call(owner,'map.add',{...input(),mode:'sibling',nodeId:b,texts:['다른 방법']});map=result.map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');
  assert.ok(graph.edges.some(e=>e.from===a&&e.to===result.nodeIds[0]));assert.ok(graph.edges.some(e=>e.from===result.nodeIds[0]&&e.to===effect));
@@ -557,12 +559,12 @@ test('map.add saves only planned nodes for project members: links write the role
  // A 해결법 can lead to a new 문제: it starts its own chain with an empty 불편 slot, and never links back up to the 문제 it came from.
  result=await call(member,'map.add',{...input(),mode:'append',nodeId:b,role:'problem',texts:['투표를 안 하는 사람이 생긴다']});map=result.map;const [side,sideGap]=result.nodeIds;
  view=await call(owner,'projects.get',{projectId});graph=preparationGraph(view.opening,'problem-solving');
- assert.ok(graph.edges.some(e=>e.from===b&&e.to===side));assert.equal(graph.nodes.find(n=>n.id===side).role,'problem');assert.ok(graph.edges.some(e=>e.from===side&&e.to===sideGap));assert.equal(graph.nodes.find(n=>n.id===sideGap).role,'importance');
+ assert.ok(graph.edges.some(e=>e.from===b&&e.to===side));assert.equal(graph.nodes.find(n=>n.id===side).role,'problem');assert.ok(graph.edges.some(e=>e.from===side&&e.to===sideGap));assert.equal(graph.nodes.find(n=>n.id===sideGap).role,'solution');
  assert.ok(agendaCards(view.opening,'problem-solving').some(c=>c.targetId===sideGap),'the new 문제 gets its own 불편 agenda');
  await rejects(call(owner,'map.link',{...input(),op:'add',from:b,to:problem}),'INVALID_ARGUMENT');
  // A meeting on the new 문제's empty slot keeps those map changes in its record, joined to the earlier proposal they came off.
  const card=agendaCards(view.opening,'problem-solving').find(c=>c.targetId===sideGap),plan=await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,mapRevision:map.revision,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'});
- const started=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:map.revision,expectedRevision:plan.plan.revision,cardIds:[card.id]}),roundId=started.roundId,draft=formDraft(null,null,started.agenda);draft.fields.importance='일정이 다시 미뤄진다';draft.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(draft)});
+ const started=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:map.revision,expectedRevision:plan.plan.revision,cardIds:[card.id]}),roundId=started.roundId,draft=formDraft(null,null,started.agenda);draft.fields.solution='미참여자에게 알림을 준다';draft.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(draft)});
  view=await call(owner,'projects.get',{projectId});let second=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:view.opening.meeting?.revision||0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:view.opening.answers.find(a=>a.uid===owner.uid&&a.roundId===roundId)?.revision||1}})).meeting;
  second=(await call(owner,'meetings.review',{projectId,roundId,meetingId:second.id,expectedRevision:second.revision,nodeId:'purpose:'+second.candidates[0].id,status:'accepted',reason:''})).meeting;await call(owner,'meetings.finish',{projectId,roundId,meetingId:second.id,expectedRevision:second.revision});
  view=await call(owner,'projects.get',{projectId});const record=view.opening.history[0];
@@ -579,7 +581,7 @@ test('map.link moves, cuts and adds links for project members without touching n
  let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
- let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r).id,[reason,solution,effect]=['importance','solution','effect'].map(role);
+ let graph=preparationGraph(view.opening,'problem-solving');const role=r=>graph.nodes.find(n=>n.span?.label===r).id,[reason,solution,effect]=['problem','solution','effect'].map(role);
  let map={revision:0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
  map=(await call(owner,'map.add',{...input(),mode:'sibling',nodeId:solution,texts:['다른 방법']})).map;const sibling=Object.keys(map.nodes)[0];
  await rejects(call(await savedUser('outsider'),'map.link',{...input(),op:'remove',from:reason,to:solution}),'PERMISSION_DENIED');
@@ -603,7 +605,7 @@ test('agenda answers carry a chosen link target that the server checks, and the 
  const begin=async()=>{const v=await call(owner,'projects.get',{projectId});return (await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;};
  let meeting=await begin();for(const c of meeting.candidates)meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+c.id,status:'accepted',reason:''})).meeting;
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
- let view=await call(owner,'projects.get',{projectId});const graph=preparationGraph(view.opening,'problem-solving'),reasons=graph.nodes.filter(n=>n.span?.label==='importance').map(n=>n.id),card=agendaCards(view.opening,'problem-solving').find(c=>c.subSession==='bridge');
+ let view=await call(owner,'projects.get',{projectId});const graph=preparationGraph(view.opening,'problem-solving'),reasons=graph.nodes.filter(n=>n.span?.label==='problem').map(n=>n.id),card=agendaCards(view.opening,'problem-solving').find(c=>c.subSession==='bridge');
  const plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'})).plan;
  const {roundId}=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardIds:[card.id]});
  const s=formDraft(null,null,card);s.fields.solution='함께 쓰는 방법';s.stage='ready';s.links=['purpose:forged'];
@@ -664,7 +666,7 @@ test('photo edits require membership and current versions, preserve preparation 
  const file=(who,name)=>({path:`projects/${projectId}/files/${who.uid}/${name}`,name,size:100,type:'image/png'}),original=file(owner,'original.png');
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file:original},{kind:'link',url:'https://example.test'}]}];d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
  let view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
- view=await call(owner,'projects.get',{projectId});const prepared=structuredClone(view.opening.answers),candidates=structuredClone(meeting.candidates),nodeId=preparationGraph(view.opening,'problem-solving').nodes.find(n=>n.material).id;
+ view=await call(owner,'projects.get',{projectId});const prepared=structuredClone(view.opening.answers),candidates=structuredClone(meeting.candidates),nodeId=meetingGraph(meeting).nodes.find(n=>n.material).id;
  const input=(path=original.path)=>({projectId,nodeId,index:0,path,file:file(owner,'crop.png'),expectedRevision:view.opening.map.revision,expectedMeetingRevision:meeting.revision,roundId:view.opening.roundId||null,meetingId:meeting.id});
  await rejects(call(await savedUser('imageoutsider'),'map.image',input()),'PERMISSION_DENIED');
  await rejects(call(owner,'map.image',{...input(),index:1}),'FAILED_PRECONDITION');
@@ -693,11 +695,13 @@ test('members edit map content and materials, create incoming nodes and links, b
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.materials=[{target:{role:'solution',index:0},text:'해결법 근거',blocks:[{kind:'link',url:'https://example.test/source'}]}];d.stage='ready';const prepared=formSubmission(d);await call(owner,'projects.answer',{projectId,...prepared});let view=await call(member,'projects.get',{projectId});
  let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
- const graph=preparationGraph((await call(member,'projects.get',{projectId})).opening,'problem-solving'),problem=graph.nodes.find(n=>n.content==='문제').id,effect=graph.nodes.find(n=>n.content==='효과').id;
+ const graph=meetingGraph(meeting),problem=graph.nodes.find(n=>n.content==='문제').id,effect=graph.nodes.find(n=>n.content==='효과').id;
  let map={revision:0},input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
  await rejects(call(member,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:problem,status:'accepted',reason:''}),'PERMISSION_DENIED');
  await rejects(call(member,'projects.delete',{projectId,expectedRevision:0,confirmation:'공동 편집 권한'}),'PERMISSION_DENIED');
- meeting=(await call(member,'map.edit',{...input(),nodeId:problem,text:'팀원이 고친 문제'})).meeting;assert.equal(meeting.edits[problem].content,'팀원이 고친 문제');assert.deepEqual(meeting.candidates[0].preparation,prepared.preparation);assert.equal(Object.keys(meeting.decisions).length,0);
+ await rejects(call(member,'map.edit',{...input(),nodeId:problem,text:'회의 편집 불가'}),'PERMISSION_DENIED');
+ meeting=(await call(owner,'map.edit',{...input(),nodeId:problem,text:'팀원이 고친 문제'})).meeting;assert.equal(meeting.edits[problem].content,'팀원이 고친 문제');assert.deepEqual(meeting.candidates[0].preparation,prepared.preparation);assert.equal(Object.keys(meeting.decisions).length,0);
+ meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(member,'projects.get',{projectId});meeting=view.opening.meeting;
  const add=await call(member,'map.add',{...input(),mode:'prepend',nodeId:effect,role:'evidence',texts:['효과 근거']});map=add.map;const evidenceId=add.nodeIds[0],file={path:`projects/${projectId}/files/${member.uid}/e.png`,name:'e.png',size:10,type:'image/png'};
  map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[{kind:'image',file},{kind:'link',name:'조사',url:'https://example.test'}]}})).map;
  const ordered={text:'효과 근거',blocks:[{kind:'link',name:'수정한 조사',url:'https://example.test/changed'},{kind:'quote',quote:'추가 인용',source:'인터뷰'},{kind:'image',file}]};
@@ -710,8 +714,7 @@ test('members edit map content and materials, create incoming nodes and links, b
  await rejects(call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'다른 파일',blocks:[{kind:'image',file:{...file,path:`projects/${'a'.repeat(32)}/files/${member.uid}/x.png`}}]}}),'PERMISSION_DENIED');
  map=(await call(member,'map.link',{...input(),op:'add',from:evidenceId,to:problem})).map;map=(await call(member,'map.link',{...input(),op:'remove',from:evidenceId,to:effect})).map;
  const note=await call(member,'map.memo',{...input(),content:'팀원 메모'});map=note.map;map=(await call(member,'map.remove',{...input(),nodeId:note.memoId})).map;
- meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
- await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(member,'projects.get',{projectId});meeting=view.opening.meeting;const history=structuredClone(view.opening.history);
+ const history=structuredClone(view.opening.history);
  map=(await call(member,'map.material',{...input(),nodeId:evidenceId,material:{text:'효과 근거',blocks:[]}})).map;view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.edits[evidenceId].material.blocks.length,0);assert.deepEqual(view.opening.history,history);assert.deepEqual(view.opening.answers[0].preparation,prepared.preparation);assert.equal(before.edits[evidenceId].material.blocks[2].file.path,file.path);
  const extra=await call(member,'map.material',{...input(),nodeId:effect,material:{text:'',blocks:[{kind:'link',url:'https://example.test/only'}]}});const oldIds=new Set(Object.keys(map.nodes));map=extra.map;const onlyId=Object.keys(map.nodes).find(id=>!oldIds.has(id));map=(await call(member,'map.material',{...input(),nodeId:onlyId,material:{text:'',blocks:[]}})).map;const after=await call(member,'projects.get',{projectId});assert.ok(preparationGraph(after.opening,'problem-solving').nodes.find(n=>n.id===onlyId)?.temporary);assert.deepEqual(after.opening.history,history);
 });
@@ -723,7 +726,7 @@ test('members fill empty slots in place: by editing them, by linking through the
  let meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;
  meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});view=await call(owner,'projects.get',{projectId});meeting=view.opening.meeting;
- let graph=preparationGraph(view.opening,'problem-solving');const gap=graph.nodes.find(n=>n.temporary&&n.role==='solution').id,reason=graph.nodes.find(n=>n.span?.label==='importance').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
+ let graph=preparationGraph(view.opening,'problem-solving');const gap=graph.nodes.find(n=>n.temporary&&n.role==='solution').id,reason=graph.nodes.find(n=>n.span?.label==='problem').id,effect=graph.nodes.find(n=>n.span?.label==='effect').id;
  let map={revision:view.opening.map?.revision||0};const input=()=>({projectId,expectedRevision:map.revision,expectedMeetingRevision:meeting.revision});
  const linked=await call(member,'map.add',{...input(),mode:'link',nodeId:reason,targetId:effect,texts:['링크로 채운 방법']});map=linked.map;assert.equal(linked.nodeIds[0],gap);
  graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');const filled=graph.nodes.find(n=>n.id===gap);
@@ -732,4 +735,33 @@ test('members fill empty slots in place: by editing them, by linking through the
  map=(await call(member,'map.edit',{...input(),nodeId:gap,text:'다시 채운 방법'})).map;graph=preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving');
  assert.equal(graph.nodes.find(n=>n.id===gap).content,'다시 채운 방법');assert.ok(!graph.nodes.find(n=>n.id===gap).temporary);
  await rejects(call(member,'map.remove',{...input(),nodeId:'gap:forged'}),'INVALID_ARGUMENT');
+});
+
+test('editing a prepared answer pauses the meeting; restart refreshes only changed candidates and finish alone publishes the map',async()=>{
+ const owner=await savedUser('resumeowner'),member=await savedUser('resumemember'),projectId=(await call(owner,'projects.create',{name:'회의 수정 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const draft=who=>{const d=formDraft();Object.assign(d.fields,{problem:who+' 문제',importance:'피해',solution:'해결',effect:'변화'});d.stage='ready';return d;},mine=draft('내'),theirs=draft('다른');
+ await call(owner,'projects.answer',{projectId,...formSubmission(mine)});await call(member,'projects.answer',{projectId,...formSubmission(theirs)});
+ let view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1,[member.uid]:1}})).meeting;
+ const ownId=meeting.candidates.find(c=>c.uid===owner.uid).id,otherId=meeting.candidates.find(c=>c.uid===member.uid).id,review=()=>({projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ for(const id of [ownId,otherId])meeting=(await call(owner,'meetings.review',{...review(),nodeId:'purpose:'+id,status:'accepted',reason:''})).meeting;
+ const memoResult=await call(owner,'meetings.memo',{...review(),parentId:'purpose:'+ownId+':problem:0',content:'이전 문제에 대한 메모'});meeting=memoResult.meeting;
+ assert.equal(preparationGraph((await call(owner,'projects.get',{projectId})).opening,'problem-solving').nodes.length,0);
+ mine.revision=1;mine.stage='write';let saved=await call(owner,'projects.answer',{projectId,...formSubmission(mine)});meeting=saved.meeting;assert.equal(meeting.phase,'preparing');assert.ok(meeting.decisions['purpose:'+ownId]);
+ await rejects(call(member,'meetings.prepare',review()),'PERMISSION_DENIED');await rejects(call(owner,'meetings.finish',review()),'FAILED_PRECONDITION');
+ mine.revision=2;mine.fields.problem='고친 첫 문제';mine.extras.problem=['둘째 문제'];mine.materials=[{text:'첫 문제의 근거',target:{role:'problem',index:0},blocks:[]}];mine.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(mine)});
+ view=await call(owner,'projects.get',{projectId});meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:meeting.revision,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:3,[member.uid]:1}})).meeting;
+ assert.equal(meeting.candidates.find(c=>c.uid===owner.uid).id,ownId);assert.match(meeting.candidates.find(c=>c.uid===owner.uid).content,/고친 첫 문제/);assert.equal(meeting.decisions['purpose:'+ownId],undefined);assert.equal(meeting.decisions['purpose:'+otherId].status,'accepted');assert.equal(meeting.superseded.length,1);assert.equal(meeting.memos[memoResult.memoId].parentId,null);assert.equal(meeting.memos[memoResult.memoId].content,'이전 문제에 대한 메모');
+ meeting=(await call(owner,'meetings.review',{...review(),nodeId:'purpose:'+ownId,status:'deferred',reason:'자료 더 확인'})).meeting;
+ view=await call(owner,'projects.get',{projectId});assert.equal(preparationGraph(view.opening,'problem-solving').nodes.length,0);
+ meeting=(await call(owner,'meetings.finish',review())).meeting;view=await call(owner,'projects.get',{projectId});const graph=preparationGraph(view.opening,'problem-solving'),proof=graph.nodes.find(n=>n.material),first=graph.nodes.find(n=>n.content==='고친 첫 문제');assert.ok(first);assert.deepEqual(graph.edges.filter(e=>e.from===proof.id).map(e=>e.to),[first.id]);assert.equal(first.decision.status,'deferred');
+ // A later meeting can change its agenda batch in place, preserving the first agenda's stored preparation.
+ const cards=agendaCards(view.opening,'problem-solving').filter(c=>c.recommended);assert.ok(cards.length>=2);let plan=view.opening.plan;
+ for(const card of cards.slice(0,2))plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,mapRevision:view.opening.map.revision,expectedRevision:plan.revision,cardId:card.id,choice:'queued'})).plan;
+ const round=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:view.opening.map.revision,expectedRevision:plan.revision,cardIds:cards.slice(0,2).map(c=>c.id)});
+ for(const [i,agenda] of round.agendas.entries()){const d=formDraft(null,null,agenda);for(const role of agenda.roles||[agenda.role])d.fields[role]='보완 '+role;d.stage='ready';await call(owner,'projects.answer',{projectId,roundId:round.roundId,agendaId:agenda.id,...(i?{proposalId:randomUUID()}:{}),...formSubmission(d)});}
+ view=await call(owner,'projects.get',{projectId});meeting=(await call(owner,'meetings.start',{projectId,roundId:round.roundId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:Object.fromEntries(view.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;
+ const paused=await call(owner,'meetings.prepare',{projectId,roundId:round.roundId,meetingId:meeting.id,expectedRevision:meeting.revision});meeting=paused.meeting;
+ const updated=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:view.opening.map.revision,expectedRevision:paused.plan.revision,cardIds:[round.agendas[0].id]});assert.equal(updated.roundId,round.roundId);
+ view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.agendas.length,1);assert.equal(view.opening.answers.length,2,'taken-out agenda answers stay stored');assert.equal(view.opening.meeting.phase,'preparing');
 });

@@ -3,7 +3,7 @@
   "about": "해결법으로 달라지는 것. 체인의 끝.",
   "label": "기대효과",
   "relation": "expects_effect",
-  "step": 4,
+  "step": 3,
   "next": [],
   "icon": "check",
   "colors": {

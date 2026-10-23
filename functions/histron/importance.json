@@ -2,11 +2,8 @@
   "role": "importance",
   "about": "그 문제로 생기는 불편이나 피해.",
   "label": "해결이 필요한 이유",
-  "relation": "motivated_by",
-  "step": 2,
-  "next": [
-    "solution"
-  ],
+  "relation": "motivates",
+  "next": [],
   "icon": "info",
   "colors": {
     "head": "#fff0c9",
@@ -20,6 +17,9 @@
     "edit"
   ],
   "placement": {
-    "solution": "right"
-  }
+    "problem": "up"
+  },
+  "attachesTo": [
+    "problem"
+  ]
 }

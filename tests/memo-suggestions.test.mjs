@@ -11,7 +11,7 @@ const response=()=>({model:'jev-1.13.0',answers:Object.fromEntries(MEMO_TOPICS.m
 test('CRISPER selects bounded connected excerpts and sends the chosen focus, without identities or private preparation',async()=>{
  const before=structuredClone(graph);let req;
  await recommendMemo(graph,memo,'test-secret',async(url,options)=>{req=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(response())};});
- assert.equal(req.model,'jev-1.13.0');assert.deepEqual(req.state.focusIds,[memo.id]);assert.equal(req.state.nodes.find(n=>n.id==='problem').excerpt.length,800);assert.equal(req.state.nodes.find(n=>n.id==='problem').truncated,true);assert.deepEqual(req.state.edges,graph.edges);assert.doesNotMatch(JSON.stringify(req),/private-author|private raw|"uid"/);assert.deepEqual(graph,before);assert.equal(Object.keys(req.questions).length,6);
+ assert.equal(req.model,'jev-1.13.0');assert.deepEqual(req.state.focusIds,[memo.id]);assert.equal(req.state.nodes.find(n=>n.id==='problem').excerpt.length,800);assert.equal(req.state.nodes.find(n=>n.id==='problem').truncated,true);assert.deepEqual(req.state.edges,graph.edges);assert.doesNotMatch(JSON.stringify(req),/private-author|private raw|"uid"/);assert.deepEqual(graph,before);assert.equal(Object.keys(req.questions).length,6);assert.doesNotMatch(JSON.stringify(req.questions),/[가-힣]/u);assert.ok(req.state.nodes.some(n=>/[가-힣]/u.test(n.excerpt)));assert.match(req.questions.problem.instructions,/focusIds/);
 });
 test('Jev validates every answer and cannot add unknown discussion types',()=>{
  const questions=MEMO.steps.find(s=>s.judge).judge.questions;assert.equal(jevResponse(response(),questions).scores.evidence,.8);
@@ -32,6 +32,11 @@ test('standalone memos are shared without exposing the author private preparatio
  assert.deepEqual(g.nodes.map(n=>n.content),['독립 메모']);assert.equal(g.edges.length,0);assert.equal(agendaCards(opening,'problem-solving').length,6);assert.ok(agendaCards(opening,'problem-solving').every(c=>c.directOnly&&c.targetId==='memo:one'));assert.deepEqual(opening,before);
 });
 
-test('memo program preserves its 0.5 recommendation boundary and marks the interval above 0.3 as uncertain',async()=>{
- for(const [score,count,value] of [[.55,1,true],[.4,0,null],[.2,0,false]]){const r=response();r.answers.evidence.noul=score;const result=await recommendMemo(graph,memo,'test-secret',async()=>({ok:true,text:async()=>JSON.stringify(r)}));assert.equal(result.suggestions.length,count);assert.equal(result.trace.find(s=>s.op==='judge').judgments.evidence.value,value);}
+test('memo program uses a 0.7 yes boundary and keeps the interval above 0.3 uncertain',async()=>{
+ for(const [score,count,value] of [[.8,1,true],[.55,0,null],[.4,0,null],[.2,0,false]]){const r=response();r.answers.evidence.noul=score;const result=await recommendMemo(graph,memo,'test-secret',async()=>({ok:true,text:async()=>JSON.stringify(r)}));assert.equal(result.suggestions.length,count);assert.equal(result.trace.find(s=>s.op==='judge').judgments.evidence.value,value);}
+});
+
+test('oversized memo neighborhoods ask for manual selection without calling Jev on a partial graph',async()=>{
+ const focus={id:'m',kind:'memo',content:'자료를 확인하자'},large={nodes:[focus,...Array.from({length:10},(_,i)=>({id:'n'+i,role:'problem',content:'문제'}))],edges:Array.from({length:10},(_,i)=>({from:'m',to:'n'+i}))};let calls=0;
+ await assert.rejects(recommendMemo(large,focus,'test-secret',async()=>{calls++;}),e=>e.code==='failed-precondition'&&e.message.includes('읽을 범위'));assert.equal(calls,0);
 });
