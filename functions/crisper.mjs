@@ -70,7 +70,7 @@ export function retargetable(model,edge,keep,id){
 export function suggestedLinks(model,agenda){
   const target=find(model,agenda?.targetId);if(!target)return [];
   if(!target.temporary)return [target.id];
-  const before=model.edges.find(e=>!e.memo&&e.to===target.id)?.from;return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
+  const supports=NODES[nodeRole(target)]?.attachesTo?.length,before=model.edges.find(e=>!e.memo&&(supports?e.from:e.to)===target.id)?.[supports?'to':'from'];return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
 }
 export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content&&(NODES[role]?.attachesTo?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
 // A sibling copies every link into and out of the node, so it stands as an alternative in the same place.

@@ -10,7 +10,7 @@ const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();retu
 function subSession(graph,gap,handled){
   for(const t of SUB_SESSIONS.filter(t=>t.rule)){
     const found=match(graph,rule(t.rule),gap);if(!found)continue;
-    const slots=[gap,...found.slots],values=ruleValues(found.bound),prev=step(graph,gap.id,'prev');slots.forEach(slot=>handled.add(slot.id));
+    const slots=[gap,...found.slots],values=ruleValues(found.bound),prev=Object.values(found.bound)[0]||step(graph,gap.id,'prev');slots.forEach(slot=>handled.add(slot.id));
     const prompts=Object.fromEntries(slots.map(slot=>[slot.role,{text:t.prompts[slot.role],values}]));
     return {id:slots.length>1?`sub:${t.id}:${gap.id}`:`gap:${gap.id}`,subSession:t.id,role:slots[0].role,...(slots.length>1?{roles:slots.map(slot=>slot.role),targetIds:slots.map(slot=>slot.id)}:{}),targetId:gap.id,fills:true,modes:t.modes,prompts,slotLabels:slots.map(slot=>slot.label),title:t.title,question:prompts[slots[0].role].text,questionValues:values,reason:t.reason,source:prev?.content||'',sourceLabel:prev?.label||'관련 판단',recommended:true};
   }

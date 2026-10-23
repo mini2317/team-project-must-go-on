@@ -1534,3 +1534,11 @@ test('a paused meeting exposes its existing agendas and can return to preparatio
  assert.deepEqual(preparationCards(opening,'problem-solving'),[existing]);
  const html=renderAgendaDeck({cards:[existing],choices:{existing:'queued'},owner:true,editing:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/이번 회의 안건 바꾸기/);assert.match(html,/안건 변경 적용/);assert.match(html,/agenda-edit-cancel/);
 });
+
+test('a rationale agenda attaches toward its problem even with an explicit chosen target',()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',solution:'해결법',effect:'변화'});d.stage='ready';const input=formSubmission(d),base={id:'b',uid:'u',revision:1,content:input.answer,preparation:input.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]};
+ const graph=sharedGraph(opening,'problem-solving'),problem=graph.nodes.find(n=>n.role==='problem'),card=agendaCards(opening,'problem-solving').find(c=>c.role==='importance');assert.deepEqual(suggestedLinks(graph,card),[problem.id]);assert.equal(card.source,'문제');
+ const a=formDraft(null,null,card);a.fields.importance='현재 피해';a.links=[problem.id];a.stage='ready';const prepared=formSubmission(a),next={id:'n',uid:'u',roundId:'r',revision:1,content:prepared.answer,preparation:prepared.preparation,agenda:card,decision:{status:'accepted'}};
+ const result=sharedGraph({...opening,sharedMappings:[base,next]},'problem-solving');assert.ok(result.edges.some(e=>e.from==='purpose:n'&&e.to===problem.id&&e.relation==='motivates'));assert.ok(!result.edges.some(e=>e.from===problem.id&&e.to==='purpose:n'));
+ const added=sharedGraph({...opening,map:{nodes:{'added:r':{role:'importance',content:'추가 이유',from:[],to:[problem.id]}}}},'problem-solving');assert.ok(added.edges.some(e=>e.from==='added:r'&&e.relation==='motivates'));
+});
