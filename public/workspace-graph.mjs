@@ -99,7 +99,7 @@ export function fixedRoute(a,b,direction='right'){
 }
 // A node in the delete dialog keeps its canvas header, content and images.
 // Card icons come from HISTRON (an empty slot has its own); older nodes without a declared role keep the problem/solution mark of their type.
-export const nodeIcon=n=>n.temporary?HISTRON.empty.icon:n.kind==='question'?'session':HISTRON.nodes[nodeRole(n)]?.icon||(n.type==='solution'?'solution':'problem');
+export const nodeIcon=n=>n.temporary?HISTRON.empty.icon:n.kind==='question'?'session':HISTRON.nodes[nodeRole(n)]?.icon||'problem';
 export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`<strong>${esc(nodeDescription(n)||'')}</strong>${renderNodeAssets(n,{t,esc,icon})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}

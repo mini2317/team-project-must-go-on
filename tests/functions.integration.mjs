@@ -25,6 +25,15 @@ async function call(who,action,input={}) {
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
 
+test('first preparation accepts scope without evidence and does not let stale evidence requirements block the meeting',async()=>{
+ const owner=await savedUser('scopewithoutproof'),projectId=(await call(owner,'projects.create',{name:'친절한 첫 준비',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const items={problem:'required',importance:'required',effect:'required',solution:'later'};
+ const start=await call(owner,'projects.start',{projectId,items,expectedRevision:0});assert.equal(start.requirements.items.evidence,'optional');
+ const update=await call(owner,'projects.requirements',{projectId,items:{...items,evidence:'required'},expectedRevision:start.requirements.revision});assert.equal(update.requirements.items.evidence,'optional');
+ const d=formDraft();Object.assign(d.fields,{problem:'누구의 문제',importance:'현재 피해',effect:'기대 변화'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const view=await call(owner,'projects.get',{projectId}),meeting=(await call(owner,'meetings.start',{projectId,expectedRevision:0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:1}})).meeting;assert.equal(meeting.phase,'active');
+});
+
 test('facilitator edits and linked memos preserve prepared sources, history and revision permissions',async()=>{
  const owner=await savedUser('editowner'),member=await savedUser('editmember'),projectId=(await call(owner,'projects.create',{name:'회의 문구 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
@@ -102,12 +111,12 @@ test('callable authentication, onboarding, project ownership, invitation and con
   });
   await t.test('shared preparation scope is owner-only, validates all modes and rejects stale revisions without touching answers',async()=>{
     const initial=(await call(member,'projects.get',{projectId:id})).opening;
-    assert.deepEqual(initial.requirements,{revision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
+    assert.deepEqual(initial.requirements,{revision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'optional'}});
     const items={goal:'required',importance:'optional',solution:'required',evidence:'later'},input={projectId:id,expectedRevision:0,items};
     await rejects(call(member,'projects.requirements',input),'PERMISSION_DENIED');
     await rejects(call(outsider,'projects.requirements',input),'PERMISSION_DENIED');
     for(const bad of [{...input,ownerId:member.uid},{...input,items:{...items,evidence:'arbitrary'}},{...input,items:{goal:'required'}},{...input,items:{...items,unknown:'later'}},{...input,expectedRevision:-1}])await rejects(call(owner,'projects.requirements',bad),'INVALID_ARGUMENT');
-    const result=await call(owner,'projects.requirements',input);assert.deepEqual(result.requirements,{revision:1,items});
+    const result=await call(owner,'projects.requirements',input);assert.deepEqual(result.requirements,{revision:1,items:{...items,evidence:'optional'}});
     await rejects(call(owner,'projects.requirements',{...input,items:{...items,solution:'later'}}),'FAILED_PRECONDITION');
     const shared=(await call(member,'projects.get',{projectId:id})).opening;assert.deepEqual(shared.requirements,result.requirements);assert.deepEqual(shared.answers,initial.answers);assert.deepEqual(shared.mappings,initial.mappings);
     const answer='목표\n해결법: 도구 만들기\n자료: 참고 링크',preparation={schema:'purpose-v1',stage:'review',statement:'도구 만들기',reason:'',spans:[{label:'goal',start:0,end:2},{label:'solution',start:3,end:14},{label:'evidence',start:15,end:24}]};

@@ -73,7 +73,7 @@ export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=
   function scopeCard(){
     // Excluded items are not shown; recommended items sit below required ones after a thin divider.
     const row=item=>`<li class="mode-${modes[item.id]}"><span class="prep-mode" aria-hidden="true">${icon(mode(item.id).icon)}</span><div><strong>${t(item.label)}<span class="sr-only"> / ${modeLabel(item.id)}</span></strong><p>${t(item.question)}</p></div>${modes[item.id]==='optional'?`<small>${t('권장')}</small>`:''}</li>`;
-    const group=id=>PREPARATION_ITEMS.filter(item=>!item.locked&&modes[item.id]===id).map(row).join('');
+    const group=id=>PREPARATION_ITEMS.filter(item=>!item.locked&&item.id!=='evidence'&&modes[item.id]===id).map(row).join('');
     const required=group('required'),recommended=group('optional');
     if(!required&&!recommended)return editScope();
     return `<section class="prep-scope"><header><span>${t('이번에 준비할 내용')}</span>${editScope()}</header>${required?`<ul>${required}</ul>`:''}${recommended?`<ul class="prep-recommended">${recommended}</ul>`:''}</section>`;

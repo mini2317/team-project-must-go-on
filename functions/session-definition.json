@@ -117,15 +117,13 @@
         "include": "form"
       },
       {
-        "extends": "goal",
-        "type": "problem"
+        "extends": "goal"
       },
       {
         "id": "memo",
         "label": "논의할 내용",
         "question": "이 메모에서 이어서 이야기할 내용은 무엇인가요?",
         "hint": "메모와 관련해 검토한 생각이나 다음에 할 일을 적어 주세요.",
-        "type": "memo",
         "relation": "follows_up"
       }
     ]

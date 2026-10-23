@@ -42,7 +42,7 @@ export function dedupeGaps(model){
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),relation=role=>items.find(i=>i.id===role)?.relation,has=id=>model.nodes.some(n=>n.id===id);
   for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
-    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',type:item.type,label:item.label,content:n.content,role:n.role,uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
   for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
     for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relation(n.role)});
     for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relation(nodeRole(target))});}}
@@ -101,7 +101,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
           // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
           if(span.label!=='evidence'&&span.label!==role){previous=current;current=[];role=span.label;}
           const material=materialOf(prep,i);if(span.label!=='evidence')current.push(nodeId);
-          nodes.push({id:nodeId,kind:'element',type:item.type,label:item.label,content:mapping.content.slice(span.start,span.end),span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(span.label!=='evidence'&&previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          nodes.push({id:nodeId,kind:'element',label:item.label,content:mapping.content.slice(span.start,span.end),role:span.label,span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(span.label!=='evidence'&&previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
         }
         for(const evidence of nodes.filter(n=>n.id.startsWith(id)&&n.material?.target)){
           const target=nodes.filter(n=>(n.id===id||n.id.startsWith(id+':'))&&nodeRole(n)===evidence.material.target.role)[evidence.material.target.index];
@@ -110,13 +110,13 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         continue;
       }
       // Form proposals have no content of their own, so no separate bundle node is drawn; the problem starts the chain.
-      if(!form)nodes.push({id,type:'problem',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 / 미리보기':purpose?'프로젝트 방향 / 초안':'문제 초안 / 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
+      if(!form)nodes.push({id,role:'goal',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 / 미리보기':purpose?'프로젝트 방향 / 초안':'문제 초안 / 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
       // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
       const definition=preparationDefinition(prep.schema),ROLE_ORDER=[...GRAPH.legacyRoles,...definition.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const material=materialOf(prep,i);
-        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(material?{material}:{}),...(form?{type:definition.find(item=>item.id===span.label)?.type}:{}),label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
+        children.push({order:ROLE_ORDER.indexOf(span.label),start:span.start,node:{id:`${id}:${span.label}:${i}`,kind:'element',...(material?{material}:{}),role:span.label,label:definition.find(item=>item.id===span.label)?.label||GRAPH.legacyLabels[span.label],content,span,...base,...(shared?{decision:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]||mapping.decision,reason:mapping.nodeDecisions?.[`${id}:${span.label}:${i}`]?.reason||mapping.decision?.reason||prep.reason}: {})},relation:definition.find(item=>item.id===span.label)?.relation||GRAPH.legacyRelations[span.label]});
       }
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
@@ -193,9 +193,9 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
       return false;
     }
     const parent=model.nodes.find(n=>n.id===memo.parentId);if(memo.parentId&&!parent)return true;
-    model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||parent?.meetingId||null,memo});if(parent)model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
+    model.nodes.push({id,kind:'memo',role:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||parent?.meetingId||null,memo});if(parent)model.edges.push({from:parent.id,to:id,relation:'memo_for',memo:true});added=true;return false;
   });}while(added&&pending.length);
-  for(const [id,memo] of pending)model.nodes.push({id,kind:'memo',type:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||null,memo});
+  for(const [id,memo] of pending)model.nodes.push({id,kind:'memo',role:'memo',label:'메모',content:memo.content,uid:memo.createdBy||memo.by,candidateId:memo.candidateId,meetingId:memo.meetingId||null,memo});
   for(const [id,removal] of Object.entries(removals||{})){
     const node=model.nodes.find(n=>n.id===id);if(!node)continue;
     if(keepRemoved){node.removed=removal;continue;}

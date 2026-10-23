@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "training-data",
+  "why": "같은 AI 기술이라도 새 학습이 필요한 경우에만 데이터 확보 계획을 묻고, 이미 계획이 있으면 중복 질문을 하지 않는다.",
+  "steps": [
+    {
+      "let": "context",
+      "walk": {
+        "from": "$focus",
+        "direction": "both",
+        "depth": 2,
+        "limit": 16
+      }
+    },
+    {
+      "let": "solutions",
+      "select": {
+        "from": "$context",
+        "role": "solution",
+        "state": "filled"
+      }
+    },
+    {
+      "let": "materials",
+      "select": {
+        "from": "$context",
+        "role": "evidence",
+        "state": "filled"
+      }
+    },
+    {
+      "let": "checks",
+      "judge": {
+        "context": [
+          "$focus",
+          "$solutions",
+          "$materials"
+        ],
+        "threshold": {
+          "yes": 0.7,
+          "no": 0.3
+        },
+        "questions": {
+          "training": {
+            "ask": "선택한 해결법을 구현하려면 AI 모델의 새 학습 또는 미세 조정이 필요한가?",
+            "yes": "모델을 직접 학습하거나 미세 조정하는 계획이 명시되어 있다.",
+            "no": "사전학습 모델 추론만 사용하거나 모델 학습이 필요하지 않다."
+          },
+          "dataPlan": {
+            "ask": "이 해결법을 위한 학습 데이터 확보 방법이 이미 기록되어 있는가?",
+            "yes": "수집 출처나 확보 방법 등 실행할 데이터 확보 계획이 기록되어 있다.",
+            "no": "학습 데이터의 필요성만 언급하거나 구체적인 확보 계획이 없다."
+          }
+        }
+      }
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "is": [
+              "$checks.training.value",
+              true
+            ]
+          },
+          {
+            "is": [
+              "$checks.dataPlan.value",
+              false
+            ]
+          }
+        ]
+      },
+      "emit": {
+        "recommend": {
+          "id": "collect-training-data",
+          "topic": "evidence",
+          "role": "evidence",
+          "target": "$focus",
+          "question": "모델 학습에 필요한 데이터를 어디서, 어떻게 확보할까요?",
+          "because": [
+            "$focus",
+            "$solutions",
+            "$materials"
+          ],
+          "score": "$checks.training.score"
+        }
+      }
+    }
+  ]
+}

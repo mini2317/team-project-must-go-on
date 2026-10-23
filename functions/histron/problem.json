@@ -2,7 +2,6 @@
   "role": "problem",
   "about": "해결하려는 문제. 체인의 시작이며, 해결법에서 새로 생긴 문제도 이 노드다.",
   "label": "해결하려는 문제",
-  "type": "problem",
   "relation": "identifies_problem",
   "step": 1,
   "next": [
