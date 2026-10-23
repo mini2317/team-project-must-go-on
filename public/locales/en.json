@@ -807,5 +807,9 @@
   "파일 수정": "Edit file",
   "파일 이름을 입력해 주세요.": "Enter a file name.",
   "다운로드": "Download",
-  "사진": "Photo"
+  "사진": "Photo",
+  "타임라인": "Timeline",
+  "기간": "Period",
+  "변경": "Changes",
+  "바뀐 것": "What changed"
 }

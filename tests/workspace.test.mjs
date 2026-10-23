@@ -1130,6 +1130,26 @@ test('the map change log reads who changed what, newest first',()=>{
  const html=renderHistory({history:[],mapLog:log,members:[{uid:'a',name:'김기획'},{uid:'b',name:'이정민'}],t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>'',dateLabel:String});
  assert.match(html,/맵 변경 기록/);assert.match(html,/이정민[\s\S]*연결 대상 바꾸기[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*김기획[\s\S]*노드 추가: 해결법 ‘카드로 고른다’/);
 });
+test('map changes sit in the record timeline where they happened, with timeline and Markdown tabs',()=>{
+ const t=(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,base={members:[{uid:'a',name:'김기획'}],t,esc:String,icon:()=>'',dateLabel:at=>'d'+at,timeLabel:at=>'h'+at};
+ const meeting=(id,at)=>({id,completedAt:at,startedAt:at-1,question:'질문',candidates:[],decisions:{}}),history=[meeting('m2',30),meeting('m1',10)];
+ const log=[{id:'1',at:5,by:'a',type:'node.edit',before:{label:'해결법',content:'카드'},after:{content:'투표'}},{id:'2',at:20,by:'a',type:'node.remove',before:{label:'기대효과',content:'빨라짐'}},{id:'3',at:25,by:'a',type:'node.edit',before:{label:'해결법',content:'투표'},after:{content:'앱'}}];
+ const html=renderHistory({...base,history,mapLog:log,meetingId:'m2'}),order=[...html.matchAll(/data-id="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(order.slice(0,4),['map-log:0','m1','map-log:1','m2'],'a change made before a meeting stays before it');
+ const between=renderHistory({...base,history,mapLog:log,meetingId:'map-log:1'});
+ assert.match(between,/aria-selected="true"[^>]*data-id="timeline"/);assert.match(between,/2건/);assert.doesNotMatch(between,/‘카드’/,'each group shows only its own changes');
+ const md=renderHistory({...base,history,mapLog:log,meetingId:'map-log:1',view:'markdown'}),text=md.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)[1];
+ assert.match(text,/^# 맵 변경 기록 \/ d20/);assert.match(text,/- 기간: d20 h20 – d25 h25/);assert.match(text,/- d20 h20 김기획: 노드 지움: 기대효과 ‘빨라짐’\n- d25 h25 김기획: 문구 수정: 해결법 ‘투표’ → ‘앱’/);
+});
+test('a finished meeting record reads the map as it stood then: map edits and map-added nodes around its inputs',()=>{
+ const prior={id:'m1',completedAt:10,question:'q',requirements:{items:FORM_ITEMS.map(i=>({id:i.id,mode:'required'}))},decisions:{},candidates:[(s=>({id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation}))(formSubmission(Object.assign(formDraft(),{stage:'ready',fields:{...formDraft().fields,problem:'문제',importance:'불편',solution:'카드',effect:'효과'}})))]};
+ const solution=meetingGraph(prior).nodes.find(n=>n.content==='카드').id;
+ const later={id:'m2',completedAt:30,question:'q',requirements:prior.requirements,decisions:{},candidates:[],map:{nodes:{'added:x':{role:'problem',content:'투표를 안 한다',from:[solution],to:[],by:'u'}},edits:{[solution]:{content:'투표로 정한다',by:'u'}},removals:{},links:{},context:['a']}};
+ const model=historyGraph(later,[later,prior]);
+ assert.equal(model.nodes.find(n=>n.id===solution).content,'투표로 정한다','the map edit made before this meeting is in its record');
+ assert.ok(model.edges.some(e=>e.from===solution&&e.to==='added:x'),'a node added on the map stays joined to what it came off');
+ assert.equal(historyGraph(prior,[later,prior]).nodes.find(n=>n.id===solution).content,'카드','an earlier record keeps what was decided then');
+});
 test('each page is one node, and an evidence page is an optional description with its links, quotes and files',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과',solution:'카드로 고른다'});d.extras.solution=['기록을 남긴다',' '];
  const file={path:'projects/'+'a'.repeat(32)+'/files/u/x-plan.pdf',name:'plan.pdf',size:2048,type:'application/pdf'};

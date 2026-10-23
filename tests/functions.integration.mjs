@@ -1,4 +1,5 @@
 import {agendaCards} from '../functions/agendas.mjs';
+import {historyGraph} from '../public/history.mjs';
 import {preparationGraph} from '../functions/preparation-graph.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -550,6 +551,16 @@ test('map.add saves only planned nodes for project members: links write the role
  assert.ok(graph.edges.some(e=>e.from===b&&e.to===side));assert.equal(graph.nodes.find(n=>n.id===side).role,'problem');assert.ok(graph.edges.some(e=>e.from===side&&e.to===sideGap));assert.equal(graph.nodes.find(n=>n.id===sideGap).role,'importance');
  assert.ok(agendaCards(view.opening,'problem-solving').some(c=>c.targetId===sideGap),'the new 문제 gets its own 불편 agenda');
  await rejects(call(owner,'map.link',{...input(),op:'add',from:b,to:problem}),'INVALID_ARGUMENT');
+ // A meeting on the new 문제's empty slot keeps those map changes in its record, joined to the earlier proposal they came off.
+ const card=agendaCards(view.opening,'problem-solving').find(c=>c.targetId===sideGap),plan=await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,mapRevision:map.revision,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'});
+ const started=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:map.revision,expectedRevision:plan.plan.revision,cardIds:[card.id]}),roundId=started.roundId,draft=formDraft(null,null,started.agenda);draft.fields.importance='일정이 다시 미뤄진다';draft.stage='ready';await call(owner,'projects.answer',{projectId,roundId,...formSubmission(draft)});
+ view=await call(owner,'projects.get',{projectId});let second=(await call(owner,'meetings.start',{projectId,roundId,expectedRevision:view.opening.meeting?.revision||0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:{[owner.uid]:view.opening.answers.find(a=>a.uid===owner.uid&&a.roundId===roundId)?.revision||1}})).meeting;
+ second=(await call(owner,'meetings.review',{projectId,roundId,meetingId:second.id,expectedRevision:second.revision,nodeId:'purpose:'+second.candidates[0].id,status:'accepted',reason:''})).meeting;await call(owner,'meetings.finish',{projectId,roundId,meetingId:second.id,expectedRevision:second.revision});
+ view=await call(owner,'projects.get',{projectId});const record=view.opening.history[0];
+ assert.ok(record.map.nodes[side]&&record.map.nodes[sideGap],'the record keeps the map nodes its agenda came from');assert.deepEqual(record.map.context,[meeting.candidates[0].id]);
+ const drawn=historyGraph(record,view.opening.history);assert.ok(drawn.edges.some(e=>e.from===b&&e.to===side),'the record shows the new 문제 off its 해결법');assert.equal(drawn.nodes.find(n=>n.id===b).content,'방법');
+ const before=structuredClone(view.opening.history);map=(await call(owner,'map.edit',{...input(),nodeId:b,text:'나중에 바꾼 방법'})).map;
+ view=await call(owner,'projects.get',{projectId});assert.deepEqual(view.opening.history,before);assert.equal(historyGraph(view.opening.history[0],view.opening.history).nodes.find(n=>n.id===b).content,'방법','later map edits do not rewrite the record');
 });
 
 test('map.link moves, cuts and adds links for project members without touching nodes, and every map change is logged',async()=>{

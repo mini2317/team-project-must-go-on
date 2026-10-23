@@ -535,9 +535,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='login'){accountRoot?.querySelector('[data-account-login]')?.click();return;}
     if(action==='settings-reset'){settingsDraft=null;if(language()!==savedLanguage())setLanguage(savedLanguage(),{persist:false});else renderSettings();return;}
     if(action==='save-language'){setLanguage(language());renderSettings();return;}
-    if(action==='history-meeting'){if(button.dataset.id!=='map-log'&&!(opening?.history||[]).some(m=>m.id===button.dataset.id))return;recordMeeting=button.dataset.id;recordSelection=null;renderProject();return;}
+    if(action==='history-meeting'){if(!button.dataset.id.startsWith('map-log')&&!(opening?.history||[]).some(m=>m.id===button.dataset.id))return;recordMeeting=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-preview'){recordPreview=!recordPreview;renderProject();return;}
-    if(action==='history-view'){if(!['graph','minutes','markdown'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
+    if(action==='history-view'){if(!['graph','minutes','markdown','timeline'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-copy'){const area=app.querySelector('[data-history-markdown]');if(area)await copyValue(button,area.value);return;}
     if(action==='history-node'){recordSelection=button.dataset.id;renderProject();return;}
     if(action==='history-close'){recordSelection=null;renderProject();return;}

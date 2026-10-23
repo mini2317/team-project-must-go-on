@@ -437,6 +437,19 @@ export async function handleWorkspace(request,db,services={}) {
       const decisions={...meeting.decisions};
       for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
       Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
+      // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
+      // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
+      // changes then no longer alter how this record reads, and the rest of the map is not copied into it.
+      const owns=(mid,id)=>id===`purpose:${mid}`||id.startsWith(`purpose:${mid}:`)||id.startsWith(`gap:purpose:${mid}:`),reach=new Set();
+      for(const c of meeting.candidates){reach.add(`purpose:${c.id}`);if(c.agenda?.targetId)reach.add(c.agenda.targetId);}
+      const touches=id=>reach.has(id)||meeting.candidates.some(c=>owns(c.id,id));let size;
+      do{size=reach.size;
+        for(const l of Object.values(project.mapLinks||{}))if(touches(l.from)||touches(l.to)){reach.add(l.from);reach.add(l.to);}
+        for(const [id,n] of Object.entries(project.mapNodes||{}))if(touches(id)||[...(n.from||[]),...(n.to||[])].some(touches))for(const x of [id,...(n.from||[]),...(n.to||[])])reach.add(x);
+      }while(size!==reach.size);
+      const context=Object.keys(project.openingSharedMappings||{}).filter(mid=>[...reach].some(id=>owns(mid,id))),kept=id=>touches(id)||context.some(mid=>owns(mid,id));
+      const pick=entries=>Object.fromEntries(Object.entries(entries||{}).filter(([id])=>kept(id)));
+      meeting.map={nodes:pick(project.mapNodes),edits:pick(project.mapEdits),removals:pick(project.mapRemovals),links:Object.fromEntries(Object.entries(project.mapLinks||{}).filter(([,l])=>kept(l.from)&&kept(l.to))),context};
       const mappings={...project.openingSharedMappings};
       for(const mapping of meetingMappings(meeting))mappings[mapping.id]=mapping;
       const update={openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
