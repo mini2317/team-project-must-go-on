@@ -48,3 +48,6 @@ team-project-must-go-on/venv/
 
 # Firebase emulator secret overrides
 **/.secret.local
+
+# 내부 설정 이력과 실험 자료는 로컬에 보존한다. 공개 실행 안내는 README에 둔다.
+/docs/

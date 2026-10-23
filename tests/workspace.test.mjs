@@ -9,7 +9,7 @@ import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from '../public/me
 import {firstSessionDraft,mountFirstSession,purposeAnalysis} from '../public/first-session.mjs';
 import {selectSpan} from '../public/spans.mjs';
 import qrcode from 'qrcode-generator';
-import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,layoutOpeningGraph,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
+import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,layoutOpeningGraph,edgeDirection,trimGraphSpace,fixedRoute,settleGraph,stretchLimit} from '../public/workspace-graph.mjs';
 import {test} from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -1392,7 +1392,7 @@ test('evidence follows the exact answer page, including an agenda answer, with t
  const s=formSubmission(d),prep=preparationInput(s.preparation,s.answer),base={id:'e',uid:'u',revision:1,content:s.answer,preparation:prep,decision:{status:'accepted'}},graph=sharedGraph({schema:'purpose-v1',sharedMappings:[base],answers:[]},'problem-solving');
  const evidence=graph.nodes.find(n=>n.material),target=graph.nodes.find(n=>n.content==='방법 B'),edge=graph.edges.find(e=>e.from===evidence.id);assert.equal(edge.to,target.id);assert.ok(!graph.edges.some(e=>e.to===evidence.id));
  assert.deepEqual(formDraft({content:s.answer,preparation:prep}).materials[0].target,{role:'solution',index:1});
- const layout=layoutOpeningGraph(graph),a=layout.positions.get(evidence.id),b=layout.positions.get(target.id);assert.ok(a.y>b.y+b.height);assert.match(fixedRoute(a,b,true),new RegExp(`^M ${a.x+a.width/2} ${a.y} C `));assert.ok(fixedRoute(a,b,true).endsWith(`${b.x+b.width/2} ${b.y+b.height}`));
+ const layout=layoutOpeningGraph(graph),a=layout.positions.get(evidence.id),b=layout.positions.get(target.id);assert.ok(a.y>b.y+b.height);assert.match(fixedRoute(a,b,'up'),new RegExp(`^M ${a.x+a.width/2} ${a.y} C `));assert.ok(fixedRoute(a,b,'up').endsWith(`${b.x+b.width/2} ${b.y+b.height}`));
  assert.deepEqual(additionPlan(graph,{mode:'prepend',from:target.id,role:'evidence'}).drafts,[{role:'evidence',from:[],to:[target.id]}]);
  const card={role:'solution',targetId:target.id},next=formDraft(null,null,card);next.fields.solution='다른 방법';next.materials=[{target:{role:'solution',index:0},text:'다른 방법의 근거',blocks:[]}];const ns=formSubmission(next),combined=sharedGraph({schema:'purpose-v1',sharedMappings:[base,{id:'new',uid:'u',roundId:'r',revision:1,agenda:card,content:ns.answer,preparation:ns.preparation,decision:{status:'accepted'}}]},'problem-solving');
  const ev=combined.nodes.find(n=>n.content==='다른 방법의 근거'),answer=combined.nodes.find(n=>n.content==='다른 방법');assert.ok(combined.edges.some(e=>e.from===ev.id&&e.to===answer.id));assert.ok(!combined.edges.some(e=>e.from===answer.id&&e.to===ev.id));
@@ -1484,4 +1484,22 @@ test('an empty slot leads with the next-meeting agenda, and writing it in is the
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
  const f=await projectFixture(opening);await f.click('project-tab','ideas');await f.click('graph-node',undefined,'gap:purpose:b:solution');
  assert.match(f.app.innerHTML,/<section class="inspector-section inspector-gap">[\s\S]*class="primary" data-workspace-action="agenda-queue"[\s\S]*class="gap-fill" data-workspace-action="map-fill"/);assert.doesNotMatch(f.app.innerHTML,/<h4>내용<\/h4>/);
+});
+
+test('HISTRON placement supports four sides with matching arrow ports and preserves logical direction and manual positions',()=>{
+ const spec=HISTRON.nodes.problem,old=spec.placement.importance,model={nodes:[{id:'p',role:'problem'},{id:'i',role:'importance'}],edges:[{from:'p',to:'i'}]},original=structuredClone(model);
+ try{for(const direction of ['right','left','up','down']){
+  spec.placement.importance=direction;assert.equal(edgeDirection(model,model.edges[0]),direction);const layout=layoutOpeningGraph(model),a=layout.positions.get('p'),b=layout.positions.get('i');
+  if(direction==='right')assert.ok(b.x>a.x+a.width);if(direction==='left')assert.ok(a.x>b.x+b.width);if(direction==='up')assert.ok(a.y>b.y+b.height);if(direction==='down')assert.ok(b.y>a.y+a.height);
+  const ends=fixedRoute(a,b,direction).match(/-?[\d.]+/g).map(Number),ports={right:[[a.x+a.width,a.y+a.height/2],[b.x,b.y+b.height/2]],left:[[a.x,a.y+a.height/2],[b.x+b.width,b.y+b.height/2]],up:[[a.x+a.width/2,a.y],[b.x+b.width/2,b.y+b.height]],down:[[a.x+a.width/2,a.y+a.height],[b.x+b.width/2,b.y]]};assert.deepEqual(ends.slice(0,2),ports[direction][0]);assert.deepEqual(ends.slice(-2),ports[direction][1]);
+  const boundary=layoutOpeningGraph(model,{p:{x:44,y:44}});assert.equal(boundary.positions.get('p').x,44);assert.equal(boundary.positions.get('p').y,44);assert.ok([...boundary.positions.values()].every(p=>p.x>=0&&p.y>=0),'new cards remain visible beside a saved anchor near the canvas edge');
+  const saved={p:{x:800,y:900},i:{x:50,y:60}},manual=layoutOpeningGraph(model,saved);for(const [id,point] of Object.entries(saved))assert.deepEqual({x:manual.positions.get(id).x,y:manual.positions.get(id).y},point);
+ }}finally{spec.placement.importance=old;}assert.deepEqual(model,original);
+ for(const spec of Object.values(HISTRON.nodes))for(const [to,direction] of Object.entries(spec.placement)){assert.ok([...(spec.next||[]),...(spec.attachesTo||[])].includes(to));assert.ok(['right','left','up','down'].includes(direction));}
+});
+
+test('a solution side-problem grows below its source while both horizontal chains stay intact',()=>{
+ const model={nodes:[['s','solution'],['e','effect'],['p','problem'],['i','importance'],['ev','evidence']].map(([id,role])=>({id,role})),edges:[{from:'s',to:'e'},{from:'s',to:'p'},{from:'p',to:'i'},{from:'ev',to:'e'}]},layout=layoutOpeningGraph(model),p=id=>layout.positions.get(id);
+ assert.ok(p('e').x>p('s').x+p('s').width);assert.ok(p('p').y>p('s').y+p('s').height);assert.ok(p('i').x>p('p').x+p('p').width);assert.ok(p('ev').y>p('e').y+p('e').height);
+ const all=[...layout.positions.values()];for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j];assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);}
 });

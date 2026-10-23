@@ -23,5 +23,12 @@
     "links",
     "source",
     "edit"
-  ]
+  ],
+  "placement": {
+    "problem": "up",
+    "importance": "up",
+    "solution": "up",
+    "effect": "up",
+    "goal": "up"
+  }
 }
