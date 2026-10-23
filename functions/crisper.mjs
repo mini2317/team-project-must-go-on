@@ -1,8 +1,7 @@
-// CRISPER: one small rule layer over the judgment graph, shared by agenda recommendation, sessions and direct map editing.
-// It reads a graph snapshot ({nodes, edges} from preparationGraph) and returns plans; it never writes. Functions save a plan
-// only after recomputing it here and checking it, and only when a person pressed the action. It sees roles, states and
-// links, never meaning. Which links may exist comes from the HISTRON node schema; rules are JSON in session-definition.json
-// (histron, crisper.rules), not a language of their own.
+// CRISPER structural primitives shared by agenda recommendation, preparation and direct map editing.
+// Steps and semantic conditions live in crisper-program.mjs; only crisper-jev.mjs performs model I/O.
+// These primitives read a snapshot and return plans, never writes. HISTRON constrains node roles and links;
+// existing shape patterns remain JSON rules in session-definition.json.
 import {SESSION_DEFINITION,SUB_SESSIONS,HISTRON,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
 
 const RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;

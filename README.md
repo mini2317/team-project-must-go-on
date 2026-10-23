@@ -14,9 +14,9 @@
 
 프로젝트·논의 데이터 변경은 인증·멤버십·권한을 검사하는 Firebase Functions를 거칩니다. 브라우저가 Firestore에 직접 쓰지 않습니다. 파일 업로드는 Storage 보안 규칙으로 검증합니다.
 
-- **HISTRON** (`functions/histron/`): 노드 종류별 이름·연결·배치 방향·아이콘·색·선택 패널을 정의합니다. `role`은 문제·불편·해결법 같은 논증 역할이고, `type`은 claim·reference 같은 상위 분류입니다. 현재 구조 규칙은 role을 기준으로 동작합니다.
+- **HISTRON** (`functions/histron/`): 노드 종류별 이름·연결·배치 방향·아이콘·색·선택 패널을 정의합니다. 노드 분류는 `role` 하나를 사용합니다. 기존 상위 `type` 분류는 제거했습니다.
 - **KINEXIN**: 논의의 질문·준비 범위·출력·진행 조건을 정의하려는 스키마 이름입니다. 현재 질문과 서브 논의는 `functions/session-definition.json`에 있으며 별도 KINEXIN 파일이나 전체 진행 엔진으로 분리하지 않았습니다.
-- **CRISPER** (`functions/crisper.mjs`): JSON 규칙으로 그래프를 조회하고 빈칸 패턴과 연결 계획을 검사합니다. 안건 추천(`agendas.mjs`), 맵 편집 계획(`preparation-graph.mjs`에서 재노출), 서버 `map.add` 검증에서 실제로 사용합니다. 의미·중요도에 대한 모델 판단은 별도입니다.
+- **CRISPER** (`functions/crisper.mjs`): JSON 프로그램으로 그래프 조회/탐색, Jev 의미 판별, 조건, 추천/변경 계획을 표현합니다. 구조 패턴과 연결 계획도 같은 HISTRON 제약을 사용합니다. 안건 추천(`agendas.mjs`), 맵 편집 계획(`preparation-graph.mjs`에서 재노출), 서버 `map.add` 검증에서 실제로 사용합니다. 메모의 실제 Jev 추천은 프로그램 실행기를 거칩니다. 문법과 검증 범위는 [CRISPER 구현 보고서](CRISPER.md)에 정리했습니다.
 
 HISTRON의 `placement`는 화살표의 도착 노드를 출발 노드의 어느 쪽에 둘지 지정합니다. 값은 `right`·`left`·`up`·`down`이며, 생략하면 `right`입니다. 예를 들어 해결법의 `"placement": {"effect": "right", "problem": "down"}`은 기대효과는 오른쪽, 파생 문제는 아래쪽에 배치합니다. 자동 정렬과 선의 접점에 적용하며 수동 드래그 위치를 우선합니다. 여러 연결의 배치 조건이 충돌하면 자동 배치는 가능한 범위에서 정렬합니다.
 

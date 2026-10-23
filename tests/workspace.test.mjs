@@ -466,10 +466,10 @@ test('preparation scope keeps the goal always required and lists three states fo
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
- assert.match(f.app.innerHTML,/aria-label="해결법 \/ 권장" checked/);assert.match(f.app.innerHTML,/aria-label="자료 \/ 이번엔 제외" checked/);
- assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,9);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
- assert.match(f.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should we prepare this time/);
+ assert.match(f.app.innerHTML,/aria-label="해결법 \/ 권장" checked/);assert.doesNotMatch(f.app.innerHTML,/name="evidence"/);
+ assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,6);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
+ assert.match(f.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Prepare your team's first discussion/);
 });
 
 test('required preparation gaps block repeated attempts; optional items remain available and excluded spans are preserved',async()=>{
@@ -515,11 +515,11 @@ test('scope saving sends the selected values and revision through Functions; mem
 test('preparation, member waiting and active answering are separate screens with one explicit start',async()=>{
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:[],mappings:[]};
  const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
- assert.match(owner.app.innerHTML,/이대로 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
+ assert.match(owner.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
- assert.match(member.app.innerHTML,/함께 다룰 내용을 정하고 있어요/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|이대로 시작하기/);
+ assert.match(member.app.innerHTML,/함께 다룰 내용을 정하고 있어요/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|준비 시작하기/);
  await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
- assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|이대로 시작하기/);
+ assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|준비 시작하기/);
  await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  await owner.click('requirements-cancel');assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
 });
@@ -623,7 +623,7 @@ test('the opening question joins the questions of every included item and transl
  const goal='현재 프로젝트에서 해결하거나 달성하려는 것은 무엇인가요?',solution='어떤 방법으로 해결하거나 달성할 수 있나요?',evidence='이 방향이나 해결법을 뒷받침하는 자료가 있나요?';
  assert.equal(openingQuestion({importance:'required',solution:'later',evidence:'later'}),projectKind('game').question);
  assert.equal(openingQuestion({importance:'optional',solution:'required',evidence:'later'}),`${projectKind('game').question} ${solution}`);
- assert.equal(openingQuestion({importance:'later',solution:'optional',evidence:'required'}),`${goal} ${solution} ${evidence}`);
+ assert.equal(openingQuestion({importance:'later',solution:'optional',evidence:'required'}),`${goal} ${solution}`);
  assert.equal(translateQuestion(`${goal} ${solution}`,x=>`[${x}]`),`[${goal}] [${solution}]`);
 });
 
@@ -653,7 +653,7 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
  assert.doesNotMatch(ideas,/ \/ 채택|data-tab="sessions"[^>]*>논의 /);assert.match(ideas,/meeting-deferred[^>]*>.*?decision-mark decision-deferred/s);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
  assert.doesNotMatch(ideas,/map-mode|내 준비 미리보기|회의에서 함께 남긴 판단이에요/);
  await f.click('graph-node',undefined,child);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-facts/);assert.match(panel,/판단 이유<\/dt><dd>자료 필요/);assert.doesNotMatch(panel,/graph-close|답변 원문|경험 원문|<p>이유<\/p>/);
- await f.click('graph-node',undefined,child);assert.match(f.app.innerHTML,/cloud-map-inspector is-empty/,'clicking the selected node again clears the panel');
+ await f.click('graph-node',undefined,child);assert.doesNotMatch(f.app.innerHTML,/<aside class="cloud-map-inspector/,'clicking the selected node again hides the panel');
  await f.click('project-tab','versions');const versions=f.app.innerHTML;
  assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.doesNotMatch(f.app.innerHTML,/판단한 사람|판단 범위|준비한 원문|회의 때의 연결에 판단 결과|님이 기록/);
  await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
@@ -752,7 +752,7 @@ test('preparation forms hide excluded saved content and group required questions
 });
 test('form graph starts at the problem (no empty bundle node) and keeps the rationale claim and expected effect',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'결정이 어렵다',importance:'회의가 길어진다',effect:'회의 시간을 줄인다'});d.stage='ready';const input=formSubmission(d),opening={schema:'purpose-v1',requirements:{items:formPreparationItems()},answers:[{uid:'one',revision:1,content:input.answer,preparation:input.preparation}],mappings:[]},before=structuredClone(opening);
- const model=openingGraph(opening,'problem-solving','one');assert.deepEqual(model.nodes.filter(n=>!n.temporary).map(n=>n.type),['problem','claim','expected_effect']);assert.equal(model.nodes[0].content,d.fields.problem);
+ const model=openingGraph(opening,'problem-solving','one');assert.deepEqual(model.nodes.filter(n=>!n.temporary).map(n=>n.role),['problem','importance','effect']);assert.equal(model.nodes[0].content,d.fields.problem);
  assert.deepEqual(model.edges.map(e=>e.relation),['motivated_by','has_solution','expects_effect']);assert.deepEqual(opening,before);
  d.fields.effect='';const partial=formSubmission(d),gaps=openingGraph({...opening,answers:[{...opening.answers[0],content:partial.answer,preparation:partial.preparation}]},'problem-solving','one');assert.deepEqual(gaps.nodes.filter(n=>n.temporary).map(n=>n.role),['effect','solution']);
 });
@@ -902,9 +902,9 @@ test('the session definition file is consistent: unique items, known modes, and 
  const modes=def.modes.map(m=>m.id);
  for(const list of [purpose,form,agenda]){const ids=list.map(i=>i.id);assert.equal(new Set(ids).size,ids.length,'item ids are unique per list');for(const item of list){assert.ok(item.label&&item.question&&item.relation,item.id);if(item.defaultMode)assert.ok(modes.includes(item.defaultMode),item.id);}}
  const {HISTRON}=await import('../functions/project-types.mjs'),formIds=form.map(i=>i.id);for(const role of [...HISTRON.order,...def.graph.formAlwaysShown])assert.ok(formIds.includes(role),role);
- // A HISTRON node file owns its name, type and relation; the session item keeps only how it is asked.
- for(const [role,node] of Object.entries(HISTRON.nodes)){const item=form.find(i=>i.id===role);assert.deepEqual([item.label,item.type,item.relation],[node.label,node.type,node.relation],role);for(const id of [...(node.next||[]),...(node.attachesTo||[]).filter(r=>r!=='goal')])assert.ok(HISTRON.nodes[id],`${role} → ${id}`);assert.ok(node.icon&&node.colors&&node.panel.length,role);}
- assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution'),type:'solution'},'extends copies the purpose item, then takes the HISTRON node');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
+ // A HISTRON node file owns its name, role and relation; the session item keeps only how it is asked.
+ for(const [role,node] of Object.entries(HISTRON.nodes)){const item=form.find(i=>i.id===role);assert.deepEqual([item.label,item.relation],[node.label,node.relation],role);for(const id of [...(node.next||[]),...(node.attachesTo||[]).filter(r=>r!=='goal')])assert.ok(HISTRON.nodes[id],`${role} → ${id}`);assert.ok(node.icon&&node.colors&&node.panel.length,role);}
+ assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution')},'extends copies the purpose item, then takes the HISTRON node');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
  for(const id of def.projectTypes.map(p=>p.id))assert.ok(['game','problem-solving'].includes(id));for(const id of [...def.agendaCards.explore.skipItems,def.agendaCards.review.defaultRole])assert.ok(agenda.some(i=>i.id===id),id);
 });
 test('the browser build can inline the session definition and the HISTRON node files in place of their JSON imports',async()=>{
@@ -1325,7 +1325,7 @@ test('shared-map members see photo editing; preparation and record viewers remai
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});
   assert.equal(f.imageEditors.at(-1).editable,true);assert.doesNotMatch(f.app.innerHTML,/image-viewer/);
-  await f.click('project-tab','materials');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);
+  await f.click('project-tab','materials');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,true);await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);
  }
  const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('project-tab','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
 });
@@ -1383,7 +1383,7 @@ test('a blank click waits for an inline save; a failed save keeps the edit and s
   f.handlers.input({target:{dataset:{mapEditor:id},value:'고친 문제'}});const save=f.handlers.focusout({target:{dataset:{mapEditor:id},value:'고친 문제'}});f.handlers.pointerup({clientX:100,clientY:100});complete();await save;
   assert.equal(f.app.innerHTML.includes('data-map-editor'),fails);
   assert.equal(new RegExp(`data-cloud-node="${id}"[^>]*aria-pressed="true"`).test(f.app.innerHTML),fails);
-  if(fails)assert.match(f.app.innerHTML,/고친 문제/);else assert.match(f.app.innerHTML,/노드를 고르면 내용과 할 수 있는 일/);
+  if(fails)assert.match(f.app.innerHTML,/고친 문제/);else assert.doesNotMatch(f.app.innerHTML,/<aside class="cloud-map-inspector/);
  }
 });
 
