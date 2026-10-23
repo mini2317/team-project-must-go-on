@@ -10,7 +10,7 @@ import qrcode from './qrcode.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {nodeText,nodeDescription,renderNodeAssets,renderMaterial,renderMaterials,renderNodeContent,formSubmission} from './preparation-form.mjs';
-import {PROJECT_TYPES,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems} from './project-types.mjs';
+import {PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems} from './project-types.mjs';
 import {t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES} from './locale.mjs';
 
 const errorText=error=>{
@@ -268,7 +268,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const addition=owner&&shared&&addable(selected)?`<div class="node-add-split"><button type="button" class="node-add" data-workspace-action="node-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('노드 추가')}</button><button type="button" class="node-add-more" data-workspace-action="node-add-menu" aria-label="${t('다른 추가 방법')}" aria-haspopup="menu" aria-expanded="${addMenu}">${icon('up')}</button>${addMenu?`<div class="node-add-menu" role="menu"><button type="button" role="menuitem" data-workspace-action="node-add-sibling" data-id="${esc(selected.id)}">${icon('plus')} ${t('같은 연결로 {label} 하나 더',{label:t(selected.label||'제안')})}</button></div>`:''}</div>`:'';
       const links=linkSection(graph,selected,!!addition);
       const actions=addition+(owner&&shared?memoActions(selected):'')+(owner&&shared?`<button type="button" data-workspace-action="map-memo-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('메모 붙이기')}</button>`:'')+removal;
-      inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3>${t(selected.label||'제안')}</h3></header>${detail?`<section class="inspector-section${selected.temporary?' inspector-gap':''}">${selected.temporary?'':`<h4>${t('자료')}</h4>`}${detail}</section>`:''}${judgment}${links}${source}${actions?`<section class="inspector-section inspector-actions"><h4>${t('편집')}</h4>${actions}</section>`:''}</aside>`;
+      // HISTRON orders the panel's sections; each one is left out when it has nothing to show.
+      const sections={content:detail?`<section class="inspector-section${selected.temporary?' inspector-gap':''}">${selected.temporary?'':`<h4>${t('자료')}</h4>`}${detail}</section>`:'',status:judgment,links,source,edit:actions?`<section class="inspector-section inspector-actions"><h4>${t('편집')}</h4>${actions}</section>`:''};
+      inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3>${t(selected.label||'제안')}</h3></header>${HISTRON.panel.map(id=>sections[id]||'').join('')}</aside>`;
     }
     // The idea map tab follows Figma: a full canvas with a floating toolbar and a properties panel that stays on the right.
     const canvas=projectTab==='ideas';if(canvas&&!inspector)inspector=`<aside class="cloud-map-inspector is-empty"><p>${t('노드를 고르면 내용과 할 수 있는 일이 여기에 보여요.')}</p></aside>`;

@@ -17,6 +17,8 @@ const sources=await Promise.all(assets.map(async file=>{
   const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
   // Browsers get the session definition inlined, so no JSON-module import support is needed.
   if(file==='project-types.mjs'){const definition=await readFile('functions/session-definition.json','utf8'),line="import SESSION from './session-definition.json' with {type:'json'};";if(!source.includes(line))throw new Error('project-types.mjs: session definition import not found');return source.replace(line,`const SESSION=${JSON.stringify(JSON.parse(definition))};`);}
+  // Node colors are declared once in HISTRON; the stylesheet gets one rule per role for map cards and link symbols.
+  if(file==='style.css'){const marker='/* HISTRON node colors (filled in by the build from session-definition.json) */',nodes=JSON.parse(await readFile('functions/session-definition.json','utf8')).histron.nodes;if(!source.includes(marker))throw new Error('style.css: HISTRON marker not found');return source.replace(marker,Object.entries(nodes).filter(([,n])=>n.colors).map(([role,{colors:c}])=>`.cloud-map-node.role-${role}{--node-head:${c.head};--node-ink:${c.ink};--node-line:${c.line}}.neighbor-symbol.role-${role}{background:${c.head};color:${c.ink}}`).join('\n'));}
   return vendor?source.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/firebase-app\.js/g,'./firebase-app.js').replace(/^\/\/# sourceMappingURL=.*$/gm,''):source;
 }));
 const version=createHash('sha256').update(sources.join('\0')).digest('hex').slice(0,12);

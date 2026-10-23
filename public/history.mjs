@@ -1,7 +1,7 @@
 import {nodeText,nodeDescription,renderNodeAssets,renderNodeContent} from './preparation-form.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {meetingGraph,decisionMark} from './meeting.mjs';
-import {mapControls} from './workspace-graph.mjs';
+import {mapControls,nodeIcon} from './workspace-graph.mjs';
 
 const statuses={accepted:'채택',deferred:'보류',rejected:'제외'};
 const belongs=(id,c)=>id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`);
@@ -138,7 +138,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
     const later=judged.filter(n=>n.decision.status==='deferred');
     body=`<div class="history-minutes">${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>`;
   }else{
-    const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}${n.removed?' record-removed':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'||n.type==='memo'?'':icon(n.temporary?'info':n.type==='solution'?'solution':'problem')} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`<strong>${esc(nodeText(n))}</strong>${renderNodeAssets(n,{t,esc,icon})}`}${n.removed?`<small>${t('회의에서 지움')}</small>`:n.context?`<small>${t('이전 회의의 연결')}</small>`:''}</button>`).join('');
+    const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}${n.removed?' record-removed':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'||n.type==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`<strong>${esc(nodeText(n))}</strong>${renderNodeAssets(n,{t,esc,icon})}`}${n.removed?`<small>${t('회의에서 지움')}</small>`:n.context?`<small>${t('이전 회의의 연결')}</small>`:''}</button>`).join('');
     const notes=node?Object.entries(meeting.notes||{}).filter(([,notes])=>notes[node.id]?.text):[];
     const content=node?.temporary?`<p>${t('이 회의에서 아직 비어 있던 내용이에요.')}</p>`:node?renderNodeContent(node,{t,esc,icon}):'';
     const judgment=node&&!node.temporary&&node.kind!=='memo'?`<section class="inspector-section"><h4>${t('상태')}</h4><p class="history-decision">${decisionMark(node.decision?.status,t,icon)} ${t(statuses[node.decision?.status]||'보류')}</p><h4>${t('판단 이유')}</h4><p class="history-content">${esc(decision?.reason||meeting.decisions[`purpose:${node.candidateId}`]?.reason||t('남긴 이유가 없어요.'))}</p></section>`:'';

@@ -33,6 +33,8 @@ const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>
 export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
 export const AGENDA_ITEMS=resolveItems(SESSION.items.agenda,{form:FORM_ITEMS});
 export const SUB_SESSIONS=SESSION.subSessions.templates;
+// HISTRON: node roles, how they link (read by CRISPER) and how their cards and selection panel look.
+export const HISTRON=SESSION.histron;
 // An agenda fills one slot, or several in a sub-session (e.g. solution then its effect), each with its own mode and prompt.
 // Agenda questions are templates; this fills in the neighbor content the sub-session read (Korean source text).
 export const agendaQuestion=agenda=>String(agenda?.question||'').replace(/\{(\w+)\}/g,(_,key)=>agenda.questionValues?.[key]??'');

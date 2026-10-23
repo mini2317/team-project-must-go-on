@@ -761,11 +761,8 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node>strong{margin:0;padding:14px 16px 0}
 .cloud-map-node>strong:last-child{padding-bottom:16px}
 .cloud-map-node small{margin:10px 0 0;padding:0 16px 14px}
-.cloud-map-node.role-problem{--node-head:#ffe2dc;--node-ink:#8a2c1d;--node-line:#f1bcb0}
-.cloud-map-node.role-importance{--node-head:#fff0c9;--node-ink:#7a5200;--node-line:#ebd08c}
-.cloud-map-node.role-solution{--node-head:#d6f3e3;--node-ink:#1d6b46;--node-line:#a3d9bb}
-.cloud-map-node.role-effect,.cloud-map-node.role-goal{--node-head:#dde8ff;--node-ink:#2a4a8c;--node-line:#adc4f2}
-.cloud-map-node.role-evidence{--node-head:#f0e3fb;--node-ink:#5d3383;--node-line:#d1b4ea}
+/* HISTRON node colors (filled in by the build from session-definition.json) */
+.cloud-map-node.role-goal{--node-head:#dde8ff;--node-ink:#2a4a8c;--node-line:#adc4f2}
 .cloud-map-node.purpose,.cloud-map-node.problem{--node-head:#eceafc;--node-ink:#4a3f8f;--node-line:#c9c3f0}
 .cloud-map-node.role-solution,.cloud-map-node.role-evidence{border-top-width:1px}
 .cloud-map-node.gap{border:2px dashed var(--node-line);background:#fafbfd;box-shadow:none}
@@ -1260,7 +1257,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .question-evidence-page>.text{display:flex;align-items:center;gap:6px;margin-top:12px;color:var(--muted);font-size:13px}
 .question-evidence .material-description{min-height:70px}
 .neighbor-symbol{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:5px;background:#eef1f6;color:#3b4660}
-.neighbor-symbol .icon{width:16px;height:16px}.neighbor-symbol.role-problem{background:#ffe2dc;color:#8a2c1d}.neighbor-symbol.role-importance{background:#fff0c9;color:#7a5200}.neighbor-symbol.role-solution{background:#d6f3e3;color:#1d6b46}.neighbor-symbol.role-effect,.neighbor-symbol.role-goal{background:#dde8ff;color:#2a4a8c}.neighbor-symbol.role-evidence{background:#f0e3fb;color:#5d3383}
+.neighbor-symbol .icon{width:16px;height:16px}.neighbor-symbol.role-goal{background:#dde8ff;color:#2a4a8c}
 .remove-dialog .cloud-map-node.static-node{width:300px;max-width:100%;margin:20px auto 24px;text-align:left}.remove-dialog .static-node strong{font-size:14px;line-height:1.65;font-weight:550}
 .materials-group>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.materials-group>header h3{margin:0}.materials-group>header button{display:flex;align-items:center;gap:6px;font-size:14px;min-height:36px}
 .material-tools{display:flex;justify-content:flex-end;gap:12px;margin-top:12px}.material-tools button{display:flex;align-items:center;gap:4px;border:0;background:none;box-shadow:none;padding:4px;min-height:32px;font-size:13px;color:var(--muted)}.material-tools .icon{width:16px;height:16px}.materials-item h4{font-size:15px;margin:0 0 8px}.materials-empty{font-size:14px;color:var(--muted);margin:0;padding:12px 0}

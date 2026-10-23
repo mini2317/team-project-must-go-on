@@ -3,9 +3,9 @@
 // only after recomputing it here and checking it, and only when a person pressed the action. It sees roles, states and
 // links, never meaning. Which links may exist comes from the HISTRON node schema; rules are JSON in session-definition.json
 // (histron, crisper.rules), not a language of their own.
-import {SESSION_DEFINITION,SUB_SESSIONS,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
+import {SESSION_DEFINITION,SUB_SESSIONS,HISTRON,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
 
-const HISTRON=SESSION_DEFINITION.histron,RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;
+const RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;
 const NOT_CONTENT=['memo','question','draft','memo-add'];
 
 // ---- Reading ----
@@ -39,7 +39,8 @@ export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRo
 export const previousRoles=role=>CHAIN.includes(role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 const contentNode=node=>!!node&&!node.temporary&&!NOT_CONTENT.includes(node.kind);
-export const addable=node=>contentNode(node)&&(CHAIN.includes(nodeRole(node))||Object.hasOwn(SESSION_DEFINITION.graph.formBranches,nodeRole(node)));
+// Only roles HISTRON declares can be built on from the map.
+export const addable=node=>contentNode(node)&&Object.hasOwn(NODES,nodeRole(node));
 
 // ---- Plans ----
 // Whether a path of non-memo links already runs from one node to another; a link back along it would make a loop.

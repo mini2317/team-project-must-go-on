@@ -183,7 +183,7 @@
     }
   },
   "histron": {
-    "description": "HISTRON: the node schema. Each node role says which roles may follow it (next) or, for 자료, what it may attach to (attachesTo). `order` is the main path a chain is filled along; roles between two nodes on it are written in between. A 해결법 may lead to a new 문제 that grows its own chain. Read by CRISPER for every link it plans or checks.",
+    "description": "HISTRON: the node schema. Each node role says which roles may follow it (next) or, for 자료, what it may attach to (attachesTo); `order` is the main path a chain is filled along, and roles between two nodes on it are written in between. A 해결법 may lead to a new 문제 that grows its own chain. Each role also gives its card icon and colors (head, ink, line), and `panel` orders the sections shown when a node is selected. CRISPER reads the links; the app reads the look.",
     "order": [
       "problem",
       "importance",
@@ -194,21 +194,45 @@
       "problem": {
         "next": [
           "importance"
-        ]
+        ],
+        "icon": "problem",
+        "colors": {
+          "head": "#ffe2dc",
+          "ink": "#8a2c1d",
+          "line": "#f1bcb0"
+        }
       },
       "importance": {
         "next": [
           "solution"
-        ]
+        ],
+        "icon": "info",
+        "colors": {
+          "head": "#fff0c9",
+          "ink": "#7a5200",
+          "line": "#ebd08c"
+        }
       },
       "solution": {
         "next": [
           "effect",
           "problem"
-        ]
+        ],
+        "icon": "solution",
+        "colors": {
+          "head": "#d6f3e3",
+          "ink": "#1d6b46",
+          "line": "#a3d9bb"
+        }
       },
       "effect": {
-        "next": []
+        "next": [],
+        "icon": "check",
+        "colors": {
+          "head": "#dde8ff",
+          "ink": "#2a4a8c",
+          "line": "#adc4f2"
+        }
       },
       "evidence": {
         "attachesTo": [
@@ -217,9 +241,25 @@
           "solution",
           "effect",
           "goal"
-        ]
+        ],
+        "icon": "file",
+        "colors": {
+          "head": "#f0e3fb",
+          "ink": "#5d3383",
+          "line": "#d1b4ea"
+        }
       }
-    }
+    },
+    "empty": {
+      "icon": "info"
+    },
+    "panel": [
+      "content",
+      "status",
+      "links",
+      "source",
+      "edit"
+    ]
   },
   "crisper": {
     "description": "CRISPER: named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from HISTRON.",
