@@ -214,7 +214,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const info=id=>{const n=graph.nodes.find(n=>n.id===id);return n&&{id,label:t(n.label||'제안'),content:nodeText(n)||t('메모')};};
     return {suggested:suggestedLinks(graph,agenda).map(info).filter(Boolean),options:options.map(n=>info(n.id))};
   }
-  // A preview of the answer on the map as if it were adopted: the shared map runs the same rules, and only the answer's nodes and their neighbors are shown, the answer's half-transparent.
+  // A preview of the answer on the map as if it were adopted: the shared map runs the same rules, and only the answer's nodes and their neighbors are shown, the answer's with a dashed edge (never faded: it must stay readable).
  function mountPreparationPreview(el,input,agenda,{choosing=false,chosen=[]}={}){
     if(!el?.isConnected)return;
     const draft={id:'preview',proposalId:'preview',uid:state.user.uid,roundId:opening.roundId,revision:0,content:input.answer,preparation:input.preparation,...(agenda?{agenda}:{}),decision:{status:'accepted'}};
@@ -224,7 +224,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const keep=new Set([...graph.nodes.filter(n=>mine(n.id)).map(n=>n.id),...options]);for(const e of graph.edges)if(!e.memo&&(mine(e.from)||mine(e.to))){keep.add(e.from);keep.add(e.to);}
     const model={nodes:graph.nodes.filter(n=>keep.has(n.id)),edges:graph.edges.filter(e=>keep.has(e.from)&&keep.has(e.to))};
     const card=n=>{const pick=options.includes(n.id);return `<div class="cloud-map-node ${n.kind}${mine(n.id)?' preview-new':''}${pick?' preview-pick':''}${pick&&chosen.includes(n.id)?' is-picked':''}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}" data-cloud-node="${esc(n.id)}" ${pick?`data-preview-pick="${esc(n.id)}" role="checkbox" tabindex="0" aria-checked="${chosen.includes(n.id)}"`:''}><span>${icon(pick&&chosen.includes(n.id)?'check':nodeIcon(n))} ${t(n.label||'제안')}</span>${n.temporary?'':`<strong>${esc(nodeDescription(n)||'')}</strong>${renderNodeAssets(n,{t,esc,icon})}`}</div>`;};
-    el.innerHTML=`<p class="preview-key">${t('반투명 노드가 이번에 준비한 내용이에요. 회의에서 채택하면 이렇게 이어져요.')}</p><div class="cloud-map preview-map" data-preview-map data-wrap-map tabindex="0" aria-label="${t('맵 미리보기')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${model.nodes.map(card).join('')}</div></div></div>`;
+    el.innerHTML=`${model.nodes.some(n=>!mine(n.id))?`<p class="preview-key">${t('점선 노드가 이번에 준비한 내용이에요. 회의에서 채택하면 이렇게 이어져요.')}</p>`:''}<div class="cloud-map preview-map" data-preview-map data-wrap-map tabindex="0" aria-label="${t('맵 미리보기')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${model.nodes.map(card).join('')}</div></div></div>`;
     mountOpeningGraph(el.querySelector('[data-preview-map]'),model,{},{});
   }
   function endAdding(){adding=null;addMenu=false;for(const id of Object.keys(graphPositions))if(id.startsWith('draft:'))delete graphPositions[id];}
