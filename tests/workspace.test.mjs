@@ -209,8 +209,9 @@ test('reduced motion keeps the current step without running the sliding animatio
 
 async function projectFixture(openingOverride,uid='owner',options={}){
   const locale=localeFixture(),handlers={},calls=[],inputs=[],navigations=[],imageEditors=[];let observer,html='';
+  const scopeSummary={innerHTML:''};
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
-  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:null};
+  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html,set:value=>{html=value;settings.open=false;settings.innerHTML='';}});
   const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,setAccountProfile,PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,MEMO_TOPICS,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
@@ -218,7 +219,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingOverride};
   }});
   await new Promise(resolve=>setImmediate(resolve));
-  return {app,locale,settings,imageEditors,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id,extra={})=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id,...extra}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
+  return {app,locale,settings,scopeSummary,imageEditors,calls,inputs,observer,navigations,handlers,submitProject:(kind,values)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:kind,revision:'6'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'requirements',start:String(starting),revision:'2'},values,querySelectorAll:()=>[],querySelector:()=>({textContent:'',hidden:true,classList:{toggle(){}}})})}}),click:(action,tab,id,extra={})=>handlers.click({preventDefault(){},target:{closest:selector=>selector==='[data-map-text]'?null:({dataset:{workspaceAction:action,tab,id,...extra}})}}),input:value=>handlers.input({target:{name:'answer',value,closest:()=>true}})};
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
@@ -466,10 +467,10 @@ test('preparation scope keeps the goal always required and lists three states fo
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
- assert.match(f.app.innerHTML,/aria-label="해결법 \/ 권장" checked/);assert.doesNotMatch(f.app.innerHTML,/name="evidence"/);
+ assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);assert.doesNotMatch(f.app.innerHTML,/name="evidence"/);
  assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,6);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
  assert.match(f.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Prepare your team's first discussion/);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should everyone prepare before the meeting/);
 });
 
 test('required preparation gaps block repeated attempts; optional items remain available and excluded spans are preserved',async()=>{
@@ -1502,4 +1503,12 @@ test('a solution side-problem grows below its source while both horizontal chain
  const model={nodes:[['s','solution'],['e','effect'],['p','problem'],['i','importance'],['ev','evidence']].map(([id,role])=>({id,role})),edges:[{from:'s',to:'e'},{from:'s',to:'p'},{from:'p',to:'i'},{from:'ev',to:'e'}]},layout=layoutOpeningGraph(model),p=id=>layout.positions.get(id);
  assert.ok(p('e').x>p('s').x+p('s').width);assert.ok(p('p').y>p('s').y+p('s').height);assert.ok(p('i').x>p('p').x+p('p').width);assert.ok(p('ev').y>p('e').y+p('e').height);
  const all=[...layout.positions.values()];for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j];assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y);}
+});
+
+test('preparation choices explain every mode without a disclosure and update the summary without losing focus',async()=>{
+ const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional'}},answers:[],mappings:[]},f=await projectFixture(opening);await f.click('project-tab','sessions');
+ const before=f.app.innerHTML;assert.doesNotMatch(before,/scope-help|opening-guide|scope-required|<details/);for(const text of ['입력해야 준비를 마칠 수 있어요.','비워 두어도 준비를 마칠 수 있어요.','이번 작성 화면에서는 묻지 않아요.'])assert.ok(before.includes(text));
+ assert.ok(before.includes('이 게임을 만들고 싶은 이유'));assert.ok(!before.includes('현재 불편과 피해'));assert.match(before,/aria-describedby="scope-mode-help"/);assert.match(before,/<b>필수<\/b>/);assert.match(before,/<b>권장<\/b>/);assert.match(before,/<b>이번엔 제외<\/b>/);
+ f.handlers.change({target:{name:'solution',value:'later',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.equal(f.app.innerHTML,before,'the form is not replaced while choosing');assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 0개/);assert.match(f.scopeSummary.innerHTML,/mode-later[\s\S]*게임을 만들 방법/);
+ await f.submit({goal:'required',importance:'required',solution:'later'},true);assert.equal(f.inputs.at(-1).input.items.solution,'later');assert.equal(f.inputs.at(-1).input.expectedRevision,2);
 });
