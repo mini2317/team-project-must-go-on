@@ -2,7 +2,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
-import {agendaCards} from './agendas.mjs';
+import {agendaCards,preparationCards} from './agendas.mjs';
 import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
 
@@ -98,6 +98,7 @@ export function inviteStatus(invite,project,codeHash){
 }
 const inviteSummary=invite=>({status:'active',code:invite.code,expiresAt:invite.expiresAt,maxUses:invite.maxUses,uses:invite.uses});
 const projectAgendas=project=>project.openingAgendas?.length?project.openingAgendas:project.openingAgenda?[project.openingAgenda]:[];
+const queuedPlan=project=>{const plan=project.agendaPlan||{revision:0,choices:{}};return {revision:plan.revision+1,choices:{...plan.choices,...Object.fromEntries(projectAgendas(project).map(a=>[a.id,'queued']))}};};
 const answerAgenda=(project,answer)=>{const agendas=projectAgendas(project);return answer.agendaId?agendas.find(a=>a.id===answer.agendaId):agendas.length===1?agendas[0]:null;};
 const answerRequirements=(project,answer)=>{const agenda=answerAgenda(project,answer);return agenda?{items:agendaModes(agenda)}:project.openingRequirements;};
 const projectAnswers=project=>[...Object.entries(project.openingAnswers||{}).map(([uid,a])=>({uid,...a})),...Object.entries(project.openingProposals||{}).map(([proposalId,a])=>({...a,proposalId}))].map(a=>{const agenda=answerAgenda(project,a);return {...a,...(agenda?{agendaId:agenda.id,agenda}:{})};});
@@ -117,8 +118,11 @@ const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits
 // Every map change is logged with who, when, and what it was before and after; nodes are kept as short snapshots so the log reads after they change.
 const snapshot=node=>node&&{id:node.id,label:node.label||'',content:String(node.content||'').slice(0,120)};
 const logged=(project,uid,now,entry)=>({mapLog:[...(project.mapLog||[]),{id:randomBytes(6).toString('hex'),at:now,by:uid,...entry}].slice(-300)});
-const activeTarget=(project,id)=>project.openingMeeting?.phase==='active'&&(project.openingMeeting.candidates.some(c=>belongsTo(c,id))||Object.hasOwn(project.openingMeeting.memos||{},id));
+const activeTarget=(project,id)=>typeof id==='string'&&project.openingMeeting?.phase==='active'&&(project.openingMeeting.candidates.some(c=>belongsTo(c,id))||Object.hasOwn(project.openingMeeting.memos||{},id));
 const projectGraph=project=>preparationGraph({schema:'purpose-v1',answers:[],meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType);
+// Meeting editors use frozen candidates, without publishing them to the shared map.
+const meetingGraph=project=>{const m=project.openingMeeting;return preparationGraph({schema:'purpose-v1',legacyTopology:!m.topology,answers:[],mappings:m.candidates.map(c=>m.links?.[c.id]?{...c,links:m.links[c.id]}:c),requirements:m.requirements,decisions:m.decisions,edits:m.edits,memos:{...m.contextMemos,...m.memos},removals:m.removals},project.projectType);};
+const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):projectGraph(project);
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
@@ -135,7 +139,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -215,13 +219,13 @@ export async function handleWorkspace(request,db,services={}) {
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     const check=project=>{joined(project,uid);if(action==='memos.recommend'&&project.ownerId!==uid)error('permission-denied','소유자만 안건을 추천받을 수 있습니다.');if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
     if(action==='memos.recommend'){
-      const project=(await ref.get()).data();check(project);const graph=projectGraph(project),memo=graph.nodes.find(n=>n.id===input.nodeId&&n.kind==='memo'&&n.content.trim());
+      const project=(await ref.get()).data();check(project);const graph=editGraph(project,input.nodeId),memo=graph.nodes.find(n=>n.id===input.nodeId&&n.kind==='memo'&&n.content.trim());
       if(!memo)error('invalid-argument','내용이 있는 메모를 선택해 주세요.');
       if(!services.recommendMemo)error('failed-precondition','Jev 추천 함수 설정을 확인해 주세요. 직접 논의 종류를 고를 수도 있어요.');
       const result=await services.recommendMemo(graph,memo);check((await ref.get()).data());return result;
     }
     return db.runTransaction(async tx=>{
-      const project=(await tx.get(ref)).data();check(project);const graph=projectGraph(project),now=Date.now(),next=(project.mapRevision||0)+1;
+      const project=(await tx.get(ref)).data();check(project);const pending=activeTarget(project,input.nodeId||input.memoId);if(pending&&project.ownerId!==uid)error('permission-denied','진행 중 회의는 소유자만 수정할 수 있습니다.');const graph=editGraph(project,input.nodeId||input.memoId),now=Date.now(),next=(project.mapRevision||0)+1;
       let update;
       if(action==='map.material'){
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));
@@ -235,6 +239,7 @@ export async function handleWorkspace(request,db,services={}) {
           else if(!block.file.path.startsWith(`projects/${id}/files/${uid}/`))error('permission-denied','직접 올린 프로젝트 파일을 골라 주세요.');
         }
         if(nodeRole(node)!=='evidence'){
+          if(pending)error('failed-precondition','회의 준비에서 이 답변의 근거를 추가해 주세요.');
           if(!material.text.trim()&&!material.blocks.length)error('invalid-argument','자료를 넣어 주세요.');
           const nodeId='added:'+randomBytes(12).toString('hex'),content=material.text||material.blocks.map(b=>b.file?.name||b.url||b.quote||'').join('\n');
           update={mapNodes:{...project.mapNodes,[nodeId]:{role:'evidence',content,material,from:[],to:[node.id],by:uid,createdAt:now}},...logged(project,uid,now,{type:'node.add',after:[{id:nodeId,label:'자료',content}]})};
@@ -329,8 +334,8 @@ export async function handleWorkspace(request,db,services={}) {
       Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update})};
     });
   }
-  if(['meetings.start','meetings.review','meetings.finish','meetings.memo'].includes(action)){
-    const starting=action==='meetings.start',reviewing=action==='meetings.review',memoAction=action==='meetings.memo';
+  if(['meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo'].includes(action)){
+    const starting=action==='meetings.start',preparing=action==='meetings.prepare',reviewing=action==='meetings.review',memoAction=action==='meetings.memo';
     object(input,['projectId','expectedRevision','roundId',...(starting?['answerRevisions','scopeRevision','accessRevision']:['meetingId']),...(reviewing?['nodeId','status','reason','note','text','remove','misplaced','links']:memoAction?['parentId','memoId','content']:[])]);
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','회의 버전을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
@@ -346,12 +351,20 @@ export async function handleWorkspace(request,db,services={}) {
         if(!Number.isSafeInteger(input.scopeRevision)||!Number.isSafeInteger(input.accessRevision)||input.scopeRevision!==(project.openingRequirements?.revision||0)||input.accessRevision!==(project.accessRevision||0)||Object.keys(input.answerRevisions).length!==ready.length||ready.some(a=>input.answerRevisions[answerKey(a)]!==a.revision))error('failed-precondition','준비 내용이나 참여자가 바뀌었습니다. 새로고침 후 회의를 시작해 주세요.');
         if(!ready.length)error('failed-precondition','한 명 이상 준비를 마친 뒤 회의를 시작해 주세요.');
         if(projectAgendas(project).some(agenda=>!ready.some(a=>a.agenda?.id===agenda.id)))error('failed-precondition','각 안건마다 한 개 이상의 준비를 마친 뒤 회의를 시작해 주세요.');
-        const id=randomBytes(12).toString('hex'),candidates=ready.map(a=>({id:hash(`${id}:${answerKey(a)}`).slice(0,24),...a,...(project.openingRoundId?{roundId:project.openingRoundId,agenda:a.agenda||project.openingAgenda}:{})}));
-        const meeting={schema:'opening-meeting-v1',id,revision:1,phase:'active',startedAt:now,startedBy:uid,question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project)},candidates,contextMemos:Object.fromEntries(candidates.filter(c=>c.agenda?.targetId?.startsWith('memo:')).map(c=>[c.agenda.targetId,{parentId:null,content:c.agenda.source,createdBy:uid}])),decisions:{},notes:{}};
+        const resumed=previous?.phase==='preparing'?previous:null,id=resumed?.id||randomBytes(12).toString('hex');
+        const unchanged=new Set(),same=(a,b)=>a.content===b.content&&JSON.stringify({...a.preparation,stage:'ready'})===JSON.stringify({...b.preparation,stage:'ready'});
+        const candidates=ready.map(a=>{const old=resumed?.candidates.find(c=>answerKey(c)===answerKey(a));if(old&&same(old,a))unchanged.add(old.id);return {id:old?.id||hash(`${id}:${answerKey(a)}`).slice(0,24),...a,...(project.openingRoundId?{roundId:project.openingRoundId,agenda:a.agenda||project.openingAgenda}:{})};});
+        const changed=resumed?.candidates.filter(c=>!unchanged.has(c.id))||[],keep=id=>!resumed?.candidates.some(c=>belongsTo(c,id)&&!unchanged.has(c.id)),retain=entries=>Object.fromEntries(Object.entries(entries||{}).filter(([id])=>keep(id)));
+        const meeting={...resumed,schema:'opening-meeting-v1',topology:'supporting-importance-v1',id,revision:(resumed?.revision||0)+1,phase:'active',startedAt:resumed?.startedAt||now,startedBy:resumed?.startedBy||uid,question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project)},candidates,contextMemos:Object.fromEntries(candidates.filter(c=>c.agenda?.targetId?.startsWith('memo:')).map(c=>[c.agenda.targetId,{parentId:null,content:c.agenda.source,createdBy:uid}])),memos:Object.fromEntries(Object.entries(resumed?.memos||{}).map(([id,memo])=>[id,memo.parentId&&!keep(memo.parentId)?{...memo,parentId:null,previousParentId:memo.parentId}:memo])),decisions:retain(resumed?.decisions),edits:retain(resumed?.edits),removals:retain(resumed?.removals),links:Object.fromEntries(Object.entries(resumed?.links||{}).filter(([id])=>unchanged.has(id))),notes:Object.fromEntries(Object.entries(resumed?.notes||{}).map(([id,notes])=>[id,retain(notes)])),...(changed.length?{superseded:[...(resumed.superseded||[]),{at:now,candidates:changed,decisions:resumed.decisions,edits:resumed.edits||{},removals:resumed.removals||{},notes:resumed.notes||{},memos:resumed.memos||{},links:resumed.links||{}}]}:{})};
         const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
       }
       if(!previous||previous.id!==input.meetingId||previous.phase!=='active')error('failed-precondition','진행 중인 회의를 확인해 주세요.');
       const meeting={...previous,revision:previous.revision+1};
+      if(preparing){
+        meeting.phase='preparing';
+        const nextPlan=queuedPlan(project);
+        const update={openingMeeting:meeting,agendaPlan:nextPlan,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,plan:nextPlan};
+      }
       if(memoAction){
         if(project.ownerId!==uid)error('permission-denied','진행자만 메모를 작성할 수 있습니다.');
         if(typeof input.content!=='string'||input.content.length>2000)error('invalid-argument','메모는 2,000자 이내로 적어 주세요.');
@@ -485,11 +498,16 @@ export async function handleWorkspace(request,db,services={}) {
       const meeting=project.openingMeeting,plan=project.agendaPlan||{revision:0,choices:{}};
       if(input.mapRevision!==undefined&&(!Number.isSafeInteger(input.mapRevision)||input.mapRevision!==(project.mapRevision||0)))error('failed-precondition','맵이 바뀌었습니다. 안건을 다시 선택해 주세요.');
       if((meeting?.id||null)!==(input.meetingId||null)||!choosing&&meeting?.phase==='active'||plan.revision!==input.expectedRevision)error('failed-precondition','회의나 안건 목록이 바뀌었습니다. 새로고침해 주세요.');
-      const available=agendaCards({schema:'purpose-v1',sharedMappings:Object.values(project.openingSharedMappings||{}),answers:[],map:mapState(project),meeting:project.openingMeeting},project.projectType),cards=ids.map(id=>available.find(card=>card.id===id));
+      const available=preparationCards({schema:'purpose-v1',agendas:projectAgendas(project),sharedMappings:Object.values(project.openingSharedMappings||{}),answers:[],map:mapState(project),meeting:project.openingMeeting},project.projectType),cards=ids.map(id=>available.find(card=>card.id===id));
       if(cards.some(card=>!card))error('failed-precondition','연결된 판단이 바뀌었습니다. 안건을 다시 선택해 주세요.');
       const choices={...plan.choices,...Object.fromEntries(ids.map(id=>[id,choosing?input.choice:'started']))},nextPlan={revision:plan.revision+1,choices};
       if(choosing){if(Object.values(choices).filter(c=>c==='queued').length>20)error('resource-exhausted','준비할 안건은 한 번에 20개까지 담을 수 있습니다.');const update={agendaPlan:nextPlan,updatedAt:Date.now()};meetingSize(project,update);tx.update(ref,update);return {plan:nextPlan};}
       if(ids.some(id=>plan.choices[id]!=='queued'))error('failed-precondition','먼저 준비 목록에 추가해 주세요.');
+      if(meeting?.phase==='preparing'){
+        for(const agenda of projectAgendas(project))if(!ids.includes(agenda.id))nextPlan.choices[agenda.id]='deferred';
+        const agendas=cards.map(card=>({...card,fromMeetingId:card.fromMeetingId||null})),requirements={...project.openingRequirements,items:Object.assign({},...agendas.map(agendaModes)),revision:(project.openingRequirements?.revision||0)+1};
+        const update={openingAgenda:agendas[0],openingAgendas:agendas,openingRequirements:requirements,agendaPlan:nextPlan,updatedAt:Date.now()};meetingSize(project,update);tx.update(ref,update);return {roundId:project.openingRoundId||null,agenda:agendas[0],agendas,requirements,plan:nextPlan};
+      }
       const now=Date.now(),roundId=randomBytes(12).toString('hex'),agendas=cards.map(card=>({...card,fromMeetingId:meeting?.id||null})),agenda=agendas[0];
       // Preserve private drafts and agenda bindings before starting the whole selected batch.
       const archive={answers:project.openingAnswers||{},proposals:project.openingProposals||{},mappings:project.openingMappings||{},requirements:project.openingRequirements||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),meetingId:meeting?.id||null};
@@ -554,9 +572,9 @@ export async function handleWorkspace(request,db,services={}) {
       // shortcut: 초안 맵은 프로젝트 문서에 누적한다. 256KB를 넘기기 전에 별도 컬렉션으로 이전해야 한다.
       if(maps&&Buffer.byteLength(JSON.stringify(maps),'utf8')>262144)error('resource-exhausted','이 프로젝트의 연결 기록이 가득 찼습니다.');
       const update={...(input.proposalId?{openingProposals:{...project.openingProposals,[input.proposalId]:{uid,...answer}}}:{openingAnswers:{...project.openingAnswers,[uid]:answer}}),...(maps?{openingMappings:maps}:{}),updatedAt:now};
-      if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');
-      tx.update(ref,update);
-      return {answer,...(mapping?{mapping}:{})};
+      if(project.openingMeeting?.phase==='active'){update.openingMeeting={...project.openingMeeting,phase:'preparing',revision:project.openingMeeting.revision+1};update.agendaPlan=queuedPlan(project);}
+      meetingSize(project,update);tx.update(ref,update);
+      return {answer,...(mapping?{mapping}:{}),...(update.openingMeeting?{meeting:update.openingMeeting,plan:update.agendaPlan}:{})};
     });
   }
   if(['invites.get','invites.create','invites.revoke'].includes(action)) {

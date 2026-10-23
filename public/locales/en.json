@@ -846,5 +846,22 @@
   "이 게임을 만들고 싶은 이유": "Why you want to make this game",
   "팀원들과 이 방향을 선택할 이유를 생각해요.": "Think about why your team should choose this direction.",
   "게임을 만들 방법": "How to build the game",
-  "아이디어를 게임으로 구현할 방법을 적어요.": "Describe how you could turn the idea into a game."
+  "아이디어를 게임으로 구현할 방법을 적어요.": "Describe how you could turn the idea into a game.",
+  "준비와 안건 바꾸기": "Change preparation and agendas",
+  "준비를 바꾸고 있어요. 다시 시작하면 수정한 답변을 회의에 반영해요.": "Preparation is being updated. Restart the meeting to review the revised answers.",
+  "안건 바꾸기": "Change agendas",
+  "회의 다시 시작": "Restart meeting",
+  "안건 변경 적용": "Apply agenda changes",
+  "이번 회의 안건 바꾸기": "Change this meeting’s agendas",
+  "준비로 돌아가기": "Back to preparation",
+  "회의를 마치면 아래 내용이 아이디어 맵에 반영돼요.": "The content below will be added to the idea map when you finish the meeting.",
+  "준비를 수정하면 회의가 잠시 멈춰요. 변경한 답변은 회의를 다시 시작할 때 함께 확인해요.": "Editing preparation pauses the meeting. Restart to review revised answers together.",
+  "‘{problem}’라는 문제를 해결하려면 무엇을 바꾸면 될까요?": "What could you change to solve “{problem}”?",
+  "문제에 대한 해결법과 그 기대효과를 한 쌍으로 적어요. 기대효과는 비워 둬도 돼요.": "Pair a solution to the problem with its expected outcome. You may leave the outcome blank.",
+  "‘{problem}’라는 문제를 해결해 ‘{effect}’라는 변화를 만들려면 어떤 방법이 필요할까요?": "How could you solve “{problem}” to achieve “{effect}”?",
+  "문제와 기대효과 사이에 해결법이 비어 있어요.": "The solution between the problem and expected outcome is missing.",
+  "‘{solution}’라는 방법으로 ‘{problem}’라는 문제를 해결하면 누구에게 무엇이 달라지나요?": "If “{solution}” solves “{problem}”, what changes and for whom?",
+  "이 문제를 해결해야 하는 이유가 아직 비어 있어요.": "Why this problem needs solving is still missing.",
+  "문제와 기대효과 사이에 해결법이 연결되지 않았어요.": "The problem and expected outcome are not connected by a solution.",
+  "읽을 범위를 초과했어요. 메모를 나누거나 직접 논의 종류를 골라 주세요.": "There is too much connected context. Split the memo or choose a discussion type yourself."
 }

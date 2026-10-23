@@ -43,7 +43,7 @@
 - 조건: `all`(모두), `any`(하나 이상), `not`(부정), `is`(같음), `gte`/`lte`(숫자 비교), `exists`(노드 존재).
 - `judge.context`: Jev에 전달할 노드 집합 이름들.
 - `judge.questions`: 이름별 `ask`(판별 질문), `yes`(참 기준), `no`(거짓 기준).
-- `judge.threshold`: 프로그램별 판정 경계. 데이터 확보 예제는 `yes: 0.7`, `no: 0.3`. 메모는 기존 추천 경계 0.5를 유지하고 `no: 0.3`을 둔다.
+- `judge.threshold`: 프로그램별 판정 경계. 데이터 확보 예제는 `yes: 0.7`, `no: 0.3`. 메모도 `yes: 0.7`, `no: 0.3`을 사용한다. 경계는 아직 서비스 검증셋으로 보정하지 않았다.
 - 결과: `{score: 0.96, value: true}` 같은 형태.
 - 프로그램의 yes 경계 이상: 참. no 경계 이하: 거짓. 사이 구간: `null`(미판정).
 - 실패/잘못된 모델 응답: 해당 판별은 `null`, 실행 추적은 `failed`.
@@ -173,3 +173,5 @@
 - 제품 연결: [memo-suggestions.mjs](functions/memo-suggestions.mjs).
 - 검사: `npm run check`, `npm test` 181건, `npm run test:functions` 38건 통과.
 - 브라우저: 첫 준비 안내/근거 선택 제거, 이미지 편집 저장, 미선택 패널 숨김 확인.
+
+- 2026-10-23 후속: [CRISPER 문제점과 개선 보고서](CRISPER-REVIEW.md). 잘린 집합의 부재 판정/의미 판별을 미판정으로 처리하고, 실제 메모 질문의 지시와 기준은 영어로 정리했다.

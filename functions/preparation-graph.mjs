@@ -72,10 +72,6 @@ export function meetingMappings(meeting){
 // With viewerUid, the map is a private preview of the viewer's own preparation: nothing is official before a meeting.
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
-  if(!preview&&opening.meeting?.phase==='active'){
-    const live=meetingMappings(opening.meeting),ids=new Set(live.map(m=>m.id));
-    opening={...opening,sharedMappings:[...(opening.sharedMappings||[]).filter(m=>!ids.has(m.id)),...live]};
-  }
   const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);
   if(shared)opening={...opening,mappings:opening.sharedMappings||[],answers:[]};
   else if(viewerUid){
@@ -125,11 +121,13 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form){
         let previous=[];
-        for(const role of HISTRON.order){
+        for(const role of opening.legacyTopology?['problem','importance','solution','effect']:HISTRON.order){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
           for(const parent of previous)for(const child of layer)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
           previous=layer.map(c=>c.node);
         }
+        // Importance supports the problem; it is not a step that produces a solution.
+        for(const child of children.filter(c=>!opening.legacyTopology&&nodeRole(c.node)==='importance'))for(const parent of children.filter(c=>nodeRole(c.node)==='problem'))edges.push({from:child.node.id,to:parent.node.id,relation:'motivates',...(child.temporary||parent.temporary?{temporary:true}:{})});
         // Evidence names an exact answer page; older pages keep their original problem as the default.
         for(const child of children.filter(c=>(c.node.span?.label||c.node.role)==='evidence')){
           const target=child.node.material?.target||{role:'problem',index:0},parent=children.filter(c=>(c.node.span?.label||c.node.role)===target.role)[target.index];
@@ -152,15 +150,16 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     applyMeetingContent({nodes,edges},opening.map?.edits,opening.map?.memos,opening.map?.removals);
     // Meeting views and records judge frozen candidates by the meeting's saved decisions, so an accepted fill takes its slot there too.
     if(opening.decisions)for(const node of nodes){const owner=(opening.mappings||[]).find(m=>node.id===`purpose:${m.id}`||node.id.startsWith(`purpose:${m.id}:`)||node.id.startsWith(`gap:purpose:${m.id}:`));if(owner&&node.kind!=='memo'&&!node.temporary)node.decision=opening.decisions[node.id]||opening.decisions[`purpose:${owner.id}`]||null;}
-    const filled=new Map();
+    const filled=new Map(),slotEdges=new Map();
     for(const node of nodes.filter(n=>n.agenda&&!n.evidenceAttached)){
       // Links chosen in preparation or the meeting replace where the answer attaches; it then fills no slot.
       if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({... (nodeRole(node)==='evidence'?{from:node.id,to:filled.get(from)?.id||from}:{from:filled.get(from)?.id||from,to:node.id}),relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
       if(target.temporary&&node.decision?.status==='accepted'){
+        slotEdges.set(target.id,edges.filter(e=>!e.memo&&(e.from===target.id||e.to===target.id)).map(e=>({...e})));
         for(const edge of edges){if(edge.to===target.id){edge.to=node.id;delete edge.temporary;}if(edge.from===target.id)edge.from=node.id;}
         filled.set(target.id,node);nodes.splice(nodes.indexOf(target),1);
-      }else if(replacement&&node.decision?.status==='accepted'){for(const edge of edges.filter(e=>e.to===replacement.id))edges.push({...edge,to:node.id});for(const edge of edges.filter(e=>e.from===replacement.id))edges.push({...edge,from:node.id});}
+      }else if(replacement&&node.decision?.status==='accepted'){for(const edge of slotEdges.get(targetId)||[])edges.push({...edge,from:edge.from===targetId?node.id:edge.from,to:edge.to===targetId?node.id:edge.to});}
       else edges.push({...(nodeRole(node)==='evidence'?{from:node.id,to:target.id}:{from:target.id,to:node.id}),relation:node.agenda.fills?'proposes_fill':preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation,temporary:node.decision?.status!=='accepted'});
     }
     // Slots answered together stay one path (solution -> its effect) even before they fill the map.

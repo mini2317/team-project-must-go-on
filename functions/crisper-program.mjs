@@ -58,7 +58,7 @@ export function compileProgram(source){
 
 // A judge returns scores only. Each program decides the uncertainty interval; unknown is never silently false.
 export async function runProgram(program,{graph,focus,judge}={}){
-  const p=compileProgram(program),env=Object.create(null),trace=[],outputs=[];
+  const p=compileProgram(program),env=Object.create(null),trace=[],outputs=[],partial=new Set();
   if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)||graph.nodes.length>1000||graph.edges.length>5000||new Set(graph.nodes.map(n=>n.id)).size!==graph.nodes.length)bad('invalid or oversized graph');
   const ordered=nodes=>[...new Map(nodes.map(n=>[n.id,n])).values()].sort((a,b)=>a.id.localeCompare(b.id,'en'));
   env.focus=focus?[graph.nodes.find(n=>n.id===focus.id)].filter(Boolean):[];
@@ -70,7 +70,7 @@ export async function runProgram(program,{graph,focus,judge}={}){
     const [op,arg]=Object.entries(c)[0];
     if(op==='all'||op==='any'){const values=arg.map(condition);return op==='all'?values.includes(false)?false:values.includes(null)?null:true:values.includes(true)?true:values.includes(null)?null:false;}
     if(op==='not'){const value=condition(arg);return value===null?null:!value;}
-    if(op==='exists')return nodes(ref(arg)).length>0;
+    if(op==='exists')return nodes(ref(arg)).length?true:partial.has(arg.slice(1).split('.')[0])?null:false;
     const value=ref(arg[0]);if(value===null)return null;
     if(op==='is')return value===arg[1];
     if(typeof value!=='number'||typeof arg[1]!=='number')bad('numeric comparison required');
@@ -86,7 +86,8 @@ export async function runProgram(program,{graph,focus,judge}={}){
         outputs.push({kind:'recommend',id:out.id,topic:out.topic,role:out.role,targetId:target.id,question:out.question,contextIds:ordered(out.because.flatMap(r=>nodes(ref(r)))).map(n=>n.id),...(Number.isFinite(score)?{score}:{})});}
       continue;
     }
-    const op=entry.op,arg=step[op];let value;
+    const op=entry.op,arg=step[op],refs=op==='judge'?arg.context:op==='union'?arg:op==='select'?(arg.from?[arg.from]:[]):op==='walk'?[arg.from]:op==='count'?[arg]:[];let value;
+    const incomplete=refs.some(path=>partial.has(path.slice(1).split('.')[0]));
     if(op==='select'){const all=ordered(arg.from?nodes(ref(arg.from)):graph.nodes).filter(n=>(!arg.role||nodeRole(n)===arg.role)&&(!arg.state||nodeState(n)===arg.state)&&(!arg.decision||n.decision?.status===arg.decision));value=all.slice(0,arg.limit||32);entry.truncated=all.length>value.length;}
     if(op==='walk'){
       const roots=ordered(nodes(ref(arg.from)));entry.truncated=roots.length>arg.limit;const found=new Map(roots.slice(0,arg.limit).map(n=>[n.id,n]));let frontier=[...found.keys()];
@@ -98,17 +99,19 @@ export async function runProgram(program,{graph,focus,judge}={}){
       value=ordered([...found.values()]);
     }
     if(op==='union')value=ordered(arg.flatMap(r=>nodes(ref(r))));
-    if(op==='count')value=nodes(ref(arg)).length;
+    if(op==='count')value=incomplete?null:nodes(ref(arg)).length;
     if(op==='plan'){const from=single(arg.from),target=arg.target?single(arg.target):null;value=from&&(!arg.target||target)?additionPlan(graph,{mode:arg.mode,from:from.id,target:target?.id,role:arg.role}):null;if(!value)entry.status='blocked';}
     if(op==='judge'){
       const context=ordered(arg.context.flatMap(r=>nodes(ref(r))));if(context.length>32)bad('judge context exceeds 32 nodes');entry.nodeIds=ids(context);
       try{
-        if(!judge)throw Error('judge unavailable');const result=await judge({graph,nodes:context,focusIds:env.focus.map(n=>n.id),questions:arg.questions});
+        if(incomplete){entry.status='incomplete';value=Object.fromEntries(Object.keys(arg.questions).map(id=>[id,{score:null,value:null}]));}
+        else{if(!judge)throw Error('judge unavailable');const result=await judge({graph,nodes:context,focusIds:env.focus.map(n=>n.id),questions:arg.questions});
         if(!result?.scores||Object.keys(result.scores).length!==Object.keys(arg.questions).length)throw Error('invalid judge result');
         value=Object.fromEntries(Object.keys(arg.questions).map(id=>{const score=result.scores[id];if(!Number.isFinite(score)||score<0||score>1)throw Error('invalid judge score');return [id,{score,value:score>=arg.threshold.yes?true:score<=arg.threshold.no?false:null}];}));
-        entry.judgments=value;
+        entry.judgments=value;}
       }catch{entry.status='failed';value=Object.fromEntries(Object.keys(arg.questions).map(id=>[id,{score:null,value:null}]));}
     }
+    if(entry.truncated||incomplete){partial.add(step.let);entry.incomplete=true;}
     env[step.let]=value;entry.bind=step.let;if(Array.isArray(value))entry.nodeIds=ids(value);else if(op==='count')entry.count=value;
   }
   return {program:p.id,outputs,trace};
