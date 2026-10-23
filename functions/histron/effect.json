@@ -1,0 +1,21 @@
+{
+  "role": "effect",
+  "about": "해결법으로 달라지는 것. 체인의 끝.",
+  "label": "기대효과",
+  "type": "expected_effect",
+  "relation": "expects_effect",
+  "step": 4,
+  "next": [],
+  "icon": "check",
+  "colors": {
+    "head": "#dde8ff",
+    "ink": "#2a4a8c",
+    "line": "#adc4f2"
+  },
+  "panel": [
+    "status",
+    "links",
+    "source",
+    "edit"
+  ]
+}

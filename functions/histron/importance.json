@@ -1,0 +1,23 @@
+{
+  "role": "importance",
+  "about": "그 문제로 생기는 불편이나 피해.",
+  "label": "해결이 필요한 이유",
+  "type": "claim",
+  "relation": "motivated_by",
+  "step": 2,
+  "next": [
+    "solution"
+  ],
+  "icon": "info",
+  "colors": {
+    "head": "#fff0c9",
+    "ink": "#7a5200",
+    "line": "#ebd08c"
+  },
+  "panel": [
+    "status",
+    "links",
+    "source",
+    "edit"
+  ]
+}

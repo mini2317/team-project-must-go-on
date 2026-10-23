@@ -1,0 +1,24 @@
+{
+  "role": "solution",
+  "about": "불편을 줄이는 방법. 기대효과로 이어지고, 이 방법 때문에 생기는 새 문제로도 이어질 수 있다.",
+  "label": "해결법",
+  "type": "solution",
+  "relation": "has_solution",
+  "step": 3,
+  "next": [
+    "effect",
+    "problem"
+  ],
+  "icon": "solution",
+  "colors": {
+    "head": "#d6f3e3",
+    "ink": "#1d6b46",
+    "line": "#a3d9bb"
+  },
+  "panel": [
+    "status",
+    "links",
+    "source",
+    "edit"
+  ]
+}

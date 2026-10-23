@@ -1,4 +1,4 @@
-import {mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
 export const assets=['index.html','app.js','style.css','account.mjs','workspace.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','image-editor.mjs','reorder.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'];
@@ -15,10 +15,10 @@ const sources=await Promise.all(assets.map(async file=>{
   if(file==='qrcode.mjs')return await readFile('node_modules/qrcode-generator/dist/qrcode.mjs','utf8');
   const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'].includes(file);
   const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
-  // Browsers get the session definition inlined, so no JSON-module import support is needed.
-  if(file==='project-types.mjs'){const definition=await readFile('functions/session-definition.json','utf8'),line="import SESSION from './session-definition.json' with {type:'json'};";if(!source.includes(line))throw new Error('project-types.mjs: session definition import not found');return source.replace(line,`const SESSION=${JSON.stringify(JSON.parse(definition))};`);}
+  // Browsers get the session definition and the HISTRON node files inlined, so no JSON-module import support is needed.
+  if(file==='project-types.mjs'){const imports=[...source.matchAll(/^import (\w+) from '\.\/([\w/-]+\.json)' with \{type:'json'\};$/gm)];if(!imports.some(m=>m[2]==='session-definition.json'))throw new Error('project-types.mjs: session definition import not found');let out=source;for(const [line,name,path] of imports)out=out.replace(line,`const ${name}=${JSON.stringify(JSON.parse(await readFile(`functions/${path}`,'utf8')))};`);return out;}
   // Node colors are declared once in HISTRON; the stylesheet gets one rule per role for map cards and link symbols.
-  if(file==='style.css'){const marker='/* HISTRON node colors (filled in by the build from session-definition.json) */',nodes=JSON.parse(await readFile('functions/session-definition.json','utf8')).histron.nodes;if(!source.includes(marker))throw new Error('style.css: HISTRON marker not found');return source.replace(marker,Object.entries(nodes).filter(([,n])=>n.colors).map(([role,{colors:c}])=>`.cloud-map-node.role-${role}{--node-head:${c.head};--node-ink:${c.ink};--node-line:${c.line}}.neighbor-symbol.role-${role}{background:${c.head};color:${c.ink}}`).join('\n'));}
+  if(file==='style.css'){const marker='/* HISTRON node colors (filled in by the build from functions/histron/) */',dir='functions/histron',nodes=(await Promise.all((await readdir(dir)).filter(f=>f.endsWith('.json')).sort().map(async f=>JSON.parse(await readFile(`${dir}/${f}`,'utf8'))))).filter(n=>n.role);if(!source.includes(marker))throw new Error('style.css: HISTRON marker not found');return source.replace(marker,nodes.filter(n=>n.colors).map(({role,colors:c})=>`.cloud-map-node.role-${role}{--node-head:${c.head};--node-ink:${c.ink};--node-line:${c.line}}.neighbor-symbol.role-${role}{background:${c.head};color:${c.ink}}`).join('\n'));}
   return vendor?source.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/firebase-app\.js/g,'./firebase-app.js').replace(/^\/\/# sourceMappingURL=.*$/gm,''):source;
 }));
 const version=createHash('sha256').update(sources.join('\0')).digest('hex').slice(0,12);

@@ -2,6 +2,17 @@
 // session-definition.json; this module resolves it and keeps the rules that read it. See wiki/graph-dsl.md.
 // The browser build inlines the JSON in place of this import.
 import SESSION from './session-definition.json' with {type:'json'};
+// HISTRON: one file per node type (functions/histron/). Each says what the node is, its name, type and relation,
+// how it links (read by CRISPER), and how its card and selection panel look. The browser build inlines these too.
+import PROBLEM from './histron/problem.json' with {type:'json'};
+import IMPORTANCE from './histron/importance.json' with {type:'json'};
+import SOLUTION from './histron/solution.json' with {type:'json'};
+import EFFECT from './histron/effect.json' with {type:'json'};
+import EVIDENCE from './histron/evidence.json' with {type:'json'};
+import EMPTY from './histron/empty.json' with {type:'json'};
+const NODES=Object.fromEntries([PROBLEM,IMPORTANCE,SOLUTION,EFFECT,EVIDENCE].map(node=>[node.role,node]));
+// `order` is the main chain, read from each node's step.
+export const HISTRON={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
 export const SESSION_DEFINITION=SESSION;
 export const OPENING_QUESTION=SESSION.questions.opening;
 export const PROJECT_TYPES=SESSION.projectTypes;
@@ -29,12 +40,12 @@ export const questionMarkup=(question,t,esc)=>{const [main,...more]=String(quest
 export const FORM_SCHEMA=SESSION.schemas.form;
 export const AGENDA_SCHEMA=SESSION.schemas.agenda;
 // Item lists may reuse another list ({include}) or a purpose item ({extends}, then overriding fields).
-const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]);
+// A form or agenda item whose id is a HISTRON node takes that node's name, type and relation; the item keeps only how it is asked.
+const named=item=>NODES[item.id]?{...item,label:NODES[item.id].label,type:NODES[item.id].type,relation:NODES[item.id].relation}:item;
+const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:(base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]).map(named));
 export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
 export const AGENDA_ITEMS=resolveItems(SESSION.items.agenda,{form:FORM_ITEMS});
 export const SUB_SESSIONS=SESSION.subSessions.templates;
-// HISTRON: node roles, how they link (read by CRISPER) and how their cards and selection panel look.
-export const HISTRON=SESSION.histron;
 // An agenda fills one slot, or several in a sub-session (e.g. solution then its effect), each with its own mode and prompt.
 // Agenda questions are templates; this fills in the neighbor content the sub-session read (Korean source text).
 export const agendaQuestion=agenda=>String(agenda?.question||'').replace(/\{(\w+)\}/g,(_,key)=>agenda.questionValues?.[key]??'');

@@ -1,4 +1,4 @@
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,agendaRoles} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,HISTRON,agendaRoles} from './project-types.mjs';
 
 // Graph rules (type constraints, plans, prompts) live in CRISPER; they are re-exported here for existing callers.
 import {nodeRole,linked} from './crisper.mjs';
@@ -125,7 +125,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form){
         let previous=[];
-        for(const role of GRAPH.formChain){
+        for(const role of HISTRON.order){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
           for(const parent of previous)for(const child of layer)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
           previous=layer.map(c=>c.node);

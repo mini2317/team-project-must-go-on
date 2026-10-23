@@ -87,41 +87,29 @@
     "form": [
       {
         "id": "problem",
-        "label": "해결하려는 문제",
         "question": "어떤 문제를 해결하고 싶나요?",
         "hint": "언제, 어디서, 누가 겪는 문제인지 적어 주세요.",
-        "type": "problem",
-        "relation": "identifies_problem",
         "defaultMode": "required",
         "locked": true
       },
       {
         "id": "importance",
-        "label": "해결이 필요한 이유",
         "question": "이 문제로 어떤 불편이나 피해가 생기나요?",
         "hint": "예: 같은 논의를 반복해 회의가 길어지고, 팀장이 결정 부담을 떠안아요.",
-        "type": "claim",
-        "relation": "motivated_by",
         "defaultMode": "required"
       },
       {
         "id": "effect",
-        "label": "기대효과",
         "question": "해결되면 누구에게 무엇이 달라지나요?",
         "hint": "예: 팀원 모두가 빠진 논의를 확인하고, 결정에 걸리는 시간을 줄일 수 있어요.",
-        "type": "expected_effect",
-        "relation": "expects_effect",
         "defaultMode": "required"
       },
       {
-        "extends": "solution",
-        "type": "solution"
+        "extends": "solution"
       },
       {
         "extends": "evidence",
-        "defaultMode": "optional",
-        "type": "reference",
-        "relation": "cites"
+        "defaultMode": "optional"
       }
     ],
     "agenda": [
@@ -143,21 +131,12 @@
     ]
   },
   "graph": {
-    "formChain": [
-      "problem",
-      "importance",
-      "solution",
-      "effect"
-    ],
     "formAlwaysShown": [
       "problem",
       "importance",
       "solution",
       "effect"
     ],
-    "formBranches": {
-      "evidence": "problem"
-    },
     "legacyRoles": [
       "who",
       "when",
@@ -182,87 +161,8 @@
       "evidence": "has_material"
     }
   },
-  "histron": {
-    "description": "HISTRON: the node schema. Each node role says which roles may follow it (next) or, for 자료, what it may attach to (attachesTo); `order` is the main path a chain is filled along, and roles between two nodes on it are written in between. A 해결법 may lead to a new 문제 that grows its own chain. Each role also gives its card icon and colors (head, ink, line), and `panel` orders the sections shown when a node is selected. CRISPER reads the links; the app reads the look.",
-    "order": [
-      "problem",
-      "importance",
-      "solution",
-      "effect"
-    ],
-    "nodes": {
-      "problem": {
-        "next": [
-          "importance"
-        ],
-        "icon": "problem",
-        "colors": {
-          "head": "#ffe2dc",
-          "ink": "#8a2c1d",
-          "line": "#f1bcb0"
-        }
-      },
-      "importance": {
-        "next": [
-          "solution"
-        ],
-        "icon": "info",
-        "colors": {
-          "head": "#fff0c9",
-          "ink": "#7a5200",
-          "line": "#ebd08c"
-        }
-      },
-      "solution": {
-        "next": [
-          "effect",
-          "problem"
-        ],
-        "icon": "solution",
-        "colors": {
-          "head": "#d6f3e3",
-          "ink": "#1d6b46",
-          "line": "#a3d9bb"
-        }
-      },
-      "effect": {
-        "next": [],
-        "icon": "check",
-        "colors": {
-          "head": "#dde8ff",
-          "ink": "#2a4a8c",
-          "line": "#adc4f2"
-        }
-      },
-      "evidence": {
-        "attachesTo": [
-          "problem",
-          "importance",
-          "solution",
-          "effect",
-          "goal"
-        ],
-        "icon": "file",
-        "colors": {
-          "head": "#f0e3fb",
-          "ink": "#5d3383",
-          "line": "#d1b4ea"
-        }
-      }
-    },
-    "empty": {
-      "icon": "info"
-    },
-    "panel": [
-      "content",
-      "status",
-      "links",
-      "source",
-      "edit"
-    ]
-  },
   "crisper": {
-    "description": "CRISPER: named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from HISTRON.",
+    "description": "CRISPER: named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from the HISTRON node files (functions/histron/).",
     "rules": {
       "bridge-forward": {
         "focus": {

@@ -1,6 +1,6 @@
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
-import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS} from './project-types.mjs';
+import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON} from './project-types.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -42,7 +42,7 @@ export function agendaCards(opening,projectType){
     }
   }
   // Empty slots go in chain order, so a solution claims the effect after it before that effect is asked alone.
-  const order=SESSION_DEFINITION.graph.formChain,others=cards.splice(0);
+  const order=HISTRON.order,others=cards.splice(0);
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
     const shaped=subSession(graph,node,handled);if(shaped){cards.push(shaped);continue;}

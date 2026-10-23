@@ -901,13 +901,16 @@ test('the session definition file is consistent: unique items, known modes, and 
  const raw=JSON.parse(await readFile(new URL('../functions/session-definition.json',import.meta.url),'utf8'));assert.deepEqual(def,raw,'the module reads the JSON file as is');
  const modes=def.modes.map(m=>m.id);
  for(const list of [purpose,form,agenda]){const ids=list.map(i=>i.id);assert.equal(new Set(ids).size,ids.length,'item ids are unique per list');for(const item of list){assert.ok(item.label&&item.question&&item.relation,item.id);if(item.defaultMode)assert.ok(modes.includes(item.defaultMode),item.id);}}
- const formIds=form.map(i=>i.id);for(const role of [...def.graph.formChain,...def.graph.formAlwaysShown,...Object.entries(def.graph.formBranches).flat()])assert.ok(formIds.includes(role),role);
- assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution'),type:'solution'},'extends copies the purpose item, then overrides');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
+ const {HISTRON}=await import('../functions/project-types.mjs'),formIds=form.map(i=>i.id);for(const role of [...HISTRON.order,...def.graph.formAlwaysShown])assert.ok(formIds.includes(role),role);
+ // A HISTRON node file owns its name, type and relation; the session item keeps only how it is asked.
+ for(const [role,node] of Object.entries(HISTRON.nodes)){const item=form.find(i=>i.id===role);assert.deepEqual([item.label,item.type,item.relation],[node.label,node.type,node.relation],role);for(const id of [...(node.next||[]),...(node.attachesTo||[]).filter(r=>r!=='goal')])assert.ok(HISTRON.nodes[id],`${role} → ${id}`);assert.ok(node.icon&&node.colors&&node.panel.length,role);}
+ assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution'),type:'solution'},'extends copies the purpose item, then takes the HISTRON node');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
  for(const id of def.projectTypes.map(p=>p.id))assert.ok(['game','problem-solving'].includes(id));for(const id of [...def.agendaCards.explore.skipItems,def.agendaCards.review.defaultRole])assert.ok(agenda.some(i=>i.id===id),id);
 });
-test('the browser build can inline the session definition in place of the JSON import',async()=>{
- const line="import SESSION from './session-definition.json' with {type:'json'};",[source,build]=await Promise.all(['../functions/project-types.mjs','../scripts/build.mjs'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
- assert.equal(source.split(line).length,2,'exactly one import for the build to replace');assert.ok(build.includes(JSON.stringify(line).slice(1,-1))||build.includes(line),'the build replaces that same line');
+test('the browser build can inline the session definition and the HISTRON node files in place of their JSON imports',async()=>{
+ const source=await readFile(new URL('../functions/project-types.mjs',import.meta.url),'utf8'),imports=[...source.matchAll(/^import (\w+) from '\.\/([\w/-]+\.json)' with \{type:'json'\};$/gm)].map(m=>m[2]);
+ assert.ok(imports.includes('session-definition.json'));for(const role of ['problem','importance','solution','effect','evidence','empty'])assert.ok(imports.includes(`histron/${role}.json`),role);
+ assert.equal((source.match(/with \{type:'json'\}/g)||[]).length,imports.length,'every JSON import has the one shape the build inlines');
 });
 
 test('in a meeting the facilitator can fill an empty slot and remove a node; the map bridges the gap and the record keeps both',()=>{
@@ -1269,6 +1272,9 @@ test('selected-node sections group records with their author, and materials lead
   assert.doesNotMatch(panel,/<h4>내용<\/h4>/,'the card already shows the text');assert.match(panel,/<h4>자료<\/h4>[\s\S]*<h4>상태<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.match(panel,/inspector-actions/);
+  // Only a 자료 node's HISTRON panel has the attachments section; a 문제 node starts with its status.
+  await f.click('graph-node',undefined,problem.id);const other=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
+  assert.doesNotMatch(other,/<h4>자료<\/h4>/);assert.match(other,/<header><h3>해결하려는 문제<\/h3><\/header><section class="inspector-section inspector-judgment">/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
   const memoRow=f.app.innerHTML.match(/<li class="link-row"><button[^>]*data-id="memo:test"[\s\S]*?<\/li>/)?.[0];assert.ok(memoRow);assert.doesNotMatch(memoRow,/link-remove|link-retarget/,'memo connections keep their existing separate editor');
   await f.click('graph-neighbor',undefined,'memo:test');const memoPanel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));assert.match(memoPanel,new RegExp(`graph-neighbor" data-id="${problem.id}"`));assert.doesNotMatch(memoPanel,/이어진 노드가 없어요/);

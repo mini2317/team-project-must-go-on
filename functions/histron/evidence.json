@@ -1,0 +1,27 @@
+{
+  "role": "evidence",
+  "about": "판단을 뒷받침하는 자료(링크·인용·파일·사진). 순서 밖에서 대상 노드에 붙는다.",
+  "label": "자료",
+  "type": "reference",
+  "relation": "cites",
+  "attachesTo": [
+    "problem",
+    "importance",
+    "solution",
+    "effect",
+    "goal"
+  ],
+  "icon": "file",
+  "colors": {
+    "head": "#f0e3fb",
+    "ink": "#5d3383",
+    "line": "#d1b4ea"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ]
+}

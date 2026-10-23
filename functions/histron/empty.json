@@ -1,0 +1,11 @@
+{
+  "state": "empty",
+  "about": "아직 비어 있는 칸(가노드). 역할은 채울 노드의 것을 따르고, 모양과 패널은 이 파일을 따른다.",
+  "icon": "info",
+  "panel": [
+    "gap",
+    "links",
+    "source",
+    "edit"
+  ]
+}

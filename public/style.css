@@ -761,7 +761,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node>strong{margin:0;padding:14px 16px 0}
 .cloud-map-node>strong:last-child{padding-bottom:16px}
 .cloud-map-node small{margin:10px 0 0;padding:0 16px 14px}
-/* HISTRON node colors (filled in by the build from session-definition.json) */
+/* HISTRON node colors (filled in by the build from functions/histron/) */
 .cloud-map-node.role-goal{--node-head:#dde8ff;--node-ink:#2a4a8c;--node-line:#adc4f2}
 .cloud-map-node.purpose,.cloud-map-node.problem{--node-head:#eceafc;--node-ink:#4a3f8f;--node-line:#c9c3f0}
 .cloud-map-node.role-solution,.cloud-map-node.role-evidence{border-top-width:1px}
