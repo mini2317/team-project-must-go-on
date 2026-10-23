@@ -1283,3 +1283,5 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .meeting-paused{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 20px;margin-bottom:20px;border:1px solid var(--line);border-radius:10px;background:#fff}.meeting-paused p{font-size:14px;line-height:1.7;color:var(--muted)}
 
 .meeting-paused[hidden]{display:none}
+
+.meeting-panel-actions .primary{grid-column:1/-1}
