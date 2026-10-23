@@ -1219,13 +1219,31 @@ test('pointing an answer at chosen nodes links every page of its slot, not only 
  const pointed=openingGraph({...opening,sharedMappings:[base,{id:'n',uid:'u',roundId:'r',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}}]},'problem-solving');
  for(const text of ['첫 해법','둘째 해법'])assert.ok(pointed.edges.some(e=>e.from===reason&&e.to===pointed.nodes.find(n=>n.content===text).id),text);
 });
+test('with two or more answers before it, each page continues one of them: the same number unless picked, and only that link is drawn',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'투표',effect:'빨라짐'});d.extras.solution=['앱'];d.extras.effect=['기록이 남음'];d.stage='ready';
+ const graphOf=draft=>{const s=formSubmission(draft);return {s,g:openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}]},'problem-solving')};};
+ let {s,g}=graphOf(d);const id=text=>g.nodes.find(n=>n.content===text).id,linked=(a,b)=>g.edges.some(e=>e.from===id(a)&&e.to===id(b));
+ assert.deepEqual(s.preparation.spans.filter(x=>x.label==='effect').map(x=>x.parent),[0,1],'by default each 기대효과 page continues the 해결법 page with its number');
+ assert.ok(linked('투표','빨라짐')&&linked('앱','기록이 남음'));assert.ok(!linked('투표','기록이 남음')&&!linked('앱','빨라짐'),'no 해결법 links to the other page’s 기대효과');
+ assert.equal(s.preparation.spans.find(x=>x.label==='solution').parent,undefined,'one 문제: nothing to pick, nothing saved');
+ d.parents={effect:[1,1]};({s,g}=graphOf(d));assert.ok(linked('앱','빨라짐')&&linked('앱','기록이 남음')&&!g.edges.some(e=>e.from===id('투표')&&g.nodes.find(n=>n.id===e.to)?.role==='effect'),'a picked page is followed');
+ const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.parents.effect,[1,1],'picks come back when the answer is opened again');
+ // The form shows the pick on a 기대효과 page only while there are two or more 해결법 answers.
+ const w=formDraft();Object.assign(w.fields,{problem:'문제',importance:'피해',solution:'투표',effect:'빨라짐'});const handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ mountPreparationForm(root,w,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,requirements:{items:formPreparationItems()},save:async()=>({answer:{revision:1}})});
+ const picker=()=>root.innerHTML.match(/<div class="answer-parent"[\s\S]*?<\/div>/g)||[];assert.equal(picker().length,0,'one 해결법: no pick');
+ w.extras.solution=['앱'];handlers.click({target:{closest:()=>({dataset:{preparationAction:'page-next',role:'problem'}})}});
+ assert.equal(picker().length,1);assert.match(picker()[0],/aria-label="이어지는 해결법"[\s\S]*aria-checked="true"[^>]*data-parent="0"[\s\S]*<b>2<\/b><span>앱/);
+ handlers.click({target:{closest:()=>({dataset:{preparationAction:'page-parent',role:'effect',parent:'1'}})}});assert.deepEqual(w.parents.effect,[1]);assert.match(picker()[0],/aria-checked="true"[^>]*data-parent="1"/);
+});
 test('an empty slot is drawn once per place, and a deleted node keeps no author',()=>{
- const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'첫 해법',effect:'효과'});d.extras.solution=['둘째 해법'];d.stage='ready';const s=formSubmission(d),base={id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}};
+ // No 기대효과 yet: both 해법 then share one place (문제 → 해법 → the empty 기대효과 slot); with an effect each would pair with its own page.
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'첫 해법',effect:''});d.extras.solution=['둘째 해법'];d.stage='ready';const s=formSubmission(d),base={id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}};
  const graph=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving'),second=graph.nodes.find(n=>n.content==='둘째 해법').id,first=graph.nodes.find(n=>n.content==='첫 해법').id;
  const one=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[base],map:{removals:{[second]:{label:'해결법',content:'둘째 해법'}}}},'problem-solving');
- assert.ok(!one.nodes.some(n=>n.id===second),'a deleted sibling of a 해법 still there leaves no slot');assert.equal(one.nodes.filter(n=>n.temporary).length,0);
+ assert.ok(!one.nodes.some(n=>n.id===second),'a deleted sibling of a 해법 still there leaves no slot');assert.equal(one.nodes.filter(n=>n.temporary&&n.role==='solution').length,0);
  const both=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[base],map:{removals:{[second]:{label:'해결법',content:'둘째 해법'},[first]:{label:'해결법',content:'첫 해법'}}}},'problem-solving');
- const slots=both.nodes.filter(n=>n.temporary);assert.equal(slots.length,1,'two deleted siblings leave one slot');assert.equal(slots[0].uid,undefined,'no author on a deleted slot');
+ const slots=both.nodes.filter(n=>n.temporary&&n.role==='solution');assert.equal(slots.length,1,'two deleted siblings leave one slot');assert.equal(slots[0].uid,undefined,'no author on a deleted slot');
  const model={nodes:[{id:'a',role:'importance',content:'x'},{id:'g1',role:'solution',temporary:true},{id:'g2',role:'solution',temporary:true},{id:'g3',role:'solution',temporary:true},{id:'n',role:'solution',agenda:{targetId:'g3'},fillTarget:'g3',content:'채우는 중'}],edges:[{from:'a',to:'g1'},{from:'a',to:'g2'},{from:'a',to:'g3'},{from:'g3',to:'n'}]};
  dedupeGaps(model);assert.deepEqual(model.nodes.map(n=>n.id),['a','g1','g3','n'],'a slot an answer is filling stays');
 });

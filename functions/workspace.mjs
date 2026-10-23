@@ -3,7 +3,7 @@ import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards,preparationCards} from './agendas.mjs';
-import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole} from './preparation-graph.mjs';
+import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
@@ -44,7 +44,9 @@ export function preparationInput(value,raw) {
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
-    object(span,['label','start','end']);
+    object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent']:[])]);
+    // A page may name which answer of the question before it it continues, when that question has two or more answers.
+    if(span.parent!==undefined){const before=parentRole(span.label);if(!before||!Number.isSafeInteger(span.parent)||span.parent<0||span.parent>=(counts[before]||0)||(counts[before]||0)<2)error('invalid-argument','이어지는 답을 확인해 주세요.');}
     if(!(purpose?preparationDefinition(value.schema).map(item=>item.id):['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
     return {...span};
   }).sort((a,b)=>a.start-b.start);

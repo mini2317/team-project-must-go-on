@@ -1,7 +1,7 @@
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
-import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,AGENDA_ITEMS,PREPARATION_MODES,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
 import {mountImageEditor} from './image-editor.mjs';
-import {materialPage,materialUrl} from '../functions/preparation-graph.mjs';
+import {materialPage,materialUrl,parentRole} from '../functions/preparation-graph.mjs';
 
 // Every question can take several answers, written one page at a time (‹ 1/2 ›); each page becomes its own node.
 // A 자료 page is one piece of evidence: an optional description, then any links, quotes and files.
@@ -55,6 +55,13 @@ export function renderNodeContent(node,options){
 export const nodeText=node=>node.material&&node.originalContent===undefined?materialText(materialPage(node.material)):node.content;
 
 const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras[id]||[])];
+// The earlier answer a page continues (a page index of the question before it), only when that question has two or more
+// answers: the one picked on this page, else the page with the same number (or the last one).
+function pageParent(d,role,k){
+  const before=parentRole(role),answered=before?pagesOf(d,before).map((text,i)=>typeof text==='string'&&text.trim()?i:-1).filter(i=>i>=0):[];
+  if(answered.length<2)return undefined;const picked=d.parents?.[role]?.[k];
+  return answered.includes(picked)?picked:answered.includes(k)?k:answered.at(-1);
+}
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 
 export function formDraft(answer,cached,agenda){
@@ -62,9 +69,10 @@ export function formDraft(answer,cached,agenda){
   const prep=answer?.preparation,texts=id=>prep?.spans?.filter(span=>span.label===id).map(span=>answer.content.slice(span.start,span.end))||[];
   const fields=Object.fromEntries(items.map(item=>[item.id,item.id==='evidence'?texts(item.id).join('\n'):texts(item.id)[0]||'']));
   const extras=Object.fromEntries(items.filter(item=>item.id!=='evidence').map(item=>[item.id,texts(item.id).slice(1)]));
+  const parents=Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(span=>span.label===item.id).map(span=>span.parent)||[]]).filter(([,list])=>list.some(p=>p!==undefined)));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
   const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
-  const base={schema,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
+  const base={schema,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
   syncEvidence(base);
   if(cached?.schema===schema&&cached.revision===base.revision&&['write','ready'].includes(cached.stage)&&items.every(item=>typeof cached.fields?.[item.id]==='string'&&cached.fields[item.id].length<=4000)){
     const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
@@ -77,7 +85,7 @@ export function formSubmission(draft){
   const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
-    for(const [text,page] of pages){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;spans.push({label:item.id,start,end:raw.length});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
+    for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
   }
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
@@ -110,6 +118,12 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   };
   // A new required item can make a previously ready answer incomplete without deleting its saved values.
   if(d.stage==='ready'&&missing().length)d.stage='write';
+  // When the question before has two or more answers, this page says which one it continues; with one answer there is nothing to pick.
+  const parentPicker=item=>{
+    const before=parentRole(item.id),beforeItem=items.find(i=>i.id===before),k=current(item.id),picked=pageParent(d,item.id,k);if(!beforeItem||picked===undefined)return '';
+    const answered=pagesOf(d,before).map((text,i)=>({text,i})).filter(p=>p.text.trim());
+    return `<div class="answer-parent" role="radiogroup" aria-label="${t('이어지는 {label}',{label:t(beforeItem.label)})}"><span class="answer-parent-label">${icon(HISTRON.nodes[before]?.icon||'problem')} ${t(beforeItem.label)}</span>${answered.map((p,n)=>`<button type="button" role="radio" aria-checked="${p.i===picked}" data-preparation-action="page-parent" data-role="${item.id}" data-parent="${p.i}"><b>${n+1}</b><span>${esc(p.text.replace(/\s+/g,' ').trim().slice(0,24))}</span></button>`).join('')}</div>`;
+  };
   function render(){
     const ready=d.stage==='ready';
 
@@ -124,7 +138,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
       const pages=d.materials.map((page,i)=>({page,i})).filter(({page})=>(page.target?.role||defaultRole)===role&&(page.target?.index||0)===index);
       return `<section class="question-evidence" data-order-list="evidence:${role}:${index}"><header><strong>${t('근거')}</strong><button type="button" class="text" data-preparation-action="evidence-add" data-role="${role}" data-answer-index="${index}">${icon('plus')} ${t('근거 추가')}</button></header>${pages.map(({page,i})=>`<div class="question-evidence-page" data-material-index="${i}" data-order-item="${i}"><div class="evidence-page-heading">${orderGrip({t,icon})}<span>${t('근거')} ${pages.findIndex(p=>p.i===i)+1}</span></div>${evidencePage(page,i)}<button type="button" class="text" data-preparation-action="evidence-remove">${icon('trash')} ${t('근거 지우기')}</button></div>`).join('')}${invalid&&modes.evidence==='required'&&!d.materials.some(materialText)?info(t('근거를 하나 이상 입력해 주세요.')):''}</section>`;
     };
-    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div>${editor(item,bad)}${evidence(item.id,current(item.id))}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
+    const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div><div data-parent-picker="${item.id}">${parentPicker(item)}</div>${editor(item,bad)}${evidence(item.id,current(item.id))}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>`:`<button class="primary" type="submit">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`:'';
     root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':agenda?'내 제안':'내 생각 준비하기')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>${!ready&&!agenda?`<p class="preparation-intro">${t('팀원들과 비교할 제안을 한 가지 적어 주세요. 아래 질문에 답하면 맵에서 연결해서 볼 수 있어요. 완성된 기획이 아니어도 괜찮아요.')}</p>`:''}`:''}<form data-preparation-form novalidate>${ready?nodesView():groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
@@ -143,7 +157,10 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     locate(e);
     const key=e.target.dataset?.preparationField,field=e.target.dataset?.blockField;
     if(e.target.dataset?.pageField==='text'&&page()){page().text=e.target.value;changed();return;}
-    if(items.some(item=>item.id===key)){const i=+e.target.dataset.index||0;if(i)d.extras[key][i-1]=e.target.value;else d.fields[key]=e.target.value;changed();return;}
+    if(items.some(item=>item.id===key)){const i=+e.target.dataset.index||0;if(i)d.extras[key][i-1]=e.target.value;else d.fields[key]=e.target.value;changed();
+      // The question after this one may now have two answers to pick from (or one fewer); its pick is redrawn in place, keeping focus here.
+      for(const next of items.filter(item=>parentRole(item.id)===key)){const slot=root.querySelector(`[data-parent-picker="${next.id}"]`);if(slot)slot.innerHTML=parentPicker(next);}
+      return;}
     if(field&&page()?.blocks[+e.target.dataset.index]){page().blocks[+e.target.dataset.index][field]=e.target.value;changed();}
   });
   root.addEventListener('change',async e=>{
@@ -178,9 +195,12 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
       const block=page()?.blocks[+target.dataset.index];if(!block?.file||!imageUrl)return;
       mountImageEditor(root,{file:block.file,load:()=>imageUrl(block.file.path),upload,t,esc,icon,apply:file=>{block.file=file;changed();render();}});return;
     }
+    if(action==='page-parent'){d.parents??={};(d.parents[role]??=[])[current(role)]=+target.dataset.parent;changed();render();return;}
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
-    if(action==='page-remove'){const i=current(role);if(d.materials.some(m=>m.target?.role===role&&m.target.index===i&&materialText(m))){error=t('이 답의 근거를 먼저 빼 주세요.');render();return;}d.materials=d.materials.filter(m=>m.target?.role!==role||m.target.index!==i);for(const m of d.materials)if(m.target?.role===role&&m.target.index>i)m.target.index--;if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
+    if(action==='page-remove'){const i=current(role);if(d.materials.some(m=>m.target?.role===role&&m.target.index===i&&materialText(m))){error=t('이 답의 근거를 먼저 빼 주세요.');render();return;}d.materials=d.materials.filter(m=>m.target?.role!==role||m.target.index!==i);for(const m of d.materials)if(m.target?.role===role&&m.target.index>i)m.target.index--;// Picks shift with the pages: this page's pick goes, and pages after it that pointed at it fall back to the default.
+      d.parents??={};d.parents[role]?.splice(i,1);for(const [other,list] of Object.entries(d.parents))if(parentRole(other)===role)d.parents[other]=list.map(p=>p===i?undefined:p>i?p-1:p);
+      if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
     if(action==='block-add'){page()?.blocks.push({kind:target.dataset.kind});render();root.querySelector(`[data-block-field][data-index="${page().blocks.length-1}"]`)?.focus();return;}
     if(action==='block-remove'){page()?.blocks.splice(+target.dataset.index,1);if(!d.materials.some(materialText))d.fields.evidence='';changed();render();return;}
     if(action==='links-edit'){choosing=[...chosen()];render();return;}

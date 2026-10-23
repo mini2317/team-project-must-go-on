@@ -6,7 +6,7 @@ import {nodeRole,linked} from './crisper.mjs';
 const GRAPH=SESSION_DEFINITION.graph;
 const supporting=role=>!!HISTRON.nodes[role]?.attachesTo?.length;
 const relationFor=(from,to)=>HISTRON.nodes[from]?.attachesTo?.includes(to)?from==='evidence'?'supports':HISTRON.nodes[from].relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===to)?.relation;
-export {nodeRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './crisper.mjs';
+export {nodeRole,parentRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './crisper.mjs';
 // One 자료 page is one node: an optional description and its link, quote and file blocks.
 // Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
 export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+$/i.test(value))return null;try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&url.hostname?url:null;}catch{return null;}}
@@ -99,7 +99,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
           // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
           if(span.label!=='evidence'&&span.label!==role){previous=current;current=[];role=span.label;}
           const material=materialOf(prep,i);if(span.label!=='evidence')current.push(nodeId);
-          nodes.push({id:nodeId,kind:'element',label:item.label,content:mapping.content.slice(span.start,span.end),role:span.label,span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(span.label!=='evidence'&&previous.length?{follows:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
+          nodes.push({id:nodeId,kind:'element',label:item.label,content:mapping.content.slice(span.start,span.end),role:span.label,span,...base,...(material?{material}:{}),agenda:mapping.agenda,fillTarget:mapping.agenda?.targetIds?.[slot]??mapping.agenda?.targetId,...(links?.length?{customLinks:true,...(span.label===prep.spans[0].label?{links}:{})}:{}),...(span.label!=='evidence'&&previous.length?{follows:span.parent!==undefined&&previous[span.parent]?[previous[span.parent]]:[...previous]}:{}),...(shared?{decision,reason:decision?.reason||prep.reason}:{})});
         }
         for(const evidence of nodes.filter(n=>n.id.startsWith(id)&&n.material?.target)){
           const target=nodes.filter(n=>(n.id===id||n.id.startsWith(id+':'))&&nodeRole(n)===evidence.material.target.role)[evidence.material.target.index];
@@ -125,11 +125,12 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         let previous=[];
         for(const role of opening.legacyTopology?['problem','importance','solution','effect']:HISTRON.order){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
-          for(const parent of previous)for(const child of layer)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
+          // A page that named the earlier answer it continues follows only that one; older pages follow every answer before them.
+          for(const child of layer)for(const parent of child.node.span?.parent!==undefined&&previous[child.node.span.parent]?[previous[child.node.span.parent]]:previous)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
           previous=layer.map(c=>c.node);
         }
         // Importance supports the problem; it is not a step that produces a solution.
-        for(const child of children.filter(c=>!opening.legacyTopology&&nodeRole(c.node)==='importance'))for(const parent of children.filter(c=>nodeRole(c.node)==='problem'))edges.push({from:child.node.id,to:parent.node.id,relation:'motivates',...(child.temporary||parent.temporary?{temporary:true}:{})});
+        for(const child of children.filter(c=>!opening.legacyTopology&&nodeRole(c.node)==='importance'))for(const parent of (problems=>child.node.span?.parent!==undefined&&problems[child.node.span.parent]?[problems[child.node.span.parent]]:problems)(children.filter(c=>nodeRole(c.node)==='problem')))edges.push({from:child.node.id,to:parent.node.id,relation:'motivates',...(child.temporary||parent.temporary?{temporary:true}:{})});
         // Evidence names an exact answer page; older pages keep their original problem as the default.
         for(const child of children.filter(c=>(c.node.span?.label||c.node.role)==='evidence')){
           const target=child.node.material?.target||{role:'problem',index:0},parent=children.filter(c=>(c.node.span?.label||c.node.role)===target.role)[target.index];

@@ -574,6 +574,15 @@ test('map.add saves only planned nodes for project members: links write the role
  view=await call(owner,'projects.get',{projectId});assert.deepEqual(view.opening.history,before);assert.equal(historyGraph(view.opening.history[0],view.opening.history).nodes.find(n=>n.id===b).content,'방법','later map edits do not rewrite the record');
 });
 
+test('a preparation page may name which earlier answer it continues, only among two or more answers',async()=>{
+ const owner=await savedUser('pairowner'),projectId=(await call(owner,'projects.create',{name:'답 짝짓기',projectType:'problem-solving',requestId:randomUUID()})).project.id;await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'투표',effect:'빨라짐'});d.extras.solution=['앱'];d.extras.effect=['기록'];d.parents={effect:[1,0]};d.stage='ready';const ok=formSubmission(d);
+ const bad=(change)=>{const input=structuredClone(ok);change(input.preparation.spans);return call(owner,'projects.answer',{projectId,...input});};
+ await rejects(bad(spans=>{spans.find(x=>x.label==='effect').parent=2;}),'INVALID_ARGUMENT');await rejects(bad(spans=>{spans.find(x=>x.label==='solution').parent=0;}),'INVALID_ARGUMENT');await rejects(bad(spans=>{spans.find(x=>x.label==='effect').parent='0';}),'INVALID_ARGUMENT');
+ await call(owner,'projects.answer',{projectId,...ok});const saved=(await call(owner,'projects.get',{projectId})).opening.answers.find(a=>a.uid===owner.uid);
+ assert.deepEqual(saved.preparation.spans.filter(x=>x.label==='effect').map(x=>x.parent),[1,0]);
+});
+
 test('map.link moves, cuts and adds links for project members without touching nodes, and every map change is logged',async()=>{
  const owner=await savedUser('linkowner'),member=await savedUser('linkmember'),projectId=(await call(owner,'projects.create',{name:'연결 편집',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
