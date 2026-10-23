@@ -182,18 +182,36 @@
       "evidence": "has_material"
     }
   },
-  "crisper": {
-    "description": "CRISPER: type constraints and named graph rules that agenda recommendation, sessions and direct map editing all read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning.",
-    "schema": {
-      "order": [
-        "problem",
-        "importance",
-        "solution",
-        "effect"
-      ],
-      "supports": {
-        "from": "evidence",
-        "to": [
+  "histron": {
+    "description": "HISTRON: the node schema. Each node role says which roles may follow it (next) or, for 자료, what it may attach to (attachesTo). `order` is the main path a chain is filled along; roles between two nodes on it are written in between. A 해결법 may lead to a new 문제 that grows its own chain. Read by CRISPER for every link it plans or checks.",
+    "order": [
+      "problem",
+      "importance",
+      "solution",
+      "effect"
+    ],
+    "nodes": {
+      "problem": {
+        "next": [
+          "importance"
+        ]
+      },
+      "importance": {
+        "next": [
+          "solution"
+        ]
+      },
+      "solution": {
+        "next": [
+          "effect",
+          "problem"
+        ]
+      },
+      "effect": {
+        "next": []
+      },
+      "evidence": {
+        "attachesTo": [
           "problem",
           "importance",
           "solution",
@@ -201,7 +219,10 @@
           "goal"
         ]
       }
-    },
+    }
+  },
+  "crisper": {
+    "description": "CRISPER: named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from HISTRON.",
     "rules": {
       "bridge-forward": {
         "focus": {
@@ -264,6 +285,17 @@
         "next": {
           "role": "solution",
           "state": "filled"
+        }
+      },
+      "side-problem": {
+        "focus": {
+          "role": "problem",
+          "state": "empty"
+        },
+        "prev": {
+          "role": "solution",
+          "state": "filled",
+          "as": "solution"
         }
       }
     }
@@ -352,6 +384,21 @@
           "importance": "‘{problem}’라는 문제 때문에 실제로 어떤 불편이나 피해가 생기나요?"
         },
         "reason": "문제와 해결법은 있는데 왜 해결해야 하는지가 비어 있어요."
+      },
+      {
+        "id": "side-problem",
+        "title": "새로 생기는 문제",
+        "slots": [
+          "problem"
+        ],
+        "rule": "side-problem",
+        "modes": {
+          "problem": "required"
+        },
+        "prompts": {
+          "problem": "‘{solution}’라는 방법을 쓰면 새로 생기는 문제는 무엇인가요?"
+        },
+        "reason": "해결법을 쓰면서 생기는 문제를 따로 적고, 그 문제의 불편과 해결법을 이어서 논의해요."
       },
       {
         "id": "revisit",
