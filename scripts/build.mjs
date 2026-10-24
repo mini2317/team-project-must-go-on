@@ -1,7 +1,7 @@
 import {mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
-export const assets=['index.html','app.js','style.css','account.mjs','workspace.mjs','project-data.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','image-editor.mjs','reorder.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'];
+export const assets=['index.html','app.js','style.css','account.mjs','workspace.mjs','project-data.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','image-editor.mjs','reorder.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','agenda-deck.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs','schedule.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'];
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(`public/locales/${lang}.json`,'utf8'))])));
 const emulators=!process.argv.includes('--production')&&process.env.FIREBASE_EMULATORS==='1';
 const config=emulators?{apiKey:'demo-key',authDomain:'demo-teamflow.firebaseapp.com',projectId:'demo-teamflow',appId:'1:123:web:demo'}:await loadFirebaseConfig();
@@ -14,7 +14,7 @@ const sources=await Promise.all(assets.map(async file=>{
   if(file==='marked.mjs')return await readFile('node_modules/marked/lib/marked.esm.js','utf8');
   if(file==='qrcode.mjs')return await readFile('node_modules/qrcode-generator/dist/qrcode.mjs','utf8');
   const vendor=['firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js'].includes(file);
-  const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
+  const source=await readFile(vendor?`node_modules/firebase/${file}`:['project-types.mjs','preparation-graph.mjs','agendas.mjs','crisper.mjs','schedule.mjs'].includes(file)?`functions/${file}`:`public/${file}`,'utf8');
   // Browsers get the session definition and the HISTRON node files inlined, so no JSON-module import support is needed.
   if(file==='project-types.mjs'){const imports=[...source.matchAll(/^import (\w+) from '\.\/([\w/-]+\.json)' with \{type:'json'\};$/gm)];if(!imports.some(m=>m[2]==='session-definition.json'))throw new Error('project-types.mjs: session definition import not found');let out=source;for(const [line,name,path] of imports)out=out.replace(line,`const ${name}=${JSON.stringify(JSON.parse(await readFile(`functions/${path}`,'utf8')))};`);return out;}
   // Node colors are declared once in HISTRON; the stylesheet gets one rule per role for map cards and link symbols.
@@ -25,7 +25,7 @@ const version=createHash('sha256').update(sources.join('\0')).digest('hex').slic
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for(const [index,file] of assets.entries()){
-  const source=sources[index].replaceAll('../node_modules/marked/lib/marked.esm.js','./marked.mjs').replaceAll('../node_modules/@dagrejs/dagre/dist/dagre.esm.js','./dagre.mjs').replaceAll('../functions/project-types.mjs','./project-types.mjs').replaceAll('../functions/preparation-graph.mjs','./preparation-graph.mjs').replaceAll('../functions/agendas.mjs','./agendas.mjs').replace(/\.\/(app\.js|style\.css|account\.mjs|workspace\.mjs|project-data\.mjs|workspace-graph\.mjs|first-session\.mjs|spans\.mjs|preparation-form\.mjs|image-editor\.mjs|reorder\.mjs|meeting\.mjs|history\.mjs|markdown-preview\.mjs|marked\.mjs|agenda-deck\.mjs|dagre\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|preparation-graph\.mjs|agendas\.mjs|crisper\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
+  const source=sources[index].replaceAll('../node_modules/marked/lib/marked.esm.js','./marked.mjs').replaceAll('../node_modules/@dagrejs/dagre/dist/dagre.esm.js','./dagre.mjs').replaceAll('../functions/project-types.mjs','./project-types.mjs').replaceAll('../functions/preparation-graph.mjs','./preparation-graph.mjs').replaceAll('../functions/agendas.mjs','./agendas.mjs').replaceAll('../functions/schedule.mjs','./schedule.mjs').replace(/\.\/(app\.js|style\.css|account\.mjs|workspace\.mjs|project-data\.mjs|workspace-graph\.mjs|first-session\.mjs|spans\.mjs|preparation-form\.mjs|image-editor\.mjs|reorder\.mjs|meeting\.mjs|history\.mjs|markdown-preview\.mjs|marked\.mjs|agenda-deck\.mjs|dagre\.mjs|qrcode\.mjs|locale\.mjs|project-types\.mjs|preparation-graph\.mjs|agendas\.mjs|crisper\.mjs|schedule\.mjs|firebase-config\.mjs|firebase-app\.js|firebase-auth\.js|firebase-functions\.js)(?=["'])/g,`./$1?v=${version}`);
   await writeFile(`dist/${file}`,source);
 }
 await writeFile('dist/.nojekyll','');
