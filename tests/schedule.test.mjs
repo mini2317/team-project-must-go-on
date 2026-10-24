@@ -24,9 +24,12 @@ const harness=(kind,extra)=>{const handlers={},root={innerHTML:'',addEventListen
   return {root,fire,button};};
 test('the 일정 page lists dates in order with D-days, adds and removes rows, and drops empty ones on save',async()=>{
   const saved=[],h=harness('board',{value:{revision:3,deadline:'2099-01-01',conditions:'화요일 오후만'},save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
-  assert.match(h.root.innerHTML,/class="schedule-event is-next"><span class="schedule-when">D-\d+<\/span><input type="date"[^>]*value="2099-01-01"[\s\S]*value="마감"/);assert.match(h.root.innerHTML,/value="화요일 오후만"/);assert.doesNotMatch(h.root.innerHTML,/data-data-save/,'nothing to save yet');
+  assert.match(h.root.innerHTML,/class="schedule-event is-next"><button type="button" class="schedule-event-view" data-event-edit="event:deadline"[^>]*><span class="schedule-day"><strong>2099\.01\.01<\/strong><small>목<\/small><\/span><span class="schedule-title">마감<\/span><span class="schedule-when">D-\d+<\/span>/,'a date reads as day, weekday, name and D-day');
+  assert.doesNotMatch(h.root.innerHTML,/data-event-field/,'nothing is in edit mode until a row is tapped');
+  await h.fire('click',h.button({eventEdit:'event:deadline'}));assert.match(h.root.innerHTML,/is-editing[^>]*><input type="date" data-event-field="date" data-id="event:deadline" value="2099-01-01"/);
+  await h.fire('click',h.button({eventDone:''}));assert.doesNotMatch(h.root.innerHTML,/is-editing/);assert.match(h.root.innerHTML,/value="화요일 오후만"/);assert.doesNotMatch(h.root.innerHTML,/data-data-save/,'nothing to save yet');
   await h.fire('click',h.button({eventAdd:''}));await h.fire('click',h.button({conditionAdd:''}));
-  assert.equal((h.root.innerHTML.match(/<li class="schedule-event/g)||[]).length,2);assert.match(h.root.innerHTML,/data-data-save/);
+  assert.equal((h.root.innerHTML.match(/<li class="schedule-event/g)||[]).length,2);assert.match(h.root.innerHTML,/data-data-save/);assert.match(h.root.innerHTML,/is-editing[^>]*><input type="date" data-event-field="date"/,'a new date opens ready to name');
   await h.fire('click',h.button({dataSave:''}));
   assert.equal(saved.length,1);assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value,{events:[{id:'event:deadline',title:'마감',date:'2099-01-01'}],conditions:[{id:'condition:legacy-0',text:'화요일 오후만'}]},'rows left empty are not sent');
   await h.fire('click',h.button({eventRemove:'event:deadline'}));assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜를 적어 두세요/);
@@ -46,5 +49,5 @@ test('dates picked from a PDF join the list as new rows without repeating one al
   assert.equal(addEvents(Array.from({length:29},(_,i)=>({id:'event:'+i,title:'x'+i,date:'2026-11-01'})),[{title:'a',date:'2026-11-02'},{title:'b',date:'2026-11-03'}]).length,30,'the list stops at 30');
 });
 test('the 일정 page offers PDF import beside adding a date',()=>{
-  const h=harness('board',{value:{revision:1,events:[],conditions:[]}});assert.match(h.root.innerHTML,/data-event-add[^>]*>\[plus\] 일정 추가<\/button><button type="button" class="text schedule-add" data-event-import[^>]*>\[file\] PDF에서 가져오기/);assert.match(h.root.innerHTML,/<div data-schedule-import><\/div>/);
+  const h=harness('board',{value:{revision:1,events:[],conditions:[]}});assert.match(h.root.innerHTML,/<h2>일정<\/h2>[\s\S]*class="schedule-head-actions"><button type="button" data-event-import[^>]*>\[file\] PDF에서 가져오기<\/button><button type="button" class="primary" data-event-add[^>]*>\[plus\] 일정 추가/,'both ways to add a date sit in the page header');assert.match(h.root.innerHTML,/<div data-schedule-import><\/div>/);
 });

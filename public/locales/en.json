@@ -1003,5 +1003,17 @@
   "날짜를 찾지 못했어요.": "No dates were found.",
   "{n}개 넣기": "Add {n}",
   "글자를 읽을 수 없는 PDF예요. 스캔한 문서는 가져올 수 없어요.": "This PDF has no readable text. Scanned documents cannot be imported.",
-  "PDF를 읽지 못했어요.": "Could not read the PDF."
+  "PDF를 읽지 못했어요.": "Could not read the PDF.",
+  "팀원 목록 새로고침": "Refresh member list",
+  "완료": "Done",
+  "{title} 고치기": "Edit {title}",
+  "이름 없는 일정": "Untitled date",
+  "이름 없음": "No name",
+  "일": "Sun",
+  "월": "Mon",
+  "화": "Tue",
+  "수": "Wed",
+  "목": "Thu",
+  "금": "Fri",
+  "토": "Sat"
 }
