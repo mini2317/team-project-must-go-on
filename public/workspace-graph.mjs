@@ -57,7 +57,7 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
     const saved=[...group.ids].some(kept),links=incoming(group).filter(e=>done.has(groupOf.get(e.from))),box=bounds(group);
     if(!saved){
       if(links.length){const key=links.map(e=>e.from).sort().join('|'),column=columns.get(key)||0;columns.set(key,column+1);
-        const dx=links.reduce((sum,e)=>{const a=placed.get(e.from),b=placed.get(e.to);return sum+a.x+a.width/2-b.x-b.width/2;},0)/links.length+(column%2)*(box.width+32),dy=Math.max(...links.map(e=>{const a=placed.get(e.from),b=placed.get(e.to);return a.y+a.height+72-b.y;}));shift(group,dx,dy);
+        const siblings=groups.filter(g=>incoming(g).map(e=>e.from).sort().join('|')===key).length;const dx=links.reduce((sum,e)=>{const a=placed.get(e.from),b=placed.get(e.to);return sum+a.x+a.width/2-b.x-b.width/2;},0)/links.length+(links.every(e=>nodeRole(model.nodes.find(n=>n.id===e.from))==='problem'&&nodeRole(model.nodes.find(n=>n.id===e.to))==='solution')?column-(siblings-1)/2:column%2)*(box.width+32),dy=Math.max(...links.map(e=>{const a=placed.get(e.from),b=placed.get(e.to);return a.y+a.height+72-b.y;}));shift(group,dx,dy);
       }else{shift(group,44-box.x,row-box.y);row+=box.height+44;}
       avoid(group.ids,dy=>shift(group,0,dy));
     }else for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x=Math.max(44,p.x);p.y=Math.max(44,p.y);avoid(new Set([id]),dy=>{p.y+=dy;});occupied.set(id,p);}

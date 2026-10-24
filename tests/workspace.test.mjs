@@ -31,7 +31,7 @@ const fields=runInNewContext(code+'\nprofileFields');
 const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountProjectData,moveItem,mountReordering,structuredClone,setAccountProfile,PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
- const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PREPARATION_MODES,mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
  run({app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:false,user:null,configured:null})});assert.match(app.innerHTML,/welcome-page/);assert.doesNotMatch(app.innerHTML,/workspace-sidebar|Firebase 웹 설정 후/);
 });
 test('before modules load the shell keeps the account inside its sidebar; retired mockup entry points open the workspace',()=>{
@@ -229,9 +229,10 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 }
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
-  for(const label of ['논의','팀','기록','아이디어','자료'])assert.ok(f.app.innerHTML.includes(label));
+  for(const label of ['논의','아이디어','일정','슬라이드','기록','설정'])assert.ok(f.app.innerHTML.includes(label));
+  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team|tab=materials/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
-  await f.click('project-tab','team');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+  await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
@@ -469,12 +470,12 @@ test('purpose drafts never reinterpret legacy selections, and purpose preparatio
  const graph=openingGraph(mixed,'problem-solving');assert.ok(graph.nodes.some(n=>n.id==='problem:old'&&n.label==='문제 초안 \/ 미확정'));assert.ok(graph.nodes.some(n=>n.label==='해결이 필요한 이유'));assert.ok(graph.edges.some(e=>e.relation==='has_importance'));
 });
 
-test('preparation scope keeps the goal always required and lists three states for the other items',async()=>{
+test('preparation scope keeps the goal always required and offers required and optional for the other items',async()=>{
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
  assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);assert.doesNotMatch(f.app.innerHTML,/name="evidence"/);
- assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,6);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
+ assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,4);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
  assert.match(f.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should everyone prepare before the meeting/);
 });
@@ -570,7 +571,7 @@ test('ownership transfer requires member selection and confirmation, then shows 
 test('invite tools reload the original code and QR, offering renewal only for unusable invitations',async()=>{
  let current={status:'active',code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20,uses:1};
  const f=await projectFixture(undefined,'owner',{call:async()=>current});
- await f.click('project-tab','team');await f.click('invite');assert.match(f.settings.innerHTML,/초대 QR코드/);assert.match(f.settings.innerHTML,/x{22}/);
+ await f.click('project-tab','settings');await f.click('invite');assert.match(f.settings.innerHTML,/초대 QR코드/);assert.match(f.settings.innerHTML,/x{22}/);
  assert.doesNotMatch(f.settings.innerHTML,/issue-invite|revoke|비활성화/);
  await f.click('modal-close');await f.click('invite');assert.equal(f.calls.filter(x=>x==='invites.get').length,2);assert.ok(!f.calls.includes('invites.create'));
  for(const status of ['expired','exhausted','missing']){current={status};await f.click('invite');assert.doesNotMatch(f.settings.innerHTML,/초대 QR코드|revoke/);assert.match(f.settings.innerHTML,status==='missing'?/초대 코드 만들기/:/초대 재발급/);}
@@ -663,9 +664,9 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
  await f.click('graph-node',undefined,child);assert.doesNotMatch(f.app.innerHTML,/<aside class="cloud-map-inspector/,'clicking the selected node again hides the panel');
  await f.click('project-tab','versions');const versions=f.app.innerHTML;
  assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/data-history-map/);await f.click('history-node',undefined,child);assert.match(f.app.innerHTML,/자료 필요/);assert.match(f.app.innerHTML,/작성자/);assert.doesNotMatch(f.app.innerHTML,/판단한 사람|판단 범위|준비한 원문|회의 때의 연결에 판단 결과|님이 기록/);
- await f.click('project-tab','team');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/project-transfer-zone/);
+ await f.click('project-tab','settings');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/name="newOwnerUid"/);
  await f.click('member-transfer',undefined,'member');assert.match(f.app.innerHTML,/project-transfer-zone/);assert.match(f.app.innerHTML,/<input type="hidden" name="newOwnerUid" value="member">/);
- const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','team');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
+ const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','settings');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
 });
 
 test('editing a ready preparation withdraws readiness on the server without changing the source or painted ranges',async()=>{
@@ -1276,10 +1277,10 @@ test('images are evidence blocks that show themselves, and the 자료 tab gather
  assert.deepEqual(s.preparation.materials[0].blocks.map(b=>b.kind),['image','link']);assert.match(s.answer,/\[이미지\] photo.png/);
  assert.match(renderMaterial({kind:'image',file:img},{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>''}),/data-workspace-action="image-open"[^>]*><img data-storage-src="projects\/a{32}\/files\/owner\/i-photo.png" alt="photo.png">/);
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:0,edits:{},memos:{},removals:{},nodes:{},links:{},log:[]}};
- const f=await projectFixture(opening);await f.click('project-tab','materials');
+ const f=await projectFixture(opening);await f.click('idea-view','materials');
  assert.match(f.app.innerHTML,/source-library[\s\S]*현장 사진[\s\S]*data-storage-src/);assert.match(f.app.innerHTML,/example.test/);
  await f.click('image-open',img.name,img.path);assert.equal(f.imageEditors.length,1);assert.equal(f.imageEditors[0].editable,false);assert.doesNotMatch(f.app.innerHTML,/image-viewer|material-rename|material-remove|material-add/);
- const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('project-tab','materials');assert.match(empty.app.innerHTML,/아직 자료가 없어요/);
+ const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('idea-view','materials');assert.match(empty.app.innerHTML,/아직 자료가 없어요/);
 });
 
 
@@ -1289,7 +1290,7 @@ test('selected-node sections group records with their author, and materials lead
  const graph=openingGraph(opening,'problem-solving'),evidence=graph.nodes.find(n=>n.material),problem=graph.nodes.find(n=>n.content==='문제');
  opening.map={memos:{'memo:test':{parentId:problem.id,content:'다음에 조사할 자료',createdBy:'owner'}}};
  for(const uid of ['owner','member']){
-  const f=await projectFixture(opening,uid);await f.click('project-tab','materials');
+  const f=await projectFixture(opening,uid);await f.click('idea-view','materials');
   assert.match(f.app.innerHTML,new RegExp(`data-locate="${evidence.id}"`));
   await f.click('node-locate',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
@@ -1350,9 +1351,9 @@ test('shared-map members see photo editing; preparation and record viewers remai
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});
   assert.equal(f.imageEditors.at(-1).editable,true);assert.doesNotMatch(f.app.innerHTML,/image-viewer/);
-  await f.click('project-tab','materials');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,true);await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);
+  await f.click('idea-view','materials');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,true);await f.click('project-tab','versions');await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});assert.equal(f.imageEditors.at(-1).editable,false);
  }
- const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('project-tab','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
+ const privateView=await projectFixture({...opening,sharedMappings:[],history:[],answers:[{...candidate,revision:1}]});await privateView.click('idea-view','materials');assert.doesNotMatch(privateView.app.innerHTML,/data-storage-src|p.png/);
 });
 
 test('photo-only overrides keep source text and export the current attachment without a false text edit',()=>{
@@ -1462,7 +1463,7 @@ test('tall evidence is laid out against real occupied cards, without temporary e
 
 test('materials are read-only, while node files and photos have their own editors and links/quotes have no name field',async()=>{
  const d=formDraft(),file={path:'projects/project/files/owner/p.png',name:'p.png',type:'image/png',size:10};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'근거',blocks:[{kind:'image',file},{kind:'file',file:{...file,name:'report.pdf',type:'application/pdf'}},{kind:'link',name:'기존 이름 보존',url:'https://example.test'},{kind:'quote',name:'이전 인용 이름',quote:'인용'}]}];d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',sharedMappings:[{id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],answers:[],map:{revision:4}},node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
- const f=await projectFixture(opening,'member',{call:async()=>({map:{revision:5}})});await f.click('project-tab','materials');assert.doesNotMatch(f.app.innerHTML,/material-add|material-edit|material-remove|material-rename/);assert.match(f.app.innerHTML,/data-locate/);
+ const f=await projectFixture(opening,'member',{call:async()=>({map:{revision:5}})});await f.click('idea-view','materials');assert.doesNotMatch(f.app.innerHTML,/material-add|material-edit|material-remove|material-rename/);assert.match(f.app.innerHTML,/data-locate/);
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,node.id);assert.match(f.app.innerHTML,/aria-label="사진 편집"/);assert.match(f.app.innerHTML,/aria-label="파일 수정" title="이름 바꾸기"/);
  for(const index of ['2','3']){await f.click('material-edit',undefined,node.id,{index});assert.doesNotMatch(f.app.innerHTML,/name="name"/);await f.click('material-cancel');}
  await f.click('image-open',file.name,file.path,{node:node.id,index:'0'});await f.imageEditors.at(-1).apply({...file,name:'renamed.png'});const request=f.inputs.find(x=>x.action==='map.material');assert.equal(request.input.expectedRevision,4);assert.equal(request.input.material.blocks[0].file.name,'renamed.png');assert.equal(request.input.material.blocks[0].file.path,file.path);assert.equal(request.input.material.blocks[2].name,'기존 이름 보존');assert.equal(s.preparation.materials[0].blocks[0].file.name,'p.png');
@@ -1531,10 +1532,10 @@ test('a solution side-problem grows below its source while both horizontal chain
 
 test('preparation choices explain every mode without a disclosure and update the summary without losing focus',async()=>{
  const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional'}},answers:[],mappings:[]},f=await projectFixture(opening);await f.click('project-tab','sessions');
- const before=f.app.innerHTML;assert.doesNotMatch(before,/scope-help|opening-guide|scope-required|scope-base|<details/);for(const text of ['입력해야 준비를 마칠 수 있어요.','비워 두어도 준비를 마칠 수 있어요.','이번 작성 화면에서는 묻지 않아요.'])assert.ok(before.includes(text));
- assert.ok(before.includes('이 게임을 만들고 싶은 이유'));assert.ok(!before.includes('현재 불편과 피해'));assert.match(before,/aria-describedby="scope-mode-help"/);assert.match(before,/<b>필수<\/b>/);assert.match(before,/<b>권장<\/b>/);assert.match(before,/<b>이번엔 제외<\/b>/);
- f.handlers.change({target:{name:'solution',value:'later',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.equal(f.app.innerHTML,before,'the form is not replaced while choosing');assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 0개/);assert.match(f.scopeSummary.innerHTML,/mode-later[\s\S]*게임을 만들 방법/);
- await f.submit({goal:'required',importance:'required',solution:'later'},true);assert.equal(f.inputs.at(-1).input.items.solution,'later');assert.equal(f.inputs.at(-1).input.expectedRevision,2);
+ const before=f.app.innerHTML;assert.doesNotMatch(before,/scope-help|opening-guide|scope-required|scope-base|<details/);for(const text of ['입력해야 준비를 마칠 수 있어요.','비워 두어도 준비를 마칠 수 있어요.'])assert.ok(before.includes(text));
+ assert.ok(before.includes('이 게임을 만들고 싶은 이유'));assert.ok(!before.includes('현재 불편과 피해'));assert.match(before,/aria-describedby="scope-mode-help"/);assert.match(before,/<b>필수<\/b>/);assert.match(before,/<b>권장<\/b>/);assert.doesNotMatch(before,/이번엔 제외|value="later"/);
+ f.handlers.change({target:{name:'solution',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.equal(f.app.innerHTML,before,'the form is not replaced while choosing');assert.match(f.scopeSummary.innerHTML,/필수 3개 \/ 권장 0개/);assert.match(f.scopeSummary.innerHTML,/mode-required[\s\S]*게임을 만들 방법/);
+ await f.submit({goal:'required',importance:'required',solution:'required'},true);assert.equal(f.inputs.at(-1).input.items.solution,'required');assert.equal(f.inputs.at(-1).input.expectedRevision,2);
 });
 
 test('page-specific evidence stays on the first filled problem page through preparation edits and meeting publication',()=>{
@@ -1565,4 +1566,10 @@ test('a rationale agenda attaches toward its problem even with an explicit chose
  const a=formDraft(null,null,card);a.fields.importance='현재 피해';a.links=[problem.id];a.stage='ready';const prepared=formSubmission(a),next={id:'n',uid:'u',roundId:'r',revision:1,content:prepared.answer,preparation:prepared.preparation,agenda:card,decision:{status:'accepted'}};
  const result=sharedGraph({...opening,sharedMappings:[base,next]},'problem-solving');assert.ok(result.edges.some(e=>e.from==='purpose:n'&&e.to===problem.id&&e.relation==='motivates'));assert.ok(!result.edges.some(e=>e.from===problem.id&&e.to==='purpose:n'));
  const added=sharedGraph({...opening,map:{nodes:{'added:r':{role:'importance',content:'추가 이유',from:[],to:[problem.id]}}}},'problem-solving');assert.ok(added.edges.some(e=>e.from==='added:r'&&e.relation==='motivates'));
+});
+
+test('editing old excluded preparation items offers optional instead and keeps the saved values untouched',async()=>{
+ const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'later',solution:'later'}},answers:[],mappings:[]},before=structuredClone(opening),f=await projectFixture(opening);
+ await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/value="later"|이번엔 제외/);assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);
+ f.handlers.change({target:{name:'importance',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 1개/);assert.match(f.scopeSummary.innerHTML,/mode-optional[\s\S]*게임을 만들 방법/);assert.deepEqual(opening,before);
 });

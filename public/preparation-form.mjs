@@ -8,10 +8,16 @@ import {materialPage,materialUrl,parentRole} from '../functions/preparation-grap
 export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',label:'인용문',icon:'quote'},{id:'image',label:'이미지',icon:'image'},{id:'file',label:'파일',icon:'file'}];
 export const MAX_FILE_BYTES=10*1024*1024;
 
-export function pickSource(root,sources,{t,esc,icon},select){
- const dialog=document.createElement('dialog');dialog.className='resource-picker';dialog.innerHTML=`<header><h3>${t('자료에서 가져오기')}</h3><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header><input type="search" aria-label="${t('자료 찾기')}" placeholder="${t('자료 찾기')}"><div class="resource-options">${sources.map((s,i)=>`<button type="button" data-source="${i}">${esc(s.material.text||s.material.blocks?.map(b=>b.file?.name||b.url||b.quote).filter(Boolean).join(' / ')||t('자료'))}</button>`).join('')}</div><p role="alert" data-error></p>`;root.append(dialog);dialog.showModal();
- dialog.addEventListener('input',()=>{const q=dialog.querySelector('input').value.toLocaleLowerCase();dialog.querySelectorAll('[data-source]').forEach(el=>el.hidden=!el.textContent.toLocaleLowerCase().includes(q));});
- dialog.addEventListener('click',async event=>{const button=event.target.closest('[data-source]');if(button&&!button.disabled){button.disabled=true;try{await select(sources[+button.dataset.source]);if(dialog.isConnected)dialog.close();}catch(err){button.disabled=false;dialog.querySelector('[data-error]').textContent=err.message;}}else if(event.target.closest('[data-close]'))dialog.remove();});dialog.addEventListener('close',()=>dialog.remove());
+export const sourceSearchText=source=>[source.material.text,...(source.material.blocks||[]).flatMap(b=>[b.file?.name,b.name,b.url,b.quote,b.source])].filter(Boolean).join(' ').toLocaleLowerCase();
+export function sourceTitle(material,t){return material.text||material.blocks?.map(b=>b.file?.name||b.name||b.url&&materialUrl(b.url)?.hostname||b.source||b.quote).find(Boolean)||t('자료');}
+export function sourcePreview(material,{t,esc,icon}){
+ const blocks=material.blocks||[],image=blocks.find(b=>b.kind==='image'&&b.file),details=blocks.filter(b=>b!==image).slice(0,2),kind=image?'image':blocks[0]?.kind||'file';
+ return `<span class="source-preview-head">${icon(kind==='quote'?'quote':kind)}<strong>${esc(sourceTitle(material,t))}</strong></span>${image?`<img class="source-preview-image" data-storage-src="${esc(image.file.path)}" alt="${esc(image.file.name)}">`:''}${details.map(detail=>`<span class="source-preview-detail">${esc(detail.file?.name||detail.quote||detail.url||'')}</span>`).join('')}`;
+}
+export function pickSource(root,sources,{t,esc,icon,rendered=()=>{}},select){
+ const dialog=document.createElement('dialog');dialog.className='resource-picker';dialog.setAttribute('aria-label',t('자료에서 가져오기'));dialog.innerHTML=`<header><h3>${t('자료에서 가져오기')}</h3><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header><input autofocus type="search" aria-label="${t('자료 찾기')}" placeholder="${t('자료 찾기')}"><div class="resource-options">${sources.map((s,i)=>`<button type="button" data-source="${i}" data-search="${esc(sourceSearchText(s))}">${sourcePreview(s.material,{t,esc,icon})}${icon('plus')}</button>`).join('')}</div><p data-empty ${sources.length?'hidden':''}>${t('가져올 자료가 없어요.')}</p><p role="alert" data-error></p>`;root.append(dialog);dialog.showModal();rendered(dialog);
+ dialog.addEventListener('input',()=>{const q=dialog.querySelector('input').value.toLocaleLowerCase();const rows=[...dialog.querySelectorAll('[data-source]')];for(const el of rows)el.hidden=!el.dataset.search.includes(q);dialog.querySelector('[data-empty]').hidden=rows.some(el=>!el.hidden);});
+ let busy=false;dialog.addEventListener('click',async event=>{const button=event.target.closest('[data-source]');if(button&&!busy){busy=true;button.disabled=true;try{await select(sources[+button.dataset.source]);if(dialog.isConnected)dialog.close();}catch(err){button.disabled=false;busy=false;dialog.querySelector('[data-error]').textContent=err.message;}}else if(event.target.closest('[data-close]'))dialog.close();});dialog.addEventListener('close',()=>dialog.remove());
 }
 
 function blockText(m){
@@ -44,14 +50,15 @@ export function renderMaterials(entry,options){
 // Only the description is prose. Attachments are drawn separately instead of inflating the card with full URLs.
 export const nodeDescription=node=>node.material&&node.originalContent===undefined?materialPage(node.material)?.text||'':node.content;
 export function renderNodeAssets(node,{t,esc,icon}){
-  if(node.temporary||node.removed)return '';
-  const blocks=[...(materialPage(node.material)?.blocks||[]),...(node.evidence||[]).flatMap(e=>e.material.blocks||[])];
-  return blocks.length?`<span class="node-assets">${blocks.map((m,index)=>{
-    if(m.kind==='image'&&m.file)return `<span class="node-asset-image"><img data-workspace-action="image-open" data-node="${esc(node.id)}" data-index="${index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false"></span>`;
-    if(m.kind==='link'&&materialUrl(m.url)){const url=materialUrl(m.url);return `<span class="node-asset-link" title="${esc(m.url)}">${icon('link')}<span><b>${esc(m.name||url.hostname)}</b>${m.name?`<small>${esc(url.hostname)}</small>`:''}</span></span>`;}
-    if(m.kind==='quote')return `<span class="node-asset-quote">${esc(m.quote)}${m.source?`<small>${esc(m.source)}</small>`:''}</span>`;
-    return m.file?`<span class="node-asset-file">${icon('file')}<span>${esc(m.file.name)}</span></span>`:'';
-  }).join('')}</span>`:'';
+ if(node.temporary||node.removed)return '';
+ const assets=blocks=>blocks.length?`<span class="node-assets">${blocks.map((m,index)=>{
+  if(m.kind==='image'&&m.file)return `<span class="node-asset-image"><img data-workspace-action="image-open" data-node="${esc(node.id)}" data-index="${index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false"></span>`;
+  if(m.kind==='link'&&materialUrl(m.url)){const url=materialUrl(m.url);return `<span class="node-asset-link" title="${esc(m.url)}">${icon('link')}<span><b>${esc(m.name||url.hostname)}</b></span></span>`;}
+  if(m.kind==='quote')return `<span class="node-asset-quote">${esc(m.quote)}${m.source?`<small>${esc(m.source)}</small>`:''}</span>`;
+  return m.file?`<span class="node-asset-file">${icon('file')}<span>${esc(m.file.name)}</span></span>`:'';
+ }).join('')}</span>`:'';
+ const own=assets(materialPage(node.material)?.blocks||[]),evidence=node.evidence||[];
+ return own+(evidence.length?`<span class="node-supports"><span class="node-supports-label">${t('근거')}</span>${evidence.map(e=>`<span class="node-support-item">${e.material.text?`<span class="node-support-title">${esc(e.material.text)}</span>`:''}${assets(e.material.blocks||[])}</span>`).join('')}</span>`:'');
 }
 // The card already shows the node's text, so the panel shows only what the card cannot: its attachments.
 export function renderNodeContent(node,options){
@@ -207,7 +214,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     if(action==='another'&&d.stage==='ready'){addAnother?.();return;}
     if(action==='evidence-add'){activeMaterial=d.materials.length;d.materials.push({text:'',blocks:[],...(role==='evidence'?{}:{target:{role,index:+target.dataset.answerIndex}})});changed();render();return;}
     if(action==='evidence-reuse'){
-      pickSource(root,resources,{t,esc,icon},s=>{d.materials.push({...structuredClone(s.material),sourceId:s.id,target:{role,index:+target.dataset.answerIndex}});changed();render();});return;
+      pickSource(root,resources,{t,esc,icon,rendered},s=>{d.materials.push({...structuredClone(s.material),sourceId:s.id,target:{role,index:+target.dataset.answerIndex}});changed();render();});return;
     }
     if(action==='evidence-remove'){d.materials.splice(activeMaterial,1);if(!d.materials.length)d.fields.evidence='';changed();render();return;}
     if(action==='image-edit'){

@@ -919,5 +919,20 @@
   "이 문제가 실제로 있는지 어떻게 확인할까요?": "How will you check that this problem exists?",
   "기대하는 변화를 어떻게 측정할까요?": "How will you measure the expected change?",
   "주어진 조건에서 이 기술을 구현할 수 있는지 어떻게 확인할까요?": "How will you test feasibility under the project constraints?",
-  "근거 빼기": "Remove reference"
+  "근거 빼기": "Remove reference",
+  "일정": "Schedule",
+  "슬라이드": "Slides",
+  "아이디어 보기": "Idea views",
+  "사용처": "Used in",
+  "아직 연결된 노드가 없어요.": "No linked nodes yet.",
+  "가져올 자료가 없어요.": "No matching sources.",
+  "슬라이드 추가": "Add slide",
+  "새 슬라이드": "New slide",
+  "슬라이드 제목": "Slide title",
+  "슬라이드 지우기": "Delete slide",
+  "슬라이드에서 빼기": "Remove from slide",
+  "노드를 골라 슬라이드에 담으세요.": "Choose nodes to build your slide.",
+  "노드": "Nodes",
+  "노드 찾기": "Find nodes",
+  "고를 노드가 없어요.": "No matching nodes."
 }
