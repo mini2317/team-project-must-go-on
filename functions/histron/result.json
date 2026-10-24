@@ -1,0 +1,21 @@
+{
+  "role": "result",
+  "about": "실제로 확인한 내용만 적어 주세요. 아직 실행하지 않았다면 비워 두세요.",
+  "label": "검증 결과",
+  "relation": "reports_result",
+  "next": [],
+  "icon": "check",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

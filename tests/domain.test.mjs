@@ -1,0 +1,88 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {formDraft,formSubmission} from '../public/preparation-form.mjs';
+import {preparationGraph,graphResources} from '../functions/preparation-graph.mjs';
+import {preparationInput,handleWorkspace} from '../functions/workspace.mjs';
+import {agendaCards} from '../functions/agendas.mjs';
+import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
+import {JEV_MODEL} from '../functions/crisper-jev.mjs';
+
+function prepared(){
+  const d=formDraft();Object.assign(d.fields,{problem:'준비한 의견을 비교하기 어렵다',importance:'결정이 늦어진다',solution:'의견을 모아서 비교한다',effect:'결정 시간을 줄인다'});
+  d.extras.importance=['팀장이 부담을 떠안는다'];d.extras.solution=['기준을 함께 정한다'];d.extras.effect=['팀원 참여가 늘어난다','다음 논의를 찾는다'];d.stage='ready';return d;
+}
+function mapping(d,id='a'){const s=formSubmission(d);return {id,roundId:id,uid:'one',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}};}
+const graph=d=>preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[mapping(d)]},'problem-solving');
+test('a problem owns all accepted reasons, solutions and effects without pairing siblings',()=>{
+  const d=prepared(),m=graph(d),p=m.nodes.find(n=>n.role==='problem');
+  assert.equal(m.nodes.filter(n=>n.role==='solution'&&!n.temporary).length,2);
+  assert.equal(m.nodes.filter(n=>n.role==='effect'&&!n.temporary).length,3);
+  assert.equal(m.edges.length,7);
+  for(const e of m.edges){const a=m.nodes.find(n=>n.id===e.from),b=m.nodes.find(n=>n.id===e.to);assert.ok(a.role==='importance'?b.id===p.id:a.id===p.id);}
+  assert.equal(preparationInput(formSubmission(d).preparation,formSubmission(d).answer).topology,'problem-branches-v2');
+});
+test('an effect stays directly on the problem when no solution has been prepared',()=>{
+  const d=prepared();d.fields.solution='';d.extras.solution=[];const m=graph(d),p=m.nodes.find(n=>n.role==='problem');
+  for(const n of m.nodes.filter(n=>n.role==='effect'))assert.ok(m.edges.some(e=>e.from===p.id&&e.to===n.id));
+  const old=mapping(d);delete old.preparation.topology;const legacy=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[old]},'problem-solving');
+  assert.ok(legacy.edges.some(e=>legacy.nodes.find(n=>n.id===e.from)?.role==='solution'&&legacy.nodes.find(n=>n.id===e.to)?.role==='effect'));
+});
+test('one reused source has two exact uses without evidence nodes or crossed page links',()=>{
+  const d=prepared(),material={text:'학생 설문',blocks:[{kind:'link',url:'https://example.org/survey'}]};
+  d.materials=[{...material,sourceId:'survey',target:{role:'importance',index:1}},{...material,sourceId:'survey',target:{role:'effect',index:2}}];
+  const m=graph(d),sources=graphResources(m);
+  assert.equal(m.nodes.filter(n=>n.role==='evidence').length,0);assert.equal(sources.length,1);assert.equal(sources[0].uses.length,2);
+  assert.equal(m.nodes.find(n=>n.content==='팀장이 부담을 떠안는다').evidence.length,1);
+  assert.equal(m.nodes.find(n=>n.content==='다음 논의를 찾는다').evidence.length,1);
+  assert.equal(m.nodes.find(n=>n.content==='결정이 늦어진다').evidence,undefined);
+});
+test('a different problem is a separate proposal; a current form cannot smuggle another problem page',()=>{
+  const d=prepared();d.extras.problem=['다른 문제'];const s=formSubmission(d);
+  assert.throws(()=>preparationInput(s.preparation,s.answer),/새 안/);
+});
+test('main discussions can be repeated and verification reads the chosen target and constraints',()=>{
+  const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())],board:{deadline:'2026-11-30',conditions:'팀원 4명'}};
+  const cards=agendaCards(opening,'problem-solving');assert.ok(cards.some(c=>c.main&&c.topology==='problem-branches-v2'));
+  assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v1').length,2);
+  const effect=preparationGraph(opening,'problem-solving').nodes.find(n=>n.role==='effect'),verify=cards.find(c=>c.id==='verify:'+effect.id);
+  assert.deepEqual(verify.constraints,{deadline:'2026-11-30',conditions:'팀원 4명'});assert.deepEqual(verify.roles,['verification','criterion','result']);
+});
+test('a shared technology remains one node and each solution keeps its own selection reasons',async()=>{
+  const base=mapping(prepared()),initial=graph(prepared()),solutions=initial.nodes.filter(n=>n.role==='solution');
+  const detail=(target,reason,ref)=>{const a={targetId:target,topology:'solution-details-v1',roles:['technology','technologyReason','difference','flow']},d=formDraft(null,null,a);Object.assign(d.fields,{technology:'기존 분류 모델 미세조정',technologyReason:reason,difference:'프로젝트 맥락 제공',flow:'입력 → 비교 → 결정'});if(ref)d.nodeRefs.technology=[ref];const m=mapping(d,reason);return {...m,agenda:a};};
+  const first=detail(solutions[0].id,'작은 데이터로 조정'),one=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,first]},'problem-solving'),technology=one.nodes.find(n=>n.role==='technology');
+  const second=detail(solutions[1].id,'서버 비용 절감',technology.id),combined=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,first,second]},'problem-solving');
+  assert.equal(combined.nodes.filter(n=>n.role==='technology').length,1);
+  const removed=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,first,second],map:{removals:{[technology.id]:{by:'owner'}}}},'problem-solving');assert.equal(removed.nodes.filter(n=>n.role==='technology').length,1);assert.ok(removed.nodes.find(n=>n.id===technology.id).temporary);assert.ok(solutions.every(s=>removed.edges.some(e=>e.from===s.id&&e.to===technology.id)));
+  for(const s of solutions)assert.ok(combined.edges.some(e=>e.from===s.id&&e.to===technology.id));
+  const context=discussionContext(combined,solutions[0].id,{deadline:'2026-11-30',conditions:'GPU 없음'});
+  assert.ok(context.nodes.some(n=>n.content==='작은 데이터로 조정'));assert.ok(!context.nodes.some(n=>n.content==='서버 비용 절감'));assert.ok(context.nodes.some(n=>n.role==='constraint'));
+  let state;await recommendQuestions(combined,solutions[0].id,{conditions:'GPU 없음'},'test-only',async(_,init)=>{state=JSON.parse(init.body).state;return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:Object.fromEntries(['training','dataReady','reuse','valueReady'].map(id=>[id,{type:'noul',noul:.5}]))})};});assert.ok(state.nodes.some(n=>n.excerpt==='결정이 늦어진다'));assert.ok(state.nodes.some(n=>n.excerpt==='작은 데이터로 조정'));assert.ok(!state.nodes.some(n=>n.excerpt==='서버 비용 절감'));
+});
+test('technical questions use bounded CRISPER/Jev checks; uncertainty does not become an agenda',async()=>{
+  const model={nodes:[{id:'s',role:'solution',content:'의견 비교'},{id:'t',role:'technology',content:'기존 BERT를 미세조정',scopeId:'s'}],edges:[{from:'s',to:'t',relation:'uses_technology'}]};let request;
+  const fetcher=async(_,init)=>{request=JSON.parse(init.body);return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:{training:{type:'noul',noul:.95},dataReady:{type:'noul',noul:.05},reuse:{type:'noul',noul:.5},valueReady:{type:'noul',noul:.1}}})};};
+  const result=await recommendQuestions(model,'s',{deadline:'2026-11-30',conditions:'GPU 없음'},'test-only',fetcher);
+  assert.deepEqual(result.cards.map(c=>c.role),['dataPlan']);assert.ok(request.state.nodes.some(n=>n.role==='constraint'));assert.match(request.questions.training.instructions,/explicitly require/);
+  const long=structuredClone(model);long.nodes[1].content='긴 글'.repeat(401);await assert.rejects(recommendQuestions(long,'s',null,'test-only',()=>{throw Error('must not call');}),/읽을 내용/);
+});
+test('source edits affect the current map while the saved meeting attachment snapshot is unchanged',()=>{
+  const d=prepared(),source={text:'설문 결과',blocks:[{kind:'link',url:'https://example.org/old'}]};d.materials=[{...source,sourceId:'survey',target:{role:'effect',index:0}}];const m=mapping(d);
+  const stored={survey:{revision:2,material:{...source,blocks:[{kind:'link',url:'https://example.org/new'}]}}};
+  const current=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources:stored}},'problem-solving'),historical=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[m]},'problem-solving');
+  assert.equal(current.references[0].material.blocks[0].url,'https://example.org/new');assert.equal(historical.references[0].material.blocks[0].url,'https://example.org/old');
+});
+test('question recommendations recheck permission and constraints after model I/O before storing cards',async()=>{
+ const id='a'.repeat(32),data=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};let calls=0;
+ const request=uid=>({auth:{uid},data:{expectedUid:uid,action:'questions.recommend',input:{projectId:id,nodeId:'solution',expectedRevision:0,boardRevision:0}}});
+ const services={recommendQuestions:async()=>{calls++;data.get(`tmgo_projects/${id}`).board={revision:1};return {cards:[]};}};
+ await assert.rejects(handleWorkspace(request('member'),db,services),/소유자/);assert.equal(calls,0);
+ await assert.rejects(handleWorkspace(request('owner'),db,services),/제약조건이 바뀌었어요/);assert.equal(calls,1);assert.equal(data.get(`tmgo_projects/${id}`).questionSuggestions,undefined);
+ delete data.get(`tmgo_projects/${id}`).board;services.recommendQuestions=async()=>{data.get(`tmgo_projects/${id}`).mapMemos={note:{id:'note',content:'회의에서 달라진 맥락',parentId:null,by:'owner'}};return {cards:[]};};await assert.rejects(handleWorkspace(request('owner'),db,services),/판단이나 제약조건/);
+});
+
+test('published evidence can be attached and detached without changing the saved mapping',()=>{
+ const d=prepared(),m=mapping(d),base=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[m]},'problem-solving'),target=base.nodes.find(n=>n.role==='effect'),resources={survey:{revision:1,material:{text:'검증 설문',blocks:[]}}},opening={schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,resourceUses:{one:{nodeId:target.id,sourceId:'survey',state:'attached'}}}};
+ assert.equal(preparationGraph(opening,'problem-solving').nodes.find(n=>n.id===target.id).evidence.length,1);opening.map.resourceUses.one.state='removed';assert.equal(preparationGraph(opening,'problem-solving').nodes.find(n=>n.id===target.id).evidence,undefined);assert.equal(m.preparation.materials,undefined);
+});

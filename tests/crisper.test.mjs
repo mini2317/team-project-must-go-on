@@ -29,7 +29,7 @@ test('the server check refuses plans that break the type order or fill a slot th
 test('a 해결법 can lead to a new 문제 that grows its own chain, without loops',()=>{
   const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('i','importance','결정이 늦어진다'),node('s','solution','투표로 정한다'),node('e','effect','결정이 빨라진다'),node('q','problem','투표를 안 하는 사람이 생긴다')],
     edges:[{from:'i',to:'p'},{from:'p',to:'s'},{from:'s',to:'e'}]};
-  assert.deepEqual(nextRoles('solution'),['effect','problem']);
+  assert.deepEqual(nextRoles('solution'),['problem','technology','difference','flow']);
   const plan=additionPlan(two,{mode:'append',from:'s',role:'problem'});
   assert.deepEqual(plan,{drafts:[{role:'problem',from:['s'],to:[]}],gap:{role:'solution',from:['draft:0'],to:[]}},'the new problem leaves its solution slot');
   assert.ok(checkPlan(two,plan));
@@ -44,7 +44,7 @@ test('a 해결법 can lead to a new 문제 that grows its own chain, without loo
 
 test('agenda recommendation actually evaluates CRISPER rules instead of only exporting their helpers',async()=>{
  const {agendaCards}=await import('../functions/agendas.mjs'),{formDraft,formSubmission}=await import('../public/preparation-form.mjs');
- const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'불편',effect:'변화'});d.stage='ready';const prepared=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',content:prepared.answer,preparation:prepared.preparation,decision:{status:'accepted'}}]};
+ const d=formDraft();delete d.topology;Object.assign(d.fields,{problem:'문제',importance:'불편',effect:'변화'});d.stage='ready';const prepared=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',content:prepared.answer,preparation:prepared.preparation,decision:{status:'accepted'}}]};
  assert.ok(agendaCards(opening,'problem-solving').some(c=>c.subSession==='bridge'));
  const bridge=rule('bridge'),previous=bridge.focus.role;try{bridge.focus.role='memo';assert.ok(!agendaCards(opening,'problem-solving').some(c=>c.subSession==='bridge'));}finally{bridge.focus.role=previous;}
 });

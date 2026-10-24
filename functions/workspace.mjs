@@ -1,9 +1,10 @@
+import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
 import {agendaCards,preparationCards} from './agendas.mjs';
-import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole} from './preparation-graph.mjs';
+import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole,graphResources} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
@@ -34,17 +35,20 @@ export function profileInput(value) {
 }
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
-  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials']:[])]);
+  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials']:[])]);
+  if(value.topology!==undefined&&(![FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)||!['problem-branches-v2','solution-details-v1','verification-v1','single-slot-v2'].includes(value.topology)))error('invalid-argument','준비 구조를 확인해 주세요.');
   if(value.links!==undefined&&(!Array.isArray(value.links)||!value.links.length||value.links.length>5||value.links.some(id=>typeof id!=='string'||!id||id.length>300)||new Set(value.links).size!==value.links.length))error('invalid-argument','연결할 노드를 확인해 주세요.');
   if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   if([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)&&!['write','ready'].includes(value.stage))error('invalid-argument','폼의 준비 단계를 확인해 주세요.');
   // Every slot can take several answers (pages); each is its own node.
   const counts={};for(const span of value.spans)counts[span?.label]=(counts[span?.label]||0)+1;
+  if(value.topology==='problem-branches-v2'&&(counts.problem||0)>1)error('invalid-argument','다른 문제는 새 안으로 적어 주세요.');
   if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
-    object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent']:[])]);
+    object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent','referenceId']:[])]);
+    if(span.referenceId!==undefined&&(!['technology','flow'].includes(span.label)||typeof span.referenceId!=='string'||span.referenceId.length>300))error('invalid-argument','공유할 노드를 확인해 주세요.');
     // A page may name which answer of the question before it it continues, when that question has two or more answers.
     if(span.parent!==undefined){const before=parentRole(span.label);if(!before||!Number.isSafeInteger(span.parent)||span.parent<0||span.parent>=(counts[before]||0)||(counts[before]||0)<2)error('invalid-argument','이어지는 답을 확인해 주세요.');}
     if(!(purpose?preparationDefinition(value.schema).map(item=>item.id):['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
@@ -52,13 +56,13 @@ export function preparationInput(value,raw) {
   }).sort((a,b)=>a.start-b.start);
   if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
   for(const key of [contentKey,'reason'])if(typeof value[key]!=='string'||value[key].length>(key===contentKey?4000:2000))error('invalid-argument','입력 내용의 길이를 확인해 주세요.');
-  return {...(purpose?{schema:value.schema}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{})};
+  return {...(purpose?{schema:value.schema}:{}),...(value.topology?{topology:value.topology}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{})};
 }
 // Evidence pages beside the evidence spans, in the same order. Each page is blocks: text, an http(s) link, a quote with its source, or an uploaded file's reference.
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
   // A page needs a description or at least one block; the description is optional when there are blocks.
-  return value.map(page=>{object(page,['blocks','text','target']);if(page.target!==undefined){object(page.target,['role','index']);if(!['problem','importance','solution','effect','goal','memo'].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),blocks:page.blocks.map(blockInput)};});
+  return value.map(page=>{object(page,['blocks','text','target','id','sourceId']);for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),blocks:page.blocks.map(blockInput)};});
 }
 function blockInput(m){
     object(m,['kind','text','url','quote','source','file','name']);if(m.name!==undefined&&(typeof m.name!=='string'||!m.name.trim()||m.name.length>200))error('invalid-argument','자료 이름을 확인해 주세요.');
@@ -114,13 +118,14 @@ const meetingTargets=candidate=>{
   const root=`purpose:${candidate.id}`;
   // A sub-session answer is one proposal over several slots: the first slot is the root, the rest can be judged apart.
   if(candidate.preparation.schema===AGENDA_SCHEMA)return [root,...candidate.preparation.spans.slice(1).map((span,i)=>`${root}:${span.label}:${i+1}`)];
-  return [root,...candidate.preparation.spans.map((span,i)=>`${root}:${span.label}:${i}`)];
+  return [root,...candidate.preparation.spans.flatMap((span,i)=>candidate.preparation.topology==='problem-branches-v2'&&span.label==='evidence'?[]:[`${root}:${span.label}:${i}`])];
 };
-const mapState=project=>({revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{},nodes:project.mapNodes||{},links:project.mapLinks||{},log:project.mapLog||[]});
+const mapState=project=>({resourceUses:project.resourceUses||{},resources:project.resources||{},revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{},nodes:project.mapNodes||{},links:project.mapLinks||{},log:project.mapLog||[]});
 // Every map change is logged with who, when, and what it was before and after; nodes are kept as short snapshots so the log reads after they change.
 const snapshot=node=>node&&{id:node.id,label:node.label||'',content:String(node.content||'').slice(0,120)};
 const logged=(project,uid,now,entry)=>({mapLog:[...(project.mapLog||[]),{id:randomBytes(6).toString('hex'),at:now,by:uid,...entry}].slice(-300)});
 const activeTarget=(project,id)=>typeof id==='string'&&project.openingMeeting?.phase==='active'&&(project.openingMeeting.candidates.some(c=>belongsTo(c,id))||Object.hasOwn(project.openingMeeting.memos||{},id));
+const resourceCatalog=project=>graphResources(projectGraph(project),project.resources);
 const projectGraph=project=>preparationGraph({schema:'purpose-v1',answers:[],meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType);
 // Meeting editors use frozen candidates, without publishing them to the shared map.
 const meetingGraph=project=>{const m=project.openingMeeting;return preparationGraph({schema:'purpose-v1',legacyTopology:!m.topology,answers:[],mappings:m.candidates.map(c=>m.links?.[c.id]?{...c,links:m.links[c.id]}:c),requirements:m.requirements,decisions:m.decisions,edits:m.edits,memos:{...m.contextMemos,...m.memos},removals:m.removals},project.projectType);};
@@ -128,7 +133,7 @@ const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):pro
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='memos.recommend'?5:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=['memos.recommend','questions.recommend'].includes(action)?5:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -141,7 +146,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -159,6 +164,45 @@ export async function handleWorkspace(request,db,services={}) {
     return {profile:ownProfile((await profileRef.get()).data())};
   }
   const profile=(await profileRef.get()).data();onboard(profile);
+  if(action==='sources.attach'||action==='sources.detach'){
+    object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0))error('failed-precondition','맵이 바뀌었어요. 다시 열어 주세요.');
+      const graph=projectGraph(project),node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind)),source=resourceCatalog(project).find(s=>s.id===input.sourceId);
+      if(!node||!source)error('not-found','자료와 대상 노드를 확인해 주세요.');if(input.sourceRevision!==source.revision)error('failed-precondition','자료가 바뀌었어요. 다시 골라 주세요.');
+      const now=Date.now(),key=hash(node.id+'>'+source.id).slice(0,24),update={resources:{...project.resources,[source.id]:{material:source.material,revision:source.revision}},resourceUses:{...project.resourceUses,[key]:{nodeId:node.id,sourceId:source.id,state:action==='sources.attach'?'attached':'removed'}},mapRevision:input.expectedRevision+1,updatedAt:now,...logged(project,uid,now,{type:'material.edit',before:snapshot(node)})};
+      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {map:mapState(next),resources:resourceCatalog(next)};
+    });
+  }
+  if(action==='project-data.save'||action==='sources.save'){
+    object(input,['projectId','expectedRevision',...(action==='sources.save'?['sourceId','material']:['kind','value'])]);
+    if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','저장 버전을 확인해 주세요.');
+    const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);let update;
+      if(action==='sources.save'){
+        const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
+        if(input.sourceId&&!previous)error('not-found','자료를 찾지 못했어요.');
+        if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','자료가 바뀌었어요. 다시 열어 주세요.');
+        object(input.material,['text','blocks']);const material=materialsInput([input.material],1)[0];
+        for(const block of material.blocks)if(block.file&&!block.file.path.startsWith(`projects/${id}/files/${uid}/`)&&!previous?.material.blocks.some(b=>b.file?.path===block.file.path&&b.file.size===block.file.size&&b.file.type===block.file.type))error('permission-denied','프로젝트에 올린 파일을 골라 주세요.');
+        const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');
+        update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
+      }else{
+        if(!['board','outline'].includes(input.kind))error('invalid-argument','화면을 확인해 주세요.');
+        if((project[input.kind]?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
+        const value=input.value;
+        if(input.kind==='board'){
+          object(value,['deadline','conditions']);if(typeof value.deadline!=='string'||value.deadline&&!/^\d{4}-\d{2}-\d{2}$/.test(value.deadline)||value.deadline&&(Number.isNaN(Date.parse(value.deadline))||new Date(value.deadline).toISOString().slice(0,10)!==value.deadline)||typeof value.conditions!=='string'||value.conditions.length>6000)error('invalid-argument','제약조건을 확인해 주세요.');
+        }else{
+          object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
+          const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
+          const ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds']);if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
+        }
+        update={[input.kind]:{...value,revision:input.expectedRevision+1},updatedAt:Date.now()};
+      }
+      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
+    });
+  }
   if(action==='projects.create') {
     object(input,['name','projectType','requestId']);
     const name=required(input.name,'프로젝트 이름',100);
@@ -214,7 +258,14 @@ export async function handleWorkspace(request,db,services={}) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+  }
+  if(action==='questions.recommend'){
+    object(input,['projectId','nodeId','expectedRevision','boardRevision']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    const check=project=>{joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 다음 질문을 추천받을 수 있어요.');if(input.expectedRevision!==(project.mapRevision||0)||input.boardRevision!==(project.board?.revision||0))error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');};
+    const project=(await ref.get()).data();check(project);if(!services.recommendQuestions)error('failed-precondition','질문 추천을 연결하지 못했어요.');
+    const graph=projectGraph(project),graphHash=hash(JSON.stringify(graph)),result=await services.recommendQuestions(graph,input.nodeId,project.board);
+    return db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();check(current);if(hash(JSON.stringify(projectGraph(current)))!==graphHash)error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');const questionSuggestions={model:result.model||null,programId:result.programId||null,programVersion:result.programVersion||null,graphHash,mapRevision:input.expectedRevision,boardRevision:input.boardRevision,cards:result.cards};const update={questionSuggestions};meetingSize(current,update);tx.update(ref,update);return {...result,questionSuggestions};});
   }
   if(['map.material','map.image','map.edit','map.remove','map.memo','map.add','map.link','memos.recommend'].includes(action)){
     object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:['nodeId'])]);
@@ -251,6 +302,7 @@ export async function handleWorkspace(request,db,services={}) {
           if(activeTarget(project,node.id)){const previous=project.openingMeeting,meeting={...previous,...(empty?{removals:{...previous.removals,[node.id]:removal}}:{edits:{...previous.edits,[node.id]:{...previous.edits?.[node.id],...edit}}}),revision:previous.revision+1,updatedAt:now};update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};}
           update={...(empty?{mapRemovals:{...project.mapRemovals,[node.id]:removal}}:{mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],...edit}}}),...logged(project,uid,now,{type:empty?'node.remove':'material.edit',before:snapshot(node)})};
         }
+        if(!pending&&nodeRole(node)==='evidence'&&project.resources?.['node:'+node.id])update.resources={...project.resources,['node:'+node.id]:{material,revision:project.resources['node:'+node.id].revision+1}};
       }else if(action==='map.image'){
         roundInput(project,input);
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary),page=materialPage(node?.material);
@@ -265,6 +317,7 @@ export async function handleWorkspace(request,db,services={}) {
           update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
         }
         update={mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],...edit}},...logged(project,uid,now,{type:'image.edit',before:snapshot(node),fileBefore:page.blocks[input.index].file.name,fileAfter:block.file.name})};
+        if(project.resources?.['node:'+node.id])update.resources={...project.resources,['node:'+node.id]:{material,revision:project.resources['node:'+node.id].revision+1}};
       }else if(action==='map.edit'||action==='map.remove'){
         // Writing into an empty slot fills it; removing needs a node that is actually there.
         const node=graph.nodes.find(n=>n.id===input.nodeId&&(action==='map.edit'||!n.temporary)&&n.kind!=='question');
@@ -311,7 +364,7 @@ export async function handleWorkspace(request,db,services={}) {
         const ids=plan.drafts.map(d=>d.gapId||'added:'+randomBytes(12).toString('hex')),real=id=>id.startsWith('draft:')?ids[+id.slice(6)]:id,fills={},links={...project.mapLinks};let removals=project.mapRemovals;
         plan.drafts.forEach((draft,i)=>{
           if(draft.gapId){fills[draft.gapId]={...project.mapEdits?.[draft.gapId],content:texts[i],by:uid,updatedAt:now};if(removals?.[draft.gapId]){removals={...removals};delete removals[draft.gapId];}return;}
-          nodes[ids[i]]={role:draft.role,content:texts[i],from:draft.from.map(real),to:draft.to.map(real),...stamp};
+          nodes[ids[i]]={...(graph.nodes.find(n=>n.id===input.nodeId)?.topology?{topology:graph.nodes.find(n=>n.id===input.nodeId).topology,scopeId:graph.nodes.find(n=>n.id===input.nodeId).scopeId||input.nodeId}:{}),role:draft.role,content:texts[i],from:draft.from.map(real),to:draft.to.map(real),...stamp};
         });
         for(const link of plan.links||[])links[hash(`${link.from}>${link.to}`).slice(0,24)]={from:link.from,to:link.to,state:'added',by:uid,at:now};
         if(plan.gap)nodes['added:'+randomBytes(12).toString('hex')]={role:plan.gap.role,gap:true,from:plan.gap.from.map(real),to:[],...stamp};
@@ -456,7 +509,7 @@ export async function handleWorkspace(request,db,services={}) {
       // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
       // changes then no longer alter how this record reads, and the rest of the map is not copied into it.
       const owns=(mid,id)=>id===`purpose:${mid}`||id.startsWith(`purpose:${mid}:`)||id.startsWith(`gap:purpose:${mid}:`),reach=new Set();
-      for(const c of meeting.candidates){reach.add(`purpose:${c.id}`);if(c.agenda?.targetId)reach.add(c.agenda.targetId);}
+      for(const c of meeting.candidates){for(const span of c.preparation.spans)if(span.referenceId)reach.add(span.referenceId);reach.add(`purpose:${c.id}`);if(c.agenda?.targetId)reach.add(c.agenda.targetId);}
       const touches=id=>reach.has(id)||meeting.candidates.some(c=>owns(c.id,id));let size;
       do{size=reach.size;
         for(const l of Object.values(project.mapLinks||{}))if(touches(l.from)||touches(l.to)){reach.add(l.from);reach.add(l.to);}
@@ -467,8 +520,11 @@ export async function handleWorkspace(request,db,services={}) {
       meeting.map={nodes:pick(project.mapNodes),edits:pick(project.mapEdits),removals:pick(project.mapRemovals),links:Object.fromEntries(Object.entries(project.mapLinks||{}).filter(([,l])=>kept(l.from)&&kept(l.to))),context};
       const mappings={...project.openingSharedMappings};
       for(const mapping of meetingMappings(meeting))mappings[mapping.id]=mapping;
-      const update={openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
-      meetingSize(project,update);tx.update(ref,update);return {meeting,sharedMappings:Object.values(mappings)};
+      const published={...project,openingSharedMappings:mappings},sources=resourceCatalog(published),resources={...project.resources};for(const source of sources)if(!resources[source.id])resources[source.id]={material:source.material,revision:source.revision||0};
+      meeting.map.resourceUses=Object.fromEntries(Object.entries(project.resourceUses||{}).filter(([,use])=>kept(use.nodeId)));
+      const usedSources=new Set(sources.filter(s=>s.uses.some(use=>kept(use.nodeId))).map(s=>s.id));meeting.map.resources=Object.fromEntries(Object.entries(resources).filter(([id])=>usedSources.has(id)));
+      const update={questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+      meetingSize(project,update);tx.update(ref,update);return {meeting,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings)};
     });
   }
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.
@@ -500,7 +556,7 @@ export async function handleWorkspace(request,db,services={}) {
       const meeting=project.openingMeeting,plan=project.agendaPlan||{revision:0,choices:{}};
       if(input.mapRevision!==undefined&&(!Number.isSafeInteger(input.mapRevision)||input.mapRevision!==(project.mapRevision||0)))error('failed-precondition','맵이 바뀌었습니다. 안건을 다시 선택해 주세요.');
       if((meeting?.id||null)!==(input.meetingId||null)||!choosing&&meeting?.phase==='active'||plan.revision!==input.expectedRevision)error('failed-precondition','회의나 안건 목록이 바뀌었습니다. 새로고침해 주세요.');
-      const available=preparationCards({schema:'purpose-v1',agendas:projectAgendas(project),sharedMappings:Object.values(project.openingSharedMappings||{}),answers:[],map:mapState(project),meeting:project.openingMeeting},project.projectType),cards=ids.map(id=>available.find(card=>card.id===id));
+      const available=preparationCards({schema:'purpose-v1',questionSuggestions:project.questionSuggestions,board:project.board,agendas:projectAgendas(project),sharedMappings:Object.values(project.openingSharedMappings||{}),answers:[],map:mapState(project),meeting:project.openingMeeting},project.projectType),cards=ids.map(id=>available.find(card=>card.id===id));
       if(cards.some(card=>!card))error('failed-precondition','연결된 판단이 바뀌었습니다. 안건을 다시 선택해 주세요.');
       const choices={...plan.choices,...Object.fromEntries(ids.map(id=>[id,choosing?input.choice:'started']))},nextPlan={revision:plan.revision+1,choices};
       if(choosing){if(Object.values(choices).filter(c=>c==='queued').length>20)error('resource-exhausted','준비할 안건은 한 번에 20개까지 담을 수 있습니다.');const update={agendaPlan:nextPlan,updatedAt:Date.now()};meetingSize(project,update);tx.update(ref,update);return {plan:nextPlan};}
@@ -553,13 +609,17 @@ export async function handleWorkspace(request,db,services={}) {
       if(openingPhase(project)!=='active')error('failed-precondition','준비 범위를 정하고 세션을 시작해 주세요.');
       const agenda=answerAgenda(project,input);
       if(projectAgendas(project).length?(!agenda||preparation?.schema!==AGENDA_SCHEMA||preparation.spans.some(span=>span.label!=='evidence'&&!agendaRoles(agenda).includes(span.label))):input.agendaId!==undefined||preparation?.schema===AGENDA_SCHEMA)error('invalid-argument','현재 안건에 맞는 준비 내용을 보내 주세요.');
-      if(preparation?.materials?.some(page=>page.blocks.some(m=>m.file&&!m.file.path.startsWith(`projects/${projectId(input.projectId)}/files/${uid}/`))))error('permission-denied','이 프로젝트에 직접 올린 파일만 붙일 수 있어요.');
+      if(!agenda&&preparation?.topology&&preparation.topology!=='problem-branches-v2')error('invalid-argument','문제정의 준비 구조를 확인해 주세요.');
+      if(agenda?.topology&&preparation?.topology!==agenda.topology)error('invalid-argument','안건의 준비 구조가 바뀌었어요. 다시 열어 주세요.');
+      const previous=input.proposalId?project.openingProposals?.[input.proposalId]:project.openingAnswers?.[uid];
+      for(const page of preparation?.materials||[]){if(page.id&&!page.sourceId&&resourceCatalog(project).some(s=>s.id===page.id)&&!previous?.preparation?.materials?.some(m=>m.id===page.id))error('invalid-argument','자료에서 기존 출처를 골라 주세요.');const source=page.sourceId&&resourceCatalog(project).find(s=>s.id===page.sourceId);if(page.sourceId&&(!source||!isDeepStrictEqual(source.material.blocks,page.blocks)||String(source.material.text||'').trim()!==String(page.text||'').trim()))error('failed-precondition','자료가 바뀌었어요. 다시 골라 주세요.');if(page.blocks.some(m=>m.file&&!m.file.path.startsWith(`projects/${input.projectId}/files/${uid}/`)&&!source?.material.blocks.some(b=>b.file?.path===m.file.path&&b.file.size===m.file.size&&b.file.type===m.file.type)))error('permission-denied','프로젝트 자료에서 파일을 골라 주세요.');}
+      for(const span of preparation?.spans||[])if(span.referenceId){const source=projectGraph(project).nodes.find(n=>n.id===span.referenceId&&!n.temporary&&nodeRole(n)===span.label);if(!source||source.content!==input.answer.slice(span.start,span.end))error('failed-precondition','공유할 노드가 바뀌었어요. 다시 골라 주세요.');}
       if(preparation?.links){const graph=projectGraph(project),role=preparation.spans[0]?.label,allowed=new Set([...linkOptions(graph,role).map(n=>n.id),...suggestedLinks(graph,agenda)]);if(preparation.links.some(id=>!allowed.has(id)))error('invalid-argument','이 판단과 이어질 수 있는 노드를 골라 주세요.');}
       if(preparation&&!isPreparationSchema(preparation.schema)&&project.projectType!=='problem-solving')error('invalid-argument','문제 해결 프로젝트에서만 원문을 정리할 수 있습니다.');
       if(preparation&&(preparation.stage==='ready'||action==='projects.connect')){const missing=missingPreparation(preparation,input.answer,answerRequirements(project,input));if(missing.length)error('invalid-argument','필수 항목을 입력해 주세요: '+missing.map(item=>item.label).join(' / '));}
       if(action==='projects.connect'&&(!preparation||preparation.stage!=='review'||!input.answer.trim()))error('invalid-argument','맵에 연결할 원문과 정리를 확인해 주세요.');
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
-      const previous=input.proposalId?project.openingProposals?.[input.proposalId]:project.openingAnswers?.[uid];
+
       if(previous&&answerAgenda(project,previous)?.id!==agenda?.id)error('invalid-argument','저장된 안건을 다른 안건으로 바꿀 수 없습니다.');
       if(previous?.uid&&previous.uid!==uid)error('permission-denied','본인이 준비한 안만 수정할 수 있습니다.');
       if(input.proposalId&&!previous&&Object.values(project.openingProposals||{}).filter(a=>a.uid===uid).length>=19)error('resource-exhausted','한 사람당 최대 20개의 안을 준비할 수 있습니다.');

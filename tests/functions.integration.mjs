@@ -6,10 +6,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
-import {formDraft,formSubmission} from '../public/preparation-form.mjs';
+import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
 import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
+// Keep the existing scenarios on their saved chain; the domain cases below use currentFormDraft.
+const formDraft=(...args)=>{const d=currentFormDraft(...args);delete d.topology;return d;};
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
 async function user(label) {
@@ -773,4 +775,43 @@ test('editing a prepared answer pauses the meeting; restart refreshes only chang
  const paused=await call(owner,'meetings.prepare',{projectId,roundId:round.roundId,meetingId:meeting.id,expectedRevision:meeting.revision});meeting=paused.meeting;
  const updated=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,mapRevision:view.opening.map.revision,expectedRevision:paused.plan.revision,cardIds:[round.agendas[0].id]});assert.equal(updated.roundId,round.roundId);
  view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.agendas.length,1);assert.equal(view.opening.answers.length,2,'taken-out agenda answers stay stored');assert.equal(view.opening.meeting.phase,'preparing');
+});
+
+test('domain discussions publish multiple branches, reuse teammate sources, share technology and run targeted verification',async()=>{
+ const owner=await savedUser('domainowner'),member=await savedUser('domainmember'),outsider=await savedUser('domainoutsider'),projectId=(await call(owner,'projects.create',{name:'판단 구조 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ await rejects(call(outsider,'sources.save',{projectId,expectedRevision:0,material:{text:'침입',blocks:[]}}),'PERMISSION_DENIED');
+ const original={text:'팀원 설문',blocks:[{kind:'file',file:{path:`projects/${projectId}/files/${member.uid}/survey.pdf`,name:'survey.pdf',type:'application/pdf',size:100}}]};
+ let sources=(await call(member,'sources.save',{projectId,expectedRevision:0,material:original})).resources;const source=sources[0];
+ await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.importance=['팀장 부담'];d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,target:{role:'importance',index:1}},{...original,sourceId:source.id,target:{role:'effect',index:0}}];d.stage='ready';
+ const forged=structuredClone(d);forged.materials[0].sourceId='source:other-project';await rejects(call(owner,'projects.answer',{projectId,...formSubmission(forged)}),'FAILED_PRECONDITION');
+ await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const read=()=>call(owner,'projects.get',{projectId});
+ const start=async()=>{const v=await read();return (await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;};
+ const finish=async()=>{let m=await start(),v=await read();for(const c of m.candidates)m=(await call(owner,'meetings.review',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision,nodeId:`purpose:${c.id}`,status:'accepted',reason:''})).meeting;return call(owner,'meetings.finish',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision});};
+ assert.equal(preparationGraph((await read()).opening,'problem-solving').nodes.length,0,'preparation is still private');
+ await finish();let v=await read(),graph=preparationGraph(v.opening,'problem-solving');
+ assert.equal(graph.nodes.filter(n=>n.role==='solution'&&!n.temporary).length,2);assert.equal(graph.nodes.filter(n=>n.role==='effect'&&!n.temporary).length,2);assert.equal(graph.nodes.filter(n=>n.role==='evidence').length,0);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,2);
+ const root=graph.nodes.find(n=>n.role==='problem');assert.ok(graph.nodes.filter(n=>n.role==='effect').every(n=>graph.edges.some(e=>e.from===root.id&&e.to===n.id)));
+ const originalHistory=structuredClone(v.opening.history);
+ const attachTarget=graph.nodes.find(n=>n.role==='effect'&&!n.evidence),attach={projectId,nodeId:attachTarget.id,sourceId:source.id,sourceRevision:source.revision,expectedRevision:v.opening.map.revision};
+ await rejects(call(outsider,'sources.attach',attach),'PERMISSION_DENIED');await rejects(call(member,'sources.attach',{...attach,sourceRevision:99}),'FAILED_PRECONDITION');
+ await call(member,'sources.attach',attach);await rejects(call(owner,'sources.detach',attach),'FAILED_PRECONDITION');
+ v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence.length,1);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,3);
+ await call(member,'sources.detach',{...attach,expectedRevision:v.opening.map.revision});v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence,undefined);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,2);assert.deepEqual(v.opening.history,originalHistory);
+
+ await call(member,'project-data.save',{projectId,kind:'board',expectedRevision:0,value:{deadline:'2026-11-30',conditions:'GPU 없음'}});
+ await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:0,value:{deadline:'',conditions:'덮어쓰기'}}),'FAILED_PRECONDITION');
+ const prepare=async card=>{const view=await read(),plan=(await call(owner,'agendas.choose',{projectId,meetingId:view.opening.meeting.id,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'})).plan;return call(owner,'agendas.start',{projectId,meetingId:view.opening.meeting.id,expectedRevision:plan.revision,cardIds:[card.id],mapRevision:view.opening.map.revision});};
+ const solutions=graph.nodes.filter(n=>n.role==='solution');let technology;
+ for(const [i,solution] of solutions.entries()){
+  v=await read();const card=agendaCards(v.opening,'problem-solving').find(c=>c.main&&c.targetId===solution.id),round=await prepare(card),detail=currentFormDraft(null,null,card);Object.assign(detail.fields,{technology:'既存 BERT 미세조정',technologyReason:i?'비용 절감':'작은 데이터에 적합',difference:'판단 맥락 제공',flow:'작성 → 비교 → 결정'});if(technology)detail.nodeRefs.technology=[technology.id];detail.stage='ready';await call(owner,'projects.answer',{projectId,roundId:round.roundId,...formSubmission(detail)});await finish();v=await read();graph=preparationGraph(v.opening,'problem-solving');technology=graph.nodes.find(n=>n.role==='technology');
+ }
+ assert.equal(graph.nodes.filter(n=>n.role==='technology').length,1);for(const s of solutions)assert.ok(graph.edges.some(e=>e.from===s.id&&e.to===technology.id));
+ v=await read();const effect=graph.nodes.find(n=>n.role==='effect'),verify=agendaCards(v.opening,'problem-solving').find(c=>c.id==='verify:'+effect.id);assert.equal(verify.constraints.conditions,'GPU 없음');
+ const round=await prepare(verify),check=currentFormDraft(null,null,verify);Object.assign(check.fields,{verification:'같은 과제로 비교 실험',criterion:'판단 소요 시간 비교'});check.stage='ready';await call(owner,'projects.answer',{projectId,roundId:round.roundId,...formSubmission(check)});await finish();v=await read();graph=preparationGraph(v.opening,'problem-solving');assert.ok(graph.nodes.some(n=>n.role==='verification'&&n.content==='같은 과제로 비교 실험'));
+ await rejects(call(member,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'서론',nodeIds:['foreign-node']}]}}),'INVALID_ARGUMENT');
+ const outline=(await call(member,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'문제와 기대효과',nodeIds:[root.id,effect.id]}]}})).outline;assert.equal(outline.sections[0].nodeIds.length,2);
+ const last=(await read()).opening.history.find(h=>h.id===originalHistory[0].id);assert.deepEqual(last,originalHistory[0],'repeating discussions did not rewrite the previous record');
 });

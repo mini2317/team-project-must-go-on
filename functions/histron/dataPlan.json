@@ -1,0 +1,21 @@
+{
+  "role": "dataPlan",
+  "about": "출처, 수집 방법, 사용할 수 있는 범위를 적어 주세요.",
+  "label": "데이터 확보 계획",
+  "relation": "has_data_plan",
+  "next": [],
+  "icon": "solution",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

@@ -11,15 +11,19 @@
     "line": "#ebd08c"
   },
   "panel": [
+    "content",
     "status",
     "links",
     "source",
     "edit"
   ],
   "placement": {
-    "problem": "up"
+    "problem": "right"
   },
   "attachesTo": [
     "problem"
-  ]
+  ],
+  "legacyPlacement": {
+    "problem": "up"
+  }
 }

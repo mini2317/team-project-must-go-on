@@ -13,7 +13,27 @@ export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
   const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
-  return {...(text?{text}:{}),...(entry.target?{target:{...entry.target}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+}
+// Sources are stored once; uses name the exact judgment. Completed records keep their own attachment snapshots.
+export function graphResources(graph,stored={}){
+  const sources=new Map(Object.entries(stored).map(([id,s])=>[id,{...s,id,uses:[]}]));
+  for(const use of [...(graph.references||[]),...graph.nodes.filter(n=>n.material).map(n=>({id:n.material.sourceId||n.material.id||'node:'+n.id,material:n.material,nodeId:n.id,label:n.label,content:n.content}))]){
+    const source=sources.get(use.id)||{id:use.id,material:materialPage(use.material),revision:0,uses:[]};
+    if(!source.uses.some(n=>n.nodeId===use.nodeId))source.uses.push({nodeId:use.nodeId,label:use.label,content:use.content});sources.set(use.id,source);
+  }
+  return [...sources.values()];
+}
+function separateReferences(model,stored={},overrides={}){
+  const references=[];for(const node of model.nodes)if(node.material){const id=node.material.sourceId||node.material.id||'node:'+node.id;if(stored[id]?.material)node.material={...stored[id].material,...(node.material.sourceId?{sourceId:node.material.sourceId}:{}),...(node.material.id?{id:node.material.id}:{}),...(node.material.target?{target:node.material.target}:{})};}
+  for(const node of model.nodes.filter(n=>n.role==='evidence'&&n.topology&&n.material)){
+    const targets=model.edges.filter(e=>e.from===node.id&&!e.memo).map(e=>model.nodes.find(n=>n.id===e.to)).filter(Boolean),id=node.material.sourceId||node.material.id||'node:'+node.id,material=stored[id]?.material||node.material;
+    for(const target of targets)if(!references.some(r=>r.id===id&&r.nodeId===target.id))references.push({id,material,nodeId:target.id,label:target.label,content:target.content});
+    model.nodes.splice(model.nodes.indexOf(node),1);model.edges=model.edges.filter(e=>e.from!==node.id&&e.to!==node.id);
+  }
+  for(const use of Object.values(overrides)){const existing=references.findIndex(r=>r.id===use.sourceId&&r.nodeId===use.nodeId);if(existing>=0)references.splice(existing,1);const target=model.nodes.find(n=>n.id===use.nodeId&&!n.temporary),source=stored[use.sourceId];if(use.state==='attached'&&target&&source)references.push({id:use.sourceId,nodeId:target.id,label:target.label,content:target.content,material:source.material});}
+  for(const use of references){const target=model.nodes.find(n=>n.id===use.nodeId);(target.evidence??=[]).push(use);}
+  if(references.length)model.references=references;return model;
 }
 const materialOf=(prep,i)=>prep.materials&&prep.spans[i]?.label==='evidence'?materialPage(prep.materials[prep.spans.slice(0,i).filter(span=>span.label==='evidence').length]):undefined;
 // Map link edits the owner made, applied over the drawn graph by time; a removed link stays removed until added again. Nodes are never touched.
@@ -44,7 +64,7 @@ export function dedupeGaps(model){
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),has=id=>model.nodes.some(n=>n.id===id);
   for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
-    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,...(n.topology?{topology:n.topology,scopeId:n.scopeId}:{}),uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
   for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
     for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relationFor(nodeRole(model.nodes.find(n=>n.id===from)),n.role)});
     for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relationFor(n.role,nodeRole(target))});}}
@@ -89,8 +109,21 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     for(const mapping of opening.mappings||[]){
       if(isPreparationSchema(mapping.preparation.schema)&&latest.get(key(mapping))!==mapping)continue;
       if(shared&&mapping.decision?.status==='rejected')continue;
-      const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
+      const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.agenda?.scopeId?{scopeId:mapping.agenda.scopeId}:{}),...(prep.topology?{topology:prep.topology}:{}),...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
       if(prep.schema===AGENDA_SCHEMA){
+        if(['problem-branches-v2','solution-details-v1','verification-v1'].includes(prep.topology)){
+          const own=prep.spans.map((span,i)=>{const role=span.label,item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role),decision=mapping.nodeDecisions?.[i?`${id}:${role}:${i}`:id]||mapping.decision;return {id:i?`${id}:${role}:${i}`:id,kind:'element',role,label:item.label,span,content:mapping.content.slice(span.start,span.end),...base,...(span.referenceId?{referenceId:span.referenceId}:{}),contextAgenda:mapping.agenda,scopeId:mapping.agenda?.targetId||id,...(materialOf(prep,i)?{material:materialOf(prep,i)}:{}),...(shared?{decision}:{})};});
+          if(prep.topology!=='verification-v1')for(const role of agendaRoles(mapping.agenda))if(!own.some(n=>n.role===role)){const item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role);own.push({id:`gap:${id}:${role}`,kind:'gap',temporary:true,role,label:item.label,question:item.question,content:'',...base,scopeId:mapping.agenda.targetId||id});}
+          const problem=own.find(n=>n.role==='problem'),verification=own.find(n=>n.role==='verification'),technologies=own.filter(n=>n.role==='technology');nodes.push(...own);
+          for(const n of own){let parent,direction='out';
+            if(n.role==='evidence'){const at=n.material?.target;parent=own.filter(x=>x.role===(at?.role||'problem'))[at?.index||0];direction='in';}
+            else if(prep.topology==='problem-branches-v2'){if(n===problem)continue;parent=problem;direction=n.role==='importance'?'in':'out';}
+            else if(prep.topology==='solution-details-v1'){if(n.role==='technologyReason'){parent=technologies[n.span?.parent||0];direction='in';}else parent={id:mapping.agenda.targetId};}
+            else if(prep.topology==='verification-v1'){if(n===verification){parent={id:mapping.agenda.targetId};direction='in';}else parent=verification;}
+            if(parent)edges.push({...(direction==='in'?{from:n.id,to:parent.id}:{from:parent.id,to:n.id}),relation:n.role==='evidence'?'supports':n.role==='importance'?'motivates':HISTRON.nodes[n.role]?.relation});
+          }
+          continue;
+        }
         // One node per slot. The first keeps the proposal id; later slots of a sub-session get their own id, target and decision.
         const roles=agendaRoles(mapping.agenda),links=mapping.links??prep.links;let previous=[],current=[],role=null;
         for(const [i,span] of prep.spans.entries()){
@@ -119,9 +152,18 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
       if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(!form||item.id!=='evidence'||modes.evidence==='required')&&(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
-        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
+        children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,...(prep.topology?{topology:prep.topology}:{}),question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
-      if(form){
+      if(form&&prep.topology==='problem-branches-v2'){
+        const problem=children.find(c=>nodeRole(c.node)==='problem');
+        if(problem)for(const child of children.filter(c=>c!==problem)){
+          const role=nodeRole(child.node),target=role==='evidence'?child.node.material?.target:null;
+          const parent=target?children.filter(c=>nodeRole(c.node)===target.role)[target.index]:problem;
+          if(!parent)continue;
+          edges.push({...(role==='importance'||role==='evidence'?{from:child.node.id,to:parent.node.id}:{from:parent.node.id,to:child.node.id}),relation:role==='evidence'?'supports':child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});
+          if(child.node.temporary)child.node.anchor=parent.node.id;
+        }
+      }else if(form){
         let previous=[];
         for(const role of opening.legacyTopology?['problem','importance','solution','effect']:HISTRON.order){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
@@ -172,7 +214,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     for(const node of nodes.filter(n=>n.temporary))node.anchor=edges.find(e=>e.to===node.id)?.from||node.anchor;
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
-    return {nodes,edges};
+    for(const n of [...nodes])if(n.referenceId){let source=nodes.find(s=>s.id===n.referenceId&&s.role===n.role);if(!source&&shared){const item=preparationDefinition(AGENDA_SCHEMA).find(i=>i.id===n.role);source={id:n.referenceId,role:n.role,kind:'gap',temporary:true,content:'',label:n.label,question:item.question,topology:n.topology,scopeId:n.scopeId};nodes.push(source);}if(!source)continue;for(const edge of edges){if(edge.from===n.id)edge.from=source.id;if(edge.to===n.id)edge.to=source.id;}nodes.splice(nodes.indexOf(n),1);}
+    return separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses);
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};

@@ -1,0 +1,26 @@
+{
+  "role": "technologyReason",
+  "about": "다른 선택지보다 적합한 점을 적어 주세요.",
+  "label": "기술 선택 이유",
+  "relation": "justifies_choice",
+  "next": [],
+  "icon": "info",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {
+    "technology": "right"
+  },
+  "attachesTo": [
+    "technology"
+  ]
+}

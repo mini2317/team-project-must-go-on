@@ -1,0 +1,25 @@
+{
+  "role": "technology",
+  "about": "해결법을 구현할 기술이나 도구를 적어 주세요.",
+  "label": "사용 기술",
+  "relation": "uses_technology",
+  "next": [
+    "dataPlan",
+    "contribution"
+  ],
+  "icon": "solution",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "discussion",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}
