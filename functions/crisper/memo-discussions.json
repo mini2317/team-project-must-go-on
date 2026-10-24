@@ -29,11 +29,6 @@
             "yes": "The memo explicitly asks the team to define, clarify, or revise the problem or its affected users.",
             "no": "The memo does not request this discussion, is only indirectly related to the topic, or the connected graph already resolves the request."
           },
-          "importance": {
-            "ask": "Does the selected memo explicitly ask the team to investigate current inconvenience or harm now? Evaluate the focus memo, using connected nodes only as context. Topic relevance alone is not a request.",
-            "yes": "The memo explicitly asks the team to identify or investigate inconvenience or harm caused by the problem.",
-            "no": "The memo does not request this discussion, is only indirectly related to the topic, or the connected graph already resolves the request."
-          },
           "solution": {
             "ask": "Does the selected memo explicitly ask the team to review possible solutions now? Evaluate the focus memo, using connected nodes only as context. Topic relevance alone is not a request.",
             "yes": "The memo explicitly asks the team to propose, compare, or replace a solution or alternative.",
@@ -50,8 +45,8 @@
             "no": "The memo does not request this discussion, is only indirectly related to the topic, or the connected graph already resolves the request."
           },
           "open": {
-            "ask": "Does the selected memo explicitly ask the team to discuss a follow-up outside the five defined topics now? Evaluate the focus memo, using connected nodes only as context. Topic relevance alone is not a request.",
-            "yes": "The memo explicitly asks for open discussion or a follow-up task outside problem definition, current harm, solution, expected outcome, and evidence.",
+            "ask": "Does the selected memo explicitly ask the team to discuss a follow-up outside the four defined topics now? Evaluate the focus memo, using connected nodes only as context. Topic relevance alone is not a request.",
+            "yes": "The memo explicitly asks for open discussion or a follow-up task outside problem definition, solution, expected outcome, and evidence.",
             "no": "The memo does not request this discussion, is only indirectly related to the topic, or the connected graph already resolves the request."
           }
         }
@@ -76,28 +71,6 @@
             "$context"
           ],
           "score": "$checks.problem.score"
-        }
-      }
-    },
-    {
-      "when": {
-        "is": [
-          "$checks.importance.value",
-          true
-        ]
-      },
-      "emit": {
-        "recommend": {
-          "id": "importance",
-          "topic": "importance",
-          "role": "importance",
-          "target": "$focus",
-          "question": "불편과 피해 확인",
-          "because": [
-            "$focus",
-            "$context"
-          ],
-          "score": "$checks.importance.score"
         }
       }
     },

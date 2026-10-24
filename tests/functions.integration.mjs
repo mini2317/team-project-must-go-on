@@ -11,7 +11,7 @@ import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
 // Keep the existing scenarios on their saved chain; the domain cases below use currentFormDraft.
-const formDraft=(...args)=>{const d=currentFormDraft(...args);delete d.topology;return d;};
+const formDraft=(answer,cached,agenda)=>{const d=currentFormDraft(answer||(!agenda?{preparation:{schema:FORM_SCHEMA,spans:[]}}:null),cached,agenda);delete d.topology;return d;};
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
 async function user(label) {
@@ -784,7 +784,7 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  const original={text:'팀원 설문',blocks:[{kind:'file',file:{path:`projects/${projectId}/files/${member.uid}/survey.pdf`,name:'survey.pdf',type:'application/pdf',size:100}}]};
  let sources=(await call(member,'sources.save',{projectId,expectedRevision:0,material:original})).resources;const source=sources[0];
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
- const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.importance=['팀장 부담'];d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,target:{role:'importance',index:1}},{...original,sourceId:source.id,target:{role:'effect',index:0}}];d.stage='ready';
+ const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,target:{role:'problem',index:0}},{...original,sourceId:source.id,target:{role:'effect',index:0}}];d.stage='ready';
  const forged=structuredClone(d);forged.materials[0].sourceId='source:other-project';await rejects(call(owner,'projects.answer',{projectId,...formSubmission(forged)}),'FAILED_PRECONDITION');
  await call(owner,'projects.answer',{projectId,...formSubmission(d)});
  const read=()=>call(owner,'projects.get',{projectId});

@@ -11,7 +11,7 @@ const response=()=>({model:'jev-1.13.0',answers:Object.fromEntries(MEMO_TOPICS.m
 test('CRISPER selects bounded connected excerpts and sends the chosen focus, without identities or private preparation',async()=>{
  const before=structuredClone(graph);let req;
  await recommendMemo(graph,memo,'test-secret',async(url,options)=>{req=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(response())};});
- assert.equal(req.model,'jev-1.13.0');assert.deepEqual(req.state.focusIds,[memo.id]);assert.equal(req.state.nodes.find(n=>n.id==='problem').excerpt.length,800);assert.equal(req.state.nodes.find(n=>n.id==='problem').truncated,true);assert.deepEqual(req.state.edges,graph.edges);assert.doesNotMatch(JSON.stringify(req),/private-author|private raw|"uid"/);assert.deepEqual(graph,before);assert.equal(Object.keys(req.questions).length,6);assert.doesNotMatch(JSON.stringify(req.questions),/[가-힣]/u);assert.ok(req.state.nodes.some(n=>/[가-힣]/u.test(n.excerpt)));assert.match(req.questions.problem.instructions,/focusIds/);
+ assert.equal(req.model,'jev-1.13.0');assert.deepEqual(req.state.focusIds,[memo.id]);assert.equal(req.state.nodes.find(n=>n.id==='problem').excerpt.length,800);assert.equal(req.state.nodes.find(n=>n.id==='problem').truncated,true);assert.deepEqual(req.state.edges,graph.edges);assert.doesNotMatch(JSON.stringify(req),/private-author|private raw|"uid"/);assert.deepEqual(graph,before);assert.equal(Object.keys(req.questions).length,5);assert.doesNotMatch(JSON.stringify(req.questions),/[가-힣]/u);assert.ok(req.state.nodes.some(n=>/[가-힣]/u.test(n.excerpt)));assert.match(req.questions.problem.instructions,/focusIds/);
 });
 test('Jev validates every answer and cannot add unknown discussion types',()=>{
  const questions=MEMO.steps.find(s=>s.judge).judge.questions;assert.equal(jevResponse(response(),questions).scores.evidence,.8);
@@ -29,7 +29,7 @@ test('Markdown preview renders markup while escaping HTML, unsafe links and remo
 });
 test('standalone memos are shared without exposing the author private preparation; agenda types are direct-only',()=>{
  const opening={schema:'purpose-v1',answers:[{uid:'owner',content:'비공개 준비',revision:1,preparation:{schema:'purpose-v1',stage:'ready',statement:'비공개',spans:[],reason:''}}],sharedMappings:[],map:{revision:1,edits:{},memos:{'memo:one':{parentId:null,content:'독립 메모',createdBy:'owner'}}}},before=structuredClone(opening),g=preparationGraph(opening,'problem-solving','member');
- assert.deepEqual(g.nodes.map(n=>n.content),['독립 메모']);assert.equal(g.edges.length,0);assert.equal(agendaCards(opening,'problem-solving').filter(c=>!c.main).length,6);assert.ok(agendaCards(opening,'problem-solving').filter(c=>!c.main).every(c=>c.directOnly&&c.targetId==='memo:one'));assert.deepEqual(opening,before);
+ assert.deepEqual(g.nodes.map(n=>n.content),['독립 메모']);assert.equal(g.edges.length,0);assert.equal(agendaCards(opening,'problem-solving').filter(c=>!c.main).length,5);assert.ok(agendaCards(opening,'problem-solving').filter(c=>!c.main).every(c=>c.directOnly&&c.targetId==='memo:one'));assert.deepEqual(opening,before);
 });
 
 test('memo program uses a 0.7 yes boundary and keeps the interval above 0.3 uncertain',async()=>{

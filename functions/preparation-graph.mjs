@@ -1,4 +1,4 @@
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,SESSION_DEFINITION,HISTRON,agendaRoles} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,formItems,isProblemTopology,SESSION_DEFINITION,HISTRON,agendaRoles} from './project-types.mjs';
 
 // Graph rules (type constraints, plans, prompts) live in CRISPER; they are re-exported here for existing callers.
 import {nodeRole,linked} from './crisper.mjs';
@@ -111,13 +111,13 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       if(shared&&mapping.decision?.status==='rejected')continue;
       const prep=mapping.preparation,purpose=isPreparationSchema(prep.schema),form=prep.schema===FORM_SCHEMA,id=`${purpose?'purpose':'problem'}:${mapping.id}`,base={schema:prep.schema||null,...(mapping.agenda?.scopeId?{scopeId:mapping.agenda.scopeId}:{}),...(prep.topology?{topology:prep.topology}:{}),...(mapping.proposalId?{proposalId:mapping.proposalId}:{}),uid:mapping.uid,revision:mapping.revision,source:mapping.content,reason:prep.reason,meetingId:mapping.meetingId||null};
       if(prep.schema===AGENDA_SCHEMA){
-        if(['problem-branches-v2','solution-details-v1','verification-v1'].includes(prep.topology)){
+        if((isProblemTopology(prep.topology)||['solution-details-v1','verification-v1'].includes(prep.topology))){
           const own=prep.spans.map((span,i)=>{const role=span.label,item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role),decision=mapping.nodeDecisions?.[i?`${id}:${role}:${i}`:id]||mapping.decision;return {id:i?`${id}:${role}:${i}`:id,kind:'element',role,label:item.label,span,content:mapping.content.slice(span.start,span.end),...base,...(span.referenceId?{referenceId:span.referenceId}:{}),contextAgenda:mapping.agenda,scopeId:mapping.agenda?.targetId||id,...(materialOf(prep,i)?{material:materialOf(prep,i)}:{}),...(shared?{decision}:{})};});
           if(prep.topology!=='verification-v1')for(const role of agendaRoles(mapping.agenda))if(!own.some(n=>n.role===role)){const item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role);own.push({id:`gap:${id}:${role}`,kind:'gap',temporary:true,role,label:item.label,question:item.question,content:'',...base,scopeId:mapping.agenda.targetId||id});}
           const problem=own.find(n=>n.role==='problem'),verification=own.find(n=>n.role==='verification'),technologies=own.filter(n=>n.role==='technology');nodes.push(...own);
           for(const n of own){let parent,direction='out';
             if(n.role==='evidence'){const at=n.material?.target;parent=own.filter(x=>x.role===(at?.role||'problem'))[at?.index||0];direction='in';}
-            else if(prep.topology==='problem-branches-v2'){if(n===problem)continue;parent=problem;direction=n.role==='importance'?'in':'out';}
+            else if(isProblemTopology(prep.topology)){if(n===problem)continue;parent=problem;direction=n.role==='importance'?'in':'out';}
             else if(prep.topology==='solution-details-v1'){if(n.role==='technologyReason'){parent=technologies[n.span?.parent||0];direction='in';}else parent={id:mapping.agenda.targetId};}
             else if(prep.topology==='verification-v1'){if(n===verification){parent={id:mapping.agenda.targetId};direction='in';}else parent=verification;}
             if(parent)edges.push({...(direction==='in'?{from:n.id,to:parent.id}:{from:parent.id,to:n.id}),relation:n.role==='evidence'?'supports':n.role==='importance'?'motivates':HISTRON.nodes[n.role]?.relation});
@@ -143,7 +143,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       // Form proposals have no content of their own, so no separate bundle node is drawn; the problem starts the chain.
       if(!form)nodes.push({id,role:'goal',kind:form?'proposal':purpose?'purpose':'problem',label:form?'제안 묶음':shared?(mapping.decision?.status==='accepted'?'팀이 채택한 방향':'보류한 방향'):mapping.preview?'내 준비 / 미리보기':purpose?'프로젝트 방향 / 초안':'문제 초안 / 미확정',content:form?'':(purpose?prep.statement:prep.problem)||mapping.content,...base,...(shared?{decision:mapping.decision,reason:mapping.decision?.reason||prep.reason}: {})});
       // Children are listed in item order (goal, importance, solution, evidence) so edges from the anchor do not cross.
-      const definition=preparationDefinition(prep.schema),ROLE_ORDER=[...GRAPH.legacyRoles,...definition.map(item=>item.id)],children=[];
+      const definition=form?formItems(prep.topology):preparationDefinition(prep.schema),ROLE_ORDER=[...GRAPH.legacyRoles,...definition.map(item=>item.id)],children=[];
       for(const [i,span] of prep.spans.entries()){
         const content=mapping.content.slice(span.start,span.end);if(!content.trim())continue;
         const material=materialOf(prep,i);
@@ -154,7 +154,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(!form||item.id!=='evidence'||modes.evidence==='required')&&(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
         children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,...(prep.topology?{topology:prep.topology}:{}),question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
-      if(form&&prep.topology==='problem-branches-v2'){
+      if(form&&isProblemTopology(prep.topology)){
         const problem=children.find(c=>nodeRole(c.node)==='problem');
         if(problem)for(const child of children.filter(c=>c!==problem)){
           const role=nodeRole(child.node),target=role==='evidence'?child.node.material?.target:null;

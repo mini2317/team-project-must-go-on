@@ -1,5 +1,5 @@
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
-import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,FORM_TOPOLOGY,isProblemTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 import {materialPage,materialUrl,parentRole} from '../functions/preparation-graph.mjs';
 
@@ -73,7 +73,7 @@ const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras
 // The earlier answer a page continues (a page index of the question before it), only when that question has two or more
 // answers: the one picked on this page, else the page with the same number (or the last one).
 function pageParent(d,role,k){
-  if(d.topology==='problem-branches-v2')return undefined;
+  if(isProblemTopology(d.topology))return undefined;
   const before=parentRole(role),answered=before?pagesOf(d,before).map((text,i)=>typeof text==='string'&&text.trim()?i:-1).filter(i=>i>=0):[];
   if(answered.length<2)return undefined;const picked=d.parents?.[role]?.[k];
   return answered.includes(picked)?picked:answered.includes(k)?k:answered.at(-1);
@@ -81,25 +81,25 @@ function pageParent(d,role,k){
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 
 export function formDraft(answer,cached,agenda){
-  const schema=agenda?AGENDA_SCHEMA:FORM_SCHEMA,items=agenda?agendaItems(agenda):FORM_ITEMS;
+  const schema=agenda?AGENDA_SCHEMA:FORM_SCHEMA,topology=answer?.preparation?.topology||(!answer?.preparation?(agenda?.topology||(!agenda?FORM_TOPOLOGY:undefined)):undefined),items=agenda?agendaItems(agenda):formItems(topology);
   const prep=answer?.preparation,texts=id=>prep?.spans?.filter(span=>span.label===id).map(span=>answer.content.slice(span.start,span.end))||[];
   const fields=Object.fromEntries(items.map(item=>[item.id,item.id==='evidence'?texts(item.id).join('\n'):texts(item.id)[0]||'']));
   const extras=Object.fromEntries(items.filter(item=>item.id!=='evidence').map(item=>[item.id,texts(item.id).slice(1)]));
   const parents=Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(span=>span.label===item.id).map(span=>span.parent)||[]]).filter(([,list])=>list.some(p=>p!==undefined)));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
   const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...page,text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
-  const base={schema,...(prep?.topology?{topology:prep.topology}:!prep&&agenda?.topology?{topology:agenda.topology}:!prep&&!agenda?{topology:'problem-branches-v2'}:{}),raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,nodeRefs:Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(s=>s.label===item.id).map(s=>s.referenceId)||[]])),materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
+  const base={schema,...(prep?.topology?{topology:prep.topology}:!prep&&agenda?.topology?{topology:agenda.topology}:!prep&&!agenda?{topology:FORM_TOPOLOGY}:{}),raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,nodeRefs:Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(s=>s.label===item.id).map(s=>s.referenceId)||[]])),materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
   syncEvidence(base);
   if(cached?.schema===schema&&cached.revision===base.revision&&['write','ready'].includes(cached.stage)&&items.every(item=>typeof cached.fields?.[item.id]==='string'&&cached.fields[item.id].length<=4000)){
     const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {...page,text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
-    const draft={...base,...cached,extras:{...base.extras,...cached.extras},materials,busy:false};delete draft.page;syncEvidence(draft);return draft;
+    const draft={...base,...cached,extras:{...base.extras,...cached.extras},materials,busy:false};if(!prep&&!cached.topology&&Object.hasOwn(cached.fields,'importance'))delete draft.topology;delete draft.page;syncEvidence(draft);return draft;
   }
   return base;
 }
 export function formSubmission(draft){
   if(draft.topology)for(const page of draft.materials||[])if(!page.id&&!page.sourceId)page.id='source:'+crypto.randomUUID();
   let raw='';const spans=[],materials=[];
-  const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
+  const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):formItems(draft.topology);
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
     for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(draft.nodeRefs?.[item.id]?.[k]?{referenceId:draft.nodeRefs[item.id][k]}:{}),...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:page.sourceId?structuredClone(page.blocks):page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
@@ -109,7 +109,7 @@ export function formSubmission(draft){
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
 export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,footer=true,rendered=()=>{}}){
-  const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='',activeMaterial=0;
+  const items=agenda?agendaItems(agenda):formItems(d.topology),modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements,d.topology),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='',activeMaterial=0;
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
   const badLink=()=>d.materials.some(page=>page.blocks?.some(m=>m.kind==='link'&&m.url?.trim()&&!materialUrl(m.url.trim())));
@@ -125,7 +125,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   const override=ids=>ids?.length&&ids.join()!==(links?.suggested||[]).map(o=>o.id).join()?ids:undefined;
   const showPreview=()=>{if(d.stage==='ready')preview?.(root.querySelector('[data-preparation-preview]'),formSubmission({...d,links:choosing?override(choosing):d.links}),{choosing:!!choosing,chosen:chosen()});};
   // Pages sit at the top right of the question: ‹ 1/2 › to move, + for another answer, the bin to drop this one.
-  const pager=(item,count,index)=>d.topology==='problem-branches-v2'&&item.id==='problem'?'':`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
+  const pager=(item,count,index)=>isProblemTopology(d.topology)&&item.id==='problem'?'':`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
   const evidencePage=(page,pageIndex=activeMaterial)=>{
     if(page.sourceId)return `<div class="reused-material">${renderMaterials(page,{t,esc,icon})}</div>`;
     const input=(m,i,field,label,type='text')=>type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="4000" aria-label="${t(label)}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" aria-label="${t(label)}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`;
@@ -133,7 +133,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}" data-order-item="${i}">${orderGrip({t,icon})}<span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
     // 파일 opens the file picker at once, so no empty file block is ever shown.
     const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('이미지')}<input type="file" accept="image/*" class="file-input" data-add-file="image" aria-label="${t('이미지 (10MB까지)')}"></label><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file="file" aria-label="${t('파일 (10MB까지)')}"></label></div>`;
-    return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t('어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks" data-order-list="blocks:${pageIndex}">${blocks}</div>`:''}${adds}`;
+    return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t(d.topology===FORM_TOPOLOGY?'이 문제를 선택한 이유나 뒷받침하는 내용을 적어 주세요. 첨부 없이 설명만 적어도 돼요.':'어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks" data-order-list="blocks:${pageIndex}">${blocks}</div>`:''}${adds}`;
   };
   // A new required item can make a previously ready answer incomplete without deleting its saved values.
   if(d.stage==='ready'&&missing().length)d.stage='write';

@@ -1,19 +1,17 @@
 {
-  "version": 1,
+  "version": 2,
   "main": [
     {
       "id": "problem-definition",
       "title": "문제정의",
-      "topology": "problem-branches-v2",
+      "topology": "problem-branches-v3",
       "roles": [
         "problem",
-        "importance",
         "effect",
         "solution"
       ],
       "modes": {
         "problem": "required",
-        "importance": "required",
         "effect": "required",
         "solution": "optional"
       }

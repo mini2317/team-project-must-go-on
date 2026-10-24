@@ -2,7 +2,7 @@
 // Steps and semantic conditions live in crisper-program.mjs; only crisper-jev.mjs performs model I/O.
 // These primitives read a snapshot and return plans, never writes. HISTRON constrains node roles and links;
 // existing shape patterns remain JSON rules in session-definition.json.
-import {SESSION_DEFINITION,SUB_SESSIONS,HISTRON,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
+import {SESSION_DEFINITION,SUB_SESSIONS,HISTRON,FORM_TOPOLOGY,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
 
 const RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;
 const NOT_CONTENT=['memo','question','draft','memo-add'];
@@ -99,6 +99,7 @@ export function additionPlan(model,{mode,from,target,role}={}){
     connect(prev,plan.end.id);
     return {drafts,...(links.length?{links}:{})};
   }
+  if(role==='importance'&&model.nodes.some(n=>n.topology===FORM_TOPOLOGY))return null;
   if(mode==='prepend'){if(!previousRoles(nodeRole(node)).includes(role))return null;return {drafts:[{role,from:[],to:[from]}]};}
   if(mode==='append'){if(!allowed(model,nodeRole(node),role))return null;const after=node.topology||!CHAIN.includes(role)?null:CHAIN[CHAIN.indexOf(role)+1];return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
   if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};

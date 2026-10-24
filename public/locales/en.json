@@ -948,5 +948,6 @@
   "출력은 제목, 요약, 구역별 본문, 참고자료, 추가 확인 사항으로 구성하세요.": "Output a title, summary, section bodies, references and items requiring further confirmation.",
   "출력은 슬라이드별 제목, 전달할 핵심 한 문장, 본문 요점, 권장 시각자료, 발표 메모, 출처로 구성하세요.": "For each slide, output a title, one key message, bullet points, suggested visuals, speaker notes and sources.",
   "문서 출력 언어": "English",
-  "원본은 별도 제공 필요": "Original attachment must be supplied separately"
+  "원본은 별도 제공 필요": "Original attachment must be supplied separately",
+  "이 문제를 선택한 이유나 뒷받침하는 내용을 적어 주세요. 첨부 없이 설명만 적어도 돼요.": "Explain why this problem matters or what supports it. Text alone is enough; attachments are optional."
 }
