@@ -4,11 +4,11 @@
   "label": "차별점",
   "relation": "differentiates",
   "next": [],
-  "icon": "solution",
+  "icon": "branch",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#ebe7fb",
+    "ink": "#4a3f8f",
+    "line": "#c9c3f0"
   },
   "panel": [
     "content",

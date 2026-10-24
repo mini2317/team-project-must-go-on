@@ -134,8 +134,8 @@
       },
       {
         "id": "technologyReason",
-        "question": "이 기술을 선택한 이유는 무엇인가요?",
-        "hint": "다른 선택지보다 적합한 점을 적어 주세요.",
+        "question": "이 기술을 쓰면 무엇을 얻나요?",
+        "hint": "이 기술을 고른 이유이자, 기술로 생기는 효과예요.",
         "defaultMode": "optional"
       },
       {

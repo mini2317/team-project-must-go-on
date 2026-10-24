@@ -1,14 +1,14 @@
 {
   "role": "technologyReason",
-  "about": "다른 선택지보다 적합한 점을 적어 주세요.",
-  "label": "기술 선택 이유",
-  "relation": "justifies_choice",
+  "about": "이 기술을 쓰면 얻는 것. 이 기술을 고른 이유이자 기술의 기대효과이기도 하다. 기술에서 뻗어 나간다.",
+  "label": "기술로 얻는 것",
+  "relation": "technology_gives",
   "next": [],
-  "icon": "info",
+  "icon": "spark",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#fdf0df",
+    "ink": "#8a4b12",
+    "line": "#f0cfa3"
   },
   "panel": [
     "content",
@@ -17,10 +17,5 @@
     "source",
     "edit"
   ],
-  "placement": {
-    "technology": "right"
-  },
-  "attachesTo": [
-    "technology"
-  ]
+  "placement": {}
 }
