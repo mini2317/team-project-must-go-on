@@ -1,6 +1,6 @@
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
-import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology} from './project-types.mjs';
+import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology} from './project-types.mjs';
 import {scheduleOf} from './schedule.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
@@ -50,7 +50,7 @@ export function agendaCards(opening,projectType){
   const order=HISTRON.order,others=cards.splice(0);
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
-    if((isProblemTopology(node.topology)||node.topology==='solution-details-v1')){
+    if((isProblemTopology(node.topology)||isSolutionTopology(node.topology))){
       const edge=graph.edges.find(e=>['importance','technologyReason'].includes(node.role)?e.from===node.id:e.to===node.id),anchor=graph.nodes.find(n=>n.id===(['importance','technologyReason'].includes(node.role)?edge?.to:edge?.from));
       if((!anchor||anchor.temporary)&&node.role!=='problem')continue;const item=AGENDA_ITEMS.find(i=>i.id===node.role);
       cards.push({id:`gap:${node.id}`,role:node.role,targetId:node.id,fills:true,topology:'single-slot-v2',title:item.label,question:item.question,reason:'',source:anchor?.content||'',sourceLabel:anchor?.label||'',recommended:true});continue;

@@ -56,6 +56,7 @@ const named=item=>NODES[item.id]?{...item,label:NODES[item.id].label,relation:NO
 const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:(base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]).map(named));
 export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
 export const FORM_TOPOLOGY='problem-branches-v3';
+export const isSolutionTopology=value=>['solution-details-v1','solution-details-v2'].includes(value);
 export const isProblemTopology=value=>['problem-branches-v2',FORM_TOPOLOGY].includes(value);
 // Old answers keep their reason spans; new problem proposals use attached evidence instead.
 export const formItems=topology=>topology===FORM_TOPOLOGY?FORM_ITEMS.filter(item=>item.id!=='importance'):FORM_ITEMS;

@@ -1003,5 +1003,6 @@
   "날짜를 찾지 못했어요.": "No dates were found.",
   "{n}개 넣기": "Add {n}",
   "글자를 읽을 수 없는 PDF예요. 스캔한 문서는 가져올 수 없어요.": "This PDF has no readable text. Scanned documents cannot be imported.",
-  "PDF를 읽지 못했어요.": "Could not read the PDF."
+  "PDF를 읽지 못했어요.": "Could not read the PDF.",
+  "이 해결법으로 누구에게 어떤 변화가 생기나요?": "Who benefits from this solution, and what changes for them?"
 }

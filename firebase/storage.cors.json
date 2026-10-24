@@ -1,8 +1,0 @@
-[
-  {
-    "origin": ["https://team-project-must-go-on.web.app", "https://team-project-must-go-on.firebaseapp.com"],
-    "method": ["GET"],
-    "responseHeader": ["Content-Type", "Authorization"],
-    "maxAgeSeconds": 3600
-  }
-]

@@ -1,6 +1,6 @@
 {
   "role": "effect",
-  "about": "해당 문제를 해결해서 얻으려는 변화.",
+  "about": "문제 해결로 기대하는 변화 또는 선택한 해결법으로 생길 변화. 연결된 대상을 기준으로 해석한다.",
   "label": "기대효과",
   "relation": "expects_effect",
   "step": 3,

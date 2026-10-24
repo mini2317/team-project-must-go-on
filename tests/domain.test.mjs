@@ -46,7 +46,7 @@ test('a different problem is a separate proposal; a current form cannot smuggle 
 test('main discussions can be repeated and verification reads the chosen target and constraints',()=>{
   const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())],board:{deadline:'2026-11-30',conditions:'팀원 4명'}};
   const cards=agendaCards(opening,'problem-solving');assert.ok(cards.some(c=>c.main&&c.topology==='problem-branches-v3'));
-  assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v1').length,2);
+  assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v2').length,2);
   const effect=preparationGraph(opening,'problem-solving').nodes.find(n=>n.role==='effect'),verify=cards.find(c=>c.id==='verify:'+effect.id);
   // An older board (one deadline, free text) reads as one dated event and one condition per line.
   assert.deepEqual(verify.constraints,{events:[{id:'event:deadline',title:'마감',date:'2026-11-30'}],conditions:[{id:'condition:legacy-0',text:'팀원 4명'}]});assert.deepEqual(verify.roles,['verification','criterion','result']);
@@ -111,4 +111,28 @@ test('new forms ignore obsolete reason requirements while old forms and unsaved 
 test('multiple solutions under a problem stay within a fresh canvas without changing saved positions',()=>{
  const model=graph(prepared()),layout=layoutOpeningGraph(model);assert.ok([...layout.positions.values()].every(p=>p.x>=0&&p.y>=0));
  const problem=model.nodes.find(n=>n.role==='problem'),saved={[problem.id]:{x:600,y:120}},again=layoutOpeningGraph(model,saved);assert.equal(again.positions.get(problem.id).x,600);assert.equal(again.positions.get(problem.id).y,120);
+});
+
+test('solution effects are optional, scoped to the selected method, and can explicitly reuse a problem effect',()=>{
+ const base=mapping(prepared()),initial=graph(prepared()),solution=initial.nodes.find(n=>n.role==='solution'),goal=initial.nodes.find(n=>n.role==='effect');
+ const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ assert.equal(agenda.topology,'solution-details-v2');assert.equal(agenda.modes.effect,'optional');assert.match(agenda.prompts.effect.text,/이 해결법/);
+ const d=formDraft(null,null,agenda);Object.assign(d.fields,{technology:'알림',technologyReason:'누락 방지',difference:'판단별 알림',flow:'입력 → 확인'});d.stage='ready';
+ let input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
+ let m={...mapping(d,'detail'),agenda},model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,m]},'problem-solving');
+ assert.ok(!model.nodes.some(n=>n.topology==='solution-details-v2'&&n.role==='effect'));
+ d.fields.effect=goal.content;d.nodeRefs.effect=[goal.id];d.extras.effect=['누락 알림을 더 빨리 확인한다'];input=formSubmission(d);assert.doesNotThrow(()=>preparationInput(input.preparation,input.answer));
+ m={...mapping(d,'detail'),agenda};model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,m]},'problem-solving');
+ assert.equal(model.nodes.filter(n=>n.id===goal.id).length,1);assert.equal(model.nodes.filter(n=>n.content===goal.content).length,1);
+ assert.ok(model.edges.some(e=>e.from===solution.id&&e.to===goal.id));
+ const extra=model.nodes.find(n=>n.content===d.extras.effect[0]);assert.ok(model.edges.some(e=>e.from===solution.id&&e.to===extra.id));
+ assert.ok(!model.edges.some(e=>e.from===initial.nodes.find(n=>n.role==='problem').id&&e.to===extra.id));
+ assert.ok(agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base,m]},'problem-solving').some(c=>c.id==='verify:'+extra.id));
+ assert.throws(()=>preparationInput({...input.preparation,topology:'solution-details-v1'},input.answer),/공유할 노드/);
+ assert.throws(()=>preparationInput({...input.preparation,topology:'problem-branches-v3'},input.answer));
+ const noRef=structuredClone(input.preparation);delete noRef.spans.find(s=>s.referenceId).referenceId;
+ const old=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...m,preparation:{...noRef,topology:'solution-details-v1'}}]},'problem-solving');assert.ok(old.nodes.some(n=>n.content===d.extras.effect[0]));
+ const reuseIndex=m.preparation.spans.findIndex(s=>s.referenceId),reuseId=reuseIndex?`purpose:detail:effect:${reuseIndex}`:'purpose:detail';
+ const rejected=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...m,nodeDecisions:{[reuseId]:{status:'rejected'}}}]},'problem-solving');assert.ok(rejected.nodes.some(n=>n.id===goal.id));assert.ok(!rejected.edges.some(e=>e.from===solution.id&&e.to===goal.id),'rejecting a reuse must not add a link or remove the original goal');
+ assert.deepEqual(base,mapping(prepared()),'the completed opening mapping is unchanged');
 });

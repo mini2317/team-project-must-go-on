@@ -37,7 +37,7 @@ export function profileInput(value) {
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
   object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials']:[])]);
-  if(value.topology!==undefined&&(![FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)||!['problem-branches-v2',FORM_TOPOLOGY,'solution-details-v1','verification-v1','single-slot-v2'].includes(value.topology)))error('invalid-argument','준비 구조를 확인해 주세요.');
+  if(value.topology!==undefined&&(![FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)||!['problem-branches-v2',FORM_TOPOLOGY,'solution-details-v1','solution-details-v2','verification-v1','single-slot-v2'].includes(value.topology)))error('invalid-argument','준비 구조를 확인해 주세요.');
   if(value.links!==undefined&&(!Array.isArray(value.links)||!value.links.length||value.links.length>5||value.links.some(id=>typeof id!=='string'||!id||id.length>300)||new Set(value.links).size!==value.links.length))error('invalid-argument','연결할 노드를 확인해 주세요.');
   if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
   if([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)&&!['write','ready'].includes(value.stage))error('invalid-argument','폼의 준비 단계를 확인해 주세요.');
@@ -49,7 +49,7 @@ export function preparationInput(value,raw) {
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent','referenceId']:[])]);
-    if(span.referenceId!==undefined&&(!['technology','flow'].includes(span.label)||typeof span.referenceId!=='string'||span.referenceId.length>300))error('invalid-argument','공유할 노드를 확인해 주세요.');
+    if(span.referenceId!==undefined&&(!(['technology','flow'].includes(span.label)||span.label==='effect'&&value.schema===AGENDA_SCHEMA&&value.topology==='solution-details-v2')||typeof span.referenceId!=='string'||span.referenceId.length>300))error('invalid-argument','공유할 노드를 확인해 주세요.');
     // A page may name which answer of the question before it it continues, when that question has two or more answers.
     if(span.parent!==undefined){const before=parentRole(span.label);if(!before||!Number.isSafeInteger(span.parent)||span.parent<0||span.parent>=(counts[before]||0)||(counts[before]||0)<2)error('invalid-argument','이어지는 답을 확인해 주세요.');}
     if(!(purpose?(value.topology===FORM_TOPOLOGY?formItems(FORM_TOPOLOGY):preparationDefinition(value.schema)).map(item=>item.id):['who','when','what']).includes(span.label)||!Number.isSafeInteger(span.start)||!Number.isSafeInteger(span.end)||span.start<0||span.end<=span.start||span.end>raw.length||!raw.slice(span.start,span.end).trim())error('invalid-argument','원문 안에서 구간을 선택해 주세요.');
