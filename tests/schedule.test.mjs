@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scheduleOf,scheduleLines,scheduleInput,daysUntil} from '../functions/schedule.mjs';
+import {scheduleOf,scheduleLines,scheduleInput,daysUntil,addEvents} from '../functions/schedule.mjs';
 import {mountProjectData} from '../public/project-data.mjs';
 
 const uuid='0b6b6c9e-3f0a-4c55-9d2c-6b8f6f9c1a10';
@@ -38,4 +38,13 @@ test('the library filters source kinds, shows details beside the list and has no
  assert.match(h.root.innerHTML,/<strong>평균 3일이 걸렸다<\/strong><small>회고록<\/small>/);assert.match(h.root.innerHTML,/data-locate="p"/);
  await h.fire('click',h.button({sourceToggle:'b'}));assert.match(h.root.innerHTML,/library-detail[\s\S]*평균 3일이 걸렸다/);assert.doesNotMatch(h.root.innerHTML,/data-locate/);
  await h.fire('click',h.button({sourceFilter:'quote'}));const rows=[...h.root.innerHTML.matchAll(/<button[^>]*data-source-toggle="[ab]"[^>]*>/g)].map(m=>m[0]);assert.match(rows[0],/hidden/);assert.doesNotMatch(rows[1],/hidden/);
+});
+
+test('dates picked from a PDF join the list as new rows without repeating one already there',()=>{
+  let n=0;const list=[{id:'event:a',title:'중간 발표',date:'2026-10-20'}];
+  assert.deepEqual(addEvents(list,[{title:'중간 발표 ',date:'2026-10-20'},{title:'최종 발표',date:'2026-12-08'}],()=>'event:new'+(n++)),[...list,{id:'event:new0',title:'최종 발표',date:'2026-12-08'}]);
+  assert.equal(addEvents(Array.from({length:29},(_,i)=>({id:'event:'+i,title:'x'+i,date:'2026-11-01'})),[{title:'a',date:'2026-11-02'},{title:'b',date:'2026-11-03'}]).length,30,'the list stops at 30');
+});
+test('the 일정 page offers PDF import beside adding a date',()=>{
+  const h=harness('board',{value:{revision:1,events:[],conditions:[]}});assert.match(h.root.innerHTML,/data-event-add[^>]*>\[plus\] 일정 추가<\/button><button type="button" class="text schedule-add" data-event-import[^>]*>\[file\] PDF에서 가져오기/);assert.match(h.root.innerHTML,/<div data-schedule-import><\/div>/);
 });
