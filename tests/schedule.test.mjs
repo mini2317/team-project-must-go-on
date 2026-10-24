@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scheduleOf,scheduleLines,scheduleInput,daysUntil} from '../functions/schedule.mjs';
+import {scheduleOf,scheduleLines,scheduleInput,daysUntil,addEvents} from '../functions/schedule.mjs';
 import {mountProjectData} from '../public/project-data.mjs';
 
 const uuid='0b6b6c9e-3f0a-4c55-9d2c-6b8f6f9c1a10';
@@ -31,14 +31,20 @@ test('the 일정 page lists dates in order with D-days, adds and removes rows, a
   assert.equal(saved.length,1);assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value,{events:[{id:'event:deadline',title:'마감',date:'2099-01-01'}],conditions:[{id:'condition:legacy-0',text:'화요일 오후만'}]},'rows left empty are not sent');
   await h.fire('click',h.button({eventRemove:'event:deadline'}));assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜를 적어 두세요/);
 });
-test('the 자료 page filters by kind and shows unused sources, one line each until opened',async()=>{
-  const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
-  const h=harness('materials',{sources,saveSource:async()=>({resources:sources}),upload:async()=>({}),imageUrl:async()=>'',locate:()=>{}});
-  assert.match(h.root.innerHTML,/data-source-filter="all" aria-pressed="true">전체 <span>2<\/span>[\s\S]*data-source-filter="link"[^>]*>링크 <span>1<\/span>[\s\S]*data-source-filter="quote"[^>]*>인용 <span>1<\/span>[\s\S]*data-source-filter="unused"[^>]*>안 쓰인 자료 <span>1<\/span>/);
-  assert.doesNotMatch(h.root.innerHTML,/data-source-filter="file"/,'kinds with nothing are not offered');
-  assert.match(h.root.innerHTML,/<strong>평균 3일이 걸렸다<\/strong><small>회고록<\/small>[\s\S]*is-unused">안 쓰임/,'a quote is named by itself, its source beside it');
-  assert.doesNotMatch(h.root.innerHTML,/data-source-edit="|data-locate/,'closed lines show no edit or uses');
-  await h.fire('click',h.button({sourceToggle:'a'}));assert.match(h.root.innerHTML,/data-locate="p"[\s\S]*data-source-edit="0"/);
-  await h.fire('click',h.button({sourceFilter:'unused'}));
-  const rows=[...h.root.innerHTML.matchAll(/<article class="source-row[^>]*>/g)].map(m=>m[0]);assert.equal(rows.length,2);assert.match(rows[0],/hidden/);assert.doesNotMatch(rows[1],/hidden/);
+test('the library filters source kinds, shows details beside the list and has no unused chip',async()=>{
+ const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
+ const h=harness('materials',{sources,saveSource:async()=>({resources:sources}),upload:async()=>({}),imageUrl:async()=>'',locate:()=>{}});
+ assert.match(h.root.innerHTML,/library-layout[\s\S]*library-browser[\s\S]*library-detail/);assert.doesNotMatch(h.root.innerHTML,/안 쓰임|data-source-filter="unused"|data-source-filter="file"/);
+ assert.match(h.root.innerHTML,/<strong>평균 3일이 걸렸다<\/strong><small>회고록<\/small>/);assert.match(h.root.innerHTML,/data-locate="p"/);
+ await h.fire('click',h.button({sourceToggle:'b'}));assert.match(h.root.innerHTML,/library-detail[\s\S]*평균 3일이 걸렸다/);assert.doesNotMatch(h.root.innerHTML,/data-locate/);
+ await h.fire('click',h.button({sourceFilter:'quote'}));const rows=[...h.root.innerHTML.matchAll(/<button[^>]*data-source-toggle="[ab]"[^>]*>/g)].map(m=>m[0]);assert.match(rows[0],/hidden/);assert.doesNotMatch(rows[1],/hidden/);
+});
+
+test('dates picked from a PDF join the list as new rows without repeating one already there',()=>{
+  let n=0;const list=[{id:'event:a',title:'중간 발표',date:'2026-10-20'}];
+  assert.deepEqual(addEvents(list,[{title:'중간 발표 ',date:'2026-10-20'},{title:'최종 발표',date:'2026-12-08'}],()=>'event:new'+(n++)),[...list,{id:'event:new0',title:'최종 발표',date:'2026-12-08'}]);
+  assert.equal(addEvents(Array.from({length:29},(_,i)=>({id:'event:'+i,title:'x'+i,date:'2026-11-01'})),[{title:'a',date:'2026-11-02'},{title:'b',date:'2026-11-03'}]).length,30,'the list stops at 30');
+});
+test('the 일정 page offers PDF import beside adding a date',()=>{
+  const h=harness('board',{value:{revision:1,events:[],conditions:[]}});assert.match(h.root.innerHTML,/data-event-add[^>]*>\[plus\] 일정 추가<\/button><button type="button" class="text schedule-add" data-event-import[^>]*>\[file\] PDF에서 가져오기/);assert.match(h.root.innerHTML,/<div data-schedule-import><\/div>/);
 });

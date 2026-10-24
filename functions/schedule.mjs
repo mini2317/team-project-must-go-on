@@ -11,6 +11,8 @@ export function scheduleOf(board){
 }
 // One line per event (date first) and per condition: what recommendations, agendas and slide prompts read.
 export const scheduleLines=board=>{const {events,conditions}=scheduleOf(board);return [...events.map(e=>`${e.date} ${e.title}`),...conditions.map(c=>c.text)];};
+// Events picked elsewhere (a PDF) join the list as new rows; one already listed with the same date and name is skipped, and the list stops at 30.
+export function addEvents(events,picked,newId=()=>'event:'+crypto.randomUUID()){const out=[...events];for(const e of picked){if(out.length>=30)break;if(!out.some(x=>x.date===e.date&&x.title.trim()===e.title.trim()))out.push({id:newId(),title:e.title.trim(),date:e.date});}return out;}
 // Days from today to a date (0 = today, negative = past), in the viewer's calendar.
 export function daysUntil(date,today=new Date()){const [y,m,d]=date.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);}
 // The server's check of a saved schedule; returns the value to store, or null when it is not a schedule.
