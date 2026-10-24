@@ -1395,3 +1395,64 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 @media(max-width:1100px){.slide-layout{grid-template-columns:100px minmax(0,1fr);gap:18px}.slide-layout.is-empty{grid-template-columns:minmax(0,1fr)}.slide-library{grid-column:2;border-left:0;padding:20px 0 0;border-top:1px solid #e0e4ec}.is-empty .slide-library{grid-column:1}.slide-library-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:400px}.library-layout{grid-template-columns:minmax(220px,300px) minmax(0,1fr)}.library-detail{padding:22px}}
 @media(max-width:700px){.library-layout{grid-template-columns:minmax(0,1fr)}.library-browser{border-right:0;border-bottom:1px solid #e4e7ed}.library-browser .source-list{max-height:280px}.library-detail{padding:20px}.slide-layout{grid-template-columns:minmax(0,1fr)}.slide-navigation{overflow-x:auto;padding-bottom:12px;display:flex;gap:12px}.slide-thumbnails{display:flex;gap:10px}.slide-thumbnail-row{width:120px;flex:none;grid-template-columns:16px minmax(0,1fr)}.slide-add{width:80px;flex:none;margin:0;align-self:stretch}.slide-library{grid-column:1}.slide-library-list{grid-template-columns:1fr}.slide-canvas{padding:18px;aspect-ratio:auto;min-height:320px}.slide-direct-title{font-size:21px!important}.slide-start{padding:28px 20px;min-height:360px}.slide-start h2{font-size:20px}.slide-start>.primary{font-size:14px}.slide-composer .document-prompt textarea{min-height:340px}.slide-composer-toolbar .record-view-tabs button{padding:7px 13px}.source-library>header>.primary{font-size:13px;padding:9px 12px}}
 .schedule-adds{display:flex;flex-wrap:wrap;gap:4px 16px}
+
+/* 설정: the team title row carries refresh (icon) and invite; the danger zone is one quiet row at the end */
+.project-settings-page{max-width:960px}
+.project-team-settings{margin:0 0 40px}
+.project-team-settings .team-directory>header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.project-team-settings .team-directory>header h3{font-size:22px;display:flex;align-items:baseline;gap:8px;margin:0}
+.project-team-settings .team-directory>header h3 small{font-size:14px;color:#8b94a4;font-weight:600}
+.project-team-settings .team-actions{display:flex;align-items:center;gap:8px;margin:0 0 0 auto}
+.team-refresh{width:40px;height:40px;display:grid;place-items:center;border:1px solid #dde2ec;border-radius:8px;background:#fff;color:#5f6b80}
+.team-refresh .icon{width:18px;height:18px}
+.project-danger-zone{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:20px 24px;border-color:#f0dcdc}
+.project-danger-zone.is-confirming{display:block}
+.project-danger-zone .danger-copy h3{font-size:16px;margin-bottom:4px}
+.project-danger-zone .danger-copy p{font-size:14px;line-height:1.6}
+.project-danger-zone>.project-destructive{margin-top:0;flex:none}
+.project-danger-zone>button.project-destructive{background:#fff;color:#b42332;border-color:#e3b7b7;min-height:40px;padding:8px 16px;font-size:14px}
+.project-danger-zone>button.project-destructive:hover:not(:disabled){background:#fdf3f3;border-color:#d08a8a;color:#9c1c2a}
+/* 일정: aligned with the other data pages; a list to read (date, name, D-day), conditions beside it on wide screens */
+.schedule-page{max-width:1500px;margin:0 auto;padding:0}
+.schedule-page>.data-page-heading{margin-bottom:22px}
+.schedule-page>.data-page-heading h2{font-size:23px;margin-right:auto}
+.schedule-head-actions{display:flex;gap:8px}
+.schedule-head-actions button{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;font-size:14px;border-radius:8px}
+.schedule-head-actions button:not(.primary){background:#fff;border:1px solid #dde2ec;color:#34415a}
+.schedule-head-actions .icon{width:16px;height:16px}
+.schedule-columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;align-items:start}
+.schedule-page .schedule-section{margin:0;padding:20px;background:#fff;border:1px solid #e4e7ed;border-radius:12px}
+.schedule-page .schedule-section h3{margin:0 0 12px}
+.schedule-page .schedule-events{gap:0}
+.schedule-page .schedule-event{padding:0;border:0;border-bottom:1px solid #eef0f4;border-radius:0;background:transparent;box-shadow:none}
+.schedule-page .schedule-event:last-child{border-bottom:0}
+.schedule-event-view{display:flex;align-items:center;gap:16px;width:100%;padding:12px 8px;border:0;background:transparent;text-align:left;border-radius:8px}
+.schedule-event-view:hover{background:#f8f9fc}
+.schedule-day{flex:none;width:78px;display:grid;gap:1px}
+.schedule-day strong{font-size:17px;font-weight:700;color:#26324a;font-variant-numeric:tabular-nums}
+.schedule-day small{font-size:12px;color:#8b94a4}
+.schedule-title{flex:1;min-width:0;font-size:15px;color:#26324a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schedule-title em{color:#9aa3b2;font-style:normal}
+.schedule-page .schedule-event.is-next{border-color:#eef0f4;box-shadow:none}
+.schedule-page .schedule-event.is-next .schedule-event-view{background:#f3f8ff}
+.schedule-page .schedule-event.is-past .schedule-day strong,.schedule-page .schedule-event.is-past .schedule-title{color:#9aa3b2}
+.schedule-page .schedule-event.is-editing{display:flex;align-items:center;gap:8px;padding:8px 0}
+.schedule-page .schedule-event.is-editing input{border:1px solid #c9d2e1;border-radius:6px;background:#fff}
+.schedule-page .schedule-conditions{gap:0}
+.schedule-page .schedule-condition{padding:2px 0;border:0;border-bottom:1px solid #eef0f4;border-radius:0;background:transparent}
+.schedule-page .schedule-condition:last-child{border-bottom:0}
+.schedule-page .schedule-condition input{padding:10px 6px}
+.schedule-page .schedule-condition .icon-button{opacity:0}
+.schedule-page .schedule-condition:hover .icon-button,.schedule-page .schedule-condition:focus-within .icon-button{opacity:1}
+.schedule-page .schedule-add{border:0;background:transparent;padding:8px 2px}
+@media(max-width:900px){.schedule-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.schedule-page>.data-page-heading{flex-wrap:wrap}.schedule-head-actions{width:100%}.schedule-head-actions button{flex:1;justify-content:center}.schedule-day{width:62px}.schedule-page .schedule-event.is-editing{flex-wrap:wrap}.schedule-page .schedule-event.is-editing input:not([type=date]){order:4;flex-basis:100%}}
+
+/* 자료실 fixes: the node symbol keeps its size beside the text, the use count replaces a second link icon, edit is labeled */
+.library-detail .source-uses button>span:not(.neighbor-symbol){flex:1;min-width:0}
+.library-detail .source-uses button>.neighbor-symbol{flex:none}
+.library-linked{flex:none;font-size:12px;color:#8e98a8}
+.library-edit{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid #dde2ec;border-radius:8px;background:#fff;font-size:13px;color:#4f5d75}
+.library-edit .icon{width:15px;height:15px}
+.library-detail>header+.source-row-uses-list{margin-top:0;padding-top:0;border-top:0}
+@media(max-width:600px){.project-team-settings .team-directory>header{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between;text-align:left}.project-team-settings .team-directory>header h3{flex:1}.schedule-head-actions button{flex:1 1 auto;white-space:nowrap;padding:10px 12px;font-size:13px}.schedule-head-actions .icon{width:15px;height:15px}}
