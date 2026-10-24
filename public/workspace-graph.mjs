@@ -24,7 +24,8 @@ export function trimGraphSpace(positions){
 // Placement describes where the target sits relative to the source; it never reverses the logical arrow.
 export const edgeDirection=(model,edge)=>{
   const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
-  return !edge.memo&&(from?.topology?HISTRON.nodes[nodeRole(from)]?.placement:HISTRON.nodes[nodeRole(from)]?.legacyPlacement||HISTRON.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
+  if(edge.memo)return 'down';
+  return (from?.topology?HISTRON.nodes[nodeRole(from)]?.placement:HISTRON.nodes[nodeRole(from)]?.legacyPlacement||HISTRON.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
@@ -108,7 +109,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   const layout=layoutOpeningGraph(model,positions,sizes);
-  const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+parent.width+100;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
+  const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+(parent.width-p.width)/2;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
   for(const [id,p] of layout.positions)positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}

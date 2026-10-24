@@ -1328,3 +1328,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .source-library-content .material-entry{border:0;padding:0;background:transparent}.source-library-content .material-view{border:0;padding:0;background:transparent}.source-library-content .material-image{border:0;padding:0}.source-library-content .material-view blockquote{margin:0}.source-library-content .material-link-card{background:#f8f9fc}
 .resource-picker .resource-options button{justify-content:flex-start}
 .main-discussions>.main-solution-choices{margin:0}
+
+.agenda-queue article>button.agenda-remove{background:transparent;color:#687386;border-radius:4px}.agenda-queue article>button.agenda-remove:hover{background:transparent;color:#b42332}.agenda-remove .icon{width:18px;height:18px;stroke-width:2.5}
+
+.document-prompt{margin:0 0 24px;padding:20px;background:#fff;border:1px solid #dde2ec;border-radius:8px}.document-prompt>header{display:flex;justify-content:space-between;gap:16px;margin-bottom:16px}.document-prompt [role=group]{display:flex;gap:4px}.document-prompt button{padding:8px 12px;font-size:14px}.document-prompt button[aria-pressed=true]{background:#4657bc;color:#fff}.document-prompt textarea{width:100%;font-size:13px;line-height:1.7}.document-prompt .is-copied{color:#15803d}

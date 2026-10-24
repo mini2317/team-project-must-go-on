@@ -441,7 +441,7 @@ export async function handleWorkspace(request,db,services={}) {
         meeting.memos={...previous.memos,[id]:{...memo,content:input.content,by:uid,updatedAt:now}};const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,memoId:id};
       }
       if(reviewing){
-        // Targets are judged nodes; empty slots can be filled (and judged once filled); memos and filled nodes can be removed.
+        // Targets are judged nodes; empty slots can be filled (and judged once filled); past removals remain readable.
         const graph=preparationGraph({schema:'purpose-v1',mappings:previous.candidates,answers:[],requirements:previous.requirements},'problem-solving');
         const target=typeof input.nodeId==='string'&&previous.candidates.some(c=>meetingTargets(c).includes(input.nodeId)),slot=!target&&graph.nodes.some(n=>n.id===input.nodeId&&n.temporary&&previous.candidates.some(c=>belongsTo(c,n.id)));
         const memo=typeof input.nodeId==='string'&&Object.hasOwn(previous.memos||{},input.nodeId),filled=slot&&!!previous.edits?.[input.nodeId];
@@ -471,13 +471,8 @@ export async function handleWorkspace(request,db,services={}) {
           const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,memoId};
         }
         if(input.remove!==undefined){
-          if(input.remove!==true||input.status!==undefined||input.text!==undefined||input.note!==undefined)error('invalid-argument','지우기 요청을 확인해 주세요.');
-          if(project.ownerId!==uid)error('permission-denied','진행자만 노드를 지울 수 있습니다.');
-          const node=graph.nodes.find(n=>n.id===input.nodeId);
-          if(!memo&&!node||slot&&!filled)error('invalid-argument','지울 수 있는 노드를 선택해 주세요.');
-          const content=memo?previous.memos[input.nodeId].content:previous.edits?.[input.nodeId]?.content??node?.content??'';
-          meeting.removals={...previous.removals,[input.nodeId]:{label:memo?'메모':node?.label||'',content,by:uid,updatedAt:now}};
-          const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
+          if(project.ownerId!==uid)error('permission-denied','진행자만 회의를 관리할 수 있습니다.');
+          error('failed-precondition','회의 중에는 노드를 지우지 않습니다. 채택/보류/제외로 판단해 주세요.');
         }
         if(memo)error('invalid-argument','메모는 메모 기능으로 수정해 주세요.');
         if(input.text!==undefined){
