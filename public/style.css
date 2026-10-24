@@ -1390,3 +1390,24 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .agenda-queue article>button.agenda-remove{background:transparent;color:#687386;border-radius:4px}.agenda-queue article>button.agenda-remove:hover{background:transparent;color:#b42332}.agenda-remove .icon{width:18px;height:18px;stroke-width:2.5}
 
 .document-prompt{margin:0 0 24px;padding:20px;background:#fff;border:1px solid #dde2ec;border-radius:8px}.document-prompt>header{display:flex;justify-content:space-between;gap:16px;margin-bottom:16px}.document-prompt [role=group]{display:flex;gap:4px}.document-prompt button{padding:8px 12px;font-size:14px}.document-prompt button[aria-pressed=true]{background:#4657bc;color:#fff}.document-prompt textarea{width:100%;font-size:13px;line-height:1.7}.document-prompt .is-copied{color:#15803d}
+/* PDF 일정 가져오기: dates found in a class handout, each with the line it came from; only ticked rows are added */
+.schedule-import{width:min(760px,calc(100vw - 24px));max-height:90dvh;border:1px solid #dce0eb;outline:none!important;border-radius:12px;padding:24px}
+.schedule-import>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.schedule-import>header h3{font-size:18px}
+.schedule-import p{font-size:14px;color:#5f6b80;line-height:1.6}
+.schedule-import-pick{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:10px 16px;border:1px solid #c9d2e1;border-radius:8px;background:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.schedule-import-pick input{position:absolute;width:1px;height:1px;opacity:0}
+.schedule-import-pick:focus-within{outline:2px solid #0d99ff}
+.schedule-import-pick .icon{width:17px;height:17px}
+.schedule-import-term{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#fff8e6;font-size:14px;color:#7a5200}
+.schedule-import-term input{padding:6px 8px}
+.schedule-import-tools{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px;color:#5f6b80}
+.schedule-import-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:52dvh;overflow:auto}
+.schedule-import-list li{display:grid;grid-template-columns:auto 150px 1fr;align-items:center;gap:8px 10px;padding:8px 10px;border:1px solid #e3e7ef;border-radius:8px;background:#fff}
+.schedule-import-list li.is-picked{border-color:#9ccbff;background:#f5faff}
+.schedule-import-list input[type=checkbox]{width:18px;height:18px}
+.schedule-import-list input:not([type=checkbox]){min-width:0;padding:6px 8px;font-size:14px}
+.schedule-import-list small{grid-column:2/-1;font-size:12px;color:#8b94a4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schedule-import-note{margin:14px 0}
+.schedule-import footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+@media(max-width:600px){.schedule-import{padding:18px}.schedule-import-list li{grid-template-columns:auto 1fr}.schedule-import-list input[data-import-title]{grid-column:2}.schedule-import-list small{grid-column:1/-1}}
