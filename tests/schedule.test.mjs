@@ -31,14 +31,11 @@ test('the 일정 page lists dates in order with D-days, adds and removes rows, a
   assert.equal(saved.length,1);assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value,{events:[{id:'event:deadline',title:'마감',date:'2099-01-01'}],conditions:[{id:'condition:legacy-0',text:'화요일 오후만'}]},'rows left empty are not sent');
   await h.fire('click',h.button({eventRemove:'event:deadline'}));assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜를 적어 두세요/);
 });
-test('the 자료 page filters by kind and shows unused sources, one line each until opened',async()=>{
-  const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
-  const h=harness('materials',{sources,saveSource:async()=>({resources:sources}),upload:async()=>({}),imageUrl:async()=>'',locate:()=>{}});
-  assert.match(h.root.innerHTML,/data-source-filter="all" aria-pressed="true">전체 <span>2<\/span>[\s\S]*data-source-filter="link"[^>]*>링크 <span>1<\/span>[\s\S]*data-source-filter="quote"[^>]*>인용 <span>1<\/span>[\s\S]*data-source-filter="unused"[^>]*>안 쓰인 자료 <span>1<\/span>/);
-  assert.doesNotMatch(h.root.innerHTML,/data-source-filter="file"/,'kinds with nothing are not offered');
-  assert.match(h.root.innerHTML,/<strong>평균 3일이 걸렸다<\/strong><small>회고록<\/small>[\s\S]*is-unused">안 쓰임/,'a quote is named by itself, its source beside it');
-  assert.doesNotMatch(h.root.innerHTML,/data-source-edit="|data-locate/,'closed lines show no edit or uses');
-  await h.fire('click',h.button({sourceToggle:'a'}));assert.match(h.root.innerHTML,/data-locate="p"[\s\S]*data-source-edit="0"/);
-  await h.fire('click',h.button({sourceFilter:'unused'}));
-  const rows=[...h.root.innerHTML.matchAll(/<article class="source-row[^>]*>/g)].map(m=>m[0]);assert.equal(rows.length,2);assert.match(rows[0],/hidden/);assert.doesNotMatch(rows[1],/hidden/);
+test('the library filters source kinds, shows details beside the list and has no unused chip',async()=>{
+ const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
+ const h=harness('materials',{sources,saveSource:async()=>({resources:sources}),upload:async()=>({}),imageUrl:async()=>'',locate:()=>{}});
+ assert.match(h.root.innerHTML,/library-layout[\s\S]*library-browser[\s\S]*library-detail/);assert.doesNotMatch(h.root.innerHTML,/안 쓰임|data-source-filter="unused"|data-source-filter="file"/);
+ assert.match(h.root.innerHTML,/<strong>평균 3일이 걸렸다<\/strong><small>회고록<\/small>/);assert.match(h.root.innerHTML,/data-locate="p"/);
+ await h.fire('click',h.button({sourceToggle:'b'}));assert.match(h.root.innerHTML,/library-detail[\s\S]*평균 3일이 걸렸다/);assert.doesNotMatch(h.root.innerHTML,/data-locate/);
+ await h.fire('click',h.button({sourceFilter:'quote'}));const rows=[...h.root.innerHTML.matchAll(/<button[^>]*data-source-toggle="[ab]"[^>]*>/g)].map(m=>m[0]);assert.match(rows[0],/hidden/);assert.doesNotMatch(rows[1],/hidden/);
 });

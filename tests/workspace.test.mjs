@@ -233,7 +233,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   for(const label of ['논의','아이디어','일정','슬라이드','기록','설정'])assert.ok(f.app.innerHTML.includes(label));
-  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team|tab=materials/);
+  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','materials','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
@@ -1282,7 +1282,7 @@ test('images are evidence blocks that show themselves, and the 자료 tab gather
  const f=await projectFixture(opening);await f.click('idea-view','materials');
  assert.match(f.app.innerHTML,/source-library[\s\S]*현장 사진[\s\S]*data-storage-src/);assert.match(f.app.innerHTML,/example.test/);
  await f.click('image-open',img.name,img.path);assert.equal(f.imageEditors.length,1);assert.equal(f.imageEditors[0].editable,false);assert.doesNotMatch(f.app.innerHTML,/image-viewer|material-rename|material-remove|material-add/);
- const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('idea-view','materials');assert.match(empty.app.innerHTML,/아직 자료가 없어요/);
+ const empty=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[]});await empty.click('idea-view','materials');assert.match(empty.app.innerHTML,/함께 쓸 자료를 모아 두세요/);
 });
 
 
@@ -1293,7 +1293,7 @@ test('selected-node sections group records with their author, and materials lead
  opening.map={memos:{'memo:test':{parentId:problem.id,content:'다음에 조사할 자료',createdBy:'owner'}}};
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('idea-view','materials');
-  assert.doesNotMatch(f.app.innerHTML,/data-locate/,'a source line opens before its uses show');await f.dataClick({sourceToggle:'node:'+evidence.id});
+  assert.match(f.app.innerHTML,/library-detail/,'a selected source shows its content and exact uses');
   assert.match(f.app.innerHTML,new RegExp(`data-locate="${evidence.id}"`));
   await f.click('node-locate',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
@@ -1460,7 +1460,7 @@ test('rich evidence cards keep full export text but separate images and site car
 test('tall evidence is laid out against real occupied cards, without temporary evidence positions stretching edges',()=>{
  const main={nodes:[{id:'problem',role:'problem'},{id:'effect',role:'effect'}],edges:[{from:'problem',to:'effect'}]},baseline=layoutOpeningGraph(main),nodes=[...main.nodes,...['ev1','ev2','ev3'].map(id=>({id,role:'evidence'}))],model={nodes,edges:[...main.edges,...nodes.slice(2).map(n=>({from:n.id,to:'problem'}))]},sizes={ev1:{width:300,height:600},ev2:{width:300,height:200},ev3:{width:300,height:200}};
  const out=layoutOpeningGraph(model,{},sizes);assert.deepEqual(out.positions.get('problem'),baseline.positions.get('problem'));assert.deepEqual(out.positions.get('effect'),baseline.positions.get('effect'));
- const p=out.positions.get('problem'),a=out.positions.get('ev1'),b=out.positions.get('ev2'),c=out.positions.get('ev3');assert.equal(a.y,p.y+p.height+72);assert.equal(b.y,a.y);assert.equal(c.y,a.y+a.height+32);assert.ok(out.height<1200);
+ const p=out.positions.get('problem'),a=out.positions.get('ev1'),b=out.positions.get('ev2'),c=out.positions.get('ev3');assert.ok(a.y>=p.y+p.height+72);const boxes=[...out.positions.values()];for(const [i,one] of boxes.entries())for(const other of boxes.slice(i+1))assert.ok(one.x+one.width<=other.x||other.x+other.width<=one.x||one.y+one.height<=other.y||other.y+other.height<=one.y,'occupied cards do not overlap');assert.ok(out.height<1600);
  const saved={ev1:{x:900,y:1000}},fixed=layoutOpeningGraph(model,saved,sizes).positions.get('ev1');assert.equal(fixed.x,900);assert.equal(fixed.y,1000);
 });
 

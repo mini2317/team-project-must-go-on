@@ -179,14 +179,14 @@ export async function handleWorkspace(request,db,services={}) {
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','저장 버전을 확인해 주세요.');
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
-      const project=(await tx.get(ref)).data();joined(project,uid);let update;
+      const project=(await tx.get(ref)).data();joined(project,uid);let update,updatedSourceId;
       if(action==='sources.save'){
         const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
         if(input.sourceId&&!previous)error('not-found','자료를 찾지 못했어요.');
         if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','자료가 바뀌었어요. 다시 열어 주세요.');
         object(input.material,['text','blocks']);const material=materialsInput([input.material],1)[0];
         for(const block of material.blocks)if(block.file&&!block.file.path.startsWith(`projects/${id}/files/${uid}/`)&&!previous?.material.blocks.some(b=>b.file?.path===block.file.path&&b.file.size===block.file.size&&b.file.type===block.file.type))error('permission-denied','프로젝트에 올린 파일을 골라 주세요.');
-        const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');
+        const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');updatedSourceId=sourceId;
         update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
       }else{
         if(!['board','outline'].includes(input.kind))error('invalid-argument','화면을 확인해 주세요.');
@@ -201,7 +201,7 @@ export async function handleWorkspace(request,db,services={}) {
         }
         update={[input.kind]:{...stored,revision:input.expectedRevision+1},updatedAt:Date.now()};
       }
-      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
+      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {...(updatedSourceId?{sourceId:updatedSourceId}:{}),board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
     });
   }
   if(action==='projects.create') {
