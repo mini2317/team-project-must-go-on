@@ -51,3 +51,11 @@ team-project-must-go-on/venv/
 
 # 내부 설정 이력과 실험 자료는 로컬에 보존한다. 공개 실행 안내는 README에 둔다.
 /docs/
+
+# Local design reports and machine-specific Firebase bindings
+/CRISPER.md
+/CRISPER-REVIEW.md
+/.firebaserc
+/firebase/storage.cors.json
+/.claude/
+/team-project-must-go-on/

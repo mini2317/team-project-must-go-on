@@ -97,7 +97,8 @@ export function fixedRoute(a,b,direction='right'){
   const vertical=direction==='up'||direction==='down',positive=direction==='right'||direction==='down',sign=positive?1:-1;
   const start=vertical?{x:a.x+a.width/2,y:positive?a.y+a.height:a.y}:{x:positive?a.x+a.width:a.x,y:a.y+a.height/2};
   const end=vertical?{x:b.x+b.width/2,y:positive?b.y:b.y+b.height}:{x:positive?b.x:b.x+b.width,y:b.y+b.height/2};
-  const bend=Math.max(48,Math.abs(vertical?end.y-start.y:end.x-start.x)/2);
+  // A reused node may sit behind the source; do not inflate its return curve by that distance.
+  const bend=Math.max(24,sign*(vertical?end.y-start.y:end.x-start.x)/2);
   return vertical?`M ${start.x} ${start.y} C ${start.x} ${start.y+sign*bend}, ${end.x} ${end.y-sign*bend}, ${end.x} ${end.y}`:`M ${start.x} ${start.y} C ${start.x+sign*bend} ${start.y}, ${end.x-sign*bend} ${end.y}, ${end.x} ${end.y}`;
 }
 // A node in the delete dialog keeps its canvas header, content and images.

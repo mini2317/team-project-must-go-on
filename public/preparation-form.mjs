@@ -148,7 +148,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
 
     const editor=(item,bad)=>{
       const pages=pagesOf(d,item.id),index=current(item.id);
-      const candidates=reusableNodes.filter(n=>n.role===item.id&&['technology','flow'].includes(item.id)),ref=d.nodeRefs?.[item.id]?.[index];
+      const candidates=reusableNodes.filter(n=>n.role===item.id&&(['technology','flow'].includes(item.id)||item.id==='effect'&&d.topology==='solution-details-v2')),ref=d.nodeRefs?.[item.id]?.[index];
       const reuse=candidates.length?`<select data-node-reference="${item.id}" data-index="${index}" aria-label="${t('기존 노드 가져오기')}"><option value="">${t('새로 작성')}</option>${candidates.map(n=>`<option value="${esc(n.id)}" ${ref===n.id?'selected':''}>${esc(n.content)}</option>`).join('')}</select>`:'';
       const body=item.id==='evidence'?`<div class="material-page">${evidencePage(pages[index])}</div>`:`<textarea id="preparation-${item.id}" data-preparation-field="${item.id}" data-index="${index}" ${ref?'readonly':''} maxlength="4000" ${modes[item.id]==='required'?'required':''} aria-describedby="preparation-${item.id}-hint${bad?' preparation-'+item.id+'-error':''}" ${bad?'aria-invalid="true"':''}>${esc(pages[index]||'')}</textarea>`;
       return reuse+body;

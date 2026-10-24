@@ -8,7 +8,8 @@
     "problem",
     "technology",
     "difference",
-    "flow"
+    "flow",
+    "effect"
   ],
   "icon": "solution",
   "colors": {
@@ -28,6 +29,7 @@
     "problem": "down",
     "technology": "right",
     "difference": "right",
-    "flow": "right"
+    "flow": "right",
+    "effect": "right"
   }
 }

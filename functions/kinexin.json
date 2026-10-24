@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "main": [
     {
       "id": "problem-definition",
@@ -19,19 +19,27 @@
     {
       "id": "solution-detail",
       "title": "해결법 구체화",
-      "topology": "solution-details-v1",
+      "topology": "solution-details-v2",
       "anchorRole": "solution",
       "roles": [
         "technology",
         "technologyReason",
         "difference",
-        "flow"
+        "flow",
+        "effect"
       ],
       "modes": {
         "technology": "required",
         "technologyReason": "required",
         "difference": "required",
-        "flow": "required"
+        "flow": "required",
+        "effect": "optional"
+      },
+      "prompts": {
+        "effect": {
+          "text": "이 해결법으로 누구에게 어떤 변화가 생기나요?",
+          "values": {}
+        }
       }
     }
   ],

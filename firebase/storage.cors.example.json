@@ -1,0 +1,15 @@
+[
+  {
+    "origin": [
+      "https://YOUR_HOSTING_SITE_ID.web.app"
+    ],
+    "method": [
+      "GET"
+    ],
+    "responseHeader": [
+      "Content-Type",
+      "Authorization"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]
