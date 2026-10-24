@@ -51,7 +51,7 @@ export function agendaCards(opening,projectType){
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
     if((isProblemTopology(node.topology)||isSolutionTopology(node.topology))){
-      const edge=graph.edges.find(e=>['importance','technologyReason'].includes(node.role)?e.from===node.id:e.to===node.id),anchor=graph.nodes.find(n=>n.id===(['importance','technologyReason'].includes(node.role)?edge?.to:edge?.from));
+      const edge=graph.edges.find(e=>node.role==='importance'?e.from===node.id:e.to===node.id),anchor=graph.nodes.find(n=>n.id===(node.role==='importance'?edge?.to:edge?.from));
       if((!anchor||anchor.temporary)&&node.role!=='problem')continue;const item=AGENDA_ITEMS.find(i=>i.id===node.role);
       cards.push({id:`gap:${node.id}`,role:node.role,targetId:node.id,fills:true,topology:'single-slot-v2',title:item.label,question:item.question,reason:'',source:anchor?.content||'',sourceLabel:anchor?.label||'',recommended:true});continue;
     }

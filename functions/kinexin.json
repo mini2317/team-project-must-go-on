@@ -30,9 +30,9 @@
       ],
       "modes": {
         "technology": "required",
-        "technologyReason": "required",
-        "difference": "required",
-        "flow": "required",
+        "technologyReason": "optional",
+        "difference": "optional",
+        "flow": "optional",
         "effect": "optional"
       },
       "prompts": {

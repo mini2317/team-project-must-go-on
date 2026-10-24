@@ -2,7 +2,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
-import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation} from './project-types.mjs';
+import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation,isSolutionTopology} from './project-types.mjs';
 import {agendaCards,preparationCards} from './agendas.mjs';
 import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole,graphResources} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
@@ -488,7 +488,8 @@ export async function handleWorkspace(request,db,services={}) {
           if(!['accepted','deferred','rejected'].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','판단과 이유를 확인해 주세요.');
           meeting.decisions={...previous.decisions,[input.nodeId]:{status:input.status,reason:input.reason,by:uid,updatedAt:now}};
           // A decision on the whole proposal also applies to each of its nodes; their own reasons are kept.
-          const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`);
+          // Elaboration (해결법 구체화) is judged node by node: its first node is not a stand-in for the others.
+          const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`&&!isSolutionTopology(c.preparation.topology));
           if(whole)for(const id of meetingTargets(whole))if(id!==input.nodeId)meeting.decisions[id]={status:input.status,reason:previous.decisions?.[id]?.reason||'',by:uid,updatedAt:now};
         }else if(input.reason!==undefined)error('invalid-argument','판단과 함께 이유를 보내 주세요.');
         if(input.note!==undefined){
@@ -499,7 +500,9 @@ export async function handleWorkspace(request,db,services={}) {
         const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
       }
       const decisions={...meeting.decisions};
-      for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
+      for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};
+        // In elaboration every node not judged stays 보류 on its own, instead of following the first node's judgment.
+        if(isSolutionTopology(candidate.preparation.topology))for(const id of meetingTargets(candidate))decisions[id]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
       Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
       // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
       // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map

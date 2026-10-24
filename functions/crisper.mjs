@@ -40,7 +40,8 @@ export const previousRoles=role=>Object.hasOwn(NODES,role)?Object.keys(NODES).fi
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 // The earlier answer a page of this role continues: the step before it on the main path, or the one role it attaches to
 // (불편 → 문제). 자료 attaches to many and names its own target instead.
-export const parentRole=role=>{const n=NODES[role];if(!n)return null;const at=CHAIN.indexOf(role);return at>0?CHAIN[at-1]:n.attachesTo?.length===1?n.attachesTo[0]:null;};
+// A role off the main chain with exactly one role leading to it (기술 → 기술로 얻는 것) takes that one as its earlier answer.
+export const parentRole=role=>{const n=NODES[role];if(!n)return null;const at=CHAIN.indexOf(role);if(at>0)return CHAIN[at-1];if(n.attachesTo?.length===1)return n.attachesTo[0];if(at===0)return null;const from=Object.keys(NODES).filter(r=>!CHAIN.includes(r)&&NODES[r].next?.includes(role));return from.length===1?from[0]:null;};
 const contentNode=node=>!!node&&!node.temporary&&!NOT_CONTENT.includes(node.kind);
 // Only roles HISTRON declares can be built on from the map.
 export const addable=node=>contentNode(node)&&Object.hasOwn(NODES,nodeRole(node));

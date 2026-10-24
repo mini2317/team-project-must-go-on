@@ -1576,3 +1576,20 @@ test('editing old excluded preparation items offers optional instead and keeps t
  await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/value="later"|이번엔 제외/);assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);
  f.handlers.change({target:{name:'importance',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 1개/);assert.match(f.scopeSummary.innerHTML,/mode-optional[\s\S]*게임을 만들 방법/);assert.deepEqual(opening,before);
 });
+test('solution elaboration is written as cards around the solution and judged node by node in the meeting',async()=>{
+ const agenda={id:'detail:s',targetId:'s',source:'투표로 회의 시간을 정한다',topology:'solution-details-v2',roles:['technology','technologyReason','difference','flow','effect'],modes:{technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'}};
+ const d=currentFormDraft(null,null,agenda),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ mountPreparationForm(root,d,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,agenda,save:async()=>({answer:{revision:1}}),preview:()=>{}});
+ assert.match(root.innerHTML,/elab-anchor[\s\S]*투표로 회의 시간을 정한다/);assert.match(root.innerHTML,/data-preparation-field="technology"/);assert.doesNotMatch(root.innerHTML,/data-preparation-field="flow"|question-group/,'optional items wait until someone adds them');
+ const click=dataset=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?null:{dataset}}});
+ await click({preparationAction:'elab-add',role:'flow'});assert.match(root.innerHTML,/data-preparation-field="flow" data-index="0"/);
+ await click({preparationAction:'page-remove',role:'flow',answerIndex:'0'});assert.doesNotMatch(root.innerHTML,/data-preparation-field="flow"/);
+ d.fields.technology='Firebase';d.extras.technology=['BERT'];await click({preparationAction:'elab-add',role:'technologyReason',parent:'1'});
+ assert.deepEqual(d.parents.technologyReason,[1]);const html=root.innerHTML,bert=html.indexOf('>BERT<');assert.ok(html.indexOf('data-preparation-field="technologyReason"')>bert,'the card sits under the technology it came from');
+ d.fields.technologyReason='문장 분류';d.fields.difference='판단 맥락';d.stage='ready';const input=formSubmission(d);
+ const meeting={id:'m',phase:'active',revision:1,requirements:{items:agenda.modes},candidates:[{id:'e',uid:'member',revision:1,content:input.answer,preparation:input.preparation,agenda}],decisions:{'purpose:e':{status:'accepted',reason:''}},notes:{}};
+ const nodes=meetingGraph(meeting).nodes.filter(n=>n.id!=='purpose:e');assert.ok(nodes.length>=3);assert.ok(nodes.every(n=>!n.decision),'the first node does not decide the others');
+ const focus=meetingFocus(meeting,'s',true);assert.ok(focus.model.nodes.some(n=>n.id==='s'&&n.context));
+ const view=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:'s',drafts:{},t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
+ assert.match(view,/구체화하는 해결법/);assert.match(view,/해결법: 투표로/);assert.doesNotMatch(view,/A안|name="status"/);
+});

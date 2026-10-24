@@ -113,6 +113,17 @@ test('multiple solutions under a problem stay within a fresh canvas without chan
  const problem=model.nodes.find(n=>n.role==='problem'),saved={[problem.id]:{x:600,y:120}},again=layoutOpeningGraph(model,saved);assert.equal(again.positions.get(problem.id).x,600);assert.equal(again.positions.get(problem.id).y,120);
 });
 
+test('elaboration asks only the technology, and what a technology brings hangs off that technology',()=>{
+ const base=mapping(prepared()),solution=graph(prepared()).nodes.find(n=>n.role==='solution');
+ const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ assert.deepEqual(agenda.modes,{technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'});
+ const d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.extras.technology=['BERT'];d.fields.technologyReason='빠른 배포';d.extras.technologyReason=['문장 분류'];d.parents={technologyReason:[0,1]};d.stage='ready';
+ const input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
+ const model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...mapping(d,'detail'),agenda}]},'problem-solving'),id=content=>model.nodes.find(n=>n.content===content).id;
+ assert.ok(model.edges.some(e=>e.from===id('Firebase')&&e.to===id('빠른 배포')));assert.ok(model.edges.some(e=>e.from===id('BERT')&&e.to===id('문장 분류')));
+ assert.ok(!model.edges.some(e=>e.to===id('Firebase')&&e.from===id('빠른 배포')),'it comes out of the technology, not into it');
+ const only=formDraft(null,null,agenda);only.fields.flow='입력 → 확인';only.stage='ready';const missing=formSubmission(only);assert.deepEqual(missingPreparation(missing.preparation,missing.answer,{items:agenda.modes}).map(i=>i.id),['technology']);
+});
 test('solution effects are optional, scoped to the selected method, and can explicitly reuse a problem effect',()=>{
  const base=mapping(prepared()),initial=graph(prepared()),solution=initial.nodes.find(n=>n.role==='solution'),goal=initial.nodes.find(n=>n.role==='effect');
  const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);

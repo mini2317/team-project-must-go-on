@@ -1259,6 +1259,22 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .node-remove .icon{color:#c62828}
 
 .preparation-intro{margin:0 0 24px;max-width:64ch;color:var(--muted);line-height:1.7}
+.elab-board{display:grid;gap:12px}
+.elab-anchor{display:grid;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff)}
+.elab-anchor small{color:var(--muted)}
+.elab-cards{display:grid;gap:10px;padding-left:16px;border-left:2px solid var(--line)}
+.elab-card{--node-head:#f1f3f6;--node-ink:#2b2f36;--node-line:#d5d9e0;display:grid;gap:8px;padding:10px 12px;border:1px solid var(--node-line);border-radius:8px;background:#fff}
+.elab-card>header{display:flex;align-items:center;gap:8px;margin:-10px -12px 0;padding:8px 12px;border-radius:7px 7px 0 0;background:var(--node-head);color:var(--node-ink)}
+.elab-card>header .icon-button{margin-left:auto}
+.elab-mark{display:inline-flex;width:18px;height:18px}
+.elab-required{font-weight:600}
+.elab-card textarea{width:100%;resize:vertical}
+.elab-card .elab-card{margin-left:12px}
+.elab-card.needs-input{outline:2px solid #e3b341}
+.elab-adds{display:flex;flex-wrap:wrap;gap:8px}
+.elab-add-inner{justify-self:start}
+.elab-card .question-evidence>header button{display:inline-flex;width:auto;height:auto;min-height:36px;padding:0 10px;font-size:14px;white-space:nowrap}
+.elab-card .question-evidence{margin-top:4px;padding-top:10px}
 
 /* Preparation choices: visible labels and a live summary, like a booking form. */
 .session-requirements.scope-planner{padding:0;border:0;border-radius:0;background:transparent}

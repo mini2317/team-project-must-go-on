@@ -4,11 +4,11 @@
   "label": "사용자 플로우",
   "relation": "has_flow",
   "next": [],
-  "icon": "solution",
+  "icon": "next",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#e3eef9",
+    "ink": "#2f4f74",
+    "line": "#b8cbe2"
   },
   "panel": [
     "content",
