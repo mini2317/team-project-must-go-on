@@ -23,7 +23,7 @@
     "edit"
   ],
   "placement": {
-    "solution": "down",
-    "effect": "right"
+    "solution": "right",
+    "effect": "down"
   }
 }

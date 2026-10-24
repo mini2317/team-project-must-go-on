@@ -794,6 +794,8 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  await finish();let v=await read(),graph=preparationGraph(v.opening,'problem-solving');
  assert.equal(graph.nodes.filter(n=>n.role==='solution'&&!n.temporary).length,2);assert.equal(graph.nodes.filter(n=>n.role==='effect'&&!n.temporary).length,2);assert.equal(graph.nodes.filter(n=>n.role==='evidence').length,0);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,2);
  const root=graph.nodes.find(n=>n.role==='problem');assert.ok(graph.nodes.filter(n=>n.role==='effect').every(n=>graph.edges.some(e=>e.from===root.id&&e.to===n.id)));
+
+ const direct=await call(member,'sources.save',{projectId,expectedRevision:0,material:{text:'팀이 이 해결법을 선택한 이유',blocks:[]}});assert.ok(direct.sourceId);const solutionNode=graph.nodes.find(n=>n.role==='solution');await call(member,'sources.attach',{projectId,nodeId:solutionNode.id,sourceId:direct.sourceId,sourceRevision:1,expectedRevision:direct.map.revision});v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===solutionNode.id).evidence[0].material.text,'팀이 이 해결법을 선택한 이유');
  const originalHistory=structuredClone(v.opening.history);
  const attachTarget=graph.nodes.find(n=>n.role==='effect'&&!n.evidence),attach={projectId,nodeId:attachTarget.id,sourceId:source.id,sourceRevision:source.revision,expectedRevision:v.opening.map.revision};
  await rejects(call(outsider,'sources.attach',attach),'PERMISSION_DENIED');await rejects(call(member,'sources.attach',{...attach,sourceRevision:99}),'FAILED_PRECONDITION');
