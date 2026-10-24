@@ -64,6 +64,8 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
     }else for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x=Math.max(44,p.x);p.y=Math.max(44,p.y);avoid(new Set([id]),dy=>{p.y+=dy;});occupied.set(id,p);}
     for(const id of group.ids)occupied.set(id,placed.get(id));done.add(group);
   }
+  // Centered branches can extend left of the canvas; normalize only a fresh automatic layout.
+  if(![...placed.keys()].some(kept)&&[...placed.values()].some(p=>p.x<0||p.y<0))trimGraphSpace(placed);
   return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});

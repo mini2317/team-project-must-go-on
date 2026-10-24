@@ -38,7 +38,7 @@ export const answerKey=answer=>answer.uid+(answer.proposalId?`/${answer.proposal
 export const personalQuestion=items=>preparationItems(items).importance==='later'?SESSION.questions.personalGoalOnly:SESSION.questions.personal;
 // The opening question joins the questions of every included item, keeping the user's combined goal+importance sentence.
 export const openingQuestion=items=>{
-  if(items?.problem)return FORM_ITEMS.filter(item=>item.id!=='evidence'&&formPreparationItems({items})[item.id]!=='later').map(item=>item.question).join(' ');
+  if(items?.problem)return formItems(Object.hasOwn(items,'importance')?null:FORM_TOPOLOGY).filter(item=>item.id!=='evidence'&&formPreparationItems({items})[item.id]!=='later').map(item=>item.question).join(' ');
   const modes=preparationItems({items}),rest=PREPARATION_ITEMS.filter(item=>!['goal','importance','evidence'].includes(item.id)&&modes[item.id]!=='later').map(item=>item.question);
   return [modes.importance==='later'?GOAL_ONLY_QUESTION:OPENING_QUESTION,...rest].join(' ');
 };
@@ -55,6 +55,10 @@ export const AGENDA_SCHEMA=SESSION.schemas.agenda;
 const named=item=>NODES[item.id]?{...item,label:NODES[item.id].label,relation:NODES[item.id].relation}:item;
 const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:(base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]).map(named));
 export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
+export const FORM_TOPOLOGY='problem-branches-v3';
+export const isProblemTopology=value=>['problem-branches-v2',FORM_TOPOLOGY].includes(value);
+// Old answers keep their reason spans; new problem proposals use attached evidence instead.
+export const formItems=topology=>topology===FORM_TOPOLOGY?FORM_ITEMS.filter(item=>item.id!=='importance'):FORM_ITEMS;
 export const AGENDA_ITEMS=resolveItems(SESSION.items.agenda,{form:FORM_ITEMS});
 export const SUB_SESSIONS=SESSION.subSessions.templates;
 // An agenda fills one slot, or several in a sub-session (e.g. solution then its effect), each with its own mode and prompt.
@@ -65,10 +69,10 @@ export const agendaModes=agenda=>agenda?.modes||(agenda?.role?{[agenda.role]:'re
 export const agendaItems=agenda=>agendaRoles(agenda).map(role=>{const item=AGENDA_ITEMS.find(i=>i.id===role);return item&&{...item,...(agenda.prompts?.[role]?{prompt:agenda.prompts[role]}:{})};}).filter(Boolean);
 export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
 export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
-export const formPreparationItems=value=>Object.fromEntries(FORM_ITEMS.map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
+export const formPreparationItems=(value,topology=value?.topology)=>Object.fromEntries(formItems(topology).map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
 export function missingPreparation(preparation,raw,requirements){
   if(!isPreparationSchema(preparation?.schema))return [];
   if(preparation.schema===AGENDA_SCHEMA)return AGENDA_ITEMS.filter(item=>requirements?.items?.[item.id]==='required'&&!preparation.spans.some(span=>span.label===item.id&&raw.slice(span.start,span.end).trim()));
-  const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?FORM_ITEMS:PREPARATION_ITEMS,modes=(form?formPreparationItems:preparationItems)(requirements);
+  const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?formItems(preparation.topology):PREPARATION_ITEMS,modes=form?formPreparationItems(requirements,preparation.topology):preparationItems(requirements);
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }

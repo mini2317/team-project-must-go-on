@@ -7,11 +7,11 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
-import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,FORM_TOPOLOGY,formPreparationItems} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
 // Keep the existing scenarios on their saved chain; the domain cases below use currentFormDraft.
-const formDraft=(...args)=>{const d=currentFormDraft(...args);delete d.topology;return d;};
+const formDraft=(answer,cached,agenda)=>{const d=currentFormDraft(answer||(!agenda?{preparation:{schema:FORM_SCHEMA,spans:[]}}:null),cached,agenda);delete d.topology;return d;};
 const project='demo-teamflow';
 const callable=`http://127.0.0.1:5001/${project}/asia-northeast3/workspace`;
 async function user(label) {
@@ -198,7 +198,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
-    assert.match(start.opening.question,/어떤 문제를 해결/);assert.match(start.opening.question,/어떤 불편이나 피해/);assert.match(start.opening.question,/누구에게 무엇이 달라/);
+    assert.match(start.opening.question,/어떤 문제를 해결/);assert.doesNotMatch(start.opening.question,/불편이나 피해/);assert.match(start.opening.question,/누구에게 무엇이 달라/);
     assert.match(game.opening.question,/해결하거나 달성/);assert.match(game.opening.question,/어떤 방법으로 해결하거나 달성할 수 있나요\?$/);
     await call(owner,'projects.start',{projectId:problem.id,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
@@ -382,7 +382,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
 
 test('required form fields are enforced by Functions, incomplete drafts survive and scope changes invalidate readiness',async()=>{
  const who=await savedUser('required-form'),projectId=(await call(who,'projects.create',{name:'필수 폼 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
- const items=formPreparationItems();const initial=await call(who,'projects.get',{projectId});assert.deepEqual(initial.opening.requirements.items,items);
+ const items=formPreparationItems();const initial=await call(who,'projects.get',{projectId});assert.deepEqual(initial.opening.requirements.items,formPreparationItems(null,FORM_TOPOLOGY));
  await call(who,'projects.start',{projectId,items,expectedRevision:0});
  const draft=formDraft();draft.fields.problem='의사결정이 어렵다';draft.stage='ready';const partial=formSubmission(draft);
  await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');
@@ -784,7 +784,7 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  const original={text:'팀원 설문',blocks:[{kind:'file',file:{path:`projects/${projectId}/files/${member.uid}/survey.pdf`,name:'survey.pdf',type:'application/pdf',size:100}}]};
  let sources=(await call(member,'sources.save',{projectId,expectedRevision:0,material:original})).resources;const source=sources[0];
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
- const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.importance=['팀장 부담'];d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,target:{role:'importance',index:1}},{...original,sourceId:source.id,target:{role:'effect',index:0}}];d.stage='ready';
+ const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,target:{role:'problem',index:0}},{...original,sourceId:source.id,target:{role:'effect',index:0}}];d.stage='ready';
  const forged=structuredClone(d);forged.materials[0].sourceId='source:other-project';await rejects(call(owner,'projects.answer',{projectId,...formSubmission(forged)}),'FAILED_PRECONDITION');
  await call(owner,'projects.answer',{projectId,...formSubmission(d)});
  const read=()=>call(owner,'projects.get',{projectId});

@@ -969,5 +969,6 @@
   "안 쓰임": "Unused",
   "맞는 자료가 없어요.": "No matching sources.",
   "전체": "All",
-  "인용": "Quotes"
+  "인용": "Quotes",
+  "이 문제를 선택한 이유나 뒷받침하는 내용을 적어 주세요. 첨부 없이 설명만 적어도 돼요.": "Explain why this problem matters or what supports it. Text alone is enough; attachments are optional."
 }

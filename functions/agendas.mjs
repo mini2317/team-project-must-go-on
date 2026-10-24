@@ -1,6 +1,6 @@
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
-import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN} from './project-types.mjs';
+import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology} from './project-types.mjs';
 import {scheduleOf} from './schedule.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
@@ -19,7 +19,6 @@ function subSession(graph,gap,handled){
 }
 export const MEMO_TOPICS=[
   {id:'problem',role:'problem',title:'문제 구체화',description:'해결할 문제와 대상을 분명히 해요.'},
-  {id:'importance',role:'importance',title:'불편과 피해 확인',description:'현재 어떤 불편이나 피해가 생기는지 살펴봐요.'},
   {id:'solution',role:'solution',title:'해결법 검토',description:'문제를 해결할 방법을 검토해요.'},
   {id:'effect',role:'effect',title:'기대효과 검토',description:'해결한 뒤 생길 변화를 검토해요.'},
   {id:'evidence',role:'evidence',title:'근거 확인',description:'판단을 뒷받침할 자료를 확인해요.'},
@@ -51,7 +50,7 @@ export function agendaCards(opening,projectType){
   const order=HISTRON.order,others=cards.splice(0);
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
-    if(['problem-branches-v2','solution-details-v1'].includes(node.topology)){
+    if((isProblemTopology(node.topology)||node.topology==='solution-details-v1')){
       const edge=graph.edges.find(e=>['importance','technologyReason'].includes(node.role)?e.from===node.id:e.to===node.id),anchor=graph.nodes.find(n=>n.id===(['importance','technologyReason'].includes(node.role)?edge?.to:edge?.from));
       if((!anchor||anchor.temporary)&&node.role!=='problem')continue;const item=AGENDA_ITEMS.find(i=>i.id===node.role);
       cards.push({id:`gap:${node.id}`,role:node.role,targetId:node.id,fills:true,topology:'single-slot-v2',title:item.label,question:item.question,reason:'',source:anchor?.content||'',sourceLabel:anchor?.label||'',recommended:true});continue;
@@ -72,7 +71,7 @@ export function agendaCards(opening,projectType){
   // Existing (including deferred) content is not missing. Ask once per connected group, never once per neighbor.
   const explored=new Set();
   for(const anchor of anchors){
-    if(anchor.topology==='problem-branches-v2')continue;
+    if(isProblemTopology(anchor.topology))continue;
     const connected=component(graph,anchor.id),roles=new Set(graph.nodes.filter(n=>connected.has(n.id)).map(nodeRole)),group=[...connected].sort()[0];
     for(const item of AGENDA_ITEMS.filter(item=>!CARDS.explore.skipItems.includes(item.id)&&!roles.has(item.id))){
       const key=group+':'+item.id;if(explored.has(key))continue;explored.add(key);

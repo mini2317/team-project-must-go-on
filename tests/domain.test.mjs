@@ -5,16 +5,19 @@ import {preparationGraph,graphResources} from '../functions/preparation-graph.mj
 import {preparationInput,handleWorkspace} from '../functions/workspace.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
+import {missingPreparation} from '../functions/project-types.mjs';
+import {additionPlan} from '../functions/crisper.mjs';
+import {layoutOpeningGraph} from '../public/workspace-graph.mjs';
 import {JEV_MODEL} from '../functions/crisper-jev.mjs';
 
-function prepared(){
-  const d=formDraft();Object.assign(d.fields,{problem:'준비한 의견을 비교하기 어렵다',importance:'결정이 늦어진다',solution:'의견을 모아서 비교한다',effect:'결정 시간을 줄인다'});
+function prepared(legacy=false){
+  const d=formDraft(legacy?{preparation:{schema:'problem-form-v1',topology:'problem-branches-v2',spans:[]}}:null);Object.assign(d.fields,{problem:'준비한 의견을 비교하기 어렵다',importance:'결정이 늦어진다',solution:'의견을 모아서 비교한다',effect:'결정 시간을 줄인다'});
   d.extras.importance=['팀장이 부담을 떠안는다'];d.extras.solution=['기준을 함께 정한다'];d.extras.effect=['팀원 참여가 늘어난다','다음 논의를 찾는다'];d.stage='ready';return d;
 }
 function mapping(d,id='a'){const s=formSubmission(d);return {id,roundId:id,uid:'one',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}};}
 const graph=d=>preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[mapping(d)]},'problem-solving');
 test('a problem owns all accepted reasons, solutions and effects without pairing siblings',()=>{
-  const d=prepared(),m=graph(d),p=m.nodes.find(n=>n.role==='problem');
+  const d=prepared(true),m=graph(d),p=m.nodes.find(n=>n.role==='problem');
   assert.equal(m.nodes.filter(n=>n.role==='solution'&&!n.temporary).length,2);
   assert.equal(m.nodes.filter(n=>n.role==='effect'&&!n.temporary).length,3);
   assert.equal(m.edges.length,7);
@@ -28,7 +31,7 @@ test('an effect stays directly on the problem when no solution has been prepared
   assert.ok(legacy.edges.some(e=>legacy.nodes.find(n=>n.id===e.from)?.role==='solution'&&legacy.nodes.find(n=>n.id===e.to)?.role==='effect'));
 });
 test('one reused source has two exact uses without evidence nodes or crossed page links',()=>{
-  const d=prepared(),material={text:'학생 설문',blocks:[{kind:'link',url:'https://example.org/survey'}]};
+  const d=prepared(true),material={text:'학생 설문',blocks:[{kind:'link',url:'https://example.org/survey'}]};
   d.materials=[{...material,sourceId:'survey',target:{role:'importance',index:1}},{...material,sourceId:'survey',target:{role:'effect',index:2}}];
   const m=graph(d),sources=graphResources(m);
   assert.equal(m.nodes.filter(n=>n.role==='evidence').length,0);assert.equal(sources.length,1);assert.equal(sources[0].uses.length,2);
@@ -42,7 +45,7 @@ test('a different problem is a separate proposal; a current form cannot smuggle 
 });
 test('main discussions can be repeated and verification reads the chosen target and constraints',()=>{
   const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())],board:{deadline:'2026-11-30',conditions:'팀원 4명'}};
-  const cards=agendaCards(opening,'problem-solving');assert.ok(cards.some(c=>c.main&&c.topology==='problem-branches-v2'));
+  const cards=agendaCards(opening,'problem-solving');assert.ok(cards.some(c=>c.main&&c.topology==='problem-branches-v3'));
   assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v1').length,2);
   const effect=preparationGraph(opening,'problem-solving').nodes.find(n=>n.role==='effect'),verify=cards.find(c=>c.id==='verify:'+effect.id);
   // An older board (one deadline, free text) reads as one dated event and one condition per line.
@@ -58,7 +61,7 @@ test('a shared technology remains one node and each solution keeps its own selec
   for(const s of solutions)assert.ok(combined.edges.some(e=>e.from===s.id&&e.to===technology.id));
   const context=discussionContext(combined,solutions[0].id,{deadline:'2026-11-30',conditions:'GPU 없음'});
   assert.ok(context.nodes.some(n=>n.content==='작은 데이터로 조정'));assert.ok(!context.nodes.some(n=>n.content==='서버 비용 절감'));assert.ok(context.nodes.some(n=>n.role==='constraint'));
-  let state;await recommendQuestions(combined,solutions[0].id,{conditions:'GPU 없음'},'test-only',async(_,init)=>{state=JSON.parse(init.body).state;return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:Object.fromEntries(['training','dataReady','reuse','valueReady'].map(id=>[id,{type:'noul',noul:.5}]))})};});assert.ok(state.nodes.some(n=>n.excerpt==='결정이 늦어진다'));assert.ok(state.nodes.some(n=>n.excerpt==='작은 데이터로 조정'));assert.ok(!state.nodes.some(n=>n.excerpt==='서버 비용 절감'));
+  let state;await recommendQuestions(combined,solutions[0].id,{conditions:'GPU 없음'},'test-only',async(_,init)=>{state=JSON.parse(init.body).state;return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:Object.fromEntries(['training','dataReady','reuse','valueReady'].map(id=>[id,{type:'noul',noul:.5}]))})};});assert.ok(state.nodes.some(n=>n.excerpt==='준비한 의견을 비교하기 어렵다'));assert.ok(state.nodes.some(n=>n.excerpt==='작은 데이터로 조정'));assert.ok(!state.nodes.some(n=>n.excerpt==='서버 비용 절감'));
 });
 test('technical questions use bounded CRISPER/Jev checks; uncertainty does not become an agenda',async()=>{
   const model={nodes:[{id:'s',role:'solution',content:'의견 비교'},{id:'t',role:'technology',content:'기존 BERT를 미세조정',scopeId:'s'}],edges:[{from:'s',to:'t',relation:'uses_technology'}]};let request;
@@ -86,4 +89,26 @@ test('question recommendations recheck permission and constraints after model I/
 test('published evidence can be attached and detached without changing the saved mapping',()=>{
  const d=prepared(),m=mapping(d),base=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[m]},'problem-solving'),target=base.nodes.find(n=>n.role==='effect'),resources={survey:{revision:1,material:{text:'검증 설문',blocks:[]}}},opening={schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,resourceUses:{one:{nodeId:target.id,sourceId:'survey',state:'attached'}}}};
  assert.equal(preparationGraph(opening,'problem-solving').nodes.find(n=>n.id===target.id).evidence.length,1);opening.map.resourceUses.one.state='removed';assert.equal(preparationGraph(opening,'problem-solving').nodes.find(n=>n.id===target.id).evidence,undefined);assert.equal(m.preparation.materials,undefined);
+});
+
+test('new problem definitions keep rationale as exact text-only evidence, without a reason node or gap',()=>{
+ const d=prepared(),note='자료는 아직 없지만 반복되는 회의 부담 때문에 이 문제를 골랐다';
+ d.materials=[{text:note,blocks:[],target:{role:'problem',index:0}}];
+ const submitted=formSubmission(d),input=preparationInput(submitted.preparation,submitted.answer),m=graph(d),problem=m.nodes.find(n=>n.role==='problem');
+ assert.equal(input.topology,'problem-branches-v3');assert.ok(!input.spans.some(s=>s.label==='importance'));
+ assert.ok(!m.nodes.some(n=>n.role==='importance'));assert.equal(problem.evidence[0].material.text,note);assert.deepEqual(problem.evidence[0].material.blocks,[]);
+ assert.equal(m.edges.length,5);assert.ok(m.edges.every(e=>e.from===problem.id));assert.equal(additionPlan(m,{mode:'prepend',from:problem.id,role:'importance'}),null);assert.deepEqual(missingPreparation(input,submitted.answer,{items:{problem:'required',importance:'required',effect:'required'}}),[]);
+ const before=structuredClone(d),restored=formDraft({content:submitted.answer,revision:1,preparation:input});assert.deepEqual(restored.materials[0].target,{role:'problem',index:0});assert.deepEqual(d,before);
+ const forged=structuredClone(input);forged.spans[0].label='importance';assert.throws(()=>preparationInput(forged,submitted.answer));
+});
+test('new forms ignore obsolete reason requirements while old forms and unsaved rationale remain editable',()=>{
+ const old=prepared(true),saved=mapping(old),before=structuredClone(saved),restored=formDraft({content:saved.content,revision:1,preparation:saved.preparation});
+ assert.equal(restored.fields.importance,old.fields.importance);assert.equal(graph(restored).nodes.filter(n=>n.role==='importance').length,2);assert.deepEqual(saved,before);
+ const cached=structuredClone(restored);delete cached.topology;cached.revision=0;const legacy=formDraft(null,cached);
+ assert.equal(legacy.topology,undefined);assert.ok(formSubmission(legacy).preparation.spans.some(s=>s.label==='importance'));
+});
+
+test('multiple solutions under a problem stay within a fresh canvas without changing saved positions',()=>{
+ const model=graph(prepared()),layout=layoutOpeningGraph(model);assert.ok([...layout.positions.values()].every(p=>p.x>=0&&p.y>=0));
+ const problem=model.nodes.find(n=>n.role==='problem'),saved={[problem.id]:{x:600,y:120}},again=layoutOpeningGraph(model,saved);assert.equal(again.positions.get(problem.id).x,600);assert.equal(again.positions.get(problem.id).y,120);
 });

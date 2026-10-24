@@ -22,7 +22,7 @@ import {scheduleLines} from '../functions/schedule.mjs';
 import {PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,formPreparationItems,missingPreparation} from '../functions/project-types.mjs';
 
 // These fixtures exercise the saved v1 chain; new branching preparations are covered in domain.test.mjs.
-const formDraft=(...args)=>{const draft=currentFormDraft(...args);delete draft.topology;return draft;};
+const formDraft=(answer,cached,agenda)=>{const draft=currentFormDraft(answer||(!agenda?{preparation:{schema:FORM_SCHEMA,spans:[]}}:null),cached,agenda);delete draft.topology;return draft;};
 const setAccountProfile=()=>{};
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
@@ -733,7 +733,7 @@ test('goal-only preparation hides the empty scope card and retains scope editing
 
 test('new problem preparations use explicit fields; legacy source selections and stale caches stay isolated',()=>{
  const draft=firstSessionDraft(undefined,undefined,true);assert.equal(draft.schema,FORM_SCHEMA);
- draft.fields={problem:'  결정이 어렵다\n다음 줄 ',importance:'팀장이 부담을 느낀다',effect:'결정 시간을 줄인다',solution:'',evidence:''};
+ draft.fields={problem:'  결정이 어렵다\n다음 줄 ',effect:'결정 시간을 줄인다',solution:'',evidence:''};
  const input=formSubmission(draft);assert.deepEqual(preparationInput(input.preparation,input.answer),input.preparation);
  const saved=formDraft({content:input.answer,revision:3,preparation:input.preparation});assert.deepEqual(saved.fields,draft.fields);
  assert.equal(input.answer.slice(input.preparation.spans[0].start,input.preparation.spans[0].end),draft.fields.problem);
@@ -1301,9 +1301,9 @@ test('selected-node sections group records with their author, and materials lead
   assert.doesNotMatch(panel,/<h4>내용<\/h4>/,'the card already shows the text');assert.match(panel,/<h4>자료<\/h4>[\s\S]*<h4>상태<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.match(panel,/inspector-actions/);
-  // Only a 자료 node's HISTRON panel has the attachments section; a 문제 node starts with its status.
+  // A problem can reuse supporting material without creating a separate reason node.
   await f.click('graph-node',undefined,problem.id);const other=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
-  assert.doesNotMatch(other,/<h4>자료<\/h4>/);assert.match(other,/<header><h3>해결하려는 문제<\/h3><\/header><section class="inspector-section inspector-judgment">/);
+  assert.match(other,/<h4>자료<\/h4>/);assert.match(other,/data-workspace-action="source-attach"/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
   const memoRow=f.app.innerHTML.match(/<li class="link-row"><button[^>]*data-id="memo:test"[\s\S]*?<\/li>/)?.[0];assert.ok(memoRow);assert.doesNotMatch(memoRow,/link-remove|link-retarget/,'memo connections keep their existing separate editor');
   await f.click('graph-neighbor',undefined,'memo:test');const memoPanel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));assert.match(memoPanel,new RegExp(`graph-neighbor" data-id="${problem.id}"`));assert.doesNotMatch(memoPanel,/이어진 노드가 없어요/);
