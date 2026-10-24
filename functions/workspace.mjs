@@ -6,6 +6,7 @@ import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PRE
 import {agendaCards,preparationCards} from './agendas.mjs';
 import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole,graphResources} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
+import {scheduleInput} from './schedule.mjs';
 
 const error=(code,message)=>{throw new HttpsError(code,message);};
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -190,15 +191,15 @@ export async function handleWorkspace(request,db,services={}) {
       }else{
         if(!['board','outline'].includes(input.kind))error('invalid-argument','화면을 확인해 주세요.');
         if((project[input.kind]?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
-        const value=input.value;
+        let stored=input.value;
         if(input.kind==='board'){
-          object(value,['deadline','conditions']);if(typeof value.deadline!=='string'||value.deadline&&!/^\d{4}-\d{2}-\d{2}$/.test(value.deadline)||value.deadline&&(Number.isNaN(Date.parse(value.deadline))||new Date(value.deadline).toISOString().slice(0,10)!==value.deadline)||typeof value.conditions!=='string'||value.conditions.length>6000)error('invalid-argument','제약조건을 확인해 주세요.');
+          stored=scheduleInput(input.value);if(!stored)error('invalid-argument','일정과 조건을 확인해 주세요.');
         }else{
-          object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
+          const value=input.value;object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
           const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
           const ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds']);if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
         }
-        update={[input.kind]:{...value,revision:input.expectedRevision+1},updatedAt:Date.now()};
+        update={[input.kind]:{...stored,revision:input.expectedRevision+1},updatedAt:Date.now()};
       }
       meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
     });

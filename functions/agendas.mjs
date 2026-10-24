@@ -1,6 +1,7 @@
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology} from './project-types.mjs';
+import {scheduleOf} from './schedule.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -30,7 +31,7 @@ export function agendaCards(opening,projectType){
   if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
   if(projectType==='problem-solving'){
     for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.title,reason:'',recommended:false});}
-    for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?{deadline:opening.board.deadline,conditions:opening.board.conditions}:null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
+    for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
   }
   for(const node of graph.nodes){
     // Notes only become agendas when someone explicitly chooses a discussion type from the map.

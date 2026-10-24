@@ -1,0 +1,23 @@
+// The project schedule (일정 탭): dated events (발표, 제출, …) and conditions, one per line, shared by the browser and Functions.
+// Older boards kept one deadline and free text; they read as one event and one condition per line, and are rewritten only
+// when someone saves the schedule again.
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+export const validDate=value=>typeof value==='string'&&DATE.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
+export function scheduleOf(board){
+  if(!board)return {events:[],conditions:[]};
+  const events=Array.isArray(board.events)?board.events:board.deadline?[{id:'event:deadline',title:'마감',date:board.deadline}]:[];
+  const conditions=Array.isArray(board.conditions)?board.conditions:String(board.conditions||'').split('\n').map(text=>text.trim()).filter(Boolean).map((text,i)=>({id:`condition:legacy-${i}`,text}));
+  return {events:[...events].sort((a,b)=>a.date.localeCompare(b.date)),conditions};
+}
+// One line per event (date first) and per condition: what recommendations, agendas and slide prompts read.
+export const scheduleLines=board=>{const {events,conditions}=scheduleOf(board);return [...events.map(e=>`${e.date} ${e.title}`),...conditions.map(c=>c.text)];};
+// Days from today to a date (0 = today, negative = past), in the viewer's calendar.
+export function daysUntil(date,today=new Date()){const [y,m,d]=date.split('-').map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()))/86400000);}
+// The server's check of a saved schedule; returns the value to store, or null when it is not a schedule.
+export function scheduleInput(value){
+  if(!value||typeof value!=='object'||Object.keys(value).some(k=>!['events','conditions'].includes(k))||!Array.isArray(value.events)||!Array.isArray(value.conditions)||value.events.length>30||value.conditions.length>50)return null;
+  const ids=new Set(),id=(v,prefix)=>typeof v==='string'&&(new RegExp(`^${prefix}:([a-f\\d-]{36}|deadline|legacy-\\d{1,2})$`)).test(v)&&!ids.has(v)&&ids.add(v);
+  const events=value.events.map(e=>e&&typeof e==='object'&&Object.keys(e).every(k=>['id','title','date'].includes(k))&&id(e.id,'event')&&typeof e.title==='string'&&e.title.trim()&&e.title.length<=100&&validDate(e.date)?{id:e.id,title:e.title.trim(),date:e.date}:null);
+  const conditions=value.conditions.map(c=>c&&typeof c==='object'&&Object.keys(c).every(k=>['id','text'].includes(k))&&id(c.id,'condition')&&typeof c.text==='string'&&c.text.trim()&&c.text.length<=300?{id:c.id,text:c.text.trim()}:null);
+  return events.includes(null)||conditions.includes(null)?null:{events,conditions};
+}

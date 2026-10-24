@@ -4,6 +4,7 @@ import {mountImageEditor} from './image-editor.mjs';
 import {historyGraph,renderHistory} from './history.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from './meeting.mjs';
 import {agendaCards,preparationCards,MEMO_TOPICS} from '../functions/agendas.mjs';
+import {scheduleLines} from '../functions/schedule.mjs';
 import {meetingMappings,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions} from '../functions/preparation-graph.mjs';
 import {renderAgendaDeck} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
@@ -378,7 +379,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const agendas=activeAgendas(),owner=project.ownerId===state.user.uid,dropping=agendas.find(a=>a.id===agendaDropping);
     return `<nav class="agenda-strip" aria-label="${t('이번에 준비할 안건')}"><ol>${agendas.map((a,i)=>`<li class="agenda-tab"><button type="button" class="agenda-tab-title" data-workspace-action="agenda-jump" data-id="${i}"><span>${i+1}</span>${esc(t(a.title))}</button>${owner&&agendas.length>1?`<button type="button" class="agenda-tab-close" data-workspace-action="agenda-drop" data-id="${esc(a.id)}" aria-label="${t('{title} 안건 빼기',{title:t(a.title)})}" title="${t('안건 빼기')}">${icon('close')}</button>`:''}</li>`).join('')}</ol></nav>${dropping?`<dialog class="remove-dialog" data-remove-dialog data-cancel="agenda-drop-cancel" aria-labelledby="agenda-drop-title"><h3 id="agenda-drop-title">${t('이 안건을 뺄까요?')}</h3><div class="cloud-map-node static-node agenda-card-preview"><span>${icon('session')} ${esc(t(dropping.title))}</span>${dropping.source?`<strong>${esc(dropping.source)}</strong>`:''}</div><footer><button type="button" autofocus data-workspace-action="agenda-drop-cancel">${t('취소')}</button><button type="button" class="danger" data-workspace-action="agenda-drop-confirm" data-id="${esc(dropping.id)}">${t('빼기')}</button></footer></dialog>`:''}`;
   }
-  const constraintContext=a=>a?.constraints&&(a.constraints.deadline||a.constraints.conditions)?`<aside class="discussion-constraints"><strong>${t('제약조건')}</strong>${a.constraints.deadline?`<p>${esc(a.constraints.deadline)}</p>`:''}${a.constraints.conditions?`<p>${esc(a.constraints.conditions)}</p>`:''}</aside>`:'';
+  // A verification agenda carries the schedule as it was when picked (older agendas kept one deadline and free text).
+  const constraintContext=a=>a?.constraints&&scheduleLines(a.constraints).length?`<aside class="discussion-constraints"><strong>${t('제약조건')}</strong>${scheduleLines(a.constraints).map(line=>`<p>${esc(line)}</p>`).join('')}</aside>`:'';
   function renderAgendaForms(){
     return `${renderAgendaStrip()}<div class="agenda-forms">${agendaSlots().map((slot,i)=>`<section class="agenda-form"><div class="agenda-context"><span>${t('안건 {n}',{n:i+1})}</span><h3>${t(slot.agenda.title)}</h3>${slot.agenda.source?`<p>${esc(slot.agenda.source)}</p>`:''}</div>${constraintContext(slot.agenda)}<div data-first-session data-proposal="${esc(slot.id)}"></div></section>`).join('')}${agendaFormsActions()}</div>`;
   }

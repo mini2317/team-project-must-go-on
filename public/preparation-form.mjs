@@ -9,7 +9,7 @@ export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',
 export const MAX_FILE_BYTES=10*1024*1024;
 
 export const sourceSearchText=source=>[source.material.text,...(source.material.blocks||[]).flatMap(b=>[b.file?.name,b.name,b.url,b.quote,b.source])].filter(Boolean).join(' ').toLocaleLowerCase();
-export function sourceTitle(material,t){return material.text||material.blocks?.map(b=>b.file?.name||b.name||b.url&&materialUrl(b.url)?.hostname||b.source||b.quote).find(Boolean)||t('자료');}
+export function sourceTitle(material,t){return material.text||material.blocks?.map(b=>b.file?.name||b.name||b.url&&materialUrl(b.url)?.hostname||b.quote||b.source).find(Boolean)||t('자료');}
 export function sourcePreview(material,{t,esc,icon}){
  const blocks=material.blocks||[],image=blocks.find(b=>b.kind==='image'&&b.file),details=blocks.filter(b=>b!==image).slice(0,2),kind=image?'image':blocks[0]?.kind||'file';
  return `<span class="source-preview-head">${icon(kind==='quote'?'quote':kind)}<strong>${esc(sourceTitle(material,t))}</strong></span>${image?`<img class="source-preview-image" data-storage-src="${esc(image.file.path)}" alt="${esc(image.file.name)}">`:''}${details.map(detail=>`<span class="source-preview-detail">${esc(detail.file?.name||detail.quote||detail.url||'')}</span>`).join('')}`;
