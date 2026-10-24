@@ -568,7 +568,7 @@ test('ownership transfer requires member selection and confirmation, then shows 
  await f.submitProject('project-transfer',{newOwnerUid:'member'});assert.equal(f.calls.filter(x=>x==='projects.transfer').length,1);
  assert.match(f.app.innerHTML,/Leave project/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="project-transfer"|data-workspace-action="invite"/);
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/남길 미저장 답변/);
- const alone=await projectFixture();await alone.click('project-tab','settings');assert.match(alone.app.innerHTML,/먼저 다른 팀원을 초대/);assert.doesNotMatch(alone.app.innerHTML,/data-workspace-action="project-transfer"/);
+ const alone=await projectFixture();await alone.click('project-tab','settings');assert.doesNotMatch(alone.app.innerHTML,/project-transfer-zone|먼저 다른 팀원을 초대/);assert.doesNotMatch(alone.app.innerHTML,/data-workspace-action="project-transfer"/);
 });
 
 test('invite tools reload the original code and QR, offering renewal only for unusable invitations',async()=>{
@@ -924,7 +924,7 @@ test('the browser build can inline the session definition and the HISTRON node f
  assert.equal((source.match(/with \{type:'json'\}/g)||[]).length,imports.length,'every JSON import has the one shape the build inlines');
 });
 
-test('in a meeting the facilitator can fill an empty slot and remove a node; the map bridges the gap and the record keeps both',()=>{
+test('meetings allow filling but hide deletion, while historical removals still bridge gaps in records',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),c={id:'c',uid:'one',revision:1,content:input.answer,preparation:input.preparation};
  const problem='purpose:c:problem:0',importance='purpose:c:importance:1',effect='purpose:c:effect:2',slot='gap:purpose:c:solution';
  const meeting={id:'m',phase:'active',revision:3,startedAt:1,requirements:{items:formPreparationItems()},candidates:[c],decisions:{'purpose:c':{status:'accepted',reason:'진행'}},notes:{},edits:{[slot]:{content:'카드로 다음 안건 고르기',by:'one',filled:true}},removals:{[importance]:{label:'해결이 필요한 이유',content:'피해',by:'one'}}};
@@ -936,8 +936,7 @@ test('in a meeting the facilitator can fill an empty slot and remove a node; the
  assert.equal(map.nodes.find(n=>n.id===slot).decision.status,'accepted','a filled slot follows the proposal decision');assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(!agendaCards(shared,'problem-solving').some(card=>!card.main&&!card.directOnly&&card.targetId===slot),'a filled slot is no longer an agenda');
  const t=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,base={members:[{uid:'one',name:'작성자'}],uid:'one',drafts:{},t,esc:String,icon:x=>x};
  assert.match(renderMeeting({...base,meeting:{...meeting,edits:{},removals:{}},owner:true,selected:slot}),/data-workspace-action="meeting-fill" data-id="gap:purpose:c:solution"/);
- assert.match(renderMeeting({...base,meeting,owner:true,selected:effect}),/data-workspace-action="meeting-remove" data-id="purpose:c:effect:2"/);
- assert.match(renderMeeting({...base,meeting,owner:true,selected:effect,removing:effect}),/<dialog class="remove-dialog" data-remove-dialog data-cancel="meeting-remove-cancel"[\s\S]*data-workspace-action="meeting-remove-confirm" data-id="purpose:c:effect:2"[\s\S]*<\/dialog>/);
+ assert.doesNotMatch(renderMeeting({...base,meeting,owner:true,selected:effect}),/meeting-remove|meeting-setup/);
  assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-remove|meeting-fill/,'members cannot remove or fill');
  const done={...meeting,phase:'completed',completedAt:2},md=meetingMarkdown(done,[done],{members:base.members,t,dateLabel:String});
  assert.match(md,/- 해결법 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
