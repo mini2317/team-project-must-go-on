@@ -136,3 +136,11 @@ test('solution effects are optional, scoped to the selected method, and can expl
  const rejected=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...m,nodeDecisions:{[reuseId]:{status:'rejected'}}}]},'problem-solving');assert.ok(rejected.nodes.some(n=>n.id===goal.id));assert.ok(!rejected.edges.some(e=>e.from===solution.id&&e.to===goal.id),'rejecting a reuse must not add a link or remove the original goal');
  assert.deepEqual(base,mapping(prepared()),'the completed opening mapping is unchanged');
 });
+
+
+test('a reused effect behind its solution keeps a short return curve inside the canvas',async()=>{
+ const {fixedRoute}=await import('../public/workspace-graph.mjs');
+ const a={x:450,y:44,width:300,height:112},b={x:44,y:230,width:300,height:112};
+ const points=fixedRoute(a,b,'right').match(/-?[\d.]+/g).map(Number);
+ assert.deepEqual(points,[750,100,774,100,20,286,44,286]);
+});
