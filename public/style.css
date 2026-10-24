@@ -1328,6 +1328,64 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .source-library-content .material-entry{border:0;padding:0;background:transparent}.source-library-content .material-view{border:0;padding:0;background:transparent}.source-library-content .material-image{border:0;padding:0}.source-library-content .material-view blockquote{margin:0}.source-library-content .material-link-card{background:#f8f9fc}
 .resource-picker .resource-options button{justify-content:flex-start}
 .main-discussions>.main-solution-choices{margin:0}
+/* Shared heading for the data pages (일정, 자료): title left, the page's main action right */
+.data-page-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:44px}
+.data-page-heading h2{font-size:24px}
+.data-page-heading [data-data-actions]{display:flex;align-items:center;gap:10px}
+
+/* 일정: dated events in order with how far away they are, then conditions one per line */
+.schedule-page{max-width:760px}
+.schedule-section{margin-top:28px}
+.schedule-section h3{font-size:14px;color:#5f6b80;font-weight:650;margin-bottom:10px}
+.schedule-events,.schedule-conditions{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.schedule-event,.schedule-condition{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;background:#fff;border:1px solid #dde2ec;border-radius:10px}
+.schedule-event input,.schedule-condition input{border:0;background:transparent;padding:6px 4px;font-size:14px;min-width:0}
+.schedule-event input[type=date]{flex:none;width:150px;color:#34415a}
+.schedule-event input:not([type=date]),.schedule-condition input{flex:1}
+.schedule-event input:focus,.schedule-condition input:focus{outline:2px solid #0d99ff;outline-offset:0;border-radius:6px}
+.schedule-when{flex:none;min-width:54px;padding:3px 8px;border-radius:999px;background:#f0f3f8;color:#5f6b80;font-size:12px;font-weight:700;text-align:center}
+.schedule-event.is-next{border-color:#9ccbff;box-shadow:0 0 0 3px #eaf5ff}
+.schedule-event.is-next .schedule-when{background:#0d99ff;color:#fff}
+.schedule-event.is-past{background:#fafbfc}
+.schedule-event.is-past input{color:#9aa3b2}
+.schedule-event .icon-button,.schedule-condition .icon-button{color:#8b94a4}
+.schedule-empty{font-size:14px;color:#8791a5;margin:0 0 8px}
+.schedule-add{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 2px;font-size:14px;color:#4f5d75}
+.schedule-add .icon{width:15px;height:15px}
+
+/* 자료: kind filters with counts, then one line per source that opens to its content and uses */
+.source-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:22px 0 14px}
+.source-toolbar .source-search{margin:0;width:min(100%,280px)}
+.source-filters{display:flex;flex-wrap:wrap;gap:6px}
+.source-filters button{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #dde2ec;border-radius:999px;background:#fff;font-size:13px;color:#4f5d75}
+.source-filters button span{color:#8b94a4;font-weight:650}
+.source-filters button[aria-pressed=true]{border-color:#0d99ff;background:#eaf5ff;color:#0b5cad}
+.source-filters button[aria-pressed=true] span{color:#0b5cad}
+.source-list{display:grid;gap:8px}
+.source-row{background:#fff;border:1px solid #dde2ec;border-radius:10px;min-width:0}
+.source-row[hidden]{display:none}
+.source-row.is-open{border-color:#c9d2e1}
+.source-row-head{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px 10px 10px;border:0;background:transparent;text-align:left;border-radius:10px}
+.source-row-head:hover{background:#f8f9fc}
+.source-row-head>.icon{width:16px;height:16px;flex:none;color:#8b94a4;transition:transform .15s}
+.source-row.is-open .source-row-head>.icon{transform:rotate(180deg)}
+.source-thumb{width:32px;height:32px;flex:none;object-fit:cover;border-radius:6px;background:#f0f3f8}
+.source-row-title{flex:1;min-width:0;display:grid;gap:2px}
+.source-row-title strong{font-size:14px;font-weight:600;color:#26324a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.source-row-title small{font-size:12px;color:#8b94a4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.source-row-uses{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#5f6b80}
+.source-row-uses .neighbor-symbol{width:22px;height:22px}
+.source-row-uses .neighbor-symbol .icon{width:13px;height:13px}
+.source-row-uses>span:last-child{margin-left:2px}
+.source-row-uses.is-unused{padding:3px 9px;border-radius:999px;background:#fff4e5;color:#9a5b00;font-weight:600}
+.source-row-body{padding:4px 16px 14px 54px;display:grid;gap:14px}
+.source-row-body .source-library-content{margin-top:0}
+.source-row-uses-list h4{font-size:12px;color:#7a8599;font-weight:550;margin-bottom:8px}
+.source-row-body>footer{display:flex;justify-content:flex-end}
+.source-row-body>footer button{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#66758e}
+.source-row-body>footer .icon{width:15px;height:15px}
+.source-list-empty{text-align:center;padding:40px 20px;color:#8791a5;font-size:14px}
+@media(max-width:600px){.source-toolbar .source-search{width:100%}.source-row-body{padding-left:16px}.schedule-event{flex-wrap:wrap}.schedule-event input[type=date]{flex:1;width:auto}.schedule-event .icon-button{order:3}.schedule-event input:not([type=date]){order:4;flex-basis:100%;padding-left:0}}
 
 .agenda-queue article>button.agenda-remove{background:transparent;color:#687386;border-radius:4px}.agenda-queue article>button.agenda-remove:hover{background:transparent;color:#b42332}.agenda-remove .icon{width:18px;height:18px;stroke-width:2.5}
 

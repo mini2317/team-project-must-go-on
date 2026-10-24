@@ -45,7 +45,8 @@ test('main discussions can be repeated and verification reads the chosen target 
   const cards=agendaCards(opening,'problem-solving');assert.ok(cards.some(c=>c.main&&c.topology==='problem-branches-v2'));
   assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v1').length,2);
   const effect=preparationGraph(opening,'problem-solving').nodes.find(n=>n.role==='effect'),verify=cards.find(c=>c.id==='verify:'+effect.id);
-  assert.deepEqual(verify.constraints,{deadline:'2026-11-30',conditions:'팀원 4명'});assert.deepEqual(verify.roles,['verification','criterion','result']);
+  // An older board (one deadline, free text) reads as one dated event and one condition per line.
+  assert.deepEqual(verify.constraints,{events:[{id:'event:deadline',title:'마감',date:'2026-11-30'}],conditions:[{id:'condition:legacy-0',text:'팀원 4명'}]});assert.deepEqual(verify.roles,['verification','criterion','result']);
 });
 test('a shared technology remains one node and each solution keeps its own selection reasons',async()=>{
   const base=mapping(prepared()),initial=graph(prepared()),solutions=initial.nodes.filter(n=>n.role==='solution');

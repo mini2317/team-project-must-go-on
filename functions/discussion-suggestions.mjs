@@ -2,6 +2,7 @@ import {HttpsError} from 'firebase-functions/v2/https';
 import PROGRAM from './crisper/technology-questions.json' with {type:'json'};
 import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {scheduleLines} from './schedule.mjs';
 
 // Sharing a technology does not bring another solution's reasons into this solution's context.
 export function discussionContext(graph,solutionId,board){
@@ -14,7 +15,7 @@ export function discussionContext(graph,solutionId,board){
   for(const n of graph.nodes)if(n.scopeId===solutionId)ids.add(n.id);
   for(const e of graph.edges)if(technologies.some(n=>n.id===e.from)){const target=graph.nodes.find(n=>n.id===e.to);if(!target?.scopeId||target.scopeId===solutionId)ids.add(e.to);}
   const nodes=graph.nodes.filter(n=>ids.has(n.id)&&!n.temporary),edges=graph.edges.filter(e=>ids.has(e.from)&&ids.has(e.to));
-  if(board?.deadline||board?.conditions){nodes.push({id:'context:constraints',role:'constraint',content:[board.deadline,board.conditions].filter(Boolean).join('\n')});edges.push({from:solutionId,to:'context:constraints',relation:'context_constraint'});}
+  if(scheduleLines(board).length){nodes.push({id:'context:constraints',role:'constraint',content:scheduleLines(board).join('\n')});edges.push({from:solutionId,to:'context:constraints',relation:'context_constraint'});}
   if(nodes.length>16||nodes.some(n=>n.content.length>800))throw new HttpsError('failed-precondition','읽을 내용이 길어요. 기술별로 나누어 검토해 주세요.');
   return {nodes,edges};
 }
