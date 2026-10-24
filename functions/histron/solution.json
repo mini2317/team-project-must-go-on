@@ -1,12 +1,14 @@
 {
   "role": "solution",
-  "about": "불편을 줄이는 방법. 기대효과로 이어지고, 이 방법 때문에 생기는 새 문제로도 이어질 수 있다.",
+  "about": "문제를 해결할 방법. 기술, 차별점, 사용자 플로우로 구체화한다.",
   "label": "해결법",
   "relation": "has_solution",
   "step": 2,
   "next": [
-    "effect",
-    "problem"
+    "problem",
+    "technology",
+    "difference",
+    "flow"
   ],
   "icon": "solution",
   "colors": {
@@ -15,13 +17,17 @@
     "line": "#a3d9bb"
   },
   "panel": [
+    "content",
     "status",
     "links",
+    "discussion",
     "source",
     "edit"
   ],
   "placement": {
-    "effect": "right",
-    "problem": "down"
+    "problem": "down",
+    "technology": "right",
+    "difference": "right",
+    "flow": "right"
   }
 }

@@ -5,7 +5,8 @@
   "relation": "identifies_problem",
   "step": 1,
   "next": [
-    "solution"
+    "solution",
+    "effect"
   ],
   "icon": "problem",
   "colors": {
@@ -14,12 +15,15 @@
     "line": "#f1bcb0"
   },
   "panel": [
+    "content",
     "status",
     "links",
+    "discussion",
     "source",
     "edit"
   ],
   "placement": {
-    "solution": "right"
+    "solution": "right",
+    "effect": "right"
   }
 }

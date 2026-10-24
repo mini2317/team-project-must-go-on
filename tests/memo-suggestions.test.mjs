@@ -29,7 +29,7 @@ test('Markdown preview renders markup while escaping HTML, unsafe links and remo
 });
 test('standalone memos are shared without exposing the author private preparation; agenda types are direct-only',()=>{
  const opening={schema:'purpose-v1',answers:[{uid:'owner',content:'비공개 준비',revision:1,preparation:{schema:'purpose-v1',stage:'ready',statement:'비공개',spans:[],reason:''}}],sharedMappings:[],map:{revision:1,edits:{},memos:{'memo:one':{parentId:null,content:'독립 메모',createdBy:'owner'}}}},before=structuredClone(opening),g=preparationGraph(opening,'problem-solving','member');
- assert.deepEqual(g.nodes.map(n=>n.content),['독립 메모']);assert.equal(g.edges.length,0);assert.equal(agendaCards(opening,'problem-solving').length,6);assert.ok(agendaCards(opening,'problem-solving').every(c=>c.directOnly&&c.targetId==='memo:one'));assert.deepEqual(opening,before);
+ assert.deepEqual(g.nodes.map(n=>n.content),['독립 메모']);assert.equal(g.edges.length,0);assert.equal(agendaCards(opening,'problem-solving').filter(c=>!c.main).length,6);assert.ok(agendaCards(opening,'problem-solving').filter(c=>!c.main).every(c=>c.directOnly&&c.targetId==='memo:one'));assert.deepEqual(opening,before);
 });
 
 test('memo program uses a 0.7 yes boundary and keeps the interval above 0.3 uncertain',async()=>{

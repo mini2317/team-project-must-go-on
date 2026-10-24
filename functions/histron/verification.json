@@ -1,0 +1,33 @@
+{
+  "role": "verification",
+  "about": "조사, 비교 실험, 기술 실험 등 확인할 방법을 적어 주세요.",
+  "label": "검증 방법",
+  "relation": "verifies",
+  "next": [
+    "criterion",
+    "result"
+  ],
+  "icon": "check",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {
+    "problem": "up",
+    "effect": "up",
+    "technology": "up"
+  },
+  "attachesTo": [
+    "problem",
+    "effect",
+    "technology"
+  ]
+}

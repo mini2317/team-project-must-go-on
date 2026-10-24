@@ -1,6 +1,6 @@
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
-import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON} from './project-types.mjs';
+import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN} from './project-types.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -28,6 +28,11 @@ export const MEMO_TOPICS=[
 // Explicit graph gaps and recorded decisions only; this is not a model recommendation.
 export function agendaCards(opening,projectType){
   const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[],addressed=new Set(graph.nodes.filter(n=>n.agenda&&n.decision?.status==='accepted').map(n=>n.fillTarget??n.agenda.targetId));
+  if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
+  if(projectType==='problem-solving'){
+    for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',question:definition.title,reason:'',recommended:false});}
+    for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?{deadline:opening.board.deadline,conditions:opening.board.conditions}:null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
+  }
   for(const node of graph.nodes){
     // Notes only become agendas when someone explicitly chooses a discussion type from the map.
     if(node.kind==='memo'){
@@ -45,6 +50,11 @@ export function agendaCards(opening,projectType){
   const order=HISTRON.order,others=cards.splice(0);
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
+    if(['problem-branches-v2','solution-details-v1'].includes(node.topology)){
+      const edge=graph.edges.find(e=>['importance','technologyReason'].includes(node.role)?e.from===node.id:e.to===node.id),anchor=graph.nodes.find(n=>n.id===(['importance','technologyReason'].includes(node.role)?edge?.to:edge?.from));
+      if((!anchor||anchor.temporary)&&node.role!=='problem')continue;const item=AGENDA_ITEMS.find(i=>i.id===node.role);
+      cards.push({id:`gap:${node.id}`,role:node.role,targetId:node.id,fills:true,topology:'single-slot-v2',title:item.label,question:item.question,reason:'',source:anchor?.content||'',sourceLabel:anchor?.label||'',recommended:true});continue;
+    }
     // Ask the first unresolved main step, not every empty descendant of a deleted chain.
     const before=new Set(),pending=[node.id];
     while(pending.length){const id=pending.pop();for(const edge of graph.edges.filter(e=>!e.memo&&e.to===id)){const parent=graph.nodes.find(n=>n.id===edge.from);if(parent&&HISTRON.order.includes(nodeRole(parent))&&!before.has(parent.id)){before.add(parent.id);pending.push(parent.id);}}}
@@ -61,6 +71,7 @@ export function agendaCards(opening,projectType){
   // Existing (including deferred) content is not missing. Ask once per connected group, never once per neighbor.
   const explored=new Set();
   for(const anchor of anchors){
+    if(anchor.topology==='problem-branches-v2')continue;
     const connected=component(graph,anchor.id),roles=new Set(graph.nodes.filter(n=>connected.has(n.id)).map(nodeRole)),group=[...connected].sort()[0];
     for(const item of AGENDA_ITEMS.filter(item=>!CARDS.explore.skipItems.includes(item.id)&&!roles.has(item.id))){
       const key=group+':'+item.id;if(explored.has(key))continue;explored.add(key);

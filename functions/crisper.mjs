@@ -35,6 +35,7 @@ export const rule=name=>RULES[name];
 // ---- Type constraints ----
 // A direct link joins a role to one HISTRON lists after it (next), or a supporting role (자료) to what it attaches to.
 export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRole)||NODES[fromRole]?.attachesTo?.includes(toRole));
+const allowed=(model,from,to)=>!model.nodes.some(n=>n.topology)&&['problem','solution','effect'].includes(from)&&['problem','solution','effect'].includes(to)?['problem:solution','solution:effect','solution:problem'].includes(from+':'+to):linkable(from,to);
 export const previousRoles=role=>Object.hasOwn(NODES,role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 // The earlier answer a page of this role continues: the step before it on the main path, or the one role it attaches to
@@ -56,10 +57,10 @@ export function reaches(model,from,to){
 export function linkPlan(model,fromId,toId){
   const a=find(model,fromId),b=find(model,toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
   const direct=(start,end)=>linked(model,start.id,end.id)?null:{start,end,roles:[]},ahead=(x,y)=>CHAIN.indexOf(nodeRole(y))===CHAIN.indexOf(nodeRole(x))+1;
-  if(linkable(nodeRole(a),nodeRole(b))&&!reaches(model,b.id,a.id))return direct(a,b);
-  const [start,end]=linkable(nodeRole(b),nodeRole(a))&&(ahead(b,a)||NODES[nodeRole(b)]?.attachesTo)||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
+  if(allowed(model,nodeRole(a),nodeRole(b))&&!reaches(model,b.id,a.id))return direct(a,b);
+  const [start,end]=allowed(model,nodeRole(b),nodeRole(a))&&(ahead(b,a)||NODES[nodeRole(b)]?.attachesTo)||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
   if(reaches(model,end.id,start.id))return null;
-  if(linkable(nodeRole(start),nodeRole(end))&&(ahead(start,end)||NODES[nodeRole(start)]?.attachesTo))return direct(start,end);
+  if(allowed(model,nodeRole(start),nodeRole(end))&&(ahead(start,end)||NODES[nodeRole(start)]?.attachesTo))return direct(start,end);
   const i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
   return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
 }
@@ -67,7 +68,7 @@ export function linkPlan(model,fromId,toId){
 export function retargetable(model,edge,keep,id){
   const node=find(model,id),other=find(model,keep==='from'?edge.from:edge.to);
   if(!other||!contentNode(node)||id===edge.from||id===edge.to)return false;
-  const [from,to]=keep==='from'?[other,node]:[node,other];return linkable(nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id)&&!reaches(model,to.id,from.id);
+  const [from,to]=keep==='from'?[other,node]:[node,other];return allowed(model,nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id)&&!reaches(model,to.id,from.id);
 }
 // Where an agenda answer attaches by default (the node before the slot it fills, or the node it was asked from), and what it may attach to instead.
 export function suggestedLinks(model,agenda){
@@ -99,7 +100,7 @@ export function additionPlan(model,{mode,from,target,role}={}){
     return {drafts,...(links.length?{links}:{})};
   }
   if(mode==='prepend'){if(!previousRoles(nodeRole(node)).includes(role))return null;return {drafts:[{role,from:[],to:[from]}]};}
-  if(mode==='append'){if(!nextRoles(nodeRole(node)).includes(role))return null;const after=nextRoles(role).find(r=>CHAIN.includes(r));return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
+  if(mode==='append'){if(!allowed(model,nodeRole(node),role))return null;const after=node.topology||!CHAIN.includes(role)?null:CHAIN[CHAIN.indexOf(role)+1];return {drafts:[{role,from:[from],to:[]}],...(after?{gap:{role:after,from:['draft:0'],to:[]}}:{})};}
   if(mode==='sibling')return {drafts:[{role:nodeRole(node),...siblingLinks(model,from)}]};
   return null;
 }
@@ -111,7 +112,7 @@ export function checkPlan(model,plan){
   const copies=(a,b)=>a.startsWith('draft:')?model.edges.some(e=>!e.memo&&e.to===b&&nodeRole(find(model,e.from))===role(a)):model.edges.some(e=>!e.memo&&e.from===a&&nodeRole(find(model,e.to))===role(b));
   const made=[...(plan.link?[[plan.link.from,plan.link.to]]:[]),...(plan.links||[]).map(l=>[l.from,l.to]),...plan.drafts.flatMap((d,i)=>d.gapId?[]:[...d.from.map(f=>[f,`draft:${i}`]),...d.to.map(t=>[`draft:${i}`,t])]),...(plan.gap?plan.gap.from.map(f=>[f,'gap']):[])];
   const roleAt=id=>id==='gap'?plan.gap.role:role(id);
-  return plan.drafts.every(d=>!d.gapId||nodeState(find(model,d.gapId))==='empty')&&made.every(([a,b])=>linkable(roleAt(a),roleAt(b))||b!=='gap'&&copies(a,b));
+  return plan.drafts.every(d=>!d.gapId||nodeState(find(model,d.gapId))==='empty')&&made.every(([a,b])=>allowed(model,roleAt(a),roleAt(b))||b!=='gap'&&copies(a,b));
 }
 
 // ---- Prompts ----

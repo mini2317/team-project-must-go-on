@@ -1,0 +1,21 @@
+{
+  "role": "difference",
+  "about": "비교 대상과 사용자가 얻는 차이를 적어 주세요.",
+  "label": "차별점",
+  "relation": "differentiates",
+  "next": [],
+  "icon": "solution",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

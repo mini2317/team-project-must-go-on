@@ -24,7 +24,7 @@ export function trimGraphSpace(positions){
 // Placement describes where the target sits relative to the source; it never reverses the logical arrow.
 export const edgeDirection=(model,edge)=>{
   const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
-  return !edge.memo&&HISTRON.nodes[nodeRole(from)]?.placement?.[nodeRole(to)]||'right';
+  return !edge.memo&&(from?.topology?HISTRON.nodes[nodeRole(from)]?.placement:HISTRON.nodes[nodeRole(from)]?.legacyPlacement||HISTRON.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
@@ -128,7 +128,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   const zoomTo=value=>{const x=(root.scrollLeft+root.clientWidth/2)/zoom,y=(root.scrollTop+root.clientHeight/2)/zoom;zoom=Math.max(.001,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-root.clientWidth/2);root.scrollTop=Math.max(0,y*zoom-root.clientHeight/2);};
   // Fit frames the cards themselves (not the whole stage), so no empty strip is shown on any side.
   const fit=()=>{const boxes=[...layout.positions.values()];if(!boxes.length)return;const left=Math.min(...boxes.map(p=>p.x)),top=Math.min(...boxes.map(p=>p.y)),right=Math.max(...boxes.map(p=>p.x+p.width)),bottom=Math.max(...boxes.map(p=>p.y+p.height)),pad=24;
-    zoom=Math.max(.1,Math.min(2,(root.clientWidth-pad*2)/(right-left),(root.clientHeight-pad*2)/(bottom-top)));scale();root.scrollLeft=Math.max(0,left*zoom-pad);root.scrollTop=Math.max(0,top*zoom-pad);};
+    zoom=Math.max(.1,Math.min(2,(root.clientWidth-pad*2)/(right-left),(root.clientHeight-pad*2-(controls?.offsetHeight?controls.offsetHeight+20:0))/(bottom-top)));scale();root.scrollLeft=Math.max(0,left*zoom-pad);root.scrollTop=Math.max(0,top*zoom-pad);};
   controls?.addEventListener('click',e=>{const action=e.target.closest('[data-cloud-zoom]')?.dataset.cloudZoom;if(!action)return;if(action==='fit'){fit();return;}zoomTo(action==='reset'?1:Math.max(.1,zoom+(action==='in'?.2:-.2)));});
   root.addEventListener('scroll',()=>{view.left=root.scrollLeft;view.top=root.scrollTop;});
   // Pinch (trackpad, or Ctrl/Cmd + wheel) zooms the map around the pointer instead of the whole page.

@@ -7,6 +7,13 @@ import {materialPage,materialUrl,parentRole} from '../functions/preparation-grap
 // A 자료 page is one piece of evidence: an optional description, then any links, quotes and files.
 export const MATERIAL_KINDS=[{id:'link',label:'링크',icon:'link'},{id:'quote',label:'인용문',icon:'quote'},{id:'image',label:'이미지',icon:'image'},{id:'file',label:'파일',icon:'file'}];
 export const MAX_FILE_BYTES=10*1024*1024;
+
+export function pickSource(root,sources,{t,esc,icon},select){
+ const dialog=document.createElement('dialog');dialog.className='resource-picker';dialog.innerHTML=`<header><h3>${t('자료에서 가져오기')}</h3><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header><input type="search" aria-label="${t('자료 찾기')}" placeholder="${t('자료 찾기')}"><div class="resource-options">${sources.map((s,i)=>`<button type="button" data-source="${i}">${esc(s.material.text||s.material.blocks?.map(b=>b.file?.name||b.url||b.quote).filter(Boolean).join(' / ')||t('자료'))}</button>`).join('')}</div><p role="alert" data-error></p>`;root.append(dialog);dialog.showModal();
+ dialog.addEventListener('input',()=>{const q=dialog.querySelector('input').value.toLocaleLowerCase();dialog.querySelectorAll('[data-source]').forEach(el=>el.hidden=!el.textContent.toLocaleLowerCase().includes(q));});
+ dialog.addEventListener('click',async event=>{const button=event.target.closest('[data-source]');if(button&&!button.disabled){button.disabled=true;try{await select(sources[+button.dataset.source]);if(dialog.isConnected)dialog.close();}catch(err){button.disabled=false;dialog.querySelector('[data-error]').textContent=err.message;}}else if(event.target.closest('[data-close]'))dialog.remove();});dialog.addEventListener('close',()=>dialog.remove());
+}
+
 function blockText(m){
   const note=(m.text||'').trim();
   if(m.kind==='link')return m.url?.trim()?[note,m.url.trim()].filter(Boolean).join('\n'):'';
@@ -38,7 +45,7 @@ export function renderMaterials(entry,options){
 export const nodeDescription=node=>node.material&&node.originalContent===undefined?materialPage(node.material)?.text||'':node.content;
 export function renderNodeAssets(node,{t,esc,icon}){
   if(node.temporary||node.removed)return '';
-  const blocks=materialPage(node.material)?.blocks||[];
+  const blocks=[...(materialPage(node.material)?.blocks||[]),...(node.evidence||[]).flatMap(e=>e.material.blocks||[])];
   return blocks.length?`<span class="node-assets">${blocks.map((m,index)=>{
     if(m.kind==='image'&&m.file)return `<span class="node-asset-image"><img data-workspace-action="image-open" data-node="${esc(node.id)}" data-index="${index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false"></span>`;
     if(m.kind==='link'&&materialUrl(m.url)){const url=materialUrl(m.url);return `<span class="node-asset-link" title="${esc(m.url)}">${icon('link')}<span><b>${esc(m.name||url.hostname)}</b>${m.name?`<small>${esc(url.hostname)}</small>`:''}</span></span>`;}
@@ -48,6 +55,7 @@ export function renderNodeAssets(node,{t,esc,icon}){
 }
 // The card already shows the node's text, so the panel shows only what the card cannot: its attachments.
 export function renderNodeContent(node,options){
+  if(node.evidence?.length)return node.evidence.map(e=>`<div class="node-evidence">${renderMaterials(e.material,{...options,nodeId:node.id,editable:false})}${options.editableEvidence?`<button type="button" class="text" data-workspace-action="source-detach" data-id="${options.esc(node.id)}" data-source="${options.esc(e.id)}">${options.icon('close')} ${options.t('근거 빼기')}</button>`:''}</div>`).join('');
   const page=materialPage(node.material);if(!page)return '';
   return renderMaterials({blocks:page.blocks},{...options,nodeId:node.id});
 }
@@ -58,6 +66,7 @@ const pagesOf=(d,id)=>id==='evidence'?d.materials:[d.fields[id]||'',...(d.extras
 // The earlier answer a page continues (a page index of the question before it), only when that question has two or more
 // answers: the one picked on this page, else the page with the same number (or the last one).
 function pageParent(d,role,k){
+  if(d.topology==='problem-branches-v2')return undefined;
   const before=parentRole(role),answered=before?pagesOf(d,before).map((text,i)=>typeof text==='string'&&text.trim()?i:-1).filter(i=>i>=0):[];
   if(answered.length<2)return undefined;const picked=d.parents?.[role]?.[k];
   return answered.includes(picked)?picked:answered.includes(k)?k:answered.at(-1);
@@ -71,26 +80,28 @@ export function formDraft(answer,cached,agenda){
   const extras=Object.fromEntries(items.filter(item=>item.id!=='evidence').map(item=>[item.id,texts(item.id).slice(1)]));
   const parents=Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(span=>span.label===item.id).map(span=>span.parent)||[]]).filter(([,list])=>list.some(p=>p!==undefined)));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
-  const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
-  const base={schema,raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
+  const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...page,text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
+  const base={schema,...(prep?.topology?{topology:prep.topology}:!prep&&agenda?.topology?{topology:agenda.topology}:!prep&&!agenda?{topology:'problem-branches-v2'}:{}),raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,nodeRefs:Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(s=>s.label===item.id).map(s=>s.referenceId)||[]])),materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{})};
   syncEvidence(base);
   if(cached?.schema===schema&&cached.revision===base.revision&&['write','ready'].includes(cached.stage)&&items.every(item=>typeof cached.fields?.[item.id]==='string'&&cached.fields[item.id].length<=4000)){
-    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {...(page.target?{target:{...page.target}}:{}),text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
+    const materials=Array.isArray(cached.materials)?cached.materials.map(entry=>{const page=materialPage(entry);return {...page,text:page.text||'',blocks:page.blocks.filter(m=>!m.uploading)};}):base.materials;
     const draft={...base,...cached,extras:{...base.extras,...cached.extras},materials,busy:false};delete draft.page;syncEvidence(draft);return draft;
   }
   return base;
 }
 export function formSubmission(draft){
+  if(draft.topology)for(const page of draft.materials||[])if(!page.id&&!page.sourceId)page.id='source:'+crypto.randomUUID();
   let raw='';const spans=[],materials=[];
   const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):FORM_ITEMS;
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
-    for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
+    for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(draft.nodeRefs?.[item.id]?.[k]?{referenceId:draft.nodeRefs[item.id][k]}:{}),...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),blocks:page.sourceId?structuredClone(page.blocks):page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
   }
-  return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
+  const nonempty=(draft.materials||[]).filter(materialText);materials.forEach((m,i)=>{for(const k of ['id','sourceId'])if(nonempty[i]?.[k])m[k]=nonempty[i][k];});
+  return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,...(draft.topology?{topology:draft.topology}:{}),stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
-export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,footer=true,rendered=()=>{}}){
+export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,footer=true,rendered=()=>{}}){
   const items=agenda?agendaItems(agenda):FORM_ITEMS,modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='',activeMaterial=0;
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
@@ -107,8 +118,9 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   const override=ids=>ids?.length&&ids.join()!==(links?.suggested||[]).map(o=>o.id).join()?ids:undefined;
   const showPreview=()=>{if(d.stage==='ready')preview?.(root.querySelector('[data-preparation-preview]'),formSubmission({...d,links:choosing?override(choosing):d.links}),{choosing:!!choosing,chosen:chosen()});};
   // Pages sit at the top right of the question: ‹ 1/2 › to move, + for another answer, the bin to drop this one.
-  const pager=(item,count,index)=>`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
+  const pager=(item,count,index)=>d.topology==='problem-branches-v2'&&item.id==='problem'?'':`<div class="answer-pager" role="group" aria-label="${t('{label} 답',{label:t(item.label)})}"><button type="button" class="icon-button" data-preparation-action="page-prev" data-role="${item.id}" aria-label="${t('이전 답')}" title="${t('이전 답')}" ${index?'':'disabled'}>‹</button><span aria-live="polite">${index+1} / ${count}</span><button type="button" class="icon-button" data-preparation-action="page-next" data-role="${item.id}" aria-label="${t('다음 답')}" title="${t('다음 답')}" ${index<count-1?'':'disabled'}>›</button><button type="button" class="icon-button" data-preparation-action="page-add" data-role="${item.id}" aria-label="${t('답 하나 더')}" title="${t('답 하나 더')}">${icon('plus')}</button>${count>1?`<button type="button" class="icon-button" data-preparation-action="page-remove" data-role="${item.id}" aria-label="${t('이 답 지우기')}" title="${t('이 답 지우기')}">${icon('trash')}</button>`:''}</div>`;
   const evidencePage=(page,pageIndex=activeMaterial)=>{
+    if(page.sourceId)return `<div class="reused-material">${renderMaterials(page,{t,esc,icon})}</div>`;
     const input=(m,i,field,label,type='text')=>type==='area'?`<textarea data-block-field="${field}" data-index="${i}" maxlength="4000" aria-label="${t(label)}" placeholder="${t(label)}">${esc(m[field]||'')}</textarea>`:`<input type="${type}" data-block-field="${field}" data-index="${i}" maxlength="${field==='source'?500:2000}" aria-label="${t(label)}" value="${esc(m[field]||'')}" placeholder="${type==='url'?'https://':t(label)}">`;
     const body=(m,i)=>m.kind==='image'&&m.file?.path?`<button type="button" class="block-image" data-preparation-action="image-edit" data-index="${i}" aria-label="${esc(t('{name} 크게 보기',{name:m.file.name}))}"><img data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}"><span>${esc(m.file.name)} <small>${sizeLabel(m.file.size)}</small></span></button>`:m.kind==='link'?input(m,i,'url','링크 주소','url'):m.kind==='quote'?`<div class="block-stack">${input(m,i,'quote','인용문','area')}${input(m,i,'source','출처 (선택)')}</div>`:m.uploading?`<span class="block-file is-uploading" aria-busy="true">${esc(m.file?.name||'')}</span>`:`<span class="block-file">${esc(m.file?.name||'')} <small>${m.file?sizeLabel(m.file.size):''}</small></span>`;
     const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}" data-order-item="${i}">${orderGrip({t,icon})}<span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
@@ -129,19 +141,21 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
 
     const editor=(item,bad)=>{
       const pages=pagesOf(d,item.id),index=current(item.id);
-      const body=item.id==='evidence'?`<div class="material-page">${evidencePage(pages[index])}</div>`:`<textarea id="preparation-${item.id}" data-preparation-field="${item.id}" data-index="${index}" maxlength="4000" ${modes[item.id]==='required'?'required':''} aria-describedby="preparation-${item.id}-hint${bad?' preparation-'+item.id+'-error':''}" ${bad?'aria-invalid="true"':''}>${esc(pages[index]||'')}</textarea>`;
-      return body;
+      const candidates=reusableNodes.filter(n=>n.role===item.id&&['technology','flow'].includes(item.id)),ref=d.nodeRefs?.[item.id]?.[index];
+      const reuse=candidates.length?`<select data-node-reference="${item.id}" data-index="${index}" aria-label="${t('기존 노드 가져오기')}"><option value="">${t('새로 작성')}</option>${candidates.map(n=>`<option value="${esc(n.id)}" ${ref===n.id?'selected':''}>${esc(n.content)}</option>`).join('')}</select>`:'';
+      const body=item.id==='evidence'?`<div class="material-page">${evidencePage(pages[index])}</div>`:`<textarea id="preparation-${item.id}" data-preparation-field="${item.id}" data-index="${index}" ${ref?'readonly':''} maxlength="4000" ${modes[item.id]==='required'?'required':''} aria-describedby="preparation-${item.id}-hint${bad?' preparation-'+item.id+'-error':''}" ${bad?'aria-invalid="true"':''}>${esc(pages[index]||'')}</textarea>`;
+      return reuse+body;
     };
     const evidence=(role,index)=>{
 
       const defaultRole=items.find(i=>i.id!=='evidence')?.id||'evidence';
       const pages=d.materials.map((page,i)=>({page,i})).filter(({page})=>(page.target?.role||defaultRole)===role&&(page.target?.index||0)===index);
-      return `<section class="question-evidence" data-order-list="evidence:${role}:${index}"><header><strong>${t('근거')}</strong><button type="button" class="text" data-preparation-action="evidence-add" data-role="${role}" data-answer-index="${index}">${icon('plus')} ${t('근거 추가')}</button></header>${pages.map(({page,i})=>`<div class="question-evidence-page" data-material-index="${i}" data-order-item="${i}"><div class="evidence-page-heading">${orderGrip({t,icon})}<span>${t('근거')} ${pages.findIndex(p=>p.i===i)+1}</span></div>${evidencePage(page,i)}<button type="button" class="text" data-preparation-action="evidence-remove">${icon('trash')} ${t('근거 지우기')}</button></div>`).join('')}${invalid&&modes.evidence==='required'&&!d.materials.some(materialText)?info(t('근거를 하나 이상 입력해 주세요.')):''}</section>`;
+    return `<section class="question-evidence" data-order-list="evidence:${role}:${index}"><header><strong>${t('근거')}</strong><div><button type="button" class="text" data-preparation-action="evidence-add" data-role="${role}" data-answer-index="${index}">${icon('plus')} ${t('근거 추가')}</button>${resources.length?`<button type="button" class="text" data-preparation-action="evidence-reuse" data-role="${role}" data-answer-index="${index}">${icon('file')} ${t('자료에서 가져오기')}</button>`:''}</div></header>${pages.map(({page,i})=>`<div class="question-evidence-page" data-material-index="${i}" data-order-item="${i}"><div class="evidence-page-heading">${orderGrip({t,icon})}<span>${t('근거')} ${pages.findIndex(p=>p.i===i)+1}</span></div>${evidencePage(page,i)}<button type="button" class="text" data-preparation-action="evidence-remove">${icon('trash')} ${t('근거 지우기')}</button></div>`).join('')}${invalid&&modes.evidence==='required'&&!d.materials.some(materialText)?info(t('근거를 하나 이상 입력해 주세요.')):''}</section>`;
     };
     const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div><div data-parent-picker="${item.id}">${parentPicker(item)}</div>${editor(item,bad)}${evidence(item.id,current(item.id))}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
-    const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>`:`<button class="primary" type="submit">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`:'';
-    root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer?`<header><h2>${t(ready?'준비한 내용':agenda?'내 제안':'내 생각 준비하기')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>${!ready&&!agenda?`<p class="preparation-intro">${t('팀원들과 비교할 제안을 한 가지 적어 주세요. 아래 질문에 답하면 맵에서 연결해서 볼 수 있어요. 완성된 기획이 아니어도 괜찮아요.')}</p>`:''}`:''}<form data-preparation-form novalidate>${ready?nodesView():groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
+    const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>${addAnother?`<button type="button" class="text" data-preparation-action="another">${icon('plus')} ${t('다른 안 준비하기')}</button>`:''}`:`<button class="primary" type="submit">${t(sourceMode?'저장':'준비 마치기')} ${sourceMode?'':icon('check')}</button>`}</footer>`:'';
+    root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer&&!sourceMode?`<header><h2>${t(ready?'준비한 내용':agenda?'내 제안':'내 생각 준비하기')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>${!ready&&!agenda?`<p class="preparation-intro">${t('팀원들과 비교할 제안을 한 가지 적어 주세요. 아래 질문에 답하면 맵에서 연결해서 볼 수 있어요. 완성된 기획이 아니어도 괜찮아요.')}</p>`:''}`:''}<form data-preparation-form novalidate>${ready?nodesView():sourceMode?evidencePage(d.materials[0],0):groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
     root.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();rendered(root);
   }
   async function persist(){const input=formSubmission(d);if(input.answer.length>4000)throw new Error(t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));const result=await save(input);d.raw=input.answer;d.revision=result.answer.revision;}
@@ -165,6 +179,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   });
   root.addEventListener('change',async e=>{
     locate(e);
+    if(e.target.dataset?.nodeReference){const role=e.target.dataset.nodeReference,index=+e.target.dataset.index,source=reusableNodes.find(n=>n.id===e.target.value&&n.role===role);d.nodeRefs??={};(d.nodeRefs[role]??=[])[index]=source?.id;if(index)d.extras[role][index-1]=source?.content||'';else d.fields[role]=source?.content||'';changed();render();return;}
     if(e.target.dataset?.addFile===undefined)return;const file=e.target.files?.[0],current=page(),kind=e.target.dataset.addFile==='image'?'image':'file';if(!file||!current)return;
     if(kind==='image'&&!/^image\//.test(file.type||'')){error=t('이미지 파일을 골라 주세요.');render();return;}
     if(file.size>MAX_FILE_BYTES){error=t('파일은 10MB까지 올릴 수 있어요.');render();return;}
@@ -175,7 +190,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
   // Returns whether the answer is now ready; a missing required item or a bad link stops it and is shown in place.
   async function finish(){
     if(d.busy)return false;
-    if(missing().length){invalid=true;const first=missing()[0];pageAt[first.id]=0;render();root.querySelector(`[data-preparation-field="${first.id}"]`)?.focus();return false;}
+    if(missing().length){if(sourceMode)error=t('자료를 넣어 주세요.');invalid=true;const first=missing()[0];pageAt[first.id]=0;render();root.querySelector(`[data-preparation-field="${first.id}"]`)?.focus();return false;}
     if(d.materials.some(m=>materialText(m)&&m.target&&!pagesOf(d,m.target.role)?.[m.target.index]?.trim())){error=t('근거가 연결될 답변을 먼저 적어 주세요.');render();return false;}
     if(badLink()){error=t('링크 주소는 http:// 또는 https://로 시작해야 해요.');render();return false;}
     if(d.materials.some(page=>page.blocks?.some(m=>m.uploading))){error=t('파일을 다 올린 뒤 준비를 마쳐 주세요.');render();return false;}
@@ -189,7 +204,11 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     const pick=e.target.closest?.('[data-preview-pick]')?.dataset.previewPick;
     if(pick&&choosing&&!d.busy){choosing=choosing.includes(pick)?choosing.filter(id=>id!==pick):[...choosing,pick];render();return;}
     const target=e.target.closest('[data-preparation-action]'),action=target?.dataset.preparationAction,role=target?.dataset.role;if(d.busy||!action)return;
+    if(action==='another'&&d.stage==='ready'){addAnother?.();return;}
     if(action==='evidence-add'){activeMaterial=d.materials.length;d.materials.push({text:'',blocks:[],...(role==='evidence'?{}:{target:{role,index:+target.dataset.answerIndex}})});changed();render();return;}
+    if(action==='evidence-reuse'){
+      pickSource(root,resources,{t,esc,icon},s=>{d.materials.push({...structuredClone(s.material),sourceId:s.id,target:{role,index:+target.dataset.answerIndex}});changed();render();});return;
+    }
     if(action==='evidence-remove'){d.materials.splice(activeMaterial,1);if(!d.materials.length)d.fields.evidence='';changed();render();return;}
     if(action==='image-edit'){
       const block=page()?.blocks[+target.dataset.index];if(!block?.file||!imageUrl)return;
@@ -199,7 +218,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,remember=()=>{},req
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
     if(action==='page-remove'){const i=current(role);if(d.materials.some(m=>m.target?.role===role&&m.target.index===i&&materialText(m))){error=t('이 답의 근거를 먼저 빼 주세요.');render();return;}d.materials=d.materials.filter(m=>m.target?.role!==role||m.target.index!==i);for(const m of d.materials)if(m.target?.role===role&&m.target.index>i)m.target.index--;// Picks shift with the pages: this page's pick goes, and pages after it that pointed at it fall back to the default.
-      d.parents??={};d.parents[role]?.splice(i,1);for(const [other,list] of Object.entries(d.parents))if(parentRole(other)===role)d.parents[other]=list.map(p=>p===i?undefined:p>i?p-1:p);
+      d.nodeRefs?.[role]?.splice(i,1);d.parents??={};d.parents[role]?.splice(i,1);for(const [other,list] of Object.entries(d.parents))if(parentRole(other)===role)d.parents[other]=list.map(p=>p===i?undefined:p>i?p-1:p);
       if(role==='evidence'){d.materials.splice(i,1);if(!d.materials.length)d.fields.evidence='';}else if(i){d.extras[role].splice(i-1,1);}else{d.fields[role]=d.extras[role].shift()??'';}pageAt[role]=Math.max(0,i-1);changed();render();return;}
     if(action==='block-add'){page()?.blocks.push({kind:target.dataset.kind});render();root.querySelector(`[data-block-field][data-index="${page().blocks.length-1}"]`)?.focus();return;}
     if(action==='block-remove'){page()?.blocks.splice(+target.dataset.index,1);if(!d.materials.some(materialText))d.fields.evidence='';changed();render();return;}

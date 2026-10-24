@@ -1,0 +1,21 @@
+{
+  "role": "contribution",
+  "about": "기존 서비스와 비교할 수 있는 차이를 적어 주세요.",
+  "label": "새롭게 제공하는 가치",
+  "relation": "contributes",
+  "next": [],
+  "icon": "solution",
+  "colors": {
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "id": "technology-questions",
+  "why": "선택한 해결법 맥락의 기술에 필요한 추가 질문만 판별한다. 불확실한 결과는 추천하지 않는다.",
+  "steps": [
+    {
+      "let": "context",
+      "walk": {
+        "from": "$focus",
+        "direction": "both",
+        "depth": 3,
+        "limit": 16
+      }
+    },
+    {
+      "let": "checks",
+      "judge": {
+        "context": [
+          "$context"
+        ],
+        "threshold": {
+          "yes": 0.7,
+          "no": 0.3
+        },
+        "questions": {
+          "training": {
+            "ask": "Does the focused technology explicitly require training or fine-tuning an AI model?",
+            "yes": "New training or fine-tuning is explicitly planned.",
+            "no": "Only inference or a non-training technology is planned."
+          },
+          "dataReady": {
+            "ask": "Is a concrete data acquisition plan for the focused technology already recorded?",
+            "yes": "A specific usable data source or collection plan is recorded for this technology.",
+            "no": "No concrete acquisition plan is recorded."
+          },
+          "reuse": {
+            "ask": "Does the focused technology explicitly reuse an existing model, dataset, library or architecture?",
+            "yes": "Existing technology or resources are explicitly reused.",
+            "no": "No reuse is described."
+          },
+          "valueReady": {
+            "ask": "Is the new contribution or user value beyond reusing the focused technology clearly recorded?",
+            "yes": "A specific additional contribution or user value is recorded.",
+            "no": "The additional contribution is not explained."
+          }
+        }
+      }
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "is": [
+              "$checks.training.value",
+              true
+            ]
+          },
+          {
+            "is": [
+              "$checks.dataReady.value",
+              false
+            ]
+          }
+        ]
+      },
+      "emit": {
+        "recommend": {
+          "id": "data-plan",
+          "topic": "data-plan",
+          "role": "dataPlan",
+          "target": "$focus",
+          "question": "필요한 데이터를 어디서 어떻게 확보하나요?",
+          "because": [
+            "$context"
+          ],
+          "score": "$checks.training.score"
+        }
+      }
+    },
+    {
+      "when": {
+        "all": [
+          {
+            "is": [
+              "$checks.reuse.value",
+              true
+            ]
+          },
+          {
+            "is": [
+              "$checks.valueReady.value",
+              false
+            ]
+          }
+        ]
+      },
+      "emit": {
+        "recommend": {
+          "id": "new-contribution",
+          "topic": "new-contribution",
+          "role": "contribution",
+          "target": "$focus",
+          "question": "기존 기술을 활용해 무엇을 새롭게 제공하나요?",
+          "because": [
+            "$context"
+          ],
+          "score": "$checks.reuse.score"
+        }
+      }
+    }
+  ]
+}

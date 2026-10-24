@@ -1,6 +1,6 @@
 {
   "role": "effect",
-  "about": "해결법으로 달라지는 것. 체인의 끝.",
+  "about": "해당 문제를 해결해서 얻으려는 변화.",
   "label": "기대효과",
   "relation": "expects_effect",
   "step": 3,
@@ -12,8 +12,10 @@
     "line": "#adc4f2"
   },
   "panel": [
+    "content",
     "status",
     "links",
+    "discussion",
     "source",
     "edit"
   ],

@@ -54,9 +54,9 @@ function glyphs(editor,raw){
   }
   return result;
 }
-export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered}){
+export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes}){
   if(!root?.addEventListener)return;
-  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered});
+  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));
   const visible=()=>Object.entries(labels).filter(([key])=>modes[key]!=='later'||d.pen===key||d.spans.some(span=>span.label===key));
