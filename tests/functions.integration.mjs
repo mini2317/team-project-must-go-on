@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
-import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,FORM_TOPOLOGY,formPreparationItems} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
 // Keep the existing scenarios on their saved chain; the domain cases below use currentFormDraft.
@@ -198,7 +198,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const problem=(await call(owner,'projects.create',{name:'문제 해결',projectType:'problem-solving',requestId:randomUUID()})).project;
     assert.equal((await call(owner,'account')).projects.find(p=>p.id===problem.id).ownAnswer,null);
     const start=await call(owner,'projects.get',{projectId:problem.id});
-    assert.match(start.opening.question,/어떤 문제를 해결/);assert.match(start.opening.question,/어떤 불편이나 피해/);assert.match(start.opening.question,/누구에게 무엇이 달라/);
+    assert.match(start.opening.question,/어떤 문제를 해결/);assert.doesNotMatch(start.opening.question,/불편이나 피해/);assert.match(start.opening.question,/누구에게 무엇이 달라/);
     assert.match(game.opening.question,/해결하거나 달성/);assert.match(game.opening.question,/어떤 방법으로 해결하거나 달성할 수 있나요\?$/);
     await call(owner,'projects.start',{projectId:problem.id,expectedRevision:0,items:{goal:'required',importance:'required',solution:'later',evidence:'later'}});
     const raw='대학생이 팀플에서 어려움을 겪는다',prep={stage:'elements',spans:[{label:'who',start:0,end:3}],problem:'',reason:''};
@@ -382,7 +382,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
 
 test('required form fields are enforced by Functions, incomplete drafts survive and scope changes invalidate readiness',async()=>{
  const who=await savedUser('required-form'),projectId=(await call(who,'projects.create',{name:'필수 폼 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
- const items=formPreparationItems();const initial=await call(who,'projects.get',{projectId});assert.deepEqual(initial.opening.requirements.items,items);
+ const items=formPreparationItems();const initial=await call(who,'projects.get',{projectId});assert.deepEqual(initial.opening.requirements.items,formPreparationItems(null,FORM_TOPOLOGY));
  await call(who,'projects.start',{projectId,items,expectedRevision:0});
  const draft=formDraft();draft.fields.problem='의사결정이 어렵다';draft.stage='ready';const partial=formSubmission(draft);
  await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');await rejects(call(who,'projects.answer',{projectId,...partial}),'INVALID_ARGUMENT');

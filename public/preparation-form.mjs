@@ -1,5 +1,5 @@
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
-import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_ITEMS,FORM_TOPOLOGY,isProblemTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_TOPOLOGY,isProblemTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 import {materialPage,materialUrl,parentRole} from '../functions/preparation-graph.mjs';
 
@@ -133,7 +133,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     const blocks=page.blocks.map((m,i)=>`<div class="material-block kind-${m.kind}" data-order-item="${i}">${orderGrip({t,icon})}<span class="block-icon" aria-hidden="true">${icon(MATERIAL_KINDS.find(k=>k.id===m.kind)?.icon||'file')}</span>${body(m,i)}<button type="button" class="icon-button" data-preparation-action="block-remove" data-index="${i}" aria-label="${t('이 {label} 지우기',{label:t(MATERIAL_KINDS.find(k=>k.id===m.kind)?.label||'')})}" title="${t('지우기')}">${icon('trash')}</button></div>`).join('');
     // 파일 opens the file picker at once, so no empty file block is ever shown.
     const adds=`<div class="block-adds"><button type="button" class="block-add" data-preparation-action="block-add" data-kind="link">${icon('plus')} ${t('링크')}</button><button type="button" class="block-add" data-preparation-action="block-add" data-kind="quote">${icon('plus')} ${t('인용문')}</button><label class="block-add">${icon('plus')} ${t('이미지')}<input type="file" accept="image/*" class="file-input" data-add-file="image" aria-label="${t('이미지 (10MB까지)')}"></label><label class="block-add">${icon('plus')} ${t('파일')}<input type="file" class="file-input" data-add-file="file" aria-label="${t('파일 (10MB까지)')}"></label></div>`;
-    return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t(d.topology===FORM_TOPOLOGY?'이 문제를 선택한 이유나 뒷받침하는 내용을 적어 주세요. 첨부 없이 설명만 적어도 돼요.':'어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks" data-order-list="blocks:${pageIndex}">${blocks}</div>`:''}${adds}`;
+    return `<textarea class="material-description" data-page-field="text" maxlength="2000" aria-label="${t('자료 설명 (선택)')}" placeholder="${t(d.topology===FORM_TOPOLOGY&&page.target?.role==='problem'?'이 문제를 선택한 이유나 뒷받침하는 내용을 적어 주세요. 첨부 없이 설명만 적어도 돼요.':'어떤 자료인지 설명해 주세요. (선택)')}">${esc(page.text||'')}</textarea>${blocks?`<div class="material-blocks" data-order-list="blocks:${pageIndex}">${blocks}</div>`:''}${adds}`;
   };
   // A new required item can make a previously ready answer incomplete without deleting its saved values.
   if(d.stage==='ready'&&missing().length)d.stage='write';

@@ -5,7 +5,7 @@ import {preparationGraph,graphResources} from '../functions/preparation-graph.mj
 import {preparationInput,handleWorkspace} from '../functions/workspace.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
-import {missingPreparation,formPreparationItems,FORM_TOPOLOGY} from '../functions/project-types.mjs';
+import {missingPreparation} from '../functions/project-types.mjs';
 import {additionPlan} from '../functions/crisper.mjs';
 import {JEV_MODEL} from '../functions/crisper-jev.mjs';
 
