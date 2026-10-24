@@ -7,6 +7,7 @@ import {agendaCards} from '../functions/agendas.mjs';
 import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
 import {missingPreparation} from '../functions/project-types.mjs';
 import {additionPlan} from '../functions/crisper.mjs';
+import {layoutOpeningGraph} from '../public/workspace-graph.mjs';
 import {JEV_MODEL} from '../functions/crisper-jev.mjs';
 
 function prepared(legacy=false){
@@ -105,4 +106,9 @@ test('new forms ignore obsolete reason requirements while old forms and unsaved 
  assert.equal(restored.fields.importance,old.fields.importance);assert.equal(graph(restored).nodes.filter(n=>n.role==='importance').length,2);assert.deepEqual(saved,before);
  const cached=structuredClone(restored);delete cached.topology;cached.revision=0;const legacy=formDraft(null,cached);
  assert.equal(legacy.topology,undefined);assert.ok(formSubmission(legacy).preparation.spans.some(s=>s.label==='importance'));
+});
+
+test('multiple solutions under a problem stay within a fresh canvas without changing saved positions',()=>{
+ const model=graph(prepared()),layout=layoutOpeningGraph(model);assert.ok([...layout.positions.values()].every(p=>p.x>=0&&p.y>=0));
+ const problem=model.nodes.find(n=>n.role==='problem'),saved={[problem.id]:{x:600,y:120}},again=layoutOpeningGraph(model,saved);assert.equal(again.positions.get(problem.id).x,600);assert.equal(again.positions.get(problem.id).y,120);
 });
