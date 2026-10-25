@@ -1006,6 +1006,30 @@ test('the meeting exposes memo agenda selection and Jev suggestions, and an eras
  await f.click('project-tab','sessions');await f.click('meeting-node',undefined,memo);assert.match(f.app.innerHTML,/data-workspace-action="memo-plan"/);assert.match(f.app.innerHTML,/data-workspace-action="memo-pick"/);await f.click('memo-plan',undefined,memo);assert.match(f.app.innerHTML,/Jev 추천/);
  opening.sharedMappings=meetingMappings(meeting);opening.meeting={...meeting,phase:'completed'};await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);await f.handlers.focusout({target:{dataset:{mapEditor:id},value:''}});assert.match(f.app.innerHTML,/data-workspace-action="map-remove-confirm"/);assert.ok(!f.calls.includes('map.remove'));await f.click('map-remove-cancel');assert.match(f.app.innerHTML,/문제/);
 });
+test('a memo connects by picking a canvas node, rejects its descendants and cancels without saving',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',solution:'방법',effect:'효과'});d.stage='ready';const input=formSubmission(d),problem='purpose:c:problem:0',solution='purpose:c:solution:2',memo='memo:one',child='memo:child';
+ const opening={schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation,decision:{status:'accepted'}}],map:{revision:7,memos:{[memo]:{parentId:problem,content:'메모',createdBy:'owner'},[child]:{parentId:memo,content:'하위 메모',createdBy:'owner'}}}};
+ const sent=[],f=await projectFixture(opening,'member',{call:async(action,input)=>{sent.push(JSON.parse(JSON.stringify({action,input})));opening.map={...opening.map,revision:8,memos:{...opening.map.memos,[memo]:{...opening.map.memos[memo],parentId:input.parentId}}};return {map:opening.map};}});
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,memo);await f.click('memo-pick',undefined,memo);
+ assert.match(f.app.innerHTML,/canvas-pick-notice[\s\S]*맵에서 연결할 노드를 눌러 주세요/);assert.doesNotMatch(f.app.innerHTML,/node-picker|연결 저장|data-map-editor/);
+ assert.match(f.app.innerHTML,new RegExp(`add-target[^>]*data-cloud-node="${solution}"[^>]*data-workspace-action="memo-link-target"`));
+ await f.click('memo-link-target',undefined,memo);await f.click('memo-link-target',undefined,child);assert.equal(sent.length,0,'a memo cannot be its own ancestor');
+ await f.click('memo-link-cancel');assert.doesNotMatch(f.app.innerHTML,/canvas-pick-notice/);assert.equal(sent.length,0);
+ await f.click('memo-pick',undefined,memo);await f.click('memo-link-target',undefined,solution);
+ assert.deepEqual(sent,[{action:'map.memo',input:{projectId:'project',expectedRevision:7,expectedMeetingRevision:0,memoId:memo,parentId:solution}}]);assert.doesNotMatch(f.app.innerHTML,/canvas-pick-notice/);
+ assert.match(f.app.innerHTML,new RegExp(`graph-neighbor" data-id="${solution}"`));
+ await f.click('memo-pick',undefined,memo);await f.click('project-tab','sessions');await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/memo-link-target|canvas-pick-notice/);
+});
+test('meeting memo picking uses the meeting revision and keeps the memo selected after saving',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'문제',solution:'방법',effect:'효과'});d.stage='ready';const input=formSubmission(d),problem='purpose:c:problem:0',solution='purpose:c:solution:2',memo='memo:one';
+ const meeting={id:'m',phase:'active',revision:3,question:'질문',candidates:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{},memos:{[memo]:{parentId:problem,candidateId:'c',content:'다음에 확인할 것',createdBy:'owner'}}};
+ const sent=[],opening={schema:'purpose-v1',phase:'active',roundId:'round',answers:[],meeting},f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent.push(JSON.parse(JSON.stringify({action,input})));opening.meeting={...meeting,revision:4,memos:{[memo]:{...meeting.memos[memo],parentId:input.parentId}}};return {meeting:opening.meeting};}});
+ await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/내 준비 고치기|내 준비 수정하기|준비를 수정하면 회의/);
+ await f.click('meeting-node',undefined,memo);await f.click('memo-pick',undefined,memo);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="memo-add"/);assert.match(f.app.innerHTML,/memo-link-target/);
+ await f.handlers.keydown({key:'Escape',target:{},preventDefault(){}});assert.doesNotMatch(f.app.innerHTML,/canvas-pick-notice/);assert.equal(sent.length,0);
+ await f.click('memo-pick',undefined,memo);await f.click('memo-link-target',undefined,solution);
+ assert.deepEqual(sent,[{action:'meetings.memo',input:{projectId:'project',roundId:'round',meetingId:'m',expectedRevision:3,memoId:memo,parentId:solution,content:'다음에 확인할 것'}}]);assert.doesNotMatch(f.app.innerHTML,/memo-link-target|canvas-pick-notice/);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${memo}"[^>]*aria-pressed="true"`));
+});
 test('Markdown preview replaces the textarea and long record headers number unique questions compactly',()=>{
  const meeting={id:'m',candidates:[],decisions:{},question:['질문1','질문2','질문1','질문3','질문4'].join('\n\n')},header=recordQuestions(meeting,x=>x,String);
  assert.equal((header.match(/<li>/g)||[]).length,4);assert.match(header,/<ol start="4">/);assert.match(header,/나머지 안건 보기/);const html=renderHistory({history:[{...meeting,completedAt:1}],view:'markdown',preview:true,members:[],t:x=>x,esc:String,icon:()=>'',dateLabel:String});assert.match(html,/data-history-markdown[^>]* hidden /);assert.match(html,/class="markdown-preview"/);
