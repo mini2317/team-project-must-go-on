@@ -31,7 +31,7 @@ function separateReferences(model,stored={},overrides={}){
     for(const target of targets)if(!references.some(r=>r.id===id&&r.nodeId===target.id))references.push({id,material,nodeId:target.id,label:target.label,content:target.content,...(node.material.usage!==undefined?{usage:node.material.usage}:{})});
     model.nodes.splice(model.nodes.indexOf(node),1);model.edges=model.edges.filter(e=>e.from!==node.id&&e.to!==node.id);
   }
-  for(const use of Object.values(overrides)){const existing=references.findIndex(r=>r.id===use.sourceId&&r.nodeId===use.nodeId);if(existing>=0)references.splice(existing,1);const target=model.nodes.find(n=>n.id===use.nodeId&&!n.temporary),source=stored[use.sourceId];if(use.state==='attached'&&target&&source)references.push({id:use.sourceId,nodeId:target.id,label:target.label,content:target.content,material:source.material,...(use.usage!==undefined?{usage:use.usage}:{})});}
+  for(const use of Object.values(overrides)){const existing=references.findIndex(r=>r.id===use.sourceId&&r.nodeId===use.nodeId),target=model.nodes.find(n=>n.id===use.nodeId&&!n.temporary),source=stored[use.sourceId];if(use.state==='attached'&&target&&source){const reference={id:use.sourceId,nodeId:target.id,label:target.label,content:target.content,material:source.material,...(use.usage!==undefined?{usage:use.usage}:{})};if(existing>=0)references[existing]=reference;else references.push(reference);}else if(existing>=0)references.splice(existing,1);}
   for(const use of references){const target=model.nodes.find(n=>n.id===use.nodeId);(target.evidence??=[]).push(use);}
   if(references.length)model.references=references;return model;
 }
