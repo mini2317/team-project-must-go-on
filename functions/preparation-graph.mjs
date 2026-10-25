@@ -13,25 +13,25 @@ export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
   const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
-  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),...(entry.usage!==undefined?{usage:entry.usage}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
 }
 // Sources are stored once; uses name the exact judgment. Completed records keep their own attachment snapshots.
 export function graphResources(graph,stored={}){
   const sources=new Map(Object.entries(stored).map(([id,s])=>[id,{...s,id,uses:[]}]));
   for(const use of [...(graph.references||[]),...graph.nodes.filter(n=>n.material).map(n=>({id:n.material.sourceId||n.material.id||'node:'+n.id,material:n.material,nodeId:n.id,label:n.label,content:n.content}))]){
-    const source=sources.get(use.id)||{id:use.id,material:materialPage(use.material),revision:0,uses:[]};
-    if(!source.uses.some(n=>n.nodeId===use.nodeId))source.uses.push({nodeId:use.nodeId,label:use.label,content:use.content});sources.set(use.id,source);
+    const page=materialPage(use.material),usage=page.usage,material={...(page.text?{text:page.text}:{}),blocks:page.blocks};if(!material.text&&!material.blocks.length&&usage)material.text=usage;const source=sources.get(use.id)||{id:use.id,material,revision:0,uses:[]};
+    if(!source.uses.some(n=>n.nodeId===use.nodeId))source.uses.push({nodeId:use.nodeId,label:use.label,content:use.content,...((use.usage??usage)!==undefined?{usage:use.usage??usage}:{})});sources.set(use.id,source);
   }
   return [...sources.values()];
 }
 function separateReferences(model,stored={},overrides={}){
-  const references=[];for(const node of model.nodes)if(node.material){const id=node.material.sourceId||node.material.id||'node:'+node.id;if(stored[id]?.material)node.material={...stored[id].material,...(node.material.sourceId?{sourceId:node.material.sourceId}:{}),...(node.material.id?{id:node.material.id}:{}),...(node.material.target?{target:node.material.target}:{})};}
+  const references=[];for(const node of model.nodes)if(node.material){const id=node.material.sourceId||node.material.id||'node:'+node.id;if(stored[id]?.material)node.material={...stored[id].material,...(node.material.sourceId?{sourceId:node.material.sourceId}:{}),...(node.material.id?{id:node.material.id}:{}),...(node.material.target?{target:node.material.target}:{}),...(node.material.usage!==undefined?{usage:node.material.usage}:{})};}
   for(const node of model.nodes.filter(n=>n.role==='evidence'&&n.topology&&n.material)){
     const targets=model.edges.filter(e=>e.from===node.id&&!e.memo).map(e=>model.nodes.find(n=>n.id===e.to)).filter(Boolean),id=node.material.sourceId||node.material.id||'node:'+node.id,material=stored[id]?.material||node.material;
-    for(const target of targets)if(!references.some(r=>r.id===id&&r.nodeId===target.id))references.push({id,material,nodeId:target.id,label:target.label,content:target.content});
+    for(const target of targets)if(!references.some(r=>r.id===id&&r.nodeId===target.id))references.push({id,material,nodeId:target.id,label:target.label,content:target.content,...(node.material.usage!==undefined?{usage:node.material.usage}:{})});
     model.nodes.splice(model.nodes.indexOf(node),1);model.edges=model.edges.filter(e=>e.from!==node.id&&e.to!==node.id);
   }
-  for(const use of Object.values(overrides)){const existing=references.findIndex(r=>r.id===use.sourceId&&r.nodeId===use.nodeId);if(existing>=0)references.splice(existing,1);const target=model.nodes.find(n=>n.id===use.nodeId&&!n.temporary),source=stored[use.sourceId];if(use.state==='attached'&&target&&source)references.push({id:use.sourceId,nodeId:target.id,label:target.label,content:target.content,material:source.material});}
+  for(const use of Object.values(overrides)){const existing=references.findIndex(r=>r.id===use.sourceId&&r.nodeId===use.nodeId),target=model.nodes.find(n=>n.id===use.nodeId&&!n.temporary),source=stored[use.sourceId];if(use.state==='attached'&&target&&source){const reference={id:use.sourceId,nodeId:target.id,label:target.label,content:target.content,material:source.material,...(use.usage!==undefined?{usage:use.usage}:{})};if(existing>=0)references[existing]=reference;else references.push(reference);}else if(existing>=0)references.splice(existing,1);}
   for(const use of references){const target=model.nodes.find(n=>n.id===use.nodeId);(target.evidence??=[]).push(use);}
   if(references.length)model.references=references;return model;
 }

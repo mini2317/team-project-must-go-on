@@ -46,6 +46,7 @@ export function preparationInput(value,raw) {
   if(isProblemTopology(value.topology)&&(counts.problem||0)>1)error('invalid-argument','다른 문제는 새 안으로 적어 주세요.');
   if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
+  if(value.stage==='ready'&&materials?.some(page=>page.usage!==undefined&&!page.usage.trim()))error('invalid-argument','이 자료로 무엇을 말하려는지 적어 주세요.');
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent','referenceId']:[])]);
@@ -63,7 +64,7 @@ export function preparationInput(value,raw) {
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
   // A page needs a description or at least one block; the description is optional when there are blocks.
-  return value.map(page=>{object(page,['blocks','text','target','id','sourceId']);for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),blocks:page.blocks.map(blockInput)};});
+  return value.map(page=>{object(page,['blocks','text','target','id','sourceId','usage']);if(page.usage!==undefined&&(typeof page.usage!=='string'||page.usage.length>2000))error('invalid-argument','근거로 말하려는 내용을 2,000자 이내로 적어 주세요.');for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim()&&!page.usage?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),blocks:page.blocks.map(blockInput)};});
 }
 function blockInput(m){
     object(m,['kind','text','url','quote','source','file','name']);if(m.name!==undefined&&(typeof m.name!=='string'||!m.name.trim()||m.name.length>200))error('invalid-argument','자료 이름을 확인해 주세요.');
@@ -166,11 +167,11 @@ export async function handleWorkspace(request,db,services={}) {
   }
   const profile=(await profileRef.get()).data();onboard(profile);
   if(action==='sources.attach'||action==='sources.detach'){
-    object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision','usage']);if(input.usage!==undefined&&(typeof input.usage!=='string'||!input.usage.trim()||input.usage.length>2000))error('invalid-argument','이 자료로 무엇을 말하려는지 2,000자 이내로 적어 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0))error('failed-precondition','맵이 바뀌었어요. 다시 열어 주세요.');
       const graph=projectGraph(project),node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind)),source=resourceCatalog(project).find(s=>s.id===input.sourceId);
       if(!node||!source)error('not-found','자료와 대상 노드를 확인해 주세요.');if(input.sourceRevision!==source.revision)error('failed-precondition','자료가 바뀌었어요. 다시 골라 주세요.');
-      const now=Date.now(),key=hash(node.id+'>'+source.id).slice(0,24),update={resources:{...project.resources,[source.id]:{material:source.material,revision:source.revision}},resourceUses:{...project.resourceUses,[key]:{nodeId:node.id,sourceId:source.id,state:action==='sources.attach'?'attached':'removed'}},mapRevision:input.expectedRevision+1,updatedAt:now,...logged(project,uid,now,{type:'material.edit',before:snapshot(node)})};
+      const now=Date.now(),key=hash(node.id+'>'+source.id).slice(0,24),update={resources:{...project.resources,[source.id]:{material:source.material,revision:source.revision}},resourceUses:{...project.resourceUses,[key]:{nodeId:node.id,sourceId:source.id,state:action==='sources.attach'?'attached':'removed',...(input.usage!==undefined?{usage:input.usage.trim()}:{})}},mapRevision:input.expectedRevision+1,updatedAt:now,...logged(project,uid,now,{type:'material.edit',before:snapshot(node)})};
       meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {map:mapState(next),resources:resourceCatalog(next)};
     });
   }
