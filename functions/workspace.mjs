@@ -121,7 +121,7 @@ const readyAnswers=project=>projectAnswers(project).filter(a=>project.memberIds.
 const belongsTo=(candidate,id)=>id===`purpose:${candidate.id}`||id.startsWith(`purpose:${candidate.id}:`)||id.startsWith(`gap:purpose:${candidate.id}:`);
 const meetingTargets=candidate=>{
   const root=`purpose:${candidate.id}`;
-  // A sub-session answer is one proposal over several slots: the first slot is the root, the rest can be judged apart.
+  // A sub-session answer is one proposal over several slots: the first slot is the root, all slots follow its proposal judgment.
   if(candidate.preparation.schema===AGENDA_SCHEMA)return [root,...candidate.preparation.spans.slice(1).map((span,i)=>`${root}:${span.label}:${i+1}`)];
   return [root,...candidate.preparation.spans.flatMap((span,i)=>isProblemTopology(candidate.preparation.topology)&&span.label==='evidence'?[]:[`${root}:${span.label}:${i}`])];
 };
@@ -222,7 +222,7 @@ export async function handleWorkspace(request,db,services={}) {
         }else{
           const value=input.value;object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
           const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
-          const sources=new Set(resourceCatalog(project).map(s=>s.id)),ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds','kind','sourceIds']);if(!validSlideKind(section.kind)||section.sourceIds!==undefined&&(!Array.isArray(section.sourceIds)||section.sourceIds.length>20||new Set(section.sourceIds).size!==section.sourceIds.length||section.sourceIds.some(id=>!sources.has(id))))error('invalid-argument','슬라이드 종류와 자료를 확인해 주세요.');if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
+          const sources=new Set(resourceCatalog(project).map(s=>s.id)),ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds','kind','sourceIds','memo']);if(!validSlideKind(section.kind)||section.memo!==undefined&&(typeof section.memo!=='string'||section.memo.length>1000)||section.sourceIds!==undefined&&(!Array.isArray(section.sourceIds)||section.sourceIds.length>20||new Set(section.sourceIds).size!==section.sourceIds.length||section.sourceIds.some(id=>!sources.has(id))))error('invalid-argument','슬라이드 종류와 자료를 확인해 주세요.');if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
         }
         update={[input.kind]:{...stored,revision:input.expectedRevision+1},updatedAt:Date.now()};
       }
@@ -284,7 +284,7 @@ export async function handleWorkspace(request,db,services={}) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...(p.id===uid?ownProfile(p.data()):sharedProfile(p.data())),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='questions.recommend'){
     object(input,['projectId','nodeId','expectedRevision','boardRevision']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
@@ -483,22 +483,13 @@ export async function handleWorkspace(request,db,services={}) {
           meeting.links={...previous.links,[candidate.id]:[...input.links]};
           const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
         }
-        // An agenda answer that does not fit its slot is not dropped: it leaves the slot and is kept as a standalone memo.
         if(input.misplaced!==undefined){
-          if(input.misplaced!==true||input.status!==undefined||input.text!==undefined||input.note!==undefined||input.remove!==undefined)error('invalid-argument','자리 판단 요청을 확인해 주세요.');
-          if(project.ownerId!==uid)error('permission-denied','진행자만 자리를 판단할 수 있습니다.');
-          const candidate=previous.candidates.find(c=>belongsTo(c,input.nodeId)),node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary);
-          if(!target||!candidate?.agenda||!node)error('invalid-argument','안건으로 채운 노드를 선택해 주세요.');
-          if(Object.keys(previous.memos||{}).length>=100)error('resource-exhausted','회의 메모는 최대 100개까지 만들 수 있습니다.');
-          const decision={status:'rejected',reason:'자리에 맞지 않음',misplaced:true,by:uid,updatedAt:now},ids=input.nodeId===`purpose:${candidate.id}`?meetingTargets(candidate):[input.nodeId];
-          meeting.decisions={...previous.decisions,...Object.fromEntries(ids.map(id=>[id,decision]))};
-          const memoId='memo:'+randomBytes(12).toString('hex'),content=previous.edits?.[input.nodeId]?.content??node.content;
-          meeting.memos={...previous.memos,[memoId]:{parentId:null,candidateId:candidate.id,content,createdBy:uid,by:uid,updatedAt:now,fromNode:input.nodeId}};
-          const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,memoId};
+          if(project.ownerId!==uid)error('permission-denied','진행자만 함께 내린 판단을 기록할 수 있습니다.');
+          error('failed-precondition','안 전체의 채택 또는 제외를 정해 주세요.');
         }
         if(input.remove!==undefined){
           if(project.ownerId!==uid)error('permission-denied','진행자만 회의를 관리할 수 있습니다.');
-          error('failed-precondition','회의 중에는 노드를 지우지 않습니다. 채택/보류/제외로 판단해 주세요.');
+          error('failed-precondition','회의 중에는 노드를 지우지 않습니다. 안 전체의 채택 또는 제외를 정해 주세요.');
         }
         if(memo)error('invalid-argument','메모는 메모 기능으로 수정해 주세요.');
         if(input.text!==undefined){
@@ -510,12 +501,12 @@ export async function handleWorkspace(request,db,services={}) {
         if(slot&&!filled&&input.text===undefined)error('invalid-argument','빈 칸은 먼저 내용을 채워 주세요.');
         if(input.status!==undefined){
           if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
-          if(!['accepted','deferred','rejected'].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','판단과 이유를 확인해 주세요.');
-          meeting.decisions={...previous.decisions,[input.nodeId]:{status:input.status,reason:input.reason,by:uid,updatedAt:now}};
-          // A decision on the whole proposal also applies to each of its nodes; their own reasons are kept.
-          // Elaboration (해결법 구체화) is judged node by node: its first node is not a stand-in for the others.
-          const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`&&!isSolutionTopology(c.preparation.topology));
-          if(whole)for(const id of meetingTargets(whole))if(id!==input.nodeId)meeting.decisions[id]={status:input.status,reason:previous.decisions?.[id]?.reason||'',by:uid,updatedAt:now};
+          if(!['accepted','rejected'].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 판단 이유를 확인해 주세요.');
+          const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`);
+          if(!whole)error('invalid-argument','안 전체에 대한 판단을 선택해 주세요.');
+          const group=isSolutionTopology(whole.preparation.topology)?previous.candidates.filter(c=>isSolutionTopology(c.preparation.topology)&&c.agenda?.targetId===whole.agenda?.targetId):[whole];
+          meeting.decisions={...previous.decisions};
+          for(const candidate of group)for(const id of meetingTargets(candidate))meeting.decisions[id]={status:input.status,reason:input.reason,by:uid,updatedAt:now};
         }else if(input.reason!==undefined)error('invalid-argument','판단과 함께 이유를 보내 주세요.');
         if(input.note!==undefined){
           if(typeof input.note!=='string'||input.note.length>2000)error('invalid-argument','의견은 2,000자 이내로 적어 주세요.');
@@ -525,9 +516,9 @@ export async function handleWorkspace(request,db,services={}) {
         const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
       }
       const decisions={...meeting.decisions};
-      for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`;decisions[root]||={status:'deferred',reason:'',by:uid,updatedAt:now};
-        // In elaboration every node not judged stays 보류 on its own, instead of following the first node's judgment.
-        if(isSolutionTopology(candidate.preparation.topology))for(const id of meetingTargets(candidate))decisions[id]||={status:'deferred',reason:'',by:uid,updatedAt:now};}
+      for(const candidate of meeting.candidates){const root=`purpose:${candidate.id}`,decision=decisions[root];
+        if(!['accepted','rejected'].includes(decision?.status))error('failed-precondition','각 안의 채택 또는 제외를 먼저 정해 주세요.');
+        for(const id of meetingTargets(candidate))decisions[id]={...decision};}
       Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
       // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
       // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
