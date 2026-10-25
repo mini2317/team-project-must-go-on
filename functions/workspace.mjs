@@ -1,5 +1,6 @@
 import {validEvidenceType,validTargets} from './evidence-types.mjs';
 import {fetchLinkPreview,LinkPreviewError} from './link-preview.mjs';
+import {validSlideKind} from './slide-kinds.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
@@ -137,7 +138,7 @@ const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):pro
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=['memos.recommend','questions.recommend'].includes(action)?5:['evidence.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=['memos.recommend','questions.recommend'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -150,7 +151,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','evidence.classify','links.preview','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','evidence.classify','slides.classify','links.preview','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -174,6 +175,12 @@ export async function handleWorkspace(request,db,services={}) {
     // The page is fetched by the server only for members, and only when it is public; a page that cannot be read is no preview, not an error.
     try{const preview=await (services.linkPreview||fetchLinkPreview)(input.url);return {preview:preview?{url:input.url,...preview}:null};}
     catch(err){if(err instanceof LinkPreviewError&&err.reason==='blocked')error('invalid-argument','공개된 링크만 미리 볼 수 있어요.');return {preview:null};}
+  }
+  if(action==='slides.classify'){
+    object(input,['projectId','slide']);const slide=input.slide;object(slide,['title','index','count','nodes']);
+    const text=(v,n)=>typeof v==='string'&&v.length<=n;if(!text(slide.title,100)||!Number.isSafeInteger(slide.index)||!Number.isSafeInteger(slide.count)||slide.index<0||slide.count<1||slide.count>20||slide.index>=slide.count||!Array.isArray(slide.nodes)||slide.nodes.length>12||slide.nodes.some(n=>{object(n,['role','content']);return !text(n.role,40)||!text(n.content,800);}))error('invalid-argument','슬라이드 내용을 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);if(!services.classifySlide)error('failed-precondition','슬라이드 자동 분류를 연결하지 못했어요.');
+    const result=await services.classifySlide(slide);joined((await ref.get()).data(),uid);return result;
   }
   if(action==='evidence.classify'){
     object(input,['projectId','material','targets']);if(input.targets!==undefined&&!validTargets(input.targets))error('invalid-argument','자료를 붙인 노드를 확인해 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
@@ -215,7 +222,7 @@ export async function handleWorkspace(request,db,services={}) {
         }else{
           const value=input.value;object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
           const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
-          const ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds']);if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
+          const sources=new Set(resourceCatalog(project).map(s=>s.id)),ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds','kind','sourceIds']);if(!validSlideKind(section.kind)||section.sourceIds!==undefined&&(!Array.isArray(section.sourceIds)||section.sourceIds.length>20||new Set(section.sourceIds).size!==section.sourceIds.length||section.sourceIds.some(id=>!sources.has(id))))error('invalid-argument','슬라이드 종류와 자료를 확인해 주세요.');if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
         }
         update={[input.kind]:{...stored,revision:input.expectedRevision+1},updatedAt:Date.now()};
       }

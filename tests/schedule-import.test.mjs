@@ -27,7 +27,7 @@ test('a real PDF is read in the file order of its lines, and nothing is added wi
   const added=[];mountScheduleImport(host,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:n=>`[${n}]`,today,read:readPdfLines,onAdd:events=>added.push(...events)});
   assert.match(body.innerHTML,/data-import-file/);
   await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[file],dataset:{}}});
-  assert.match(body.innerHTML,/1주차 시작일을 정하면 날짜로 바꿔요\.<\/span><input type="date" data-import-term value="2026-09-01"/,'week 1 is prefilled from the 개강 line');assert.match(body.innerHTML,/schedule-import-month[^>]*>9월<[\s\S]*>12월</,'candidates are grouped by month');
+  assert.match(body.innerHTML,/1주차 시작일을 정하면 날짜로 바꿔요\.<\/span><input type="date" data-import-term value="2026-09-01"/,'week 1 is prefilled from the 개강 line');assert.match(body.innerHTML,/schedule-import-month[^>]*>9월<[\s\S]*>12월</,'candidates are grouped by month');assert.equal((body.innerHTML.match(/>9월</g)||[]).length,1,'each month once, in date order');
   assert.match(body.innerHTML,/data-import-add disabled>0개 넣기/,'nothing is picked at first');
   const last=candidates.find(c=>c.title==='최종 발표');
   const add={disabled:true,textContent:''};body.querySelector=sel=>sel==='[data-import-add]'?add:null;

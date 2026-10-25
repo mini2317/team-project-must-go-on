@@ -98,7 +98,8 @@ export function mountScheduleImport(host,{t,esc,icon,onAdd,read=readPdfLines,tod
   let state={stage:'pick'},pages=[],termStart='',candidates=[];const picked=new Set();
   host.innerHTML=`<dialog class="schedule-import" aria-labelledby="schedule-import-title"><header><h3 id="schedule-import-title">${t('PDF에서 일정 가져오기')}</h3><button type="button" class="icon-button" data-import-close aria-label="${t('닫기')}">${icon('close')}</button></header><div data-import-body></div></dialog>`;
   const dialog=host.querySelector('dialog'),body=host.querySelector('[data-import-body]');
-  const refresh=()=>{candidates=scheduleCandidates(pages,{today,termStart}).map(c=>({...c,...(edits.get(c.id)||{})}));};const edits=new Map();
+  // Shown in date order, so each month appears once; undated (week-only) ones come last.
+  const refresh=()=>{candidates=scheduleCandidates(pages,{today,termStart}).map(c=>({...c,...(edits.get(c.id)||{})})).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));};const edits=new Map();
   const month=c=>c?(c.date?c.date.slice(5,7):''):undefined;
   function render(){
     if(state.stage==='pick'||state.stage==='reading'||state.stage==='error')return body.innerHTML=`<p>${t('수업 안내(OT)나 강의계획서 PDF에서 날짜를 찾아요. 파일은 이 브라우저에서만 읽고 올리지 않아요.')}</p><label class="schedule-import-pick">${icon('file')} ${t(state.stage==='reading'?'읽는 중…':'PDF 고르기')}<input type="file" accept="application/pdf,.pdf" data-import-file ${state.stage==='reading'?'disabled':''}></label>${state.stage==='error'?`<p class="schedule-import-note" role="alert">${esc(state.message)}</p>`:''}`;

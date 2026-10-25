@@ -73,3 +73,29 @@ test('multiple current effect branches sit below their problem in one row and pr
  const effects=['a','b','c'].map(id=>out.get(id));assert.equal(new Set(effects.map(n=>n.y)).size,1);for(const n of effects)assert.ok(n.y>=p.y+p.height+72);assert.ok(effects.every((n,i)=>i===0||n.x>=effects[i-1].x+effects[i-1].width+24));
  const saved={b:{x:23,y:890}},kept=layoutOpeningGraph(model,saved).positions.get('b');assert.equal(kept.x,23);assert.equal(kept.y,890);
 });
+
+test('slides get a kind by rules, Jev only for slides the rules cannot place, and a manual pick wins; materials attach with their links',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {ruleSlideKind,validSlideKind}=await import('../functions/slide-kinds.mjs'),{classifySlide}=await import('../functions/slide-classification.mjs');
+ const roleOf=id=>({p:'problem',i:'importance',s:'solution',tc:'technology',e:'effect'})[id];
+ assert.deepEqual([[{title:'표지',nodeIds:[]},0],[{title:'우리가 본 것',nodeIds:['p','i']},1],[{title:'감사합니다',nodeIds:[]},3],[{title:'정리',nodeIds:['s','tc','e']},2],[{title:'',nodeIds:['s','tc','e']},2],[{title:'',nodeIds:[],sourceIds:['a']},2]].map(([s,index])=>ruleSlideKind(s,{index,count:4,roleOf})),['title','problem','closing','closing',null,'evidence']);
+ assert.ok(validSlideKind({id:'problem',manual:true}));assert.ok(!validSlideKind({id:'nope',manual:true}));
+ let request;const out=await classifySlide({title:'핵심',index:2,count:5,nodes:[{role:'solution',content:'투표'},{role:'effect',content:'빨라진다'}]},'key',async(url,o)=>{request=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:Object.fromEntries(Object.keys(request.questions).map(k=>[k,{type:'noul',noul:k==='solution'?.9:.1}]))})};});
+ assert.equal(out.kind,'solution');assert.equal(request.state.focusIds[0],'slide');assert.match(request.state.nodes[0].excerpt,/Slide 3 of 5: 핵심/);
+ const graph={nodes:[{id:'p',role:'problem',label:'문제',content:'판단이 늦다'},{id:'s',role:'solution',label:'해결법',content:'기준을 공유한다'},{id:'e',role:'effect',label:'기대효과',content:'빨라진다'}],edges:[{from:'p',to:'s'},{from:'s',to:'e'}]};
+ const sources=[{id:'source:a',revision:1,material:{text:'팀플 설문',category:{kind:'support'},blocks:[]},uses:[{nodeId:'p',label:'문제',content:'판단이 늦다'}]}];
+ const value={revision:1,sections:[{id:'section:00000000-0000-0000-0000-000000000001',title:'문제',nodeIds:['p']},{id:'section:00000000-0000-0000-0000-000000000002',title:'핵심',nodeIds:['s','e']}]},handlers={},saved=[],asked=[];
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const controller=mountProjectData(root,{...ui,kind:'outline',value,graph,sources,classifySlide:async slide=>{asked.push(slide);return {kind:'solution'};},imageUrl:async()=>'',save:async input=>{saved.push(structuredClone(input));return {outline:{...input.value,revision:input.expectedRevision+1}};}});
+ assert.match(root.innerHTML,/slide-kind-chip slide-kind-problem/,'the rules name the first slide');
+ t.mock.timers.tick(1000);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
+ assert.equal(asked.length,1,'only the slide the rules cannot place is asked');assert.deepEqual(asked[0].nodes.map(n=>n.role),['solution','effect']);
+ t.mock.timers.tick(1000);await new Promise(r=>setImmediate(r));assert.equal(asked.length,1,'the same content is not asked twice');
+ const click=async dataset=>{const button={dataset,hasAttribute:()=>false};for(const fn of handlers.click||[])await fn({target:{closest:s=>s==='button'?button:null}});};
+ await click({slideSelect:'0'});await click({slideShelf:'sources'});assert.match(root.innerHTML,/data-slide-source="source:a"[\s\S]*slide-source-use is-here">문제: 판단이 늦다/,'a material shows the node it is linked to, marked when that node is on this slide');
+ await click({slideSource:'source:a'});assert.match(root.innerHTML,/class="slide-source"[\s\S]*팀플 설문/);
+ for(const fn of handlers.change||[])fn({target:{dataset:{slideKind:'0'},value:'evidence'}});assert.match(root.innerHTML,/<option value="evidence" selected>/);
+ await controller.flush();const last=saved.at(-1).value.sections;assert.deepEqual(last[0].kind,{id:'evidence',manual:true});assert.deepEqual(last[0].sourceIds,['source:a']);assert.equal(last[1].kind.id,'solution');assert.equal(last[1].kind.manual,false);
+ for(const fn of handlers.change||[])fn({target:{dataset:{slideKind:'0'},value:'auto'}});await controller.flush();assert.equal(saved.at(-1).value.sections[0].kind,undefined,'자동 분류 hands it back');
+ controller.dispose?.();
+});
