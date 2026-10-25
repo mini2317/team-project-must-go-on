@@ -21,6 +21,10 @@ import CRITERION from './histron/criterion.json' with {type:'json'};
 import RESULT from './histron/result.json' with {type:'json'};
 import KINEXIN from './kinexin.json' with {type:'json'};
 export {KINEXIN};
+// Every discussion card takes its look from KINEXIN: its main session, the validation sub-session, or the kind of
+// discussion the map raised (an empty link, a deferred judgment, a memo, a recommended question, a further look).
+export const DISCUSSION_LOOKS={...Object.fromEntries(KINEXIN.main.map(m=>[m.id,{...m,label:m.title}])),verification:KINEXIN.validation,...KINEXIN.discussions};
+export const discussionLook=card=>{const id=String(card?.id||'');return card?.main?card.definitionId:card?.definitionId==='verification'?'verification':id.startsWith('memo:')?'memo':id.startsWith('question:')?'suggestion':card?.subSession==='revisit'?'revisit':card?.fills?'fill':'explore';};
 const NODES=Object.fromEntries([PROBLEM,IMPORTANCE,SOLUTION,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
 // `order` is the main chain, read from each node's step.
 export const HISTRON={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};

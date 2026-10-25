@@ -1,4 +1,4 @@
-import {EVIDENCE_TYPES,evidenceExcerpt,metadataOnly} from '../functions/evidence-types.mjs';
+import {EVIDENCE_TYPES,OFFERED_TYPES,evidenceExcerpt,metadataOnly} from '../functions/evidence-types.mjs';
 const requests=new Map();
 // Each material is classified automatically until someone picks a character for it; choosing 자동 분류 hands it back.
 export const evidenceKind=material=>EVIDENCE_TYPES.find(c=>c.id===material?.category?.kind);
@@ -18,7 +18,7 @@ function autoLabel(material,{t,pending,entry}){
 export function evidenceType(material,{t,esc,key,icon,entry}){
   const kind=evidenceKind(material),mark=kind&&icon?icon(kind.icon):'';
   if(key===undefined)return kind?`<span class="evidence-type-label${kindClass(material)}">${mark}${t(kind.label)}</span>`:'';
-  return `<label class="evidence-type${kindClass(material)}"><span class="evidence-type-icon" aria-hidden="true">${mark}</span><select data-evidence-category="${esc(key)}" aria-label="${t('자료 성격')}"><option value="auto" ${manual(material)?'':'selected'}>${esc(autoLabel(material,{t,entry}))}</option>${EVIDENCE_TYPES.map(c=>`<option value="${c.id}" ${manual(material)&&kind?.id===c.id?'selected':''}>${t(c.label)}</option>`).join('')}</select><i aria-hidden="true"></i></label>`;
+  return `<label class="evidence-type${kindClass(material)}"><span class="evidence-type-icon" aria-hidden="true">${mark}</span><select data-evidence-category="${esc(key)}" aria-label="${t('자료 성격')}"><option value="auto" ${manual(material)?'':'selected'}>${esc(autoLabel(material,{t,entry}))}</option>${[...OFFERED_TYPES,...(kind?.retired&&manual(material)?[kind]:[])].map(c=>`<option value="${c.id}"${manual(material)&&kind?.id===c.id?' selected':''}${c.retired?' disabled':''}>${t(c.label)}</option>`).join('')}</select><i aria-hidden="true"></i></label>`;
 }
 // The same small controls serve draft evidence, the map inspector and the library.
 export function mountEvidenceTypes(root,{entries,classify,change=()=>{},failed=()=>{},icon,t=x=>x}){
@@ -73,7 +73,7 @@ export function mountEvidenceTypes(root,{entries,classify,change=()=>{},failed=(
     if(target.dataset?.evidenceCategory===undefined)return;const entry=entries().find(e=>e.key===target.dataset.evidenceCategory);if(!entry)return;
     const previous=entry.material.category;
     if(target.value==='auto'){if(!manual(entry.material))return paint();entry.material.category=null;attempted.delete(entry.material);}
-    else if(EVIDENCE_TYPES.some(c=>c.id===target.value))entry.material.category={kind:target.value,manual:true};else return;
+    else if(OFFERED_TYPES.some(c=>c.id===target.value))entry.material.category={kind:target.value,manual:true};else return;
     try{await commit(entry);}catch(error){if(current(entry))entry.material.category=previous;failed(error);}
     refresh();
   };

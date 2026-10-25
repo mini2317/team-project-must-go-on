@@ -1,16 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyEvidence} from '../functions/evidence-classification.mjs';
-import {EVIDENCE_TYPES,validEvidenceType,metadataOnly} from '../functions/evidence-types.mjs';
+import {EVIDENCE_TYPES,OFFERED_TYPES,validEvidenceType,metadataOnly} from '../functions/evidence-types.mjs';
 import {formDraft,formSubmission} from '../public/preparation-form.mjs';
 import {preparationInput} from '../functions/workspace.mjs';
 import {preparationGraph,graphResources,materialPage} from '../functions/preparation-graph.mjs';
 import {mountEvidenceTypes,evidenceType} from '../public/evidence.mjs';
-const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(EVIDENCE_TYPES.filter(t=>t.id!=='other').map(t=>[t.id,{type:'noul',noul:scores[t.id]??.05}]))});
+const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(OFFERED_TYPES.filter(t=>t.id!=='other').map(t=>[t.id,{type:'noul',noul:scores[t.id]??.05}]))});
 test('Jev classifies supplied source text through the fixed server adapter, without fetching attachments',async()=>{
  let request,calls=0;const material={text:'사용자 20명에게 설문했다. 15명이 결정 내용을 놓친 적이 있다고 답했다.',blocks:[{kind:'file',file:{name:'survey.pdf',path:'private/storage/path'}},{kind:'link',url:'https://user:private-password@example.test/private-path?token=private-token#secret'}]};
- const out=await classifyEvidence(material,'test-secret',async(url,options)=>{calls++;assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(options.headers.authorization,'Bearer test-secret');request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({observation:.95}))};});
- assert.equal(out.kind,'observation');assert.equal(calls,1);assert.match(request.state.nodes[0].excerpt,/20명/);assert.doesNotMatch(JSON.stringify(request),/private\/storage|test-secret|private-password|private-token|private-path/);assert.match(request.questions.technical.instructions,/do not pretend/);assert.equal(request.state.focusIds[0],'evidence');
+ const out=await classifyEvidence(material,'test-secret',async(url,options)=>{calls++;assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(options.headers.authorization,'Bearer test-secret');request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({support:.95}))};});
+ assert.equal(out.kind,'support');assert.equal(calls,1);assert.match(request.state.nodes[0].excerpt,/20명/);assert.doesNotMatch(JSON.stringify(request),/private\/storage|test-secret|private-password|private-token|private-path/);assert.match(request.questions.technical.instructions,/do not pretend/);assert.equal(request.state.focusIds[0],'evidence');
 });
 test('once Jev answers, a material that clears no category is 기타 and the strongest fit wins; failures are not invented',async()=>{
  const judge=scores=>classifyEvidence({text:'관련 자료',blocks:[]},'key',async()=>({ok:true,text:async()=>JSON.stringify(result(scores))}));assert.equal((await judge({observation:.65})).kind,'other');assert.equal((await judge({research:.9,validation:.85})).kind,'research');
@@ -75,7 +75,7 @@ test('a bare link site or a camera-style image name is not sent to Jev, while ti
  assert.ok(metadataOnly({blocks:[{kind:'link',url:'https://example.test'}]}));assert.ok(!metadataOnly({text:'설명',blocks:[{kind:'link',url:'https://example.test'}]}));
 });
 test('each character has its own icon and color, on the label and the editable control',()=>{
- assert.equal(new Set(EVIDENCE_TYPES.map(t=>t.icon)).size,EVIDENCE_TYPES.length);assert.equal(new Set(EVIDENCE_TYPES.map(t=>t.colors.bg)).size,EVIDENCE_TYPES.length);
+ assert.equal(new Set(OFFERED_TYPES.map(t=>t.icon)).size,OFFERED_TYPES.length);assert.equal(new Set(OFFERED_TYPES.map(t=>t.colors.bg)).size,OFFERED_TYPES.length);assert.deepEqual(OFFERED_TYPES.map(t=>t.label),['뒷받침 근거','선행 연구','기술 참고','한계와 반례','기타']);
  const options={t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:name=>`<svg data-icon="${name}"></svg>`};
  assert.match(evidenceType({category:{kind:'research',manual:true}},options),/class="evidence-type-label evidence-kind-research"><svg data-icon="book">/);
  const control=evidenceType({category:{kind:'limitation',manual:false}},{...options,key:'a'});assert.match(control,/class="evidence-type evidence-kind-limitation">/);assert.match(control,/<option value="auto" selected>자동 · 한계와 반례<\/option>/);assert.match(evidenceType({category:{kind:'limitation',manual:true}},{...options,key:'a'}),/<option value="limitation" selected>/);assert.match(control,/<svg data-icon="warning">/);
@@ -107,4 +107,11 @@ test('a failed classification is not remembered, so the same material is tried a
  t.mock.timers.enable({apis:['setTimeout']});let calls=0;const material={text:'retry after a failure',blocks:[]},f=fixture(material,async()=>{calls++;if(calls===1)throw Error('down');return {kind:'technical'};});
  t.mock.timers.tick(800);await tick();await tick();assert.equal(calls,1);assert.ok(!material.category);f.control.dispose();
  const g=fixture(material,async()=>{calls++;return {kind:'technical'};});t.mock.timers.tick(800);await tick();await tick();assert.equal(calls,2);assert.equal(material.category.kind,'technical');g.control.dispose();
+});
+test('retired characters stay readable on old materials but are neither offered nor judged',async()=>{
+ const options={t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:name=>`<i data-icon="${name}"></i>`};
+ const fresh=evidenceType({category:{kind:'support',manual:true}},{...options,key:'a'});for(const id of ['observation','precedent','validation'])assert.doesNotMatch(fresh,new RegExp(`value="${id}"`));
+ assert.match(evidenceType({category:{kind:'observation',manual:true}},{...options,key:'b'}),/<option value="observation" selected disabled>관찰 자료<\/option>/);assert.match(evidenceType({category:{kind:'precedent',manual:false}},{...options,key:'c'}),/자동 · 선행 사례/);
+ assert.ok(validEvidenceType({kind:'validation',manual:true}),'old materials still save');
+ let request;await classifyEvidence({text:'설문 결과',blocks:[]},'key',async(url,o)=>{request=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify(result({support:.9}))};});assert.deepEqual(Object.keys(request.questions).sort(),['limitation','research','support','technical']);
 });

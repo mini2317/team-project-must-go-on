@@ -1,14 +1,17 @@
 // A source's character, independent of its file format or the team's decision.
-// Each character has its own icon and colors, used wherever the material is shown.
+// Each character has its own icon and colors, used wherever the material is shown. Retired characters stay readable on
+// materials that already carry them, but are no longer offered or judged.
 export const EVIDENCE_TYPES=[
- {id:'observation',label:'관찰 자료',icon:'eye',colors:{bg:'#e5f3e3',ink:'#2f6b25'}},
+ {id:'support',label:'뒷받침 근거',icon:'check',colors:{bg:'#e5f3e3',ink:'#2f6b25'}},
  {id:'research',label:'선행 연구',icon:'book',colors:{bg:'#e3eef9',ink:'#2f4f74'}},
- {id:'precedent',label:'선행 사례',icon:'history',colors:{bg:'#fdf0dc',ink:'#8a5212'}},
  {id:'technical',label:'기술 참고',icon:'settings',colors:{bg:'#dff3f5',ink:'#1e5f69'}},
- {id:'validation',label:'검증 결과',icon:'check',colors:{bg:'#efe6fb',ink:'#5e3a8c'}},
  {id:'limitation',label:'한계와 반례',icon:'warning',colors:{bg:'#fde8e6',ink:'#9b2f27'}},
- {id:'other',label:'기타',icon:'tag',colors:{bg:'#eef0f3',ink:'#58667a'}}
+ {id:'other',label:'기타',icon:'tag',colors:{bg:'#eef0f3',ink:'#58667a'}},
+ {id:'observation',label:'관찰 자료',icon:'eye',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
+ {id:'precedent',label:'선행 사례',icon:'history',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
+ {id:'validation',label:'검증 결과',icon:'check',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true}
 ];
+export const OFFERED_TYPES=EVIDENCE_TYPES.filter(t=>!t.retired);
 export const validEvidenceType=value=>value&&Object.keys(value).every(k=>['kind','manual'].includes(k))&&EVIDENCE_TYPES.some(t=>t.id===value.kind)&&typeof value.manual==='boolean';
 const domain=value=>{try{return new URL(value).origin;}catch{return '';}};
 export const evidenceExcerpt=material=>[material.usage,material.text,...(material.blocks||[]).flatMap(b=>[b.name,b.preview?.title,b.preview?.description,b.text,b.quote,b.source,b.url?domain(b.url):'',b.file?.name])].filter(Boolean).join('\n').slice(0,5000);

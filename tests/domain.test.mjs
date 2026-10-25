@@ -5,7 +5,9 @@ import {preparationGraph,graphResources} from '../functions/preparation-graph.mj
 import {preparationInput,handleWorkspace} from '../functions/workspace.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
-import {missingPreparation} from '../functions/project-types.mjs';
+import {missingPreparation,DISCUSSION_LOOKS,discussionLook} from '../functions/project-types.mjs';
+import {renderAgendaDeck} from '../public/agenda-deck.mjs';
+import {readFileSync} from 'node:fs';
 import {additionPlan} from '../functions/crisper.mjs';
 import {layoutOpeningGraph} from '../public/workspace-graph.mjs';
 import {JEV_MODEL} from '../functions/crisper-jev.mjs';
@@ -168,4 +170,14 @@ test('a reused source has an independent statement at each use and preserves leg
  const bad=structuredClone(saved);bad.materials[0].usage='';assert.doesNotThrow(()=>preparationInput(bad,input.answer));bad.stage='write';assert.doesNotThrow(()=>preparationInput(bad,input.answer));bad.materials[0].usage='x'.repeat(2001);assert.throws(()=>preparationInput(bad,input.answer));
  const legacy=structuredClone(saved);legacy.materials.forEach(m=>delete m.usage);assert.doesNotThrow(()=>preparationInput(legacy,input.answer));
  d.materials.push({...source,sourceId:'second',usage:'다른 근거',target:{role:'problem',index:0}});const ordered=preparationGraph({...opening,sharedMappings:[mapping(d)],map:{resources:{...opening.map.resources,second:{material:source,revision:1}},resourceUses:{edit:{sourceId:'survey',nodeId:p.id,state:'attached',usage:'수정한 쓰임'}}}},'problem-solving');assert.deepEqual(ordered.nodes.find(n=>n.id===p.id).evidence.map(e=>e.id),['survey','second'],'editing a use keeps its place');
+});
+
+test('every discussion card takes a KINEXIN look with its own icon and color, and the deck draws it',()=>{
+ const looks=Object.values(DISCUSSION_LOOKS),icons=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.ok(looks.every(l=>l.label&&l.colors?.bg&&l.colors?.ink&&new RegExp(`[\\s,{]${l.icon}:`).test(icons)));assert.equal(new Set(looks.map(l=>l.colors.bg)).size,looks.length);
+ const cards=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},'problem-solving'),kinds=new Set(cards.map(discussionLook));
+ for(const id of ['problem-definition','solution-detail','verification'])assert.ok(kinds.has(id),id);for(const c of cards)assert.ok(DISCUSSION_LOOKS[discussionLook(c)],c.id);
+ assert.equal(discussionLook({id:'memo:x:problem'}),'memo');assert.equal(discussionLook({id:'question:a:b:c'}),'suggestion');assert.equal(discussionLook({id:'review:x',subSession:'revisit'}),'revisit');assert.equal(discussionLook({id:'gap:x',fills:true}),'fill');assert.equal(discussionLook({id:'explore:x'}),'explore');
+ const html=renderAgendaDeck({cards:[...cards,{id:'review:x',subSession:'revisit',title:'다시 보기',question:'다시 볼까요?',source:'보류한 판단'},{id:'review:y',subSession:'revisit',title:'보류한 판단 다시 보기',question:'다시 볼까요?',source:'보류한 판단'}],owner:true,t:x=>x,esc:String,icon:n=>`<i data-icon="${n}"></i>`});
+ assert.match(html,/class="discussion-look-problem-definition"[^>]*><i data-icon="problem">/);assert.match(html,/<article class="agenda-card discussion-look-revisit"[\s\S]*?<span class="discussion-kind"><i data-icon="history"><\/i>보류한 판단 다시 보기<\/span>/);
 });
