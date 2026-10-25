@@ -835,6 +835,7 @@ test('evidence types are optional metadata with member/revision checks and class
  await rejects(call(outsider,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material}),'PERMISSION_DENIED');
  await rejects(call(owner,'sources.save',{projectId,sourceId:source.id,expectedRevision:0,material}),'FAILED_PRECONDITION');
  const changed=await call(owner,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material:{text:'설명만 고침',blocks:material.blocks}});assert.deepEqual(changed.resources.find(s=>s.id===source.id).material.category,material.category,'manual categories survive legacy edits');
+ const handed=await call(owner,'sources.save',{projectId,sourceId:source.id,expectedRevision:2,material:{text:'설명만 고침',blocks:material.blocks,category:null}});assert.equal(handed.resources.find(s=>s.id===source.id).material.category,undefined,'자동 분류 hands a manual choice back');
  const auto=await call(owner,'sources.save',{projectId,expectedRevision:0,material:{text:'자동 분류',blocks:[],category:{kind:'research',manual:false}}});
  const edited=await call(owner,'sources.save',{projectId,sourceId:auto.sourceId,expectedRevision:1,material:{text:'다른 내용',blocks:[]}});assert.equal(edited.resources.find(s=>s.id===auto.sourceId).material.category,undefined,'automatic categories are cleared when the material changes');
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});

@@ -199,7 +199,9 @@ export async function handleWorkspace(request,db,services={}) {
         const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
         if(input.sourceId&&!previous)error('not-found','자료를 찾지 못했어요.');
         if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','자료가 바뀌었어요. 다시 열어 주세요.');
-        object(input.material,['text','blocks','category']);const material=materialsInput([input.material],1)[0];if(!material.category&&previous?.material.category&&(previous.material.category.manual||isDeepStrictEqual(previous.material.blocks,material.blocks)&&String(previous.material.text||'')===String(material.text||'')))material.category=previous.material.category;
+        object(input.material,['text','blocks','category']);
+        // category:null hands the material back to 자동 분류; leaving it out keeps an earlier manual choice (older clients).
+        const handedBack=input.material.category===null;if(handedBack)delete input.material.category;const material=materialsInput([input.material],1)[0];if(!handedBack&&!material.category&&previous?.material.category&&(previous.material.category.manual||isDeepStrictEqual(previous.material.blocks,material.blocks)&&String(previous.material.text||'')===String(material.text||'')))material.category=previous.material.category;
         for(const block of material.blocks)if(block.file&&!block.file.path.startsWith(`projects/${id}/files/${uid}/`)&&!previous?.material.blocks.some(b=>b.file?.path===block.file.path&&b.file.size===block.file.size&&b.file.type===block.file.type))error('permission-denied','프로젝트에 올린 파일을 골라 주세요.');
         const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');updatedSourceId=sourceId;
         update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
