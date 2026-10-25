@@ -9,4 +9,5 @@ export const EVIDENCE_TYPES=[
  {id:'other',label:'기타'}
 ];
 export const validEvidenceType=value=>value&&Object.keys(value).every(k=>['kind','manual'].includes(k))&&EVIDENCE_TYPES.some(t=>t.id===value.kind)&&typeof value.manual==='boolean';
-export const evidenceExcerpt=material=>[material.usage,material.text,...(material.blocks||[]).flatMap(b=>[b.text,b.quote,b.source,b.url,b.file?.name])].filter(Boolean).join('\n').slice(0,5000);
+const domain=value=>{try{return new URL(value).origin;}catch{return '';}};
+export const evidenceExcerpt=material=>[material.usage,material.text,...(material.blocks||[]).flatMap(b=>[b.text,b.quote,b.source,b.url?domain(b.url):'',b.file?.name])].filter(Boolean).join('\n').slice(0,5000);

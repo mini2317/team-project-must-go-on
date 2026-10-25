@@ -8,9 +8,9 @@ import {preparationGraph,graphResources,materialPage} from '../functions/prepara
 import {mountEvidenceTypes,evidenceType,evidenceAuto,setEvidenceAuto} from '../public/evidence.mjs';
 const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(EVIDENCE_TYPES.map(t=>[t.id,{type:'noul',noul:scores[t.id]??.05}]))});
 test('Jev classifies supplied source text through the fixed server adapter, without fetching attachments',async()=>{
- let request,calls=0;const material={text:'사용자 20명에게 설문했다. 15명이 결정 내용을 놓친 적이 있다고 답했다.',blocks:[{kind:'file',file:{name:'survey.pdf',path:'private/storage/path'}}]};
+ let request,calls=0;const material={text:'사용자 20명에게 설문했다. 15명이 결정 내용을 놓친 적이 있다고 답했다.',blocks:[{kind:'file',file:{name:'survey.pdf',path:'private/storage/path'}},{kind:'link',url:'https://user:private-password@example.test/private-path?token=private-token#secret'}]};
  const out=await classifyEvidence(material,'test-secret',async(url,options)=>{calls++;assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(options.headers.authorization,'Bearer test-secret');request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({observation:.95}))};});
- assert.equal(out.kind,'observation');assert.equal(calls,1);assert.match(request.state.nodes[0].excerpt,/20명/);assert.doesNotMatch(JSON.stringify(request),/private\/storage|test-secret/);assert.match(request.questions.technical.instructions,/do not pretend/);assert.equal(request.state.focusIds[0],'evidence');
+ assert.equal(out.kind,'observation');assert.equal(calls,1);assert.match(request.state.nodes[0].excerpt,/20명/);assert.doesNotMatch(JSON.stringify(request),/private\/storage|test-secret|private-password|private-token|private-path/);assert.match(request.questions.technical.instructions,/do not pretend/);assert.equal(request.state.focusIds[0],'evidence');
 });
 test('uncertain or ambiguous Jev scores stay unclassified, and malformed or failed answers are not invented',async()=>{
  for(const scores of [{observation:.65},{research:.9,validation:.85}])assert.equal((await classifyEvidence({text:'관련 자료',blocks:[]},'key',async()=>({ok:true,text:async()=>JSON.stringify(result(scores))}))).kind,null);
