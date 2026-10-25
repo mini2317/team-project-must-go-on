@@ -1061,5 +1061,11 @@
   "자동 분류 중…": "Classifying…",
   "자동 · {label}": "Auto · {label}",
   "답을 적으면 자동 분류": "Auto after the answer",
-  "설명을 적으면 자동 분류": "Auto after a description"
+  "설명을 적으면 자동 분류": "Auto after a description",
+  "뒷받침 근거": "Supporting evidence",
+  "빈 연결 채우기": "Fill a missing link",
+  "메모 논의": "Discuss a memo",
+  "추천 질문": "Suggested question",
+  "더 살펴보기": "Look further",
+  "검증": "Validation"
 }

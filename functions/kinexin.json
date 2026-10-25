@@ -14,6 +14,11 @@
         "problem": "required",
         "effect": "required",
         "solution": "optional"
+      },
+      "icon": "problem",
+      "colors": {
+        "bg": "#ffe2dc",
+        "ink": "#8a2c1d"
       }
     },
     {
@@ -40,6 +45,11 @@
           "text": "이 해결법으로 누구에게 어떤 변화가 생기나요?",
           "values": {}
         }
+      },
+      "icon": "solution",
+      "colors": {
+        "bg": "#d6f3e3",
+        "ink": "#1d6b46"
       }
     }
   ],
@@ -67,6 +77,54 @@
       "technology": {
         "title": "기술 가능성 확인",
         "question": "주어진 조건에서 이 기술을 구현할 수 있는지 어떻게 확인할까요?"
+      }
+    },
+    "icon": "check",
+    "colors": {
+      "bg": "#e8edf7",
+      "ink": "#3d4c69"
+    },
+    "label": "검증"
+  },
+  "discussions": {
+    "fill": {
+      "label": "빈 연결 채우기",
+      "icon": "link",
+      "colors": {
+        "bg": "#e3eef9",
+        "ink": "#2f4f74"
+      }
+    },
+    "revisit": {
+      "label": "보류한 판단 다시 보기",
+      "icon": "history",
+      "colors": {
+        "bg": "#fdf0dc",
+        "ink": "#8a5212"
+      }
+    },
+    "memo": {
+      "label": "메모 논의",
+      "icon": "edit",
+      "colors": {
+        "bg": "#fff4c2",
+        "ink": "#6f5500"
+      }
+    },
+    "suggestion": {
+      "label": "추천 질문",
+      "icon": "spark",
+      "colors": {
+        "bg": "#efe6fb",
+        "ink": "#5e3a8c"
+      }
+    },
+    "explore": {
+      "label": "더 살펴보기",
+      "icon": "map",
+      "colors": {
+        "bg": "#eef0f3",
+        "ink": "#58667a"
       }
     }
   }

@@ -1,9 +1,9 @@
-import {EVIDENCE_TYPES,evidenceContent,metadataOnly} from './evidence-types.mjs';
+import {OFFERED_TYPES,evidenceContent,metadataOnly} from './evidence-types.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
-const meanings={observation:'Direct observations, interviews, surveys, or descriptive statistics about the present situation.',research:'Prior academic research or a published scholarly study.',precedent:'An existing service, real-world example, precedent, or comparison case.',technical:'Technical documentation, API specifications, implementation guides, or technical references.',validation:'Reported experiments, evaluations, measurements, or test results used to assess an effect or feasibility.',limitation:'Limitations, constraints, failures, counterexamples, or content that argues against the claim node it is attached to.'};
+const meanings={support:'Facts, data, observations, survey or interview results, statistics, news reports, real-world cases, or other material that backs up the claim node it is attached to.',research:'Prior academic research, papers, or a published scholarly study.',technical:'Technical documentation, API specifications, implementation guides, or technical references.',limitation:'Limitations, constraints, failures, counterexamples, or content that argues against the claim node it is attached to.'};
 // 기타 is never asked on its own, because whether nothing else fits is not a yes/no about one category: once Jev has
 // answered, a material that clears no category becomes 기타, so every judged material carries a character.
-const JUDGED=EVIDENCE_TYPES.filter(t=>meanings[t.id]);
+const JUDGED=OFFERED_TYPES.filter(t=>meanings[t.id]);
 export async function classifyEvidence(material,key,fetcher=fetch,targets=[]){
  const content=evidenceContent(material);if(!content.trim()||metadataOnly(material))return {kind:null};
  const nodes=[{id:'evidence',role:'evidence',content}],edges=[];
