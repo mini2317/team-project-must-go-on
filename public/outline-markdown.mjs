@@ -1,4 +1,5 @@
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
+import {slideKind} from '../functions/slide-kinds.mjs';
 // The outline read as a document, like meeting minutes: each node becomes a sentence led in by how it connects to the
 // nodes around it (the problem it answers, the solution it comes from), so the sections read as one line of reasoning.
 // Rules only, no model: a node written as a clause (…다) is joined into the sentence; a short noun phrase keeps a label.
@@ -6,19 +7,20 @@ const clause=text=>/다[.!?]?$/.test(text.trim());
 const end=text=>{const s=text.trim();return /[.!?]$/.test(s)?s:s+'.';};
 const quote=text=>`‘${text.trim()}’`;
 
-export function outlineMarkdown(outline,graph,{title='',sources=[],t=x=>x}={}){
+export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=>x}={}){
   const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed),role=n=>n?.role||n?.kind;
   const edges=graph.edges.filter(e=>!e.memo),near=(n,r)=>edges.flatMap(e=>e.to===n.id?[e.from]:e.from===n.id?[e.to]:[]).map(node).filter(m=>m&&role(m)===r);
+  const parents=(n,r)=>edges.filter(e=>e.to===n.id).map(e=>node(e.from)).filter(m=>m&&role(m)===r);
   const told=new Set(),lines=[`# ${title||t('발표 흐름')}`];
   // How this node is introduced, given what has already been said.
   function sentence(n){
-    const c=n.content.trim(),said=m=>told.has(m.id),problems=near(n,'problem'),solutions=near(n,'solution');
+    const c=n.content.trim(),said=m=>told.has(m.id),problems=parents(n,'problem'),solutions=parents(n,'solution');
     const lead=(text,label)=>clause(c)?end(text?`${text} ${c}`:c):`${t(label)}: ${end(c)}`;
     switch(role(n)){
       case 'problem':return lead('',n.label||'문제');
       case 'importance':return lead(problems.some(said)?t('특히'):'',n.label||'해결이 필요한 이유');
       case 'solution':{const other=problems.some(p=>near(p,'solution').some(s=>s.id!==n.id&&said(s)));return other&&!clause(c)?end(t('다른 방법으로 {name}도 검토했다',{name:quote(c)})):lead(other?t('또 다른 방법으로'):problems.some(said)?t('그래서'):problems.length?t('{problem} 문제를 풀기 위해',{problem:quote(problems[0].content)}):'',n.label||'해결법');}
-      case 'effect':return lead(solutions.some(said)||solutions.length&&!problems.length?t('이렇게 하면'):t('문제가 해결되면'),n.label||'기대효과');
+      case 'effect':return lead(solutions.length&&!problems.length?t('이렇게 하면'):t('문제가 해결되면'),n.label||'기대효과');
       case 'technology':return `${t('사용 기술')}: ${end(c)}`;
       case 'technologyReason':return lead(t('이 기술로'),n.label||'기술로 얻는 것');
       case 'difference':return lead(t('기존 방식과 달리'),n.label||'차별점');
@@ -31,29 +33,46 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],t=x=>x}={}){
     }
   }
   // Only a deferred judgment is marked; a node without a recorded judgment is not claimed to be undecided.
-  const status=n=>n.decision?.status==='deferred'?` _(${t('보류')}${n.decision.reason?`: ${n.decision.reason}`:''})_`:'';
-  const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=e.usage||m.text||m.blocks?.map(b=>b.preview?.title||b.name||b.quote).find(Boolean)||t('자료'),links=(m.blocks||[]).filter(b=>b.kind==='link'&&b.url).map(b=>`[${b.preview?.site||new URL(b.url).hostname}](${b.url})`),files=(m.blocks||[]).filter(b=>b.file).map(b=>b.file.name);
-    return `> ${kind?`**${t(kind.label)}** · `:''}${said}${[...links,...files].length?` — ${[...links,...files].join(', ')}`:''}`;};
+  const status=n=>['deferred','rejected'].includes(n.decision?.status)?` _(${t(n.decision.status==='rejected'?'제외':'보류')}${n.decision.reason?`: ${n.decision.reason}`:''})_`:'';
+  // Materials are cited by number in the text and listed once at the end, so the same source is one reference.
+  const refs=[],refKey=m=>JSON.stringify([m.text,m.blocks?.map(b=>b.url||b.file?.path||b.file?.name||b.quote)]),cite=m=>{const key=refKey(m);let at=refs.findIndex(r=>r.key===key);if(at<0){refs.push({key,m});at=refs.length-1;}return `[${at+1}]`;};
+  const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=e.usage||m.text||m.blocks?.map(b=>b.preview?.title||b.name||b.quote).find(Boolean)||t('자료');
+    return `- ${kind?`**${t(kind.label)}**: `:''}${said} ${cite(m)}`;};
+  const reference=(m,i)=>{const links=(m.blocks||[]).filter(b=>b.kind==='link'&&b.url).map(b=>`[${b.preview?.title||b.name||b.preview?.site||b.url}](${b.url})${b.preview?.description?` — ${b.preview.description}`:''}`),files=(m.blocks||[]).filter(b=>b.file).map(b=>`${b.file.name} (${t('첨부 파일')})`),quotes=(m.blocks||[]).filter(b=>b.quote).map(b=>`“${b.quote}”${b.source?` — ${b.source}`:''}`);
+    return `${i+1}. ${[m.text,...links,...files,...quotes].filter(Boolean).join(' / ')||t('자료')}`;};
+  // What earlier slides established, for an empty 마무리 slide to sum up.
+  const summary=upto=>{const said=outline.sections.slice(0,upto).flatMap(s=>s.nodeIds.map(node)).filter(n=>n&&['problem','solution','effect'].includes(role(n))&&!['deferred','rejected'].includes(n.decision?.status));
+    return ['problem','solution','effect'].map(r=>said.filter(n=>role(n)===r)).filter(l=>l.length).map(l=>`- **${t(slideLabel(role(l[0])))}**: ${l.map(n=>n.content.trim().replace(/[.]$/,'')).join(' / ')}`);};
+  const slideLabel=r=>({problem:'문제',solution:'해결 방법',effect:'기대효과'})[r];
   outline.sections.forEach((section,i)=>{
-    lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}`);
+    const kind=slideKind(kinds[i]);
+    lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}`);if(kind)lines.push('',`*${t('슬라이드 목적')}: ${t(kind.label)}*`);
     const nodes=section.nodeIds.map(node).filter(Boolean),attached=(section.sourceIds||[]).map(id=>sources.find(s=>s.id===id)).filter(Boolean);
-    // Materials put on the slide itself follow its text, each with the nodes it is linked to.
-    const extra=()=>{if(attached.length)lines.push('',...attached.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('연결')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));};
-    if(!nodes.length&&attached.length){extra();return;}
-    if(!nodes.length){lines.push('',`_${t('이 장에 담은 노드가 없어요.')}_`);return;}
+    // Materials put on the slide itself follow its text, each with what it is linked to.
+    // A material already quoted under one of this slide's nodes is not repeated.
+    const shown=new Set(nodes.flatMap(n=>(n.evidence||[]).map(e=>refKey(e.material||{})))),own=attached.filter(s=>!shown.has(refKey(s.material)));
+    const extra=()=>{if(own.length)lines.push('',...own.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
+      if(section.memo?.trim())lines.push('',`> **${t('메모')}** ${section.memo.trim().replace(/\n+/g,' ')}`);};
+    if(!nodes.length){
+      if(kind?.id==='title'&&title&&title.trim()!==section.title.trim())lines.push('',title);
+      else if(kind?.id==='closing'){const points=summary(i);if(points.length)lines.push('',...points);}
+      else if(!attached.length&&!section.memo?.trim())lines.push('',`_${t('이 장에 담은 내용이 없어요.')}_`);
+      extra();return;
+    }
     // A main step opens a paragraph; a detail joins the paragraph of the step it hangs from in this section (else the
     // latest one), so a technology stays with its own solution whatever order the nodes were dropped in.
-    const steps=['problem','solution','verification'],groups=[];
+    const steps=['problem','solution','verification'],groups=nodes.filter(n=>steps.includes(role(n))).map(n=>({step:n,items:[n]}));
     const owner=n=>{for(const r of steps){const m=near(n,r).find(m=>groups.some(g=>g.step===m));if(m)return groups.find(g=>g.step===m);}
-      const via=[...near(n,'technology'),...near(n,'solution')].flatMap(m=>[m,...near(m,'solution')]);return groups.find(g=>via.includes(g.step))||groups.at(-1);};
-    for(const n of nodes){let g=steps.includes(role(n))?null:owner(n);if(!g){g={step:n,items:[]};groups.push(g);}g.items.push(n);}
+      const via=[...near(n,'technology'),...near(n,'solution')].flatMap(m=>[m,...near(m,'solution')]);return groups.find(g=>via.includes(g.step));};
+    for(const n of nodes){if(steps.includes(role(n)))continue;let g=owner(n);if(!g){g={step:n,items:[]};groups.push(g);}g.items.push(n);}
     for(const g of groups){
       let paragraph=[];const flush=()=>{if(paragraph.length)lines.push('',paragraph.join(' '));paragraph=[];};
       // Materials follow the sentence they back.
-      for(const n of g.items){paragraph.push(sentence(n)+status(n));told.add(n.id);if(n.evidence?.length){flush();lines.push('',...n.evidence.map(material));}}
+      for(const n of g.items){const parent=edges.filter(e=>e.to===n.id).map(e=>node(e.from)).filter(m=>m&&!told.has(m.id)&&!nodes.includes(m));if(parent.length)paragraph.push(parent.map(m=>`${t(m.label||slideLabel(role(m))||'관련 내용')}: ${quote(m.content)}.`).join(' '));paragraph.push(sentence(n)+status(n));told.add(n.id);if(n.evidence?.length){flush();lines.push('',...n.evidence.map(material));}}
       flush();
     }
     extra();
   });
+  if(refs.length)lines.push('',`## ${t('참고 자료')}`,'',...refs.map((r,i)=>reference(r.m,i)));
   return lines.join('\n')+'\n';
 }

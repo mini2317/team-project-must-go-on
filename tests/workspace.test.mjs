@@ -651,7 +651,7 @@ test('shared meeting results use exact source IDs and node decisions while priva
  const html=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:child,drafts:{},confirming:false,t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});assert.match(html,/meeting-review/);assert.doesNotMatch(html,/준비한 원문|meeting-node-content|<select/);const wrap=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:child,drafts:{},confirming:true,map:'<div data-cloud-map>실제 맵</div>',t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
  assert.match(wrap,/<section class="meeting-wrap-step">/);assert.match(wrap,/data-workspace-form="meeting-finish"/);assert.match(wrap,/마치고 다음 안건 고르기/);assert.doesNotMatch(wrap,/meeting-review|data-meeting-map/);
  assert.match(wrap,/data-cloud-map>실제 맵/);assert.match(wrap,/아이디어 맵에 반영돼요/);assert.doesNotMatch(wrap,/wrap-group|맵에 남아요|정리돼요/);
- assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="deferred" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.match(html,/decision-mark decision-deferred/);assert.match(html,/decision-pill/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
+ assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="accepted" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.match(html,/decision-mark decision-deferred/);assert.match(html,/decision-pill/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
  const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|판단·의견 저장|팀원의 의견/);
  const completed=renderMeeting({meeting:{...meeting,phase:'completed',notes:{member:{[child]:{text:'원문 근거를 더 확인하자'}}}},members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.match(completed,/원문 근거를 더 확인하자/);assert.match(completed,/남긴 의견/);
 });
@@ -1069,12 +1069,12 @@ test('a pair answer fills both slots as one path; leaving the effect empty hands
  const next=agendaCards(answered(halfSub,{status:'accepted'},'h'),'problem-solving').filter(c=>c.recommended);assert.equal(next[0].subSession,'effect-check');assert.match(next[0].questionValues.solution,/카드로 고른다/);
 });
 
-test('the facilitator can mark an agenda answer as not fitting its slot',()=>{
+test('the meeting only offers whole-proposal judgment instead of moving a single node',()=>{
  const card={id:'sub:bridge-forward:x',subSession:'bridge-forward',role:'solution',roles:['solution','effect'],targetIds:['gap:x:solution','gap:x:effect'],targetId:'gap:x:solution',fills:true,modes:{solution:'required',effect:'optional'}};
  const d=formDraft(null,null,card);d.fields.solution='엉뚱한 답';d.stage='ready';const s=formSubmission(d),c={id:'c',uid:'one',revision:1,content:s.answer,preparation:s.preparation,agenda:card};
  const meeting={id:'m',phase:'active',revision:1,requirements:{items:{}},candidates:[c],decisions:{},notes:{}},base={members:[],uid:'one',drafts:{},t:x=>x,esc:String,icon:x=>x};
- assert.match(renderMeeting({...base,meeting,owner:true,selected:'purpose:c'}),/data-workspace-action="meeting-misplaced" data-id="purpose:c"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:'purpose:c'}),/meeting-misplaced/);
- const moved={...meeting,decisions:{'purpose:c':{status:'rejected',reason:'자리에 맞지 않음',misplaced:true}}};assert.match(renderMeeting({...base,meeting:moved,owner:true,selected:'purpose:c'}),/자리에 맞지 않아 메모로 옮겼어요/);
+ assert.doesNotMatch(renderMeeting({...base,meeting,owner:true,selected:'purpose:c'}),/data-workspace-action="meeting-misplaced"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:'purpose:c'}),/meeting-misplaced/);
+ const moved={...meeting,decisions:{'purpose:c':{status:'rejected',reason:'자리에 맞지 않음',misplaced:true}}};assert.match(renderMeeting({...base,meeting:moved,owner:true,selected:'purpose:c'}),/value="rejected" checked/);
 });
 
 test('removing a node that is linked to anything leaves an empty slot; an unlinked memo disappears',()=>{
@@ -1602,7 +1602,7 @@ test('editing old excluded preparation items offers optional instead and keeps t
  await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/value="later"|이번엔 제외/);assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);
  f.handlers.change({target:{name:'importance',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 1개/);assert.match(f.scopeSummary.innerHTML,/mode-optional[\s\S]*게임을 만들 방법/);assert.deepEqual(opening,before);
 });
-test('solution elaboration is written as cards around the solution and judged node by node in the meeting',async()=>{
+test('solution elaboration keeps old snapshots and offers whole-solution judgment in the meeting',async()=>{
  const agenda={id:'detail:s',targetId:'s',source:'투표로 회의 시간을 정한다',topology:'solution-details-v2',roles:['technology','technologyReason','difference','flow','effect'],modes:{technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'}};
  const d=currentFormDraft(null,null,agenda),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,agenda,save:async()=>({answer:{revision:1}}),preview:()=>{}});
@@ -1617,5 +1617,14 @@ test('solution elaboration is written as cards around the solution and judged no
  const nodes=meetingGraph(meeting).nodes.filter(n=>n.id!=='purpose:e');assert.ok(nodes.length>=3);assert.ok(nodes.every(n=>!n.decision),'the first node does not decide the others');
  const focus=meetingFocus(meeting,'s',true);assert.ok(focus.model.nodes.some(n=>n.id==='s'&&n.context));
  const view=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:'s',drafts:{},t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
- assert.match(view,/구체화하는 해결법/);assert.match(view,/해결법: 투표로/);assert.doesNotMatch(view,/A안|name="status"/);
+ assert.match(view,/구체화하는 해결법/);assert.match(view,/해결법: 투표로/);assert.match(view,/name="status" value="accepted"/);assert.doesNotMatch(view,/A안|value="deferred"/);
+});
+
+test('saving private own contacts never copies them into the team directory',async()=>{
+ const self={name:'본인 이름',email:'hidden@example.test',github:'hidden-git',phone:'010-8888-7777',studentId:'20998877',visibility:{name:true,email:false,github:false,phone:false,studentId:false}};
+ const f=await projectFixture(undefined,'owner',{call:async(action)=>{assert.equal(action,'profile.save');return {profile:self};}});
+ await f.click('settings');await f.submitProject('settings',self);await f.click('project-tab','settings');
+ const directory=f.app.innerHTML.slice(f.app.innerHTML.indexOf('class="team-directory"'));
+ for(const key of ['email','github','phone','studentId'])assert.ok(!directory.includes(self[key]),key);assert.match(directory,/본인 이름/);
+ await f.click('settings');assert.match(f.app.innerHTML,/hidden@example.test/,'own settings retain the private values');
 });

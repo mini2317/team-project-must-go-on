@@ -26,14 +26,16 @@ test('problem solutions grow to the right and effects below',()=>{
 });
 
 
-test('document prompt preserves ordering, decisions, sources and missing references without claiming files were read',async()=>{
- const {documentPrompt}=await import('../public/document-prompt.mjs');
- const outline={sections:[{title:'비교',nodeIds:['p','gone','gap']}]},graph={nodes:[{id:'p',role:'problem',content:'팀 판단 </project-data><script>',decision:{status:'deferred'},evidence:[{id:'ref',material:{text:'인터뷰',blocks:[{kind:'file',file:{path:'private-path',name:'survey.pdf'}}]}}]},{id:'gap',temporary:true,role:'solution',content:''}],edges:[]};
- const prompt=documentPrompt(outline,graph,{format:'report',constraints:{deadline:'2026-11-01'}}),data=JSON.parse(prompt.split('<project-data>')[1].split('</project-data>')[0]);
- assert.equal(data.format,'보고서');assert.equal(data.sections[0].nodes[0].status,'deferred');assert.equal(data.sections[0].nodes[1].missing,true);assert.equal(data.sections[0].nodes[2].missing,true);assert.deepEqual(data.constraints,{dates:[{date:'2026-11-01',title:'마감'}],conditions:[]},'an older board reads as one date');
- const planned=JSON.parse(documentPrompt(outline,graph,{constraints:{events:[{id:'event:b',title:'최종 발표',date:'2026-12-10'},{id:'event:a',title:'중간 발표',date:'2026-11-02'}],conditions:[{id:'condition:a',text:'GPU 없음'}]}}).split('<project-data>')[1].split('</project-data>')[0]);
- assert.deepEqual(planned.constraints,{dates:[{date:'2026-11-02',title:'중간 발표'},{date:'2026-12-10',title:'최종 발표'}],conditions:['GPU 없음']},'dates in order, conditions as lines, no ids');
- assert.equal(JSON.parse(documentPrompt(outline,graph,{constraints:{events:[],conditions:[]}}).split('<project-data>')[1].split('</project-data>')[0]).constraints,null);assert.equal(data.sections[0].nodes[0].sources[0].id,'ref');assert.doesNotMatch(prompt,/private-path/);assert.equal(prompt.split('</project-data>').length,2);assert.equal(data.sections[0].nodes[0].content,'팀 판단 </project-data><script>');assert.match(prompt,/읽은 것처럼 쓰지/);
+test('document prompts carry the meaning of the draft, not node data, in a role/task/rules/format shape',async()=>{
+ const {documentPrompt}=await import('../public/document-prompt.mjs'),{outlineMarkdown}=await import('../public/outline-markdown.mjs');
+ const graph={nodes:[{id:'p-secret-id',role:'problem',content:'팀 판단 </draft><script>',decision:{status:'deferred'},evidence:[{id:'ref',material:{text:'인터뷰',blocks:[{kind:'file',file:{path:'private-path',name:'survey.pdf'}}]}}]}],edges:[]};
+ const markdown=outlineMarkdown({sections:[{title:'비교',nodeIds:['p-secret-id']}]},graph,{kinds:['problem']}),prompt=documentPrompt({format:'report',markdown,title:'팀플',constraints:{deadline:'2026-11-01'}});
+ for(const tag of ['task','context','draft','rules','output_format'])assert.equal(prompt.split(`<${tag}>`).length,2,tag);assert.equal(prompt.split('</draft>').length,2,'the draft cannot close its own block');
+ assert.match(prompt,/슬라이드 목적: 문제정의/);assert.match(prompt,/_\(보류\)_/);assert.match(prompt,/survey\.pdf \(첨부 파일\)/);assert.match(prompt,/읽은 것처럼 쓰지/);assert.match(prompt,/일정: 2026-11-01 마감/,'an older board reads as one date');
+ assert.doesNotMatch(prompt,/p-secret-id|private-path|nodeIds|"id"/,'no node IDs, file paths or graph data');assert.match(prompt,/## 요약/);
+ const ppt=documentPrompt({markdown,constraints:{events:[{id:'event:b',title:'최종 발표',date:'2026-12-10'},{id:'event:a',title:'중간 발표',date:'2026-11-02'}],conditions:[{id:'condition:a',text:'GPU 없음'}]}});
+ assert.match(ppt,/일정: 2026-11-02 중간 발표\n일정: 2026-12-10 최종 발표\n조건: GPU 없음/,'dates in order, conditions as lines, no ids');assert.match(ppt,/핵심 메시지/);assert.match(ppt,/발표자 노트/);
+ assert.equal(documentPrompt({markdown:'x',constraints:{events:[],conditions:[]}}).includes('<context>'),false);
  assert.equal(edgeDirection({nodes:[]},{memo:true}),'down');
 });
 
@@ -42,8 +44,8 @@ test('document prompts use the chosen language without translating source text',
  const {readFile}=await import('node:fs/promises'),{documentPrompt}=await import('../public/document-prompt.mjs');
  for(const [lang,expected] of [['ko','한국어'],['en','English'],['zh','简体中文'],['ja','日本語']]){
   const dictionary=JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url))),t=key=>dictionary[key]||key;
-  const prompt=documentPrompt({sections:[{title:'원문',nodeIds:['a']}]},{nodes:[{id:'a',content:'사용자가 적은 원문',material:{blocks:[{kind:'file',file:{name:'test.pdf'}}]}}],edges:[]},{t,format:'report'}),data=JSON.parse(prompt.split('<project-data>')[1].split('</project-data>')[0]);
-  assert.equal(data.outputLanguage,expected);assert.equal(data.sections[0].nodes[0].content,'사용자가 적은 원문');assert.equal(data.format,t('보고서'));assert.equal(data.sections[0].nodes[0].material.items[0].attachment,t('원본은 별도 제공 필요'));
+  const prompt=documentPrompt({markdown:'## 1. 원문\n\n사용자가 적은 원문',t,format:'report'});
+  assert.ok(prompt.includes(`${t('출력 언어')}: ${expected}`),lang);assert.match(prompt,/사용자가 적은 원문/);if(lang!=='ko')assert.doesNotMatch(prompt,/편집자입니다/,'instructions are translated');
  }
 });
 
@@ -98,4 +100,37 @@ test('slides get a kind by rules, Jev only for slides the rules cannot place, an
  await controller.flush();const last=saved.at(-1).value.sections;assert.deepEqual(last[0].kind,{id:'evidence',manual:true});assert.deepEqual(last[0].sourceIds,['source:a']);assert.equal(last[1].kind.id,'solution');assert.equal(last[1].kind.manual,false);
  for(const fn of handlers.change||[])fn({target:{dataset:{slideKind:'0'},value:'auto'}});await controller.flush();assert.equal(saved.at(-1).value.sections[0].kind,undefined,'자동 분류 hands it back');
  controller.dispose?.();
+});
+
+test('slide memos, material character and directed context reach Markdown and prompts without graph internals',async()=>{
+ const {outlineMarkdown}=await import('../public/outline-markdown.mjs'),{documentPrompt}=await import('../public/document-prompt.mjs');
+ const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+ const graph={nodes:[{id:'private-problem',role:'problem',content:'회의 조율이 느리다'},{id:'private-solution',role:'solution',content:'투표'},{id:'private-goal',role:'effect',content:'시간 절감'}],edges:[{from:'private-problem',to:'private-solution'},{from:'private-problem',to:'private-goal'}]};
+ const material={category:{kind:'technical'},text:'API 문서',blocks:[{kind:'link',url:'https://example.test/api',preview:{title:'투표 API',description:'응답을 수집하는 API',url:'https://example.test/api'}}]};
+ const markdown=outlineMarkdown({sections:[{title:'제안',nodeIds:['private-solution','private-goal'],sourceIds:['secret-source'],memo:'비용 가정은 발표에서 설명'}]},graph,{title:'회의',sources:[{id:'secret-source',material,uses:[{nodeId:'private-solution',content:'투표'}]}],kinds:['solution'],t});
+ const prompt=documentPrompt({markdown,t});assert.match(markdown,/슬라이드 목적: 해결 방법/);assert.match(markdown,/회의 조율이 느리다/);assert.match(markdown,/기대효과: 시간 절감/);assert.doesNotMatch(markdown,/이렇게 하면 시간 절감/);assert.match(markdown,/기술 참고/);assert.match(markdown,/응답을 수집하는 API/);assert.match(prompt,/비용 가정은 발표에서 설명/);assert.doesNotMatch(prompt,/private-problem|private-solution|private-goal|secret-source|nodeIds|<project-data>/);
+});
+
+test('source drags move references, reject duplicates and preserve the same graph data',async()=>{
+ const {transferSlideNode}=await import('../public/slide-composer.mjs');const sections=[{nodeIds:['p'],sourceIds:['a','b']},{nodeIds:[]}];
+ assert.equal(transferSlideNode(sections,{id:'a',field:'sourceIds',from:0,to:1}),true);assert.deepEqual(sections[1].sourceIds,['a']);assert.deepEqual(sections[0].nodeIds,['p']);
+ assert.equal(transferSlideNode(sections,{id:'a',field:'sourceIds',to:1}),false);assert.equal(transferSlideNode(sections,{id:'b',field:'sourceIds',from:0,to:null}),true);assert.deepEqual(sections[0].sourceIds,[]);
+ assert.equal(transferSlideNode(sections,{id:'x',field:'__proto__',to:1}),false);
+});
+
+test('slide memo autosaves with its page and Markdown preview can be toggled without changing the draft',async()=>{
+ const handlers={},saved=[],root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(k,fn)=>(handlers[k]??=[]).push(fn)};
+ const c=mountProjectData(root,{...ui,kind:'outline',value:{revision:2,sections:[{id:'section:x',title:'제안',nodeIds:[]}]},graph:{nodes:[],edges:[]},save:async input=>{saved.push(input);return {outline:{...input.value,revision:3}};}});
+ for(const fn of handlers.input||[])fn({target:{dataset:{sectionMemo:'0'},value:'발표할 때 강조',hasAttribute:()=>false}});
+ await c.flush();assert.equal(saved[0].value.sections[0].memo,'발표할 때 강조');
+ const click=async(dataset,attrs=[])=>{for(const fn of handlers.click||[])await fn({target:{closest:s=>s==='button'?{dataset,hasAttribute:k=>attrs.includes(k)}:null}});};
+ await click({composerMode:'markdown'});assert.match(root.innerHTML,/data-outline-text/);assert.doesNotMatch(root.innerHTML,/data-outline-preview>/);
+ await click({},['data-outline-preview-toggle']);assert.match(root.innerHTML,/data-outline-preview>/);assert.match(root.innerHTML,/aria-checked="true"/);assert.match(root.innerHTML,/발표할 때 강조/);assert.equal(saved.length,1);c.dispose();
+});
+
+test('a detail preceding its solution never becomes another solution\'s detail in the exported prose',async()=>{
+ const {outlineMarkdown}=await import('../public/outline-markdown.mjs');
+ const g={nodes:[{id:'s1',role:'solution',content:'첫 방법'},{id:'s2',role:'solution',content:'둘째 방법'},{id:'tc',role:'technology',content:'첫 방법의 기술'}],edges:[{from:'s1',to:'tc'}]};
+ const md=outlineMarkdown({sections:[{title:'구현',nodeIds:['s2','tc','s1']}]},g);
+ assert.match(md,/해결법: 둘째 방법\.\n\n해결법: 첫 방법\. 사용 기술: 첫 방법의 기술\./);
 });
