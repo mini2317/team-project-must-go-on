@@ -894,7 +894,7 @@
   "새롭게 제공하는 가치": "New contribution",
   "검증 방법": "Validation method",
   "확인 기준": "Success criteria",
-  "검증 결과": "Validation results",
+  "검증 결과": "Evaluation results",
   "어떤 기술을 사용하나요?": "Which technology will you use?",
   "해결법을 구현할 기술이나 도구를 적어 주세요.": "Describe the technology or tools for the solution.",
   "이 기술을 선택한 이유는 무엇인가요?": "Why choose this technology?",
@@ -1042,5 +1042,17 @@
   "구체화할 해결법": "Solutions to elaborate",
   "해결법을 하나 이상 골라 주세요.": "Choose at least one solution.",
   "이 판단을 설명하는 내용": "Explanation for this point",
-  "맵에서 연결할 노드를 눌러 주세요.": "Click a node on the map to connect it."
+  "맵에서 연결할 노드를 눌러 주세요.": "Click a node on the map to connect it.",
+  "근거 자동 분류": "Automatic classification",
+  "자료 성격": "Evidence category",
+  "성격 선택": "Choose category",
+  "관찰 자료": "Observations",
+  "선행 연구": "Prior research",
+  "선행 사례": "Prior examples",
+  "기술 참고": "Technical reference",
+  "한계와 반례": "Limits and counterexamples",
+  "기타": "Other",
+  "설명을 덧붙일 수 있어요.": "Add a description if you like.",
+  "자료 성격을 확인해 주세요.": "Check the evidence category.",
+  "근거 자동 분류를 연결하지 못했어요.": "Automatic classification is unavailable."
 }

@@ -1,3 +1,4 @@
+import {validEvidenceType} from './evidence-types.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
@@ -46,7 +47,7 @@ export function preparationInput(value,raw) {
   if(isProblemTopology(value.topology)&&(counts.problem||0)>1)error('invalid-argument','다른 문제는 새 안으로 적어 주세요.');
   if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
-  if(value.stage==='ready'&&materials?.some(page=>page.usage!==undefined&&!page.usage.trim()))error('invalid-argument','이 자료로 무엇을 말하려는지 적어 주세요.');
+
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent','referenceId']:[])]);
@@ -64,7 +65,7 @@ export function preparationInput(value,raw) {
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
   // A page needs a description or at least one block; the description is optional when there are blocks.
-  return value.map(page=>{object(page,['blocks','text','target','id','sourceId','usage']);if(page.usage!==undefined&&(typeof page.usage!=='string'||page.usage.length>2000))error('invalid-argument','근거로 말하려는 내용을 2,000자 이내로 적어 주세요.');for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim()&&!page.usage?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),blocks:page.blocks.map(blockInput)};});
+  return value.map(page=>{object(page,['blocks','text','target','id','sourceId','usage','category']);if(page.category!==undefined&&!validEvidenceType(page.category))error('invalid-argument','자료 성격을 확인해 주세요.');if(page.usage!==undefined&&(typeof page.usage!=='string'||page.usage.length>2000))error('invalid-argument','근거로 말하려는 내용을 2,000자 이내로 적어 주세요.');for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim()&&!page.usage?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),...(page.category?{category:{...page.category}}:{}),blocks:page.blocks.map(blockInput)};});
 }
 function blockInput(m){
     object(m,['kind','text','url','quote','source','file','name']);if(m.name!==undefined&&(typeof m.name!=='string'||!m.name.trim()||m.name.length>200))error('invalid-argument','자료 이름을 확인해 주세요.');
@@ -135,7 +136,7 @@ const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):pro
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=['memos.recommend','questions.recommend'].includes(action)?5:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=['memos.recommend','questions.recommend'].includes(action)?5:action==='evidence.classify'?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -148,7 +149,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','evidence.classify','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -166,8 +167,13 @@ export async function handleWorkspace(request,db,services={}) {
     return {profile:ownProfile((await profileRef.get()).data())};
   }
   const profile=(await profileRef.get()).data();onboard(profile);
+  if(action==='evidence.classify'){
+    object(input,['projectId','material']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
+    const material=materialsInput([input.material],1)[0];if(!services.classifyEvidence)error('failed-precondition','근거 자동 분류를 연결하지 못했어요.');
+    const result=await services.classifyEvidence(material);joined((await ref.get()).data(),uid);return result;
+  }
   if(action==='sources.attach'||action==='sources.detach'){
-    object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision','usage']);if(input.usage!==undefined&&(typeof input.usage!=='string'||!input.usage.trim()||input.usage.length>2000))error('invalid-argument','이 자료로 무엇을 말하려는지 2,000자 이내로 적어 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision','usage']);if(input.usage!==undefined&&(typeof input.usage!=='string'||input.usage.length>2000))error('invalid-argument','이 자료로 무엇을 말하려는지 2,000자 이내로 적어 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0))error('failed-precondition','맵이 바뀌었어요. 다시 열어 주세요.');
       const graph=projectGraph(project),node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind)),source=resourceCatalog(project).find(s=>s.id===input.sourceId);
       if(!node||!source)error('not-found','자료와 대상 노드를 확인해 주세요.');if(input.sourceRevision!==source.revision)error('failed-precondition','자료가 바뀌었어요. 다시 골라 주세요.');
@@ -185,7 +191,7 @@ export async function handleWorkspace(request,db,services={}) {
         const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
         if(input.sourceId&&!previous)error('not-found','자료를 찾지 못했어요.');
         if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','자료가 바뀌었어요. 다시 열어 주세요.');
-        object(input.material,['text','blocks']);const material=materialsInput([input.material],1)[0];
+        object(input.material,['text','blocks','category']);const material=materialsInput([input.material],1)[0];if(!material.category&&previous?.material.category&&(previous.material.category.manual||isDeepStrictEqual(previous.material.blocks,material.blocks)&&String(previous.material.text||'')===String(material.text||'')))material.category=previous.material.category;
         for(const block of material.blocks)if(block.file&&!block.file.path.startsWith(`projects/${id}/files/${uid}/`)&&!previous?.material.blocks.some(b=>b.file?.path===block.file.path&&b.file.size===block.file.size&&b.file.type===block.file.type))error('permission-denied','프로젝트에 올린 파일을 골라 주세요.');
         const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');updatedSourceId=sourceId;
         update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};

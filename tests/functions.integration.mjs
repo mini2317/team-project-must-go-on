@@ -1,3 +1,4 @@
+import {preparationInput} from '../functions/workspace.mjs';
 import {meetingGraph} from '../public/meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {historyGraph} from '../public/history.mjs';
@@ -786,7 +787,7 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
  const d=currentFormDraft();Object.assign(d.fields,{problem:'의견을 비교하기 어렵다',importance:'결정이 늦다',solution:'기준을 제공한다',effect:'결정을 빠르게 한다'});d.extras.solution=['시각화한다'];d.extras.effect=['참여가 늘어난다'];d.materials=[{...original,sourceId:source.id,usage:'이 문제를 겪는다는 응답',target:{role:'problem',index:0}},{...original,sourceId:source.id,usage:'개선에 대한 기대를 설명한다',target:{role:'effect',index:0}}];d.stage='ready';
  const forged=structuredClone(d);forged.materials[0].sourceId='source:other-project';await rejects(call(owner,'projects.answer',{projectId,...formSubmission(forged)}),'FAILED_PRECONDITION');
- const blankUsage=structuredClone(d);blankUsage.materials[0].usage=' ';await rejects(call(owner,'projects.answer',{projectId,...formSubmission(blankUsage)}),'INVALID_ARGUMENT');await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const blankUsage=structuredClone(d);blankUsage.materials[0].usage=' ';assert.doesNotThrow(()=>preparationInput(formSubmission(blankUsage).preparation,formSubmission(blankUsage).answer));await call(owner,'projects.answer',{projectId,...formSubmission(d)});
  const read=()=>call(owner,'projects.get',{projectId});
  const start=async()=>{const v=await read();return (await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;};
  const finish=async()=>{let m=await start(),v=await read();for(const c of m.candidates)m=(await call(owner,'meetings.review',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision,nodeId:`purpose:${c.id}`,status:'accepted',reason:''})).meeting;return call(owner,'meetings.finish',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision});};
@@ -800,7 +801,7 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  const attachTarget=graph.nodes.find(n=>n.role==='effect'&&!n.evidence),attach={projectId,nodeId:attachTarget.id,sourceId:source.id,sourceRevision:source.revision,usage:'이 효과에 관한 설문 응답을 참고한다',expectedRevision:v.opening.map.revision};
  await rejects(call(outsider,'sources.attach',attach),'PERMISSION_DENIED');await rejects(call(member,'sources.attach',{...attach,sourceRevision:99}),'FAILED_PRECONDITION');
  await call(member,'sources.attach',attach);await rejects(call(owner,'sources.detach',attach),'FAILED_PRECONDITION');
- v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence.length,1);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,3);assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence[0].usage,attach.usage);assert.deepEqual(v.opening.resources.find(s=>s.id===source.id).material,original);await rejects(call(member,'sources.attach',{...attach,usage:' ',expectedRevision:v.opening.map.revision}),'INVALID_ARGUMENT');await rejects(call(member,'sources.attach',{...attach,usage:'x'.repeat(2001),expectedRevision:v.opening.map.revision}),'INVALID_ARGUMENT');
+ v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence.length,1);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,3);assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence[0].usage,attach.usage);assert.deepEqual(v.opening.resources.find(s=>s.id===source.id).material,original);await rejects(call(member,'sources.attach',{...attach,usage:'x'.repeat(2001),expectedRevision:v.opening.map.revision}),'INVALID_ARGUMENT');
  await call(member,'sources.detach',{...attach,expectedRevision:v.opening.map.revision});v=await read();assert.equal(preparationGraph(v.opening,'problem-solving').nodes.find(n=>n.id===attachTarget.id).evidence,undefined);assert.equal(v.opening.resources.find(s=>s.id===source.id).uses.length,2);assert.deepEqual(v.opening.history,originalHistory);
 
  await rejects(call(member,'project-data.save',{projectId,kind:'board',expectedRevision:0,value:{deadline:'2026-11-30',conditions:'GPU 없음'}}),'INVALID_ARGUMENT');
@@ -819,4 +820,20 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
  await rejects(call(member,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'서론',nodeIds:['foreign-node']}]}}),'INVALID_ARGUMENT');
  const outline=(await call(member,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'문제와 기대효과',nodeIds:[root.id,effect.id]}]}})).outline;assert.equal(outline.sections[0].nodeIds.length,2);
  const last=(await read()).opening.history.find(h=>h.id===originalHistory[0].id);assert.deepEqual(last,originalHistory[0],'repeating discussions did not rewrite the previous record');
+});
+
+test('evidence types are optional metadata with member/revision checks and classification requires the secret-enabled endpoint',async()=>{
+ const owner=await savedUser('evidencetypes'),outsider=await savedUser('evidenceoutsider'),projectId=(await call(owner,'projects.create',{name:'분류 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const material={text:'공식 API 사용법',blocks:[{kind:'link',url:'https://example.test/docs'}],category:{kind:'technical',manual:true}};
+ await rejects(call(null,'evidence.classify',{projectId,material}),'UNAUTHENTICATED');await rejects(call(outsider,'evidence.classify',{projectId,material}),'PERMISSION_DENIED');
+ await rejects(call(owner,'evidence.classify',{projectId,material:{...material,category:{kind:'forged',manual:true}}}),'INVALID_ARGUMENT');
+ await rejects(call(owner,'evidence.classify',{projectId,material}),'FAILED_PRECONDITION');
+ const saved=await call(owner,'sources.save',{projectId,expectedRevision:0,material}),source=saved.resources.find(s=>s.id===saved.sourceId);assert.deepEqual(source.material.category,material.category);
+ await rejects(call(outsider,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material}),'PERMISSION_DENIED');
+ await rejects(call(owner,'sources.save',{projectId,sourceId:source.id,expectedRevision:0,material}),'FAILED_PRECONDITION');
+ const changed=await call(owner,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material:{text:'설명만 고침',blocks:material.blocks}});assert.deepEqual(changed.resources.find(s=>s.id===source.id).material.category,material.category,'manual categories survive legacy edits');
+ const auto=await call(owner,'sources.save',{projectId,expectedRevision:0,material:{text:'자동 분류',blocks:[],category:{kind:'research',manual:false}}});
+ const edited=await call(owner,'sources.save',{projectId,sourceId:auto.sourceId,expectedRevision:1,material:{text:'다른 내용',blocks:[]}});assert.equal(edited.resources.find(s=>s.id===auto.sourceId).material.category,undefined,'automatic categories are cleared when the material changes');
+ await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=currentFormDraft();Object.assign(d.fields,{problem:'문제',solution:'방법',effect:'효과'});d.materials=[{text:'',usage:'',blocks:[{kind:'link',url:'https://example.test'}],target:{role:'problem',index:0}}];d.stage='ready';const answer=await call(owner,'projects.answer',{projectId,...formSubmission(d)});assert.equal(answer.answer.preparation.stage,'ready','no explanation or category is required');
 });
