@@ -1043,9 +1043,7 @@
   "해결법을 하나 이상 골라 주세요.": "Choose at least one solution.",
   "이 판단을 설명하는 내용": "Explanation for this point",
   "맵에서 연결할 노드를 눌러 주세요.": "Click a node on the map to connect it.",
-  "성격 자동 분류": "Auto-classify type",
   "자료 성격": "Evidence category",
-  "성격 선택": "Choose category",
   "관찰 자료": "Observations",
   "선행 연구": "Prior research",
   "선행 사례": "Prior examples",
@@ -1058,7 +1056,10 @@
   "자료를 붙일 답변을 확인해 주세요.": "Check the answer this material belongs to.",
   "회의 준비에서 이 답변에 관련 자료를 붙여 주세요.": "Attach related material to this answer in meeting preparation.",
   "자료 설명은 2,000자 이내로 적어 주세요.": "Keep the material description within 2,000 characters.",
-  "자동으로 고른 성격이에요. 눌러서 바꿀 수 있어요.": "Chosen automatically. Click to change it.",
-  "설명이나 링크 제목을 적으면 자동으로 분류해요.": "Add a description or link title to classify it automatically.",
-  "자료를 붙인 노드를 확인해 주세요.": "Check the node this material is attached to."
+  "자료를 붙인 노드를 확인해 주세요.": "Check the node this material is attached to.",
+  "자동 분류": "Auto",
+  "자동 분류 중…": "Classifying…",
+  "자동 · {label}": "Auto · {label}",
+  "답을 적으면 자동 분류": "Auto after the answer",
+  "설명을 적으면 자동 분류": "Auto after a description"
 }
