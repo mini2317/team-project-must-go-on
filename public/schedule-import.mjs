@@ -33,7 +33,9 @@ const PATTERNS=[
   {re:new RegExp(String.raw`(?<![\d.])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/])`+WEEKDAY,'g'),parts:m=>[null,+m[1],+m[2]]},
   {re:new RegExp(String.raw`(?<![\d.])(\d{1,2})\.(\d{1,2})(?:\.|(?=\s*\(\s*[월화수목금토일]\s*\)))`+WEEKDAY,'g'),parts:m=>[null,+m[1],+m[2]]},
 ];
-const WEEK=/(?<!\d)(\d{1,2})\s*주\s*차?(?![가-힣])/g;
+// 3주차 이후/부터/마다 is a period, not something that happens in week 3.
+const WEEK=/(?<!\d)(\d{1,2})\s*주\s*차?(?![가-힣])(?!\s*(?:이후|이전|부터|까지|동안|마다))/g;
+const MARK=/^([•●○◦▪▫■□◆◇►▶➢➤\-–*※])\s*/;
 
 // A date with no year takes the year that puts it no more than four months behind today (a December handout's January is next year).
 function resolve([y,m,d],today){
@@ -49,25 +51,33 @@ function resolve([y,m,d],today){
 // becomes a date once the first week's start is known. Same date and name twice is listed once.
 export function scheduleCandidates(pages,{today=new Date(),termStart=''}={}){
   const out=[],seen=new Set();
-  pages.forEach((lines,p)=>lines.forEach((line,l)=>{
+  pages.forEach((lines,p)=>{
+  // Bullet depth on this page, by the order markers first appear (• then ○ then ▪); an unmarked line is a heading and names nothing.
+  const order=[],level=line=>{const m=line.match(MARK)?.[1];if(!m)return 0;if(!order.includes(m))order.push(m);return order.indexOf(m)+1;},levels=lines.map(level);
+  const parentOf=l=>{for(let i=l-1;i>=0;i--)if(levels[i]<levels[l])return levels[i]===0?'':lines[i].replace(MARK,'').split('\t')[0].trim();return '';};
+  lines.forEach((line,l)=>{
     const found=[];
     for(const {re,parts} of PATTERNS)for(const m of line.matchAll(re)){if(found.some(f=>m.index<f.end&&f.start<m.index+m[0].length))continue;const date=resolve(parts(m),today);if(date)found.push({start:m.index,end:m.index+m[0].length,date});}
     found.sort((a,b)=>a.start-b.start);
     // A range (10/20~10/24) is one span that keeps its start date.
+    // A particle stuck to the date (9월 8일까지) belongs to the date, not the name.
+    for(const f of found){const tail=line.slice(f.end).match(/^\s*(?:까지|부터|에는|에)(?=[\s,.]|$)/);if(tail)f.end+=tail[0].length;}
     const spans=[];for(const f of found){const last=spans.at(-1);if(last&&/^\s*[~～\-–]\s*$/.test(line.slice(last.end,f.start))){last.end=f.end;last.until=f.date;}else spans.push({...f});}
     // Week numbers name the date only when the line has none; beside a real date they are just labels and leave the name.
     const labels=[...line.matchAll(WEEK)].filter(m=>+m[1]>=1&&+m[1]<=20).map(m=>({start:m.index,end:m.index+m[0].length,week:+m[1]})).filter(w=>!spans.some(f=>w.start<f.end&&f.start<w.end));
     const weeks=spans.length?[]:labels.slice(0,1);
     const cut=[...spans,...(spans.length?labels:weeks)].sort((a,b)=>b.start-a.start).reduce((text,f)=>text.slice(0,f.start)+' '.repeat(f.end-f.start)+text.slice(f.end),line);
-    const edges=/^[\s\-–—:~～|·•,.()[\]]+|[\s\-–—:~～|·•,.([\]]+$/g,marker=/^(?:[-–•·*▶※□■○●]|\(?\d{1,2}[.)](?!\d)|[①-⑳])\s*/;
+    const edges=/^[\s\-–—:~～|·•,.()[\]]+|[\s\-–—:~～|·•,.([\]]+$/g,marker=/^(?:[-–•·*▶►➢➤※□■○●◦▪▫◆◇]|\(?\d{1,2}[.)](?!\d)|[①-⑳])\s*/;
     const tidy=text=>text.replace(/\d{1,2}:\d{2}\s*(?:[~～\-–]\s*\d{1,2}:\d{2})?/g,' ').replace(/\s+/g,' ').replace(edges,'').replace(marker,'').replace(/\s*(?:까지|부터)$/,'').replace(edges,'').trim();
     // In a table row the name is the date's own cell, or the next cell that says something, not the whole row.
     const cells=line.split('\t'),cellAt=at=>{let pos=0;for(const [i,c] of cells.entries()){if(at<pos+c.length+1)return i;pos+=c.length+1;}return cells.length-1;};
     const titleFor=at=>{if(cells.length<2)return tidy(cut).slice(0,100);let pos=0;const parts=cells.map(c=>{const part=cut.slice(pos,pos+c.length);pos+=c.length+1;return tidy(part);}),i=cellAt(at);return (parts[i]||parts.slice(i+1).find(Boolean)||parts.slice(0,i).reverse().find(Boolean)||'').slice(0,100);};
     const md=date=>date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'),shown=line.replace(/\t/g,' · ');
-    for(const f of spans)push({date:f.date,title:titleFor(f.start)+(f.until&&f.until!==f.date?` (~${md(f.until)})`:''),line:shown,page:p+1});
-    for(const w of weeks)push({date:termStart&&validDate(termStart)?shift(termStart,7*(w.week-1)):'',week:w.week,title:titleFor(w.start),line:shown,page:p+1});
-  }));
+    // A short or label-style name (모집 : 8/31, 수업시간) says little alone, so it takes the bullet it sits under.
+    const parent=parentOf(l),named=(at,name)=>parent&&name&&(name.length<=6||/[:：]\s*$/.test(line.slice(0,at)))?`${tidy(parent)} · ${name}`:name;
+    for(const f of spans)push({date:f.date,title:named(f.start,titleFor(f.start)).slice(0,100)+(f.until&&f.until!==f.date?` (~${md(f.until)})`:''),line:shown,...(parent?{parent}:{}),page:p+1});
+    for(const w of weeks)push({date:termStart&&validDate(termStart)?shift(termStart,7*(w.week-1)):'',week:w.week,title:named(w.start,titleFor(w.start)).slice(0,100),line:shown,...(parent?{parent}:{}),page:p+1});
+  });});
   // The key ignores the date a week number gets later, so picks and edits stay on the same row once 1주차 is set.
   function push(c){const key=`${c.week?'w'+c.week:c.date}|${c.title}`;if(seen.has(key)||out.length>=200)return;seen.add(key);out.push({id:`candidate:${out.length}`,...c});}
   return out;
@@ -93,7 +103,7 @@ export function mountScheduleImport(host,{t,esc,icon,onAdd,read=readPdfLines,tod
   function render(){
     if(state.stage==='pick'||state.stage==='reading'||state.stage==='error')return body.innerHTML=`<p>${t('수업 안내(OT)나 강의계획서 PDF에서 날짜를 찾아요. 파일은 이 브라우저에서만 읽고 올리지 않아요.')}</p><label class="schedule-import-pick">${icon('file')} ${t(state.stage==='reading'?'읽는 중…':'PDF 고르기')}<input type="file" accept="application/pdf,.pdf" data-import-file ${state.stage==='reading'?'disabled':''}></label>${state.stage==='error'?`<p class="schedule-import-note" role="alert">${esc(state.message)}</p>`:''}`;
     const weekly=candidates.filter(c=>c.week),ready=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim());
-    body.innerHTML=`${weekly.length?`<label class="schedule-import-term"><span>${t('날짜 대신 주차로만 적힌 일정이 {n}개 있어요. 1주차 시작일을 정하면 날짜로 바꿔요.',{n:weekly.length})}</span><input type="date" data-import-term value="${esc(termStart)}" aria-label="${t('1주차 시작일')}"></label>`:''}${candidates.length?`<div class="schedule-import-tools"><span>${t('{n}개 찾음',{n:candidates.length})}</span><button type="button" class="text" data-import-all>${t(candidates.every(c=>picked.has(c.id))?'모두 해제':'모두 선택')}</button></div><ol class="schedule-import-list">${candidates.map((c,i)=>`${month(c)!==month(candidates[i-1])?`<li class="schedule-import-month" aria-hidden="true">${month(c)?t('{m}월',{m:+month(c)}):t('날짜 미정')}</li>`:''}<li${picked.has(c.id)?' class="is-picked"':''}><input type="checkbox" data-import-pick="${c.id}" ${picked.has(c.id)?'checked':''} ${c.date?'':'disabled'} aria-label="${t('넣기')}"><input type="date" data-import-date="${c.id}" value="${esc(c.date)}" aria-label="${t('날짜')}"><input data-import-title="${c.id}" value="${esc(c.title)}" maxlength="100" placeholder="${t('일정 이름')}" aria-label="${t('일정 이름')}"><small>${t('{page}쪽',{page:c.page})} · ${esc(c.line.length>90?c.line.slice(0,90)+'…':c.line)}</small></li>`).join('')}</ol>`:`<p class="schedule-import-note">${t('날짜를 찾지 못했어요.')}</p>`}<footer><button type="button" data-import-close>${t('취소')}</button><button type="button" class="primary" data-import-add ${ready.length?'':'disabled'}>${t('{n}개 넣기',{n:ready.length})}</button></footer>`;
+    body.innerHTML=`${weekly.length?`<label class="schedule-import-term"><span>${t('날짜 대신 주차로만 적힌 일정이 {n}개 있어요. 1주차 시작일을 정하면 날짜로 바꿔요.',{n:weekly.length})}</span><input type="date" data-import-term value="${esc(termStart)}" aria-label="${t('1주차 시작일')}"></label>`:''}${candidates.length?`<div class="schedule-import-tools"><span>${t('{n}개 찾음',{n:candidates.length})}</span><button type="button" class="text" data-import-all>${t(candidates.every(c=>picked.has(c.id))?'모두 해제':'모두 선택')}</button></div><ol class="schedule-import-list">${candidates.map((c,i)=>`${month(c)!==month(candidates[i-1])?`<li class="schedule-import-month" aria-hidden="true">${month(c)?t('{m}월',{m:+month(c)}):t('날짜 미정')}</li>`:''}<li${picked.has(c.id)?' class="is-picked"':''}><input type="checkbox" data-import-pick="${c.id}" ${picked.has(c.id)?'checked':''} ${c.date?'':'disabled'} aria-label="${t('넣기')}"><input type="date" data-import-date="${c.id}" value="${esc(c.date)}" aria-label="${t('날짜')}"><input data-import-title="${c.id}" value="${esc(c.title)}" maxlength="100" placeholder="${t('일정 이름')}" aria-label="${t('일정 이름')}"><small>${t('{page}쪽',{page:c.page})} · ${c.parent?`${esc(c.parent)} › `:''}${esc(c.line.length>90?c.line.slice(0,90)+'…':c.line)}</small></li>`).join('')}</ol>`:`<p class="schedule-import-note">${t('날짜를 찾지 못했어요.')}</p>`}<footer><button type="button" data-import-close>${t('취소')}</button><button type="button" class="primary" data-import-add ${ready.length?'':'disabled'}>${t('{n}개 넣기',{n:ready.length})}</button></footer>`;
   }
   body.addEventListener('change',async e=>{
     if(e.target.hasAttribute('data-import-file')){const file=e.target.files?.[0];if(!file)return;state={stage:'reading'};render();
