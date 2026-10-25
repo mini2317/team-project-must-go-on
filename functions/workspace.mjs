@@ -177,7 +177,8 @@ export async function handleWorkspace(request,db,services={}) {
   }
   if(action==='evidence.classify'){
     object(input,['projectId','material','targets']);if(input.targets!==undefined&&!validTargets(input.targets))error('invalid-argument','자료를 붙인 노드를 확인해 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
-    const material=materialsInput([input.material],1)[0];if(!services.classifyEvidence)error('failed-precondition','자료 성격 자동 분류를 연결하지 못했어요.');
+    // The character being judged is not part of the question; a handed-back (null) or old one is ignored.
+    const material=materialsInput([{...input.material,category:undefined}],1)[0];if(!services.classifyEvidence)error('failed-precondition','자료 성격 자동 분류를 연결하지 못했어요.');
     const result=await services.classifyEvidence(material,input.targets||[]);joined((await ref.get()).data(),uid);return result;
   }
   if(action==='sources.attach'||action==='sources.detach'){
