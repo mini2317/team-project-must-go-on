@@ -6,7 +6,7 @@ const clause=text=>/다[.!?]?$/.test(text.trim());
 const end=text=>{const s=text.trim();return /[.!?]$/.test(s)?s:s+'.';};
 const quote=text=>`‘${text.trim()}’`;
 
-export function outlineMarkdown(outline,graph,{title='',t=x=>x}={}){
+export function outlineMarkdown(outline,graph,{title='',sources=[],t=x=>x}={}){
   const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed),role=n=>n?.role||n?.kind;
   const edges=graph.edges.filter(e=>!e.memo),near=(n,r)=>edges.flatMap(e=>e.to===n.id?[e.from]:e.from===n.id?[e.to]:[]).map(node).filter(m=>m&&role(m)===r);
   const told=new Set(),lines=[`# ${title||t('발표 흐름')}`];
@@ -36,7 +36,10 @@ export function outlineMarkdown(outline,graph,{title='',t=x=>x}={}){
     return `> ${kind?`**${t(kind.label)}** · `:''}${said}${[...links,...files].length?` — ${[...links,...files].join(', ')}`:''}`;};
   outline.sections.forEach((section,i)=>{
     lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}`);
-    const nodes=section.nodeIds.map(node).filter(Boolean);
+    const nodes=section.nodeIds.map(node).filter(Boolean),attached=(section.sourceIds||[]).map(id=>sources.find(s=>s.id===id)).filter(Boolean);
+    // Materials put on the slide itself follow its text, each with the nodes it is linked to.
+    const extra=()=>{if(attached.length)lines.push('',...attached.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('연결')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));};
+    if(!nodes.length&&attached.length){extra();return;}
     if(!nodes.length){lines.push('',`_${t('이 장에 담은 노드가 없어요.')}_`);return;}
     // A main step opens a paragraph; a detail joins the paragraph of the step it hangs from in this section (else the
     // latest one), so a technology stays with its own solution whatever order the nodes were dropped in.
@@ -50,6 +53,7 @@ export function outlineMarkdown(outline,graph,{title='',t=x=>x}={}){
       for(const n of g.items){paragraph.push(sentence(n)+status(n));told.add(n.id);if(n.evidence?.length){flush();lines.push('',...n.evidence.map(material));}}
       flush();
     }
+    extra();
   });
   return lines.join('\n')+'\n';
 }

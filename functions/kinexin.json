@@ -127,5 +127,123 @@
         "ink": "#58667a"
       }
     }
-  }
+  },
+  "slides": [
+    {
+      "id": "title",
+      "label": "제목",
+      "icon": "slides",
+      "colors": {
+        "bg": "#e8edf7",
+        "ink": "#3d4c69"
+      },
+      "roles": [],
+      "words": "표지|제목|목차|개요|소개|팀 소개",
+      "meaning": "the title or opening slide: project name, team, or table of contents"
+    },
+    {
+      "id": "problem",
+      "label": "문제정의",
+      "icon": "problem",
+      "colors": {
+        "bg": "#ffe2dc",
+        "ink": "#8a2c1d"
+      },
+      "roles": [
+        "problem",
+        "importance"
+      ],
+      "words": "문제|배경|현황|필요성|동기",
+      "meaning": "defining the problem: who has it, in what situation, and why it matters"
+    },
+    {
+      "id": "solution",
+      "label": "해결 방법",
+      "icon": "solution",
+      "colors": {
+        "bg": "#d6f3e3",
+        "ink": "#1d6b46"
+      },
+      "roles": [
+        "solution"
+      ],
+      "words": "해결|방법|제안|아이디어|서비스",
+      "meaning": "the proposed solution or service idea"
+    },
+    {
+      "id": "detail",
+      "label": "구현",
+      "icon": "settings",
+      "colors": {
+        "bg": "#dff3f5",
+        "ink": "#1e5f69"
+      },
+      "roles": [
+        "technology",
+        "technologyReason",
+        "difference",
+        "flow",
+        "dataPlan",
+        "contribution"
+      ],
+      "words": "기술|구현|구조|아키텍처|흐름|기능|차별",
+      "meaning": "how it is built: technology, features, user flow, or how it differs"
+    },
+    {
+      "id": "effect",
+      "label": "기대효과",
+      "icon": "check",
+      "colors": {
+        "bg": "#e3eef9",
+        "ink": "#2f4f74"
+      },
+      "roles": [
+        "effect"
+      ],
+      "words": "효과|기대|변화|성과",
+      "meaning": "expected effects or what changes for users"
+    },
+    {
+      "id": "validation",
+      "label": "검증 계획",
+      "icon": "report",
+      "colors": {
+        "bg": "#efe6fb",
+        "ink": "#5e3a8c"
+      },
+      "roles": [
+        "verification",
+        "criterion",
+        "result"
+      ],
+      "words": "검증|실험|평가|측정|테스트|결과",
+      "meaning": "how the idea or effect will be validated, measured, or tested, and the results"
+    },
+    {
+      "id": "evidence",
+      "label": "근거 자료",
+      "icon": "file",
+      "colors": {
+        "bg": "#fdf0dc",
+        "ink": "#8a5212"
+      },
+      "roles": [
+        "evidence"
+      ],
+      "words": "근거|자료|참고|사례|조사",
+      "meaning": "supporting material, references, surveys, or cases"
+    },
+    {
+      "id": "closing",
+      "label": "마무리",
+      "icon": "next",
+      "colors": {
+        "bg": "#eef0f3",
+        "ink": "#58667a"
+      },
+      "roles": [],
+      "words": "마무리|결론|정리|요약|감사|Q&A|질의|향후",
+      "meaning": "the closing: summary, conclusion, next steps, thanks or Q&A"
+    }
+  ]
 }
