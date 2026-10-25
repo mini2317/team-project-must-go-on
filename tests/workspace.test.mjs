@@ -1,3 +1,4 @@
+import {mountEvidenceTypes,evidenceToggle} from '../public/evidence.mjs';
 import {mountProjectData} from '../public/project-data.mjs';
 import {graphResources} from '../functions/preparation-graph.mjs';
 import {moveItem,orderGrip,mountReordering} from '../public/reorder.mjs';
@@ -21,6 +22,7 @@ import {profileInput,validInvite,inviteStatus,handleWorkspace,preparationInput,o
 import {scheduleLines} from '../functions/schedule.mjs';
 import {isSolutionTopology,PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,formPreparationItems,missingPreparation} from '../functions/project-types.mjs';
 
+const listen=(handlers,name,fn)=>{const previous=['input','change'].includes(name)&&handlers[name];handlers[name]=previous?event=>{const a=previous(event),b=fn(event);return a?.then||b?.then?Promise.all([a,b]):b;}:fn;};
 // These fixtures exercise the saved v1 chain; new branching preparations are covered in domain.test.mjs.
 const formDraft=(answer,cached,agenda)=>{const draft=currentFormDraft(answer||(!agenda?{preparation:{schema:FORM_SCHEMA,spans:[]}}:null),cached,agenda);delete draft.topology;return draft;};
 const setAccountProfile=()=>{};
@@ -29,7 +31,7 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountProjectData,moveItem,mountReordering,structuredClone,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,evidenceToggle,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),PREPARATION_MODES,mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
@@ -106,7 +108,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,mountEvidenceTypes,evidenceToggle,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects};
@@ -197,11 +199,11 @@ test('language preference survives reload and unavailable browser storage does n
 test('changing language keeps unsaved contact fields without querying or saving',async()=>{
   const locale=localeFixture(),handlers={},values={name:'작성 중 이름',email:'unsaved@example.test',github:'draft-handle',phone:''};
   let form,calls=0,lastHtml='';
-  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:()=>null,querySelectorAll:()=>form?[form]:[]};
+  const app={addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:()=>null,querySelectorAll:()=>form?[form]:[]};
   Object.defineProperty(app,'innerHTML',{set(html){
     lastHtml=html;form=html.includes('data-workspace-form="profile"')?{dataset:{workspaceForm:'profile'},elements:Object.keys(values).map(name=>({name,type:'text',value:''}))}:null;
   }});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,moveItem,mountReordering,structuredClone,mountEvidenceTypes,evidenceToggle,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
   mount({app,esc:String,icon:()=>'',watch:next=>next({ready:true,user:{uid:'a'}}),call:async()=>{calls++;return {profile:null,projects:[]};}});
   await new Promise(resolve=>setImmediate(resolve));assert.ok(form,lastHtml);for(const el of form.elements)el.value=values[el.name];
   locale.setLanguage('en');assert.deepEqual(Object.fromEntries(form.elements.map(el=>[el.name,el.value])),values);assert.equal(calls,1);
@@ -218,9 +220,9 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const openingResponse=openingOverride&&new Proxy(openingOverride,{get:(o,key)=>key==='resources'?o.resources||graphResources(sharedGraph(o,'problem-solving')):o[key]});
   const scopeSummary={innerHTML:''};
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
-  const app={addEventListener:(name,fn)=>handlers[name]=fn,querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:null};
+  const app={addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html.replace('<div data-project-data></div>',dataRoot.innerHTML),set:value=>{html=value;dataRoot.innerHTML='';settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,evidenceToggle,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingResponse};
@@ -236,7 +238,7 @@ test('project navigation opens separate views and preserves an unsaved first ans
   const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','materials','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
-  await f.click('project-tab','sessions');assert.ok(f.app.innerHTML.includes('  작성 중\n두 줄의 생각'));assert.match(f.app.innerHTML,/data-revision="3"/);
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
 test('an empty idea map guides users to sessions without showing an empty canvas or creating nodes',async()=>{
@@ -345,7 +347,7 @@ test('cloud map routes numeric edge paths and follows keyboard movement',()=>{
   const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:150}));
   const svg={setAttribute(){},querySelector:()=>edges};
   const stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
-  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>handlers[name]=fn};
+  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>listen(handlers,name,fn)};
   mountOpeningGraph(root,model,positions);
   assert.match(edges.innerHTML,/d="M \d/);assert.doesNotMatch(edges.innerHTML,/object Object|NaN|undefined/);
   const previous=edges.innerHTML,previousY=parseFloat(cards[1].style.top);
@@ -376,7 +378,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
   const edges={},handlers={},positions={},clicked=[];
   const cards=model.nodes.map(n=>({dataset:{cloudNode:n.id},style:{},offsetHeight:100,getAttribute:()=>n.id==='a'?'true':'false',click:()=>clicked.push(n.id),setPointerCapture(){}}));
   const svg={setAttribute(){},querySelector:()=>edges},stage={style:{},querySelectorAll:()=>cards,querySelector:()=>svg};
-  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>handlers[name]=fn};
+  const root={querySelectorAll(){},querySelector:()=>stage,addEventListener:(name,fn)=>listen(handlers,name,fn)};
   mountOpeningGraph(root,model,positions);
   const at=id=>({x:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.left),y:parseFloat(cards.find(c=>c.dataset.cloudNode===id).style.top)});
   const before={b:at('b'),c:at('c'),d:at('d')};
@@ -390,7 +392,7 @@ test('dragging pulls connected nodes like strings, leaves other edges untouched,
 test('a project loads its own skeleton and navigation without flashing the projects list',async()=>{
   let finish;
   const app={innerHTML:'',addEventListener(){},querySelector(){return null;}};
-  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountProjectData,moveItem,mountReordering,structuredClone,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
+  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,evidenceToggle,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location:{search:'?workspace=secret&tab=sessions'}});
   run({app,icon:()=>'',esc:String,watch:fn=>fn({ready:true,user:{uid:'owner'}}),call:()=>new Promise(resolve=>finish=resolve)});
   assert.match(app.innerHTML,/workspace-project workspace-loading/);assert.match(app.innerHTML,/data-loading-view="sessions"/);assert.match(app.innerHTML,/aria-busy="true"/);assert.match(app.innerHTML,/tab=ideas/);assert.doesNotMatch(app.innerHTML,/<h1>프로젝트<\/h1>|계정 확인 중/);
   finish({profile:null,projects:[]});await new Promise(resolve=>setImmediate(resolve));assert.doesNotMatch(app.innerHTML,/workspace-loading/);
@@ -458,7 +460,7 @@ test('repainting drops blank remnants, restores old failed drafts and can finish
  const draft=firstSessionDraft({revision:1},cached);assert.equal(draft.spans.length,2);
  // Reassign the first text to the missing goal, keeping its exact range.
  draft.spans=selectSpan(raw,draft.spans,'goal',0,2,roles);
- const handlers={},saved=[],status={textContent:'',hidden:true},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>status,addEventListener:(event,fn)=>handlers[event]=fn};
+ const handlers={},saved=[],status={textContent:'',hidden:true},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>status,addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},save:async input=>{preparationInput(input.preparation,input.answer);saved.push(input);return {answer:{revision:draft.revision+1}};}});
  const next=()=>handlers.click({target:{closest:()=>({dataset:{firstAction:'next'}})}});
  await next();assert.equal(draft.stage,'review');await next();assert.equal(draft.stage,'ready');assert.equal(saved.length,2);assert.equal(status.hidden,true);
@@ -484,7 +486,7 @@ test('preparation scope keeps the goal always required and offers required and o
 });
 
 test('required preparation gaps block repeated attempts; optional items remain available and excluded spans are preserved',async()=>{
- const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,fn)=>handlers[event]=fn};
+ const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  draft.raw='목표 이유 해결법 자료';draft.stage='elements';draft.spans=[{label:'goal',start:0,end:2},{label:'evidence',start:10,end:12}];
  const original=structuredClone(draft.spans),saved=[];
  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{goal:'required',importance:'optional',solution:'required',evidence:'later'}},save:async input=>{saved.push(input);return {answer:{revision:1}};}});
@@ -674,7 +676,7 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
 
 test('editing a ready preparation withdraws readiness on the server without changing the source or painted ranges',async()=>{
  const draft=firstSessionDraft({content:'목표 이유',revision:4,preparation:{schema:'purpose-v1',stage:'ready',statement:'목표',reason:'',spans:[{label:'goal',start:0,end:2}]} }),handlers={},calls=[];
- const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(type,fn)=>handlers[type]=fn};
+ const root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({textContent:''}),addEventListener:(type,fn)=>listen(handlers,type,fn)};
  mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:5}};}});
  await handlers.click({target:{closest:()=>({dataset:{firstAction:'back'}})}});assert.equal(calls[0].preparation.stage,'review');assert.equal(draft.revision,5);assert.equal(draft.raw,'목표 이유');assert.deepEqual(draft.spans,[{label:'goal',start:0,end:2}]);assert.equal(draft.busy,false);
 });
@@ -714,7 +716,7 @@ test('zoom scales the full canvas and pointer movement, restores 100% and fits w
 });
 test('an individual question and the extra-proposal action appear without adding multiple empty forms up front',()=>{
  assert.match(personalQuestion({items:{importance:'required'}}),/왜 그 생각을 했나요/);assert.doesNotMatch(personalQuestion({items:{importance:'later'}}),/왜/);
- const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let added=0;
+ const handlers={},draft=firstSessionDraft(),root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>listen(handlers,event,fn)};let added=0;
  draft.raw='목표';mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,addAnother:()=>added++});assert.doesNotMatch(root.innerHTML,/다른 안 준비하기/);
  draft.stage='ready';draft.spans=[{label:'goal',start:0,end:2}];mountFirstSession(root,draft,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'optional'}},addAnother:()=>added++});assert.match(root.innerHTML,/다른 안 준비하기/);handlers.click({target:{closest:()=>({dataset:{firstAction:'add'}})}});assert.equal(added,1);
 });
@@ -743,7 +745,7 @@ test('new problem preparations use explicit fields; legacy source selections and
  assert.equal(firstSessionDraft(legacy,{...draft,revision:3},true).schema,'purpose-v1');assert.deepEqual(legacy,before);
 });
 test('forms reject repeated incomplete completion, retain drafts, and permit empty optional fields',async()=>{
- const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,requirements:{items:{importance:'required',effect:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:1}};}});
  const finish=()=>handlers.submit({preventDefault(){},target:{matches:()=>true}});
  d.fields.problem='어려운 결정';d.fields.importance='  ';await finish();await finish();assert.equal(d.stage,'write');assert.equal(calls.length,0);assert.match(root.innerHTML,/aria-invalid="true"/);assert.match(root.innerHTML,/이 문제로 어떤 불편이나 피해/);
@@ -869,7 +871,7 @@ test('memos are notes: they never become agenda cards, while earlier memo follow
 });
 
 test('an existing source can open a separate form proposal without changing its original spans',async()=>{
- const draft=firstSessionDraft({content:'원래 목표',revision:2,preparation:{schema:'purpose-v1',stage:'write',statement:'',reason:'',spans:[{label:'goal',start:0,end:5}]} }),before=structuredClone(draft),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>handlers[event]=fn};let request;
+ const draft=firstSessionDraft({content:'원래 목표',revision:2,preparation:{schema:'purpose-v1',stage:'write',statement:'',reason:'',spans:[{label:'goal',start:0,end:5}]} }),before=structuredClone(draft),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener:(event,fn)=>listen(handlers,event,fn)};let request;
  mountFirstSession(root,draft,{t:x=>x,esc:String,icon:()=>'',offerForm:true,addAnother:options=>request=options});assert.match(root.innerHTML,/새 폼으로 다른 안 준비하기/);
  await handlers.click({target:{closest:()=>({dataset:{firstAction:'new-form'}})}});assert.deepEqual(request,{fresh:true});assert.deepEqual(draft,before);
 });
@@ -1135,7 +1137,7 @@ test('an agenda answer attaches where preparation or the meeting points it inste
 });
 test('after 준비 마치기 the answer reads as nodes, and the node it links to is changed by clicking nodes',async()=>{
  const card={id:'gap:x',role:'solution',targetId:'gap:x',fills:true,modes:{solution:'required'}},d=formDraft(null,null,card),handlers={},calls=[],previews=[];
- const root={innerHTML:'',querySelectorAll:()=>[],querySelector:selector=>selector==='[data-preparation-preview]'?{}:{focus(){}},addEventListener:(event,fn)=>handlers[event]=fn};
+ const root={innerHTML:'',querySelectorAll:()=>[],querySelector:selector=>selector==='[data-preparation-preview]'?{}:{focus(){}},addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,agenda:card,links:{suggested:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'}],options:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'},{id:'b',label:'해결이 필요한 이유',content:'길어진다'}]},preview:(el,input,choice)=>previews.push({links:input.preparation.links,...choice}),save:async input=>{calls.push(input);return {answer:{revision:calls.length}};}});
  assert.doesNotMatch(root.innerHTML,/이어질 노드|이 판단이 해당 노드와/,'nothing about links while writing');assert.equal(previews.length,0);
  d.fields.solution='카드로 고른다';await handlers.submit({preventDefault(){},target:{matches:()=>true}});
@@ -1211,21 +1213,21 @@ test('each page is one node, and an evidence page is an optional description wit
  assert.equal(renderMaterial({kind:'link',url:'javascript:alert(1)'},{t:x=>x,esc:String,icon:()=>''}).includes('href'),false,'only http(s) links become anchors');
 });
 test('the pager sits beside the hint with icon buttons, and evidence takes a description plus link, quote and file blocks',async()=>{
- const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ const d=formDraft(),handlers={},calls=[],root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:name=>`<i data-icon="${name}"></i>`,esc:String,requirements:{items:{importance:'required',effect:'required',solution:'optional',evidence:'optional'}},save:async input=>{calls.push(input);return {answer:{revision:1}};},preview:()=>{},upload:async file=>({path:'projects/'+'b'.repeat(32)+'/files/u/f-'+file.name,name:file.name,size:file.size,type:''})});
  assert.match(root.innerHTML,/<div class="preparation-subhead"><p id="preparation-problem-hint"[^>]*>[^<]*<\/p><div class="answer-pager"/,'pager beside the hint');assert.match(root.innerHTML,/<span aria-live="polite">1 \/ 1<\/span>/);
  assert.match(root.innerHTML,/data-preparation-action="page-add" data-role="problem" aria-label="답 하나 더" title="답 하나 더"><i data-icon="plus"><\/i><\/button>/,'icon only');assert.doesNotMatch(root.innerHTML,/추가하기|이 답 빼기|data-kind="text"|>글</);
  const addEvidence=()=>handlers.click({target:{closest:selector=>selector==='[data-preparation-action]'?{dataset:{preparationAction:'evidence-add',role:'problem',answerIndex:'0'}}:null}});await addEvidence();
- assert.match(root.innerHTML,/data-page-field="usage"/);assert.match(root.innerHTML,/<label class="block-add"><i data-icon="plus"><\/i> 파일<input type="file" class="file-input" data-add-file/);
+ assert.match(root.innerHTML,/data-page-field="text"/);assert.match(root.innerHTML,/<label class="block-add"><i data-icon="plus"><\/i> 파일<input type="file" class="file-input" data-add-file/);
  const click=(action,data={})=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?null:{dataset:{preparationAction:action,...data}}}});
  handlers.input({target:{dataset:{preparationField:'solution',index:'0'},value:'첫 해법'}});await click('page-add',{role:'solution'});assert.match(root.innerHTML,/2 \/ 2/);assert.match(root.innerHTML,/data-preparation-action="page-remove" data-role="solution"[^>]*><i data-icon="trash">/);
  handlers.input({target:{dataset:{preparationField:'solution',index:'1'},value:'둘째 해법'}});await click('page-prev',{role:'solution'});assert.match(root.innerHTML,/>첫 해법<\/textarea>/);
- handlers.input({target:{dataset:{pageField:'usage'},value:'조사 자료'}});await click('block-add',{kind:'link'});assert.match(root.innerHTML,/type="url" data-block-field="url" data-index="0"/);handlers.input({target:{dataset:{blockField:'url',index:'0'},value:'ftp://bad'}});
+ handlers.input({target:{dataset:{pageField:'text'},value:'조사 자료'}});await click('block-add',{kind:'link'});assert.match(root.innerHTML,/type="url" data-block-field="url" data-index="0"/);handlers.input({target:{dataset:{blockField:'url',index:'0'},value:'ftp://bad'}});
  Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,0);assert.match(root.innerHTML,/http:\/\/ 또는 https:\/\//);
  handlers.input({target:{dataset:{blockField:'url',index:'0'},value:'https://ok.test'}});await click('block-add',{kind:'quote'});assert.match(root.innerHTML,/data-preparation-action="block-remove" data-index="1"[^>]*><i data-icon="trash">/);await click('block-remove',{index:'1'});assert.doesNotMatch(root.innerHTML,/data-block-field="quote"/);
  await addEvidence();await handlers.change({target:{dataset:{addFile:''},files:[{name:'note.txt',size:10}]}});assert.match(root.innerHTML,/note.txt/);
- await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,0);assert.match(root.innerHTML,/무엇을 말하려는지/);handlers.input({target:{dataset:{pageField:'usage'},value:'파일에서 확인한 내용'}});await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,1);const p=calls[0].preparation;
- assert.equal(p.spans.filter(s=>s.label==='solution').length,2);assert.deepEqual(JSON.parse(JSON.stringify(p.materials)).map(page=>[page.usage||'',page.blocks.map(b=>b.kind)]),[['조사 자료',['link']],['파일에서 확인한 내용',['file']]]);
+ await handlers.submit({preventDefault(){},target:{matches:()=>true}});assert.equal(calls.length,1,'a file does not require an explanation or category');const p=calls[0].preparation;
+ assert.equal(p.spans.filter(s=>s.label==='solution').length,2);assert.deepEqual(JSON.parse(JSON.stringify(p.materials)).map(page=>[page.text||'',page.blocks.map(b=>b.kind)]),[['조사 자료',['link']],['',['file']]]);
  await handlers.change({target:{dataset:{addFile:''},files:[{name:'big.bin',size:11*1024*1024}]}});
 });
 test('picking a directly connectable node saves once without a confirmation panel',async()=>{
@@ -1262,7 +1264,7 @@ test('with two or more answers before it, each page continues one of them: the s
  d.parents={effect:[1,1]};({s,g}=graphOf(d));assert.ok(linked('앱','빨라짐')&&linked('앱','기록이 남음')&&!g.edges.some(e=>e.from===id('투표')&&g.nodes.find(n=>n.id===e.to)?.role==='effect'),'a picked page is followed');
  const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.parents.effect,[1,1],'picks come back when the answer is opened again');
  // The form shows the pick on a 기대효과 page only while there are two or more 해결법 answers.
- const w=formDraft();Object.assign(w.fields,{problem:'문제',importance:'피해',solution:'투표',effect:'빨라짐'});const handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ const w=formDraft();Object.assign(w.fields,{problem:'문제',importance:'피해',solution:'투표',effect:'빨라짐'});const handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,w,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,requirements:{items:formPreparationItems()},save:async()=>({answer:{revision:1}})});
  const picker=()=>root.innerHTML.match(/<div class="answer-parent"[\s\S]*?<\/div>/g)||[];assert.equal(picker().length,0,'one 해결법: no pick');
  w.extras.solution=['앱'];handlers.click({target:{closest:()=>({dataset:{preparationAction:'page-next',role:'problem'}})}});
@@ -1408,7 +1410,7 @@ test('cancelling a replacement picker leaves the editor open; Esc on the editor 
  const source=(await readFile(new URL('../public/image-editor.mjs',import.meta.url),'utf8')).replace(/^export /gm,'');
  const elements=new Map(),node=()=>({style:{setProperty(){}},value:'',dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},querySelector:find});
  function find(selector){if(!elements.has(selector))elements.set(selector,{...node(),getContext:()=>({drawImage(){}})});return elements.get(selector);}
- const handlers={},dialog={...node(),isConnected:false,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers[name]=fn,showModal(){this.open=true;},close(){this.open=false;},remove(){this.isConnected=false;}};
+ const handlers={},dialog={...node(),isConnected:false,querySelectorAll:()=>[],addEventListener:(name,fn)=>listen(handlers,name,fn),showModal(){this.open=true;},close(){this.open=false;},remove(){this.isConnected=false;}};
  const mount=runInNewContext(source+'\nmountImageEditor',{document:{createElement:()=>dialog}});
  mount({append:e=>{e.isConnected=true;}},{file:{name:'photo.png'},load:()=>new Promise(()=>{}),upload:()=>{},apply:()=>{},t:x=>x,esc:String,icon:()=>''});
  handlers.cancel({target:{tagName:'INPUT'},preventDefault(){throw Error('picker cancellation is not a dialog dismissal');}});assert.equal(dialog.open,true);assert.equal(dialog.isConnected,true);
@@ -1500,7 +1502,7 @@ test('the photo editor applies name-only changes without upload, downloads witho
  const source=(await readFile(new URL('../public/image-editor.mjs',import.meta.url),'utf8')).replace(/^export /gm,''),make=async(editable=true)=>{
   const elements=new Map(),handlers={},downloads=[],applied=[],uploads=[],node=()=>({value:'',style:{setProperty(k,v){this[k]=v;}},dataset:{},classList:{toggle(){},add(){},remove(){}},setAttribute(k,v){this[k]=v;},setCustomValidity(){},addEventListener(){},querySelector:find,remove(){},click(){downloads.push({href:this.href,name:this.download});}});
   function find(selector){if(!elements.has(selector))elements.set(selector,{...node(),getContext:()=>({drawImage(){}})});return elements.get(selector);}
-  const dialog={...node(),isConnected:true,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers[name]=fn,append(){},showModal(){},close(){this.open=false;},remove(){this.isConnected=false;}};
+  const dialog={...node(),isConnected:true,querySelectorAll:()=>[],addEventListener:(name,fn)=>listen(handlers,name,fn),append(){},showModal(){},close(){this.open=false;},remove(){this.isConnected=false;}};
   const run=runInNewContext(source+'\nmountImageEditor',{document:{createElement:tag=>tag==='dialog'?dialog:node()},Image:class{naturalWidth=640;naturalHeight=320;async decode(){}},setTimeout,URL});
   run({append(){}},{file:{path:'old',name:'old.png',size:20,type:'image/png'},load:async()=> 'blob:original',upload:async f=>{uploads.push(f);return f;},apply:async f=>applied.push(f),editable,t:x=>x,esc:String,icon:x=>x});await new Promise(r=>setImmediate(r));
   const click=action=>handlers.click({target:{closest:()=>({dataset:{imageAction:action}})}});
@@ -1602,7 +1604,7 @@ test('editing old excluded preparation items offers optional instead and keeps t
 });
 test('solution elaboration is written as cards around the solution and judged node by node in the meeting',async()=>{
  const agenda={id:'detail:s',targetId:'s',source:'투표로 회의 시간을 정한다',topology:'solution-details-v2',roles:['technology','technologyReason','difference','flow','effect'],modes:{technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'}};
- const d=currentFormDraft(null,null,agenda),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>handlers[event]=fn};
+ const d=currentFormDraft(null,null,agenda),handlers={},root={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>({focus(){}}),addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,agenda,save:async()=>({answer:{revision:1}}),preview:()=>{}});
  assert.match(root.innerHTML,/elab-anchor[\s\S]*투표로 회의 시간을 정한다/);assert.match(root.innerHTML,/data-preparation-field="technology"/);assert.doesNotMatch(root.innerHTML,/data-preparation-field="flow"|question-group/,'optional items wait until someone adds them');
  const click=dataset=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?null:{dataset}}});

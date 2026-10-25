@@ -1,3 +1,4 @@
+import {classifyEvidence} from './evidence-classification.mjs';
 import {initializeApp} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {defineSecret} from 'firebase-functions/params';
@@ -11,6 +12,6 @@ export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstan
 
 const jevKey=defineSecret('TYPESAFE_API_KEY');
 export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{
-  if(!['memos.recommend','questions.recommend'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
-  return handleWorkspace(request,getFirestore(),{recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
+  if(!['memos.recommend','questions.recommend','evidence.classify'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
+  return handleWorkspace(request,getFirestore(),{classifyEvidence:material=>classifyEvidence(material,jevKey.value()),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
 });

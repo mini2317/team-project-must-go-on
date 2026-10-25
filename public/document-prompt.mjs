@@ -2,7 +2,7 @@ import {scheduleOf} from '../functions/schedule.mjs';
 // Compile existing references; do not turn team decisions or attached sources into proven facts.
 export function documentPrompt(outline,graph,{format='ppt',constraints={},t=x=>x}={}){
  const selected=new Set(outline.sections.flatMap(s=>s.nodeIds));
- const material=m=>({description:m.text||'',items:(m.blocks||[]).map(b=>b.kind==='link'?{kind:b.kind,url:b.url}:b.kind==='quote'?{kind:b.kind,text:b.quote,source:b.source||''}:{kind:b.kind,name:b.file?.name||'',attachment:t('원본은 별도 제공 필요')})});
+ const material=m=>({...(m.category?{category:m.category.kind}:{}),description:m.text||'',items:(m.blocks||[]).map(b=>b.kind==='link'?{kind:b.kind,url:b.url}:b.kind==='quote'?{kind:b.kind,text:b.quote,source:b.source||''}:{kind:b.kind,name:b.file?.name||'',attachment:t('원본은 별도 제공 필요')})});
  const data={format:format==='report'?t('보고서'):'PPT',outputLanguage:t('문서 출력 언어'),constraints:(({events,conditions})=>events.length||conditions.length?{dates:events.map(e=>({date:e.date,title:t(e.title)})),conditions:conditions.map(c=>c.text)}:null)(scheduleOf(constraints)),sections:outline.sections.map((s,i)=>({number:i+1,title:s.title,nodes:s.nodeIds.map(id=>{const n=graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed);return n?{id,kind:n.role||n.kind,label:t(n.label||'메모'),content:n.content,status:n.decision?.status||'unconfirmed',sources:(n.evidence||[]).map(e=>({id:e.id,usage:e.usage||'',...material(e.material)})),...(n.material?{material:material(n.material)}:{})}:{id,missing:true};})})),relations:graph.edges.filter(e=>selected.has(e.from)&&selected.has(e.to)).map(({from,to,relation})=>({from,to,relation}))};
  return [
  t('아래 자료로 PPT 또는 보고서의 논리와 내용을 구성해 주세요.'),

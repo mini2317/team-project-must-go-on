@@ -13,13 +13,13 @@ export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
   const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
-  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),...(entry.usage!==undefined?{usage:entry.usage}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),...(entry.usage!==undefined?{usage:entry.usage}:{}),...(entry.category?{category:{...entry.category}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
 }
 // Sources are stored once; uses name the exact judgment. Completed records keep their own attachment snapshots.
 export function graphResources(graph,stored={}){
   const sources=new Map(Object.entries(stored).map(([id,s])=>[id,{...s,id,uses:[]}]));
   for(const use of [...(graph.references||[]),...graph.nodes.filter(n=>n.material).map(n=>({id:n.material.sourceId||n.material.id||'node:'+n.id,material:n.material,nodeId:n.id,label:n.label,content:n.content}))]){
-    const page=materialPage(use.material),usage=page.usage,material={...(page.text?{text:page.text}:{}),blocks:page.blocks};if(!material.text&&!material.blocks.length&&usage)material.text=usage;const source=sources.get(use.id)||{id:use.id,material,revision:0,uses:[]};
+    const page=materialPage(use.material),usage=page.usage,material={...(page.text?{text:page.text}:{}),...(page.category?{category:page.category}:{}),blocks:page.blocks};if(!material.text&&!material.blocks.length&&usage)material.text=usage;const source=sources.get(use.id)||{id:use.id,material,revision:0,uses:[]};
     if(!source.uses.some(n=>n.nodeId===use.nodeId))source.uses.push({nodeId:use.nodeId,label:use.label,content:use.content,...((use.usage??usage)!==undefined?{usage:use.usage??usage}:{})});sources.set(use.id,source);
   }
   return [...sources.values()];
