@@ -842,3 +842,12 @@ test('evidence types are optional metadata with member/revision checks and class
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
  const d=currentFormDraft();Object.assign(d.fields,{problem:'문제',solution:'방법',effect:'효과'});d.materials=[{text:'',usage:'',blocks:[{kind:'link',url:'https://example.test'}],target:{role:'problem',index:0}}];d.stage='ready';const answer=await call(owner,'projects.answer',{projectId,...formSubmission(d)});assert.equal(answer.answer.preparation.stage,'ready','no explanation or category is required');
 });
+
+test('project names change only through owner revision checks, and agenda recommendation has a separate secret-enabled endpoint',async()=>{
+ const owner=await savedUser('rename-owner'),member=await savedUser('rename-member'),outsider=await savedUser('rename-outsider');let project=(await call(owner,'projects.create',{name:'원래 프로젝트',projectType:'problem-solving',requestId:randomUUID()})).project;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId:project.id})).code});project=(await call(owner,'projects.get',{projectId:project.id})).project;
+ const before=(await call(owner,'projects.get',{projectId:project.id})).opening,rename={projectId:project.id,name:'새 프로젝트 이름',expectedRevision:project.accessRevision};
+ await rejects(call(member,'projects.rename',rename),'PERMISSION_DENIED');await rejects(call(outsider,'projects.rename',rename),'PERMISSION_DENIED');await rejects(call(owner,'projects.rename',{...rename,name:' '}),'INVALID_ARGUMENT');await rejects(call(owner,'projects.rename',{...rename,name:'가'.repeat(101)}),'INVALID_ARGUMENT');
+ const result=await call(owner,'projects.rename',rename);assert.equal(result.project.name,rename.name);assert.equal(result.project.accessRevision,project.accessRevision+1);await rejects(call(owner,'projects.rename',rename),'FAILED_PRECONDITION');assert.equal((await call(member,'projects.get',{projectId:project.id})).project.name,rename.name);assert.deepEqual((await call(owner,'projects.get',{projectId:project.id})).opening,before);
+ const recommendation={projectId:project.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0,force:true,offset:0};await rejects(call(member,'agendas.recommend',recommendation),'PERMISSION_DENIED');await rejects(call(outsider,'agendas.recommend',recommendation),'PERMISSION_DENIED');await rejects(call(owner,'agendas.recommend',recommendation),'FAILED_PRECONDITION');
+});

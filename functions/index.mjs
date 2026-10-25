@@ -1,3 +1,4 @@
+import {recommendAgendas} from './agenda-recommendations.mjs';
 import {classifyEvidence} from './evidence-classification.mjs';
 import {classifySlide} from './slide-classification.mjs';
 import {initializeApp} from 'firebase-admin/app';
@@ -13,6 +14,6 @@ export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstan
 
 const jevKey=defineSecret('TYPESAFE_API_KEY');
 export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{
-  if(!['memos.recommend','questions.recommend','evidence.classify','slides.classify'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
-  return handleWorkspace(request,getFirestore(),{classifySlide:slide=>classifySlide(slide,jevKey.value()),classifyEvidence:(material,targets)=>classifyEvidence(material,jevKey.value(),fetch,targets),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
+  if(!['memos.recommend','agendas.recommend','questions.recommend','evidence.classify','slides.classify'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
+  return handleWorkspace(request,getFirestore(),{recommendAgendas:(opening,type,offset)=>recommendAgendas(opening,type,jevKey.value(),fetch,offset),classifySlide:slide=>classifySlide(slide,jevKey.value()),classifyEvidence:(material,targets)=>classifyEvidence(material,jevKey.value(),fetch,targets),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
 });

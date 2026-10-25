@@ -1148,5 +1148,22 @@
   "이 장에서 강조할 점이나 발표할 때 할 말을 적어 두세요.": "Note what to stress on this slide or what to say when presenting.",
   "각 안의 채택 또는 제외를 먼저 정해 주세요.": "Choose accept or exclude for each proposal first.",
   "채택한 안을 아이디어 맵에 반영했어요.": "Accepted proposals are now on the idea map.",
-  "‘제외’된 내용은 채택한 방향에 포함하지 마세요. 기대효과는 주어진 문제나 해결법과의 관계만 따르고 다른 해결법의 효과라고 추론하지 마세요.": "Keep excluded content out of the selected direction. Follow only the stated link between an expected effect and its problem or solution; do not attribute it to another solution."
+  "‘제외’된 내용은 채택한 방향에 포함하지 마세요. 기대효과는 주어진 문제나 해결법과의 관계만 따르고 다른 해결법의 효과라고 추론하지 마세요.": "Keep excluded content out of the selected direction. Follow only the stated link between an expected effect and its problem or solution; do not attribute it to another solution.",
+  "이름 변경": "Rename",
+  "안건 추천": "Find next topics",
+  "추천 중…": "Finding topics…",
+  "다시 추천받기": "Refresh suggestions",
+  "추천으로 돌아가기": "Back to suggestions",
+  "직접 고르기": "Choose manually",
+  "지금 논의할 만한 안건을 골랐어요.": "Here are topics worth discussing next.",
+  "현재 내용에서 추가로 추천할 안건을 찾지 못했어요.": "No additional topics were found in the current work.",
+  "자동 추천에 연결하지 못해 맵의 빈칸을 먼저 살펴봤어요.": "Some checks were unavailable, so we also looked at explicit gaps in the map.",
+  "맵 기반": "From the map",
+  "다른 안건 보기": "See another topic",
+  "연결된 내용 사이에 아직 비어 있는 항목이 있어요.": "An item between connected ideas is still empty.",
+  "학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.": "The plan for obtaining training data needs attention.",
+  "기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.": "Clarify the added value beyond reusing existing technology.",
+  "이 판단을 확인할 방법이 아직 정리되지 않았어요.": "How to check this claim has not been worked out yet.",
+  "해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.": "The implementation and user flow of this solution can be made more concrete.",
+  "현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.": "Review an unresolved topic in the current direction."
 }
