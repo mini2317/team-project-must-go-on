@@ -828,7 +828,7 @@ test('evidence types are optional metadata with member/revision checks and class
  await rejects(call(null,'links.preview',{projectId,url:'https://example.com/'}),'UNAUTHENTICATED');await rejects(call(outsider,'links.preview',{projectId,url:'https://example.com/'}),'PERMISSION_DENIED');
  for(const url of ['http://127.0.0.1:5301/','http://169.254.169.254/latest/meta-data','http://localhost/','https://u:p@example.com/'])await rejects(call(owner,'links.preview',{projectId,url}),'INVALID_ARGUMENT');await rejects(call(owner,'links.preview',{projectId,url:'ftp://example.com/'}),'INVALID_ARGUMENT');
  await rejects(call(null,'evidence.classify',{projectId,material}),'UNAUTHENTICATED');await rejects(call(outsider,'evidence.classify',{projectId,material}),'PERMISSION_DENIED');
- await rejects(call(owner,'evidence.classify',{projectId,material:{...material,category:{kind:'forged',manual:true}}}),'INVALID_ARGUMENT');
+ for(const category of [null,{kind:'forged',manual:true}])await rejects(call(owner,'evidence.classify',{projectId,material:{...material,category}}),'FAILED_PRECONDITION','a handed-back or stale character never blocks classification');
  for(const targets of [[{label:'문제',content:'x'.repeat(2001)}],[{label:'문제',content:'a',role:'problem'}],Array(4).fill({label:'',content:'a'}),'문제'])await rejects(call(owner,'evidence.classify',{projectId,material,targets}),'INVALID_ARGUMENT');
  await rejects(call(owner,'evidence.classify',{projectId,material}),'FAILED_PRECONDITION');
  const saved=await call(owner,'sources.save',{projectId,expectedRevision:0,material}),source=saved.resources.find(s=>s.id===saved.sourceId);assert.deepEqual(source.material.category,material.category);
