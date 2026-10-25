@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyEvidence} from '../functions/evidence-classification.mjs';
-import {EVIDENCE_TYPES,validEvidenceType} from '../functions/evidence-types.mjs';
+import {EVIDENCE_TYPES,validEvidenceType,metadataOnly} from '../functions/evidence-types.mjs';
 import {formDraft,formSubmission} from '../public/preparation-form.mjs';
 import {preparationInput} from '../functions/workspace.mjs';
 import {preparationGraph,graphResources,materialPage} from '../functions/preparation-graph.mjs';
 import {mountEvidenceTypes,evidenceType,evidenceAuto,setEvidenceAuto} from '../public/evidence.mjs';
-const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(EVIDENCE_TYPES.map(t=>[t.id,{type:'noul',noul:scores[t.id]??.05}]))});
+const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(EVIDENCE_TYPES.filter(t=>t.id!=='other').map(t=>[t.id,{type:'noul',noul:scores[t.id]??.05}]))});
 test('Jev classifies supplied source text through the fixed server adapter, without fetching attachments',async()=>{
  let request,calls=0;const material={text:'사용자 20명에게 설문했다. 15명이 결정 내용을 놓친 적이 있다고 답했다.',blocks:[{kind:'file',file:{name:'survey.pdf',path:'private/storage/path'}},{kind:'link',url:'https://user:private-password@example.test/private-path?token=private-token#secret'}]};
  const out=await classifyEvidence(material,'test-secret',async(url,options)=>{calls++;assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(options.headers.authorization,'Bearer test-secret');request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({observation:.95}))};});
@@ -55,4 +55,36 @@ test('an outer source list never resets a nested editor category control',()=>{
 
 test('enabling automation again applies a pending result without making a duplicate request',async t=>{
  t.mock.timers.enable({apis:['setTimeout']});setEvidenceAuto(true);let resolve,calls=0;const material={text:'resume a pending classification',blocks:[]},f=fixture(material,()=>{calls++;return new Promise(r=>resolve=r);});t.mock.timers.tick(800);await tick();setEvidenceAuto(false);setEvidenceAuto(true);t.mock.timers.tick(800);await tick();assert.equal(calls,1);resolve({kind:'validation'});await tick();t.mock.timers.tick(800);await tick();assert.deepEqual(material.category,{kind:'validation',manual:false});assert.equal(calls,1);f.control.dispose();
+});
+
+test('Jev reads the material before the note, sees the attached claim and is never asked about 기타',async()=>{
+ let request;const fetcher=async(url,options)=>{request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({limitation:.9}))};};
+ const material={usage:'이 자료로 말하려는 것: '+'긴 설명 '.repeat(200),text:'다른 학교 시범 운영에서 알림을 끈 학생이 많았다',blocks:[]};
+ const out=await classifyEvidence(material,'key',fetcher,[{label:'해결법',content:'공지를 문자로 보낸다'}]);assert.equal(out.kind,'limitation');
+ const node=id=>request.state.nodes.find(n=>n.id===id);assert.match(node('evidence').excerpt,/^다른 학교 시범 운영/);assert.doesNotMatch(node('evidence').excerpt,/긴 설명/,'the note does not crowd the material');
+ assert.equal(node('note').role,'author_note');assert.equal(node('claim0').excerpt,'해결법: 공지를 문자로 보낸다');assert.deepEqual(request.state.edges.find(e=>e.to==='claim0'),{from:'evidence',to:'claim0',relation:'attached_to'});
+ assert.ok(!('other' in request.questions));assert.match(request.questions.limitation.instructions,/claim node it is attached to/);
+ assert.equal((await classifyEvidence({text:'잘 모르겠는 자료',blocks:[]},'key',async()=>({ok:true,text:async()=>JSON.stringify(result({}))}))).kind,null,'nothing fits: left for the person, not 기타');
+});
+test('a bare link site or a camera-style image name is not sent to Jev, while titled links and named files are',async()=>{
+ let calls=0,request;const fetcher=async(url,options)=>{calls++;request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({precedent:.9}))};};
+ for(const material of [{blocks:[{kind:'link',url:'https://news.jtbc.co.kr/article/1?id=2'}]},{blocks:[{kind:'image',file:{name:'IMG_2031.JPG',path:'p'}}]},{blocks:[{kind:'image',file:{name:'KakaoTalk_20261025_101010.png',path:'p'}}]}])assert.equal((await classifyEvidence(material,'key',fetcher)).kind,null);
+ assert.equal(calls,0);
+ await classifyEvidence({blocks:[{kind:'link',name:'대학 공지 앱 비교 기사',url:'https://news.jtbc.co.kr/article/1?id=2'}]},'key',fetcher);assert.match(request.state.nodes[0].excerpt,/Link title: 대학 공지 앱 비교 기사\nLink site: https:\/\/news\.jtbc\.co\.kr$/);assert.doesNotMatch(JSON.stringify(request),/article|id=2/);
+ await classifyEvidence({blocks:[{kind:'file',file:{name:'2024 설문 결과.xlsx',path:'p'}}]},'key',fetcher);assert.equal(calls,2);
+ assert.ok(metadataOnly({blocks:[{kind:'link',url:'https://example.test'}]}));assert.ok(!metadataOnly({text:'설명',blocks:[{kind:'link',url:'https://example.test'}]}));
+});
+test('each character has its own icon and color, on the label and the editable control',()=>{
+ assert.equal(new Set(EVIDENCE_TYPES.map(t=>t.icon)).size,EVIDENCE_TYPES.length);assert.equal(new Set(EVIDENCE_TYPES.map(t=>t.colors.bg)).size,EVIDENCE_TYPES.length);
+ const options={t:x=>x,esc:String,icon:name=>`<svg data-icon="${name}"></svg>`};
+ assert.match(evidenceType({category:{kind:'research',manual:true}},options),/class="evidence-type-label evidence-kind-research"><svg data-icon="book">/);
+ const control=evidenceType({category:{kind:'limitation',manual:false}},{...options,key:'a'});assert.match(control,/class="evidence-type evidence-kind-limitation" title="자동으로 고른 성격이에요/);assert.match(control,/<svg data-icon="warning">/);
+ assert.match(evidenceType({blocks:[{kind:'link',url:'https://example.test'}]},{...options,key:'b'}),/title="설명이나 링크 제목을 적으면 자동으로 분류해요."/);
+});
+test('the controller sends each material with the node it is attached to, and a new node means a new request',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});setEvidenceAuto(true);const seen=[];let targets=[{label:'문제',content:'공지를 놓친다'}];const material={text:'설문 결과',blocks:[]};
+ const handlers={},root={isConnected:true,querySelectorAll:()=>[],addEventListener:(type,fn)=>handlers[type]=fn,removeEventListener:()=>{}};
+ const control=mountEvidenceTypes(root,{entries:()=>[{key:'one',material,targets}],classify:(m,c)=>{seen.push(c);return {kind:null};}});t.mock.timers.tick(800);await tick();await tick();
+ assert.deepEqual(seen,[[{label:'문제',content:'공지를 놓친다'}]]);
+ targets=[{label:'해결법',content:'문자로 보낸다'}];control.refresh();t.mock.timers.tick(800);await tick();await tick();assert.equal(seen.length,2);control.dispose();
 });

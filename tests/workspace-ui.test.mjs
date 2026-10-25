@@ -16,7 +16,7 @@ test('slides show roles and related problems, keep references, and save addition
 });
 test('text-only and attached evidence stays visibly separated from the claim and source previews preserve metadata safely',()=>{
  const material={text:'설문 요약',blocks:[{kind:'file',file:{name:'survey.pdf',path:'projects/p/f.pdf'}},{kind:'quote',quote:'비교하기 어렵다',source:'참여자 인터뷰'}]},node={id:'p',content:'문제',evidence:[{id:'source',material},{id:'text',material:{text:'현장에서 관찰한 내용',blocks:[]}}]};
- const rendered=renderNodeAssets(node,ui);assert.match(rendered,/node-supports[\s\S]*근거[\s\S]*설문 요약[\s\S]*survey.pdf[\s\S]*현장에서 관찰한 내용/);assert.doesNotMatch(rendered,/<button|<a/);
+ const rendered=renderNodeAssets(node,ui);assert.match(rendered,/node-supports[\s\S]*관련 자료[\s\S]*설문 요약[\s\S]*survey.pdf[\s\S]*현장에서 관찰한 내용/);assert.doesNotMatch(rendered,/<button|<a/);
  assert.match(sourceSearchText({material}),/survey.pdf/);assert.match(sourceSearchText({material}),/참여자 인터뷰/);assert.match(sourcePreview({...material,text:'<script>'},ui),/&lt;script>/);
 });
 test('problem solutions grow to the right and effects below',()=>{

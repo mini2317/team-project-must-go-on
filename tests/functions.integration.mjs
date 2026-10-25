@@ -827,6 +827,7 @@ test('evidence types are optional metadata with member/revision checks and class
  const material={text:'공식 API 사용법',blocks:[{kind:'link',url:'https://example.test/docs'}],category:{kind:'technical',manual:true}};
  await rejects(call(null,'evidence.classify',{projectId,material}),'UNAUTHENTICATED');await rejects(call(outsider,'evidence.classify',{projectId,material}),'PERMISSION_DENIED');
  await rejects(call(owner,'evidence.classify',{projectId,material:{...material,category:{kind:'forged',manual:true}}}),'INVALID_ARGUMENT');
+ for(const targets of [[{label:'문제',content:'x'.repeat(2001)}],[{label:'문제',content:'a',role:'problem'}],Array(4).fill({label:'',content:'a'}),'문제'])await rejects(call(owner,'evidence.classify',{projectId,material,targets}),'INVALID_ARGUMENT');
  await rejects(call(owner,'evidence.classify',{projectId,material}),'FAILED_PRECONDITION');
  const saved=await call(owner,'sources.save',{projectId,expectedRevision:0,material}),source=saved.resources.find(s=>s.id===saved.sourceId);assert.deepEqual(source.material.category,material.category);
  await rejects(call(outsider,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material}),'PERMISSION_DENIED');

@@ -793,7 +793,7 @@ test('deep problem graph keeps missing intermediate links and fills only the acc
 
 test('the agenda deck is one list without filter tabs, and a queued agenda comes off with a red X',async()=>{
  const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
- const cards=[{id:'map',title:'채울 칸',recommended:true,source:'근거',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
+ const cards=[{id:'map',title:'채울 칸',recommended:true,source:'관련 자료',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
  const html=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
  assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 2/,'only cards the map asks for');assert.doesNotMatch(html,/직접 고른 안건/);assert.match(html,/<h3>채울 칸<\/h3>/);
  assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
@@ -1324,12 +1324,12 @@ test('selected-node sections group records with their author, and materials lead
   await f.click('node-locate',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
   const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
-  assert.doesNotMatch(panel,/<h4>내용<\/h4>/,'the card already shows the text');assert.match(panel,/<h4>상태<\/h4>[\s\S]*<h4>근거<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
+  assert.doesNotMatch(panel,/<h4>내용<\/h4>/,'the card already shows the text');assert.match(panel,/<h4>상태<\/h4>[\s\S]*<h4>관련 자료<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
   assert.doesNotMatch(panel,/static-node|…/);
   if(uid==='member')assert.match(panel,/inspector-actions/);
   // A problem can reuse supporting material without creating a separate reason node.
   await f.click('graph-node',undefined,problem.id);const other=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
-  assert.match(other,/<h4>근거<\/h4>/);assert.match(other,/data-workspace-action="source-attach"/);
+  assert.match(other,/<h4>관련 자료<\/h4>/);assert.match(other,/data-workspace-action="source-attach"/);
   await f.click('graph-neighbor',undefined,problem.id);assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${problem.id}"[^>]*aria-pressed="true"`));
   const memoRow=f.app.innerHTML.match(/<li class="link-row"><button[^>]*data-id="memo:test"[\s\S]*?<\/li>/)?.[0];assert.ok(memoRow);assert.doesNotMatch(memoRow,/link-remove|link-retarget/,'memo connections keep their existing separate editor');
   await f.click('graph-neighbor',undefined,'memo:test');const memoPanel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));assert.match(memoPanel,new RegExp(`graph-neighbor" data-id="${problem.id}"`));assert.doesNotMatch(memoPanel,/이어진 노드가 없어요/);
@@ -1491,7 +1491,7 @@ test('tall evidence is laid out against real occupied cards, without temporary e
 });
 
 test('materials are read-only, while node files and photos have their own editors and links/quotes have no name field',async()=>{
- const d=formDraft(),file={path:'projects/project/files/owner/p.png',name:'p.png',type:'image/png',size:10};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'근거',blocks:[{kind:'image',file},{kind:'file',file:{...file,name:'report.pdf',type:'application/pdf'}},{kind:'link',name:'기존 이름 보존',url:'https://example.test'},{kind:'quote',name:'이전 인용 이름',quote:'인용'}]}];d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',sharedMappings:[{id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],answers:[],map:{revision:4}},node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
+ const d=formDraft(),file={path:'projects/project/files/owner/p.png',name:'p.png',type:'image/png',size:10};Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.materials=[{text:'관련 자료',blocks:[{kind:'image',file},{kind:'file',file:{...file,name:'report.pdf',type:'application/pdf'}},{kind:'link',name:'기존 이름 보존',url:'https://example.test'},{kind:'quote',name:'이전 인용 이름',quote:'인용'}]}];d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',sharedMappings:[{id:'a',uid:'owner',content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],answers:[],map:{revision:4}},node=sharedGraph(opening,'problem-solving').nodes.find(n=>n.material);
  const f=await projectFixture(opening,'member',{call:async()=>({map:{revision:5}})});await f.click('idea-view','materials');await f.dataClick({sourceToggle:'node:'+node.id});assert.doesNotMatch(f.app.innerHTML,/material-add|material-edit|material-remove|material-rename/);assert.match(f.app.innerHTML,/data-locate/);
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,node.id);assert.match(f.app.innerHTML,/aria-label="사진 편집"/);assert.match(f.app.innerHTML,/aria-label="파일 수정" title="이름 바꾸기"/);
  for(const index of ['2','3']){await f.click('material-edit',undefined,node.id,{index});assert.doesNotMatch(f.app.innerHTML,/name="name"/);await f.click('material-cancel');}

@@ -47,7 +47,11 @@ const ICONS = {
   highlighter:'<path d="m14 3 7 7-9 9H5v-7l9-9ZM5 16l3 3m-5 2h8m3-14 3 3"/>',
   next:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
-  check:'<path d="m5 12 4 4L20 5"/>',triangle:'<path d="M12 5 4.5 18.5h15z"/>',alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v.1"/>',
+  check:'<path d="m5 12 4 4L20 5"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  book:'<path d="M4 19V5a2 2 0 0 1 2-2h14v14H6a2 2 0 0 0-2 2Zm0 0a2 2 0 0 0 2 2h14"/>',
+  warning:'<path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v4m0 4v.1"/>',
+  tag:'<path d="M3 12V3h9l9 9-9 9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',triangle:'<path d="M12 5 4.5 18.5h15z"/>',alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v.1"/>',
   spark:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/>'
 };
 const icon=name=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.map}</svg>`;
