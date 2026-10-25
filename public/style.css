@@ -1516,3 +1516,5 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .evidence-type-icon svg,.evidence-type-label svg{width:13px;height:13px}
 .evidence-type[class*="evidence-kind-"] select{padding-left:25px!important;font-weight:500!important}
 .evidence-type-label{display:inline-flex;align-items:center;gap:4px;background:var(--kind-bg,#f0f2f5);color:var(--kind-ink,#58667a);font-weight:500}
+.link-preview{display:block;min-height:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}.link-preview:empty{display:none}
+.material-link-card .material-link-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px;color:var(--muted);line-height:1.5}
