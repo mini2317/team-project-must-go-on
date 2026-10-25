@@ -1,3 +1,4 @@
+import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
@@ -21,7 +22,7 @@ const sources=await Promise.all(assets.map(async file=>{
   // Browsers get the session definition and the HISTRON node files inlined, so no JSON-module import support is needed.
   if(file==='project-types.mjs'){const imports=[...source.matchAll(/^import (\w+) from '\.\/([\w/-]+\.json)' with \{type:'json'\};$/gm)];if(!imports.some(m=>m[2]==='session-definition.json'))throw new Error('project-types.mjs: session definition import not found');let out=source;for(const [line,name,path] of imports)out=out.replace(line,`const ${name}=${JSON.stringify(JSON.parse(await readFile(`functions/${path}`,'utf8')))};`);return out;}
   // Node colors are declared once in HISTRON; the stylesheet gets one rule per role for map cards and link symbols.
-  if(file==='style.css'){const marker='/* HISTRON node colors (filled in by the build from functions/histron/) */',dir='functions/histron',nodes=(await Promise.all((await readdir(dir)).filter(f=>f.endsWith('.json')).sort().map(async f=>JSON.parse(await readFile(`${dir}/${f}`,'utf8'))))).filter(n=>n.role);if(!source.includes(marker))throw new Error('style.css: HISTRON marker not found');return source.replace(marker,nodes.filter(n=>n.colors).map(({role,colors:c})=>`.cloud-map-node.role-${role},.elab-card.role-${role}{--node-head:${c.head};--node-ink:${c.ink};--node-line:${c.line}}.neighbor-symbol.role-${role}{background:${c.head};color:${c.ink}}`).join('\n'));}
+  if(file==='style.css'){const marker='/* HISTRON node colors (filled in by the build from functions/histron/) */',dir='functions/histron',nodes=(await Promise.all((await readdir(dir)).filter(f=>f.endsWith('.json')).sort().map(async f=>JSON.parse(await readFile(`${dir}/${f}`,'utf8'))))).filter(n=>n.role);if(!source.includes(marker))throw new Error('style.css: HISTRON marker not found');return source.replace(marker,nodes.filter(n=>n.colors).map(({role,colors:c})=>`.cloud-map-node.role-${role},.elab-card.role-${role}{--node-head:${c.head};--node-ink:${c.ink};--node-line:${c.line}}.neighbor-symbol.role-${role}{background:${c.head};color:${c.ink}}`).join('\n')+'\n'+EVIDENCE_TYPES.map(({id,colors:c})=>`.evidence-kind-${id}{--kind-bg:${c.bg};--kind-ink:${c.ink}}`).join('\n'));}
   return vendor?source.replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\/firebase-app\.js/g,'./firebase-app.js').replace(/^\/\/# sourceMappingURL=.*$/gm,''):source;
 }));
 const version=createHash('sha256').update(sources.join('\0')).digest('hex').slice(0,12);

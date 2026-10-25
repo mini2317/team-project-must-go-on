@@ -1,4 +1,4 @@
-import {validEvidenceType} from './evidence-types.mjs';
+import {validEvidenceType,validTargets} from './evidence-types.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
@@ -48,7 +48,7 @@ export function preparationInput(value,raw) {
   if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
 
-  if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','근거의 대상 답변을 확인해 주세요.');
+  if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','자료를 붙일 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
     object(span,['label','start','end',...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)?['parent','referenceId']:[])]);
     if(span.referenceId!==undefined&&(!(['technology','flow'].includes(span.label)||span.label==='effect'&&value.schema===AGENDA_SCHEMA&&value.topology==='solution-details-v2')||typeof span.referenceId!=='string'||span.referenceId.length>300))error('invalid-argument','공유할 노드를 확인해 주세요.');
@@ -65,7 +65,7 @@ export function preparationInput(value,raw) {
 function materialsInput(value,count){
   if(!Array.isArray(value)||!value.length||value.length>10||value.length!==count)error('invalid-argument','자료 항목을 확인해 주세요.');
   // A page needs a description or at least one block; the description is optional when there are blocks.
-  return value.map(page=>{object(page,['blocks','text','target','id','sourceId','usage','category']);if(page.category!==undefined&&!validEvidenceType(page.category))error('invalid-argument','자료 성격을 확인해 주세요.');if(page.usage!==undefined&&(typeof page.usage!=='string'||page.usage.length>2000))error('invalid-argument','근거로 말하려는 내용을 2,000자 이내로 적어 주세요.');for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','근거의 대상 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim()&&!page.usage?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),...(page.category?{category:{...page.category}}:{}),blocks:page.blocks.map(blockInput)};});
+  return value.map(page=>{object(page,['blocks','text','target','id','sourceId','usage','category']);if(page.category!==undefined&&!validEvidenceType(page.category))error('invalid-argument','자료 성격을 확인해 주세요.');if(page.usage!==undefined&&(typeof page.usage!=='string'||page.usage.length>2000))error('invalid-argument','자료 설명은 2,000자 이내로 적어 주세요.');for(const key of ['id','sourceId'])if(page[key]!==undefined&&(typeof page[key]!=='string'||!page[key]||page[key].length>600))error('invalid-argument','자료 출처를 확인해 주세요.');if(page.target!==undefined){object(page.target,['role','index']);if(![...preparationDefinition(AGENDA_SCHEMA).map(i=>i.id)].includes(page.target.role)||!Number.isSafeInteger(page.target.index)||page.target.index<0||page.target.index>99)error('invalid-argument','자료를 붙일 답변을 확인해 주세요.');}if(!Array.isArray(page.blocks)||page.blocks.length>10||page.text!==undefined&&(typeof page.text!=='string'||page.text.length>2000)||!page.blocks.length&&!page.text?.trim()&&!page.usage?.trim())error('invalid-argument','자료 항목을 확인해 주세요.');return {...(page.id?{id:page.id}:{}),...(page.sourceId?{sourceId:page.sourceId}:{}),...(page.text?.trim()?{text:page.text}:{}),...(page.target?{target:{...page.target}}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),...(page.category?{category:{...page.category}}:{}),blocks:page.blocks.map(blockInput)};});
 }
 function blockInput(m){
     object(m,['kind','text','url','quote','source','file','name']);if(m.name!==undefined&&(typeof m.name!=='string'||!m.name.trim()||m.name.length>200))error('invalid-argument','자료 이름을 확인해 주세요.');
@@ -168,9 +168,9 @@ export async function handleWorkspace(request,db,services={}) {
   }
   const profile=(await profileRef.get()).data();onboard(profile);
   if(action==='evidence.classify'){
-    object(input,['projectId','material']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
-    const material=materialsInput([input.material],1)[0];if(!services.classifyEvidence)error('failed-precondition','근거 자동 분류를 연결하지 못했어요.');
-    const result=await services.classifyEvidence(material);joined((await ref.get()).data(),uid);return result;
+    object(input,['projectId','material','targets']);if(input.targets!==undefined&&!validTargets(input.targets))error('invalid-argument','자료를 붙인 노드를 확인해 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
+    const material=materialsInput([input.material],1)[0];if(!services.classifyEvidence)error('failed-precondition','자료 성격 자동 분류를 연결하지 못했어요.');
+    const result=await services.classifyEvidence(material,input.targets||[]);joined((await ref.get()).data(),uid);return result;
   }
   if(action==='sources.attach'||action==='sources.detach'){
     object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision','usage']);if(input.usage!==undefined&&(typeof input.usage!=='string'||input.usage.length>2000))error('invalid-argument','이 자료로 무엇을 말하려는지 2,000자 이내로 적어 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
@@ -300,7 +300,7 @@ export async function handleWorkspace(request,db,services={}) {
           else if(!block.file.path.startsWith(`projects/${id}/files/${uid}/`))error('permission-denied','직접 올린 프로젝트 파일을 골라 주세요.');
         }
         if(nodeRole(node)!=='evidence'){
-          if(pending)error('failed-precondition','회의 준비에서 이 답변의 근거를 추가해 주세요.');
+          if(pending)error('failed-precondition','회의 준비에서 이 답변에 관련 자료를 붙여 주세요.');
           if(!material.text.trim()&&!material.blocks.length)error('invalid-argument','자료를 넣어 주세요.');
           const nodeId='added:'+randomBytes(12).toString('hex'),content=material.text||material.blocks.map(b=>b.file?.name||b.url||b.quote||'').join('\n');
           update={mapNodes:{...project.mapNodes,[nodeId]:{role:'evidence',content,material,from:[],to:[node.id],by:uid,createdAt:now}},...logged(project,uid,now,{type:'node.add',after:[{id:nodeId,label:'자료',content}]})};

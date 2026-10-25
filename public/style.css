@@ -1508,3 +1508,11 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .source-library>header.data-page-heading{display:flex;justify-content:flex-start;gap:16px}.source-library>header.data-page-heading>h2{margin-right:auto}.source-library>header.data-page-heading>.evidence-auto{margin-left:0!important}.source-library>header.data-page-heading>.primary{margin-left:0}
 @media(max-width:700px){.library-detail>header{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:start}.library-detail>header>span:first-child{grid-column:1;grid-row:1}.library-detail>header>h3{grid-column:2 / -1;grid-row:1;font-size:15px;line-height:1.65;min-width:0;overflow-wrap:anywhere}.library-detail>header>.evidence-type{grid-column:2;grid-row:2;justify-self:start;margin:0!important}.library-detail>header>.library-edit{grid-column:3;grid-row:2;align-self:center}}
 @media(max-width:600px){.source-editor .block-adds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.source-editor .block-adds>.block-add{justify-content:center;text-align:center;margin:0}}
+/* Material character: each kind carries its own color (filled in by the build) and icon. */
+.evidence-type select{background:var(--kind-bg,#f0f2f5)!important;color:var(--kind-ink,#58667a)!important}
+.evidence-type{color:var(--kind-ink,#58667a)}
+.evidence-type-icon{position:absolute;left:7px;top:50%;display:flex;transform:translateY(-50%);pointer-events:none}
+.evidence-type-icon:empty{display:none}
+.evidence-type-icon svg,.evidence-type-label svg{width:13px;height:13px}
+.evidence-type[class*="evidence-kind-"] select{padding-left:25px!important;font-weight:500!important}
+.evidence-type-label{display:inline-flex;align-items:center;gap:4px;background:var(--kind-bg,#f0f2f5);color:var(--kind-ink,#58667a);font-weight:500}
