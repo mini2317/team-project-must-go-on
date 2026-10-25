@@ -181,3 +181,16 @@ test('every discussion card takes a KINEXIN look with its own icon and color, an
  const html=renderAgendaDeck({cards:[...cards,{id:'review:x',subSession:'revisit',title:'다시 보기',question:'다시 볼까요?',source:'보류한 판단'},{id:'review:y',subSession:'revisit',title:'보류한 판단 다시 보기',question:'다시 볼까요?',source:'보류한 판단'}],owner:true,t:x=>x,esc:String,icon:n=>`<i data-icon="${n}"></i>`});
  assert.match(html,/class="discussion-look-problem-definition"[^>]*><i data-icon="problem">/);assert.match(html,/<article class="agenda-card discussion-look-revisit"[\s\S]*?<span class="discussion-kind"><i data-icon="history"><\/i>보류한 판단 다시 보기<\/span>/);
 });
+
+test('the outline reads as connected prose: details stay with their solution, only 보류 is marked, prompts carry the draft',async()=>{
+ const {outlineMarkdown}=await import('../public/outline-markdown.mjs'),{documentPrompt}=await import('../public/document-prompt.mjs');
+ const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+ const g={nodes:[{id:'p',role:'problem',content:'팀 회의 시간이 매번 안 맞는다',decision:{status:'accepted'},evidence:[{id:'src',usage:'설문에서 15명이 일정 조율이 힘들다고 답했다',material:{category:{kind:'support'},blocks:[{kind:'link',url:'https://forms.example.test/s'}]}}]},{id:'s',role:'solution',content:'투표로 회의 시간을 정한다'},{id:'s2',role:'solution',content:'고정 회의 시간',decision:{status:'deferred',reason:'동의 필요'}},{id:'e',role:'effect',content:'결정이 빨라진다'},{id:'tc',role:'technology',content:'Firebase Functions'},{id:'x',role:'effect',content:'임시',temporary:true}],
+  edges:[{from:'p',to:'s'},{from:'p',to:'s2'},{from:'s',to:'e'},{from:'s',to:'tc'}]};
+ const outline={sections:[{title:'문제',nodeIds:['p']},{title:'해결',nodeIds:['s','s2','tc','e','x']},{title:'빈 장',nodeIds:[]}]},md=outlineMarkdown(outline,g,{title:'회의 시간',t});
+ assert.match(md,/^# 회의 시간\n\n## 1\. 문제\n\n팀 회의 시간이 매번 안 맞는다\.\n\n> \*\*뒷받침 근거\*\* · 설문에서 15명이 일정 조율이 힘들다고 답했다 — \[forms\.example\.test\]\(https:\/\/forms\.example\.test\/s\)/);
+ assert.match(md,/그래서 투표로 회의 시간을 정한다\. 사용 기술: Firebase Functions\. 이렇게 하면 결정이 빨라진다\.\n\n다른 방법으로 ‘고정 회의 시간’도 검토했다\. _\(보류: 동의 필요\)_/);
+ assert.doesNotMatch(md,/임시|아직 정하지/);assert.match(md,/## 3\. 빈 장\n\n_이 장에 담은 노드가 없어요\._/);
+ const alone=outlineMarkdown({sections:[{title:'해결',nodeIds:['s']}]},g,{t});assert.match(alone,/‘팀 회의 시간이 매번 안 맞는다’ 문제를 풀기 위해 투표로 회의 시간을 정한다\./,'a solution without its problem names it');
+ for(const format of ['report','ppt']){const p=documentPrompt(outline,g,{format,markdown:md,t});assert.match(p,/<draft-markdown>[\s\S]*그래서 투표로[\s\S]*<\/draft-markdown>[\s\S]*<project-data>/);assert.match(p,format==='report'?/보고서를 써 주세요/:/발표 자료\(PPT\)/);}
+});

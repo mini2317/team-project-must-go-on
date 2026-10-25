@@ -1538,3 +1538,11 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .main-discussions>button[class*="discussion-look-"]>.icon:first-child{box-sizing:content-box;padding:7px;border-radius:8px;background:var(--look-bg);color:var(--look-ink)}
 .discussion-mark{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--look-bg);color:var(--look-ink)}.discussion-mark svg{width:14px;height:14px}
 .agenda-queue article .discussion-mark{vertical-align:-6px;margin-right:8px}
+.schedule-import-list li.schedule-import-month{display:block;padding:10px 2px 2px;border:0;background:none;font-size:12px;font-weight:600;color:var(--muted)}
+.schedule-import-term>span{flex:1 1 220px;line-height:1.6}
+.schedule-import-list li small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.outline-document{max-height:62vh;overflow:auto;padding:20px 24px;border:1px solid var(--line);border-radius:8px;background:#fff;line-height:1.75;font-size:15px}
+.outline-document h1{font-size:20px;margin:0 0 12px}.outline-document h2{font-size:16px;margin:22px 0 6px}.outline-document p{margin:8px 0}
+.outline-document blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid #c9d3e6;background:#f7f9fc;color:#46536b;font-size:14px}
+.outline-document em{color:#8a5212;font-style:normal}
+.document-prompt>header>p{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
