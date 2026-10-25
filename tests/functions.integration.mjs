@@ -825,6 +825,8 @@ test('domain discussions publish multiple branches, reuse teammate sources, shar
 test('evidence types are optional metadata with member/revision checks and classification requires the secret-enabled endpoint',async()=>{
  const owner=await savedUser('evidencetypes'),outsider=await savedUser('evidenceoutsider'),projectId=(await call(owner,'projects.create',{name:'분류 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  const material={text:'공식 API 사용법',blocks:[{kind:'link',url:'https://example.test/docs'}],category:{kind:'technical',manual:true}};
+ await rejects(call(null,'links.preview',{projectId,url:'https://example.com/'}),'UNAUTHENTICATED');await rejects(call(outsider,'links.preview',{projectId,url:'https://example.com/'}),'PERMISSION_DENIED');
+ for(const url of ['http://127.0.0.1:5301/','http://169.254.169.254/latest/meta-data','http://localhost/','https://u:p@example.com/'])await rejects(call(owner,'links.preview',{projectId,url}),'INVALID_ARGUMENT');await rejects(call(owner,'links.preview',{projectId,url:'ftp://example.com/'}),'INVALID_ARGUMENT');
  await rejects(call(null,'evidence.classify',{projectId,material}),'UNAUTHENTICATED');await rejects(call(outsider,'evidence.classify',{projectId,material}),'PERMISSION_DENIED');
  await rejects(call(owner,'evidence.classify',{projectId,material:{...material,category:{kind:'forged',manual:true}}}),'INVALID_ARGUMENT');
  for(const targets of [[{label:'문제',content:'x'.repeat(2001)}],[{label:'문제',content:'a',role:'problem'}],Array(4).fill({label:'',content:'a'}),'문제'])await rejects(call(owner,'evidence.classify',{projectId,material,targets}),'INVALID_ARGUMENT');
