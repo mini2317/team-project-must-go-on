@@ -33,6 +33,13 @@ export function agendaCards(opening,projectType){
     for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.title,reason:'',recommended:false});}
     for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
   }
+  if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
+    for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){
+      const solution=graph.nodes.find(n=>n.id===edge.from);
+      for(const [role,title,question,semanticCheck] of [['dataPlan','데이터 확보 계획','필요한 데이터를 어디서 어떻게 확보하나요?','training'],['contribution','새롭게 제공하는 가치','기존 기술을 활용해 무엇을 새롭게 제공하나요?','reuse']])
+        if(!cards.some(c=>c.id===`question:${solution.id}:${technology.id}:${role}`))cards.push({id:`question:${solution.id}:${technology.id}:${role}`,role,targetId:technology.id,scopeId:solution.id,title,question,source:technology.content,sourceLabel:'사용 기술',context:solution.content,semanticCheck,directOnly:true,recommended:false});
+    }
+  }
   for(const node of graph.nodes){
     // Notes only become agendas when someone explicitly chooses a discussion type from the map.
     if(node.kind==='memo'){
@@ -78,8 +85,15 @@ export function agendaCards(opening,projectType){
       cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});
     }
   }
-  return cards;
+  const unique=[...new Map(cards.map(c=>[c.id,c])).values()];
+  if(currentRecommendations(opening)){
+    const ranked=new Map(opening.agendaRecommendations.cards.map((r,i)=>[r.id,{...r,rank:i}]));
+    return unique.map(c=>ranked.has(c.id)?{...c,...ranked.get(c.id),directOnly:false,recommended:true}:{...c,recommended:false}).sort((a,b)=>(a.rank??999)-(b.rank??999));
+  }
+  return unique;
 }
+export const currentRecommendations=opening=>!!opening?.agendaRecommendations&&opening.agendaRecommendations.mapRevision===(opening.map?.revision||0)&&opening.agendaRecommendations.boardRevision===(opening.board?.revision||0)&&opening.agendaRecommendations.meetingRevision===(opening.meeting?.revision||0)&&(opening.agendaRecommendations.roundId||null)===(opening.roundId||null)&&(opening.agendaRecommendations.requirementsRevision||0)===(opening.requirements?.revision||0)&&opening.agendaRecommendations.meetingId===(opening.meeting?.id||null);
+
 
 // A paused meeting keeps its current agendas available even if their original gap has changed.
 export function preparationCards(opening,projectType){
