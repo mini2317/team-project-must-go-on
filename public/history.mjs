@@ -41,6 +41,7 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
     out.push('',`### ${t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})} — ${status(root?.status)}${because(root?.reason)}`);
     for(const n of inFlowOrder(model,own.filter(n=>n.candidateId===c.id)))out.push(n.temporary?`- ${label(n)}: (${t('비어 있음')})`:`- ${label(n)}: ${one(nodeText(n))} → ${status(n.decision?.status)}${n.record?.whole||meeting.decisions[n.id]?.reason===root?.reason?'':because(meeting.decisions[n.id]?.reason)}`);
   });
+  const supports=model.nodes.flatMap(n=>(n.evidence||[]).map(e=>`- ${label(n)} ‘${one(n.content)}’: ${one(e.usage||e.material.text||t('참고자료'))}${e.material.blocks?.length?' / '+e.material.blocks.map(b=>b.url||b.file?.name||b.source||b.quote||'').filter(Boolean).join(' / '):''}`));if(supports.length)out.push('',`## ${t('근거')}`,...supports);
   const changes=[...judged.filter(n=>prior[n.id]&&prior[n.id].status!==n.decision?.status).map(n=>`- ${label(n)}: ${status(prior[n.id].status)} → ${status(n.decision?.status)}`),
     ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.content!==undefined).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);if(!n||n.removed)return '';return edit.filled||!original.get(id)?`- ${label(n)} ${t('빈 칸 채움')}: "${one(edit.content)}"`:`- ${label(n)} ${t('문구 수정')}: "${one(original.get(id))}" → "${one(edit.content)}"`;}).filter(Boolean),
     ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.material).map(([id])=>`- ${label(model.nodes.find(n=>n.id===id)||{})} ${t('사진 변경')}`),

@@ -155,3 +155,16 @@ test('a reused effect behind its solution keeps a short return curve inside the 
  const points=fixedRoute(a,b,'right').match(/-?[\d.]+/g).map(Number);
  assert.deepEqual(points,[750,100,774,100,20,286,44,286]);
 });
+
+
+test('a reused source has an independent statement at each use and preserves legacy descriptions',async()=>{
+ const d=prepared(),source={text:'설문 원본',blocks:[{kind:'link',url:'https://example.test/survey'}]};
+ d.materials=[{...source,sourceId:'survey',usage:'응답에서 비교의 어려움을 확인했다',target:{role:'problem',index:0}},{...source,sourceId:'survey',usage:'비교 도구에 대한 기대를 확인했다',target:{role:'effect',index:0}}];
+ const input=formSubmission(d),saved=preparationInput(input.preparation,input.answer);assert.equal(saved.materials[0].usage,d.materials[0].usage);
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(d)],map:{resources:{survey:{revision:1,material:source}}}},model=preparationGraph(opening,'problem-solving');
+ const p=model.nodes.find(n=>n.role==='problem'),effect=model.nodes.find(n=>n.role==='effect');assert.equal(p.evidence[0].usage,d.materials[0].usage);assert.equal(effect.evidence[0].usage,d.materials[1].usage);assert.deepEqual(p.evidence[0].material,source);
+ const catalog=graphResources(model,opening.map.resources);assert.equal(catalog.length,1);assert.equal(catalog[0].uses.length,2);assert.equal(catalog[0].uses[1].usage,d.materials[1].usage);assert.equal(catalog[0].material.usage,undefined);
+ const {documentPrompt}=await import('../public/document-prompt.mjs');const prompt=documentPrompt({sections:[{title:'문제',nodeIds:[p.id]}]},model);assert.ok(prompt.includes(d.materials[0].usage));
+ const bad=structuredClone(saved);bad.materials[0].usage='';assert.throws(()=>preparationInput(bad,input.answer),/무엇을 말하려는지/);bad.stage='write';assert.doesNotThrow(()=>preparationInput(bad,input.answer));bad.materials[0].usage='x'.repeat(2001);assert.throws(()=>preparationInput(bad,input.answer));
+ const legacy=structuredClone(saved);legacy.materials.forEach(m=>delete m.usage);assert.doesNotThrow(()=>preparationInput(legacy,input.answer));
+});
