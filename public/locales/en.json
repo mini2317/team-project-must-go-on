@@ -1041,5 +1041,6 @@
   "내용 수정": "Edit content",
   "구체화할 해결법": "Solutions to elaborate",
   "해결법을 하나 이상 골라 주세요.": "Choose at least one solution.",
-  "이 판단을 설명하는 내용": "Explanation for this point"
+  "이 판단을 설명하는 내용": "Explanation for this point",
+  "맵에서 연결할 노드를 눌러 주세요.": "Click a node on the map to connect it."
 }
