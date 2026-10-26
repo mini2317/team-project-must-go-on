@@ -30,6 +30,16 @@ test('a goal previews its work first, edits tasks explicitly, and proceeds witho
  await click({},'data-goal-adjust');await click({},'data-goal-review');assert.match(root.innerHTML,/준비할 내용을 하나 이상 추가해 주세요/);assert.match(root.innerHTML,/data-goal-add/);empty.dispose();
 });
 
+test('the creation goal step reuses the goal flow without empty dates or pre-project Jev calls',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs');const handlers={},saved=[];let returned=0,cached;
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const c=mountGoalPlanner(root,{...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,save:async input=>{saved.push(input);return {board:{...input.value,revision:1}};}});
+ const click=async(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
+ assert.match(root.innerHTML,/data-goal-back/);await click({goalPreset:'proposal'});assert.match(root.innerHTML,/만들기/);assert.doesNotMatch(root.innerHTML,/data-goal-field="eventId"/);
+ await click({},'data-goal-adjust');assert.doesNotMatch(root.innerHTML,/data-goal-suggest/);await click({},'data-goal-back');assert.match(root.innerHTML,/이 목표로 준비할까요/);await click({},'data-goal-back');assert.equal(cached.choosing,true);assert.match(root.innerHTML,/data-goal-preset/);
+ await click({},'data-goal-back');assert.equal(returned,1);await click({goalPreset:'implementation'});await click({},'data-goal-save');assert.equal(saved.length,1);assert.equal(saved[0].value.goals[0].kind,'implementation');c.dispose();
+});
+
 test('slides show roles and related problems, keep references, and save additions/removals without copying graph text',async()=>{
  const graph={nodes:[{id:'p',role:'problem',kind:'element',label:'문제',content:'팀의 판단이 늦다'},{id:'s',role:'solution',kind:'element',label:'해결법',content:'비교 기준을 공유한다'}],edges:[{from:'p',to:'s'}]},value={revision:4,sections:[]},handlers={},remembered=[],saved=[];
  const actions={innerHTML:''},preview={value:''},root={innerHTML:'',querySelector:s=>s==='[data-data-actions]'?actions:s==='[data-prompt-text]'?preview:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};

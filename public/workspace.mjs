@@ -377,14 +377,31 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];
     translationControls();contentTranslations.refresh();
   }
-  function renderCreation() {
-    const step=creation.step,kind=projectKind(creation.projectType),previousStep=creation.renderedStep??step;creation.renderedStep=step;
-    const progress=['제목','목표','초대'].map((label,index)=>`<li class="${index<step?'passed':''}" ${index===step?'aria-current="step"':''}><span class="creation-step-index">0${index+1}</span><strong>${t(label)}</strong>${index<step?`<small>${esc(index===0?creation.name:t(kind.label))}</small>`:''}</li>`).join('');
-    const field=step===0?`<input name="name" aria-labelledby="creation-question" maxlength="100" placeholder="${t('예: 공개SW 4조')}" autocomplete="off" value="${esc(creation.name)}" required>`:step===1?`<fieldset class="type-options" aria-labelledby="creation-question">${PROJECT_TYPES.map(type=>`<label class="type-choice"><input type="radio" name="projectType" value="${type.id}" ${kind?.id===type.id?'checked':''}><span>${icon(type.id==='game'?'game':'problem')}<strong>${t(type.label)}</strong><small>${t(type.description)}</small></span></label>`).join('')}</fieldset><div class="creation-first-question" ${kind?'':'hidden'}><span>${t('함께 생각할 질문')}</span><p data-first-question>${esc(translateQuestion(kind?.question||'',t))}</p></div>`:`<p class="creation-hint">${t('초대 코드나 링크를 팀원에게 전달하세요. 나중에 초대해도 괜찮아요.')}</p>${creation.invite?inviteFields(creation.invite):`<button type="button" data-workspace-action="creation-invite">${t('초대 다시 시도')}</button>`}`;
-    paint(renderCreation,t('새 프로젝트'),`<section class="project-creation"><header class="creation-header"><div class="creation-track" style="--creation-step:${step}"><span class="creation-pill" aria-hidden="true"></span><ol class="creation-progress" aria-label="${t('프로젝트 만들기 진행')}">${progress}</ol></div></header><form data-workspace-form="create" data-request-id="${creation.requestId}" class="creation-panel"><h2 id="creation-question">${t(['프로젝트 제목을 정해 주세요.','어떤 소프트웨어를 만들 건가요?','함께할 팀원을 초대하세요.'][step])}</h2>${field}<p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="creation-actions">${step===1?`<button type="button" class="creation-previous" data-workspace-action="creation-back">← ${t('이전')}</button>`:''}<button type="submit" class="primary">${t(step===0?'다음':step===1?'만들고 다음으로':'논의 준비하기')} ${icon('next')}</button></footer></form></section>`);
-    if(previousStep!==step&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)app.querySelector('.creation-pill').animate?.([{transform:`translateX(${previousStep*100}%)`},{transform:`translateX(${step*100}%)`}],{duration:360,easing:'cubic-bezier(.22,.68,0,1)'});
-    app.querySelector(step===0?'[name="name"]':step===1?'input:checked, [name="projectType"]':'button[type="submit"]').focus();
+  async function createWithGoal(input){
+    const draft=creation,version=epoch,uid=state.user?.uid,goal=input.value.goals.find(g=>g.id===input.value.focusGoalId);
+    if(!draft||!goal||busy)throw Error(t('준비 목표를 확인해 주세요.'));
+    draft.goal=structuredClone(goal);busy=true;
+    try{
+      const result=await call('projects.create',{name:draft.name,projectType:'problem-solving',requestId:draft.requestId,preparationGoal:draft.goal});
+      if(version!==epoch||creation!==draft||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));
+      draft.project=result.project;draft.step=2;
+      try{draft.invite=await call('invites.create',{projectId:draft.project.id});}catch(error){draft.inviteError=errorText(error);}
+      if(version!==epoch||creation!==draft||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));
+      renderCreation();if(draft.inviteError)message(draft.inviteError);
+      return {board:{...input.value,revision:1}};
+    }catch(error){throw Error(errorText(error));}finally{busy=false;}
   }
+  function renderCreation() {
+    goalController?.dispose();goalController=null;
+    const step=creation.step,previousStep=creation.renderedStep??step;creation.renderedStep=step;
+    const progress=['제목','목표','초대'].map((label,index)=>`<li class="${index<step?'passed':''}" ${index===step?'aria-current="step"':''}><span class="creation-step-index">0${index+1}</span><strong>${t(label)}</strong>${index<step?`<small>${esc(index===0?creation.name:creation.goal?.title||'')}</small>`:''}</li>`).join('');
+    const panel=step===1?'<section class="creation-panel creation-goals"><div data-creation-goal></div></section>':`<form data-workspace-form="create" data-request-id="${creation.requestId}" class="creation-panel"><h2 id="creation-question">${t(step===0?'프로젝트 제목을 정해 주세요.':'함께할 팀원을 초대하세요.')}</h2>${step===0?`<input name="name" aria-labelledby="creation-question" maxlength="100" placeholder="${t('예: 공개SW 4조')}" autocomplete="off" value="${esc(creation.name)}" required>`:`<p class="creation-hint">${t('초대 코드나 링크를 팀원에게 전달하세요. 나중에 초대해도 괜찮아요.')}</p>${creation.invite?inviteFields(creation.invite):`<button type="button" data-workspace-action="creation-invite">${t('초대 다시 시도')}</button>`}` }<p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="creation-actions"><button type="submit" class="primary">${t(step===0?'다음':'논의 준비하기')} ${icon('next')}</button></footer></form>`;
+    paint(renderCreation,t('새 프로젝트'),`<section class="project-creation"><header class="creation-header"><div class="creation-track" style="--creation-step:${step}"><span class="creation-pill" aria-hidden="true"></span><ol class="creation-progress" aria-label="${t('프로젝트 만들기 진행')}">${progress}</ol></div></header>${panel}</section>`);
+    if(step===1){const draft=creation;goalController=mountGoalPlanner(app.querySelector('[data-creation-goal]'),{opening:{board:{revision:0,events:[],conditions:[],goals:[]}},projectType:'problem-solving',owner:true,creation:true,cached:draft.goalDraft,remember:value=>{if(creation===draft)draft.goalDraft=value;},onBack:()=>{if(creation===draft){draft.step=0;renderCreation();}},save:createWithGoal,t,esc,icon});}
+    if(previousStep!==step&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)app.querySelector('.creation-pill').animate?.([{transform:`translateX(${previousStep*100}%)`},{transform:`translateX(${step*100}%)`}],{duration:360,easing:'cubic-bezier(.22,.68,0,1)'});
+    if(step!==1)app.querySelector(step===0?'[name="name"]':'button[type="submit"]').focus();
+  }
+
   const activeAgendas=()=>opening?.agendas?.length?opening.agendas:opening?.agenda?[opening.agenda]:[];
   const activeAgenda=()=>activeAgendas().find(a=>a.id===selectedAgenda)||activeAgendas()[0];
   const agendaIdFor=answer=>answer?.agendaId||answer?.agenda?.id||(activeAgendas().length===1?activeAgendas()[0].id:null);
@@ -474,7 +491,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function renderDiscussion(){
     if(opening&&!planning()&&opening.phase!=='preparing'&&(project.projectType==='problem-solving'||opening.schema==='purpose-v1'))ensureFirstDraft();
-    return `<section class="project-session-view">${planning()||opening?.phase==='preparing'?'<div data-goal-planner></div>':''}<div class="discussion-layout"><aside class="discussion-flow" data-discussion-flow data-stage="${discussionStage()}">${discussionFlow()}</aside><div class="discussion-content">${renderSession()}</div></div></section>`;
+    return `<section class="project-session-view">${!opening?.board?.goals?.length&&opening?.meeting?.phase!=='active'?`<aside class="discussion-goal-guide"><p>${t(project.ownerId===state.user.uid?'추천받기 전에 프로젝트 목표를 정해 주세요.':'프로젝트 소유자가 목표를 정하면 목표에 맞는 논의를 추천해요.')}</p>${project.ownerId===state.user.uid?`<button type="button" data-workspace-action="goal-setup">${t('목표 정하기')} ${icon('next')}</button>`:''}</aside>`:''}<div class="discussion-layout"><aside class="discussion-flow" data-discussion-flow data-stage="${discussionStage()}">${discussionFlow()}</aside><div class="discussion-content">${renderSession()}</div></div></section>`;
   }
   const preparationNotice=()=>`<section data-meeting-notice class="meeting-paused" ${opening.meeting?.phase==='preparing'?'':'hidden'}><p>${t('준비를 바꾸고 있어요. 다시 시작하면 수정한 답변을 회의에 반영해요.')}</p>${project.ownerId===state.user.uid&&activeAgendas().length?`<button class="text" data-workspace-action="meeting-agendas">${t('안건 바꾸기')}</button>`:''}</section>`;
   function renderSession(){
@@ -765,7 +782,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='profile'){openSettings();return;}
     if(action==='back-to-invite'){backToInvite();return;}
     if(action==='profile-cancel'){editing=false;await refresh();return;}
-    if(action==='create'){creation??={name:'',projectType:'',step:0,requestId:crypto.randomUUID()};renderCreation();return;}
+    if(action==='goal-setup'){projectTab='board';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=board`);renderProject();app.querySelector('[data-goal-planner]')?.scrollIntoView?.({block:'start'});return;}
+    if(action==='create'){creation??={name:'',step:0,requestId:crypto.randomUUID(),goalDraft:null};renderCreation();return;}
     if(action==='creation-back'){creation.step=0;renderCreation();return;}
     if(action==='join'){modal();return;}
     if(action==='modal-close'){app.querySelector('#workspace-dialog').close();return;}
@@ -824,9 +842,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(settingsDraft&&event.target.closest('[data-workspace-form="settings"]')){const key=event.target.name;if(key.startsWith('public-'))settingsDraft.visibility[key.slice(7)]=event.target.checked;else if(['name','email','github','phone','studentId'].includes(key))settingsDraft[key]=event.target.value;syncSettingsBar();}
     if(event.target.dataset?.meetingEditor)fitEditor(event.target);
     if(event.target.name==='answer'&&event.target.closest('[data-workspace-form="opening"]'))answerDraft=event.target.value;
-    if(creation&&event.target.closest('[data-workspace-form="create"]')&&['name','projectType'].includes(event.target.name)){
+    if(creation&&event.target.closest('[data-workspace-form="create"]')&&event.target.name==='name'){
       creation[event.target.name]=event.target.value;
-      if(event.target.name==='projectType'){const preview=app.querySelector('[data-first-question]');preview.textContent=translateQuestion(projectKind(creation.projectType)?.question||'',t);preview.parentElement.hidden=false;}
     }
   });
   app.addEventListener('focusout',async event=>{
@@ -861,10 +878,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(kind==='create'){
       if(!creation||form.dataset.requestId!==creation.requestId)return;
       if(creation.step===2){location.assign(`?workspace=${creation.project.id}&tab=sessions`);return;}
-      const field=creation.step===0?'name':'projectType';creation[field]=data[field]||'';
+      if(creation.step!==0)return;creation.name=data.name||'';
       if(!creation.name.trim()){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent=t('프로젝트 이름을 입력해 주세요.');return;}
       if(creation.step===0){creation.step=1;renderCreation();return;}
-      if(!projectKind(creation.projectType)){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent=t('게임 또는 문제 해결을 선택해 주세요.');return;}
     }
     if(kind==='project-transfer'){
       if(project.ownerId!==state.user.uid||!members.some(m=>m.uid===data.newOwnerUid&&m.uid!==state.user.uid))return;
@@ -902,7 +918,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(kind==='project-name'){const result=await call('projects.rename',{projectId:project.id,name:data.projectName,expectedRevision:Number(form.dataset.revision)});if(version===epoch){project=result.project;projects=projects.map(p=>p.id===project.id?project:p);renderProject();}return;}
       if(kind==='settings'){const fields=Object.fromEntries(['name','email','github','phone','studentId'].map(key=>[key,data[key]||'']));const visibility=Object.fromEntries(['name','email','github','phone','studentId'].map(key=>[key,key==='name'||data[`public-${key}`]==='on']));const result=await call('profile.save',{...fields,visibility});if(version===epoch){setLanguage(language());profile=result.profile;setAccountProfile(uid,profile);members=members.map(member=>member.uid===uid?{...member,...Object.fromEntries(['name','email','github','phone','studentId'].map(key=>[key,key==='name'||profile.visibility?.[key]===true?profile[key]||'':'']))}:member);settingsDraft=null;if(invitation){backToInvite();return;}renderSettings();}}
       if(kind==='profile'){const fields=Object.fromEntries(['name','email','github','phone','studentId'].map(key=>[key,data[key]||'']));await call('profile.save',{...fields,visibility:Object.fromEntries(['name','email','github','phone','studentId'].map(key=>[key,key==='name'||data[`public-${key}`]==='on']))});if(version===epoch){editing=false;await refresh();}}
-      if(kind==='create'){const draft=creation,{name,projectType,requestId}=draft;const result=await call('projects.create',{name,projectType,requestId});if(version===epoch&&creation===draft){draft.project=result.project;draft.step=2;try{draft.invite=await call('invites.create',{projectId:draft.project.id});}catch(error){draft.inviteError=errorText(error);}if(version!==epoch||creation!==draft)return;renderCreation();if(draft.inviteError)message(draft.inviteError);}}
       if(kind==='requirements'){const result=await call(form.dataset.start==='true'?'projects.start':'projects.requirements',{projectId:project.id,roundId:opening.roundId||null,items:data,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.requirements=result.requirements;opening.phase=result.phase;opening.question=result.question||openingQuestion(result.requirements.items);requirementsDraft=null;editingRequirements=false;renderProject();app.querySelector('[data-first-input=raw]')?.focus();}}
       if(kind==='opening'){const result=await call('projects.answer',{projectId:project.id,roundId:opening.roundId||null,answer:data.answer,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.answers=opening.answers.filter(a=>a.uid!==uid).concat({uid,...result.answer});answerDraft=null;renderProject();message(t('첫 답변을 저장했어요.'),true);}}
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);

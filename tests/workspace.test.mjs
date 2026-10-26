@@ -1,3 +1,4 @@
+import {newGoal} from '../functions/goal-planning.mjs';
 import {mountContentTranslation} from '../public/content-translation.mjs';
 import {mountEvidenceTypes} from '../public/evidence.mjs';
 import {mountProjectData} from '../public/project-data.mjs';
@@ -104,12 +105,12 @@ test('the server rejects an action bound to another account before any database 
 });
 
 async function creationFixture(create=async()=>({project:{id:'created'}}),reducedMotion=false,invite=async()=>({code:'x'.repeat(22),expiresAt:Date.now()+60000,maxUses:20}),projects=[]) {
-  const handlers={},calls=[],destinations=[],animations=[],status={};let observer;
+  const handlers={},calls=[],destinations=[],animations=[],status={};let observer,goalOptions;
   const requestId='12345678-1234-4234-8234-123456789abc';
   const app={innerHTML:'',addEventListener:(event,handler)=>{handlers[event]=handler;},querySelector:()=>({focus(){},animate:frames=>animations.push(frames),parentElement:{},classList:{toggle(){}}})};
   const location={search:'',pathname:'/',origin:'https://app.example.test',assign:value=>destinations.push(value)};
   const locale=localeFixture();
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,mountContentTranslation,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,mountGoalPlanner:(_root,options)=>{goalOptions=options;return {dispose(){},dirty:()=>false};},mountContentTranslation,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,HISTRON,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,historyGraph,renderHistory,URL,URLSearchParams,location,matchMedia:()=>({matches:reducedMotion}),crypto:{randomUUID:()=>requestId},FormData:class{constructor(form){return Object.entries(form.values);}}});
   mount({app,icon:()=>'',esc:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),watch:next=>{observer=next;next({ready:true,user:{uid:'owner'}});},call:async(action,input)=>{
     calls.push({action,input});
     if(action==='account')return {profile:{name:'팀원'},projects};
@@ -118,44 +119,32 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
   }});
   await Promise.resolve();await Promise.resolve();
   return {app,calls,destinations,animations,status,observer,requestId,locale,handlers,
+    goalOptions:()=>goalOptions,
+    saveGoal:(goal=newGoal('proposal','plan:'+requestId))=>goalOptions.save({value:{events:[],conditions:[],goals:[goal],focusGoalId:goal.id},expectedRevision:0}),
     click:action=>handlers.click({target:{closest:()=>({dataset:{workspaceAction:action}})}}),
     input:(name,value)=>handlers.input({target:{name,value,closest:()=>true}}),
     submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
   };
 }
-test('creation shows title, software kind and invitation as three steps, retaining the selected kind on back',async()=>{
-  const f=await creationFixture();await f.click('create');
-  assert.match(f.app.innerHTML,/<input name="name"/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
+test('creation replaces the software kind with a preparation goal and preserves its draft on back',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
+  await f.submit({name:'우리 팀'});assert.match(f.app.innerHTML,/data-creation-goal/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"|value="game"/);
   for(const label of ['제목','목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
-  await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
-  await f.submit({name:'우리 팀'});
-  assert.match(f.app.innerHTML,/name="projectType" value="game"/);assert.match(f.app.innerHTML,/value="problem-solving"/);
-  assert.doesNotMatch(f.app.innerHTML,/<textarea/);
-  f.input('projectType','game');await f.click('creation-back');
-  assert.match(f.app.innerHTML,/value="우리 팀"/);
-  await f.submit({name:'변경한 이름'});assert.match(f.app.innerHTML,/value="game" checked/);
-  assert.ok(f.app.innerHTML.includes(projectKind('game').question));
-  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0);
-  await f.submit({projectType:'game'});
-  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'game',requestId:f.requestId}});
-  assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="creation-invite"/);assert.match(f.app.innerHTML,/초대 QR코드/);
-  assert.deepEqual(f.destinations,[]);
-  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+  const goal=newGoal('proposal','plan:'+f.requestId),cached={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(cached);
+  f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
+  await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
+  await f.saveGoal(goal);assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'problem-solving',requestId:f.requestId,preparationGoal:goal}});
+  assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
-test('a software kind is required and a failed save retries the same request before the optional invite',async()=>{
+test('a failed creation retries the same goal request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
-  await f.click('create');await f.submit({name:'재시도'});await f.submit({});
-  assert.match(f.status.textContent,/게임 또는 문제 해결/);assert.equal(attempts,0);
-  await f.submit({projectType:'problem-solving'});
-  assert.match(f.status.textContent,/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);
-  await f.submit({projectType:'problem-solving'});
-  const writes=f.calls.filter(c=>c.action==='projects.create');
-  assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
-  assert.equal(writes[0].input.projectType,'problem-solving');
-  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+  await f.click('create');await f.submit({name:'재시도'});await f.submit({});assert.equal(attempts,0);
+  await assert.rejects(f.saveGoal(),/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);await f.saveGoal();
+  const writes=f.calls.filter(c=>c.action==='projects.create');assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
+  assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('the invitation step issues a real callable request for the just-created project',async()=>{
-  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.submit({projectType:'game'});
+  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.saveGoal();
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
   assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
 });
@@ -181,14 +170,11 @@ test('the active pill travels forward and backward within the same step track',a
   assert.equal(f.animations[1][1].transform,'translateX(0%)');
 });
 
-test('language changes retain the creation draft, selected kind and account boundary',async()=>{
-  const f=await creationFixture();await f.click('create');f.input('name','한글 제목 \/ Game');
-  f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목 \/ Game/);
-  await f.submit({name:'한글 제목 \/ Game'});f.input('projectType','problem-solving');
-  f.locale.setLanguage('ko');f.locale.setLanguage('en');
-  assert.match(f.app.innerHTML,/value="problem-solving" checked/);assert.match(f.app.innerHTML,/What problem would you like to solve/);
-  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목 \/ Game/);
-  assert.match(f.app.innerHTML,/Sign in with Google/);
+test('language changes retain creation name and goal draft across the account boundary',async()=>{
+  const f=await creationFixture();await f.click('create');f.input('name','한글 제목 / 팀');f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목/);
+  await f.submit({name:'한글 제목 / 팀'});const goal=newGoal('proposal','plan:'+f.requestId),draft={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(draft);
+  f.locale.setLanguage('ko');f.locale.setLanguage('en');assert.deepEqual(f.goalOptions().cached,draft);assert.doesNotMatch(f.app.innerHTML,/name="projectType"/);
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목/);assert.match(f.app.innerHTML,/Sign in with Google/);
 });
 test('language preference survives reload and unavailable browser storage does not break switching',()=>{
   const storage=new Map();const context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
@@ -242,6 +228,13 @@ test('project navigation opens separate views and preserves an unsaved first ans
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
+test('discussions guide missing goals to the schedule instead of mounting a second goal editor',async()=>{
+ const f=await projectFixture();await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-workspace-action="goal-setup"/);assert.doesNotMatch(f.app.innerHTML,/data-goal-planner/);
+ await f.click('goal-setup');assert.match(f.app.innerHTML,/data-goal-planner/);
+ const planned=await projectFixture({question:'질문',answers:[],board:{revision:1,events:[],conditions:[],goals:[newGoal('proposal','plan:'+randomUUID())]}});
+ await planned.click('project-tab','sessions');assert.doesNotMatch(planned.app.innerHTML,/data-workspace-action="goal-setup"|data-goal-planner/);
+});
+
 test('an empty idea map guides users to sessions without showing an empty canvas or creating nodes',async()=>{
  for(const opening of [null,{schema:'purpose-v1',question:projectKind('game').question,answers:[{uid:'owner',content:'작성 중인 원문',revision:1,preparation:{schema:'purpose-v1',stage:'write',spans:[],statement:'',reason:''}}],mappings:[]},{question:projectKind('game').question,answers:[]}]){
   const before=structuredClone(opening),f=await projectFixture(opening);
@@ -299,7 +292,7 @@ test('language previews are not persisted until saved',()=>{
 
 test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
  const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
- await f.click('create');await f.submit({name:'초대 실패'});await f.submit({projectType:'game'});
+ await f.click('create');await f.submit({name:'초대 실패'});await f.saveGoal();
  assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/논의 준비하기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);

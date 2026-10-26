@@ -1,4 +1,4 @@
-import {goalStamp} from './goal-planning.mjs';
+import {goalStamp,goalsInput} from './goal-planning.mjs';
 import {translationInput} from './text-translation.mjs';
 import {KINEXIN} from './project-types.mjs';
 import {scheduleDate} from './schedule.mjs';
@@ -251,17 +251,20 @@ export async function handleWorkspace(request,db,services={}) {
     });
   }
   if(action==='projects.create') {
-    object(input,['name','projectType','requestId']);
+    object(input,['name','projectType','requestId','preparationGoal']);
     const name=required(input.name,'프로젝트 이름',100);
     const kind=projectKind(input.projectType);
     if(!kind)error('invalid-argument','게임 또는 문제 해결 중 만들 SW의 종류를 선택해 주세요.');
     if(typeof input.requestId!=='string'||!/^\w{8}-\w{4}-4\w{3}-[89ab]\w{3}-\w{12}$/i.test(input.requestId))error('invalid-argument','생성 요청을 다시 시작해 주세요.');
+    const goals=input.preparationGoal===undefined?null:goalsInput([input.preparationGoal],[]);
+    if(input.preparationGoal!==undefined&&(!goals||kind.id!=='problem-solving'||goals[0].checks.some(c=>c.confirmation)))error('invalid-argument','준비 목표를 확인해 주세요.');
+    const goal=goals?.[0],creationGoalHash=goal?hash(JSON.stringify({id:goal.id,kind:goal.kind,title:goal.title,eventId:goal.eventId,checks:goal.checks.map(c=>({type:c.type,required:c.required,scope:c.scope,text:c.text??null}))})):null;
     const id=hash(`${uid}:${input.requestId}`).slice(0,32),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
       const previous=(await tx.get(ref)).data();
       if(previous?.deletedAt)error('failed-precondition','삭제한 프로젝트입니다.');
-      if(previous){if(previous.ownerId!==uid||previous.name!==name||previous.projectType!==kind.id)error('already-exists','이미 처리된 생성 요청입니다.');return {project:summary(id,previous)};}
-      const now=Date.now(),project={name,projectType:kind.id,ownerId:uid,memberIds:[uid],createdAt:now,updatedAt:now,activeInviteHash:null};
+      if(previous){if(previous.ownerId!==uid||previous.name!==name||previous.projectType!==kind.id||(previous.creationGoalHash||null)!==creationGoalHash)error('already-exists','이미 처리된 생성 요청입니다.');return {project:summary(id,previous)};}
+      const now=Date.now(),project={name,projectType:kind.id,ownerId:uid,memberIds:[uid],createdAt:now,updatedAt:now,activeInviteHash:null,...(goal?{creationGoalHash,board:{revision:1,events:[],conditions:[],goals:[goal],focusGoalId:goal.id}}:{})};
       tx.create(ref,project);return {project:summary(id,project)};
     });
   }
