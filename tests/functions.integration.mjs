@@ -1,3 +1,4 @@
+import {goalStates} from '../functions/goal-planning.mjs';
 import {preparationInput} from '../functions/workspace.mjs';
 import {meetingGraph} from '../public/meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
@@ -28,6 +29,24 @@ async function call(who,action,input={}) {
 }
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
+
+test('preparation goals are owner-approved, preserve prior data and reject stale confirmation',async()=>{
+ const owner=await savedUser('goalowner'),member=await savedUser('goalmember'),other=await savedUser('goalother'),projectId=(await call(owner,'projects.create',{name:'목표 권한 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ const goal={id:'plan:'+randomUUID(),kind:'custom',title:'데모 준비',eventId:null,checks:[{type:'custom',text:'실제 기기에서 핵심 흐름 확인',scope:'all',required:true}]},value={events:[],conditions:[],goals:[goal],focusGoalId:goal.id};
+ const save=(who,value,expectedRevision)=>call(who,'project-data.save',{projectId,kind:'board',value,expectedRevision});
+ await rejects(save(member,value,0),'PERMISSION_DENIED');await rejects(save(other,value,0),'PERMISSION_DENIED');await save(owner,value,0);
+ await rejects(save(owner,value,0),'FAILED_PRECONDITION');await rejects(save(owner,{...value,goals:[{...goal,checks:[{...goal.checks[0],status:'met'}]}]},1),'INVALID_ARGUMENT');
+ const changed=structuredClone(value);changed.goals[0].checks[0].confirmation={mapRevision:99,outlineRevision:0,sharedRevision:0};await rejects(save(owner,changed,1),'FAILED_PRECONDITION');
+ changed.goals[0].checks[0].confirmation={mapRevision:0,outlineRevision:0,sharedRevision:0};await save(owner,changed,1);
+ await save(member,{events:[],conditions:[{id:'condition:'+randomUUID(),text:'외부 조건 보존'}]},2);
+ const view=await call(member,'projects.get',{projectId});assert.deepEqual(view.opening.board.goals,changed.goals);assert.equal(view.opening.sharedMappings.length,0);assert.equal(view.opening.history.length,0);
+ for(const who of [member,other])await rejects(call(who,'goals.suggest',{projectId,title:'발표'}),'PERMISSION_DENIED');
+ await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});const d=currentFormDraft();Object.assign(d.fields,{problem:'중요한 결정을 놓친다',effect:'모두 결정을 확인한다',solution:'공유 도구'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});await call(member,'projects.answer',{projectId,...formSubmission(d)});
+ const prepared=await call(owner,'projects.get',{projectId});let meeting=(await call(owner,'meetings.start',{projectId,roundId:prepared.opening.roundId,expectedRevision:0,scopeRevision:prepared.opening.requirements.revision,accessRevision:prepared.project.accessRevision,answerRevisions:Object.fromEntries(prepared.opening.preparations.map(p=>[p.uid,p.revision]))})).meeting;
+ for(const c of meeting.candidates)meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:`purpose:${c.id}`,status:'accepted',reason:''})).meeting;
+ const finished=await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});assert.equal(finished.sharedRevision,1);const published=await call(owner,'projects.get',{projectId});assert.equal(published.opening.sharedRevision,1);assert.equal(goalStates(published.opening)[0].checks[0].status,'unknown');
+});
 
 test('text translation authenticates project access before provider I/O and rejects unsupported payloads',async()=>{
  const member=await savedUser('translationmember'),other=await savedUser('translationoutsider'),projectId=(await call(member,'projects.create',{name:'번역 권한',projectType:'problem-solving',requestId:randomUUID()})).project.id;

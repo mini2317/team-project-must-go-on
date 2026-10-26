@@ -1,3 +1,4 @@
+import {goalStamp} from './goal-planning.mjs';
 import {translationInput} from './text-translation.mjs';
 import {KINEXIN} from './project-types.mjs';
 import {scheduleDate} from './schedule.mjs';
@@ -142,7 +143,7 @@ const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):pro
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -155,7 +156,7 @@ export async function handleWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.translate','account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','evidence.classify','slides.classify','links.preview','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['text.translate','account','profile.save','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -179,6 +180,12 @@ export async function handleWorkspace(request,db,services={}) {
     // The page is fetched by the server only for members, and only when it is public; a page that cannot be read is no preview, not an error.
     try{const preview=await (services.linkPreview||fetchLinkPreview)(input.url);return {preview:preview?{url:input.url,...preview}:null};}
     catch(err){if(err instanceof LinkPreviewError&&err.reason==='blocked')error('invalid-argument','공개된 링크만 미리 볼 수 있어요.');return {preview:null};}
+  }
+  if(action==='goals.suggest'){
+    object(input,['projectId','title']);const title=required(input.title,'준비 목표',100),ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`),check=p=>{joined(p,uid);if(p.ownerId!==uid)error('permission-denied','소유자만 준비 목표를 정하거나 확인할 수 있어요.');};check((await ref.get()).data());
+    if(!services.suggestGoalChecks)error('failed-precondition','목표에 맞는 조건 추천을 연결하지 못했어요. 직접 고를 수 있어요.');
+    let result;try{result=await services.suggestGoalChecks(title);}catch{error('unavailable','조건 추천을 불러오지 못했어요. 직접 골라 주세요.');}check((await ref.get()).data());
+    if(!Array.isArray(result.checks)||result.checks.some(c=>!['problem','solution','implementation','feasibility','slides'].includes(c))||new Set(result.checks).size!==result.checks.length)error('internal','추천 조건을 확인하지 못했어요.');return result;
   }
   if(action==='slides.classify'){
     object(input,['projectId','slide']);const slide=input.slide;object(slide,['title','index','count','nodes']);
@@ -223,6 +230,16 @@ export async function handleWorkspace(request,db,services={}) {
         let stored=input.value;
         if(input.kind==='board'){
           stored=scheduleInput(input.value);if(!stored)error('invalid-argument','일정과 조건을 확인해 주세요.');
+          // Older schedule clients cannot erase planning data. Only the owner approves or changes goal conditions.
+          const old=project.board||{};if(old.goals?.some(g=>g.eventId&&!stored.events.some(e=>e.id===g.eventId)&&stored.goals===undefined))error('failed-precondition','이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.');if(stored.goals===undefined&&old.goals)Object.assign(stored,{goals:old.goals,focusGoalId:old.focusGoalId||null});
+          if(!isDeepStrictEqual([stored.goals||[],stored.focusGoalId||null],[old.goals||[],old.focusGoalId||null])){
+            if(project.ownerId!==uid)error('permission-denied','소유자만 준비 목표를 정하거나 확인할 수 있어요.');
+            for(const goal of stored.goals||[])for(const c of goal.checks){const previous=old.goals?.find(g=>g.id===goal.id)?.checks.find(x=>x.type===c.type);
+              if(c.confirmation&&!isDeepStrictEqual(c.confirmation,previous?.confirmation)){
+                const stamp=goalStamp({map:mapState(project),outline:project.outline,sharedRevision:project.openingSharedRevision||0});if(!isDeepStrictEqual(c.confirmation,stamp))error('failed-precondition','판단이나 슬라이드가 바뀌었어요. 다시 확인해 주세요.');
+              }else if(c.confirmation&&(!previous||!isDeepStrictEqual({...c,confirmation:null},{...previous,confirmation:null})))delete c.confirmation;
+            }
+          }
         }else{
           const value=input.value;object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
           const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
@@ -298,7 +315,7 @@ export async function handleWorkspace(request,db,services={}) {
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+    return {project:summary(id,project),opening:kind?{agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='text.translate'){
     object(input,['projectId','texts','language']);if(!translationInput(input.texts,input.language))error('invalid-argument','번역할 내용과 언어를 확인해 주세요.');
@@ -314,7 +331,7 @@ export async function handleWorkspace(request,db,services={}) {
   }
   if(action==='agendas.recommend'){
     object(input,['projectId','expectedRevision','boardRevision','meetingRevision','planRevision','force','offset']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    const snapshot=p=>({today:scheduleDate(),outline:p.outline||null,schema:'purpose-v1',roundId:p.openingRoundId||null,requirementsRevision:p.openingRequirements?.revision||0,agendas:projectAgendas(p),sharedMappings:Object.values(p.openingSharedMappings||{}),answers:[],map:mapState(p),board:p.board||null,history:Object.values(p.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt).slice(0,3),meeting:p.openingMeeting||null,plan:p.agendaPlan||{revision:0,choices:{}}});
+    const snapshot=p=>({today:scheduleDate(),sharedRevision:p.openingSharedRevision||0,resources:resourceCatalog(p),outline:p.outline||null,schema:'purpose-v1',roundId:p.openingRoundId||null,requirementsRevision:p.openingRequirements?.revision||0,agendas:projectAgendas(p),sharedMappings:Object.values(p.openingSharedMappings||{}),answers:[],map:mapState(p),board:p.board||null,history:Object.values(p.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt).slice(0,3),meeting:p.openingMeeting||null,plan:p.agendaPlan||{revision:0,choices:{}}});
     const check=p=>{joined(p,uid);if(p.ownerId!==uid)error('permission-denied','소유자만 안건을 추천받을 수 있어요.');if(p.openingMeeting?.phase==='active')error('failed-precondition','회의를 마친 뒤 다음 안건을 추천받을 수 있어요.');if([input.expectedRevision,input.boardRevision,input.meetingRevision,input.planRevision].some(v=>!Number.isSafeInteger(v)||v<0)||input.expectedRevision!==(p.mapRevision||0)||input.boardRevision!==(p.board?.revision||0)||input.meetingRevision!==(p.openingMeeting?.revision||0)||input.planRevision!==(p.agendaPlan?.revision||0))error('failed-precondition','맵이나 논의가 바뀌었어요. 다시 요청해 주세요.');};
     if(input.offset!==undefined&&(!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>10000))error('invalid-argument','추천 범위를 확인해 주세요.');
     if(input.force!==undefined&&typeof input.force!=='boolean')error('invalid-argument','추천 요청을 확인해 주세요.');
@@ -579,8 +596,8 @@ export async function handleWorkspace(request,db,services={}) {
       const published={...project,openingSharedMappings:mappings},sources=resourceCatalog(published),resources={...project.resources};for(const source of sources)if(!resources[source.id])resources[source.id]={material:source.material,revision:source.revision||0};
       meeting.map.resourceUses=Object.fromEntries(Object.entries(project.resourceUses||{}).filter(([,use])=>kept(use.nodeId)));
       const usedSources=new Set(sources.filter(s=>s.uses.some(use=>kept(use.nodeId))).map(s=>s.id));meeting.map.resources=Object.fromEntries(Object.entries(resources).filter(([id])=>usedSources.has(id)));
-      const update={questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
-      meetingSize(project,update);tx.update(ref,update);return {meeting,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings)};
+      const sharedRevision=(project.openingSharedRevision||0)+1,update={openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+      meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings)};
     });
   }
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.

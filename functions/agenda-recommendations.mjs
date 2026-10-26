@@ -1,9 +1,9 @@
+import {activeGoal} from './goal-planning.mjs';
 import {agendaCards} from './agendas.mjs';
 import {preparationGraph,nodeRole} from './preparation-graph.mjs';
 import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
 import {evidenceContent} from './evidence-types.mjs';
-import {scheduleLines,scheduleDate} from './schedule.mjs';
 import {KINEXIN,agendaDomain} from './project-types.mjs';
 
 const shorten=(text,max=800)=>{text=String(text||'');return text.length>max?text.slice(0,max-24)+' [excerpt truncated]':text;};
@@ -12,7 +12,7 @@ const priority=(card,technologyParents)=>card.fills?0:card.main&&card.targetId&&
 export function agendaCandidates(opening,projectType){
  const graph=preparationGraph(opening,projectType),roles=new Map(graph.nodes.map(n=>[n.id,nodeRole(n)])),technologyParents=new Set(graph.edges.filter(e=>roles.get(e.to)==='technology').map(e=>e.from));
  const cards=agendaCards({...opening,agendaRecommendations:null},projectType).filter(c=>!c.id.startsWith('memo:')&&opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id)));
- return cards.sort((a,b)=>priority(a,technologyParents)-priority(b,technologyParents)||a.id.localeCompare(b.id));
+ return cards.sort((a,b)=>(b.goal?.rank||0)-(a.goal?.rank||0)||priority(a,technologyParents)-priority(b,technologyParents)||a.id.localeCompare(b.id));
 }
 // Each option gets its own branch context. Shared technologies never import another solution's reasons.
 export function agendaContext(opening,cards,projectType){
@@ -37,27 +37,27 @@ export function agendaContext(opening,cards,projectType){
  if(planned.length)nodes.push({id:'planned',role:'plannedDiscussions',content:shorten(JSON.stringify(planned))});
  const history=(opening.history||[]).slice(0,3).flatMap(m=>m.candidates.filter(c=>cards.some(card=>c.agenda?.targetId===card.targetId||c.agenda?.scopeId===card.scopeId&&card.scopeId||card.main&&!card.targetId)).map(c=>({agenda:c.agenda?.title||'Problem definition',target:c.agenda?.targetId||null,status:m.decisions?.[`purpose:${c.id}`]?.status,prepared:shorten(c.content,180)})));
  if(history.length)nodes.push({id:'recent-history',role:'completedDiscussions',content:shorten(JSON.stringify(history))});
- const constraints=scheduleLines(opening.board);if(constraints.length)nodes.push({id:'constraints',role:'constraint',content:shorten(`Today: ${opening.today||scheduleDate()} (Asia/Seoul). Earlier dates are past events.\n`+constraints.join('\n'))});
+ const goal=activeGoal(opening,projectType);if(goal)nodes.push({id:'goal',role:'preparationGoal',content:shorten(JSON.stringify({title:goal.title,checks:goal.checks.map(c=>({type:c.type,text:c.text,status:c.status,required:c.required,scope:c.scope}))}))});
+ const conditions=opening.board?.conditions;if(conditions?.length)nodes.push({id:'conditions',role:'statedContext',content:shorten(conditions.map(c=>c.text).join('\n'))});
  if(cards.some(c=>c.action==='outline')){
   const sections=opening.outline?.sections||[];nodes.push({id:'document-state',role:'documentStructure',content:shorten(JSON.stringify(sections.map(s=>({title:s.title,claim:s.memo||'',contents:s.nodeIds.map(id=>shorten(node(id)?.content,100)),materials:(s.sourceIds||[]).length}))))});
   nodes.push({id:'shared-claims',role:'sharedDecisions',content:shorten(graph.nodes.filter(n=>!n.temporary&&!['memo','question'].includes(n.kind)).map(n=>`[${nodeRole(n)}] ${shorten(n.content,100)}`).join('\n'))});
  }
  return {nodes,edges};
 }
-export function agendaProgram(cards,constrained=true){
+export function agendaProgram(cards){
  const questions={};
  for(const [i,card] of cards.entries()){
-  if(constrained)questions[`fit${i}`]={ask:`Can option:${i} be prepared as a useful next step within the provided dates and conditions? ${KINEXIN.recommendation.constraints} Distinguish planning a test from performing it. If a relevant restriction or context is truncated or ambiguous, use an uncertain score.`,yes:'The option is compatible with the supplied constraints; there is no stated blocker.',no:'A stated restriction blocks it, a prerequisite is absent, or it proposes work too late for the relevant deadline.'};
   if(card.fills||card.scheduleTrigger)continue;
-  questions[`needed${i}`]={ask:`Does option:${i} address a concrete unresolved need in its declared domain? Use ONLY its own branch, shared decisions, document structure, recent completed discussions and already planned topics. Observe the applicability condition. Reopening a generic discussion requires a concrete new need. Do not treat materials or a team choice as proof of correctness. Use uncertainty when context is insufficient.`,yes:'A specific relevant issue remains in this domain and its prerequisites exist.',no:'The option is unrelated, redundant, inapplicable, or requires an unresolved prior discussion.'};
+  questions[`needed${i}`]={ask:`Does option:${i} address a concrete unresolved need in its declared domain? Do not decide deadline feasibility or estimate resource costs; the application handles dates and confirmed constraints. Use ONLY its own branch, shared decisions, document structure, recent completed discussions and already planned topics. Observe the applicability condition. Reopening a generic discussion requires a concrete new need. Do not treat materials or a team choice as proof of correctness. Use uncertainty when context is insufficient.`,yes:'A specific relevant issue remains in this domain.',no:'The option is unrelated, redundant or semantically inapplicable.'};
   questions[`covered${i}`]={ask:`Has the specific question in option:${i} been substantively answered in its branch, latest completed discussion, or existing document structure? The target claim itself is not its elaboration or verification. More specific linked answers can resolve older statements. A document title or a list of nodes alone is not a coherent argument; inspect slide claims and order. Materials count only for what their text says, not their category or filename.`,yes:'A concrete answer to this exact question and target is present.',no:'The answer is absent, merely promised, or a different topic was addressed.'};
  }
- return {version:1,id:'agenda-priority',why:'KINEXIN domains constrained by the current schedule and conditions; CRISPER checks feasibility, need and coverage.',steps:[
+ return {version:1,id:'agenda-priority',why:'CRISPER asks only semantic need and coverage. Goal, date and dependency constraints are evaluated deterministically outside the model.',steps:[
   {let:'context',select:{limit:32}},{let:'checks',judge:{context:['$context'],threshold:{yes:.7,no:.3},questions}},
   ...cards.flatMap((c,i)=>{
    const knownNeed=c.fills||!!c.scheduleTrigger;
-   const conditions=[...(constrained?[{is:[`$checks.fit${i}.value`,true]}]:[]),...(knownNeed?[]:[{is:[`$checks.needed${i}.value`,true]},{is:[`$checks.covered${i}.value`,false]}])];
-   return [{let:`target${i}`,select:{role:`candidate${i}`,limit:1}},{when:{all:conditions},emit:{recommend:{id:`choice${i}`,topic:'next-agenda',role:c.role,target:`$target${i}`,question:'Review this supported discussion option.',because:['$context'],score:`$checks.${constrained?'fit':'needed'}${i}.score`}}}];
+   const conditions=[...(knownNeed?[]:[{is:[`$checks.needed${i}.value`,true]},{is:[`$checks.covered${i}.value`,false]}])];
+   return [{let:`target${i}`,select:{role:`candidate${i}`,limit:1}},{when:{all:conditions},emit:{recommend:{id:`choice${i}`,topic:'next-agenda',role:c.role,target:`$target${i}`,question:'Review this supported discussion option.',because:['$context'],score:`$checks.needed${i}.score`}}}];
   })
  ]};
 }
@@ -66,14 +66,14 @@ const reason=c=>c.scheduleTrigger?'다가오는 발표나 제출을 준비할 �
 // Scores order feasible combinations; they are model heuristics, not calibrated probabilities.
 export function solveAgendaSelection(options,limit=5){
  if(options.length>16||!Number.isInteger(limit)||limit<1||limit>5)throw Error('Agenda solver bounds');
- const feasible=options.filter(o=>!o.blocked.length).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+ const weight=c=>(c.priority||0)*100+c.score,feasible=options.filter(o=>!o.blocked.length).sort((a,b)=>weight(b)-weight(a)||a.id.localeCompare(b.id));
  let best=[],objective=-1;
  function search(index,chosen,groups,total){
   if(total>objective){best=[...chosen];objective=total;}
   if(index===feasible.length||chosen.length===limit)return;
-  const upper=total+feasible.slice(index,index+limit-chosen.length).reduce((sum,c)=>sum+c.score,0);if(upper<=objective)return;
+  const upper=total+feasible.slice(index,index+limit-chosen.length).reduce((sum,c)=>sum+weight(c),0);if(upper<=objective)return;
   const c=feasible[index];
-  if(!groups.has(c.group)){groups.add(c.group);chosen.push(c);search(index+1,chosen,groups,total+c.score);chosen.pop();groups.delete(c.group);}
+  if(!groups.has(c.group)){groups.add(c.group);chosen.push(c);search(index+1,chosen,groups,total+weight(c));chosen.pop();groups.delete(c.group);}
   search(index+1,chosen,groups,total);
  }
  search(0,[],new Set(),0);
@@ -85,28 +85,28 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  for(const c of candidates){const d=agendaDomain(c);if(!domains.has(d))domains.set(d,new Map());const buckets=domains.get(d),k=subject(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c);}
  const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
  while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
- const window=selected.slice(offset,offset+16),constrained=scheduleLines(opening.board).length>0,options=[],batches=[];
- const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
- const evaluate=(c,facts,origin,score)=>{const checks={...observed(c),...facts};return {...c,origin,reason:reason(c),score,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
- for(const c of window.filter(c=>c.fills&&!constrained))options.push(evaluate(c,{gap:true,unconstrained:true},'structure',1));
- const checked=window.filter(c=>!c.fills||constrained);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
+ const window=selected.slice(offset,offset+16),bootstrap=c=>c.id==='main:problem-definition'&&!graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem')&&!!c.goal?.checks.length,goal=activeGoal(opening,projectType),options=[],batches=[];
+ const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
+ const evaluate=(c,facts,origin,score)=>{const checks={...observed(c),...facts};return {...c,origin,reason:reason(c),score,priority:c.goal?.rank||0,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
+ for(const c of window.filter(c=>c.fills||c.scheduleTrigger||bootstrap(c)||!observed(c).goal))options.push(evaluate(c,c.scheduleTrigger?{deliverable:true}:c.fills?{gap:true}:bootstrap(c)?{prerequisite:true}:{},'structure',1));
+ const checked=window.filter(c=>!c.fills&&!c.scheduleTrigger&&!bootstrap(c)&&observed(c).goal);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
  let failed=false,modelUsed=false;const trace=[];
  // shortcut: inspect 16 variables per page, with at most two concurrent Jev requests; continue for larger maps.
  for(let b=0;b<batches.length;b+=2){const results=await Promise.all(batches.slice(b,b+2).map(async cards=>{
   const context=agendaContext(opening,cards,projectType);context.nodes.forEach(n=>{if(n.role==='agendaOption')n.role=`candidate${n.id.split(':')[1]}`;});
-  return {cards,result:await runProgram(agendaProgram(cards,constrained),{graph:context,judge:jevJudge(key,fetcher)})};
+  return {cards,result:await runProgram(agendaProgram(cards),{graph:context,judge:jevJudge(key,fetcher)})};
  }));
  for(const {cards,result} of results){
   const bad=result.trace.some(s=>['failed','incomplete'].includes(s.status));failed ||=bad;modelUsed ||=!bad;trace.push(result.trace);
   const scores=result.trace.find(t=>t.judgments)?.judgments;
   for(const [i,c] of cards.entries()){
    const knownNeed=c.fills||!!c.scheduleTrigger,judgment=k=>bad?null:scores?.[k]?.value??null;
-   const fit=constrained?judgment(`fit${i}`):true,need=knownNeed?true:judgment(`needed${i}`),covered=knownNeed?false:judgment(`covered${i}`);
-   const score=bad?0:(constrained?scores?.[`fit${i}`]?.score||0:1)*(knownNeed?1:scores?.[`needed${i}`]?.score||0)*(knownNeed?1:1-(scores?.[`covered${i}`]?.score||0));
-   const facts={[c.fills?'gap':c.scheduleTrigger?'deliverable':'need']:need,...(knownNeed?{}:{uncovered:covered===null?null:!covered}),[constrained?'fit':'unconstrained']:fit};
+   const need=knownNeed?true:judgment(`needed${i}`),covered=knownNeed?false:judgment(`covered${i}`);
+   const score=bad?0:(knownNeed?1:scores?.[`needed${i}`]?.score||0)*(knownNeed?1:1-(scores?.[`covered${i}`]?.score||0));
+   const facts={[c.fills?'gap':c.scheduleTrigger?'deliverable':'need']:need,...(knownNeed?{}:{uncovered:covered===null?null:!covered})};
    options.push(evaluate(c,facts,'jev',score));
   }
  }}
- const solution=solveAgendaSelection(options),cards=solution.selected.map(({id,reason,score,origin,checks})=>({id,reason,score,origin,checks:[...checks,'unique','capacity']}));
+ const solution=solveAgendaSelection(options,goal?3:5),cards=solution.selected.map(({id,reason,score,origin,checks})=>({id,reason,score,origin,checks:[...checks,'unique','capacity']}));
  return {cards,solver:{version:1,variables:options.length,objective:solution.objective,decisions:solution.decisions},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:KINEXIN.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
 }

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newGoal,goalsInput,goalStates,activeGoal,goalRelevance,goalStamp} from '../functions/goal-planning.mjs';
+import {scheduleInput,scheduleOf} from '../functions/schedule.mjs';
+import {agendaCandidates,recommendAgendas,agendaProgram} from '../functions/agenda-recommendations.mjs';
+import {formDraft,formSubmission} from '../public/preparation-form.mjs';
+import {preparationGraph} from '../functions/preparation-graph.mjs';
+import {handleWorkspace} from '../functions/workspace.mjs';
+import {suggestGoalChecks} from '../functions/goal-suggestions.mjs';
+const id='plan:11111111-1111-4111-8111-111111111111',event='event:11111111-1111-4111-8111-111111111111';
+function fixture(){const d=formDraft();Object.assign(d.fields,{problem:'팀의 결정을 놓친다',solution:'공유 도구',effect:'결정 누락 감소'});const p={id:'p',uid:'owner',roundId:'r',content:formSubmission(d).answer,preparation:formSubmission(d).preparation,decision:{status:'accepted'}};return {schema:'purpose-v1',sharedMappings:[p],answers:[],map:{revision:2},board:{revision:3,events:[{id:event,title:'발표',date:'2026-11-01'}],conditions:[],goals:[{...newGoal('implementation',id),eventId:event}],focusGoalId:id},today:'2026-10-26',outline:null};}
+const model=(seen=[])=>async(_,init)=>{const q=JSON.parse(init.body);seen.push(q);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:Object.fromEntries(Object.keys(q.questions).map(k=>[k,{type:'noul',noul:k.startsWith('covered')?.05:.95}]))})};};
+test('goal input is bounded and rejects forged state, unknown checks and dangling dates',()=>{
+ const o=fixture(),g=o.board.goals;assert.deepEqual(goalsInput(g,o.board.events),g);assert.deepEqual(scheduleOf(o.board).goals,g);const {revision,...board}=o.board;assert.ok(scheduleInput(board));
+ for(const change of [g=>g[0].checks[0].status='met',g=>g[0].checks[0].type='arbitrary',g=>g[0].eventId='event:missing',g=>g.push(g[0]),g=>g[0].checks[0].confirmation={mapRevision:-1,outlineRevision:0}]){const copy=structuredClone(g);change(copy);assert.equal(goalsInput(copy,o.board.events),null);}
+});
+test('published decisions, ready content and team confirmation have different goal states',()=>{
+ const o=fixture(),before=structuredClone(o),states=goalStates(o)[0];assert.equal(states.checks.find(c=>c.type==='solution').status,'met');assert.equal(states.checks.find(c=>c.type==='implementation').status,'unmet');assert.deepEqual(o,before);
+ const custom=newGoal('custom',id);custom.title='데모';custom.checks[0].text='실제 기기에서 작동을 확인';o.board.goals=[custom];assert.equal(activeGoal(o).checks[0].status,'unknown');custom.checks[0].confirmation=goalStamp(o);assert.equal(activeGoal(o).complete,true);o.map.revision++;assert.equal(activeGoal(o).checks[0].status,'unknown');assert.equal(activeGoal(o).checks[0].stale,true);
+ const privateOnly=fixture();privateOnly.mappings=privateOnly.sharedMappings;privateOnly.sharedMappings=[];assert.equal(goalStates(privateOnly)[0].checks.find(c=>c.type==='solution').status,'unmet','draft mappings never fulfill shared goals');
+});
+test('multiple chosen solutions use the requested all/any scope and content changes invalidate confirmation',()=>{
+ const o=fixture(),base=o.sharedMappings[0];const second={...structuredClone(base),id:'p2',uid:'member',roundId:'r2'};second.content=second.content.replace('공유 도구','다른 도구');o.sharedMappings.push(second);const solutions=preparationGraph(o,'problem-solving').nodes.filter(n=>n.role==='solution');
+ const agenda={id:'detail',targetId:solutions[0].id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);Object.assign(d.fields,{technology:'Firebase',flow:'의견 작성 후 비교'});o.sharedMappings.push({id:'detail',uid:'owner',roundId:'detail',agenda,content:formSubmission(d).answer,preparation:formSubmission(d).preparation,decision:{status:'accepted'}});
+ const c=o.board.goals[0].checks.find(c=>c.type==='implementation');c.confirmation=goalStamp(o);assert.equal(goalStates(o)[0].checks.find(c=>c.type==='implementation').status,'unmet');c.scope='any';assert.equal(goalStates(o)[0].checks.find(c=>c.type==='implementation').status,'met');
+});
+test('goal choice changes candidate relevance and dates are calculated outside Jev',async()=>{
+ const o=fixture(),seen=[],a=agendaCandidates(o,'problem-solving'),detail=a.find(c=>c.main&&c.targetId);assert.ok(detail.goal.required);assert.equal(detail.goal.days,6);
+ const r=await recommendAgendas(o,'problem-solving','test',model(seen));assert.ok(r.cards.length>0&&r.cards.length<=3);assert.ok(seen.every(q=>Object.keys(q.questions).every(k=>!k.startsWith('fit'))));
+ const p=agendaProgram(a.slice(0,2));assert.ok(Object.keys(p.steps[1].judge.questions).every(k=>!k.startsWith('fit')));
+ o.board.goals[0].checks=[{type:'slides',scope:'all',required:true}];assert.equal(goalRelevance(detail,o).rank,0);assert.ok(agendaCandidates(o,'problem-solving').find(c=>c.action==='outline').goal.rank>0);
+ const late=structuredClone(o);late.today='2026-11-03';assert.equal(activeGoal(late).event.date,'2026-11-01');assert.equal(agendaCandidates(late,'problem-solving').find(c=>c.action==='outline').goal.days,-2,'an overdue goal remains visible');
+});
+test('slide completion requires claims, live content and an explicit team check, not just slide titles',()=>{
+ const o=fixture(),check=o.board.goals[0].checks.find(c=>c.type==='slides');o.outline={revision:1,sections:[{title:'문제',nodeIds:[]}]};check.confirmation=goalStamp(o);assert.equal(goalStates(o)[0].checks.find(c=>c.type==='slides').status,'unmet');
+ o.outline.sections[0].memo='결정이 누락되므로 공유가 필요하다';o.outline.sections[0].nodeIds=[preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='problem').id];delete check.confirmation;assert.equal(goalStates(o)[0].checks.find(c=>c.type==='slides').status,'unknown');check.confirmation=goalStamp(o);assert.equal(goalStates(o)[0].checks.find(c=>c.type==='slides').status,'met');o.outline.revision++;assert.equal(goalStates(o)[0].checks.find(c=>c.type==='slides').status,'unknown');
+});
+function database(){const projectId='a'.repeat(32),o=fixture(),project={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',board:o.board,mapRevision:2};const rows=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${projectId}`,project]]),db={doc:path=>({path,get:async()=>({data:()=>structuredClone(rows.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,v)=>rows.set(ref.path,v),update:(ref,v)=>rows.set(ref.path,{...rows.get(ref.path),...v})})};return {projectId,db,rows,read:()=>rows.get(`tmgo_projects/${projectId}`)};}
+test('goal writes require owner approval and current revisions; old clients preserve goals',async()=>{
+ const f=database(),call=(uid,value,revision=3)=>handleWorkspace({auth:{uid},data:{action:'project-data.save',expectedUid:uid,input:{projectId:f.projectId,kind:'board',value,expectedRevision:revision}}},f.db),board=structuredClone(f.read().board);delete board.revision;board.goals[0].title='다른 목표';
+ await assert.rejects(call('member',board),/소유자/);await assert.rejects(call('owner',board,2),/수정/);const c=board.goals[0].checks[0];c.confirmation={mapRevision:1,outlineRevision:0,sharedRevision:0};await assert.rejects(call('owner',board),/바뀌었어요/);delete c.confirmation;
+ await call('owner',board);assert.equal(f.read().board.goals[0].title,'다른 목표');await call('member',{events:board.events,conditions:[]},4);assert.equal(f.read().board.goals[0].title,'다른 목표');
+});
+test('Jev can suggest condition types, but does not save or fulfill them',async()=>{
+ const seen=[],r=await suggestGoalChecks('구현 계획 발표','test',model(seen));assert.ok(r.checks.includes('implementation'));assert.ok(seen[0].state.nodes[0].excerpt.includes('구현 계획 발표'));
+ const f=database();let called=false;const req=uid=>({auth:{uid},data:{action:'goals.suggest',expectedUid:uid,input:{projectId:f.projectId,title:'발표'}}});await assert.rejects(handleWorkspace(req('member'),f.db,{suggestGoalChecks:async()=>{called=true;return {checks:[]};}}),/소유자/);assert.equal(called,false);
+ const before=structuredClone(f.read());assert.deepEqual(await handleWorkspace(req('owner'),f.db,{suggestGoalChecks:async()=>({checks:['slides']})}),{checks:['slides']});assert.deepEqual(f.read(),before);
+});
+test('a missing prerequisite is recommended before a later goal, without inventing a duration',async()=>{
+ const o=fixture();o.sharedMappings=[];o.board.goals[0].checks=[{type:'implementation',scope:'all',required:true}];
+ const candidates=agendaCandidates(o,'problem-solving'),first=candidates.find(c=>c.id==='main:problem-definition');assert.ok(first.goal.checks[0].prerequisite);const r=await recommendAgendas(o,'problem-solving',null);assert.ok(r.cards.some(c=>c.id===first.id&&c.origin==='structure'));assert.ok(!JSON.stringify(r).includes('estimatedMinutes'));
+});
+test('publishing a new meeting invalidates a previous manual check independently of map edits',()=>{
+ const o=fixture(),goal=newGoal('custom',id);goal.title='공통 목표';goal.checks[0].text='결과 확인';goal.checks[0].confirmation=goalStamp(o);o.board.goals=[goal];assert.equal(activeGoal(o).complete,true);o.sharedRevision=1;assert.equal(activeGoal(o).complete,false);
+});
+test('declared goal priority wins a conflicting semantic score, while blocked choices remain excluded',async()=>{
+ const {solveAgendaSelection}=await import('../functions/agenda-recommendations.mjs');const r=solveAgendaSelection([{id:'required',priority:100,score:.5,group:'same',blocked:[]},{id:'helpful',priority:30,score:1,group:'same',blocked:[]},{id:'blocked',priority:1000,score:1,group:'other',blocked:['target']}],3);assert.deepEqual(r.selected.map(c=>c.id),['required']);
+});
+test('a technical review goal does not ask for an unrelated problem or effect verification',()=>{
+ const o=fixture();o.board.goals[0].checks=[{type:'feasibility',scope:'all',required:true}];const cards=agendaCandidates(o,'problem-solving');assert.ok(cards.filter(c=>c.id.startsWith('verify:')).every(c=>!c.goal.checks.length));
+ const solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution'),agenda={id:'detail',targetId:solution.id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.fields.flow='의견 작성 후 비교';o.sharedMappings.push({id:'detail',uid:'owner',roundId:'detail',agenda,content:formSubmission(d).answer,preparation:formSubmission(d).preparation,decision:{status:'accepted'}});
+ const tech=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='technology'),verify={id:'verify',targetId:tech.id,topology:'verification-v1',roles:['verification','criterion','result']},v=formDraft(null,null,verify);v.fields.verification='작은 프로토타입으로 확인';v.fields.criterion='처리 성공';o.sharedMappings.push({id:'verify',uid:'owner',roundId:'verify',agenda:verify,content:formSubmission(v).answer,preparation:formSubmission(v).preparation,decision:{status:'accepted'}});
+ const criterion=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='criterion');o.map.nodes={'node:result-gap':{role:'result',gap:true,from:[criterion.id],to:[]}};
+ const after=agendaCandidates(o,'problem-solving'),gap=after.find(c=>c.role==='result'&&c.fills);assert.ok(gap);assert.equal(gap.reviewRole,'technology');assert.ok(gap.goal.checks.some(c=>c.type==='feasibility'));const c=o.board.goals[0].checks[0];assert.equal(goalStates(o)[0].checks[0].ready,false);o.map.nodes['node:result-gap']={role:'result',content:'이 조건에서는 기술 사용이 불가능함',from:[criterion.id],to:[]};c.confirmation=goalStamp(o);assert.equal(goalStates(o)[0].checks[0].status,'met','review completed does not mean feasibility succeeded');
+});

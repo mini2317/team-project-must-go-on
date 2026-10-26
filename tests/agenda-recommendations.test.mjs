@@ -56,7 +56,7 @@ test('rename is owner-only and revision-checked, preserving all project contents
  await assert.rejects(handleWorkspace(req('owner','덮어쓸 이름'),f.db),/바뀌었습니다/);
 });
 test('recommendations expire when graph, schedule or meeting changes and the deck offers a manual path',()=>{
- const opening=fixture();opening.agendaRecommendations={programVersion:3,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
+ const opening=fixture();opening.agendaRecommendations={programVersion:4,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
  const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/검토할 내용/);
  for(const key of ['map','board']){opening[key].revision++;assert.equal(currentRecommendations(opening),false);opening[key].revision--;}
  opening.meeting={id:'new',revision:0};assert.equal(currentRecommendations(opening),false);
@@ -64,7 +64,7 @@ test('recommendations expire when graph, schedule or meeting changes and the dec
 
 test('successful recommendations cache by state, explicit refresh reruns, and returned metadata does not choose an agenda',async()=>{
  const f=database({name:'이름'}),req=(extra={})=>({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input:{projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0,...extra}}});let calls=0;
- const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],model:'jev-1.13.0',programId:'agenda-priority',programVersion:3,fallback:false,evaluated:1,available:1};}};
+ const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],model:'jev-1.13.0',programId:'agenda-priority',programVersion:4,fallback:false,evaluated:1,available:1};}};
  const a=await handleWorkspace(req(),f.db,services);assert.equal(a.recommendations.cards.length,1);assert.equal((await handleWorkspace(req(),f.db,services)).cached,true);assert.equal(calls,1);await handleWorkspace(req({force:true}),f.db,services);assert.equal(calls,2);assert.equal(f.data.get(`tmgo_projects/${f.id}`).openingAgenda,undefined);
  await assert.rejects(handleWorkspace(req({force:'yes'}),f.db,services),/추천 요청/);
 });
@@ -86,10 +86,10 @@ test('large maps can continue to the next bounded window instead of permanently 
  const next=await recommendAgendas(opening,'problem-solving','test-only',model(k=>!k.startsWith('covered')?.9:.1,nextSeen),first.nextOffset);assert.equal(next.candidateOffset,16);assert.equal(next.evaluated,16);assert.ok(nextSeen.length<=4);assert.notDeepEqual(nextSeen.map(x=>x.request.state),seen.map(x=>x.request.state));
 });
 
-test('explicit constraints can block a real gap, and an unknown constraint reading never becomes a fact',async()=>{
- const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution');o.map.removals={[solution.id]:{by:'owner'}};
- for(const fit of [.05,.5]){const r=await recommendAgendas(o,'problem-solving','test',model(k=>k.startsWith('fit')?fit:k.startsWith('needed')?.95:.05));assert.deepEqual(r.cards,[]);assert.ok(r.solver.decisions.some(d=>d.blockedBy.includes(fit===.5?'fit-unknown':'fit')));}
- const failed=await recommendAgendas(o,'problem-solving',null);assert.deepEqual(failed.cards,[]);assert.equal(failed.fallback,true);
+test('dates and free-text conditions are not model feasibility gates',async()=>{
+ const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution');o.map.removals={[solution.id]:{by:'owner'}};const seen=[];
+ const r=await recommendAgendas(o,'problem-solving','test',model(k=>k.startsWith('fit')?.05:k.startsWith('needed')?.95:.05,seen));assert.ok(r.cards.some(c=>c.origin==='structure'));assert.ok(seen.every(q=>Object.keys(q.request.questions).every(k=>!k.startsWith('fit'))));
+ const failed=await recommendAgendas(o,'problem-solving',null);assert.ok(failed.cards.every(c=>c.origin==='structure'));assert.equal(failed.fallback,true);
 });
 test('binary selection finds a feasible optimum and explains exclusivity, uncertainty and the count bound',()=>{
  const options=[{id:'a',group:'same',score:1,blocked:[]},{id:'b',group:'same',score:.9,blocked:[]},{id:'c',group:'other',score:.8,blocked:[]},{id:'d',group:'third',score:.7,blocked:[]},{id:'x',group:'fourth',score:10,blocked:['fit-unknown']}];
@@ -98,12 +98,12 @@ test('binary selection finds a feasible optimum and explains exclusivity, uncert
 });
 test('document composition is its own domain, shares semantic claims and slide order, and opens slides rather than a meeting',async()=>{
  const o=fixture();o.outline={revision:2,sections:[{title:'문제',memo:'결정이 누락된다',nodeIds:[],sourceIds:[]}]};o.today='2026-10-26';o.board.events=[{id:'event:old',date:'2026-10-25',title:'지난 회의'},{id:'event:next',date:'2026-10-28',title:'발표'}];
- const c=agendaCandidates(o,'problem-solving').find(c=>c.action==='outline');assert.equal(c.domain,'composition');const state=agendaContext(o,[c],'problem-solving');assert.match(JSON.stringify(state),/2026-10-26.*Asia\/Seoul/);assert.match(JSON.stringify(state),/결정이 누락된다/);assert.ok(!agendaConstraints(o).some(c=>c.id==='event:old'));
+ const c=agendaCandidates(o,'problem-solving').find(c=>c.action==='outline');assert.equal(c.domain,'composition');const state=agendaContext(o,[c],'problem-solving');assert.ok(!JSON.stringify(state).includes('Earlier dates are past events'));assert.match(JSON.stringify(state),/결정이 누락된다/);assert.ok(!agendaConstraints(o).some(c=>c.id==='event:old'));
  const html=renderAgendaDeck({cards:[c],opening:o,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agenda-outline/);assert.doesNotMatch(html,/data-id="compose:outline"/);assert.match(html,/agenda-glyph/);assert.doesNotMatch(html,/discussion-kind/);
  const f=database({openingSharedMappings:Object.fromEntries(o.sharedMappings.map(m=>[m.id,m])),agendaPlan:{revision:0,choices:{}}});await assert.rejects(handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.choose',expectedUid:'owner',input:{projectId:f.id,cardId:'compose:outline',choice:'queued',expectedRevision:0}}},f.db),/안건을 다시/);
 });
 test('recommendations expire when slide structure or service calendar changes',()=>{
- const o=fixture();o.agendaRecommendations={programVersion:3,outlineRevision:0,cards:[],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.equal(currentRecommendations(o),true);o.outline={revision:1};assert.equal(currentRecommendations(o),false);o.outline=null;o.agendaRecommendations.today='2020-01-01';assert.equal(currentRecommendations(o),false);
+ const o=fixture();o.agendaRecommendations={programVersion:4,outlineRevision:0,cards:[],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.equal(currentRecommendations(o),true);o.outline={revision:1};assert.equal(currentRecommendations(o),false);o.outline=null;o.agendaRecommendations.today='2020-01-01';assert.equal(currentRecommendations(o),false);
 });
 
 test('future discussions are view-only, replace rather than duplicate gaps, and use KINEXIN layout and panel declarations',async()=>{
@@ -122,11 +122,11 @@ test('explicit KINEXIN domains keep their meaning when cards are decorated or re
  for(const domain of ['problem-definition','solution-detail','verification','composition']){const c={id:'test',domain};assert.equal(agendaDomain(c),domain);assert.equal(discussionDefinition(c).domain,domain);}
 });
 
-test('an upcoming deliverable and an empty outline are an observed need; Jev still checks compatibility',async()=>{
+test('an upcoming deliverable and an empty outline are observed outside the model',async()=>{
  const o=fixture();o.today='2026-10-26';o.board.events=[{id:'event:p',date:'2026-10-28',title:'프로토타입 발표'}];
- const answer=model(k=>k.startsWith('fit')?.95:.5),r=await recommendAgendas(o,'problem-solving','test',answer),c=r.cards.find(c=>c.id==='compose:outline');assert.ok(c);assert.ok(c.checks.includes('deliverable'));assert.ok(!c.checks.includes('need'));assert.ok(c.checks.includes('fit'));
- o.outline={sections:[{title:'이미 구성한 장',nodeIds:[]}]};const after=await recommendAgendas(o,'problem-solving','test',answer);assert.ok(!after.cards.some(c=>c.id==='compose:outline'));
- o.outline=null;o.board.events[0].date='2026-10-25';const past=await recommendAgendas(o,'problem-solving','test',answer);assert.ok(!past.cards.some(c=>c.id==='compose:outline'));
+ const seen=[],r=await recommendAgendas(o,'problem-solving','test',model(()=>.5,seen)),c=r.cards.find(c=>c.id==='compose:outline');assert.ok(c);assert.equal(c.origin,'structure');assert.ok(!c.checks.includes('fit'));
+ o.outline={sections:[{title:'이미 구성한 장',nodeIds:[]}]};const after=await recommendAgendas(o,'problem-solving','test',model(()=>.5));assert.ok(!after.cards.some(c=>c.id==='compose:outline'));
+ o.outline=null;o.board.events[0].date='2026-10-25';const past=await recommendAgendas(o,'problem-solving','test',model(()=>.5));assert.ok(!past.cards.some(c=>c.id==='compose:outline'));
 });
 
 test('bounded selection agrees with independent exhaustive enumeration across overlapping target groups',()=>{

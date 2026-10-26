@@ -30,6 +30,7 @@ const ICONS = {
   evidence:'<path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 12h5m-5 4h8"/>',
   decision:'<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>',
   game:'<path d="M7 8h10a3 3 0 0 1 3 2l2 8a2 2 0 0 1-3 2l-4-3H9l-4 3a2 2 0 0 1-3-2l2-8a3 3 0 0 1 3-2Z"/><path d="M7 11v5m-2-2.5h4m7-1.5h.01m3 3h.01"/>',
+  circle:'<circle cx="12" cy="12" r="8"/>',
   map:'<circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5m-8 7 8 5"/>',
   session:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h5M9 2v4m6-4v4"/>',
   refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 14 6M4 12a8 8 0 0 0 14 6"/>',
