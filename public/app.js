@@ -36,6 +36,7 @@ const ICONS = {
   history:'<path d="M3 10a9 9 0 1 1 1 8M3 3v7h7m2-4v6l4 2"/>',
   copy:'<path d="M9 9h11v11H9zM5 15H4V4h11v1"/>',
   grip:'<circle cx="9" cy="5" r="1" fill="currentColor"/><circle cx="15" cy="5" r="1" fill="currentColor"/><circle cx="9" cy="12" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/><circle cx="9" cy="19" r="1" fill="currentColor"/><circle cx="15" cy="19" r="1" fill="currentColor"/>',
+  translate:'<path d="M3 5h12M9 3v2M5 5c1 5 4 8 8 10M13 5c-1 5-4 8-8 10m9 6 4-10 4 10m-6-4h4"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',
   fit:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M9 9h6v6H9z"/>',

@@ -29,6 +29,13 @@ async function call(who,action,input={}) {
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
 
+test('text translation authenticates project access before provider I/O and rejects unsupported payloads',async()=>{
+ const member=await savedUser('translationmember'),other=await savedUser('translationoutsider'),projectId=(await call(member,'projects.create',{name:'번역 권한',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const input={projectId,texts:['Synthetic claim'],language:'ko'};
+ await rejects(call(null,'text.translate',input),'UNAUTHENTICATED');await rejects(call(other,'text.translate',input),'PERMISSION_DENIED');
+ for(const bad of [{language:'fr'},{texts:['x'.repeat(5001)]},{texts:['']},{endpoint:'https://elsewhere.test'}])await rejects(call(member,'text.translate',{...input,...bad}),'INVALID_ARGUMENT');
+});
+
 test('first preparation accepts scope without evidence and does not let stale evidence requirements block the meeting',async()=>{
  const owner=await savedUser('scopewithoutproof'),projectId=(await call(owner,'projects.create',{name:'친절한 첫 준비',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  const items={problem:'required',importance:'required',effect:'required',solution:'later'};
