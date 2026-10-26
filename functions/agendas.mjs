@@ -1,3 +1,4 @@
+import {activeGoal,goalRelevance} from './goal-planning.mjs';
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain} from './project-types.mjs';
@@ -27,6 +28,7 @@ export const MEMO_TOPICS=[
 
 // Explicit graph gaps and recorded decisions only; this is not a model recommendation.
 export function agendaCards(opening,projectType){
+  opening={...opening,today:opening.today||scheduleDate()};
   const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[],addressed=new Set(graph.nodes.filter(n=>n.agenda&&n.decision?.status==='accepted').map(n=>n.fillTarget??n.agenda.targetId));
   if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
   if(projectType==='problem-solving'){
@@ -86,14 +88,15 @@ export function agendaCards(opening,projectType){
     }
   }
   if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
-  const unique=[...new Map(cards.map(c=>[c.id,{...c,domain:agendaDomain(c)}])).values()];
+  const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(KINEXIN.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(KINEXIN.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
+  const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()];
   if(currentRecommendations(opening)){
     const ranked=new Map(opening.agendaRecommendations.cards.map((r,i)=>[r.id,{...r,rank:i}]));
     return unique.map(c=>ranked.has(c.id)?{...c,...ranked.get(c.id),directOnly:false,recommended:true}:{...c,recommended:false}).sort((a,b)=>(a.rank??999)-(b.rank??999));
   }
   return unique;
 }
-export const currentRecommendations=opening=>!!opening?.agendaRecommendations&&(!opening.agendaRecommendations.today||opening.agendaRecommendations.today===scheduleDate())&&opening.agendaRecommendations.programVersion===KINEXIN.recommendation.version&&opening.agendaRecommendations.outlineRevision===(opening.outline?.revision||0)&&opening.agendaRecommendations.mapRevision===(opening.map?.revision||0)&&opening.agendaRecommendations.boardRevision===(opening.board?.revision||0)&&opening.agendaRecommendations.meetingRevision===(opening.meeting?.revision||0)&&(opening.agendaRecommendations.roundId||null)===(opening.roundId||null)&&(opening.agendaRecommendations.requirementsRevision||0)===(opening.requirements?.revision||0)&&opening.agendaRecommendations.meetingId===(opening.meeting?.id||null);
+export const currentRecommendations=opening=>!!opening?.agendaRecommendations&&(!opening.agendaRecommendations.today||opening.agendaRecommendations.today===scheduleDate())&&opening.agendaRecommendations.programVersion===KINEXIN.recommendation.version&&(opening.agendaRecommendations.sharedRevision||0)===(opening.sharedRevision||0)&&opening.agendaRecommendations.outlineRevision===(opening.outline?.revision||0)&&opening.agendaRecommendations.mapRevision===(opening.map?.revision||0)&&opening.agendaRecommendations.boardRevision===(opening.board?.revision||0)&&opening.agendaRecommendations.meetingRevision===(opening.meeting?.revision||0)&&(opening.agendaRecommendations.roundId||null)===(opening.roundId||null)&&(opening.agendaRecommendations.requirementsRevision||0)===(opening.requirements?.revision||0)&&opening.agendaRecommendations.meetingId===(opening.meeting?.id||null);
 
 
 // A paused meeting keeps its current agendas available even if their original gap has changed.
@@ -106,4 +109,4 @@ export function preparationCards(opening,projectType){
 
 export const agendaConstraints=opening=>{const {events,conditions}=scheduleOf(opening?.board),today=opening?.today||scheduleDate();return [...events.filter(e=>e.date>=today).map(e=>({id:e.id,text:e.date+' '+e.title})),...conditions];};
 // KINEXIN's supported options are projected only; a future discussion is never a saved claim.
-export function futureAgendas(opening,projectType){return agendaCards(opening,projectType).filter(c=>!c.id.startsWith('memo:')&&(!c.semanticCheck||c.recommended)&&(!c.directOnly||c.recommended||c.definitionId==='verification')&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))).map(c=>({...c,evaluation:currentRecommendations(opening)?opening.agendaRecommendations.solver?.decisions.find(d=>d.id===c.id):undefined}));}
+export function futureAgendas(opening,projectType){return agendaCards(opening,projectType).filter(c=>!c.id.startsWith('memo:')&&(!c.semanticCheck||c.recommended)&&(!c.directOnly||c.recommended||c.definitionId==='verification')&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))).filter(c=>!c.goal||c.goal.checks.length).map(c=>({...c,evaluation:currentRecommendations(opening)?opening.agendaRecommendations.solver?.decisions.find(d=>d.id===c.id):undefined}));}

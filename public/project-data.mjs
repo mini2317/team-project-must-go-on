@@ -73,11 +73,11 @@ export function mountProjectData(root,{projectName='',kind,value,cached,remember
   if(el.hasAttribute('data-event-import')){mountScheduleImport(root.querySelector('[data-schedule-import]'),{t,esc,icon,onAdd:events=>{draft.events=addEvents(draft.events,events);changed();render();}});return;}
   if(el.dataset.eventEdit){editingEvent=el.dataset.eventEdit;render();root.querySelector(`[data-event-field="title"][data-id="${editingEvent}"]`)?.focus();return;}
   if(el.hasAttribute('data-event-done')){editingEvent=null;render();return;}
-  if(el.dataset.eventRemove){draft.events=draft.events.filter(x=>x.id!==el.dataset.eventRemove);changed();render();return;}
+  if(el.dataset.eventRemove){if(draft.goals?.some(g=>g.eventId===el.dataset.eventRemove)){error=t('이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.');render();return;}draft.events=draft.events.filter(x=>x.id!==el.dataset.eventRemove);changed();render();return;}
   if(el.hasAttribute('data-condition-add')){const id='condition:'+crypto.randomUUID();draft.conditions.push({id,text:''});changed();render();root.querySelector(`[data-condition-field][data-id="${id}"]`)?.focus();return;}
   if(el.dataset.conditionRemove){draft.conditions=draft.conditions.filter(x=>x.id!==el.dataset.conditionRemove);changed();render();return;}
   if(el.hasAttribute('data-data-reset')){draft=structuredClone(initial(value));dirty=false;error='';remember(null);render();return;}
-  if(el.hasAttribute('data-data-save')){busy=true;error='';render();root.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);try{const {revision,...rest}=draft,value=kind==='board'?{events:rest.events.filter(e=>e.title.trim()&&e.date),conditions:rest.conditions.filter(c=>c.text.trim())}:rest,result=await save({kind,value,expectedRevision:revision});draft=structuredClone(initial(result[kind]));dirty=false;remember(null);}catch(err){error=err.message;}finally{busy=false;render();}}
+  if(el.hasAttribute('data-data-save')){busy=true;error='';render();root.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);try{const {revision,...rest}=draft,value=kind==='board'?{...rest,events:rest.events.filter(e=>e.title.trim()&&e.date),conditions:rest.conditions.filter(c=>c.text.trim())}:rest,result=await save({kind,value,expectedRevision:revision});draft=structuredClone(initial(result[kind]));dirty=false;remember(null);}catch(err){error=err.message;}finally{busy=false;render();}}
  });
  render();return {dirty:()=>dirty,dispose(){categoryController?.dispose();editorController?.dispose();}};
 }

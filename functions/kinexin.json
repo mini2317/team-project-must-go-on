@@ -342,8 +342,8 @@
         "source": "jev"
       },
       "fit": {
-        "label": "일정과 조건에 맞음",
-        "source": "jev"
+        "label": "명시된 실행 조건에 맞음",
+        "source": "structure"
       },
       "unconstrained": {
         "label": "등록된 일정과 조건 없음",
@@ -354,14 +354,22 @@
         "source": "solver"
       },
       "capacity": {
-        "label": "한 번에 최대 5개 선택",
+        "label": "추천 개수 제한",
         "source": "solver"
       },
       "deliverable": {
         "label": "다가오는 발표나 제출의 문서 구성이 비어 있음",
         "source": "structure"
+      },
+      "goal": {
+        "label": "이번 준비 목표의 남은 조건과 연결됨",
+        "source": "structure"
+      },
+      "prerequisite": {
+        "label": "목표를 준비할 선행 판단이 비어 있음",
+        "source": "structure"
       }
     },
-    "version": 3
+    "version": 4
   }
 }
