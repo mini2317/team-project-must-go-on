@@ -125,7 +125,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
-  const layout=layoutOpeningGraph(model,positions,sizes);
+  let layout=layoutOpeningGraph(model,positions,sizes),translationLayout=false;
   const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+(parent.width-p.width)/2;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
   // Future discussions are projections, so only real nodes keep positions between renders.
   for(const [id,p] of layout.positions)if(!model.nodes.find(n=>n.id===id)?.futureAgenda)positions[id]={...p};
@@ -176,7 +176,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;}drag=null;};
+  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;if(!translationLayout)for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;}drag=null;};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
   root.addEventListener('dragstart',e=>{if(e.target.closest?.('[data-cloud-node]'))e.preventDefault();});
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
@@ -188,6 +188,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});
       // Only an unambiguous single neighbor is selected; otherwise the key does nothing.
       if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
-    const card=e.target.closest('[data-cloud-node]');if(!card||card.classList?.contains('future-discussion')||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
+    const card=e.target.closest('[data-cloud-node]');if(!card||card.classList?.contains('future-discussion')||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);if(!translationLayout)for(const [key,value] of layout.positions)positions[key]={...value};draw();});
   if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
+  return {remeasure(translated=false){translationLayout=translated;const measured=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));layout=layoutOpeningGraph(model,translated?{}:positions,measured);draw();}};
 }
