@@ -1335,5 +1335,8 @@
   "목표 확인하기": "Review the goal",
   "이 목표로 논의하기": "Go to discussions for this goal",
   "준비할 내용을 하나 이상 추가해 주세요.": "Add at least one item to prepare.",
-  "목표와 준비할 내용을 입력해 주세요.": "Enter a goal and what to prepare."
+  "목표와 준비할 내용을 입력해 주세요.": "Enter a goal and what to prepare.",
+  "직접 적은 준비 내용": "Your own preparation item",
+  "준비할 내용을 적어 주세요": "Describe what to prepare",
+  "목표에 맞는 준비 항목을 찾지 못했어요. 직접 추가해 주세요.": "No matching preparation items were found. Add your own."
 }
