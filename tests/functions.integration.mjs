@@ -1,4 +1,4 @@
-import {goalStates} from '../functions/goal-planning.mjs';
+import {newGoal,goalStates} from '../functions/goal-planning.mjs';
 import {preparationInput} from '../functions/workspace.mjs';
 import {meetingGraph} from '../public/meeting.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
@@ -29,6 +29,15 @@ async function call(who,action,input={}) {
 }
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
+
+test('creation saves the chosen preparation goal with the project and protects its retry',async()=>{
+ const owner=await savedUser('creationgoal'),other=await savedUser('creationgoalother'),goal=newGoal('proposal','plan:'+randomUUID()),input={name:'생성 목표',projectType:'problem-solving',requestId:randomUUID(),preparationGoal:goal};
+ const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);assert.equal(a.project.id,b.project.id);
+ const view=await call(owner,'projects.get',{projectId:a.project.id});assert.deepEqual(view.opening.board,{revision:1,events:[],conditions:[],goals:[goal],focusGoalId:goal.id});assert.equal(view.opening.phase,'preparing');assert.deepEqual(view.opening.answers,[]);
+ await rejects(call(other,'projects.get',{projectId:a.project.id}),'PERMISSION_DENIED');
+ await rejects(call(owner,'projects.create',{...input,preparationGoal:{...goal,title:'다른 목표'}}),'ALREADY_EXISTS');
+ await rejects(call(owner,'projects.create',{...input,requestId:randomUUID(),preparationGoal:{...goal,checks:[{type:'problem',required:true,scope:'all',confirmation:{mapRevision:0,outlineRevision:0,sharedRevision:0}}]}}),'INVALID_ARGUMENT');
+});
 
 test('preparation goals are owner-approved, preserve prior data and reject stale confirmation',async()=>{
  const owner=await savedUser('goalowner'),member=await savedUser('goalmember'),other=await savedUser('goalother'),projectId=(await call(owner,'projects.create',{name:'목표 권한 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;

@@ -1338,5 +1338,10 @@
   "목표와 준비할 내용을 입력해 주세요.": "Enter a goal and what to prepare.",
   "직접 적은 준비 내용": "Your own preparation item",
   "준비할 내용을 적어 주세요": "Describe what to prepare",
-  "목표에 맞는 준비 항목을 찾지 못했어요. 직접 추가해 주세요.": "No matching preparation items were found. Add your own."
+  "목표에 맞는 준비 항목을 찾지 못했어요. 직접 추가해 주세요.": "No matching preparation items were found. Add your own.",
+  "준비 목표를 확인해 주세요.": "Check the preparation goal.",
+  "추천받기 전에 프로젝트 목표를 정해 주세요.": "Set a project goal to get relevant discussion suggestions.",
+  "프로젝트 소유자가 목표를 정하면 목표에 맞는 논의를 추천해요.": "Once the owner sets a goal, we can suggest discussions for it.",
+  "목표 정하기": "Set a goal",
+  "만들기": "Create"
 }
