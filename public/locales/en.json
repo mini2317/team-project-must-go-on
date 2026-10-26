@@ -1216,8 +1216,6 @@
   "번역": "Translate",
   "원문": "Original",
   "원문 보기": "Show original",
-  "Google Cloud로 {language} 번역": "Translate into {language} with Google Cloud",
-  "Google Cloud 번역 / {language}. 입력칸과 저장된 원문은 바뀌지 않아요.": "Google Cloud translation / {language}. Inputs and saved originals stay unchanged.",
   "이번에 무엇을 함께 정할까요?": "What should we decide together next?",
   "함께 준비할 주제를 바꿀까요?": "Change what the team will prepare?",
   "주제를 고르면 팀원들이 각자의 생각을 준비할 수 있어요.": "Choose a topic so everyone can prepare their ideas.",
@@ -1311,5 +1309,8 @@
   "이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.": "Change the linked goal’s event before removing this date.",
   "추천 개수 제한": "Recommendation limit",
   "이 내용을 준비하려면 먼저 문제와 해결 방향을 정해야 해요.": "First agree on the problem and solution direction needed for this preparation.",
-  "현재 목표와의 연결을 다시 확인해 주세요.": "Check how this topic relates to the current goal."
+  "현재 목표와의 연결을 다시 확인해 주세요.": "Check how this topic relates to the current goal.",
+  "{language}로 번역": "Translate to {language}",
+  "이번 준비 목표를 정해 볼까요?": "What are we preparing for?",
+  "필요한 논의를 추천하는 데 참고해요.": "This helps suggest useful next discussions."
 }
