@@ -23,3 +23,6 @@ export function scheduleInput(value){
   const conditions=value.conditions.map(c=>c&&typeof c==='object'&&Object.keys(c).every(k=>['id','text'].includes(k))&&id(c.id,'condition')&&typeof c.text==='string'&&c.text.trim()&&c.text.length<=300?{id:c.id,text:c.text.trim()}:null);
   return events.includes(null)||conditions.includes(null)?null:{events,conditions};
 }
+
+// Recommendation dates use the service calendar, including cached results crossing midnight.
+export const scheduleDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

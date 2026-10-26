@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "main": [
     {
       "id": "problem-definition",
@@ -19,7 +19,20 @@
       "colors": {
         "bg": "#ffe2dc",
         "ink": "#8a2c1d"
-      }
+      },
+      "domain": "problem-definition",
+      "future": {
+        "direction": "down",
+        "panel": [
+          "question",
+          "source",
+          "eligibility",
+          "reason",
+          "constraints"
+        ]
+      },
+      "outcome": "문제와 기대하는 변화",
+      "question": "어떤 문제를 누구의 관점에서 다시 살펴볼까요?"
     },
     {
       "id": "solution-detail",
@@ -50,7 +63,20 @@
       "colors": {
         "bg": "#d6f3e3",
         "ink": "#1d6b46"
-      }
+      },
+      "domain": "solution-detail",
+      "future": {
+        "direction": "down",
+        "panel": [
+          "question",
+          "source",
+          "eligibility",
+          "reason",
+          "constraints"
+        ]
+      },
+      "outcome": "구현 방식과 사용자 흐름",
+      "question": "이 해결법을 어떻게 구현하고 사용할까요?"
     }
   ],
   "validation": {
@@ -84,7 +110,19 @@
       "bg": "#e8edf7",
       "ink": "#3d4c69"
     },
-    "label": "검증"
+    "label": "검증",
+    "domain": "verification",
+    "outcome": "확인 방법과 판단 기준",
+    "future": {
+      "direction": "right",
+      "panel": [
+        "question",
+        "source",
+        "eligibility",
+        "reason",
+        "constraints"
+      ]
+    }
   },
   "discussions": {
     "fill": {
@@ -245,5 +283,85 @@
       "words": "마무리|결론|정리|요약|감사|Q&A|질의|향후",
       "meaning": "the closing: summary, conclusion, next steps, thanks or Q&A"
     }
-  ]
+  ],
+  "composition": {
+    "id": "document-structure",
+    "domain": "composition",
+    "title": "발표와 보고서 논리 구성",
+    "question": "어떤 주장과 근거를 어떤 순서로 전달할까요?",
+    "outcome": "전달할 주장과 자료의 순서",
+    "action": "outline",
+    "icon": "slides",
+    "colors": {
+      "bg": "#ece3f8",
+      "ink": "#563679"
+    },
+    "future": {
+      "direction": "down",
+      "panel": [
+        "question",
+        "source",
+        "eligibility",
+        "reason",
+        "constraints"
+      ]
+    },
+    "deliverableWords": "발표|제출|보고서|프레젠테이션|presentation|report|submission|deliverable|演示|报告|提交|発表|提出|レポート"
+  },
+  "recommendation": {
+    "constraints": "Treat dated events and stated conditions as constraints, not discussion topics. Prefer the next useful step that can be prepared within them. A deadline alone is not a reason to reopen a completed discussion. A missing timeline does not imply unlimited time or resources. Never invent a restriction or treat a past event as a future deadline.",
+    "domains": {
+      "problem-definition": "Define or revise a concrete problem, its intended change and possible solutions.",
+      "solution-detail": "Elaborate an existing solution: implementation choices, user flow, differences, effects and technology-specific questions.",
+      "verification": "Plan how to test an existing claim, effect or technical feasibility.",
+      "composition": "Organize existing shared decisions and supporting materials into the claims and argument order of a presentation or report. This opens the slide workspace; it is not a new meeting."
+    },
+    "checks": {
+      "domain": {
+        "label": "지원되는 논의 범위",
+        "source": "structure"
+      },
+      "target": {
+        "label": "논의를 시작할 조건이 갖춰짐",
+        "source": "structure"
+      },
+      "available": {
+        "label": "준비 중인 안건과 중복되지 않음",
+        "source": "structure"
+      },
+      "gap": {
+        "label": "맵에서 비어 있는 항목",
+        "source": "structure"
+      },
+      "need": {
+        "label": "다룰 필요가 남아 있음",
+        "source": "jev"
+      },
+      "uncovered": {
+        "label": "아직 답하지 않은 내용",
+        "source": "jev"
+      },
+      "fit": {
+        "label": "일정과 조건에 맞음",
+        "source": "jev"
+      },
+      "unconstrained": {
+        "label": "등록된 일정과 조건 없음",
+        "source": "structure"
+      },
+      "unique": {
+        "label": "같은 대상과 논의 범위 중복 제외",
+        "source": "solver"
+      },
+      "capacity": {
+        "label": "한 번에 최대 5개 선택",
+        "source": "solver"
+      },
+      "deliverable": {
+        "label": "다가오는 발표나 제출의 문서 구성이 비어 있음",
+        "source": "structure"
+      }
+    },
+    "version": 3
+  }
 }

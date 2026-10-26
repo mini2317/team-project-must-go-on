@@ -52,7 +52,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
     // A material already quoted under one of this slide's nodes is not repeated.
     const shown=new Set(nodes.flatMap(n=>(n.evidence||[]).map(e=>refKey(e.material||{})))),own=attached.filter(s=>!shown.has(refKey(s.material)));
     const extra=()=>{if(own.length)lines.push('',...own.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
-      if(section.memo?.trim())lines.push('',`> **${t('메모')}** ${section.memo.trim().replace(/\n+/g,' ')}`);};
+      if(section.memo?.trim())lines.push('',`> **${t('핵심 주장')}** ${section.memo.trim().replace(/\n+/g,' ')}`);};
     if(!nodes.length){
       if(kind?.id==='title'&&title&&title.trim()!==section.title.trim())lines.push('',title);
       else if(kind?.id==='closing'){const points=summary(i);if(points.length)lines.push('',...points);}
