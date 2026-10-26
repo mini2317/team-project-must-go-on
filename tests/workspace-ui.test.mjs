@@ -5,6 +5,31 @@ import {renderNodeAssets,sourcePreview,sourceSearchText} from '../public/prepara
 import {layoutOpeningGraph,edgeDirection} from '../public/workspace-graph.mjs';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),ui={t:x=>x,esc,icon:x=>`<svg data-icon="${x}"></svg>`};
 
+test('a goal previews its work first, edits tasks explicitly, and proceeds without confirming completion',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs');
+ const goal=newGoal('implementation','plan:11111111-1111-4111-8111-111111111111');
+ const board={revision:3,events:[],conditions:[],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},save:async(input,options)=>{saved.push({input,options});return {board:{...input.value,revision:4}};}});
+ const click=async(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
+ assert.match(root.innerHTML,/이 목표로 준비할까요/);assert.match(root.innerHTML,/해결 방향 고르기/);assert.match(root.innerHTML,/이 목표로 논의하기/);
+ assert.doesNotMatch(root.innerHTML,/type="checkbox"|data-goal-required|data-goal-scope|검토할 해결법을 골랐어요/,'the default is a plan preview, not the engine settings');
+ await click({},'data-goal-adjust');assert.match(root.innerHTML,/data-goal-required="implementation"/);assert.match(root.innerHTML,/data-goal-scope="implementation"/);
+ await handlers.change({target:{dataset:{goalRequired:'implementation'},value:'false',hasAttribute:()=>false}});
+ await handlers.change({target:{dataset:{goalScope:'implementation'},value:'any',hasAttribute:()=>false}});
+ await click({},'data-goal-add');await click({goalAddCheck:'custom'});
+ handlers.input({target:{dataset:{},hasAttribute:k=>k==='data-goal-custom',value:'실제 기기에서 확인하기'}});
+ await click({goalRemoveCheck:'feasibility'});assert.match(root.innerHTML,/실제 기기에서 확인하기/,'editing other tasks preserves custom text');
+ await click({},'data-goal-review');assert.doesNotMatch(root.innerHTML,/data-goal-required|data-goal-scope/);assert.match(root.innerHTML,/여유가 되면 \/ 하나 이상의 해결법/,'the plan still explains its scope');
+ await click({},'data-goal-save');assert.equal(saved.length,1);assert.equal(saved[0].input.expectedRevision,3);assert.equal(saved[0].options.proceed,true);
+ const checks=saved[0].input.value.goals[0].checks,implementation=checks.find(c=>c.type==='implementation');
+ assert.equal(implementation.required,false);assert.equal(implementation.scope,'any');assert.equal(checks.find(c=>c.type==='feasibility'),undefined);assert.equal(checks.find(c=>c.type==='custom').text,'실제 기기에서 확인하기');
+ assert.ok(checks.every(c=>!c.confirmation),'preparation choices do not confirm completion');assert.deepEqual(board.goals[0],goal);c.dispose();
+ const emptyBoard={...structuredClone(board),goals:[{...goal,checks:[]}]};
+ const empty=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:emptyBoard,revision:3,editId:goal.id},save:()=>assert.fail('empty plans must not be saved')});
+ await click({},'data-goal-adjust');await click({},'data-goal-review');assert.match(root.innerHTML,/준비할 내용을 하나 이상 추가해 주세요/);assert.match(root.innerHTML,/data-goal-add/);empty.dispose();
+});
+
 test('slides show roles and related problems, keep references, and save additions/removals without copying graph text',async()=>{
  const graph={nodes:[{id:'p',role:'problem',kind:'element',label:'문제',content:'팀의 판단이 늦다'},{id:'s',role:'solution',kind:'element',label:'해결법',content:'비교 기준을 공유한다'}],edges:[{from:'p',to:'s'}]},value={revision:4,sections:[]},handlers={},remembered=[],saved=[];
  const actions={innerHTML:''},preview={value:''},root={innerHTML:'',querySelector:s=>s==='[data-data-actions]'?actions:s==='[data-prompt-text]'?preview:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
