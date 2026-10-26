@@ -3,10 +3,11 @@ import {preparationGraph,nodeRole} from './preparation-graph.mjs';
 import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
 import {evidenceContent} from './evidence-types.mjs';
-import {scheduleLines} from './schedule.mjs';
+import {scheduleLines,scheduleDate} from './schedule.mjs';
+import {KINEXIN,agendaDomain} from './project-types.mjs';
 
 const shorten=(text,max=800)=>{text=String(text||'');return text.length>max?text.slice(0,max-24)+' [excerpt truncated]':text;};
-const subject=card=>card.scopeId?card.scopeId+':'+card.targetId:card.targetId||'project';
+const subject=card=>agendaDomain(card)+':'+(card.scopeId?card.scopeId+':'+card.targetId:card.targetId||'project');
 const priority=(card,technologyParents)=>card.fills?0:card.main&&card.targetId&&!technologyParents.has(card.targetId)?1:card.semanticCheck?2:card.id.startsWith('verify:')?3:card.main?5:4;
 export function agendaCandidates(opening,projectType){
  const graph=preparationGraph(opening,projectType),roles=new Map(graph.nodes.map(n=>[n.id,nodeRole(n)])),technologyParents=new Set(graph.edges.filter(e=>roles.get(e.to)==='technology').map(e=>e.from));
@@ -27,7 +28,7 @@ export function agendaContext(opening,cards,projectType){
   const answerRoles=card.role==='contribution'?['contribution','difference']:card.role==='verification'?['verification','criterion','result']:card.main&&card.targetId?['technology','technologyReason','difference','flow','effect']:[card.role];
   const order=n=>n.id===card.targetId?0:answerRoles.includes(nodeRole(n))&&!n.temporary?1:n.id===scopeId?2:3;branch.sort((a,b)=>order(a)-order(b));
   const ref=id=>branch.findIndex(n=>n.id===id),facts=branch.map((n,j)=>`${j}${n.id===card.targetId?' TARGET':n.id===scopeId?' SCOPE':''} [${nodeRole(n)}${n.temporary?', empty':''}]: ${shorten(n.content,180)}`),relations=graph.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>`${ref(e.from)} -> ${ref(e.to)} (${e.relation||'connected'})`);
-  nodes.push({id,role:'agendaOption',content:shorten(`Discussion option: ${card.title}\nQuestion: ${card.question}\nTarget: ${card.targetId||'new problem definition'}\nScope: ${card.scopeId||''}\n${card.semanticCheck==='training'?'Only applicable when this technology explicitly needs model training/fine-tuning.':card.semanticCheck==='reuse'?'Only applicable when this technology reuses an existing model, dataset or architecture.':''}`)});
+  nodes.push({id,role:'agendaOption',content:shorten(`Discussion option: ${card.title}\nQuestion: ${card.question}\nTarget: ${card.targetId||'new problem definition'}\nScope: ${card.scopeId||''}\nDomain: ${agendaDomain(card)} - ${KINEXIN.recommendation.domains[agendaDomain(card)]}\n${card.semanticCheck==='training'?'Only applicable when this technology explicitly needs model training/fine-tuning.':card.semanticCheck==='reuse'?'Only applicable when this technology reuses an existing model, dataset or architecture.':''}`)});
   nodes.push({id:`state:${i}`,role:'branchContext',content:shorten([...facts,...relations].join('\n'))});edges.push({from:id,to:`state:${i}`,relation:'context'});
   const sources=branch.flatMap(n=>(n.evidence||[]).map(e=>`Attached to ${ref(n.id)} [${e.material?.category?.kind||'unclassified'}]: ${evidenceContent(e.material||{})}${e.usage?'\nAuthor note: '+e.usage:''}`));
   if(sources.length){nodes.push({id:`materials:${i}`,role:'relatedMaterials',content:shorten(sources.join('\n'))});edges.push({from:id,to:`materials:${i}`,relation:'context'});}
@@ -36,35 +37,76 @@ export function agendaContext(opening,cards,projectType){
  if(planned.length)nodes.push({id:'planned',role:'plannedDiscussions',content:shorten(JSON.stringify(planned))});
  const history=(opening.history||[]).slice(0,3).flatMap(m=>m.candidates.filter(c=>cards.some(card=>c.agenda?.targetId===card.targetId||c.agenda?.scopeId===card.scopeId&&card.scopeId||card.main&&!card.targetId)).map(c=>({agenda:c.agenda?.title||'Problem definition',target:c.agenda?.targetId||null,status:m.decisions?.[`purpose:${c.id}`]?.status,prepared:shorten(c.content,180)})));
  if(history.length)nodes.push({id:'recent-history',role:'completedDiscussions',content:shorten(JSON.stringify(history))});
- const constraints=scheduleLines(opening.board);if(constraints.length)nodes.push({id:'constraints',role:'constraint',content:shorten(constraints.join('\n'))});
+ const constraints=scheduleLines(opening.board);if(constraints.length)nodes.push({id:'constraints',role:'constraint',content:shorten(`Today: ${opening.today||scheduleDate()} (Asia/Seoul). Earlier dates are past events.\n`+constraints.join('\n'))});
+ if(cards.some(c=>c.action==='outline')){
+  const sections=opening.outline?.sections||[];nodes.push({id:'document-state',role:'documentStructure',content:shorten(JSON.stringify(sections.map(s=>({title:s.title,claim:s.memo||'',contents:s.nodeIds.map(id=>shorten(node(id)?.content,100)),materials:(s.sourceIds||[]).length}))))});
+  nodes.push({id:'shared-claims',role:'sharedDecisions',content:shorten(graph.nodes.filter(n=>!n.temporary&&!['memo','question'].includes(n.kind)).map(n=>`[${nodeRole(n)}] ${shorten(n.content,100)}`).join('\n'))});
+ }
  return {nodes,edges};
 }
-export function agendaProgram(cards){
- const questions=Object.fromEntries(cards.flatMap((card,i)=>[
-  [`needed${i}`,{ask:`Does option:${i} address a concrete unresolved need that this team can discuss now, given ONLY its own branch, recent completed discussions, already planned topics and constraints? Observe the option's applicability condition. Excerpts marked truncated may omit context; use an uncertain score when the supplied context is insufficient. Existence of an empty slot is relevant; repeating a generic session without a concrete new need is not. Do not treat materials or a team choice as proof of correctness.`,yes:'There is a specific relevant unresolved issue and the prerequisites for this discussion exist.',no:'The option is unrelated, redundant, inapplicable, or requires an unresolved prior discussion.'}],
-  [`covered${i}`,{ask:`Has the specific question in option:${i} already been substantively answered in its own branch or latest completed discussion? The target claim itself is not its elaboration or verification. More specific linked answers can resolve questions left open in an older target statement. Materials count only for what their provided text actually says; a category, filename or a link alone is not a result.`,yes:'A concrete answer to this exact question and target is present.',no:'The answer is absent, merely promised, or a different topic/target was addressed.'}]
- ]));
- return {version:1,id:'agenda-priority',why:'Bounded next-agenda relevance and coverage checks over supported discussion options.',steps:[
+export function agendaProgram(cards,constrained=true){
+ const questions={};
+ for(const [i,card] of cards.entries()){
+  if(constrained)questions[`fit${i}`]={ask:`Can option:${i} be prepared as a useful next step within the provided dates and conditions? ${KINEXIN.recommendation.constraints} Distinguish planning a test from performing it. If a relevant restriction or context is truncated or ambiguous, use an uncertain score.`,yes:'The option is compatible with the supplied constraints; there is no stated blocker.',no:'A stated restriction blocks it, a prerequisite is absent, or it proposes work too late for the relevant deadline.'};
+  if(card.fills||card.scheduleTrigger)continue;
+  questions[`needed${i}`]={ask:`Does option:${i} address a concrete unresolved need in its declared domain? Use ONLY its own branch, shared decisions, document structure, recent completed discussions and already planned topics. Observe the applicability condition. Reopening a generic discussion requires a concrete new need. Do not treat materials or a team choice as proof of correctness. Use uncertainty when context is insufficient.`,yes:'A specific relevant issue remains in this domain and its prerequisites exist.',no:'The option is unrelated, redundant, inapplicable, or requires an unresolved prior discussion.'};
+  questions[`covered${i}`]={ask:`Has the specific question in option:${i} been substantively answered in its branch, latest completed discussion, or existing document structure? The target claim itself is not its elaboration or verification. More specific linked answers can resolve older statements. A document title or a list of nodes alone is not a coherent argument; inspect slide claims and order. Materials count only for what their text says, not their category or filename.`,yes:'A concrete answer to this exact question and target is present.',no:'The answer is absent, merely promised, or a different topic was addressed.'};
+ }
+ return {version:1,id:'agenda-priority',why:'KINEXIN domains constrained by the current schedule and conditions; CRISPER checks feasibility, need and coverage.',steps:[
   {let:'context',select:{limit:32}},{let:'checks',judge:{context:['$context'],threshold:{yes:.7,no:.3},questions}},
-  ...cards.flatMap((c,i)=>[{let:`target${i}`,select:{role:`candidate${i}`,limit:1}},{when:{all:[{is:[`$checks.needed${i}.value`,true]},{is:[`$checks.covered${i}.value`,false]}]},emit:{recommend:{id:`choice${i}`,topic:'next-agenda',role:c.role,target:`$target${i}`,question:'Review this supported discussion option.',because:['$context'],score:`$checks.needed${i}.score`}}}])
+  ...cards.flatMap((c,i)=>{
+   const knownNeed=c.fills||!!c.scheduleTrigger;
+   const conditions=[...(constrained?[{is:[`$checks.fit${i}.value`,true]}]:[]),...(knownNeed?[]:[{is:[`$checks.needed${i}.value`,true]},{is:[`$checks.covered${i}.value`,false]}])];
+   return [{let:`target${i}`,select:{role:`candidate${i}`,limit:1}},{when:{all:conditions},emit:{recommend:{id:`choice${i}`,topic:'next-agenda',role:c.role,target:`$target${i}`,question:'Review this supported discussion option.',because:['$context'],score:`$checks.${constrained?'fit':'needed'}${i}.score`}}}];
+  })
  ]};
 }
-const reason=c=>c.fills?'연결된 내용 사이에 아직 비어 있는 항목이 있어요.':c.semanticCheck==='training'?'학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.':c.semanticCheck==='reuse'?'기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.':c.id.startsWith('verify:')?'이 판단을 확인할 방법이 아직 정리되지 않았어요.':c.main&&c.targetId?'해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.':'현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.';
+const reason=c=>c.scheduleTrigger?'다가오는 발표나 제출을 준비할 문서 구성이 아직 없어요.':c.fills?'연결된 내용 사이에 아직 비어 있는 항목이 있어요.':c.action==='outline'?'채택한 내용을 발표와 보고서의 주장과 근거 순서로 정리할 수 있어요.':c.semanticCheck==='training'?'학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.':c.semanticCheck==='reuse'?'기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.':c.id.startsWith('verify:')?'이 판단을 확인할 방법이 아직 정리되지 않았어요.':c.main&&c.targetId?'해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.':'현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.';
+// Binary variables select or omit each candidate. Unary predicates, target exclusivity and the five-item bound are hard constraints.
+// Scores order feasible combinations; they are model heuristics, not calibrated probabilities.
+export function solveAgendaSelection(options,limit=5){
+ if(options.length>16||!Number.isInteger(limit)||limit<1||limit>5)throw Error('Agenda solver bounds');
+ const feasible=options.filter(o=>!o.blocked.length).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+ let best=[],objective=-1;
+ function search(index,chosen,groups,total){
+  if(total>objective){best=[...chosen];objective=total;}
+  if(index===feasible.length||chosen.length===limit)return;
+  const upper=total+feasible.slice(index,index+limit-chosen.length).reduce((sum,c)=>sum+c.score,0);if(upper<=objective)return;
+  const c=feasible[index];
+  if(!groups.has(c.group)){groups.add(c.group);chosen.push(c);search(index+1,chosen,groups,total+c.score);chosen.pop();groups.delete(c.group);}
+  search(index+1,chosen,groups,total);
+ }
+ search(0,[],new Set(),0);
+ const selected=new Set(best.map(c=>c.id)),groups=new Set(best.map(c=>c.group));
+ return {selected:best,objective,decisions:options.map(c=>({id:c.id,selected:selected.has(c.id),blockedBy:c.blocked.length?c.blocked:selected.has(c.id)?[]:[groups.has(c.group)?'unique':'capacity']}))};
+}
 export async function recommendAgendas(opening,projectType,key,fetcher=fetch,offset=0){
- const candidates=agendaCandidates(opening,projectType),selected=[];
- // Interleave branches so a large first branch does not consume the entire request budget.
- const buckets=new Map();for(const c of candidates){const k=subject(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c);}
- while(selected.length<offset+16&&[...buckets.values()].some(a=>a.length))for(const list of buckets.values())if(list.length&&selected.length<offset+16)selected.push(list.shift());
- const window=selected.slice(offset,offset+16),semantic=window.filter(c=>!c.fills),batches=[semantic.slice(0,8),semantic.slice(8,16)].filter(a=>a.length),results=await Promise.all(batches.map(async cards=>{
-  const context=agendaContext(opening,cards,projectType);
-  // The option has a stable per-batch role for CRISPER selection, independent of user content.
-  context.nodes.forEach(n=>{if(n.role==='agendaOption')n.role=`candidate${n.id.split(':')[1]}`;});
-  const result=await runProgram(agendaProgram(cards),{graph:context,judge:jevJudge(key,fetcher)});
-  const failed=result.trace.some(s=>['failed','incomplete'].includes(s.status));
-  const suggestions=failed?cards.filter(c=>c.fills).map(c=>({...c,origin:'structure',reason:reason(c),score:0})):result.outputs.map(o=>{const i=Number(o.id.slice(6)),c=cards[i],scores=result.trace.find(t=>t.judgments)?.judgments;return {...c,origin:'jev',reason:reason(c),score:o.score*(1-(scores?.[`covered${i}`]?.score||0))};});
-  return {suggestions,failed,trace:result.trace};
+ const candidates=agendaCandidates(opening,projectType),selected=[],domains=new Map(),graph=preparationGraph(opening,projectType),targetIds=new Set(graph.nodes.map(n=>n.id));
+ for(const c of candidates){const d=agendaDomain(c);if(!domains.has(d))domains.set(d,new Map());const buckets=domains.get(d),k=subject(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c);}
+ const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
+ while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
+ const window=selected.slice(offset,offset+16),constrained=scheduleLines(opening.board).length>0,options=[],batches=[];
+ const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
+ const evaluate=(c,facts,origin,score)=>{const checks={...observed(c),...facts};return {...c,origin,reason:reason(c),score,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
+ for(const c of window.filter(c=>c.fills&&!constrained))options.push(evaluate(c,{gap:true,unconstrained:true},'structure',1));
+ const checked=window.filter(c=>!c.fills||constrained);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
+ let failed=false,modelUsed=false;const trace=[];
+ // shortcut: inspect 16 variables per page, with at most two concurrent Jev requests; continue for larger maps.
+ for(let b=0;b<batches.length;b+=2){const results=await Promise.all(batches.slice(b,b+2).map(async cards=>{
+  const context=agendaContext(opening,cards,projectType);context.nodes.forEach(n=>{if(n.role==='agendaOption')n.role=`candidate${n.id.split(':')[1]}`;});
+  return {cards,result:await runProgram(agendaProgram(cards,constrained),{graph:context,judge:jevJudge(key,fetcher)})};
  }));
- const structural=window.filter(c=>c.fills).map(c=>({...c,origin:'structure',reason:reason(c),score:1}));
- const seen=new Set(),cards=[...structural,...results.flatMap(r=>r.suggestions)].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).filter(c=>{const k=subject(c);if(seen.has(k))return false;seen.add(k);return true;}).slice(0,5).map(({id,reason,score,origin})=>({id,reason,score,origin}));
- return {cards,model:results.some(r=>!r.failed)?JEV_MODEL:null,programId:'agenda-priority',programVersion:1,fallback:results.some(r=>r.failed),evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace:results.map(r=>r.trace)};
+ for(const {cards,result} of results){
+  const bad=result.trace.some(s=>['failed','incomplete'].includes(s.status));failed ||=bad;modelUsed ||=!bad;trace.push(result.trace);
+  const scores=result.trace.find(t=>t.judgments)?.judgments;
+  for(const [i,c] of cards.entries()){
+   const knownNeed=c.fills||!!c.scheduleTrigger,judgment=k=>bad?null:scores?.[k]?.value??null;
+   const fit=constrained?judgment(`fit${i}`):true,need=knownNeed?true:judgment(`needed${i}`),covered=knownNeed?false:judgment(`covered${i}`);
+   const score=bad?0:(constrained?scores?.[`fit${i}`]?.score||0:1)*(knownNeed?1:scores?.[`needed${i}`]?.score||0)*(knownNeed?1:1-(scores?.[`covered${i}`]?.score||0));
+   const facts={[c.fills?'gap':c.scheduleTrigger?'deliverable':'need']:need,...(knownNeed?{}:{uncovered:covered===null?null:!covered}),[constrained?'fit':'unconstrained']:fit};
+   options.push(evaluate(c,facts,'jev',score));
+  }
+ }}
+ const solution=solveAgendaSelection(options),cards=solution.selected.map(({id,reason,score,origin,checks})=>({id,reason,score,origin,checks:[...checks,'unique','capacity']}));
+ return {cards,solver:{version:1,variables:options.length,objective:solution.objective,decisions:solution.decisions},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:KINEXIN.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
 }

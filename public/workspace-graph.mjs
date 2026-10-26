@@ -1,5 +1,6 @@
+import {futureAgendas} from '../functions/agendas.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
-import {HISTRON} from '../functions/project-types.mjs';
+import {HISTRON,discussionDefinition} from '../functions/project-types.mjs';
 import {nodeText,nodeDescription,renderNodeAssets} from './preparation-form.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 
@@ -16,6 +17,18 @@ export function dragPosition(start,dx,dy,zoom) {
 export const openingGraph=preparationGraph;
 // The shared canvas never falls back to a member’s unreviewed preparation.
 export const sharedGraph=(opening,projectType)=>openingGraph(opening&&{...opening,answers:[],mappings:[]},projectType);
+// View-only KINEXIN options; replacing a displayed gap never changes the underlying graph or its saved positions.
+export function futureDiscussionGraph(graph,opening,projectType){
+ const cards=futureAgendas(opening,projectType),replaced=new Map(),nodes=[];
+ for(const card of cards){
+  const id='future:'+card.id,definition=discussionDefinition(card);
+  nodes.push({id,kind:'future-discussion',role:'future',temporary:true,label:card.title,content:card.question,futureAgenda:card,definition});
+  if(card.fills)for(const target of card.targetIds||[card.targetId])if(graph.nodes.some(n=>n.id===target&&n.temporary))replaced.set(target,id);
+ }
+ const edges=graph.edges.map(e=>({...e,from:replaced.get(e.from)||e.from,to:replaced.get(e.to)||e.to,...(replaced.has(e.from)||replaced.has(e.to)?{future:true,direction:edgeDirection(graph,e)}:{})})).filter(e=>e.from!==e.to);
+ for(const n of nodes){if(n.futureAgenda.fills)continue;const anchor=graph.nodes.find(p=>p.id===n.futureAgenda.targetId)||graph.nodes.find(p=>!p.temporary&&nodeRole(p)==='problem');if(anchor)edges.push({from:anchor.id,to:n.id,future:true,direction:n.definition.future.direction});}
+ return {base:graph,nodes:[...graph.nodes.filter(n=>!replaced.has(n.id)),...nodes],edges:[...new Map(edges.map(e=>[e.from+'>'+e.to,e])).values()]};
+}
 export function trimGraphSpace(positions){
   if(!positions.size)return {x:0,y:0};
   const x=Math.min(...[...positions.values()].map(p=>p.x))-44,y=Math.min(...[...positions.values()].map(p=>p.y))-44;
@@ -24,6 +37,7 @@ export function trimGraphSpace(positions){
 // Placement describes where the target sits relative to the source; it never reverses the logical arrow.
 export const edgeDirection=(model,edge)=>{
   const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
+  if(edge.future)return edge.direction;
   if(edge.memo)return 'down';
   return (from?.topology?HISTRON.nodes[nodeRole(from)]?.placement:HISTRON.nodes[nodeRole(from)]?.legacyPlacement||HISTRON.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
@@ -113,7 +127,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   const layout=layoutOpeningGraph(model,positions,sizes);
   const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+(parent.width-p.width)/2;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
-  for(const [id,p] of layout.positions)positions[id]={...p};
+  // Future discussions are projections, so only real nodes keep positions between renders.
+  for(const [id,p] of layout.positions)if(!model.nodes.find(n=>n.id===id)?.futureAgenda)positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;}
   const draw=()=>{
@@ -122,7 +137,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // HISTRON picks matching ports too, so dragging never flips an arrow to another side.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };
   draw();
@@ -146,10 +161,10 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   let drag=null,pan=null,suppress=false;
   // Edges behave like strings: connected nodes follow only when their edge is pulled taut (its length at drag start).
   // Pressing empty space and dragging pans the map; pressing a card drags the card.
-  root.addEventListener('pointerdown',e=>{suppress=false;if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;
-    if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const control=e.target.closest?.('button,a,input,textarea,select');if(control&&control!==card)return;e.preventDefault();const start=new Map([...layout.positions].map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
+  root.addEventListener('pointerdown',e=>{suppress=false;if(e.target.matches?.('textarea,input')||e.target.closest?.('[data-workspace-action="image-open"]'))return;const card=e.target.closest('[data-cloud-node]');if(e.button!==0)return;if(card?.classList?.contains('future-discussion'))return;
+    if(!card){if(e.target.closest?.('button,a,select'))return;pan={x:e.clientX,y:e.clientY,left:root.scrollLeft,top:root.scrollTop,moved:false};root.classList?.add('is-panning');return;}const control=e.target.closest?.('button,a,input,textarea,select');if(control&&control!==card)return;e.preventDefault();const start=new Map([...layout.positions].filter(([id])=>!model.nodes.find(n=>n.id===id)?.futureAgenda).map(([id,p])=>[id,{...p}]));drag={card,id:card.dataset.cloudNode,x:e.clientX,y:e.clientY,start,rest:model.edges.filter(e=>!e.future).map(edge=>{const a=start.get(edge.from),b=start.get(edge.to);return a&&b?Math.hypot(center(a).x-center(b).x,center(a).y-center(b).y):0;}),pulled:new Set(),moved:false};card.setPointerCapture(e.pointerId);});
   root.addEventListener('pointermove',e=>{if((drag||pan)&&e.buttons===0){release(e);return;}if(pan){const dx=e.clientX-pan.x,dy=e.clientY-pan.y;if(!pan.moved&&Math.hypot(dx,dy)<4)return;pan.moved=true;root.scrollLeft=Math.max(0,pan.left-dx);root.scrollTop=Math.max(0,pan.top-dy);return;}if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
-    drag.target=settleGraph(drag.start,model.edges,drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
+    drag.target=settleGraph(drag.start,model.edges.filter(e=>!e.future),drag.id,dragPosition(drag.start.get(drag.id),dx,dy,zoom),drag.rest);
     drag.pulled=new Set([...drag.target].filter(([id,p])=>{const o=drag.start.get(id);return p.x!==o.x||p.y!==o.y;}).map(([id])=>id));ease(drag.target,drag.id);});
   // Pulled cards glide toward where the strings put them rather than snapping there.
   let easing=null,goal=null,held=null;
@@ -173,6 +188,6 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       const neighbors=[...new Set(model.edges.flatMap(edge=>edge.from===current.dataset.cloudNode?[edge.to]:edge.to===current.dataset.cloudNode?[edge.from]:[]))].filter(id=>{const p=layout.positions.get(id);if(!p)return false;const c=center(p),dx=c.x-from.x,dy=c.y-from.y;return sx?Math.sign(dx)===Math.sign(sx)&&Math.abs(dx)>=Math.abs(dy):Math.sign(dy)===Math.sign(sy)&&Math.abs(dy)>Math.abs(dx);});
       // Only an unambiguous single neighbor is selected; otherwise the key does nothing.
       if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
-    const card=e.target.closest('[data-cloud-node]');if(!card||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
+    const card=e.target.closest('[data-cloud-node]');if(!card||card.classList?.contains('future-discussion')||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);for(const [key,value] of layout.positions)positions[key]={...value};draw();});
   if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
 }
