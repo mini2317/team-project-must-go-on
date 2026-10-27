@@ -63,3 +63,9 @@ test('route edits are validated: card ids, team discussions with uuid ids, bound
   assert.ok(scheduleInput({events:[],conditions:[],route:{skipped:[],added:[]}}).route);
   assert.equal(josa('‘핵심 기술 검토’',['이','가']),'‘핵심 기술 검토’가');assert.equal(josa('사용 기술과 사용 흐름',['이','가']),'사용 기술과 사용 흐름이');
 });
+
+test('one next action respects prerequisites and the selected goal instead of asking users to configure a plan',async()=>{
+ const {nextRouteStep}=await import('../functions/route-plan.mjs'),{opening,m,A}=project(),goal=opening.board.goals[0].id;
+ assert.equal(nextRouteStep(routePlan(opening),goal).kind,'review');m.nodeDecisions[A.id]={status:'accepted',reason:''};assert.equal(nextRouteStep(routePlan(opening),goal).kind,'detail');
+ opening.board.route={skipped:['main:solution-detail:'+A.id]};assert.equal(nextRouteStep(routePlan(opening),goal).kind,'outline');assert.equal(nextRouteStep(routePlan(opening),'missing'),null);
+});

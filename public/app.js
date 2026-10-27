@@ -58,6 +58,7 @@ const ICONS = {
   spark:'<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z"/>'
 };
 const FILLED_ICONS = {
+  problem:'<path fill-rule="evenodd" d="M11 0h2v3.1a9 9 0 0 1 7.9 7.9H24v2h-3.1a9 9 0 0 1-7.9 7.9V24h-2v-3.1A9 9 0 0 1 3.1 13H0v-2h3.1A9 9 0 0 1 11 3.1V0Zm1 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/>',
   projects:ICONS.projects,
   session:'<path fill-rule="evenodd" d="M8 2h2v2h4V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2Zm0 8v2h8v-2H8Zm0 5v2h5v-2H8Z"/>',
   solution:'<path d="M8 15a7 7 0 1 1 8 0l-1 3H9l-1-3ZM9 20h6v2H9z"/>',

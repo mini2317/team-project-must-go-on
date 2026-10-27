@@ -74,3 +74,22 @@ test('project creation stores the selected goal atomically and retries never ove
  await assert.rejects(create({...input,preparationGoal:{...goal,title:'다른 목표'}}),e=>e.code==='already-exists');
  for(const bad of [{...goal,eventId:'event:missing'},{...goal,checks:[{type:'problem',scope:'all',required:true,confirmation:{mapRevision:0,outlineRevision:0,sharedRevision:0}}]}])await assert.rejects(create({...input,preparationGoal:bad}),e=>e.code==='invalid-argument');
 });
+
+test('deliverable names supply a starting plan without completion claims or exposed level settings',async()=>{
+ const {deliverableGoal}=await import('../functions/goal-planning.mjs');
+ for(const [title,kind] of [['중간 발표','proposal'],['구현 계획 보고서','implementation'],['Prototype presentation','mvp'],['実装計画','implementation']]){
+  const g=deliverableGoal(title,id);assert.equal(g.kind,kind);assert.equal(g.title,title);assert.ok(g.checks.every(c=>!c.confirmation));assert.ok(goalsInput([g],[]));
+ }
+ assert.ok(deliverableGoal('프로토타입 발표',id).checks.some(c=>c.type==='slides'));
+});
+
+test('project creation stores connected deliverables and dates atomically and retries cannot replace later edits',async()=>{
+ const {deliverableGoal}=await import('../functions/goal-planning.mjs'),f=database(),goal={...deliverableGoal('구현 계획 보고서',id),eventId:event},setup={events:[{id:event,title:goal.title,date:'2026-11-01'}],goals:[goal],focusGoalId:id},input={name:'제출 일정',projectType:'problem-solving',requestId:'22222222-2222-4222-8222-222222222222',initialBoard:setup};
+ const create=v=>handleWorkspace({auth:{uid:'owner'},data:{action:'projects.create',expectedUid:'owner',input:v}},f.db);
+ const out=await create(input),path='tmgo_projects/'+out.project.id,created=f.rows.get(path);assert.equal(created.board.revision,1);assert.equal(created.board.goals[0].eventId,created.board.events[0].id);
+ await create({...input,initialBoard:{...setup,goals:setup.goals.map(g=>Object.fromEntries(Object.entries(g).reverse()))}});
+ created.board.events[0].date='2026-11-03';await create(input);assert.equal(f.rows.get(path).board.events[0].date,'2026-11-03');
+ const changed=structuredClone(input);changed.initialBoard.events[0].date='2026-11-02';await assert.rejects(create(changed),e=>e.code==='already-exists');
+ for(const change of [b=>b.goals[0].eventId='event:missing',b=>b.goals[0].checks[0].confirmation={mapRevision:0,outlineRevision:0,sharedRevision:0},b=>b.route={skipped:['main:x']},b=>b.events[0].date='2026-02-30',b=>b.conditions=[]]){const v=structuredClone(input);change(v.initialBoard);await assert.rejects(create(v),e=>e.code==='invalid-argument');}
+ const empty=await create({...input,requestId:'33333333-3333-4333-8333-333333333333',initialBoard:{events:[],goals:[],focusGoalId:null}});assert.deepEqual(f.rows.get('tmgo_projects/'+empty.project.id).board.goals,[]);
+});
