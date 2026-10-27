@@ -33,8 +33,8 @@ test('a real PDF is read in the file order of its lines, and nothing is added wi
   const add={disabled:true,textContent:''};body.querySelector=sel=>sel==='[data-import-add]'?add:null;
   await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:last.id},checked:true}});
   assert.deepEqual([add.disabled,add.textContent],[false,'1개 넣기'],'the add button follows the ticks without redrawing the list');
-  hostHandlers.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
-  assert.deepEqual(added,[{title:'최종 발표',date:'2026-12-08'}]);assert.ok(dialog.closed);
+  await hostHandlers.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
+  assert.deepEqual(added,[{title:'최종 발표',date:'2026-12-08'}]);assert.equal(host.innerHTML,'');
 });
 test('a PDF without text says it cannot be read',async()=>{
   const handlers={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},host={innerHTML:'',querySelector:sel=>sel==='dialog'?{showModal(){},close(){}}:body,addEventListener(){}};
@@ -56,6 +56,14 @@ test('short or label-style names take the bullet they sit under, particles stay 
 test('an import rejected by the goal limit keeps the selection open for correction',async()=>{
  const handlers={},clicks={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},dialog={showModal(){},close(){this.closed=true;}},host={innerHTML:'',querySelector:s=>s==='dialog'?dialog:body,addEventListener:(n,fn)=>clicks[n]=fn};
  mountScheduleImport(host,{t:x=>x,esc:String,icon:()=>'',read:async()=>[['2026-12-08 최종 발표']],onAdd:()=> '목표는 10개까지'});
- await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[{}],dataset:{}}});await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:'candidate:0'},checked:true}});clicks.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
+ await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[{}],dataset:{}}});await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:'candidate:0'},checked:true}});await clicks.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
  assert.match(body.innerHTML,/목표는 10개까지/);assert.match(body.innerHTML,/data-import-pick="candidate:0" checked/);assert.ok(!dialog.closed);
+});
+
+test('PDF selection survives an asynchronous save failure and prevents duplicate submission while pending',async()=>{
+ const handlers={},clicks={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},dialog={open:true,showModal(){},close(){this.open=false;}},host={innerHTML:'',querySelector:s=>s==='dialog'?dialog:s==='[data-import-close]'?{}:body,addEventListener:(n,fn)=>clicks[n]=fn};let finish,calls=0;
+ mountScheduleImport(host,{t:x=>x,esc:String,icon:()=>'',read:async()=>[['2026-12-08 최종 발표']],onAdd:()=>{calls++;return new Promise(resolve=>finish=resolve);}});
+ await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[{}],dataset:{}}});await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:'candidate:0'},checked:true}});
+ const click=()=>clicks.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}}),pending=click();await click();assert.equal(calls,1);finish('다시 연결해 주세요.');await pending;assert.match(body.innerHTML,/다시 연결해 주세요/);assert.match(body.innerHTML,/data-import-pick="candidate:0" checked/);assert.equal(dialog.open,true);
+ const retry=click();finish();await retry;assert.equal(calls,2);assert.equal(dialog.open,false);assert.equal(host.innerHTML,'');
 });

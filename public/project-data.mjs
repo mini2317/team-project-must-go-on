@@ -3,17 +3,15 @@ import {mountSlideComposer} from './slide-composer.mjs';
 import {formDraft,mountPreparationForm,renderMaterials,materialText,sourceTitle,sourceSearchText} from './preparation-form.mjs';
 import {materialUrl} from '../functions/preparation-graph.mjs';
 import {HISTRON} from '../functions/project-types.mjs';
-import {scheduleOf,daysUntil,addEvents} from '../functions/schedule.mjs';
+import {scheduleOf,daysUntil,validDate,addEvents} from '../functions/schedule.mjs';
 import {mountScheduleImport} from './schedule-import.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 
 export function mountProjectData(root,{projectName='',kind,integrated=false,owner=false,editGoal=()=>{},value,cached,remember=()=>{},sources=[],graph,constraints={},copy,save,saveSource,upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
  if(kind==='outline')return mountSlideComposer(root,{value,cached,graph,sources,classifySlide,remember,save,copy,imageUrl,constraints,title:projectName,t,esc,icon});
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
- let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=sources[0]?.id,query='',filter='all',editingEvent=null;
+ let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=sources[0]?.id,query='',filter='all',scheduleEditor=null,disposed=false;
  const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary),message=()=>error?`<p role="alert">${esc(error)}</p>`:'';
- // Like settings: no standing save button, a bar appears while there are unsaved changes.
- const actions=()=>`${message()}<div class="settings-unsaved" role="region" aria-label="${t('저장하지 않은 변경 사항')}" ${dirty?'':'hidden'}><p>${t('저장하지 않은 변경 사항이 있어요!')}</p><div><button type="button" class="text" data-data-reset ${busy?'disabled':''}>${t('재설정')}</button><button type="button" class="primary" data-data-save ${busy?'disabled':''}>${t('변경 저장')}</button></div></div>`;
  const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
  let categoryController,editorController;
  function render(){
@@ -32,34 +30,49 @@ export function mountProjectData(root,{projectName='',kind,integrated=false,owne
    }categoryController=mountEvidenceTypes(root,{icon,t,entries:()=>!editing&&selected?[{key:selected.id,material:selected.material,source:selected,targets:selected.uses.slice(0,3).map(use=>({label:use.label||'',content:use.content||''}))}]:[],classify,change:async entry=>{const result=await saveSource({sourceId:entry.source.id,expectedRevision:entry.source.revision,material:entry.material});sources=result.resources;render();},failed:err=>{error=err.message;render();}});loadImages();return;
   }
   if(kind==='board'){
-   // A dated list to read (date, name, how far away), with conditions beside it on wide screens. A row opens for editing
-   // when tapped (or when just added); rows left without a name are dropped on save. On 일정 every date is a milestone:
-   // its main goals sit under it, and a goal not tied to a date is listed as 날짜 미정.
-   const listed=draft.events,saved=new Set(scheduleOf(value).events.map(e=>e.id)),goalsOf=id=>integrated?(draft.goals||[]).filter(g=>id?g.eventId===id:!g.eventId||!draft.events.some(e=>e.id===g.eventId)):[];
-   const goalList=(list,eventId)=>integrated&&(list.length||owner&&eventId&&saved.has(eventId))?`<ul class="schedule-goals">${list.map(g=>`<li>${owner?`<button type="button" class="schedule-goal" data-goal-edit="${esc(g.id)}"><span data-content-text>${esc(g.title)}</span></button>`:`<span class="schedule-goal"><span data-content-text>${esc(g.title)}</span></span>`}</li>`).join('')}${owner&&eventId&&saved.has(eventId)?`<li><button type="button" class="text schedule-goal-add" data-goal-add="${esc(eventId)}">${icon('plus')} ${t('주요 목표')}</button></li>`:''}</ul>`:'';
-   const when=date=>{const n=daysUntil(date);return n===0?t('오늘'):n>0?`D-${n}`:t('지남');},next=[...listed].filter(e=>e.date&&daysUntil(e.date)>=0).sort((a,b)=>a.date.localeCompare(b.date))[0]?.id;
-   const day=date=>{if(!date)return {main:'',sub:''};const [y,m,d]=date.split('-').map(Number),week=new Date(y,m-1,d).getDay();return {main:`${y!==new Date().getFullYear()?y+'.':''}${String(m).padStart(2,'0')}.${String(d).padStart(2,'0')}`,sub:t(['일','월','화','수','목','금','토'][week])};};
-   const row=e=>{const state=`${e.id===next?' is-next':''}${e.date&&daysUntil(e.date)<0?' is-past':''}`;
-    if(editingEvent===e.id)return `<li class="schedule-event is-editing${state}"><input type="date" data-event-field="date" data-id="${esc(e.id)}" value="${esc(e.date)}" aria-label="${t('날짜')}" required><input data-event-field="title" data-id="${esc(e.id)}" value="${esc(t(e.title))}" maxlength="100" placeholder="${t('예: 중간 발표')}" aria-label="${t('일정 이름')}"><button type="button" class="icon-button" data-event-done aria-label="${t('완료')}" title="${t('완료')}">${icon('check')}</button><button type="button" class="icon-button" data-event-remove="${esc(e.id)}" aria-label="${t('이 일정 지우기')}" title="${t('지우기')}">${icon('trash')}</button></li>`;
-    const d=day(e.date);return `<li class="schedule-event${state}"><button type="button" class="schedule-event-view" data-event-edit="${esc(e.id)}" aria-label="${esc(t('{title} 고치기',{title:t(e.title)||t('이름 없는 일정')}))}"><span class="schedule-day"><strong>${esc(d.main)}</strong><small>${esc(d.sub)}</small></span><span class="schedule-title">${esc(t(e.title))||`<em>${t('이름 없음')}</em>`}</span>${e.date?`<span class="schedule-when">${esc(when(e.date))}</span>`:''}</button>${goalList(goalsOf(e.id),e.date&&daysUntil(e.date)<0?null:e.id)}</li>`;};
-   // Grouped by month in date order; undated events come last.
-   const sorted=[...listed].sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')),monthOf=e=>e?.date?e.date.slice(0,7):'';
-   const undated=goalsOf(null),events=sorted.map((e,i)=>`${i===0||monthOf(e)!==monthOf(sorted[i-1])?`<li class="schedule-month" aria-hidden="true">${monthOf(e)?t('{y}년 {m}월',{y:monthOf(e).slice(0,4),m:+monthOf(e).slice(5)}):t('날짜 미정')}</li>`:''}${row(e)}`).join('')+(undated.length?`<li class="schedule-month" aria-hidden="true">${t('날짜 미정')}</li><li class="schedule-event is-undated">${goalList(undated,null)}</li>`:'');
-   const conditions=draft.conditions.map(c=>`<li class="schedule-condition"><input data-condition-field data-id="${esc(c.id)}" value="${esc(c.text)}" maxlength="300" placeholder="${t('예: 매주 화요일 오후에만 모두 모일 수 있어요')}" aria-label="${t('조건')}"><button type="button" class="icon-button" data-condition-remove="${esc(c.id)}" aria-label="${t('이 조건 지우기')}" title="${t('지우기')}">${icon('trash')}</button></li>`).join('');
-   root.innerHTML=`<section class="project-data-page schedule-page${integrated?' is-integrated':''}"><header class="data-page-heading"><h2>${t('일정')}</h2><div class="schedule-head-actions"><button type="button" data-event-import ${draft.events.length>=30?'disabled':''}>${icon('file')} ${t('PDF에서 가져오기')}</button><button type="button" class="primary" data-event-add ${draft.events.length>=30?'disabled':''}>${icon('plus')} ${t('일정 추가')}</button></div></header><div class="schedule-columns"><section class="schedule-section"><h3>${t('날짜')}</h3>${events?`<ol class="schedule-events">${events}</ol>`:`<p class="schedule-empty">${t('발표나 제출처럼 정해진 날짜를 적어 두세요.')}</p>`}</section><section class="schedule-section schedule-conditions-section"><h3>${t('조건')}</h3>${conditions?`<ul class="schedule-conditions">${conditions}</ul>`:`<p class="schedule-empty">${t('모일 수 있는 시간, 발표 길이처럼 지켜야 할 조건을 적어 두세요.')}</p>`}<button type="button" class="text schedule-add" data-condition-add ${draft.conditions.length>=50?'disabled':''}>${icon('plus')} ${t('조건 추가')}</button></section></div><div data-data-actions>${actions()}</div><div data-schedule-import></div></section>`;return;
+   const goalsOf=id=>integrated?(draft.goals||[]).filter(g=>id?g.eventId===id:!g.eventId||!draft.events.some(e=>e.id===g.eventId)):[];
+   const goalList=(list,eventId)=>integrated&&(list.length||owner&&eventId)?`<ul class="schedule-goals">${list.map(g=>`<li>${owner?`<button type="button" class="schedule-goal" data-goal-edit="${esc(g.id)}"><span data-content-text>${esc(g.title)}</span></button><button type="button" class="icon-button schedule-goal-remove" data-goal-remove="${esc(g.id)}" aria-label="${esc(t('{name} 목표 지우기',{name:g.title}))}">${icon('trash')}</button>`:`<span class="schedule-goal" data-content-text>${esc(g.title)}</span>`}</li>`).join('')}${owner&&eventId?`<li><button type="button" class="text schedule-goal-add" data-goal-add="${esc(eventId)}" ${(draft.goals?.length||0)>=10?'disabled':''}>${icon('plus')} ${t('목표 추가')}</button></li>`:''}</ul>`:'';
+   const next=[...draft.events].filter(e=>daysUntil(e.date)>=0).sort((a,b)=>a.date.localeCompare(b.date))[0]?.id;
+   const day=date=>{const [y,m,d]=date.split('-').map(Number);return {main:`${y!==new Date().getFullYear()?y+'.':''}${String(m).padStart(2,'0')}.${String(d).padStart(2,'0')}`,sub:t(['일','월','화','수','목','금','토'][new Date(y,m-1,d).getDay()])};};
+   const sorted=[...draft.events].sort((a,b)=>a.date.localeCompare(b.date)),monthOf=e=>e?.date.slice(0,7);
+   const events=sorted.map((e,i)=>{const days=daysUntil(e.date),d=day(e.date);return `${i===0||monthOf(e)!==monthOf(sorted[i-1])?`<li class="schedule-month" aria-hidden="true">${t('{y}년 {m}월',{y:e.date.slice(0,4),m:+e.date.slice(5,7)})}</li>`:''}<li class="schedule-event${e.id===next?' is-next':''}${days<0?' is-past':''}"><button type="button" class="schedule-event-view" data-event-edit="${esc(e.id)}" aria-label="${esc(t('{title} 고치기',{title:e.title}))}"><span class="schedule-day"><strong>${esc(d.main)}</strong><small>${esc(d.sub)}</small></span><span class="schedule-title" data-content-text>${esc(e.title)}</span><span class="schedule-when">${esc(days===0?t('오늘'):days<0?t('지남'):`D-${days}`)}</span></button>${goalList(goalsOf(e.id),e.id)}</li>`;}).join('');
+   const undated=goalsOf(null),conditions=draft.conditions.map(c=>`<li class="schedule-condition"><button type="button" class="schedule-condition-view" data-condition-edit="${esc(c.id)}"><span data-content-text>${esc(c.text)}</span>${icon('edit')}</button></li>`).join('');
+   root.innerHTML=`<section class="project-data-page schedule-page${integrated?' is-integrated':''}"><header class="data-page-heading"><h2>${t('일정')}</h2><div class="schedule-head-actions"><button type="button" data-event-import ${draft.events.length>=30?'disabled':''}>${icon('file')} ${t('PDF에서 가져오기')}</button><button type="button" class="primary" data-event-add ${draft.events.length>=30?'disabled':''}>${icon('plus')} ${t('일정 추가')}</button></div></header>${!scheduleEditor?message():''}<div class="schedule-columns"><section class="schedule-section">${events?`<ol class="schedule-events">${events}</ol>`:`<p class="schedule-empty">${t('발표나 제출처럼 정해진 날짜를 적어 두세요.')}</p>`}${undated.length?`<section class="schedule-undated"><h3>${t('날짜 없는 목표')}</h3>${goalList(undated,null)}</section>`:''}</section><section class="schedule-section schedule-conditions-section"><h3>${t('조건')}</h3>${conditions?`<ul class="schedule-conditions">${conditions}</ul>`:''}<button type="button" class="text schedule-add" data-condition-add ${draft.conditions.length>=50?'disabled':''}>${icon('plus')} ${t('조건 추가')}</button></section></div><div data-schedule-import></div>${scheduleEditor?scheduleDialog():''}</section>`;
+   const dialog=root.querySelector('[data-schedule-dialog]');if(dialog){dialog.showModal?.();dialog.addEventListener?.('cancel',e=>{e.preventDefault();if(!busy){scheduleEditor=null;error='';render();}});dialog.querySelector('[data-schedule-field]')?.focus();}
+   return;
   }
 
  }
- const changed=()=>{dirty=true;remember(structuredClone(draft));error='';const target=root.querySelector('[data-data-actions]');if(target)target.innerHTML=actions();};
+ function scheduleDialog(){
+  const e=scheduleEditor,title=e.type==='event'?e.existing?'일정 수정':'일정 추가':e.type==='condition'?e.existing?'조건 수정':'조건 추가':'이 목표를 지울까요?';
+  return `<dialog class="schedule-dialog" data-schedule-dialog aria-labelledby="schedule-dialog-title"><form data-schedule-form><header><h3 id="schedule-dialog-title">${t(title)}</h3><button type="button" class="icon-button" data-schedule-cancel aria-label="${t('닫기')}" ${busy?'disabled':''}>${icon('close')}</button></header>${e.type==='goal'?`<p class="schedule-goal-preview">${esc(e.value.title)}</p>`:e.type==='event'?`<label>${t('일정 이름')}<input data-schedule-field="title" value="${esc(e.value.title)}" maxlength="100" required ${busy?'disabled':''}></label><label>${t('날짜')}<input type="date" data-schedule-field="date" value="${esc(e.value.date)}" required ${busy?'disabled':''}></label>`:`<label>${t('조건')}<textarea data-schedule-field="text" rows="3" maxlength="300" required ${busy?'disabled':''}>${esc(e.value.text)}</textarea></label>`}${message()}<footer>${e.existing&&e.type!=='goal'?`<button type="button" class="text schedule-delete" data-schedule-remove ${busy?'disabled':''}>${icon('trash')} ${t('지우기')}</button>`:''}<button type="button" data-schedule-cancel ${busy?'disabled':''}>${t('취소')}</button><button type="submit" class="${e.type==='goal'?'danger':'primary'}" ${busy?'disabled':''}>${t(e.type==='goal'?'지우기':'저장')}</button></footer></form></dialog>`;
+ }
+ async function commitBoard(next,{importing=false}={}){
+  const {revision,...body}=next;busy=true;error='';if(!importing)render();
+  try{const result=await save({kind:'board',value:body,expectedRevision:revision});remember(null);if(!disposed){value=result.board;draft=structuredClone(initial(value));dirty=false;scheduleEditor=null;if(importing)render();}return true;}
+  catch(err){if(!disposed)error=err.message;return false;}finally{busy=false;if(!disposed&&!importing)render();}
+ }
+ async function removeScheduleItem(){
+  const e=scheduleEditor,next=structuredClone(draft);
+  if(e.type==='event'){if(next.goals?.some(g=>g.eventId===e.value.id)){error=t('일정을 지우려면 연결된 목표를 먼저 지워 주세요.');render();return;}next.events=next.events.filter(x=>x.id!==e.value.id);}
+  if(e.type==='condition')next.conditions=next.conditions.filter(x=>x.id!==e.value.id);
+  if(e.type==='goal'){next.goals=next.goals.filter(g=>g.id!==e.value.id);if(next.focusGoalId===e.value.id)next.focusGoalId=next.goals[0]?.id||null;}
+  await commitBoard(next);
+ }
  const loadImages=()=>{for(const img of root.querySelectorAll('img[data-storage-src]:not([src])'))imageUrl(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});};
  root.addEventListener('input',e=>{
-  if(e.target.dataset.eventField){const ev=draft.events.find(x=>x.id===e.target.dataset.id);if(ev){ev[e.target.dataset.eventField]=e.target.value;changed();}}
-  if(e.target.hasAttribute('data-condition-field')){const c=draft.conditions.find(x=>x.id===e.target.dataset.id);if(c){c.text=e.target.value;changed();}}
+  if(e.target.dataset.scheduleField&&scheduleEditor){scheduleEditor.value[e.target.dataset.scheduleField]=e.target.value;error='';}
   if(e.target.hasAttribute('data-source-search')){query=e.target.value.toLocaleLowerCase();const rows=[...root.querySelectorAll('[data-source-row]')];rows.forEach(row=>row.hidden=row.hasAttribute('data-filtered')||!row.dataset.search.includes(query));const none=root.querySelector('[data-source-none]');if(none)none.hidden=rows.some(row=>!row.hidden);}
 
  });
- // A picked date re-sorts the list and updates its D-day; typing a name does not redraw, so focus stays.
- root.addEventListener('change',e=>{if(e.target.dataset.eventField==='date')render();});
+ root.addEventListener('submit',async e=>{
+  if(!e.target.matches?.('[data-schedule-form]')||!scheduleEditor||busy)return;e.preventDefault();
+  const edit=scheduleEditor;if(edit.type==='goal'){await removeScheduleItem();return;}
+  const v=edit.value,next=structuredClone(draft);
+  if(edit.type==='event'){if(!v.title.trim()||v.title.length>100||!validDate(v.date)){error=t('일정의 이름과 날짜를 확인해 주세요.');render();return;}const row={...v,title:v.title.trim()},i=next.events.findIndex(x=>x.id===v.id);if(i<0)next.events.push(row);else next.events[i]=row;}
+  if(edit.type==='condition'){if(!v.text.trim()||v.text.length>300){error=t('조건을 입력해 주세요.');render();return;}const row={...v,text:v.text.trim()},i=next.conditions.findIndex(x=>x.id===v.id);if(i<0)next.conditions.push(row);else next.conditions[i]=row;}
+  await commitBoard(next);
+ });
  root.addEventListener('click',async e=>{
   const el=e.target.closest('button');if(!el||busy)return;
   if(el.dataset.locate){locate(el.dataset.locate);return;}
@@ -71,17 +84,16 @@ export function mountProjectData(root,{projectName='',kind,integrated=false,owne
    e.stopPropagation();const source=sources.find(s=>s.material.blocks.some(b=>b.file?.path===el.dataset.id)),block=source?.material.blocks.find(b=>b.file?.path===el.dataset.id);if(!block)return;
    mountImageEditor(root,{file:block.file,load:()=>imageUrl(block.file.path),upload,t,esc,icon,apply:async file=>{const material=structuredClone(source.material);material.blocks.find(b=>b.file?.path===block.file.path).file=file;const result=await saveSource({sourceId:source.id,expectedRevision:source.revision,material:{text:material.text||'',blocks:material.blocks}});sources=result.resources;render();}});return;
   }
-  if(el.hasAttribute('data-event-add')){const id='event:'+crypto.randomUUID(),d=new Date(),date=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;draft.events.push({id,title:'',date});editingEvent=id;changed();render();root.querySelector(`[data-event-field="title"][data-id="${id}"]`)?.focus();return;}
-  // Dates picked from a PDF join the list as new rows and are saved like any other edit; one already listed (same date and name) is not added again.
-  if(el.hasAttribute('data-event-import')){mountScheduleImport(root.querySelector('[data-schedule-import]'),{t,esc,icon,onAdd:events=>{draft.events=addEvents(draft.events,events);changed();render();}});return;}
+  if(el.hasAttribute('data-event-import')){mountScheduleImport(root.querySelector('[data-schedule-import]'),{t,esc,icon,onAdd:async events=>{const next=structuredClone(draft);next.events=addEvents(next.events,events);if(!await commitBoard(next,{importing:true}))return error;}});return;}
   if(el.dataset.goalEdit){editGoal(el.dataset.goalEdit);return;}if(el.dataset.goalAdd){editGoal(null,el.dataset.goalAdd);return;}
-  if(el.dataset.eventEdit){editingEvent=el.dataset.eventEdit;render();root.querySelector(`[data-event-field="title"][data-id="${editingEvent}"]`)?.focus();return;}
-  if(el.hasAttribute('data-event-done')){editingEvent=null;render();return;}
-  if(el.dataset.eventRemove){if(draft.goals?.some(g=>g.eventId===el.dataset.eventRemove)){error=t('이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.');render();return;}draft.events=draft.events.filter(x=>x.id!==el.dataset.eventRemove);changed();render();return;}
-  if(el.hasAttribute('data-condition-add')){const id='condition:'+crypto.randomUUID();draft.conditions.push({id,text:''});changed();render();root.querySelector(`[data-condition-field][data-id="${id}"]`)?.focus();return;}
-  if(el.dataset.conditionRemove){draft.conditions=draft.conditions.filter(x=>x.id!==el.dataset.conditionRemove);changed();render();return;}
-  if(el.hasAttribute('data-data-reset')){draft=structuredClone(initial(value));dirty=false;error='';remember(null);render();return;}
-  if(el.hasAttribute('data-data-save')){busy=true;error='';render();root.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true);try{const {revision,...rest}=draft,value=kind==='board'?{...rest,events:rest.events.filter(e=>e.title.trim()&&e.date),conditions:rest.conditions.filter(c=>c.text.trim())}:rest,result=await save({kind,value,expectedRevision:revision});draft=structuredClone(initial(result[kind]));dirty=false;remember(null);}catch(err){error=err.message;}finally{busy=false;render();}}
+  if(el.hasAttribute('data-schedule-cancel')){scheduleEditor=null;error='';render();return;}
+  if(el.hasAttribute('data-schedule-remove')){await removeScheduleItem();return;}
+  if(el.dataset.goalRemove){const goal=draft.goals?.find(g=>g.id===el.dataset.goalRemove);if(owner&&goal){scheduleEditor={type:'goal',value:structuredClone(goal)};error='';render();}return;}
+  if(el.hasAttribute('data-event-add')){const d=new Date();scheduleEditor={type:'event',existing:false,value:{id:'event:'+crypto.randomUUID(),title:'',date:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}};error='';render();return;}
+  if(el.dataset.eventEdit){const row=draft.events.find(x=>x.id===el.dataset.eventEdit);if(row){scheduleEditor={type:'event',existing:true,value:structuredClone(row)};error='';render();}return;}
+  if(el.hasAttribute('data-condition-add')){scheduleEditor={type:'condition',existing:false,value:{id:'condition:'+crypto.randomUUID(),text:''}};error='';render();return;}
+  if(el.dataset.conditionEdit){const row=draft.conditions.find(x=>x.id===el.dataset.conditionEdit);if(row){scheduleEditor={type:'condition',existing:true,value:structuredClone(row)};error='';render();}}
+
  });
- render();return {dirty:()=>dirty,editEvent(id){if(kind!=='board'||!draft.events.some(e=>e.id===id))return;editingEvent=id;render();root.querySelector(`[data-event-field="title"][data-id="${id}"]`)?.focus();},dispose(){categoryController?.dispose();editorController?.dispose();}};
+ render();return {dirty:()=>dirty,editEvent(id){if(kind!=='board')return;const row=draft.events.find(e=>e.id===id);if(row){scheduleEditor={type:'event',existing:true,value:structuredClone(row)};render();}},dispose(){disposed=true;categoryController?.dispose();editorController?.dispose();}};
 }
