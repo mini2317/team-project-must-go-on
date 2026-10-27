@@ -203,3 +203,13 @@ test('a detail preceding its solution never becomes another solution\'s detail i
  const md=outlineMarkdown({sections:[{title:'구현',nodeIds:['s2','tc','s1']}]},g);
  assert.match(md,/해결법: 둘째 방법\.\n\n해결법: 첫 방법\. 사용 기술: 첫 방법의 기술\./);
 });
+
+test('the combined schedule displays linked dates once but preserves them in saves and opens their existing editor',async()=>{
+ const linked={id:'event:linked',title:'발표',date:'2026-11-10'},other={id:'event:other',title:'팀 회의',date:'2026-11-03'},board={revision:4,events:[linked,other],conditions:[{id:'condition:a',text:'5분 이내'}],goals:[{id:'plan:a',eventId:linked.id,title:'발표 준비',checks:[]}],focusGoalId:'plan:a'},handlers={},saved=[];
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>handlers[n]=fn};
+ const c=mountProjectData(root,{...ui,kind:'board',integrated:true,value:board,graph:{nodes:[]},save:async input=>{saved.push(structuredClone(input));return {board:{...input.value,revision:5}};}});
+ assert.doesNotMatch(root.innerHTML,/data-event-edit="event:linked"/);assert.match(root.innerHTML,/data-event-edit="event:other"/);assert.match(root.innerHTML,/다른 일정/);
+ handlers.input({target:{dataset:{id:'condition:a'},value:'10분 이내',hasAttribute:n=>n==='data-condition-field'}});await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:n=>n==='data-data-save'})}});
+ assert.equal(saved[0].expectedRevision,4);assert.deepEqual(saved[0].value.events,[other,linked]);assert.deepEqual(saved[0].value.goals,board.goals);assert.equal(saved[0].value.conditions[0].text,'10분 이내');assert.equal(board.conditions[0].text,'5분 이내');
+ c.editEvent(linked.id);assert.match(root.innerHTML,/data-event-field="title" data-id="event:linked"/);c.dispose();
+});
