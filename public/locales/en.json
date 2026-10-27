@@ -1500,6 +1500,7 @@
   "조건을 입력해 주세요.": "Enter a condition.",
   "이 안건 준비 마치기": "Finish preparing this topic",
   "안건 고르기": "Choose topics",
+  "{name}님이 쓰는 중": "{name} is typing",
   "같은 내용을 함께 수정했어요. 어느 변경을 반영할까요?": "You both changed the same content. Which change should stay?",
   "수정 내용 비교": "Compare changes",
   "내 변경": "My changes",

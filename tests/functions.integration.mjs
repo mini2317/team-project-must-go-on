@@ -930,3 +930,27 @@ test('shared elaboration survives two members, strict revisions, meeting resume 
  const completed=await finish();assert.equal(completed.meeting.candidates[0].shared,true);const published=await read(),graph=preparationGraph(published.opening,'problem-solving');assert.ok(graph.nodes.some(n=>n.content==='공동 Firebase와 알림'));assert.ok(graph.nodes.some(n=>n.content==='모든 팀원이 같은 결정을 확인한다'));assert.ok(published.opening.answers.some(a=>a.content.includes('아직 공개하지 않은 개인 초안')));
  await rejects(call(member,'elaborations.save',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(edit)}),'FAILED_PRECONDITION');
 });
+const rtdb='http://127.0.0.1:9000',ns=`ns=${project}-default-rtdb`;
+const live=(who,path,init)=>fetch(`${rtdb}/live/${path}.json?${ns}${who?`&auth=${who.token}`:''}`,init);
+test('slides saved from an older version merge slide by slide; only members read the live copy and each writes only their own presence',async()=>{
+ const owner=await savedUser('liveowner'),member=await savedUser('livemember'),other=await savedUser('liveother');
+ const projectId=(await call(owner,'projects.create',{name:'실시간 슬라이드',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});await call(member,'projects.get',{projectId});
+ const a={id:'section:'+randomUUID(),title:'A',nodeIds:[]},b={id:'section:'+randomUUID(),title:'B',nodeIds:[]};
+ const save=(who,sections,expectedRevision,base)=>call(who,'project-data.save',{projectId,kind:'outline',value:{sections},expectedRevision,...(base?{base}:{})});
+ await save(owner,[a,b],0);await save(member,[{...a,title:'A 팀원'},b],1,[a,b]);
+ const merged=await save(owner,[a,{...b,title:'B 소유자'}],1,[a,b]);
+ assert.deepEqual(merged.outline.sections.map(s=>s.title),['A 팀원','B 소유자'],'each person keeps the slide they changed');assert.equal(merged.outline.revision,3);
+ await assert.rejects(save(owner,[a],1),/다른 팀원/,'an older save that does not say where it started is still refused');
+ const copy=await (await live(member,`${projectId}/outline`)).json();assert.equal(copy.revision,3);assert.deepEqual(JSON.parse(copy.sections).map(s=>s.title),['A 팀원','B 소유자']);
+ for(const who of [other,null])assert.equal((await live(who,`${projectId}/outline`)).status,401,'only members read the live slides');
+ const presence=(who,uid,value)=>live(who,`${projectId}/presence/${uid}`,{method:'PUT',body:JSON.stringify(value)});
+ const here={name:'팀원',color:'#1971c2',slide:a.id,x:0.5,y:0.2,at:{'.sv':'timestamp'}};
+ assert.equal((await presence(member,member.uid,here)).status,200);
+ assert.equal((await presence(member,owner.uid,here)).status,401,'no one writes another person’s presence');
+ assert.equal((await presence(other,other.uid,here)).status,401,'a non-member cannot appear');
+ assert.equal((await presence(member,member.uid,{...here,color:'red;background:url(x)'})).status,401,'presence values are checked');
+ const seen=await (await live(owner,`${projectId}/presence`)).json();assert.equal(seen[member.uid].slide,a.id);
+ const {project:p}=await call(owner,'projects.get',{projectId});await call(owner,'projects.remove',{projectId,memberUid:member.uid,expectedRevision:p.accessRevision});
+ assert.equal((await live(member,`${projectId}/outline`)).status,401,'a removed member loses the live copy at once');
+});

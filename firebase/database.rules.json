@@ -1,0 +1,28 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "live": {
+      "$projectId": {
+        "outline": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
+        "presence": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('live/' + $projectId + '/members/' + auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['name', 'color', 'at'])",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
+            "slide": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "field": { ".validate": "newData.isString() && (newData.val() === 'title' || newData.val() === 'memo')" },
+            "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1" },
+            "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

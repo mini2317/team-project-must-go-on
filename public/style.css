@@ -1685,3 +1685,15 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 .schedule-goals .schedule-goal{justify-content:flex-start;font-size:15px;line-height:1.8}.agenda-forms>.agenda-form{border-top:0;padding-top:8px}
 
 .shared-heading{display:flex;align-items:center;gap:8px;color:#78859b;font-size:13px;margin-bottom:18px}.shared-heading>.icon{width:18px;height:18px}.shared-conflict{padding:16px;margin-bottom:20px;border:1px solid #d3dbea;border-radius:10px;background:#f5f7fb;font-size:14px}.shared-conflict>div{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.shared-conflict details{margin-top:12px}.shared-conflict h4{font-size:12px;color:#79869b;margin:14px 0 8px}.shared-conflict pre,.shared-legacy pre{font:inherit;font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}.shared-legacy{margin-top:24px;border-top:1px solid #e2e7ef;padding-top:16px;font-size:13px;color:#758299}.shared-legacy summary{cursor:pointer}.shared-legacy pre{color:#43516b;margin-top:14px}
+
+/* 슬라이드 live: teammates' dots on slides, pointers on the open slide, and who is typing in a box. */
+.slide-canvas{position:relative}
+.slide-peers{position:absolute;inset:0;pointer-events:none;z-index:5}
+.slide-peer-cursor{position:absolute;display:flex;align-items:flex-start;gap:2px;transform:translate(-2px,-2px);transition:left .12s linear,top .12s linear}
+.slide-peer-cursor svg{width:16px;height:16px;fill:var(--peer);stroke:#fff;stroke-width:1.2}
+.slide-peer-cursor b{margin-top:12px;padding:1px 6px;border-radius:6px;background:var(--peer);color:#fff;font-size:11.5px;font-weight:600;white-space:nowrap}
+.slide-peer-dots{display:flex;gap:2px;margin-top:4px}.slide-peer-dots:empty{display:none}
+.slide-peer-dots i{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font-size:10px;font-style:normal;font-weight:700;border:1.5px solid #fff}
+.slide-peer-typing{display:block}.slide-peer-typing:empty{display:none}
+.slide-peer-typing span{display:inline-block;margin:0 0 4px;padding:1px 8px;border-radius:999px;background:var(--peer);color:#fff;font-size:11.5px;font-weight:600}
+.slide-thumbnail{position:relative}.slide-thumbnail .slide-peer-dots{position:absolute;top:4px;right:4px;display:flex;margin:0;gap:0}.slide-thumbnail .slide-peer-dots:empty{display:none}.slide-thumbnail .slide-peer-dots i+i{margin-left:-5px}

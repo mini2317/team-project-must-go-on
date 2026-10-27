@@ -21,4 +21,4 @@ jobs:
       - run: npm ci --prefix functions
       - run: npm run check
       - run: npm test
-      - run: npx --yes firebase-tools@15.17.0 emulators:exec --project demo-teamflow --only auth,firestore,functions,storage 'npm run test:functions'
+      - run: npx --yes firebase-tools@15.17.0 emulators:exec --project demo-teamflow --only auth,firestore,functions,storage,database 'npm run test:functions'
