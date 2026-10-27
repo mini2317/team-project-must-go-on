@@ -1499,5 +1499,6 @@
   "일정의 이름과 날짜를 확인해 주세요.": "Check the event name and date.",
   "조건을 입력해 주세요.": "Enter a condition.",
   "이 안건 준비 마치기": "Finish preparing this topic",
-  "안건 고르기": "Choose topics"
+  "안건 고르기": "Choose topics",
+  "{name}님이 쓰는 중": "{name} is typing"
 }

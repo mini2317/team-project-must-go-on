@@ -10,6 +10,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
+import {mergeOutline} from './outline-merge.mjs';
 import {agendaQuestion,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,answerKey,FORM_SCHEMA,FORM_ITEMS,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation,isSolutionTopology} from './project-types.mjs';
 import {agendaCards,preparationCards} from './agendas.mjs';
 import {preparationGraph,materialPage,materialUrl,meetingMappings,memoParents,additionPlan,linkPlan,retargetable,linkOptions,suggestedLinks,nodeRole,parentRole,graphResources} from './preparation-graph.mjs';
@@ -22,6 +23,9 @@ const required=(value,label,max)=>{
   if(typeof value!=='string'||!value.trim()||value.trim().length>max)error('invalid-argument',`${label}: 1~${max}자로 입력해 주세요.`);
   return value.trim();
 };
+// Team members read the slides and see each other through the Realtime Database; only these functions write the slides
+// and who the members are there. A failed copy never fails the save: the slides tab then just updates on reopen.
+async function syncLive(services,id,project){try{await services.live?.sync(id,project);}catch(err){console.warn('live sync failed',err?.message);}}
 function object(value,keys) {
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)))error('invalid-argument','허용된 입력 항목만 보내 주세요.');
   return value;
@@ -210,10 +214,10 @@ export async function handleWorkspace(request,db,services={}) {
     });
   }
   if(action==='project-data.save'||action==='sources.save'){
-    object(input,['projectId','expectedRevision',...(action==='sources.save'?['sourceId','material']:['kind','value'])]);
+    object(input,['projectId','expectedRevision',...(action==='sources.save'?['sourceId','material']:['kind','value',...(input.kind==='outline'?['base']:[])])]);
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','저장 버전을 확인해 주세요.');
-    const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
-    return db.runTransaction(async tx=>{
+    const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);let saved=null;
+    const result=await db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);let update,updatedSourceId;
       if(action==='sources.save'){
         const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
@@ -227,7 +231,9 @@ export async function handleWorkspace(request,db,services={}) {
         update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
       }else{
         if(!['board','outline'].includes(input.kind))error('invalid-argument','화면을 확인해 주세요.');
-        if((project[input.kind]?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
+        // Slides saved from an older version are merged slide by slide with what teammates saved since (base = where this save started).
+        const revision=project[input.kind]?.revision||0,stale=revision!==input.expectedRevision;
+        if(stale&&!(input.kind==='outline'&&Array.isArray(input.base)&&input.base.length<=20&&input.base.every(s=>s&&typeof s==='object'&&typeof s.id==='string')&&Array.isArray(input.value?.sections)))error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
         let stored=input.value;
         if(input.kind==='board'){
           stored=scheduleInput(input.value);if(!stored)error('invalid-argument','일정과 조건을 확인해 주세요.');
@@ -244,14 +250,16 @@ export async function handleWorkspace(request,db,services={}) {
             }
           }
         }else{
-          const value=input.value;object(value,['sections']);if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
+          object(input.value,['sections']);const value=stale?{sections:mergeOutline(input.base,input.value.sections,project.outline?.sections||[])}:input.value;stored=value;if(!Array.isArray(value.sections)||value.sections.length>20)error('invalid-argument','구성은 20개 구역까지 만들 수 있어요.');
           const graph=projectGraph(project),known=new Set([...graph.nodes.map(n=>n.id),...(project.outline?.sections||[]).flatMap(s=>s.nodeIds)]);
           const sources=new Set(resourceCatalog(project).map(s=>s.id)),ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds','kind','sourceIds','memo']);if(!validSlideKind(section.kind)||section.memo!==undefined&&(typeof section.memo!=='string'||section.memo.length>1000)||section.sourceIds!==undefined&&(!Array.isArray(section.sourceIds)||section.sourceIds.length>20||new Set(section.sourceIds).size!==section.sourceIds.length||section.sourceIds.some(id=>!sources.has(id))))error('invalid-argument','슬라이드 종류와 자료를 확인해 주세요.');if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||typeof section.title!=='string'||!section.title.trim()||section.title.length>100||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
         }
-        update={[input.kind]:{...stored,revision:input.expectedRevision+1},updatedAt:Date.now()};
+        update={[input.kind]:{...stored,revision:revision+1},updatedAt:Date.now()};
       }
-      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};return {...(updatedSourceId?{sourceId:updatedSourceId}:{}),board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
+      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};if(update.outline)saved=next;return {...(updatedSourceId?{sourceId:updatedSourceId}:{}),board:next.board||null,outline:next.outline||null,resources:resourceCatalog(next),map:mapState(next)};
     });
+    if(saved)await syncLive(services,id,saved);
+    return result;
   }
   if(action==='projects.create') {
     object(input,['name','projectType','requestId','preparationGoal','initialBoard']);
@@ -291,7 +299,7 @@ export async function handleWorkspace(request,db,services={}) {
     object(input,['projectId','expectedRevision',...(action==='projects.delete'?['confirmation']:action==='projects.remove'?['memberUid']:[])]);
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','프로젝트 버전을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    return db.runTransaction(async tx=>{
+    const result=await db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();
       joined(project,uid);
       if(action==='projects.leave'&&project.ownerId===uid)error('failed-precondition','소유권을 다른 팀원에게 넘긴 뒤 프로젝트에서 나갈 수 있습니다.');
@@ -308,6 +316,9 @@ export async function handleWorkspace(request,db,services={}) {
       // Deletion revokes membership immediately, including Storage access. There is no restore path.
       tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {deleted:true};
     });
+    // Whoever left or was removed loses live access right away.
+    await syncLive(services,ref.id,(await ref.get()).data());
+    return result;
   }
   if(action==='projects.transfer'){
     object(input,['projectId','newOwnerUid','expectedRevision']);
@@ -325,6 +336,8 @@ export async function handleWorkspace(request,db,services={}) {
   if(action==='projects.get') {
     object(input,['projectId']);
     const id=projectId(input.projectId),project=(await db.doc(`tmgo_projects/${id}`).get()).data();joined(project,uid);
+    // Opening a project keeps its live copy in step (this is how a new member, or an older project, gets one).
+    await syncLive(services,id,project);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
     return {project:summary(id,project),opening:kind?{agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid),preparations:project.memberIds.flatMap(author=>{const answers=projectAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};

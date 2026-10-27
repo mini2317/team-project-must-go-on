@@ -26,6 +26,15 @@ function storage(){
   storageClient??=import('./firebase-storage.js').then(sdk=>{const bucket=sdk.getStorage(client.app,`gs://${client.app.options.storageBucket||client.app.options.projectId+'.firebasestorage.app'}`);if(client.runtime.emulators)sdk.connectStorageEmulator(bucket,'127.0.0.1',9199);return {sdk,bucket};});
   return storageClient;
 }
+// The live slides copy and who is looking at them (database.rules.json: members read, each writes only their own presence).
+let databaseClient=null;
+export function liveDatabase(){
+  if(!client)throw new Error('Google 로그인이 필요합니다.');
+  const emulators=client.runtime.emulators,url=emulators?`http://127.0.0.1:9000?ns=${client.app.options.projectId}-default-rtdb`:client.app.options.databaseURL;
+  if(!url)return Promise.resolve(null);
+  databaseClient??=import('./firebase-database.js').then(sdk=>{const db=sdk.getDatabase(client.app,url);if(emulators)sdk.connectDatabaseEmulator(db,'127.0.0.1',9000);return {sdk,db};});
+  return databaseClient;
+}
 export async function uploadProjectFile(projectId,file) {
   const uid=accountState.user?.uid;if(!uid)throw new Error('Google 로그인이 필요합니다.');
   const {sdk,bucket}=await storage(),safe=String(file.name||'file').replace(/[^\w.\-가-힣]/g,'_').slice(-50),path=`projects/${projectId}/files/${uid}/${crypto.randomUUID()}-${safe}`;
