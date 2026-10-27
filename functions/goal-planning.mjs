@@ -12,6 +12,13 @@ export const GOAL_PRESETS={
  custom:{title:'직접 작성',checks:['custom']}
 };
 export function newGoal(kind,id){const preset=GOAL_PRESETS[kind];return {id,kind,title:kind==='custom'?'':preset.title,eventId:null,checks:preset.checks.map(type=>({type,required:true,scope:'all',...(type==='custom'?{text:kind==='mvp'?'작동하는 핵심 흐름을 확인했어요':''}:{})}))};}
+// A starting plan for a deliverable, not a claim that its assignment requirements are known.
+export function deliverableGoal(title,id){
+ const kind=/시연|데모|프로토타입|작동|\bmvp\b|\bdemo\b|prototype|演示|原型|デモ/i.test(title)?'mvp':/구현|기술|설계|implementation|technical|architecture|design|实现|技术|技術|実装|設計/i.test(title)?'implementation':'proposal';
+ const goal=newGoal(kind,id);goal.title=title.trim();
+ if(kind==='mvp'&&/발표|보고서|presentation|report|报告|発表|レポート/i.test(title))goal.checks.push({type:'slides',required:true,scope:'all'});
+ return goal;
+}
 const plain=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
 export function goalsInput(goals,events){
  if(!Array.isArray(goals)||goals.length>10)return null;const ids=new Set(),eventIds=new Set(events.map(e=>e.id));

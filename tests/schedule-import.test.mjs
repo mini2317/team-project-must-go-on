@@ -52,3 +52,10 @@ test('short or label-style names take the bullet they sit under, particles stay 
   const got=scheduleCandidates([page],{today}).map(c=>[c.date,c.title,c.week||0]);
   assert.deepEqual(got,[['2026-08-31','TOPCIT 추가점수 · 모집 (~9/10)',0],['2026-10-10','TOPCIT 추가점수 · 시험 날짜',0],['2026-10-16','제안서 발표',0],['2026-09-08','자기소개서 제출',0],['2026-09-11','팀 선정 · 수업시간',0]]);
 });
+
+test('an import rejected by the goal limit keeps the selection open for correction',async()=>{
+ const handlers={},clicks={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},dialog={showModal(){},close(){this.closed=true;}},host={innerHTML:'',querySelector:s=>s==='dialog'?dialog:body,addEventListener:(n,fn)=>clicks[n]=fn};
+ mountScheduleImport(host,{t:x=>x,esc:String,icon:()=>'',read:async()=>[['2026-12-08 최종 발표']],onAdd:()=> '목표는 10개까지'});
+ await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[{}],dataset:{}}});await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:'candidate:0'},checked:true}});clicks.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
+ assert.match(body.innerHTML,/목표는 10개까지/);assert.match(body.innerHTML,/data-import-pick="candidate:0" checked/);assert.ok(!dialog.closed);
+});

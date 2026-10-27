@@ -39,6 +39,18 @@ test('creation saves the chosen preparation goal with the project and protects i
  await rejects(call(owner,'projects.create',{...input,requestId:randomUUID(),preparationGoal:{...goal,checks:[{type:'problem',required:true,scope:'all',confirmation:{mapRevision:0,outlineRevision:0,sharedRevision:0}}]}}),'INVALID_ARGUMENT');
 });
 
+test('creation connects selected PDF-style dates to goals and opens the suggested first discussion with server checks',async()=>{
+ const owner=await savedUser('deliverable'),other=await savedUser('deliverableother'),goal=newGoal('proposal','plan:'+randomUUID()),event={id:'event:'+randomUUID(),title:'중간 발표',date:'2026-11-20'};goal.title=event.title;goal.eventId=event.id;
+ const input={name:'일정 연결',projectType:'problem-solving',requestId:randomUUID(),initialBoard:{events:[event],goals:[goal],focusGoalId:goal.id}};
+ const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);assert.equal(a.project.id,b.project.id);const projectId=a.project.id;
+ let v=await call(owner,'projects.get',{projectId});assert.equal(v.opening.board.events[0].date,event.date);assert.equal(v.opening.board.goals[0].eventId,event.id);
+ await rejects(call(owner,'projects.create',{...input,initialBoard:{...input.initialBoard,events:[{...event,date:'2026-11-21'}]}}),'ALREADY_EXISTS');
+ await rejects(call(other,'agendas.choose',{projectId,meetingId:null,expectedRevision:0,mapRevision:0,cardId:'main:problem-definition',choice:'queued'}),'PERMISSION_DENIED');
+ const chosen=await call(owner,'agendas.choose',{projectId,meetingId:null,expectedRevision:0,mapRevision:0,cardId:'main:problem-definition',choice:'queued'});
+ await call(owner,'agendas.start',{projectId,meetingId:null,expectedRevision:chosen.plan.revision,mapRevision:0,cardIds:['main:problem-definition']});
+ v=await call(owner,'projects.get',{projectId});assert.equal(v.opening.phase,'active');assert.equal(v.opening.agendas[0].id,'main:problem-definition');assert.equal(v.opening.requirements.items.problem,'required');assert.equal(v.opening.board.goals[0].eventId,event.id);
+});
+
 test('preparation goals are owner-approved, preserve prior data and reject stale confirmation',async()=>{
  const owner=await savedUser('goalowner'),member=await savedUser('goalmember'),other=await savedUser('goalother'),projectId=(await call(owner,'projects.create',{name:'목표 권한 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});

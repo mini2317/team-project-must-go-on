@@ -41,7 +41,7 @@ test('a returning guest never flashes the signed-in sidebar while auth is still 
 });
 test('before modules load the shell keeps the account inside its sidebar; retired mockup entry points open the workspace',()=>{
  assert.match(html,/<div hidden data-account-staging>\s*<header id="account"/);
- for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?view=settings','settings',false],['?workspace=one&tab=settings','project-settings',true]]){
+ for(const [search,kind,project] of [['','projects',false],['?workspace=one','ideas',true],['?workspace=one&tab=sessions','sessions',true],['?workspace=one&tab=goals','goals',true],['?workspace=one&tab=board','board',true],['?view=settings','settings',false],['?workspace=one&tab=settings','project-settings',true]]){
   const account={hidden:true},app={innerHTML:'',querySelector:()=>({append:node=>{assert.equal(node,account);account.parent='sidebar';}})};
   runInNewContext(boot,{URLSearchParams,location:{search},document:{getElementById:id=>id==='account'?account:app}});
   assert.equal(account.hidden,false);assert.equal(account.parent,'sidebar');assert.match(app.innerHTML,new RegExp(`data-loading-view="${kind}"`));assert.match(app.innerHTML,/workspace-page-heading/);
@@ -129,19 +129,19 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
 test('creation replaces the software kind with a preparation goal and preserves its draft on back',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
   await f.submit({name:'우리 팀'});assert.match(f.app.innerHTML,/data-creation-goal/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"|value="game"/);
-  for(const label of ['제목','목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
+  for(const label of ['제목','제출 일정','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
   const goal=newGoal('proposal','plan:'+f.requestId),cached={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(cached);
   f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
   await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
-  await f.saveGoal(goal);assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'problem-solving',requestId:f.requestId,preparationGoal:goal}});
-  assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+  await f.saveGoal(goal);assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'problem-solving',requestId:f.requestId,initialBoard:{events:[],goals:[goal],focusGoalId:goal.id}}});
+  assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=goals']);
 });
 test('a failed creation retries the same goal request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
   await f.click('create');await f.submit({name:'재시도'});await f.submit({});assert.equal(attempts,0);
   await assert.rejects(f.saveGoal(),/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);await f.saveGoal();
   const writes=f.calls.filter(c=>c.action==='projects.create');assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
-  assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+  assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=goals']);
 });
 test('the invitation step issues a real callable request for the just-created project',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.saveGoal();
@@ -222,7 +222,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   for(const label of ['논의','아이디어','일정','슬라이드','기록','설정'])assert.ok(f.app.innerHTML.includes(label));
-  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','materials','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
+  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['goals','sessions','ideas','board','outline','materials','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
@@ -230,7 +230,7 @@ test('project navigation opens separate views and preserves an unsaved first ans
 });
 test('discussions guide missing goals to the schedule instead of mounting a second goal editor',async()=>{
  const f=await projectFixture();await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-workspace-action="goal-setup"/);assert.doesNotMatch(f.app.innerHTML,/data-goal-planner/);
- await f.click('goal-setup');assert.match(f.app.innerHTML,/data-goal-planner/);
+ await f.click('goal-setup');assert.match(f.app.innerHTML,/data-goal-planner/);await f.click('project-tab','board');assert.doesNotMatch(f.app.innerHTML,/data-goal-planner/);await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/future-toggle/);
  const planned=await projectFixture({question:'질문',answers:[],board:{revision:1,events:[],conditions:[],goals:[newGoal('proposal','plan:'+randomUUID())]}});
  await planned.click('project-tab','sessions');assert.doesNotMatch(planned.app.innerHTML,/data-workspace-action="goal-setup"|data-goal-planner/);
 });
@@ -293,9 +293,9 @@ test('language previews are not persisted until saved',()=>{
 test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
  const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
  await f.click('create');await f.submit({name:'초대 실패'});await f.saveGoal();
- assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/논의 준비하기/);
+ assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/프로젝트 열기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
- await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
+ await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=goals']);
 });
 test('opening graph preserves exact source text and revisions as unconfirmed individual proposals',()=>{
  const raw='  원문\n줄바꿈 <script> ';const data={question:'함께 생각할 질문',answers:[{uid:'a',content:raw,revision:3,updatedAt:1},{uid:'b',content:'같은 제안',revision:1},{uid:'c',content:'같은 제안',revision:2},{uid:'blank',content:'  '} ]};

@@ -12,6 +12,11 @@ export const ROUTE_RULES={
  problem:'해결법과 구성은 채택한 문제가 있어야 이어갈 수 있어요.',
  outlineLater:'다른 내용이 정해진 뒤 구성하면 다시 고칠 일이 줄어요. 먼저 해도 괜찮아요.'
 };
+export function nextRouteStep({steps},goalId){
+ const order=['review','decide-problem','detail','question','verify','outline'];
+ const required=s=>s.serves.some(x=>x.goal.id===goalId&&x.required),rank=s=>order.includes(s.kind)?order.indexOf(s.kind):order.length;
+ return steps.filter(s=>!s.team&&['ready','optional'].includes(s.state)&&s.serves.some(x=>x.goal.id===goalId)).sort((a,b)=>required(b)-required(a)||rank(a)-rank(b))[0]||null;
+}
 const short=t=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>40?t.slice(0,40)+'…':t;};
 const md=d=>d?d.slice(5).split('-').map(Number).join('/'):'';
 // Korean particles follow the last syllable of what they attach to (quotes and brackets are skipped).

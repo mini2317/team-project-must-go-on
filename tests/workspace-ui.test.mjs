@@ -19,7 +19,7 @@ async function routeUI({owner=true,save}={}){
 
 test('schedule starts with date-ordered goals and no standing form, graph or summary chips',async()=>{
  const {root,controller}=await routeUI();assert.ok(root.innerHTML.indexOf('2026-11-04')<root.innerHTML.indexOf('2026-12-04'));
- assert.match(root.innerHTML,/목표별 준비/);assert.match(root.innerHTML,/지금 할 논의/);assert.doesNotMatch(root.innerHTML,/<dialog|<input|<select|route-canvas|route-summary|걸리는 시간/);controller.dispose();
+ assert.match(root.innerHTML,/다음 할 일/);assert.match(root.innerHTML,/data-route-begin/);assert.match(root.innerHTML,/다른 논의/);assert.doesNotMatch(root.innerHTML,/<dialog|<input|<select|route-canvas|route-summary|걸리는 시간/);controller.dispose();
 });
 
 test('schedule discussion details preserve skip/restore revisions and keep slides out of the meeting queue',async()=>{
@@ -47,43 +47,31 @@ test('the shared goal editor supports schedule save/cancel without changing the 
  const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('proposal','plan:a'),handlers={};let cancelled=0;
  const board={revision:2,events:[],conditions:[],goals:[goal]},root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
  const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:2,editId:goal.id},saveLabel:'저장',onCancel:()=>cancelled++});
- assert.match(root.innerHTML,/data-goal-save [^>]*>저장/);assert.doesNotMatch(root.innerHTML,/이 목표로 논의하기/);
+ assert.match(root.innerHTML,/data-goal-save>저장/);assert.doesNotMatch(root.innerHTML,/이 목표로 논의하기/);
  await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-cancel'})},stopPropagation(){}});assert.equal(cancelled,1);assert.deepEqual(board.goals,[goal]);c.dispose();
 });
 
-test('a goal previews its work first, edits tasks explicitly, and proceeds without confirming completion',async()=>{
- const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs');
- const goal=newGoal('implementation','plan:11111111-1111-4111-8111-111111111111');
- const board={revision:3,events:[],conditions:[],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
+test('editing a goal changes its date without exposing or rewriting old planning choices',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('implementation','plan:a');goal.checks[1].scope='any';goal.checks[2].required=false;
+ const board={revision:3,events:[],conditions:[{id:'c',text:'GPU 없음'}],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},save:async(input,options)=>{saved.push({input,options});return {board:{...input.value,revision:4}};}});
- const click=async(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
- assert.match(root.innerHTML,/이 목표로 준비할까요/);assert.match(root.innerHTML,/해결 방향 고르기/);assert.match(root.innerHTML,/이 목표로 논의하기/);
- assert.doesNotMatch(root.innerHTML,/type="checkbox"|data-goal-required|data-goal-scope|검토할 해결법을 골랐어요/,'the default is a plan preview, not the engine settings');
- await click({},'data-goal-adjust');assert.match(root.innerHTML,/data-goal-required="implementation"/);assert.match(root.innerHTML,/data-goal-scope="implementation"/);
- await handlers.change({target:{dataset:{goalRequired:'implementation'},value:'false',hasAttribute:()=>false}});
- await handlers.change({target:{dataset:{goalScope:'implementation'},value:'any',hasAttribute:()=>false}});
- await click({},'data-goal-add');await click({goalAddCheck:'custom'});
- handlers.input({target:{dataset:{},hasAttribute:k=>k==='data-goal-custom',value:'실제 기기에서 확인하기'}});
- await click({goalRemoveCheck:'feasibility'});assert.match(root.innerHTML,/실제 기기에서 확인하기/,'editing other tasks preserves custom text');
- await click({},'data-goal-review');assert.doesNotMatch(root.innerHTML,/data-goal-required|data-goal-scope/);assert.match(root.innerHTML,/여유가 되면 \/ 하나 이상의 해결법/,'the plan still explains its scope');
- await click({},'data-goal-save');assert.equal(saved.length,1);assert.equal(saved[0].input.expectedRevision,3);assert.equal(saved[0].options.proceed,true);
- const checks=saved[0].input.value.goals[0].checks,implementation=checks.find(c=>c.type==='implementation');
- assert.equal(implementation.required,false);assert.equal(implementation.scope,'any');assert.equal(checks.find(c=>c.type==='feasibility'),undefined);assert.equal(checks.find(c=>c.type==='custom').text,'실제 기기에서 확인하기');
- assert.ok(checks.every(c=>!c.confirmation),'preparation choices do not confirm completion');assert.deepEqual(board.goals[0],goal);c.dispose();
- const emptyBoard={...structuredClone(board),goals:[{...goal,checks:[]}]};
- const empty=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:emptyBoard,revision:3,editId:goal.id},save:()=>assert.fail('empty plans must not be saved')});
- await click({},'data-goal-adjust');await click({},'data-goal-review');assert.match(root.innerHTML,/준비할 내용을 하나 이상 추가해 주세요/);assert.match(root.innerHTML,/data-goal-add/);empty.dispose();
+ const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
+ assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-required|data-goal-scope|data-goal-preset/);
+ handlers.input({target:{dataset:{goalTitle:'0'},value:'발표 전 구현 계획'}});handlers.input({target:{dataset:{goalDate:'0'},value:'2026-11-10'}});
+ await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-save'})},stopPropagation(){}});
+ assert.equal(saved[0].expectedRevision,3);assert.equal(saved[0].value.events[0].date,'2026-11-10');assert.equal(saved[0].value.goals[0].eventId,saved[0].value.events[0].id);assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.events.length,0);c.dispose();
 });
 
-test('the creation goal step reuses the goal flow without empty dates or pre-project Jev calls',async()=>{
- const {mountGoalPlanner}=await import('../public/goal-planner.mjs');const handlers={},saved=[];let returned=0,cached;
+test('creation uses a deliverable and optional date, retains stable drafts on failure, and permits deferring the goal',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={},saved=[];let returned=0,cached,tries=0;
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const c=mountGoalPlanner(root,{...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,save:async input=>{saved.push(input);return {board:{...input.value,revision:1}};}});
- const click=async(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
- assert.match(root.innerHTML,/data-goal-back/);await click({goalPreset:'proposal'});assert.match(root.innerHTML,/만들기/);assert.doesNotMatch(root.innerHTML,/data-goal-field="eventId"/);
- await click({},'data-goal-adjust');assert.doesNotMatch(root.innerHTML,/data-goal-suggest/);await click({},'data-goal-back');assert.match(root.innerHTML,/이 목표로 준비할까요/);await click({},'data-goal-back');assert.equal(cached.choosing,true);assert.match(root.innerHTML,/data-goal-preset/);
- await click({},'data-goal-back');assert.equal(returned,1);await click({goalPreset:'implementation'});await click({},'data-goal-save');assert.equal(saved.length,1);assert.equal(saved[0].value.goals[0].kind,'implementation');c.dispose();
+ const options={...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,save:async input=>{saved.push(structuredClone(input));if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:1}};}};
+ let c=mountGoalPlanner(root,options);const click=attribute=>handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k===attribute})},stopPropagation(){}});
+ assert.match(root.innerHTML,/무엇을 언제 제출하나요/);assert.match(root.innerHTML,/data-goal-import/);assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-preset|data-goal-suggest/);
+ handlers.input({target:{dataset:{goalTitle:'0'},value:'구현 계획 보고서'}});handlers.input({target:{dataset:{goalDate:'0'},value:'2026-11-01'}});
+ await click('data-goal-back');assert.equal(returned,1);c.dispose();c=mountGoalPlanner(root,{...options,cached});assert.match(root.innerHTML,/value="구현 계획 보고서"/);
+ await click('data-goal-save');assert.match(root.innerHTML,/연결 실패/);await click('data-goal-save');assert.deepEqual(saved[0],saved[1]);assert.equal(saved[1].value.goals[0].kind,'implementation');assert.equal(saved[1].value.goals[0].eventId,saved[1].value.events[0].id);c.dispose();
+ c=mountGoalPlanner(root,{...options,save:async input=>{assert.deepEqual(input.value.goals,[]);assert.deepEqual(input.value.events,[]);return {board:{...input.value,revision:1}};}});await click('data-goal-save');c.dispose();
 });
 
 test('slides show roles and related problems, keep references, and save additions/removals without copying graph text',async()=>{

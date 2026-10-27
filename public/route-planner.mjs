@@ -1,15 +1,15 @@
-import {routePlan} from '../functions/route-plan.mjs';
+import {routePlan,nextRouteStep} from '../functions/route-plan.mjs';
 import {GOAL_TOPICS,goalStamp} from '../functions/goal-planning.mjs';
 import {scheduleOf,daysUntil} from '../functions/schedule.mjs';
 import {mountGoalPlanner} from './goal-planner.mjs';
 
 const SYMBOLS={'decide-problem':'problem',detail:'solution',verify:'eye',review:'branch',outline:'slides',question:'session',future:'eye',team:'subject'};
 
-export function mountRoutePlanner(root,{opening,projectType,owner,save,prepare,openSlides,t,esc,icon}){
+export function mountRoutePlanner(root,{opening,projectType,owner,save,prepare,openSlides,resume,t,esc,icon}){
  if(!root)return {dispose(){},dirty:()=>false};
  let board=structuredClone(scheduleOf(opening.board)),revision=opening.board?.revision||0,expanded=null,selection=null,goalEditor=null,busy=false,error='',disposed=false,focusData=[];
  const ctx=()=>({...opening,board}),plan=()=>routePlan(ctx(),projectType);
- const title=s=>s.team?s.title:s.future?t('핵심 기술 검토'):t(s.card?.title||s.title);
+ const title=s=>s.team?s.title:s.kind==='decide-problem'?t('해결할 문제 정하기'):s.future?t('핵심 기술 검토'):t(s.card?.title||s.title);
  const source=s=>s.solution?.content||s.card?.source||'';
  function restoreFocus(){[...root.querySelectorAll('button')].find(el=>focusData.length&&focusData.every(([key,value])=>el.dataset[key]===value))?.focus();}
  function close(){goalEditor?.dispose();goalEditor=null;selection=null;draw();restoreFocus();}
@@ -23,24 +23,24 @@ export function mountRoutePlanner(root,{opening,projectType,owner,save,prepare,o
   return `<li><button type="button" class="route-step is-${s.state}" data-route-step="${esc(s.id)}"><span class="route-step-icon">${icon(SYMBOLS[s.kind]||'session')}</span><span><strong ${s.team?'data-content-text':''}>${esc(title(s))}</strong>${source(s)?`<span class="route-step-source" data-content-text>${esc(source(s))}</span>`:''}${note?`<small>${esc(note)}</small>`:''}</span>${icon('next')}</button></li>`;
  }
  function groups(list,steps,g){
-  const ready=list.filter(s=>['ready','optional'].includes(s.state)),later=list.filter(s=>s.state==='blocked'),skipped=list.filter(s=>s.state==='skipped');
-  const awaiting=g?.checks.filter(c=>c.ready&&c.status!=='met')||[];
-  return `${ready.length?`<h4>${t('지금 할 논의')}</h4><ul class="route-steps">${ready.map(s=>row(s,steps)).join('')}</ul>`:!later.length?`<p class="route-empty">${t(g?.complete?'준비가 끝났어요.':'추천할 논의가 없어요.')}</p>`:''}${later.length?`<details class="route-later" ${!ready.length?'open':''}><summary>${t('다음 논의')}<small>${later.length}</small>${icon('down')}</summary><ul class="route-steps">${later.map(s=>row(s,steps)).join('')}</ul></details>`:''}${skipped.length?`<details class="route-later"><summary>${t('뺀 논의')}<small>${skipped.length}</small>${icon('down')}</summary><ul class="route-steps">${skipped.map(s=>row(s,steps)).join('')}</ul></details>`:''}${awaiting.length?`<div class="route-awaiting"><h4>${t('확인할 내용')}</h4>${awaiting.map(c=>`<div><span>${esc(c.text||t(GOAL_TOPICS[c.type]))}</span>${owner?`<button type="button" class="text" data-route-confirm="${c.type}" data-route-goal-id="${esc(g.id)}">${t('확인')}</button>`:`<small>${t('팀 확인 대기')}</small>`}</div>`).join('')}</div>`:''}`;
+  const next=nextRouteStep({steps},g.id),others=list.filter(s=>s!==next),awaiting=g.checks.filter(c=>c.ready&&c.status!=='met'),ongoing=opening.phase==='active'&&opening.meeting?.phase!=='completed';
+  const reason={'decide-problem':'함께 정할 문제와 해결 방향부터 준비해요.',review:'아직 결정되지 않은 방향을 먼저 검토해요.',detail:'이 해결법을 어떻게 만들고 사용할지 정리할 차례예요.',question:'현재 방향에서 더 정할 내용을 함께 살펴봐요.',verify:'이 판단을 확인할 방법을 준비해요.',outline:'정한 내용을 발표나 보고서의 순서로 연결해요.'};
+  return `${ongoing?`<section class="route-next"><h3>${t('진행 중인 논의')}</h3><button type="button" class="primary" data-route-resume>${t('이어서 준비하기')}${icon('next')}</button></section>`:next?`<section class="route-next"><span>${t('다음 할 일')}</span><button type="button" class="route-next-title" data-route-step="${esc(next.id)}">${icon(SYMBOLS[next.kind]||'session')}<h3>${esc(title(next))}</h3></button>${source(next)?`<p class="route-next-source" data-content-text>${esc(source(next))}</p>`:''}<p>${t(reason[next.kind]||'현재 방향에서 더 정할 내용을 함께 살펴봐요.')}</p>${next.kind==='outline'?`<button type="button" class="primary" data-route-slides>${t('슬라이드 열기')}${icon('next')}</button>`:owner?`<button type="button" class="primary" data-route-begin="${esc(next.id)}">${t('함께 준비하기')}${icon('next')}</button>`:''}</section>`:`<p class="route-empty">${t(g.complete?'준비가 끝났어요.':'추천할 논의가 없어요.')}</p>`}${others.length?`<details class="route-later"><summary>${t('다른 논의')}${icon('down')}</summary><ul class="route-steps">${others.map(s=>row(s,steps)).join('')}</ul></details>`:''}${awaiting.length?`<details class="route-awaiting route-later"><summary>${t('준비한 내용 확인')}${icon('down')}</summary>${awaiting.map(c=>`<div><span>${esc(c.text||t(GOAL_TOPICS[c.type]))}</span>${owner?`<button type="button" class="text" data-route-confirm="${c.type}" data-route-goal-id="${esc(g.id)}">${t('확인')}</button>`:`<small>${t('팀 확인 대기')}</small>`}</div>`).join('')}</details>`:''}`;
  }
  function draw(){
   if(disposed||root.isConnected===false)return;
   goalEditor?.dispose();goalEditor=null;
   const {goals,steps}=plan(),ordered=[...goals].sort((a,b)=>(a.event?.date||'9999').localeCompare(b.event?.date||'9999'));
-  if(!expanded)expanded=new Set([board.focusGoalId||ordered.find(g=>!g.complete)?.id||ordered[0]?.id]);
+  if(!expanded)expanded=new Set([ordered.find(g=>g.id===board.focusGoalId&&!g.complete)?.id||ordered.find(g=>!g.complete)?.id||ordered[0]?.id]);
   const team=steps.filter(s=>s.team);
-  root.innerHTML=`<section class="route-planner"><header class="route-head"><h2>${t('목표별 준비')}</h2>${owner?`<button type="button" class="route-add-goal" data-route-new-goal ${goals.length>=10?'disabled':''}>${icon('plus')}${t('목표 추가')}</button>`:''}</header>${error&&!selection?`<p class="route-error" role="alert">${esc(error)}</p>`:''}<div class="route-milestones">${ordered.map(g=>{
-   const required=g.checks.some(c=>c.required)?g.checks.filter(c=>c.required):g.checks,done=required.filter(c=>c.status==='met').length;
+  root.innerHTML=`<section class="route-planner"><header class="route-head"><h2>${t('목표')}</h2>${owner?`<button type="button" class="route-add-goal" data-route-new-goal ${goals.length>=10?'disabled':''}>${icon('plus')}${t('목표 추가')}</button>`:''}</header>${error&&!selection?`<p class="route-error" role="alert">${esc(error)}</p>`:''}<div class="route-milestones">${ordered.map(g=>{
+
    const days=g.event?daysUntil(g.event.date):null,date=g.event?.date;
-   return `<article class="route-milestone"><div class="route-when">${date?`<time datetime="${date}"><span>${date.slice(0,4)}</span><strong>${date.slice(5).replace('-','.')}</strong></time><small>${t(days===0?'오늘':days<0?'지남':'D-{days}',{days})}</small>`:`<span>${icon('calendar')}</span><small>${t('날짜 미정')}</small>`}</div><details class="route-goal" data-route-section="${esc(g.id)}" ${expanded.has(g.id)?'open':''}><summary><span><strong data-content-text>${esc(g.title)}</strong><small>${g.event&&g.event.title!==g.title?`<span data-content-text>${esc(g.event.title)}</span> / `:''}${t('{done}/{total} 준비',{done,total:required.length})}</small></span>${icon('down')}</summary><div class="route-work">${groups(steps.filter(s=>s.serves.some(x=>x.goal.id===g.id)),steps,g)}</div></details>${owner?`<button type="button" class="route-edit" data-route-edit-goal="${esc(g.id)}" aria-label="${esc(t('{name} 수정',{name:g.title}))}" title="${t('수정')}">${icon('edit')}</button>`:''}</article>`;
+   return `<article class="route-milestone"><div class="route-when">${date?`<time datetime="${date}"><span>${date.slice(0,4)}</span><strong>${date.slice(5).replace('-','.')}</strong></time><small>${t(days===0?'오늘':days<0?'지남':'D-{days}',{days})}</small>`:`<span>${icon('calendar')}</span><small>${t('날짜 미정')}</small>`}</div><details class="route-goal" name="route-goals" data-route-section="${esc(g.id)}" ${expanded.has(g.id)?'open':''}><summary><span><strong data-content-text>${esc(g.title)}</strong><small>${g.complete?t('준비가 끝났어요.'):g.event&&g.event.title!==g.title?`<span data-content-text>${esc(g.event.title)}</span>`:''}</small></span>${icon('down')}</summary><div class="route-work">${groups(steps.filter(s=>s.serves.some(x=>x.goal.id===g.id)),steps,g)}</div></details>${owner?`<button type="button" class="route-edit" data-route-edit-goal="${esc(g.id)}" aria-label="${esc(t('{name} 수정',{name:g.title}))}" title="${t('수정')}">${icon('edit')}</button>`:''}</article>`;
   }).join('')}</div>${team.length||owner?`<section class="route-team"><header>${team.length?`<h3>${t('팀 논의')}</h3>`:''}${owner?`<button type="button" class="text" data-route-new-step>${icon('plus')}${t('논의 추가')}</button>`:''}</header>${team.length?`<ul class="route-steps">${team.map(s=>row(s,steps)).join('')}</ul>`:''}</section>`:''}${selection?`<dialog class="route-dialog" data-route-dialog aria-label="${t(selection.type==='goal'?'목표':selection.type==='new-step'?'논의 추가':'논의 상세')}" aria-modal="true"><button type="button" class="route-dialog-close" data-route-close aria-label="${t('닫기')}">${icon('close')}</button>${selection.type==='goal'?'<div data-route-goal-editor></div>':selection.type==='new-step'?newStep():stepDetails(steps.find(s=>s.id===selection.id),steps)}${error?`<p class="route-error" role="alert">${esc(error)}</p>`:''}</dialog>`:''}</section>`;
   if(selection){
    const dialog=root.querySelector('[data-route-dialog]');dialog?.showModal?.();dialog?.addEventListener?.('cancel',e=>{e.preventDefault();close();});
-   if(selection.type==='goal')goalEditor=mountGoalPlanner(root.querySelector('[data-route-goal-editor]'),{opening:ctx(),projectType,owner,t,esc,icon,saveLabel:'저장',onCancel:close,cached:{board:structuredClone(board),revision,editId:selection.id||null,choosing:!selection.id},save:async input=>{
+   if(selection.type==='goal')goalEditor=mountGoalPlanner(root.querySelector('[data-route-goal-editor]'),{opening:ctx(),projectType,owner,t,esc,icon,onCancel:close,cached:{board:structuredClone(board),revision,editId:selection.id||null,choosing:!selection.id},save:async input=>{
     const result=await save({...input,expectedRevision:revision});if(disposed)return result;board=structuredClone(scheduleOf(result.board));revision=result.board.revision;close();return result;
    }});
    else root.querySelector(selection.type==='new-step'?'[data-route-field="title"]':'[data-route-close]')?.focus();
@@ -59,12 +59,12 @@ export function mountRoutePlanner(root,{opening,projectType,owner,save,prepare,o
   const el=e.target.closest('button');if(!el||!root.contains(el)||busy)return;
   if(el.hasAttribute('data-route-close')){close();return;}
   if(el.dataset.routeStep){if(!selection)focusData=Object.entries(el.dataset);selection={type:'step',id:el.dataset.routeStep};error='';draw();return;}
-  if(el.hasAttribute('data-route-slides')){openSlides();return;}
+  if(el.hasAttribute('data-route-slides')){openSlides();return;}if(el.hasAttribute('data-route-resume')){resume();return;}
   if(!owner)return;
   if(el.hasAttribute('data-route-new-goal')||el.dataset.routeEditGoal){focusData=Object.entries(el.dataset);selection={type:'goal',id:el.dataset.routeEditGoal||null};error='';draw();return;}
   if(el.hasAttribute('data-route-new-step')){focusData=Object.entries(el.dataset);selection={type:'new-step',title:'',note:''};error='';draw();return;}
-  const current=plan(),s=current.steps.find(x=>x.id===selection?.id);
-  if(el.hasAttribute('data-route-prepare')&&s){busy=true;error='';draw();try{await prepare(s.id);}catch(err){if(!disposed)error=err.message;}finally{busy=false;if(!disposed)draw();}return;}
+  const current=plan(),s=current.steps.find(x=>x.id===(el.dataset.routeBegin||selection?.id));
+  if((el.hasAttribute('data-route-prepare')||el.dataset.routeBegin)&&s){busy=true;error='';draw();try{await prepare(s.id);}catch(err){if(!disposed)error=err.message;}finally{busy=false;if(!disposed)draw();}return;}
   if(el.dataset.routeConfirm){const next=structuredClone(board),g=next.goals.find(g=>g.id===el.dataset.routeGoalId),c=g?.checks.find(c=>c.type===el.dataset.routeConfirm);if(c){c.confirmation=goalStamp(opening);await persist(next);}return;}
   const route=()=>({skipped:[...(board.route?.skipped||[])],added:[...(board.route?.added||[])]});
   if(el.hasAttribute('data-route-save-step')){if(!selection.title.trim()){error=t('논의 이름을 적어 주세요.');draw();return;}const r=route();r.added.push({id:'route:'+crypto.randomUUID(),title:selection.title.trim(),...(selection.note.trim()?{note:selection.note.trim()}:{})});await persist({...board,route:r});return;}
