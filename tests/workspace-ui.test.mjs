@@ -5,42 +5,13 @@ import {renderNodeAssets,sourcePreview,sourceSearchText} from '../public/prepara
 import {layoutOpeningGraph,edgeDirection} from '../public/workspace-graph.mjs';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),ui={t:x=>x,esc,icon:x=>`<svg data-icon="${x}"></svg>`};
 
-async function routeUI({owner=true,save}={}){
- const {mountRoutePlanner}=await import('../public/route-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs');
- const late=newGoal('implementation','plan:11111111-1111-4111-8111-111111111111'),early=newGoal('proposal','plan:22222222-2222-4222-8222-222222222222');late.eventId='event:late';early.eventId='event:early';
- const board={revision:3,events:[{id:'event:late',title:'마지막 발표',date:'2026-12-04'},{id:'event:early',title:'중간 발표',date:'2026-11-04'}],conditions:[{id:'condition:a',text:'GPU 없음'}],goals:[late,early],focusGoalId:late.id},handlers={},saved=[],prepared=[];
- const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const {formDraft,formSubmission}=await import('../public/preparation-form.mjs'),draft=formDraft();Object.assign(draft.fields,{problem:'회의 결정을 놓친다',solution:'결정 공유하기',effect:'다음 할 일을 안다'});draft.stage='ready';const answer=formSubmission(draft);
- const opening={board,sharedMappings:[{id:'answer:a',uid:'one',revision:1,content:answer.answer,preparation:answer.preparation,decision:{status:'accepted'}}]};
- const controller=mountRoutePlanner(root,{...ui,opening,projectType:'problem-solving',owner,save:async input=>{saved.push(structuredClone(input));return save?save(input):{board:{...input.value,revision:input.expectedRevision+1}};},prepare:async id=>prepared.push(id),openSlides:()=>prepared.push('slides')});
- const click=(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})}});
- return {root,handlers,board,saved,prepared,click,controller};
-}
-
-test('schedule starts with date-ordered goals and no standing form, graph or summary chips',async()=>{
- const {root,controller}=await routeUI();assert.ok(root.innerHTML.indexOf('2026-11-04')<root.innerHTML.indexOf('2026-12-04'));
- assert.match(root.innerHTML,/다음 할 일/);assert.match(root.innerHTML,/data-route-begin/);assert.match(root.innerHTML,/다른 논의/);assert.doesNotMatch(root.innerHTML,/<dialog|<input|<select|route-canvas|route-summary|걸리는 시간/);controller.dispose();
-});
-
-test('schedule discussion details preserve skip/restore revisions and keep slides out of the meeting queue',async()=>{
- const {root,saved,board,prepared,click,controller}=await routeUI();
- await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/<dialog/);assert.match(root.innerHTML,/data-route-slides/);assert.doesNotMatch(root.innerHTML,/data-route-prepare/);
- await click({},'data-route-slides');assert.deepEqual(prepared,['slides']);
- await click({},'data-route-skip');assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.route.skipped,['compose:outline']);
- assert.deepEqual(saved[0].value.goals,board.goals);assert.deepEqual(saved[0].value.events,[...board.events].sort((a,b)=>a.date.localeCompare(b.date)));assert.deepEqual(saved[0].value.conditions,board.conditions);
- await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/data-route-unskip/);await click({},'data-route-unskip');assert.equal(saved[1].expectedRevision,4);assert.deepEqual(saved[1].value.route.skipped,[]);assert.equal(board.route,undefined);controller.dispose();
-});
-
-test('a failed schedule addition keeps its typed draft and retry uses the same board revision',async()=>{
- let tries=0;const {root,handlers,saved,click,controller}=await routeUI({save:async input=>{if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:4}};}});
- await click({},'data-route-new-step');for(const [routeField,value] of [['title','경쟁 제품 확인'],['note','같은 조건에서 비교']])handlers.input({target:{dataset:{routeField},value}});
- await click({},'data-route-save-step');assert.match(root.innerHTML,/연결 실패/);assert.match(root.innerHTML,/value="경쟁 제품 확인"/);assert.match(root.innerHTML,/같은 조건에서 비교/);
- await click({},'data-route-save-step');assert.equal(saved.length,2);assert.ok(saved.every(x=>x.expectedRevision===3));assert.equal(saved[1].value.route.added[0].title,'경쟁 제품 확인');assert.doesNotMatch(root.innerHTML,/<dialog/);controller.dispose();
-});
-
-test('schedule members can inspect reasons without owner editing or preparation actions',async()=>{
- const {root,click,controller}=await routeUI({owner:false});assert.doesNotMatch(root.innerHTML,/data-route-new-goal|data-route-edit-goal|data-route-new-step/);
- await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/추천 이유/);assert.doesNotMatch(root.innerHTML,/data-route-prepare|data-route-skip|data-route-confirm/);controller.dispose();
+test('schedule lists no discussions; the owner opens one main goal of a date in the goal editor',async()=>{
+ const {mountRoutePlanner}=await import('../public/route-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal={...newGoal('implementation','plan:11111111-1111-4111-8111-111111111111'),eventId:'event:late'};
+ const board={revision:3,events:[{id:'event:late',title:'마지막 발표',date:'2026-12-04'}],conditions:[],goals:[goal],focusGoalId:goal.id},host={innerHTML:'',addEventListener(){},removeEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]};
+ const make=owner=>{const root={innerHTML:'',querySelector:q=>q==='[data-route-goal-editor]'?host:null,querySelectorAll:()=>[],contains:()=>true,addEventListener(){},removeEventListener(){}};return {root,c:mountRoutePlanner(root,{...ui,opening:{board},projectType:'problem-solving',owner,save:async()=>assert.fail('opening never saves'),suggest:async()=>({checks:[]})})};};
+ const member=make(false);assert.equal(member.root.innerHTML,'');member.c.openGoal(goal.id);assert.equal(member.root.innerHTML,'','members do not edit goals');member.c.dispose();
+ const {root,c}=make(true);assert.doesNotMatch(root.innerHTML,/다음 할 일|다른 논의|논의 추가|data-route-step/);
+ c.openGoal(null,'event:late');assert.match(root.innerHTML,/<dialog class="route-dialog"[\s\S]*data-route-goal-editor/);assert.match(host.innerHTML,/<option value="event:late" selected/,'a new goal starts tied to the date it was added from');c.dispose();
 });
 
 test('the shared goal editor supports schedule save/cancel without changing the creation flow',async()=>{
@@ -205,21 +176,17 @@ test('a detail preceding its solution never becomes another solution\'s detail i
  assert.match(md,/해결법: 둘째 방법\.\n\n해결법: 첫 방법\. 사용 기술: 첫 방법의 기술\./);
 });
 
-test('the combined schedule displays linked dates once but preserves them in saves and opens their existing editor',async()=>{
- const linked={id:'event:linked',title:'발표',date:'2026-11-10'},other={id:'event:other',title:'팀 회의',date:'2026-11-03'},board={revision:4,events:[linked,other],conditions:[{id:'condition:a',text:'5분 이내'}],goals:[{id:'plan:a',eventId:linked.id,title:'발표 준비',checks:[]}],focusGoalId:'plan:a'},handlers={},saved=[];
+test('the schedule is one dated list: each date shows its main goals, a goal without a date is listed apart, and saves keep goals',async()=>{
+ const linked={id:'event:linked',title:'발표',date:'2026-11-10'},other={id:'event:other',title:'팀 회의',date:'2026-11-03'},board={revision:4,events:[linked,other],conditions:[{id:'condition:a',text:'5분 이내'}],goals:[{id:'plan:a',eventId:linked.id,title:'발표 준비',checks:[]},{id:'plan:b',eventId:null,title:'쓸 수 있는 도구 만들기',checks:[]}],focusGoalId:'plan:a'},handlers={},saved=[],opened=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>handlers[n]=fn};
- const c=mountProjectData(root,{...ui,kind:'board',integrated:true,value:board,graph:{nodes:[]},save:async input=>{saved.push(structuredClone(input));return {board:{...input.value,revision:5}};}});
- assert.doesNotMatch(root.innerHTML,/data-event-edit="event:linked"/);assert.match(root.innerHTML,/data-event-edit="event:other"/);assert.match(root.innerHTML,/다른 일정/);
+ const c=mountProjectData(root,{...ui,kind:'board',integrated:true,owner:true,editGoal:(...args)=>opened.push(args),value:board,graph:{nodes:[]},save:async input=>{saved.push(structuredClone(input));return {board:{...input.value,revision:5}};}});
+ assert.match(root.innerHTML,/data-event-edit="event:other"[\s\S]*data-event-edit="event:linked"[\s\S]*data-goal-edit="plan:a"[\s\S]*날짜 미정[\s\S]*data-goal-edit="plan:b"/);assert.doesNotMatch(root.innerHTML,/다른 일정|목적 추가/);
+ assert.match(root.innerHTML,/data-goal-add="event:linked"/);await handlers.click({target:{closest:()=>({dataset:{goalAdd:'event:other'},hasAttribute:()=>false})}});await handlers.click({target:{closest:()=>({dataset:{goalEdit:'plan:a'},hasAttribute:()=>false})}});assert.deepEqual(opened,[[null,'event:other'],['plan:a']]);
  handlers.input({target:{dataset:{id:'condition:a'},value:'10분 이내',hasAttribute:n=>n==='data-condition-field'}});await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:n=>n==='data-data-save'})}});
- assert.equal(saved[0].expectedRevision,4);assert.deepEqual(saved[0].value.events,[other,linked]);assert.deepEqual(saved[0].value.goals,board.goals);assert.equal(saved[0].value.conditions[0].text,'10분 이내');assert.equal(board.conditions[0].text,'5분 이내');
+ assert.equal(saved[0].expectedRevision,4);assert.deepEqual(saved[0].value.events,[other,linked]);assert.deepEqual(saved[0].value.goals,board.goals);assert.equal(saved[0].value.conditions[0].text,'10분 이내');
  c.editEvent(linked.id);assert.match(root.innerHTML,/data-event-field="title" data-id="event:linked"/);c.dispose();
-});
-
-test('an uninterpreted purpose offers a retry that saves inferred domains at the current revision without starting a discussion',async()=>{
- const {mountRoutePlanner}=await import('../public/route-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal={...newGoal('purpose','plan:a'),title:'사용 가능한 도구를 만들고 싶어요'},handlers={},saved=[];
- const board={revision:2,goals:[goal],events:[],conditions:[]},root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const c=mountRoutePlanner(root,{...ui,opening:{board},projectType:'problem-solving',owner:true,suggest:async title=>{assert.equal(title,goal.title);return {checks:['implementation']};},prepare:()=>assert.fail('retry never starts a discussion'),save:async input=>{saved.push(input);return {board:{...input.value,revision:3}};}});
- assert.match(root.innerHTML,/data-route-retry="plan:a"/);await handlers.click({target:{closest:()=>({dataset:{routeRetry:goal.id},hasAttribute:()=>false})}});assert.equal(saved[0].expectedRevision,2);assert.deepEqual(saved[0].value.goals[0].checks,[{type:'implementation',required:true,scope:'all'}]);assert.deepEqual(goal.checks,[]);c.dispose();
+ const view={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};mountProjectData(view,{...ui,kind:'board',integrated:true,value:board,graph:{nodes:[]}});
+ assert.match(view.innerHTML,/발표 준비/);assert.doesNotMatch(view.innerHTML,/data-goal-edit|data-goal-add/,'members read goals but do not edit them');
 });
 
 test('closing the purpose editor during interpretation cannot save its late result',async()=>{
