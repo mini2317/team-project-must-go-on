@@ -29,8 +29,9 @@ function fixture({restored=null,loginError=null,logoutError=null,initializationE
 }
 
 test('only public Firebase web settings can reach the generated module',()=>{
-  assert.deepEqual(browserConfig({...config,storageBucket:'bucket',databaseURL:'https://test.invalid'}),config);
-  for(const value of [null,[],{...config,appId:''},{...config,authDomain:'https://test.invalid/path'},{...config,private_key:'secret'},{...config,TYPESAFE_API_KEY:'secret'}])assert.throws(()=>browserConfig(value));
+  assert.deepEqual(browserConfig({...config,storageBucket:'bucket'}),config);
+  const databaseURL='https://demo-default-rtdb.asia-southeast1.firebasedatabase.app';assert.deepEqual(browserConfig({...config,databaseURL}),{...config,databaseURL},'the live slides database address is public and kept');
+  for(const value of [null,[],{...config,databaseURL:'https://test.invalid'},{...config,databaseURL:'http://x.firebaseio.com'},{...config,appId:''},{...config,authDomain:'https://test.invalid/path'},{...config,private_key:'secret'},{...config,TYPESAFE_API_KEY:'secret'}])assert.throws(()=>browserConfig(value));
 });
 test('missing config is optional, malformed or mixed secret config fails closed',async()=>{
   const directory=await mkdtemp(join(tmpdir(),'teamflow-config-'));const path=join(directory,'firebase.config.json');

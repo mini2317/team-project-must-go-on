@@ -38,6 +38,10 @@
     "storage": {
       "host": "127.0.0.1",
       "port": 9199
+    },
+    "database": {
+      "host": "127.0.0.1",
+      "port": 9000
     }
   },
   "hosting": {
@@ -73,5 +77,8 @@
   },
   "storage": {
     "rules": "firebase/storage.rules"
+  },
+  "database": {
+    "rules": "firebase/database.rules.json"
   }
 }

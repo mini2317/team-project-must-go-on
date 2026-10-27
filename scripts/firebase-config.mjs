@@ -8,7 +8,9 @@ export function browserConfig(value) {
   if (Object.keys(value).some(key=>!allowed.includes(key))) throw new Error('firebase.config.json에는 Firebase 웹 앱 설정만 넣어 주세요. 서버 키나 다른 환경변수는 허용하지 않습니다.');
   if (fields.some(key=>typeof value[key]!=='string'||!value[key].trim())) throw new Error('firebase.config.json의 apiKey·authDomain·projectId·appId를 모두 입력해 주세요.');
   if (!/^[a-z0-9.-]+$/i.test(value.authDomain)) throw new Error('authDomain은 https://나 경로 없이 도메인만 입력해 주세요.');
-  return Object.fromEntries(fields.map(key=>[key,value[key]]));
+  // databaseURL is public too; it lets members read the live slides copy (database.rules.json decides who).
+  if (value.databaseURL!==undefined&&!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebasedatabase\.app|firebaseio\.com)\/?$/i.test(value.databaseURL)) throw new Error('databaseURL은 Firebase Realtime Database 주소여야 합니다.');
+  return Object.fromEntries([...fields,...(value.databaseURL?['databaseURL']:[])].map(key=>[key,value[key]]));
 }
 
 export async function loadFirebaseConfig(path='firebase.config.json') {
