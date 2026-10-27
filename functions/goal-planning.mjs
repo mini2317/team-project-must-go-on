@@ -26,9 +26,9 @@ export function goalsInput(goals,events){
 }
 export const goalStamp=opening=>({mapRevision:opening?.map?.revision||0,outlineRevision:opening?.outline?.revision||0,sharedRevision:opening?.sharedRevision||0});
 const confirmed=(check,opening)=>check.confirmation&&Object.entries(goalStamp(opening)).every(([k,v])=>check.confirmation[k]===v);
-const real=n=>!n.temporary&&n.content?.trim()&&n.decision?.status!=='rejected'&&n.decision?.status!=='deferred'&&!n.preview&&!['memo','question'].includes(n.kind);
-const selected=n=>real(n)&&(n.decision?.status==='accepted'||n.added);
-function descendants(graph,id){
+export const real=n=>!n.temporary&&n.content?.trim()&&n.decision?.status!=='rejected'&&n.decision?.status!=='deferred'&&!n.preview&&!['memo','question'].includes(n.kind);
+export const selected=n=>real(n)&&(n.decision?.status==='accepted'||n.added);
+export function descendants(graph,id){
  const byId=new Map(graph.nodes.map(n=>[n.id,n])),ids=new Set([id]),pending=[id];
  while(pending.length){const p=pending.pop();for(const e of graph.edges){const next=e.from===p?e.to:e.to===p&&nodeRole(byId.get(e.from)||{})==='verification'?e.from:null,n=byId.get(next);if(!e.memo&&n&&(!n.scopeId||ids.has(n.scopeId)||nodeRole(n)==='technology')&&!ids.has(next)){ids.add(next);pending.push(next);}}}
  return graph.nodes.filter(n=>ids.has(n.id)&&real(n));
