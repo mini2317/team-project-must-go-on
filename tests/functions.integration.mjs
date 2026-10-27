@@ -901,3 +901,14 @@ test('project names change only through owner revision checks, and agenda recomm
  const result=await call(owner,'projects.rename',rename);assert.equal(result.project.name,rename.name);assert.equal(result.project.accessRevision,project.accessRevision+1);await rejects(call(owner,'projects.rename',rename),'FAILED_PRECONDITION');assert.equal((await call(member,'projects.get',{projectId:project.id})).project.name,rename.name);assert.deepEqual((await call(owner,'projects.get',{projectId:project.id})).opening,before);
  const recommendation={projectId:project.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0,force:true,offset:0};await rejects(call(member,'agendas.recommend',recommendation),'PERMISSION_DENIED');await rejects(call(outsider,'agendas.recommend',recommendation),'PERMISSION_DENIED');await rejects(call(owner,'agendas.recommend',recommendation),'FAILED_PRECONDITION');
 });
+
+test('purpose outcomes remain separate from dates, allow pending interpretation, and keep owner/revision boundaries',async()=>{
+ const owner=await savedUser('purposeowner'),member=await savedUser('purposemember'),event={id:'event:'+randomUUID(),title:'중간 발표',date:'2026-11-06'},goal={id:'plan:'+randomUUID(),kind:'purpose',title:'우리 해결법의 구현 가능성을 설득하고 싶어요',eventId:event.id,checks:[]};
+ const created=await call(owner,'projects.create',{name:'목적과 일정',projectType:'problem-solving',requestId:randomUUID(),initialBoard:{events:[event],goals:[goal],focusGoalId:goal.id}}),projectId=created.project.id;
+ const initial=await call(owner,'projects.get',{projectId});assert.deepEqual(initial.opening.board.goals,[goal]);assert.deepEqual(initial.opening.board.events,[event]);assert.equal(initial.opening.phase,'preparing');
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ const value={events:[event],conditions:[],goals:[{...goal,checks:[{type:'feasibility',required:true,scope:'all'}]}],focusGoalId:goal.id};
+ await rejects(call(member,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'PERMISSION_DENIED');await call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value});await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'FAILED_PRECONDITION');
+ const bad={...value,goals:[{...goal,kind:'proposal'}]};await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:2,value:bad}),'INVALID_ARGUMENT');await rejects(call(null,'goals.suggest',{title:goal.title}),'UNAUTHENTICATED');await rejects(call(owner,'goals.suggest',{title:goal.title}),'FAILED_PRECONDITION');
+ const after=await call(owner,'projects.get',{projectId});assert.equal(after.opening.phase,'preparing');assert.equal(after.opening.history.length,0);assert.deepEqual(after.opening.board.events,[event]);
+});

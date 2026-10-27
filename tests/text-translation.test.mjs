@@ -11,13 +11,14 @@ import {runInNewContext} from 'node:vm';
 
 const translationCode=(await readFile(new URL('../public/content-translation.mjs',import.meta.url),'utf8')).replaceAll('export ','');
 function displayFixture(translate,fragments=[]){
- let scheduled,enabled=true,language='ko';const layouts=[];
- const element={getBoundingClientRect:()=>({width:200,height:100,bottom:100,right:200,top:0,left:0}),closest:()=>null};
- const text={nodeValue:'Original claim',isConnected:true,parentElement:element};
+ let scheduled,paint,enabled=true,language='ko',reads=0;const layouts=[];
+ const element={getBoundingClientRect:()=>{reads++;return {width:200,height:100,bottom:100,right:200,top:0,left:0};},closest:()=>null};
+ let text={nodeValue:'Original claim',isConnected:true,parentElement:element};
  const root={ownerDocument:{createTreeWalker:()=>{let done=false;return {nextNode:()=>done?null:(done=true,text)};}},querySelectorAll:()=>[element],addEventListener(){},removeEventListener(){}};
- const mount=runInNewContext(translationCode+'\nmountContentTranslation',{MutationObserver:class{observe(){}disconnect(){}},setTimeout:fn=>(scheduled=fn),clearTimeout(){},innerWidth:800,innerHeight:800});
+ const mount=runInNewContext(translationCode+'\nmountContentTranslation',{MutationObserver:class{observe(){}disconnect(){}},requestAnimationFrame:fn=>(paint=fn,1),cancelAnimationFrame:()=>paint=null,setTimeout:fn=>(scheduled=fn),clearTimeout(){},innerWidth:800,innerHeight:800});
  const controller=mount(root,{context:()=>({projectId:'synthetic',language,fragments,enabled}),translate,changed:value=>layouts.push(value)});
- return {text,controller,layouts,run:()=>scheduled(),off:()=>{enabled=false;controller.refresh();},language:value=>{language=value;controller.refresh();}};
+ const frame=()=>{const fn=paint;paint=null;fn?.();};
+ return {get text(){return text;},controller,layouts,reads:()=>reads,frame,replace:value=>{text.isConnected=false;text={nodeValue:value,isConnected:true,parentElement:element};},run:()=>{frame();return scheduled?.();},off:()=>{enabled=false;controller.refresh();},language:value=>{language=value;controller.refresh();}};
 }
 test('display translation uses text nodes and restores the exact original, without changing stored data',async()=>{
  const f=displayFixture(async()=>({texts:['<img src=x>번역']}));f.controller.refresh();assert.deepEqual(f.layouts,[]);
@@ -80,4 +81,16 @@ test('recommendation explanation connects observed missing work or deadline to a
 test('mixed-language generated prose translates user phrases while preserving localized labels and judgments',async()=>{
  assert.deepEqual(translationParts('문제: Original claim → 채택',['Original claim']),[{text:'문제: ',translate:false},{text:'Original claim',translate:true},{text:' → 채택',translate:false}]);
  const f=displayFixture(async input=>{assert.deepEqual([...input.texts],['Original claim']);return {texts:['원래 주장']};},['Original claim']);f.text.nodeValue='문제: Original claim → 채택';f.controller.refresh();await f.run();assert.equal(f.text.nodeValue,'문제: 원래 주장 → 채택');f.off();assert.equal(f.text.nodeValue,'문제: Original claim → 채택');f.controller.dispose();
+});
+
+test('translation scans do not block navigation and cached content paints while a different view is loading',async()=>{
+ let calls=0,finish;const f=displayFixture(async({texts})=>{calls++;if(texts[0]==='Original claim')return {texts:['원래 주장']};return new Promise(resolve=>finish=resolve);});
+ f.controller.refresh();assert.equal(f.reads(),0,'navigation performs no synchronous layout reads');await f.run();assert.equal(f.text.nodeValue,'원래 주장');
+ f.replace('Another claim');f.controller.refresh();const pending=f.run();f.replace('Original claim');f.controller.refresh();f.frame();assert.equal(f.text.nodeValue,'원래 주장','cache paints without waiting for the previous request');
+ finish({texts:['다른 주장']});await pending;assert.equal(f.text.nodeValue,'원래 주장');await f.run();assert.equal(calls,2);f.controller.dispose();
+});
+
+test('clearing account state discards a late response instead of repopulating its translation cache',async()=>{
+ let finish,calls=0;const f=displayFixture(async()=>++calls===1?new Promise(resolve=>finish=resolve):{texts:['새 계정 번역']});
+ f.controller.refresh();const pending=f.run();f.controller.clear();f.controller.refresh();finish({texts:['이전 계정 번역']});await pending;assert.equal(f.text.nodeValue,'Original claim');await f.run();assert.equal(f.text.nodeValue,'새 계정 번역');assert.equal(calls,2);f.controller.dispose();
 });

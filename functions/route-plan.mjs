@@ -47,13 +47,13 @@ export function routePlan(opening,projectType='problem-solving'){
  for(const st of steps){
   const f=st.facts;
   // One line per deadline, naming the parts this discussion would move forward.
-  for(const g of [...new Set(st.serves.map(x=>x.goal))]){const parts=st.serves.filter(x=>x.goal===g),list=parts.map(x=>`‘${x.label}’`).join(', '),unsure=parts.every(x=>x.check?.status==='unknown');f.push({tag:'deadline',text:`${deadlineName(g)}에 필요한 ${josa(list,['이','가'])} 아직 ${unsure?'확인되지 않았어요':'준비되지 않았어요'}.`});}
+  for(const g of [...new Set(st.serves.map(x=>x.goal))]){const parts=st.serves.filter(x=>x.goal===g),list=parts.map(x=>`‘${x.label}’`).join(', '),unsure=parts.every(x=>x.check?.status==='unknown');f.push({tag:'deadline',message:unsure?'{name}에 필요한 {items}을 아직 확인하지 않았어요.':'{name}에 필요한 {items}이 아직 준비되지 않았어요.',values:{name:deadlineName(g),items:parts.map(x=>x.label)},text:`${deadlineName(g)}에 필요한 ${josa(list,['이','가'])} 아직 ${unsure?'확인되지 않았어요':'준비되지 않았어요'}.`});}
   const s=st.solution;
-  if(st.kind==='decide-problem')f.push({tag:'map',text:problems.length?`채택한 해결법이 아직 없어요${solutions.length?` (후보 ${solutions.length}개)`:''}.`:'채택한 문제가 아직 없어요.'});
+  if(st.kind==='decide-problem')f.push({tag:'map',message:problems.length?'검토할 해결 방향이 아직 정해지지 않았어요.':'함께 정할 문제가 아직 맵에 없어요.',text:problems.length?`채택한 해결법이 아직 없어요${solutions.length?` (후보 ${solutions.length}개)`:''}.`:'채택한 문제가 아직 없어요.'});
   if(st.kind==='review'){const n=st.card.targetId&&byId.get(st.card.targetId);if(n)f.push({tag:'record',text:`${josa(`‘${short(n.content)}’`,['은','는'])} 회의에서 보류했어요${n.decision?.reason?`: ${short(n.decision.reason)}`:'.'}`});}
-  if(st.kind==='detail'&&s){const roles=new Set(descendants(graph,s.id).map(nodeRole)),missing=[['technology','사용 기술'],['flow','사용 흐름']].filter(([r])=>!roles.has(r)).map(([,l])=>l);if(missing.length)f.push({tag:'map',text:`해결법 ‘${short(s.content)}’에 ${josa(missing.join('과 '),['이','가'])} 아직 없어요.`});}
-  if(st.kind==='verify'){const n=byId.get(st.card.targetId);if(n)f.push({tag:'map',text:`‘${short(n.content)}’의 검토 방법·기준·결과가 아직 없어요.`});}
-  if(st.kind==='outline'){const sections=opening?.outline?.sections||[],empty=sections.filter(x=>!x.memo?.trim()).length;f.push({tag:'map',text:sections.length?`핵심 주장이 비어 있는 장이 ${empty}개예요.`:'슬라이드에 아직 장이 없어요.'});}
+  if(st.kind==='detail'&&s){const roles=new Set(descendants(graph,s.id).map(nodeRole)),missing=[['technology','사용 기술'],['flow','사용 흐름']].filter(([r])=>!roles.has(r)).map(([,l])=>l);if(missing.length)f.push({tag:'map',message:'이 해결법의 {items}이 아직 정리되지 않았어요.',values:{items:missing},text:`해결법 ‘${short(s.content)}’에 ${josa(missing.join('과 '),['이','가'])} 아직 없어요.`});}
+  if(st.kind==='verify'){const n=byId.get(st.card.targetId);if(n)f.push({tag:'map',message:'이 판단을 확인할 방법과 기준, 결과가 아직 없어요.',text:`‘${short(n.content)}’의 검토 방법·기준·결과가 아직 없어요.`});}
+  if(st.kind==='outline'){const sections=opening?.outline?.sections||[],empty=sections.filter(x=>!x.memo?.trim()).length;f.push({tag:'map',message:sections.length?'핵심 주장이 비어 있는 장이 {n}개예요.':'슬라이드에 아직 장이 없어요.',values:{n:empty},text:sections.length?`핵심 주장이 비어 있는 장이 ${empty}개예요.`:'슬라이드에 아직 장이 없어요.'});}
   // Order: an unadopted solution waits for its decision; detailing and reviews need an adopted problem.
   if(s&&nodeRole(s)==='solution'&&!selected(s)&&st.kind!=='review'){const d=deciding(s);if(d&&d!==st){st.requires.push(d.id);f.push({tag:'rule',text:ROUTE_RULES.adopted});}}
   if(['detail','verify','outline'].includes(st.kind)&&!problems.length){const d=find(x=>x.kind==='decide-problem');if(d&&d!==st&&!st.requires.includes(d.id)){st.requires.push(d.id);f.push({tag:'rule',text:ROUTE_RULES.problem});}}
