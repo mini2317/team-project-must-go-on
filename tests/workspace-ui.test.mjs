@@ -5,6 +5,52 @@ import {renderNodeAssets,sourcePreview,sourceSearchText} from '../public/prepara
 import {layoutOpeningGraph,edgeDirection} from '../public/workspace-graph.mjs';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),ui={t:x=>x,esc,icon:x=>`<svg data-icon="${x}"></svg>`};
 
+async function routeUI({owner=true,save}={}){
+ const {mountRoutePlanner}=await import('../public/route-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs');
+ const late=newGoal('implementation','plan:11111111-1111-4111-8111-111111111111'),early=newGoal('proposal','plan:22222222-2222-4222-8222-222222222222');late.eventId='event:late';early.eventId='event:early';
+ const board={revision:3,events:[{id:'event:late',title:'마지막 발표',date:'2026-12-04'},{id:'event:early',title:'중간 발표',date:'2026-11-04'}],conditions:[{id:'condition:a',text:'GPU 없음'}],goals:[late,early],focusGoalId:late.id},handlers={},saved=[],prepared=[];
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const {formDraft,formSubmission}=await import('../public/preparation-form.mjs'),draft=formDraft();Object.assign(draft.fields,{problem:'회의 결정을 놓친다',solution:'결정 공유하기',effect:'다음 할 일을 안다'});draft.stage='ready';const answer=formSubmission(draft);
+ const opening={board,sharedMappings:[{id:'answer:a',uid:'one',revision:1,content:answer.answer,preparation:answer.preparation,decision:{status:'accepted'}}]};
+ const controller=mountRoutePlanner(root,{...ui,opening,projectType:'problem-solving',owner,save:async input=>{saved.push(structuredClone(input));return save?save(input):{board:{...input.value,revision:input.expectedRevision+1}};},prepare:async id=>prepared.push(id),openSlides:()=>prepared.push('slides')});
+ const click=(dataset={},attribute='')=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})}});
+ return {root,handlers,board,saved,prepared,click,controller};
+}
+
+test('schedule starts with date-ordered goals and no standing form, graph or summary chips',async()=>{
+ const {root,controller}=await routeUI();assert.ok(root.innerHTML.indexOf('2026-11-04')<root.innerHTML.indexOf('2026-12-04'));
+ assert.match(root.innerHTML,/목표별 준비/);assert.match(root.innerHTML,/지금 할 논의/);assert.doesNotMatch(root.innerHTML,/<dialog|<input|<select|route-canvas|route-summary|걸리는 시간/);controller.dispose();
+});
+
+test('schedule discussion details preserve skip/restore revisions and keep slides out of the meeting queue',async()=>{
+ const {root,saved,board,prepared,click,controller}=await routeUI();
+ await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/<dialog/);assert.match(root.innerHTML,/data-route-slides/);assert.doesNotMatch(root.innerHTML,/data-route-prepare/);
+ await click({},'data-route-slides');assert.deepEqual(prepared,['slides']);
+ await click({},'data-route-skip');assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.route.skipped,['compose:outline']);
+ assert.deepEqual(saved[0].value.goals,board.goals);assert.deepEqual(saved[0].value.events,[...board.events].sort((a,b)=>a.date.localeCompare(b.date)));assert.deepEqual(saved[0].value.conditions,board.conditions);
+ await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/data-route-unskip/);await click({},'data-route-unskip');assert.equal(saved[1].expectedRevision,4);assert.deepEqual(saved[1].value.route.skipped,[]);assert.equal(board.route,undefined);controller.dispose();
+});
+
+test('a failed schedule addition keeps its typed draft and retry uses the same board revision',async()=>{
+ let tries=0;const {root,handlers,saved,click,controller}=await routeUI({save:async input=>{if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:4}};}});
+ await click({},'data-route-new-step');for(const [routeField,value] of [['title','경쟁 제품 확인'],['note','같은 조건에서 비교']])handlers.input({target:{dataset:{routeField},value}});
+ await click({},'data-route-save-step');assert.match(root.innerHTML,/연결 실패/);assert.match(root.innerHTML,/value="경쟁 제품 확인"/);assert.match(root.innerHTML,/같은 조건에서 비교/);
+ await click({},'data-route-save-step');assert.equal(saved.length,2);assert.ok(saved.every(x=>x.expectedRevision===3));assert.equal(saved[1].value.route.added[0].title,'경쟁 제품 확인');assert.doesNotMatch(root.innerHTML,/<dialog/);controller.dispose();
+});
+
+test('schedule members can inspect reasons without owner editing or preparation actions',async()=>{
+ const {root,click,controller}=await routeUI({owner:false});assert.doesNotMatch(root.innerHTML,/data-route-new-goal|data-route-edit-goal|data-route-new-step/);
+ await click({routeStep:'compose:outline'});assert.match(root.innerHTML,/추천 이유/);assert.doesNotMatch(root.innerHTML,/data-route-prepare|data-route-skip|data-route-confirm/);controller.dispose();
+});
+
+test('the shared goal editor supports schedule save/cancel without changing the creation flow',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('proposal','plan:a'),handlers={};let cancelled=0;
+ const board={revision:2,events:[],conditions:[],goals:[goal]},root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:2,editId:goal.id},saveLabel:'저장',onCancel:()=>cancelled++});
+ assert.match(root.innerHTML,/data-goal-save [^>]*>저장/);assert.doesNotMatch(root.innerHTML,/이 목표로 논의하기/);
+ await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-cancel'})},stopPropagation(){}});assert.equal(cancelled,1);assert.deepEqual(board.goals,[goal]);c.dispose();
+});
+
 test('a goal previews its work first, edits tasks explicitly, and proceeds without confirming completion',async()=>{
  const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs');
  const goal=newGoal('implementation','plan:11111111-1111-4111-8111-111111111111');
