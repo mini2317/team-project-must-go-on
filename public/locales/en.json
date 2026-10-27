@@ -1486,5 +1486,18 @@
   "슬라이드에 아직 장이 없어요.": "There are no slide sections yet.",
   "사용 흐름": "User flow",
   "다시 살펴보기": "Try again",
-  "주요 목표": "Main goal"
+  "주요 목표": "Main goal",
+  "이때까지 무엇을 해낼 수 있으면 좋을까요?": "What would you like to be able to do by then?",
+  "무엇을 해낼 수 있으면 좋을까요?": "What would you like to be able to do?",
+  "예: 해결법이 왜 필요하고 어떻게 구현할 수 있는지 설명할 수 있어요.": "For example: We can explain why the solution is needed and how to build it.",
+  "날짜 없는 목표": "Goals without a date",
+  "{name} 목표 지우기": "Delete goal: {name}",
+  "이 목표를 지울까요?": "Delete this goal?",
+  "일정 수정": "Edit event",
+  "조건 수정": "Edit condition",
+  "일정을 지우려면 연결된 목표를 먼저 지워 주세요.": "Remove the linked goals before deleting this event.",
+  "일정의 이름과 날짜를 확인해 주세요.": "Check the event name and date.",
+  "조건을 입력해 주세요.": "Enter a condition.",
+  "이 안건 준비 마치기": "Finish preparing this topic",
+  "안건 고르기": "Choose topics"
 }

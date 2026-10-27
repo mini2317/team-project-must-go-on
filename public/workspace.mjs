@@ -367,7 +367,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const dataTab=projectTab;
     if(['materials','board','outline'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{projectName:project.name,kind:projectTab,integrated:projectTab==='board',owner:project.ownerId===state.user.uid&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),copy:copyValue,constraints:opening?.board,value:opening?.[projectTab],cached:dataDrafts[projectTab],remember:d=>{dataDrafts[dataTab]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},save:async input=>{const result=await saveProjectData('project-data.save',input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return result;},saveSource:input=>saveProjectData('sources.save',input),classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
     const goalHost=app.querySelector('[data-goal-planner]');
-    if(goalHost)goalController=mountRoutePlanner(goalHost,{opening,projectType:project.projectType,owner:project.ownerId===state.user.uid&&opening.meeting?.phase!=='active',t,esc,icon,
+    if(goalHost)goalController=mountRoutePlanner(goalHost,{opening,graph:sharedGraph(opening,project.projectType),projectType:project.projectType,owner:project.ownerId===state.user.uid&&opening.meeting?.phase!=='active',t,esc,icon,
       suggest:title=>call('goals.suggest',{projectId:project.id,title}).catch(error=>{throw Error(errorText(error));}),
       save:async input=>{if(projectDataController?.dirty())throw Error(t('일정의 변경 사항을 먼저 저장해 주세요.'));const result=await saveProjectData('project-data.save',input);renderProject();return result;}});
 
@@ -444,8 +444,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     });
   }
   function agendaFormsActions(){
-    const ready=agendaSlots().every(slot=>slot.draft.stage==='ready');
-    return `<footer class="agenda-forms-actions" data-agenda-forms-actions>${ready?`<button type="button" data-workspace-action="agendas-edit">${t('수정하기')}</button>`:`<button type="button" class="primary" data-workspace-action="agendas-finish">${t('준비 마치기')} ${icon('check')}</button>`}</footer>`;
+    const slots=agendaSlots(),at=slots.findIndex(s=>s.agenda.id===activeAgenda()?.id),ready=slots[at]?.draft.stage==='ready';
+    return `<footer class="agenda-forms-actions" data-agenda-forms-actions><button type="button" class="text" data-workspace-action="preparation-prev" ${at>0?'':'disabled'}>${icon('back')} ${t('이전 안건')}</button>${ready?`<button type="button" data-workspace-action="agendas-edit">${t('수정하기')}</button>`:`<button type="button" class="primary" data-workspace-action="agendas-finish">${t('이 안건 준비 마치기')} ${icon('check')}</button>`}<button type="button" class="text" data-workspace-action="preparation-next" ${at<slots.length-1?'':'disabled'}>${t('다음 안건')} ${icon('next')}</button></footer>`;
   }
   // The round's agendas as tabs along the top, like browser tabs: a tab jumps to its questions, and the owner closes one with the small ×.
   function renderAgendaStrip(){
@@ -455,14 +455,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // A verification agenda carries the schedule as it was when picked (older agendas kept one deadline and free text).
   const constraintContext=a=>a?.constraints&&scheduleLines(a.constraints).length?`<aside class="discussion-constraints"><strong>${t('제약조건')}</strong>${scheduleLines(a.constraints).map(line=>`<p>${esc(line)}</p>`).join('')}</aside>`:'';
   function renderAgendaForms(){
-    return `${renderAgendaStrip()}<div class="agenda-forms">${agendaSlots().map((slot,i)=>`<section class="agenda-form" ${activeAgendas().every(a=>isSolutionTopology(a.topology))&&activeAgenda()?.id!==slot.agenda.id?'hidden':''}>${isSolutionTopology(slot.agenda.topology)?'':`<div class="agenda-context"><span>${t('안건 {n}',{n:i+1})}</span><h3>${t(slot.agenda.title)}</h3>${slot.agenda.source?`<p>${esc(slot.agenda.source)}</p>`:''}</div>`}${constraintContext(slot.agenda)}<div data-first-session data-proposal="${esc(slot.id)}"></div></section>`).join('')}${agendaFormsActions()}</div>`;
+    const slots=agendaSlots(),slot=slots.find(s=>s.agenda.id===activeAgenda()?.id)||slots[0],i=slots.indexOf(slot);
+    return `${renderAgendaStrip()}<div class="agenda-forms"><section class="agenda-form">${isSolutionTopology(slot.agenda.topology)?'':`<div class="agenda-context"><span>${t('안건 {n}',{n:i+1})}</span><h3>${t(slot.agenda.title)}</h3>${slot.agenda.source?`<p>${esc(slot.agenda.source)}</p>`:''}</div>`}${constraintContext(slot.agenda)}<div data-first-session data-proposal="${esc(slot.id)}"></div></section>${agendaFormsActions()}</div>`;
   }
-  // One agenda (or the first round) is one form; several agendas are one page of forms that finish together.
+  // Each agenda has its own cached draft and form; changing tabs never reuses another agenda's fields.
   let formControllers=[];
   function bindFirstSession(){
-    ensureFirstDraft();formControllers=[];
-    if(activeAgendas().length>1){for(const slot of agendaSlots())formControllers.push(bindForm(app.querySelector(`[data-first-session][data-proposal="${slot.id}"]`),slot.id,slot.agenda,slot.draft,false));return;}
-    formControllers.push(bindForm(app.querySelector('[data-first-session]'),selectedProposal,activeAgenda(),firstDraft,true));
+    formControllers=[];
+    if(activeAgendas().length>1){const slots=agendaSlots(),slot=slots.find(s=>s.agenda.id===activeAgenda()?.id)||slots[0];firstDraft=slot.draft;selectedProposal=slot.id;formControllers.push(bindForm(app.querySelector(`[data-first-session][data-proposal="${slot.id}"]`),slot.id,slot.agenda,slot.draft,false));return;}
+    ensureFirstDraft();formControllers.push(bindForm(app.querySelector('[data-first-session]'),selectedProposal,activeAgenda(),firstDraft,true));
   }
   function bindForm(root,editorProposal,editorAgenda,draft,single){
     const draftKey=`teamflow.first-purpose.${state.user.uid}.${project.id}${opening?.roundId?'.'+opening.roundId:''}${editorProposal?'.'+editorProposal:''}`;
@@ -662,7 +663,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='agenda-prev'||action==='agenda-next'){agendaIndex=Math.max(0,agendaIndex+(action==='agenda-next'?1:-1));renderProject();return;}
         if(action==='meeting-open'){meetingPreparing=false;renderProject();return;}
     if(action==='meeting-wrap'||action==='meeting-wrap-cancel'){memoLinking=null;meetingConfirming=action==='meeting-wrap';if(meetingConfirming){mapPreview=false;graphSelection=null;}renderProject();if(meetingConfirming)app.querySelector('.meeting-wrap-step')?.scrollIntoView({block:'center'});return;}
-    if(action==='agenda-browse-all'){agendaBrowseAll=!agendaBrowseAll;agendaIndex=0;renderProject();return;}
+    if(action==='agenda-view'||action==='agenda-browse-all'){
+      const before=agendaBrowseAll;agendaBrowseAll=action==='agenda-view'?button.dataset.view==='all':!agendaBrowseAll;agendaIndex=0;renderProject();
+      const pill=app.querySelector('.agenda-view-pill');if(before!==agendaBrowseAll&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)pill?.animate?.([{transform:`translateX(${before?100:0}%)`},{transform:`translateX(${agendaBrowseAll?100:0}%)`}],{duration:220,easing:'ease-out'});
+      app.querySelector(`[data-workspace-action="agenda-view"][data-view="${agendaBrowseAll?'all':'recommended'}"]`)?.focus();return;
+    }
     if(action==='agendas-recommend'){
       if(agendaRecommending)return;const version=epoch,id=project.id;let failure='';agendaRecommending=id;renderProject();
       try{const result=await call('agendas.recommend',{projectId:id,expectedRevision:opening.map?.revision||0,boardRevision:opening.board?.revision||0,meetingRevision:opening.meeting?.revision||0,planRevision:opening.plan?.revision||0,force:!!opening.agendaRecommendations,offset:button.dataset.next===undefined?0:Number(button.dataset.next)});if(version===epoch&&project?.id===id){opening.agendaRecommendations=result.recommendations;agendaIndex=0;agendaBrowseAll=false;}}
@@ -695,9 +700,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='node-add-append'||action==='node-add-prepend'){adding={...adding,mode:action==='node-add-prepend'?'prepend':'append',role:button.dataset.role,texts:[]};renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-cancel'){endAdding();renderProject();return;}
     if(action==='material-download'){try{await downloadProjectFile(button.dataset.id,button.dataset.tab);}catch(error){message(errorText(error));}return;}
-    // One 준비 마치기 for every agenda: each form checks itself, and the first one that is not ready stops and shows why.
+    // Each agenda validates and saves independently; moving between them keeps its draft.
     if(action==='agendas-finish'||action==='agendas-edit'){
-      for(const [i,form] of formControllers.entries()){if(!form)continue;if(action==='agendas-edit'){if(form.ready())await form.edit();continue;}if(form.ready())continue;if(!await form.finish()){if(activeAgendas().every(a=>isSolutionTopology(a.topology))){chooseAgenda(agendaSlots()[i].agenda.id);app.querySelectorAll?.('.agenda-form').forEach((el,j)=>el.hidden=j!==i);app.querySelectorAll?.('.agenda-tab-title').forEach((el,j)=>el.setAttribute?.('aria-current',String(j===i)));}app.querySelectorAll?.('.agenda-form')[i]?.scrollIntoView?.({block:'start'});break;}}
+      const form=formControllers[0];if(!form)return;if(action==='agendas-edit'){if(form.ready())await form.edit();}else if(!form.ready())await form.finish();
       const actions=app.querySelector('[data-agenda-forms-actions]');if(actions)actions.outerHTML=agendaFormsActions();return;
     }
     if(action==='source-create'||action==='source-edit'){
@@ -740,7 +745,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         }catch(error){throw Error(errorText(error));}
       }});return;
     }
-    if(action==='agenda-jump'){const agendas=activeAgendas();if(agendas.every(a=>isSolutionTopology(a.topology))){chooseAgenda(agendas[+button.dataset.id].id);renderProject();}else app.querySelectorAll?.('.agenda-form')[+button.dataset.id]?.scrollIntoView?.({block:'start',behavior:'smooth'});return;}
+    if(['agenda-jump','preparation-prev','preparation-next'].includes(action)){const agendas=activeAgendas(),at=agendas.findIndex(a=>a.id===activeAgenda()?.id),next=action==='agenda-jump'?+button.dataset.id:at+(action==='preparation-next'?1:-1);if(agendas[next]){chooseAgenda(agendas[next].id);renderProject();}return;}
     if(action==='agenda-drop-cancel'){agendaDropping=null;renderProject();return;}
     // Closing a tab is instant unless someone already wrote for that agenda; then it asks once.
     if(action==='agenda-drop'||action==='agenda-drop-confirm'){
@@ -870,6 +875,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;const clear=afterInlineSave;afterInlineSave=null;clear?.();}
   });
   app.addEventListener('keydown',event=>{
+    const tab=event.target.closest?.('[data-workspace-action="agenda-view"]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const view=event.key==='Home'?'recommended':event.key==='End'?'all':tab.dataset.view==='all'?'recommended':'all';app.querySelector(`[data-workspace-action="agenda-view"][data-view="${view}"]`)?.click();return;}
     if(busy||loading)return;
     if(event.key==='Escape'&&memoLinking){event.preventDefault();memoLinking=null;renderProject();return;}
     if(event.target.dataset?.mapEditor){if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();event.target.blur();}if(event.key==='Escape'){event.preventDefault();delete mapDrafts[event.target.dataset.mapEditor];mapEditing=null;renderProject();}return;}

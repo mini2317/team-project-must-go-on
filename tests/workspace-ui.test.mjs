@@ -11,7 +11,7 @@ test('schedule lists no discussions; the owner opens one main goal of a date in 
  const make=owner=>{const root={innerHTML:'',querySelector:q=>q==='[data-route-goal-editor]'?host:null,querySelectorAll:()=>[],contains:()=>true,addEventListener(){},removeEventListener(){}};return {root,c:mountRoutePlanner(root,{...ui,opening:{board},projectType:'problem-solving',owner,save:async()=>assert.fail('opening never saves'),suggest:async()=>({checks:[]})})};};
  const member=make(false);assert.equal(member.root.innerHTML,'');member.c.openGoal(goal.id);assert.equal(member.root.innerHTML,'','members do not edit goals');member.c.dispose();
  const {root,c}=make(true);assert.doesNotMatch(root.innerHTML,/다음 할 일|다른 논의|논의 추가|data-route-step/);
- c.openGoal(null,'event:late');assert.match(root.innerHTML,/<dialog class="route-dialog"[\s\S]*data-route-goal-editor/);assert.match(host.innerHTML,/<option value="event:late" selected/,'a new goal starts tied to the date it was added from');c.dispose();
+ c.openGoal(null,'event:late');assert.match(root.innerHTML,/<dialog class="route-dialog"[\s\S]*data-route-goal-editor/);assert.match(host.innerHTML,/마지막 발표 \/ 2026-12-04/);assert.doesNotMatch(host.innerHTML,/<select|data-purpose-related/,'the selected date is context, not another question');c.dispose();
 });
 
 test('the shared goal editor supports schedule save/cancel without changing the creation flow',async()=>{
@@ -22,15 +22,15 @@ test('the shared goal editor supports schedule save/cancel without changing the 
  await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-cancel'})},stopPropagation(){}});assert.equal(cancelled,1);assert.deepEqual(board.goals,[goal]);c.dispose();
 });
 
-test('linking an existing purpose to a date preserves earlier checks and does not rerun interpretation',async()=>{
- const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('implementation','plan:a');goal.checks[1].scope='any';goal.checks[2].required=false;
+test('editing an existing dated purpose preserves earlier checks and does not rerun interpretation',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('implementation','plan:a');goal.checks[1].scope='any';goal.checks[2].required=false;goal.eventId='event:a';
  const board={revision:3,events:[{id:'event:a',title:'중간 발표',date:'2026-11-10'}],conditions:[{id:'c',text:'GPU 없음'}],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
  const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},suggest:()=>assert.fail('date changes do not reinterpret the purpose'),save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
  assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-required|data-goal-scope|data-goal-preset/);
- handlers.change({target:{dataset:{},hasAttribute:k=>k==='data-purpose-related',value:'event:a'}});
+ assert.doesNotMatch(root.innerHTML,/<select|data-purpose-related/);
  await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-save'})},stopPropagation(){}});
- assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.events,board.events);assert.equal(saved[0].value.goals[0].eventId,'event:a');assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.goals[0].eventId,null);c.dispose();
+ assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.events,board.events);assert.equal(saved[0].value.goals[0].eventId,'event:a');assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.goals[0].eventId,'event:a');c.dispose();
 });
 
 test('creation interprets an outcome separately from dates, retains drafts and retries exactly, and permits an unset purpose',async()=>{
@@ -180,11 +180,11 @@ test('the schedule is one dated list: each date shows its main goals, a goal wit
  const linked={id:'event:linked',title:'발표',date:'2026-11-10'},other={id:'event:other',title:'팀 회의',date:'2026-11-03'},board={revision:4,events:[linked,other],conditions:[{id:'condition:a',text:'5분 이내'}],goals:[{id:'plan:a',eventId:linked.id,title:'발표 준비',checks:[]},{id:'plan:b',eventId:null,title:'쓸 수 있는 도구 만들기',checks:[]}],focusGoalId:'plan:a'},handlers={},saved=[],opened=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>handlers[n]=fn};
  const c=mountProjectData(root,{...ui,kind:'board',integrated:true,owner:true,editGoal:(...args)=>opened.push(args),value:board,graph:{nodes:[]},save:async input=>{saved.push(structuredClone(input));return {board:{...input.value,revision:5}};}});
- assert.match(root.innerHTML,/data-event-edit="event:other"[\s\S]*data-event-edit="event:linked"[\s\S]*data-goal-edit="plan:a"[\s\S]*날짜 미정[\s\S]*data-goal-edit="plan:b"/);assert.doesNotMatch(root.innerHTML,/다른 일정|목적 추가/);
+ assert.match(root.innerHTML,/data-event-edit="event:other"[\s\S]*data-event-edit="event:linked"[\s\S]*data-goal-edit="plan:a"[\s\S]*날짜 없는 목표[\s\S]*data-goal-edit="plan:b"/);assert.doesNotMatch(root.innerHTML,/다른 일정|목적 추가/);
  assert.match(root.innerHTML,/data-goal-add="event:linked"/);await handlers.click({target:{closest:()=>({dataset:{goalAdd:'event:other'},hasAttribute:()=>false})}});await handlers.click({target:{closest:()=>({dataset:{goalEdit:'plan:a'},hasAttribute:()=>false})}});assert.deepEqual(opened,[[null,'event:other'],['plan:a']]);
- handlers.input({target:{dataset:{id:'condition:a'},value:'10분 이내',hasAttribute:n=>n==='data-condition-field'}});await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:n=>n==='data-data-save'})}});
+ await handlers.click({target:{closest:()=>({dataset:{conditionEdit:'condition:a'},hasAttribute:()=>false})}});handlers.input({target:{dataset:{scheduleField:'text'},value:'10분 이내',hasAttribute:()=>false}});await handlers.submit({target:{matches:()=>true},preventDefault(){}});
  assert.equal(saved[0].expectedRevision,4);assert.deepEqual(saved[0].value.events,[other,linked]);assert.deepEqual(saved[0].value.goals,board.goals);assert.equal(saved[0].value.conditions[0].text,'10분 이내');
- c.editEvent(linked.id);assert.match(root.innerHTML,/data-event-field="title" data-id="event:linked"/);c.dispose();
+ c.editEvent(linked.id);assert.match(root.innerHTML,/<dialog class="schedule-dialog"[\s\S]*data-schedule-field="title" value="발표"/);c.dispose();
  const view={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};mountProjectData(view,{...ui,kind:'board',integrated:true,value:board,graph:{nodes:[]}});
  assert.match(view.innerHTML,/발표 준비/);assert.doesNotMatch(view.innerHTML,/data-goal-edit|data-goal-add/,'members read goals but do not edit them');
 });
@@ -194,4 +194,19 @@ test('closing the purpose editor during interpretation cannot save its late resu
  const root={innerHTML:'',querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
  const c=mountGoalPlanner(root,{...ui,opening:{board:{events:[],conditions:[]}},owner:true,suggest:()=>new Promise(resolve=>finish=resolve),save:()=>assert.fail('closed editor must not write')});
  handlers.input({target:{dataset:{},value:'実際に使えるものを作りたい',hasAttribute:k=>k==='data-goal-title'}});const pending=handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-save'})},stopPropagation(){}});c.dispose();finish({checks:['implementation']});await pending;
+});
+
+test('removing one milestone goal keeps the event, other goals and conditions and sends the board revision',async()=>{
+ const board={revision:6,events:[{id:'event:a',date:'2026-12-01',title:'발표'}],conditions:[{id:'condition:a',text:'5분'}],goals:[{id:'plan:a',title:'설명할 수 있다',eventId:'event:a',checks:[]},{id:'plan:b',title:'시연할 수 있다',eventId:'event:a',checks:[]}],focusGoalId:'plan:a'},handlers={},saved=[];
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>handlers[n]=fn};
+ mountProjectData(root,{...ui,kind:'board',integrated:true,owner:true,value:board,graph:{nodes:[]},save:async input=>{saved.push(input);return {board:{...input.value,revision:7}};}});
+ await handlers.click({target:{closest:()=>({dataset:{goalRemove:'plan:a'},hasAttribute:()=>false})}});assert.match(root.innerHTML,/이 목표를 지울까요/);assert.equal(saved.length,0);
+ await handlers.submit({target:{matches:()=>true},preventDefault(){}});assert.equal(saved[0].expectedRevision,6);assert.deepEqual(saved[0].value.events,board.events);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.deepEqual(saved[0].value.goals,[board.goals[1]]);assert.equal(saved[0].value.focusGoalId,'plan:b');assert.equal(board.goals.length,2);
+});
+
+test('goal writing can read the current slide claims and content without editing the outline',async()=>{
+ const {mountRoutePlanner}=await import('../public/route-planner.mjs'),host={innerHTML:'',addEventListener(){},removeEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]};
+ const root={innerHTML:'',querySelector:q=>q==='[data-route-goal-editor]'?host:null,addEventListener(){},removeEventListener(){}};
+ const outline={sections:[{title:'구현 가능성',memo:'데이터 수집이 가능하다',nodeIds:['p']} ]},c=mountRoutePlanner(root,{...ui,owner:true,opening:{outline,board:{events:[],conditions:[],goals:[]}},graph:{nodes:[{id:'p',label:'해결법',content:'센서로 측정한다'}]},suggest:async()=>({checks:[]}),save:()=>assert.fail('preview does not write')});
+ c.openGoal();assert.match(root.innerHTML,/goal-slide-preview[\s\S]*구현 가능성[\s\S]*데이터 수집이 가능하다[\s\S]*센서로 측정한다/);assert.doesNotMatch(root.innerHTML,/data-section-|data-slide-node/);assert.equal(outline.sections.length,1);c.dispose();
 });

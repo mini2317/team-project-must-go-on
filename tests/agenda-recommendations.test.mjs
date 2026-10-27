@@ -136,3 +136,18 @@ test('bounded selection agrees with independent exhaustive enumeration across ov
   const result=solveAgendaSelection(options,3);assert.ok(Math.abs(result.objective-optimum)<1e-9);assert.ok(result.selected.length<=3);assert.equal(new Set(result.selected.map(c=>c.group)).size,result.selected.length);
  }
 });
+
+test('recommendations and direct choices are distinct accessible tabs with one shared selection',()=>{
+ const ui={owner:true,t:x=>x,esc:x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''},cards=[{id:'main',definitionId:'problem-definition',main:true,topology:'problem-branches-v3',title:'문제정의',question:'문제?'},{id:'verify:p',subSession:'verify-problem',role:'problem',title:'<script>검증</script>',question:'확인?',source:'우리 문제',recommended:true}];
+ const recommended=renderAgendaDeck({...ui,cards});assert.match(recommended,/role="tab" id="agenda-view-recommended" aria-selected="true"/);assert.match(recommended,/role="tabpanel" aria-labelledby="agenda-view-recommended"/);assert.match(recommended,/agenda-card /);assert.doesNotMatch(recommended,/agenda-direct-list/);
+ const direct=renderAgendaDeck({...ui,cards,browsing:true,choices:{'verify:p':'queued'}});assert.match(direct,/id="agenda-view-all" aria-selected="true"/);assert.match(direct,/agenda-direct-list/);assert.doesNotMatch(direct,/class="agenda-card |data-workspace-action="agendas-recommend"/);assert.match(direct,/data-id="verify:p" disabled/);assert.match(direct,/고른 주제/);assert.match(direct,/<small data-content-text>우리 문제<\/small>/);assert.match(direct,/&lt;script&gt;/);assert.doesNotMatch(direct,/<script>/);
+});
+
+test('recommendations after a completed meeting remain current and a cache missing the published revision is regenerated',async()=>{
+ const f=database({openingSharedRevision:3}),request={auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input:{projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0}}};let calls=0;
+ const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'문제를 다시 검토',score:.8,origin:'jev'}],programId:'agenda-priority',programVersion:4,fallback:false};}};
+ const result=await handleWorkspace(request,f.db,services);assert.equal(result.recommendations.sharedRevision,3);const opening={sharedRevision:3,agendaRecommendations:result.recommendations};assert.equal(currentRecommendations(opening),true);
+ assert.equal((await handleWorkspace(request,f.db,services)).cached,true);assert.equal(calls,1);
+ delete f.data.get(`tmgo_projects/${f.id}`).agendaRecommendations.sharedRevision;const repaired=await handleWorkspace(request,f.db,services);assert.equal(repaired.recommendations.sharedRevision,3);assert.equal(calls,2);assert.ok(!repaired.cached);
+ assert.equal(currentRecommendations({...opening,sharedRevision:4}),false,'newly published decisions invalidate earlier recommendations');
+});

@@ -22,17 +22,13 @@ const harness=(kind,extra)=>{const handlers={},root={innerHTML:'',addEventListen
   const button=dataset=>{const el={dataset,hasAttribute:n=>Object.hasOwn(dataset,n.slice(5).replace(/-(\w)/g,(_,c)=>c.toUpperCase())),closest:()=>el};return el;};
   mountProjectData(root,{kind,t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:n=>`[${n}]`,graph:{nodes:[{id:'p',role:'problem',label:'해결하려는 문제',content:'문제'}],edges:[]},save:async input=>({[kind]:{...input.value,revision:1}}),...extra});
   return {root,fire,button};};
-test('the 일정 page lists dates in order with D-days, adds and removes rows, and drops empty ones on save',async()=>{
-  const saved=[],h=harness('board',{value:{revision:3,deadline:'2099-01-01',conditions:'화요일 오후만'},save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
-  assert.match(h.root.innerHTML,/class="schedule-event is-next"><button type="button" class="schedule-event-view" data-event-edit="event:deadline"[^>]*><span class="schedule-day"><strong>2099\.01\.01<\/strong><small>목<\/small><\/span><span class="schedule-title">마감<\/span><span class="schedule-when">D-\d+<\/span>/,'a date reads as day, weekday, name and D-day');
-  assert.doesNotMatch(h.root.innerHTML,/data-event-field/,'nothing is in edit mode until a row is tapped');
-  await h.fire('click',h.button({eventEdit:'event:deadline'}));assert.match(h.root.innerHTML,/is-editing[^>]*><input type="date" data-event-field="date" data-id="event:deadline" value="2099-01-01"/);
-  await h.fire('click',h.button({eventDone:''}));assert.doesNotMatch(h.root.innerHTML,/is-editing/);assert.match(h.root.innerHTML,/value="화요일 오후만"/);assert.match(h.root.innerHTML,/class="settings-unsaved"[^>]*hidden/,'nothing to save yet');
-  await h.fire('click',h.button({eventAdd:''}));await h.fire('click',h.button({conditionAdd:''}));
-  assert.equal((h.root.innerHTML.match(/<li class="schedule-event/g)||[]).length,2);assert.match(h.root.innerHTML,/class="settings-unsaved"[^>]*aria-label="[^"]*" >[\s\S]*data-data-save/,'unsaved changes show the bar');assert.match(h.root.innerHTML,/<li class="schedule-month"[^>]*>\d{4}년 \d{1,2}월<\/li>/,'events are grouped by month');assert.match(h.root.innerHTML,/is-editing[^>]*><input type="date" data-event-field="date"/,'a new date opens ready to name');
-  await h.fire('click',h.button({dataSave:''}));
-  assert.equal(saved.length,1);assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value,{events:[{id:'event:deadline',title:'마감',date:'2099-01-01'}],conditions:[{id:'condition:legacy-0',text:'화요일 오후만'}]},'rows left empty are not sent');
-  await h.fire('click',h.button({eventRemove:'event:deadline'}));assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜를 적어 두세요/);
+test('schedule edits are modal and atomic, cancellation does not insert a date, and a failed save keeps the input',async()=>{
+ const saved=[];let fail=true;const h=harness('board',{value:{revision:3,deadline:'2099-01-01',conditions:'화요일 오후만'},save:async input=>{saved.push(structuredClone(input));if(fail)throw Error('revision conflict');return {board:{...input.value,revision:input.expectedRevision+1}};}});
+ assert.match(h.root.innerHTML,/2099\.01\.01/);assert.doesNotMatch(h.root.innerHTML,/settings-unsaved|data-data-save|data-schedule-field/);
+ await h.fire('click',h.button({eventAdd:''}));assert.match(h.root.innerHTML,/<dialog class="schedule-dialog"/);assert.equal((h.root.innerHTML.match(/class="schedule-event /g)||[]).length,1);await h.fire('click',h.button({scheduleCancel:''}));assert.equal(saved.length,0);assert.doesNotMatch(h.root.innerHTML,/<dialog/);
+ await h.fire('click',h.button({eventEdit:'event:deadline'}));await h.fire('input',{dataset:{scheduleField:'title'},value:'새 마감',hasAttribute:()=>false});await h.fire('submit',{matches:()=>true});assert.match(h.root.innerHTML,/revision conflict/);assert.match(h.root.innerHTML,/value="새 마감"/);assert.equal(saved[0].expectedRevision,3);
+ fail=false;await h.fire('submit',{matches:()=>true});assert.deepEqual(saved[0],saved[1]);assert.doesNotMatch(h.root.innerHTML,/<dialog/);assert.match(h.root.innerHTML,/새 마감/);
+ await h.fire('click',h.button({eventEdit:'event:deadline'}));await h.fire('click',h.button({scheduleRemove:''}));assert.equal(saved[2].expectedRevision,4);assert.deepEqual(saved[2].value.events,[]);assert.deepEqual(saved[2].value.conditions,[{id:'condition:legacy-0',text:'화요일 오후만'}]);assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜/);
 });
 test('the library filters source kinds, shows details beside the list and has no unused chip',async()=>{
  const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
