@@ -1638,9 +1638,9 @@ test('cancelling a node editor ignores focusout caused by replacing the page',as
  assert.equal(renders,1);assert.doesNotMatch(f.app.innerHTML,/data-map-editor=/);assert.ok(!f.calls.includes('map.edit'));
 });
 
-test('first problem discussions restore scope selection and a goal recommendation cannot start a fixed agenda',async()=>{
+test('first problem discussions restore scope selection, and the schedule offers no discussion to start',async()=>{
  const items=formPreparationItems(null,FORM_TOPOLOGY),goal=newGoal('proposal','plan:'+randomUUID()),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],mappings:[],board:{revision:1,events:[],conditions:[],goals:[goal],focusGoalId:goal.id}};let goals;
- const f=await projectFixture(opening,'owner',{projectType:'problem-solving',onGoals:props=>goals=props});await f.click('project-tab','board');await goals.prepare('main:problem-definition');
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',onGoals:props=>goals=props});await f.click('project-tab','board');assert.equal(goals.prepare,undefined,'discussions are recommended in 논의, not started from 일정');assert.doesNotMatch(f.app.innerHTML,/다음 할 일|data-route-begin/);await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-form="requirements"/);assert.match(f.app.innerHTML,/data-preparation-item/);assert.doesNotMatch(f.app.innerHTML,/start-first-discussion/);assert.deepEqual(f.calls,['account','projects.get']);
  const selected={...items,effect:'optional',solution:'required'};await f.submit(selected,true);assert.equal(f.inputs.at(-1).action,'projects.start');assert.deepEqual(structuredClone(f.inputs.at(-1).input.items),selected);assert.equal(f.inputs.at(-1).input.expectedRevision,2);assert.ok(!f.calls.some(a=>a==='agendas.start'));assert.match(f.app.innerHTML,/data-first-session/);
 });
