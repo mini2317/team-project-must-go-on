@@ -1452,5 +1452,8 @@
   "다른 논의": "Other discussions",
   "준비한 내용 확인": "Confirm prepared work",
   "첫 논의를 준비해요": "Prepare your first discussion",
-  "각자 해결할 문제와 아이디어를 적고, 회의에서 함께 비교해요.": "Write down your problems and ideas, then compare them together in a meeting."
+  "각자 해결할 문제와 아이디어를 적고, 회의에서 함께 비교해요.": "Write down your problems and ideas, then compare them together in a meeting.",
+  "준비할 일 추가": "Add preparation goal",
+  "{name} 일정 수정": "Edit schedule for {name}",
+  "다른 일정": "Other dates"
 }
