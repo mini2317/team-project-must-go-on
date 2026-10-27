@@ -49,6 +49,9 @@ test('preparation goals are owner-approved, preserve prior data and reject stale
  const changed=structuredClone(value);changed.goals[0].checks[0].confirmation={mapRevision:99,outlineRevision:0,sharedRevision:0};await rejects(save(owner,changed,1),'FAILED_PRECONDITION');
  changed.goals[0].checks[0].confirmation={mapRevision:0,outlineRevision:0,sharedRevision:0};await save(owner,changed,1);
  await save(member,{events:[],conditions:[{id:'condition:'+randomUUID(),text:'외부 조건 보존'}]},2);
+ const route={skipped:['compose:outline'],added:[{id:'route:'+randomUUID(),title:'경쟁 서비스 살펴보기',note:'비교 요청'}]},kept={events:[],conditions:[{id:'condition:'+randomUUID(),text:'외부 조건 보존'}]};
+ await rejects(save(member,{...kept,route},3),'PERMISSION_DENIED');await rejects(save(owner,{...kept,route:{skipped:'x'}},3),'INVALID_ARGUMENT');await save(owner,{...kept,route},3);
+ await save(member,kept,4);assert.deepEqual((await call(member,'projects.get',{projectId})).opening.board.route,route,'a member save without route keeps the owner route');
  const view=await call(member,'projects.get',{projectId});assert.deepEqual(view.opening.board.goals,changed.goals);assert.equal(view.opening.sharedMappings.length,0);assert.equal(view.opening.history.length,0);
  for(const who of [member,other])await rejects(call(who,'goals.suggest',{projectId,title:'발표'}),'PERMISSION_DENIED');
  await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});const d=currentFormDraft();Object.assign(d.fields,{problem:'중요한 결정을 놓친다',effect:'모두 결정을 확인한다',solution:'공유 도구'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});await call(member,'projects.answer',{projectId,...formSubmission(d)});
