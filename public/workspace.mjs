@@ -41,7 +41,7 @@ const GITHUB_MARK='<svg class="github-mark" viewBox="0 0 16 16" width="16" heigh
 export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite');
   const workspaceId=params.get('workspace');
-  const projectTabs=[['goals','목표','problem'],['sessions','논의','session'],['ideas','아이디어','solution'],['board','일정','calendar'],['outline','슬라이드','slides'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
+  const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['goals','목표','problem'],['board','일정','calendar'],['outline','슬라이드','slides'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
   const scopeModes=PREPARATION_MODES.filter(m=>m.id!=='later');
   const scopeItems=items=>Object.fromEntries(Object.entries(items).map(([id,mode])=>[id,mode==='later'?'optional':mode]));
   // Keep existing links to team and sources working inside their new homes.
