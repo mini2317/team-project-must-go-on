@@ -182,9 +182,10 @@ export async function handleWorkspace(request,db,services={}) {
     catch(err){if(err instanceof LinkPreviewError&&err.reason==='blocked')error('invalid-argument','공개된 링크만 미리 볼 수 있어요.');return {preview:null};}
   }
   if(action==='goals.suggest'){
-    object(input,['projectId','title']);const title=required(input.title,'준비 목표',100),ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`),check=p=>{joined(p,uid);if(p.ownerId!==uid)error('permission-denied','소유자만 준비 목표를 정하거나 확인할 수 있어요.');};check((await ref.get()).data());
-    if(!services.suggestGoalChecks)error('failed-precondition','목표에 맞는 조건 추천을 연결하지 못했어요. 직접 고를 수 있어요.');
-    let result;try{result=await services.suggestGoalChecks(title);}catch{error('unavailable','조건 추천을 불러오지 못했어요. 직접 골라 주세요.');}check((await ref.get()).data());
+    object(input,['projectId','title']);const title=required(input.title,'목적',100),ref=input.projectId===undefined?null:db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    const check=async()=>{if(!ref){onboard((await profileRef.get()).data());return;}const p=(await ref.get()).data();joined(p,uid);if(p.ownerId!==uid)error('permission-denied','소유자만 준비 목표를 정하거나 확인할 수 있어요.');};await check();
+    if(!services.suggestGoalChecks)error('failed-precondition','목적에 맞는 논의를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+    let result;try{result=await services.suggestGoalChecks(title);}catch{error('unavailable','목적에 맞는 논의를 찾지 못했어요. 잠시 후 다시 시도해 주세요.');}await check();
     if(!Array.isArray(result.checks)||result.checks.some(c=>!['problem','solution','implementation','feasibility','slides'].includes(c))||new Set(result.checks).size!==result.checks.length)error('internal','추천 조건을 확인하지 못했어요.');return result;
   }
   if(action==='slides.classify'){

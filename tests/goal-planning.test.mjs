@@ -93,3 +93,13 @@ test('project creation stores connected deliverables and dates atomically and re
  for(const change of [b=>b.goals[0].eventId='event:missing',b=>b.goals[0].checks[0].confirmation={mapRevision:0,outlineRevision:0,sharedRevision:0},b=>b.route={skipped:['main:x']},b=>b.events[0].date='2026-02-30',b=>b.conditions=[]]){const v=structuredClone(input);change(v.initialBoard);await assert.rejects(create(v),e=>e.code==='invalid-argument');}
  const empty=await create({...input,requestId:'33333333-3333-4333-8333-333333333333',initialBoard:{events:[],goals:[],focusGoalId:null}});assert.deepEqual(f.rows.get('tmgo_projects/'+empty.project.id).board.goals,[]);
 });
+
+test('a purpose with no interpretation stays pending rather than inheriting a preset or appearing fulfilled',async()=>{
+ const goal={...newGoal('purpose',id),title:'회의에서 결정을 놓치는 일을 줄이고 싶어요'};
+ assert.deepEqual(goalsInput([goal],[]),[goal]);assert.deepEqual(goal.checks,[]);const o=fixture();o.board.goals=[goal];assert.equal(goalStates(o)[0].complete,false);assert.equal(goalRelevance({id:'main:problem-definition'},o).rank,0);
+ const bad=structuredClone(goal);bad.kind='proposal';assert.equal(goalsInput([bad],[]),null);
+ const f=database(),before=structuredClone(f.read()),request={auth:{uid:'owner'},data:{action:'goals.suggest',expectedUid:'owner',input:{title:goal.title}}};
+ assert.deepEqual(await handleWorkspace(request,f.db,{suggestGoalChecks:async()=>({checks:['problem','solution']})}),{checks:['problem','solution']});assert.deepEqual(f.read(),before);
+ await assert.rejects(handleWorkspace({...request,auth:null},f.db),/로그인/);await assert.rejects(handleWorkspace({...request,data:{...request.data,input:{title:goal.title,projectId:'bad'}}},f.db));
+ const seen=[];await suggestGoalChecks(goal.title,'test',model(seen));assert.ok(Object.values(seen[0].questions).every(q=>q.instructions.includes('outcome the team describes')));
+});

@@ -51,26 +51,27 @@ test('the shared goal editor supports schedule save/cancel without changing the 
  await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-cancel'})},stopPropagation(){}});assert.equal(cancelled,1);assert.deepEqual(board.goals,[goal]);c.dispose();
 });
 
-test('editing a goal changes its date without exposing or rewriting old planning choices',async()=>{
+test('linking an existing purpose to a date preserves earlier checks and does not rerun interpretation',async()=>{
  const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal=newGoal('implementation','plan:a');goal.checks[1].scope='any';goal.checks[2].required=false;
- const board={revision:3,events:[],conditions:[{id:'c',text:'GPU 없음'}],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
+ const board={revision:3,events:[{id:'event:a',title:'중간 발표',date:'2026-11-10'}],conditions:[{id:'c',text:'GPU 없음'}],goals:[goal],focusGoalId:goal.id},handlers={},saved=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
+ const c=mountGoalPlanner(root,{...ui,opening:{board},owner:true,cached:{board:structuredClone(board),revision:3,editId:goal.id},suggest:()=>assert.fail('date changes do not reinterpret the purpose'),save:async input=>{saved.push(input);return {board:{...input.value,revision:4}};}});
  assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-required|data-goal-scope|data-goal-preset/);
- handlers.input({target:{dataset:{goalTitle:'0'},value:'발표 전 구현 계획'}});handlers.input({target:{dataset:{goalDate:'0'},value:'2026-11-10'}});
+ handlers.change({target:{dataset:{},hasAttribute:k=>k==='data-purpose-related',value:'event:a'}});
  await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-save'})},stopPropagation(){}});
- assert.equal(saved[0].expectedRevision,3);assert.equal(saved[0].value.events[0].date,'2026-11-10');assert.equal(saved[0].value.goals[0].eventId,saved[0].value.events[0].id);assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.events.length,0);c.dispose();
+ assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.events,board.events);assert.equal(saved[0].value.goals[0].eventId,'event:a');assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.goals[0].eventId,null);c.dispose();
 });
 
-test('creation uses a deliverable and optional date, retains stable drafts on failure, and permits deferring the goal',async()=>{
- const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={},saved=[];let returned=0,cached,tries=0;
+test('creation interprets an outcome separately from dates, retains drafts and retries exactly, and permits an unset purpose',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={},saved=[];let returned=0,cached,tries=0,interpretations=0;
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const options={...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,save:async input=>{saved.push(structuredClone(input));if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:1}};}};
- let c=mountGoalPlanner(root,options);const click=attribute=>handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k===attribute})},stopPropagation(){}});
- assert.match(root.innerHTML,/무엇을 언제 제출하나요/);assert.match(root.innerHTML,/data-goal-import/);assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-preset|data-goal-suggest/);
- handlers.input({target:{dataset:{goalTitle:'0'},value:'구현 계획 보고서'}});handlers.input({target:{dataset:{goalDate:'0'},value:'2026-11-01'}});
- await click('data-goal-back');assert.equal(returned,1);c.dispose();c=mountGoalPlanner(root,{...options,cached});assert.match(root.innerHTML,/value="구현 계획 보고서"/);
- await click('data-goal-save');assert.match(root.innerHTML,/연결 실패/);await click('data-goal-save');assert.deepEqual(saved[0],saved[1]);assert.equal(saved[1].value.goals[0].kind,'implementation');assert.equal(saved[1].value.goals[0].eventId,saved[1].value.events[0].id);c.dispose();
+ const options={...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,suggest:async title=>{interpretations++;assert.equal(title,'구현 가능성을 설득하고 싶어요');return {checks:['feasibility','slides']};},save:async input=>{saved.push(structuredClone(input));if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:1}};}};
+ let c=mountGoalPlanner(root,options);const click=(attribute,dataset={})=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
+ assert.match(root.innerHTML,/이번 프로젝트로 무엇을 이루고 싶나요/);assert.match(root.innerHTML,/data-goal-import/);assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-preset|data-goal-suggest/);
+ const input=(value,attribute,dataset={})=>handlers.input({target:{dataset,value,hasAttribute:k=>k===attribute}});
+ input('구현 가능성을 설득하고 싶어요','data-goal-title');await click('data-purpose-add');input('최종 발표',null,{purposeEvent:'0',eventKey:'title'});input('2026-11-01',null,{purposeEvent:'0',eventKey:'date'});
+ await click('data-goal-back');assert.equal(returned,1);c.dispose();c=mountGoalPlanner(root,{...options,cached});assert.match(root.innerHTML,/>구현 가능성을 설득하고 싶어요<\/textarea>/);
+ await click('data-goal-save');assert.match(root.innerHTML,/연결 실패/);await click('data-goal-save');assert.deepEqual(saved[0],saved[1]);assert.equal(interpretations,1);assert.equal(saved[1].value.goals[0].kind,'purpose');assert.equal(saved[1].value.goals[0].eventId,saved[1].value.events[0].id);assert.equal(saved[1].value.events[0].title,'최종 발표');assert.deepEqual(saved[1].value.goals[0].checks.map(c=>c.type),['feasibility','slides']);c.dispose();
  c=mountGoalPlanner(root,{...options,save:async input=>{assert.deepEqual(input.value.goals,[]);assert.deepEqual(input.value.events,[]);return {board:{...input.value,revision:1}};}});await click('data-goal-save');c.dispose();
 });
 
@@ -212,4 +213,18 @@ test('the combined schedule displays linked dates once but preserves them in sav
  handlers.input({target:{dataset:{id:'condition:a'},value:'10분 이내',hasAttribute:n=>n==='data-condition-field'}});await handlers.click({target:{closest:()=>({dataset:{},hasAttribute:n=>n==='data-data-save'})}});
  assert.equal(saved[0].expectedRevision,4);assert.deepEqual(saved[0].value.events,[other,linked]);assert.deepEqual(saved[0].value.goals,board.goals);assert.equal(saved[0].value.conditions[0].text,'10분 이내');assert.equal(board.conditions[0].text,'5분 이내');
  c.editEvent(linked.id);assert.match(root.innerHTML,/data-event-field="title" data-id="event:linked"/);c.dispose();
+});
+
+test('an uninterpreted purpose offers a retry that saves inferred domains at the current revision without starting a discussion',async()=>{
+ const {mountRoutePlanner}=await import('../public/route-planner.mjs'),{newGoal}=await import('../functions/goal-planning.mjs'),goal={...newGoal('purpose','plan:a'),title:'사용 가능한 도구를 만들고 싶어요'},handlers={},saved=[];
+ const board={revision:2,goals:[goal],events:[],conditions:[]},root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const c=mountRoutePlanner(root,{...ui,opening:{board},projectType:'problem-solving',owner:true,suggest:async title=>{assert.equal(title,goal.title);return {checks:['implementation']};},prepare:()=>assert.fail('retry never starts a discussion'),save:async input=>{saved.push(input);return {board:{...input.value,revision:3}};}});
+ assert.match(root.innerHTML,/data-route-retry="plan:a"/);await handlers.click({target:{closest:()=>({dataset:{routeRetry:goal.id},hasAttribute:()=>false})}});assert.equal(saved[0].expectedRevision,2);assert.deepEqual(saved[0].value.goals[0].checks,[{type:'implementation',required:true,scope:'all'}]);assert.deepEqual(goal.checks,[]);c.dispose();
+});
+
+test('closing the purpose editor during interpretation cannot save its late result',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={};let finish;
+ const root={innerHTML:'',querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
+ const c=mountGoalPlanner(root,{...ui,opening:{board:{events:[],conditions:[]}},owner:true,suggest:()=>new Promise(resolve=>finish=resolve),save:()=>assert.fail('closed editor must not write')});
+ handlers.input({target:{dataset:{},value:'実際に使えるものを作りたい',hasAttribute:k=>k==='data-goal-title'}});const pending=handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k==='data-goal-save'})},stopPropagation(){}});c.dispose();finish({checks:['implementation']});await pending;
 });

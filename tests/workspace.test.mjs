@@ -129,7 +129,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
 test('creation replaces the software kind with a preparation goal and preserves its draft on back',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
   await f.submit({name:'우리 팀'});assert.match(f.app.innerHTML,/data-creation-goal/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"|value="game"/);
-  for(const label of ['제목','제출 일정','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
+  for(const label of ['제목','목적과 일정','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
   const goal=newGoal('proposal','plan:'+f.requestId),cached={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(cached);
   f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
   await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
@@ -1647,4 +1647,9 @@ test('first problem discussions restore scope selection and a goal recommendatio
 
 test('future discussions are optional map projections again and toggling them does not write data',async()=>{
  const f=await projectFixture({schema:'purpose-v1',answers:[],map:{nodes:{'added:p':{role:'problem',content:'팀원이 결정을 놓친다',from:[],to:[],by:'owner'}}}});assert.match(f.app.innerHTML,/future-toggle/);await f.click('future-toggle');assert.match(f.app.innerHTML,/aria-checked="true"/);await f.click('future-toggle');assert.match(f.app.innerHTML,/aria-checked="false"/);assert.deepEqual(f.calls,['account','projects.get']);
+});
+
+test('PDF import buttons and week/date guidance are localized in every supported interface language',()=>{
+ const l=localeFixture(),keys=['PDF에서 가져오기','1주차 시작일','날짜 대신 주차로만 적힌 일정이 {n}개 있어요. 1주차 시작일을 정하면 날짜로 바꿔요.'];
+ for(const lang of ['en','zh','ja']){l.setLanguage(lang);for(const key of keys)assert.notEqual(l.t(key,{n:3}),key.replace('{n}','3'));assert.ok(l.t('{m}월',{m:11}).includes('11'));}
 });

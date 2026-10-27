@@ -6,6 +6,7 @@ export const GOAL_CHECKS={
 };
 export const GOAL_TOPICS={problem:'문제정의',solution:'해결 방향',implementation:'구현 방식과 사용 흐름',feasibility:'핵심 기술 검토',slides:'발표와 보고서 구성',custom:'직접 정한 조건'};
 export const GOAL_PRESETS={
+ purpose:{title:'팀의 목적',checks:[]},
  proposal:{title:'문제와 해결 방향 제안',checks:['problem','solution','slides']},
  implementation:{title:'구현 계획 정리',checks:['solution','implementation','feasibility','slides']},
  mvp:{title:'작동하는 결과 준비',checks:['solution','implementation','feasibility','custom']},
@@ -23,7 +24,7 @@ const plain=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).
 export function goalsInput(goals,events){
  if(!Array.isArray(goals)||goals.length>10)return null;const ids=new Set(),eventIds=new Set(events.map(e=>e.id));
  for(const g of goals){
-  if(!plain(g,['id','kind','title','eventId','checks'])||!/^plan:[a-f\d-]{36}$/.test(g.id)||ids.has(g.id)||!Object.hasOwn(GOAL_PRESETS,g.kind)||typeof g.title!=='string'||!g.title.trim()||g.title.length>100||g.eventId!==null&&!eventIds.has(g.eventId)||!Array.isArray(g.checks)||!g.checks.length||g.checks.length>6)return null;
+  if(!plain(g,['id','kind','title','eventId','checks'])||!/^plan:[a-f\d-]{36}$/.test(g.id)||ids.has(g.id)||!Object.hasOwn(GOAL_PRESETS,g.kind)||typeof g.title!=='string'||!g.title.trim()||g.title.length>100||g.eventId!==null&&!eventIds.has(g.eventId)||!Array.isArray(g.checks)||(!g.checks.length&&g.kind!=='purpose')||g.checks.length>6)return null;
   ids.add(g.id);const types=new Set();
   for(const c of g.checks){if(!plain(c,['type','required','scope','text','confirmation'])||!Object.hasOwn(GOAL_CHECKS,c.type)||types.has(c.type)||typeof c.required!=='boolean'||!['all','any'].includes(c.scope)||c.text!==undefined&&(c.type!=='custom'||typeof c.text!=='string'||c.text.length>200)||c.type==='custom'&&!c.text?.trim())return null;types.add(c.type);
    if(c.confirmation!==undefined&&(!plain(c.confirmation,['mapRevision','outlineRevision','sharedRevision'])||[c.confirmation.mapRevision,c.confirmation.outlineRevision,c.confirmation.sharedRevision].some(n=>!Number.isSafeInteger(n)||n<0)))return null;
@@ -64,7 +65,7 @@ export function goalStates(opening,projectType='problem-solving'){
   const teamConfirmed=confirmed(c,opening),automatic=['problem','solution'].includes(c.type)&&refs.some(n=>n.decision?.status==='accepted'&&!n.edit);
   return {...c,status:ready&&(teamConfirmed||automatic)?'met':ready?'unknown':'unmet',ready,prerequisites,stale:!!c.confirmation&&!teamConfirmed,refs:[...new Set(refs.map(n=>n.id))],missing};
  };
- return (opening?.board?.goals||[]).map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:(required.length?required:checks).every(c=>c.status==='met')};});
+ return (opening?.board?.goals||[]).map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:checks.length>0&&(required.length?required:checks).every(c=>c.status==='met')};});
 }
 export function activeGoal(opening,projectType){const states=goalStates(opening,projectType);return states.find(g=>g.id===opening?.board?.focusGoalId)||states.find(g=>!g.complete)||states[0]||null;}
 // Goal relevance and dates are observed facts, never model scores. A missing duration cannot prove a deadline feasible.
