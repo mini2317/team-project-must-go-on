@@ -18,7 +18,7 @@ export function meetingGraph(meeting,{keepRemoved=false}={}){
   return model;
 }
 // Proposals get short names people can call out in a meeting ("A안", "B안") instead of their raw text.
-const proposalLabel=(meeting,c,name,t)=>{const i=meeting.candidates.indexOf(c);return t('{name}님의 {letter}안',{name:name(c.uid),letter:i<26?String.fromCharCode(65+i):String(i+1)})+(new Set(meeting.candidates.map(c=>c.agenda?.id)).size>1?' / '+t(c.agenda?.title||'제안'):'');};
+const proposalLabel=(meeting,c,name,t)=>{const i=meeting.candidates.indexOf(c);return (c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:i<26?String.fromCharCode(65+i):String(i+1)}))+(new Set(meeting.candidates.map(c=>c.agenda?.id)).size>1?' / '+t(c.agenda?.title||'제안'):'');};
 // The meeting shows one proposal at a time: the one chosen in the tabs, or the one the selected node belongs to.
 export function meetingFocus(meeting,selected,canAddMemo=false){
   const model=meetingGraph(meeting);
@@ -58,7 +58,7 @@ export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirm
   const undecided=meeting.candidates.some(c=>!['accepted','rejected'].includes(meeting.decisions[`purpose:${c.id}`]?.status));
   const actions=`<footer class="meeting-actions meeting-panel-actions">${owner?`${undecided?`<p class="workspace-info">${t('각 안의 채택 또는 제외를 먼저 정해 주세요.')}</p>`:''}<button class="primary" data-workspace-action="meeting-wrap" ${undecided?'disabled':''}>${t('회의 마무리')}</button>`:''}</footer>`;
   const content=node&&!node.temporary?renderNodeContent(node,{t,esc,icon,editable:owner&&!!node.material}):'';
-  const author=n=>{const c=meeting.candidates.find(c=>c.id===n?.candidateId);return c?(shared?t('{name}님이 적음',{name:name(c.uid)}):proposalName(c)):'';};
+  const author=n=>{const c=meeting.candidates.find(c=>c.id===n?.candidateId);return c?(c.shared?t('팀이 함께 작성'):shared?t('{name}님이 적음',{name:name(c.uid)}):proposalName(c)):'';};
   // Elaboration: the solution itself is context only, and with nothing selected the panel says how the review goes.
   const elaboration=shared&&!node?`<aside class="meeting-inspector node-inspector"><header><div><h3>${t('해결법 구체화')}</h3></div></header><section class="inspector-section"><h4>${t('구체화하는 해결법')}</h4><p class="history-content">${esc(candidate.agenda?.source||'')}</p></section><section class="inspector-section"><h4>${t('판단')}</h4>${review}</section>${actions}</aside>`:'';
   const panel=elaboration||(candidate?`<aside class="meeting-inspector node-inspector"><header><div><h3>${node?t(node.label||'제안'):esc(proposalName(candidate))}</h3>${node?`<p class="meeting-node-owner">${esc(author(node))}</p>`:''}</div></header>${node?.temporary?`<section class="inspector-section inspector-gap"><p>${t('아직 비어 있는 칸이에요.')}</p>${owner&&!node.deleted?`<button class="primary" data-workspace-action="meeting-fill" data-id="${esc(node.id)}">${icon('edit')} ${t('이 칸 채우기')}</button>`:''}${gapAction}</section>`:`${node?.kind==='memo'?`<section class="inspector-section"><h4>${t('편집')}</h4>${memoActions}</section>`:`${review?`<section class="inspector-section"><h4>${t('판단')}</h4>${review}</section>`:''}${content?`<section class="inspector-section"><h4>${t('관련 자료')}</h4>${content}</section>`:''}${linkActions}`}`}${actions}</aside>`:'');

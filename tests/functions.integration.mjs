@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
-import {FORM_SCHEMA,FORM_TOPOLOGY,formPreparationItems,isSolutionTopology} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,FORM_TOPOLOGY,formPreparationItems,isSolutionTopology,answerKey} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
 // Keep the existing scenarios on their saved chain; the domain cases below use currentFormDraft.
@@ -911,4 +911,22 @@ test('purpose outcomes remain separate from dates, allow pending interpretation,
  await rejects(call(member,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'PERMISSION_DENIED');await call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value});await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'FAILED_PRECONDITION');
  const bad={...value,goals:[{...goal,kind:'proposal'}]};await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:2,value:bad}),'INVALID_ARGUMENT');await rejects(call(null,'goals.suggest',{title:goal.title}),'UNAUTHENTICATED');await rejects(call(owner,'goals.suggest',{title:goal.title}),'FAILED_PRECONDITION');
  const after=await call(owner,'projects.get',{projectId});assert.equal(after.opening.phase,'preparing');assert.equal(after.opening.history.length,0);assert.deepEqual(after.opening.board.events,[event]);
+});
+
+test('shared elaboration survives two members, strict revisions, meeting resume and publication while personal drafts stay private',async()=>{
+ const owner=await savedUser('collabowner'),member=await savedUser('collabmember'),outsider=await savedUser('collaboutsider'),projectId=(await call(owner,'projects.create',{name:'공동 구체화',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const read=()=>call(owner,'projects.get',{projectId}),start=async()=>{const v=await read();return call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[answerKey(p),p.revision]))});};
+ const finish=async()=>{let m=(await start()).meeting;for(const c of m.candidates)m=(await call(owner,'meetings.review',{projectId,roundId:(await read()).opening.roundId,meetingId:m.id,expectedRevision:m.revision,nodeId:`purpose:${c.id}`,status:'accepted',reason:''})).meeting;return call(owner,'meetings.finish',{projectId,roundId:(await read()).opening.roundId,meetingId:m.id,expectedRevision:m.revision});};
+ const base=currentFormDraft();Object.assign(base.fields,{problem:'회의 결정을 놓친다',solution:'결정을 공유한다',effect:'다음 일을 확인한다'});base.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(base)});await finish();
+ let v=await read();const card=agendaCards(v.opening,'problem-solving').find(c=>isSolutionTopology(c.topology)),choice=await call(owner,'agendas.choose',{projectId,meetingId:v.opening.meeting.id,expectedRevision:v.opening.plan.revision,cardId:card.id,choice:'queued'}),round=await call(owner,'agendas.start',{projectId,meetingId:v.opening.meeting.id,expectedRevision:choice.plan.revision,cardIds:[card.id]});
+ const legacy=currentFormDraft(null,null,card);legacy.fields.technology='아직 공개하지 않은 개인 초안';await call(owner,'projects.answer',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(legacy)});
+ const d=currentFormDraft(null,null,card);d.fields.technology='공동 Firebase 동기화';let shared=(await call(owner,'elaborations.save',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(d)})).answer;
+ const memberView=await call(member,'projects.get',{projectId});assert.equal(memberView.opening.answers.length,0);assert.ok(!JSON.stringify(memberView).includes('아직 공개하지 않은 개인 초안'));assert.equal(memberView.opening.collaborations[0].content,shared.content);
+ const next=currentFormDraft(shared,null,card);next.fields.effect='모든 팀원이 같은 결정을 확인한다';next.stage='ready';const input={projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(next)};
+ await rejects(call(outsider,'elaborations.save',input),'PERMISSION_DENIED');await rejects(call(member,'elaborations.save',{...input,roundId:'f'.repeat(24)}),'FAILED_PRECONDITION');shared=(await call(member,'elaborations.save',input)).answer;await rejects(call(owner,'elaborations.save',input),'FAILED_PRECONDITION');
+ let meeting=(await start()).meeting;assert.equal(meeting.candidates.length,1);assert.equal(meeting.candidates[0].shared,true);assert.match(meeting.candidates[0].content,/공동 Firebase/);
+ const edit=currentFormDraft(shared,null,card);edit.stage='write';edit.fields.technology='공동 Firebase와 알림';const paused=await call(member,'elaborations.save',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(edit)});assert.equal(paused.meeting.phase,'preparing');edit.revision=paused.answer.revision;edit.stage='ready';await call(owner,'elaborations.save',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(edit)});
+ const completed=await finish();assert.equal(completed.meeting.candidates[0].shared,true);const published=await read(),graph=preparationGraph(published.opening,'problem-solving');assert.ok(graph.nodes.some(n=>n.content==='공동 Firebase와 알림'));assert.ok(graph.nodes.some(n=>n.content==='모든 팀원이 같은 결정을 확인한다'));assert.ok(published.opening.answers.some(a=>a.content.includes('아직 공개하지 않은 개인 초안')));
+ await rejects(call(member,'elaborations.save',{projectId,roundId:round.roundId,agendaId:card.id,...formSubmission(edit)}),'FAILED_PRECONDITION');
 });

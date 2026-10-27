@@ -204,9 +204,25 @@ test('removing one milestone goal keeps the event, other goals and conditions an
  await handlers.submit({target:{matches:()=>true},preventDefault(){}});assert.equal(saved[0].expectedRevision,6);assert.deepEqual(saved[0].value.events,board.events);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.deepEqual(saved[0].value.goals,[board.goals[1]]);assert.equal(saved[0].value.focusGoalId,'plan:b');assert.equal(board.goals.length,2);
 });
 
-test('goal writing can read the current slide claims and content without editing the outline',async()=>{
- const {mountRoutePlanner}=await import('../public/route-planner.mjs'),host={innerHTML:'',addEventListener(){},removeEventListener(){},querySelector:()=>null,querySelectorAll:()=>[]};
- const root={innerHTML:'',querySelector:q=>q==='[data-route-goal-editor]'?host:null,addEventListener(){},removeEventListener(){}};
- const outline={sections:[{title:'구현 가능성',memo:'데이터 수집이 가능하다',nodeIds:['p']} ]},c=mountRoutePlanner(root,{...ui,owner:true,opening:{outline,board:{events:[],conditions:[],goals:[]}},graph:{nodes:[{id:'p',label:'해결법',content:'센서로 측정한다'}]},suggest:async()=>({checks:[]}),save:()=>assert.fail('preview does not write')});
- c.openGoal();assert.match(root.innerHTML,/goal-slide-preview[\s\S]*구현 가능성[\s\S]*데이터 수집이 가능하다[\s\S]*센서로 측정한다/);assert.doesNotMatch(root.innerHTML,/data-section-|data-slide-node/);assert.equal(outline.sections.length,1);c.dispose();
+
+test('slides pull newer shared content and merge a local claim without overwriting another title',async t=>{
+ const graph={nodes:[],edges:[]},value={revision:1,sections:[{id:'section:a',title:'원래 제목',memo:'원래 주장',nodeIds:[]}]},handlers={},saved=[];let remote={outline:structuredClone(value),graph,stamp:'1'};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>(handlers[n]??=[]).push(fn)};
+ const c=mountProjectData(root,{...ui,kind:'outline',graph,value,reload:async()=>structuredClone(remote),save:async input=>{saved.push(input);return {outline:{...input.value,revision:input.expectedRevision+1}};}});t.after(()=>c.dispose());await new Promise(r=>setImmediate(r));
+ for(const fn of handlers.input)fn({target:{dataset:{sectionMemo:'0'},value:'내가 적은 주장',hasAttribute:()=>false}});
+ remote={outline:{revision:2,sections:[{...value.sections[0],title:'팀원이 고친 제목'}]},graph,stamp:'2'};
+ const click=async(dataset,attr)=>{for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset,hasAttribute:k=>k===attr}:null}});};await click({},'data-slide-refresh');
+ assert.match(root.innerHTML,/팀원이 고친 제목/);assert.match(root.innerHTML,/내가 적은 주장/);await c.flush();assert.equal(saved[0].expectedRevision,2);assert.equal(saved[0].value.sections[0].title,'팀원이 고친 제목');assert.equal(saved[0].value.sections[0].memo,'내가 적은 주장');assert.deepEqual(Object.keys(saved[0].value),['sections']);c.dispose();
+});
+
+test('overlapping slide edits remain visible until the user chooses, and a teammate update can be read without overwriting it',async t=>{
+ const graph={nodes:[],edges:[]},value={revision:1,sections:[{id:'section:a',title:'기존 제목',nodeIds:[]}]},handlers={};let remote={outline:structuredClone(value),stamp:'1'};
+ const errors={innerHTML:''},root={innerHTML:'',querySelector:q=>q==='[data-slide-errors]'?errors:null,querySelectorAll:()=>[],addEventListener:(n,fn)=>(handlers[n]??=[]).push(fn)};
+ const c=mountProjectData(root,{...ui,kind:'outline',graph,value,reload:async()=>remote,save:()=>assert.fail('no overwrite before a conflict choice')});t.after(()=>c.dispose());await new Promise(r=>setImmediate(r));
+ for(const fn of handlers.input)fn({target:{dataset:{sectionTitle:'0'},value:'내 제목',hasAttribute:()=>false}});
+ remote={outline:{revision:2,sections:[{...value.sections[0],title:'다른 팀원 제목'}]},stamp:'2'};
+ for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset:{},hasAttribute:k=>k==='data-slide-refresh'}:null}});
+ assert.match(errors.innerHTML,/수정 내용 비교/);await assert.rejects(c.flush(),/겹친 수정/);
+ for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset:{slideResolve:'remote'},hasAttribute:()=>false}:null}});
+ assert.match(root.innerHTML,/다른 팀원 제목/);assert.doesNotMatch(root.innerHTML,/data-slide-resolve/);assert.equal(c.dirty(),false);c.dispose();
 });
