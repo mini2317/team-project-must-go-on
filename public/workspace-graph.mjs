@@ -177,7 +177,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(pan){if(pan.moved){suppress=true;layoutChanged();}pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;if(!translationLayout)for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;layoutChanged();}drag=null;if(pendingLayout){const next=pendingLayout;pendingLayout=null;receiveLayout(next);}};
+  const release=e=>{if(pan){if(pan.moved){suppress=true;layoutChanged();}pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;if(!translationLayout||view.shared)for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;layoutChanged();}drag=null;if(pendingLayout){const next=pendingLayout;pendingLayout=null;receiveLayout(next);}};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
   root.addEventListener('dragstart',e=>{if(e.target.closest?.('[data-cloud-node]'))e.preventDefault();});
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
