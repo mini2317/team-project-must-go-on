@@ -2,8 +2,10 @@ const liveDatabase=()=>import('./account.mjs').then(m=>m.liveDatabase());
 import {peerColor} from './live-slides.mjs';
 const tabs={sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬라이드',materials:'자료실',versions:'기록',settings:'설정'};
 const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionMemo'};
+const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
+const sections={heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
-export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=liveDatabase,outline,preparation,meeting,activity}){
+export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=liveDatabase,outline,preparation,meeting,activity,recommendations}){
  let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false,lastPointer=null;
  const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0,graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
  const send=()=>{timer=null;if(stopped||!mine||!joined)return;void sdk.update(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',...state,...outlineState,at:sdk.serverTimestamp()}).catch(()=>{});};
@@ -12,6 +14,8 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
  function position(peer){
   if(peer.tab!==ui.tab||!Number.isFinite(peer.x)||!Number.isFinite(peer.y))return;
   let element;if(peer.anchor==='graph')element=graphs()[peer.key]?.root?.querySelector('[data-cloud-stage]');
+  else if(peer.anchor==='action'){if(!ownerActions.has(peer.key))return;element=[...root.querySelectorAll('[data-workspace-action]')].filter(el=>el.dataset.workspaceAction===peer.key)[peer.index||0];}
+  else if(peer.anchor==='section'){const [key,id]=peer.key.split('|');if(!Object.hasOwn(sections,key))return;if(id&&!([...root.querySelectorAll('[data-cloud-node][aria-pressed=true]')].some(n=>n.dataset.cloudNode===id)))return;element=root.querySelectorAll(sections[key])[peer.index||0];}
   else if(fields[peer.anchor])element=[...root.querySelectorAll(`[data-${fields[peer.anchor].replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}]`)].find(el=>el.dataset[fields[peer.anchor]]===peer.key&&String(el.dataset.index||0)===String(peer.index||0));
   else element=root.querySelector('.workspace-page-content');
   if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;
@@ -38,7 +42,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   if(!root.querySelector('.workspace-project'))return;const graph=e.target.closest?.('[data-cloud-map],[data-meeting-map]'),field=e.target.closest?.('[data-preparation-field],[data-section-title],[data-section-memo]');let element,anchor='page',key='',index=0;
   if(graph){element=graph.querySelector('[data-cloud-stage]');anchor='graph';key=graph.hasAttribute('data-meeting-map')?'meeting':'ideas';}
   else if(field){element=field;anchor=field.hasAttribute('data-preparation-field')?'preparation':field.hasAttribute('data-section-title')?'title':'memo';key=field.dataset[fields[anchor]];index=+field.dataset.index||0;}
-  else element=root.querySelector('.workspace-page-content');
+  else {const control=e.target.closest?.('[data-workspace-action]');const match=Object.entries(sections).map(([id,selector])=>[id,selector,e.target.closest?.(selector)]).find(([, ,el])=>el&&root.contains(el));if(control&&ownerActions.has(control.dataset.workspaceAction)){element=control;anchor='action';key=control.dataset.workspaceAction;index=[...root.querySelectorAll('[data-workspace-action]')].filter(el=>el.dataset.workspaceAction===key).indexOf(control);}else if(match){[key,,element]=match;anchor='section';index=[...root.querySelectorAll(sections[key])].indexOf(element);if(key==='ideasPanel'||key==='meetingPanel'){const selected=root.querySelector('[data-cloud-node][aria-pressed=true]');if(!selected)return;key+='|'+selected.dataset.cloudNode;}}else element=root.querySelector('.workspace-page-content');}
   if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;const zoom=anchor==='graph'?(graphs()[key]?.snapshot().view.zoom||1):1;
   state={anchor,key,index,x:anchor==='graph'?(e.clientX-r.left)/zoom:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:anchor==='graph'?(e.clientY-r.top)/zoom:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};if(state.x<0||state.y<0)return;schedule();
  };
@@ -47,6 +51,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
  load().then(async client=>{if(stopped||!client)return;({sdk,db}=client);
   const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{others=[];paint();}));
   listen('outline',v=>{if(v)try{outline?.({revision:v.revision,sections:JSON.parse(v.sections)});}catch{}});
+  listen('recommendations',v=>{try{recommendations?.(v?JSON.parse(v):null);}catch{}});
   listen('collaborations',v=>{if(v)try{preparation?.(JSON.parse(v));}catch{}});
   listen('meeting',v=>{if(v)try{meeting?.(JSON.parse(v));}catch{}});
   listen('activity',v=>{if(v)activity?.(v);});

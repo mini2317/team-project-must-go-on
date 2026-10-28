@@ -72,7 +72,7 @@
                 ".validate": "newData.isNumber() && newData.val() <= now"
               },
               "anchor": {
-                ".validate": "newData.isString() && newData.val().matches(/^(page|graph|preparation|title|memo)$/)"
+                ".validate": "newData.isString() && newData.val().matches(/^(page|section|action|graph|preparation|title|memo)$/)"
               },
               "key": {
                 ".validate": "newData.isString() && newData.val().length <= 300"
@@ -122,6 +122,9 @@
               ".validate": false
             }
           }
+        },
+        "recommendations": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         }
       }
     }
