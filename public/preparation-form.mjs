@@ -120,7 +120,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   const fetchPreview=(m,i)=>{clearTimeout(previewTimers.get(m));const url=m.url?.trim();if(m.preview&&m.preview.url!==url)delete m.preview;if(!linkPreview||!url||!materialUrl(url)||m.preview?.url===url){loading.delete(m);return;}
     previewTimers.set(m,setTimeout(async()=>{loading.add(m);const slot=()=>root.querySelector?.(`[data-link-preview="${i}"]`);if(slot())slot().innerHTML=linkLine(m);let preview=null;try{preview=await linkPreview(url);}catch{}loading.delete(m);
       if(m.url?.trim()===url){if(preview)m.preview=preview;changed();categoryControls?.refresh();}if(slot())slot().innerHTML=linkLine(m);},700));};
-  const elaborating=isSolutionTopology(d.topology)&&!sourceMode,opened=new Set();
+  const elaborating=isSolutionTopology(d.topology)&&!sourceMode,opened=elaborating?(d.opened??=new Set()):new Set();
   const visible=role=>{const pages=pagesOf(d,role);return pages.length>1||!!pages[0]?.trim()||opened.has(role)||modes[role]==='required';};
   const info=text=>`<p class="first-info">${icon('info')}<span>${esc(text)}</span></p>`;let choosing=null;
   const badLink=()=>d.materials.some(page=>page.blocks?.some(m=>m.kind==='link'&&m.url?.trim()&&!materialUrl(m.url.trim())));

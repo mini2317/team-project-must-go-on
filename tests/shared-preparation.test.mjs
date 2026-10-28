@@ -48,6 +48,17 @@ test('a shared preparation saves edits typed during an in-flight save with the n
 });
 
 
+test('a live save echo preserves an optional card opened before typing',async()=>{
+ const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture();let form;
+ const root={querySelector:q=>q==='[data-shared-form]'?form:{innerHTML:''},addEventListener(){}};
+ Object.defineProperty(root,'innerHTML',{set(){form={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}};}});
+ const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'opened-test',t:x=>x,esc:String,icon:()=>'',save:async()=>{},pull:async()=>null});
+ for(const fn of form.handlers.click||[])await fn({preventDefault(){},target:{closest:q=>q==='[data-preparation-action]'?{dataset:{preparationAction:'elab-add',role:'effect'}}:null}});
+ assert.match(form.innerHTML,/aria-label="기대효과"/);
+ const d=formDraft(null,null,f.agenda);d.fields.technology='팀원이 쓴 기술';c.receive({revision:1,content:formSubmission(d).answer,preparation:formSubmission(d).preparation});
+ assert.match(form.innerHTML,/aria-label="기대효과"/);c.dispose();
+});
+
 test('a disposed shared editor does not erase the next editor cache when its in-flight save finishes',async t=>{
  const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),previous=globalThis.localStorage,cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};t.after(()=>{globalThis.localStorage=previous;});
  let form,complete;const status={innerHTML:''},root={querySelector:q=>q==='[data-shared-form]'?form:status,addEventListener(){}};
@@ -55,4 +66,30 @@ test('a disposed shared editor does not erase the next editor cache when its in-
  const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'lifecycle-test',t:x=>x,esc:String,icon:()=>'',save:input=>new Promise(r=>complete=()=>r({answer:{revision:1,content:input.answer,preparation:input.preparation}})),pull:async()=>null,changed:()=>assert.fail('an old editor never redraws the new one')});
  for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:'technology',index:'0'},value:'저장 중인 기술'}});
  const pending=c.flush();c.dispose();cache.set('lifecycle-test','next editor pending content');complete();await pending;assert.equal(cache.get('lifecycle-test'),'next editor pending content');
+});
+
+test('verification scope is owner/revision checked, survives queueing and drives required preparation',async()=>{
+ const f=fixture(),opening=(await f.call('owner','projects.get',{projectId:f.id})).opening,card=agendaCards(opening,'problem-solving').find(c=>c.definitionId==='verification'),modes={verification:'required',criterion:'optional',result:'required'};
+ const input={projectId:f.id,cardId:card.id,expectedRevision:0,modes};await assert.rejects(f.call('member','agendas.scope',input),/소유자/);
+ await assert.rejects(f.call('owner','agendas.scope',{...input,modes:{...modes,verification:'optional'}}),/첫 질문/);
+ const scoped=await f.call('owner','agendas.scope',input);assert.deepEqual(scoped.plan.scopes[card.id],modes);await assert.rejects(f.call('owner','agendas.scope',input),/바뀌/);
+ const queued=await f.call('owner','agendas.choose',{projectId:f.id,meetingId:null,cardId:card.id,choice:'queued',expectedRevision:1});assert.deepEqual(queued.plan.scopes[card.id],modes);
+ const started=await f.call('owner','agendas.start',{projectId:f.id,meetingId:null,cardIds:[card.id],mapRevision:0,expectedRevision:2});assert.deepEqual(started.agendas[0].modes,modes);assert.equal(started.requirements.items.result,'required');const incomplete=formDraft(null,null,started.agenda);incomplete.fields.verification='팀원 인터뷰';incomplete.stage='ready';await assert.rejects(f.call('owner','projects.answer',{projectId:f.id,roundId:started.roundId,agendaId:card.id,...formSubmission(incomplete)}),/필수/);
+});
+
+test('technical cards are judged independently, rejected technology is absent while an accepted effect publishes',async()=>{
+ const {cardTargets,preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture();f.draft.fields.effect='팀원이 결정을 바로 확인한다';f.draft.stage='ready';const saved=await f.call('member','elaborations.save',f.input()),start=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});let m=start.meeting;
+ assert.equal(m.cardDecisions,true);const targets=cardTargets(m.candidates[0]),technology=targets.find(n=>n.role==='technology'),effect=targets.find(n=>n.role==='effect');
+ const input=()=>({projectId:f.id,roundId:f.roundId,meetingId:m.id,expectedRevision:m.revision});await assert.rejects(f.call('owner','meetings.finish',input()),/각 카드/);
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:technology.id,status:'rejected',reason:''})).meeting;assert.equal(m.decisions[effect.id],undefined);
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'accepted',reason:''})).meeting;await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:effect.id,status:'rejected',reason:''}),/소유자/);
+ await f.call('owner','meetings.finish',input());const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.ok(graph.nodes.some(n=>n.content==='팀원이 결정을 바로 확인한다'));assert.ok(!graph.nodes.some(n=>n.id===technology.id));assert.equal(after.history[0].decisions[technology.id].status,'rejected');const {historyGraph}=await import('../public/history.mjs');assert.equal(historyGraph(after.history[0]).nodes.find(n=>n.id===effect.id).decision.status,'accepted');
+});
+
+test('choosing one problem preserves its shared dependencies and frozen records without deleting source mappings',async()=>{
+ const {preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture(),p=f.data.get(`tmgo_projects/${f.id}`),d=formDraft();Object.assign(d.fields,{problem:'다른 문제',solution:'다른 해결법',effect:'다른 효과'});d.stage='ready';const sub=formSubmission(d);p.openingSharedMappings.second={id:'second',uid:'member',revision:1,content:sub.answer,preparation:sub.preparation,decision:{status:'accepted'}};
+ const original=structuredClone(p.openingSharedMappings);const input={projectId:f.id,expectedRevision:0,mapRevision:0};await assert.rejects(f.call('member','problems.start',input),/소유자/);let meeting=(await f.call('owner','problems.start',input)).meeting;
+ assert.equal(meeting.problemIds.length,2);const winner=meeting.problemIds[0];await assert.rejects(f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:'forged'}),/확인/);
+ meeting=(await f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:winner})).meeting;
+ await f.call('owner','problems.finish',{projectId:f.id,expectedRevision:meeting.revision,meetingId:meeting.id,winnerId:winner});const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.equal(graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).length,1);assert.ok(graph.nodes.some(n=>n.id===winner));assert.deepEqual(f.data.get(`tmgo_projects/${f.id}`).openingSharedMappings,original);assert.equal(after.history[0].selectionGraph.nodes.filter(n=>n.role==='problem').length,2);
 });

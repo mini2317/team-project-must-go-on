@@ -15,7 +15,7 @@ export function mountSharedPreparation(root,{answer,agenda,cacheKey,save,pull,le
   controller=mountPreparationForm(root.querySelector('[data-shared-form]'),draft,{...ui,agenda,footer:false,save:()=>write(),remember:()=>{keep();if(dirty()&&!draft.busy&&!incoming)schedule();},rendered:ui.rendered});status();
   if(field){const el=root.querySelector(`[data-preparation-field="${field}"][data-index="${index||0}"]`);el?.focus();if(Number.isInteger(at))el?.setSelectionRange?.(at,end);}
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(()=>void write().catch(()=>{}),1400);}
+ function schedule(){clearTimeout(timer);timer=setTimeout(()=>void write().catch(()=>{}),450);}
  function receive(latest,prefer){
   if(!latest||latest.revision<=draft.revision)return;
   const remote=editable(formDraft(latest,null,agenda)),merged=mergeDraft(base,editable(draft),remote,prefer);
@@ -28,7 +28,7 @@ export function mountSharedPreparation(root,{answer,agenda,cacheKey,save,pull,le
   if(incoming)throw Error(ui.t('겹친 수정 내용을 먼저 확인해 주세요.'));
   if(!dirty())return {answer:{revision:draft.revision}};
   const run=async retry=>{const input=formSubmission(draft),sent=editable(draft);if(input.answer.length>4000)throw Error(ui.t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));
-   try{const result=await save(input);base=sent;draft.revision=result.answer.revision;error='';if(!disposed){changed(result.answer,result);keep();}return result;}
+   try{const result=await save(input);if(result.answer.revision>=draft.revision){base=sent;draft.revision=result.answer.revision;}error='';if(!disposed){changed(result.answer,result);keep();}return result;}
    catch(err){if(!retry){const latest=await pull().catch(()=>null);if(latest&&latest.revision>draft.revision){if(!receive(latest))throw Error(ui.t('겹친 수정 내용을 먼저 확인해 주세요.'));return run(true);}}throw err;}
   };
   writing=run(false).catch(err=>{error=ui.t(err.message);if(!disposed){keep();status();}throw err;}).finally(()=>{writing=null;if(!disposed&&dirty()&&!incoming&&!error)schedule();});
@@ -38,5 +38,5 @@ export function mountSharedPreparation(root,{answer,agenda,cacheKey,save,pull,le
  root.addEventListener('click',async event=>{const picked=event.target.closest?.('[data-shared-import]');if(picked&&!draft.raw.trim()){const source=legacy[+picked.dataset.sharedImport];if(source){const next=formDraft(source,null,agenda);Object.assign(draft,editable(next),{stage:'write',raw:source.content});keep();render();schedule();}return;}const resolve=event.target.closest?.('[data-shared-resolve]');if(resolve&&incoming){receive(incoming,resolve.dataset.sharedResolve);void write().catch(()=>{});}else if(event.target.closest?.('[data-shared-retry]')){error='';void write().catch(()=>{});}});
  async function refresh(){if(disposed)return;if(writing||draft.busy){poll=setTimeout(refresh,5000);return;}try{const latest=await pull();if(!disposed)receive(latest);}catch{}finally{if(!disposed)poll=setTimeout(refresh,5000);}}
  render();poll=setTimeout(refresh,3000);
- return {dirty,flush,ready:()=>draft.stage==='ready',finish:()=>controller.finish(),edit:()=>controller.edit(),dispose(){disposed=true;clearTimeout(timer);clearTimeout(poll);controller?.dispose();keep();}};
+ return {receive,dirty,flush,ready:()=>draft.stage==='ready',finish:()=>controller.finish(),edit:()=>controller.edit(),dispose(){disposed=true;clearTimeout(timer);clearTimeout(poll);controller?.dispose();keep();}};
 }

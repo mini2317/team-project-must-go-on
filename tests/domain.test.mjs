@@ -189,7 +189,7 @@ test('the outline reads as connected prose: details stay with their solution, on
   edges:[{from:'p',to:'s'},{from:'p',to:'s2'},{from:'s',to:'e'},{from:'s',to:'tc'}]};
  const outline={sections:[{title:'문제',nodeIds:['p']},{title:'해결',nodeIds:['s','s2','tc','e','x']},{title:'빈 장',nodeIds:[]}]},md=outlineMarkdown(outline,g,{title:'회의 시간',t});
  assert.match(md,/팀 회의 시간이 매번 안 맞는다\.\n\n- \*\*뒷받침 근거\*\*: 설문에서 15명이 일정 조율이 힘들다고 답했다 \[1\]/);assert.match(md,/## 참고 자료[\s\S]*https:\/\/forms\.example\.test\/s/);
- assert.match(md,/그래서 투표로 회의 시간을 정한다\. 사용 기술: Firebase Functions\. 이렇게 하면 결정이 빨라진다\.\n\n다른 방법으로 ‘고정 회의 시간’도 검토했다\. _\(보류: 동의 필요\)_/);
+ assert.match(md,/그래서 투표로 회의 시간을 정한다\. 사용 기술: Firebase Functions\. 이렇게 하면 결정이 빨라진다\.\n\n다른 방법으로 ‘고정 회의 시간’도 검토했다\./);
  assert.doesNotMatch(md,/임시|아직 정하지/);assert.match(md,/## 3\. 빈 장\n\n_이 장에 담은 내용이 없어요\._/);
  const alone=outlineMarkdown({sections:[{title:'해결',nodeIds:['s']}]},g,{t});assert.match(alone,/‘팀 회의 시간이 매번 안 맞는다’ 문제를 풀기 위해 투표로 회의 시간을 정한다\./,'a solution without its problem names it');
  for(const format of ['report','ppt']){const p=documentPrompt({format,markdown:md,t});assert.match(p,/<draft>[\s\S]*그래서 투표로[\s\S]*<\/draft>/);assert.match(p,format==='report'?/보고서를 작성하세요/:/발표 슬라이드를 구성하세요/);assert.doesNotMatch(p,/<project-data>/);}

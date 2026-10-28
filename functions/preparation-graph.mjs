@@ -1,3 +1,4 @@
+import {focusedProblems} from './problem-choice.mjs';
 import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,formItems,isProblemTopology,isSolutionTopology,SESSION_DEFINITION,HISTRON,agendaRoles} from './project-types.mjs';
 
 // Graph rules (type constraints, plans, prompts) live in CRISPER; they are re-exported here for existing callers.
@@ -78,11 +79,12 @@ export function memoParents(model,id){
 }
 
 // The live map and the completed snapshot use the same saved meeting content.
+export const cardTargets=candidate=>candidate.preparation.spans.flatMap((span,i)=>span.label==='evidence'?[]:[{id:i?`purpose:${candidate.id}:${span.label}:${i}`:`purpose:${candidate.id}`,role:span.label,parent:span.parent,index:i}]);
 export function meetingMappings(meeting){
   return meeting.candidates.map(candidate=>{
     const belongs=id=>id===`purpose:${candidate.id}`||id.startsWith(`purpose:${candidate.id}:`)||id.startsWith(`gap:purpose:${candidate.id}:`);
     return {...candidate,meetingId:meeting.id,requirements:meeting.requirements,question:meeting.question,
-      decision:meeting.decisions[`purpose:${candidate.id}`]||{status:'deferred',reason:''},
+      decision:meeting.cardDecisions&&isSolutionTopology(candidate.preparation.topology)?{status:cardTargets(candidate).some(n=>meeting.decisions[n.id]?.status==='accepted')?'accepted':'rejected',reason:''}:meeting.decisions[`purpose:${candidate.id}`]||{status:'accepted',reason:''},
       nodeDecisions:Object.fromEntries(Object.entries(meeting.decisions).filter(([id])=>belongs(id))),
       edits:Object.fromEntries(Object.entries(meeting.edits||{}).filter(([id])=>belongs(id))),
       memos:Object.fromEntries(Object.entries(meeting.memos||{}).filter(([,memo])=>memo.candidateId===candidate.id)),
@@ -95,7 +97,7 @@ export function meetingMappings(meeting){
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
   const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);
-  if(shared)opening={...opening,mappings:opening.sharedMappings||[],answers:[]};
+  if(shared){const accepted=d=>d?.status==='deferred'?{...d,status:'accepted'}:d;opening={...opening,mappings:(opening.sharedMappings||[]).map(m=>({...m,decision:accepted(m.decision),nodeDecisions:Object.fromEntries(Object.entries(m.nodeDecisions||{}).map(([id,d])=>[id,accepted(d)]))})),answers:[]};}
   else if(viewerUid){
     const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true,...((a.agenda||opening.agenda)?{agenda:a.agenda||opening.agenda,roundId:opening.roundId}:{})}));
     opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};
@@ -128,7 +130,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         const roles=agendaRoles(mapping.agenda),links=mapping.links??prep.links;let previous=[],current=[],role=null;
         for(const [i,span] of prep.spans.entries()){
           const item=preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===span.label);if(!item)continue;
-          const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=i?mapping.nodeDecisions?.[nodeId]||mapping.decision:mapping.decision;
+          const nodeId=i?`${id}:${span.label}:${i}`:id,slot=roles.indexOf(span.label),decision=mapping.nodeDecisions?.[nodeId]||mapping.decision;
           // Entries of one slot are siblings; the next slot follows every one of them (해법 둘 → 같은 기대효과).
           if(span.label!=='evidence'&&span.label!==role){previous=current;current=[];role=span.label;}
           const material=materialOf(prep,i);if(span.label!=='evidence')current.push(nodeId);
@@ -215,7 +217,8 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     for(const edge of edges){if(edge.relation==='proposes_fill'||nodes.some(n=>(n.id===edge.from||n.id===edge.to)&&(n.temporary||n.decision?.status==='deferred')))edge.temporary=true;else delete edge.temporary;}
     if(projectType==='game')for(const answer of opening.answers.filter(a=>!a.preparation&&a.content?.trim()))nodes.push({id:`answer:${answer.uid}`,kind:'proposal',label:'이전 제안 / 미확정',content:answer.content,uid:answer.uid,revision:answer.revision,updatedAt:answer.updatedAt});
     for(const n of [...nodes])if(n.referenceId){if(shared&&n.decision?.status==='rejected'){for(let i=edges.length-1;i>=0;i--)if(edges[i].from===n.id||edges[i].to===n.id)edges.splice(i,1);nodes.splice(nodes.indexOf(n),1);continue;}let source=nodes.find(s=>s.id===n.referenceId&&s.role===n.role);if(!source&&shared){const item=preparationDefinition(AGENDA_SCHEMA).find(i=>i.id===n.role);source={id:n.referenceId,role:n.role,kind:'gap',temporary:true,content:'',label:n.label,question:item.question,topology:n.topology,scopeId:n.scopeId};nodes.push(source);}if(!source)continue;for(const edge of edges){if(edge.from===n.id)edge.from=source.id;if(edge.to===n.id)edge.to=source.id;}nodes.splice(nodes.indexOf(n),1);}
-    return separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses);
+    if(shared)for(const n of [...nodes])if(n.decision?.status==='rejected'){nodes.splice(nodes.indexOf(n),1);for(let i=edges.length-1;i>=0;i--)if(edges[i].from===n.id||edges[i].to===n.id)edges.splice(i,1);}
+    return focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null);
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};

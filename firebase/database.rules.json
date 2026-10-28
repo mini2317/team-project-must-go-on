@@ -12,14 +12,115 @@
           "$uid": {
             ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('live/' + $projectId + '/members/' + auth.uid).val() === true)",
             ".validate": "newData.hasChildren(['name', 'color', 'at'])",
-            "name": { ".validate": "newData.isString() && newData.val().length <= 60" },
-            "color": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)" },
-            "slide": { ".validate": "newData.isString() && newData.val().length <= 100" },
-            "field": { ".validate": "newData.isString() && (newData.val() === 'title' || newData.val() === 'memo')" },
-            "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1" },
-            "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1" },
-            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
-            "$other": { ".validate": false }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+            },
+            "slide": {
+              ".validate": "newData.isString() && newData.val().length <= 100"
+            },
+            "field": {
+              ".validate": "newData.isString() && (newData.val() === 'title' || newData.val() === 'memo')"
+            },
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+            },
+            "y": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "collaborations": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
+        "meeting": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
+        "activity": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
+        "participants": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true",
+          "$uid": {
+            "$connection": {
+              ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('live/' + $projectId + '/members/' + auth.uid).val() === true)",
+              ".validate": "newData.hasChildren(['name','color','tab','meetingId','at','joinedAt'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length <= 60"
+              },
+              "color": {
+                ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
+              },
+              "tab": {
+                ".validate": "newData.isString() && newData.val().matches(/^(sessions|ideas|board|outline|materials|versions|settings)$/)"
+              },
+              "meetingId": {
+                ".validate": "newData.isString() && newData.val().length <= 24"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "joinedAt": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "anchor": {
+                ".validate": "newData.isString() && newData.val().matches(/^(page|graph|preparation|title|memo)$/)"
+              },
+              "key": {
+                ".validate": "newData.isString() && newData.val().length <= 300"
+              },
+              "index": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60"
+              },
+              "x": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+              },
+              "y": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+              },
+              "$other": {
+                ".validate": false
+              },
+              "slide": {
+                ".validate": "newData.isString() && newData.val().length <= 100"
+              },
+              "field": {
+                ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'title' || newData.val() === 'memo')"
+              }
+            }
+          }
+        },
+        "canvases": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true",
+          "$room": {
+            ".write": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true && root.child('live/' + $projectId + '/activity/meetingPhase').val() === 'active' && newData.child('meetingId').val() === root.child('live/' + $projectId + '/activity/meetingId').val() && $room.matches(/^(ideas|meeting)$/)",
+            ".validate": "newData.hasChildren(['meetingId','positions','view','by','at'])",
+            "meetingId": {
+              ".validate": "newData.isString() && newData.val().length === 24"
+            },
+            "positions": {
+              ".validate": "newData.isString() && newData.val().length <= 120000"
+            },
+            "view": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "by": {
+              ".validate": "newData.isString() && newData.val().length === 36"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         }
       }
