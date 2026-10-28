@@ -4,7 +4,7 @@ export const GOAL_CHECKS={
  problem:'해결할 문제를 정했어요',solution:'검토할 해결법을 골랐어요',implementation:'구현 방식과 사용 흐름을 설명할 수 있어요',
  feasibility:'핵심 기술의 검토 결과가 있어요',slides:'각 장의 주장과 관련 자료를 정리했어요',custom:'직접 정한 조건'
 };
-export const GOAL_TOPICS={problem:'문제정의',solution:'해결 방향',implementation:'구현 방식과 사용 흐름',feasibility:'핵심 기술 검토',slides:'발표와 보고서 구성',custom:'직접 정한 조건'};
+export const GOAL_TOPICS={problem:'해결할 문제',solution:'해결 방향',implementation:'구현 방식',feasibility:'기술 검토',slides:'발표 흐름',custom:'직접 정한 목표'};
 export const GOAL_PRESETS={
  purpose:{title:'팀의 목적',checks:[]},
  proposal:{title:'기획안 작성',checks:['problem','solution','slides']},
@@ -68,7 +68,7 @@ export function goalStates(opening,projectType='problem-solving'){
  };
  return goals.map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:checks.length>0&&(required.length?required:checks).every(c=>c.status==='met')};});
 }
-export function activeGoal(opening,projectType){const states=goalStates(opening,projectType);return states.find(g=>g.id===opening?.board?.focusGoalId)||states.find(g=>!g.complete)||states[0]||null;}
+export function activeGoal(opening,projectType){const states=goalStates(opening,projectType),pending=states.filter(g=>!g.complete),today=opening?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return pending.filter(g=>g.event?.date>=today).sort((a,b)=>a.event.date.localeCompare(b.event.date))[0]||pending.find(g=>g.id===opening?.board?.focusGoalId)||pending[0]||states.find(g=>g.id===opening?.board?.focusGoalId)||states[0]||null;}
 // Goal relevance and dates are observed facts, never model scores. A missing duration cannot prove a deadline feasible.
 export function goalRelevance(card,opening,projectType,goal=activeGoal(opening,projectType)){
  if(!goal)return null;

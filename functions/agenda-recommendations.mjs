@@ -1,5 +1,5 @@
 import {activeGoal} from './goal-planning.mjs';
-import {agendaCards} from './agendas.mjs';
+import {agendaCards,structuralAgenda} from './agendas.mjs';
 import {preparationGraph,nodeRole} from './preparation-graph.mjs';
 import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
@@ -85,11 +85,11 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  for(const c of candidates){const d=agendaDomain(c);if(!domains.has(d))domains.set(d,new Map());const buckets=domains.get(d),k=subject(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c);}
  const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
  while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
- const window=selected.slice(offset,offset+16),bootstrap=c=>c.id==='main:problem-definition'&&!graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem')&&!!c.goal?.checks.length,goal=activeGoal(opening,projectType),options=[],batches=[];
- const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
+ const window=selected.slice(offset,offset+16),basis=c=>structuralAgenda(c,graph,opening),goal=activeGoal(opening,projectType),options=[],batches=[];
+ const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal?.checks.length||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
  const evaluate=(c,facts,origin,score)=>{const checks={...observed(c),...facts};return {...c,origin,reason:reason(c),score,priority:c.goal?.rank||0,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
- for(const c of window.filter(c=>c.fills||c.scheduleTrigger||bootstrap(c)||!observed(c).goal))options.push(evaluate(c,c.scheduleTrigger?{deliverable:true}:c.fills?{gap:true}:bootstrap(c)?{prerequisite:true}:{},'structure',1));
- const checked=window.filter(c=>!c.fills&&!c.scheduleTrigger&&!bootstrap(c)&&observed(c).goal);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
+ for(const c of window.filter(c=>basis(c)||!observed(c).goal))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));
+ const checked=window.filter(c=>!basis(c)&&observed(c).goal);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
  let failed=false,modelUsed=false;const trace=[];
  // shortcut: inspect 16 variables per page, with at most two concurrent Jev requests; continue for larger maps.
  for(let b=0;b<batches.length;b+=2){const results=await Promise.all(batches.slice(b,b+2).map(async cards=>{

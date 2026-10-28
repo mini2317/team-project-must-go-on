@@ -103,3 +103,18 @@ test('a purpose with no interpretation stays pending rather than inheriting a pr
  await assert.rejects(handleWorkspace({...request,auth:null},f.db),/로그인/);await assert.rejects(handleWorkspace({...request,data:{...request.data,input:{title:goal.title,projectId:'bad'}}},f.db));
  const seen=[];await suggestGoalChecks(goal.title,'test',model(seen));assert.ok(Object.values(seen[0].questions).every(q=>q.instructions.includes('outcome the team describes')));
 });
+
+
+test('observable unmet goal steps remain available before Jev runs and on a failed semantic request',async()=>{
+ const {agendaCards}=await import('../functions/agendas.mjs');const o=fixture();o.board.goals[0].checks=[{type:'implementation',required:true,scope:'all'}];
+ const first=agendaCards(o,'problem-solving').find(c=>c.main&&c.targetId);assert.equal(first.recommended,true);
+ const result=await recommendAgendas(o,'problem-solving',null);assert.ok(result.cards.some(c=>c.id===first.id&&c.origin==='structure'));assert.deepEqual(o.board.goals[0].checks,[{type:'implementation',required:true,scope:'all'}]);
+ o.board.goals[0].checks=[{type:'slides',required:true,scope:'all'}];const slides=await recommendAgendas(o,'problem-solving',null);assert.ok(slides.cards.some(c=>c.id==='compose:outline'&&c.origin==='structure'));
+ o.board.goals[0].checks=[];o.sharedMappings=[];const pending=await recommendAgendas(o,'problem-solving',null);assert.ok(pending.cards.some(c=>c.id==='main:problem-definition'));
+});
+
+test('the nearest unfinished dated goal takes precedence over a global goal or a later saved focus',()=>{
+ const o=fixture(),global={...newGoal('implementation','global'),eventId:null},late={...newGoal('implementation','late'),eventId:'event:late'},near={...newGoal('proposal','near'),eventId:'event:near'};
+ o.board.events=[{id:'event:late',title:'최종 발표',date:'2026-12-04'},{id:'event:near',title:'중간 발표',date:'2026-10-29'}];o.board.goals=[global,late,near];o.board.focusGoalId=late.id;assert.equal(activeGoal(o).id,near.id);
+ o.today='2026-11-01';assert.equal(activeGoal(o).id,late.id);o.today='2026-12-05';o.board.focusGoalId=global.id;assert.equal(activeGoal(o).id,global.id);
+});

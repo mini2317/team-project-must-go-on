@@ -130,7 +130,7 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
 test('creation replaces the software kind with a preparation goal and preserves its draft on back',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
   await f.submit({name:'우리 팀'});assert.match(f.app.innerHTML,/data-creation-goal/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"|value="game"/);
-  for(const label of ['제목','목적과 일정','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
+  for(const label of ['제목','일정과 목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
   const goal=newGoal('proposal','plan:'+f.requestId),cached={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(cached);
   f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
   await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
