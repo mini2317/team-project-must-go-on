@@ -16,6 +16,7 @@ test('presence stays hidden when alone, shows teammate tabs, and a later join ad
  const connection=f.writes[0].path.split('/').at(-1),now=Date.now();f.listeners.participants({u:{[connection]:{name:'우리',color:'#1971c2',tab:'ideas',joinedAt:2,at:now}},v:{existing:{name:'팀원',color:'#2b8a3e',tab:'ideas',joinedAt:1,at:now,anchor:'graph',key:'ideas',x:40,y:60}}});
  f.listeners.canvases({ideas:{meetingId:'m',positions:JSON.stringify({n:{x:200,y:300}}),view:JSON.stringify({zoom:2,left:400,top:500}),by:'existing'}});
  assert.match(f.header.innerHTML,/팀원 \/ 아이디어/);assert.match(f.layer().innerHTML,/left:60px;top:90px/);assert.equal(f.received.at(-1).camera,false);assert.deepEqual(f.received.at(-1).positions,{n:{x:200,y:300}});
+ const malicious={name:'팀원',color:'#1971c2',tab:'ideas',at:now,anchor:'graph',key:'__proto__',x:1,y:1};assert.doesNotThrow(()=>f.listeners.participants({v:{forged:malicious}}));assert.equal(f.layer().innerHTML,'');
  f.drag();assert.equal(f.writes.filter(w=>w.path.includes('/canvases/')).length,1);assert.ok(f.writes.every(w=>!w.path.includes('/collaborations')),'presence never writes shared document content');f.c.dispose();
 });
 test('live mirrors never expose personal answers or let an older membership snapshot restore removed access',async()=>{

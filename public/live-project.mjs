@@ -11,7 +11,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
  const peers=()=>Object.values(Object.fromEntries(others.map(p=>[p.uid,p])));
  function position(peer){
   if(peer.tab!==ui.tab||!Number.isFinite(peer.x)||!Number.isFinite(peer.y))return;
-  let element;if(peer.anchor==='graph')element=graphs()[peer.key]?.root.querySelector('[data-cloud-stage]');
+  let element;if(peer.anchor==='graph')element=graphs()[peer.key]?.root?.querySelector('[data-cloud-stage]');
   else if(fields[peer.anchor])element=[...root.querySelectorAll(`[data-${fields[peer.anchor].replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}]`)].find(el=>el.dataset[fields[peer.anchor]]===peer.key&&String(el.dataset.index||0)===String(peer.index||0));
   else element=root.querySelector('.workspace-page-content');
   if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;
