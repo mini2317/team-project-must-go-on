@@ -7,9 +7,9 @@ export const GOAL_CHECKS={
 export const GOAL_TOPICS={problem:'문제정의',solution:'해결 방향',implementation:'구현 방식과 사용 흐름',feasibility:'핵심 기술 검토',slides:'발표와 보고서 구성',custom:'직접 정한 조건'};
 export const GOAL_PRESETS={
  purpose:{title:'팀의 목적',checks:[]},
- proposal:{title:'문제와 해결 방향 제안',checks:['problem','solution','slides']},
- implementation:{title:'구현 계획 정리',checks:['solution','implementation','feasibility','slides']},
- mvp:{title:'작동하는 결과 준비',checks:['solution','implementation','feasibility','custom']},
+ proposal:{title:'기획안 작성',checks:['problem','solution','slides']},
+ implementation:{title:'개발 계획 수립',checks:['solution','implementation','feasibility','slides']},
+ mvp:{title:'시제품 제작',checks:['solution','implementation','feasibility','custom']},
  custom:{title:'직접 작성',checks:['custom']}
 };
 export const PROJECT_PURPOSES=['proposal','implementation','mvp'];

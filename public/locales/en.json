@@ -1532,5 +1532,12 @@
   "구현 방식과 검토할 기술을 정해요.": "Plan the implementation and technologies to investigate.",
   "핵심 기능이 작동하는 결과를 만들어요.": "Build a working version of the core features.",
   "소유자만 프로젝트 목적을 바꿀 수 있어요.": "Only the owner can change the project outcome.",
-  "추천": "Recommended"
+  "추천": "Recommended",
+  "기획안 작성": "Write a proposal",
+  "개발 계획 수립": "Plan development",
+  "시제품 제작": "Build a prototype",
+  "어떤 결과물을 만드나요?": "What will you make?",
+  "해결할 문제와 해결 방향을 정합니다.": "Define the problem and a direction for solving it.",
+  "구현 방식과 사용할 기술을 정합니다.": "Decide how to build it and which technologies to use.",
+  "핵심 기능을 직접 구현합니다.": "Implement the core features."
 }
