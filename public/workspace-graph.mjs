@@ -131,7 +131,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   // Projection positions stay in the canvas cache; they never create saved claims.
   for(const [id,p] of layout.positions)positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
-  function scale(){if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;viewChanged();}
+  function scale(){const changed=view.zoom!==zoom;if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;if(changed)viewChanged();}
   const draw=()=>{
     stage.style.width=`${Math.max(1,...[...layout.positions.values()].map(p=>p.x+p.width+44))}px`;
     stage.style.height=`${Math.max(1,...[...layout.positions.values()].map(p=>p.y+p.height+44))}px`;
