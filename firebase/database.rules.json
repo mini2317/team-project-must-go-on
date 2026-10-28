@@ -72,7 +72,7 @@
                 ".validate": "newData.isNumber() && newData.val() <= now"
               },
               "anchor": {
-                ".validate": "newData.isString() && newData.val().matches(/^(page|graph|preparation|title|memo)$/)"
+                ".validate": "newData.isString() && newData.val().matches(/^(page|section|action|graph|preparation|title|memo)$/)"
               },
               "key": {
                 ".validate": "newData.isString() && newData.val().length <= 300"
@@ -101,10 +101,10 @@
         "canvases": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true",
           "$room": {
-            ".write": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true && root.child('live/' + $projectId + '/activity/meetingPhase').val() === 'active' && newData.child('meetingId').val() === root.child('live/' + $projectId + '/activity/meetingId').val() && $room.matches(/^(ideas|meeting)$/)",
+            ".write": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true && (($room === 'ideas' && newData.child('meetingId').val() === '') || ($room === 'meeting' && root.child('live/' + $projectId + '/activity/meetingPhase').val() === 'active' && newData.child('meetingId').val() === root.child('live/' + $projectId + '/activity/meetingId').val()))",
             ".validate": "newData.hasChildren(['meetingId','positions','view','by','at'])",
             "meetingId": {
-              ".validate": "newData.isString() && newData.val().length === 24"
+              ".validate": "newData.isString() && (newData.val() === '' || newData.val().length === 24)"
             },
             "positions": {
               ".validate": "newData.isString() && newData.val().length <= 120000"
@@ -122,6 +122,9 @@
               ".validate": false
             }
           }
+        },
+        "recommendations": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         }
       }
     }

@@ -57,7 +57,7 @@ export function renderMeeting({meeting,members,uid,owner,selected,drafts,confirm
   const review=owner?`<form data-workspace-form="meeting-review" data-meeting-id="${esc(meeting.id)}" data-node-id="${esc(target)}" data-revision="${meeting.revision}">${toggle}<p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:'';
   // Meeting actions belong to the side panel the facilitator is already working in.
   const undecided=meeting.candidates.some(c=>meeting.cardDecisions&&elaborating(c)?cardTargets(c).some(n=>!['accepted','rejected'].includes(meeting.decisions[n.id]?.status)):!['accepted','rejected'].includes(meeting.decisions[`purpose:${c.id}`]?.status));
-  const actions=`<footer class="meeting-actions meeting-panel-actions">${owner?`${undecided?`<p class="workspace-info">${t('각 안의 채택 또는 제외를 먼저 정해 주세요.')}</p>`:''}<button class="primary" data-workspace-action="meeting-wrap" ${undecided?'disabled':''}>${t('회의 마무리')}</button>`:''}</footer>`;
+  const actions=`<footer class="meeting-actions meeting-panel-actions">${owner?`${undecided?`<p class="workspace-info">${t('각 안의 채택 또는 제외를 먼저 정해 주세요.')}</p>`:''}<button class="primary" data-workspace-action="meeting-wrap">${t('회의 마무리')}</button>`:''}</footer>`;
   const content=node&&!node.temporary?renderNodeContent(node,{t,esc,icon,editable:owner&&!!node.material}):'';
   const author=n=>{const c=meeting.candidates.find(c=>c.id===n?.candidateId);return c?(c.shared?t('팀이 함께 작성'):shared?t('{name}님이 적음',{name:name(c.uid)}):proposalName(c)):'';};
   // Elaboration: the solution itself is context only, and with nothing selected the panel says how the review goes.

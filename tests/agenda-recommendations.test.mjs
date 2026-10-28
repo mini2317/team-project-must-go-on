@@ -169,3 +169,16 @@ test('recommendation notices distinguish unfinished analysis from an absence of 
  const unknown=renderAgendaDeck({...ui,opening,cards:[]});assert.match(unknown,/정보가 부족/);assert.doesNotMatch(unknown,/추가로 추천할 안건을 찾지/);
  opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({...ui,opening,cards:[]}),/추천을 끝내지 못/);
 });
+
+test('direct discussion choices show each solution without a separate checkbox dialog',()=>{
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[]},cards=['A 해결법','B 해결법'].map((source,i)=>({id:'solution:'+i,definitionId:'solution-detail',main:true,topology:'solution-details-v2',title:'해결법 구체화',question:'어떻게 구현할까요?',modes:{technology:'required',effect:'optional'},source}));
+ const html=renderAgendaDeck({opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.equal((html.match(/data-workspace-action="agenda-scope"/g)||[]).length,2);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
+});
+
+test('team members can read the saved recommendations, but cannot request or queue them',async()=>{
+ const f=database(),input={projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0};let mirrored;
+ const services={recommendAgendas:async()=>({cards:[{id:'main:problem-definition',reason:'팀의 문제부터 정해요',score:.9,origin:'structure'}],programVersion:5}),live:{sync:async(_id,p)=>mirrored=p}};
+ const result=await handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input}},f.db,services);assert.deepEqual(mirrored.agendaRecommendations,result.recommendations);
+ const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
+ await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{action:'agendas.recommend',expectedUid:'member',input}},f.db,services),/소유자/);
+});

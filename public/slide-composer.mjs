@@ -22,7 +22,7 @@ export function transferSlideNode(sections,{id,from=null,to=null,index,field='no
 }
 export function mountSlideComposer(root,{value,cached,graph,sources=[],classifySlide,remember=()=>{},save,reload,copy,imageUrl,constraints={},title='',t,esc,icon}){
  let baseline=structuredClone(cached?.baseline||value||{revision:0,sections:[]}),incoming=null,refreshing=false,remoteStamp;
- let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,disposed=false,drag=null,ignoreClickUntil=0;
+ let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,pendingSave=null,disposed=false,drag=null,ignoreClickUntil=0;
  delete draft.baseline;
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
  let others=[],tell=()=>{},pointer={},queuedRemote=null;
@@ -83,12 +83,13 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   if(draft.sections.some(s=>!s.title.trim())){error=t('슬라이드 제목을 입력해 주세요.');update();throw Error(error);}
   if(incoming)throw Error(t('겹친 수정 내용을 먼저 확인해 주세요.'));
   const revision=draft.revision||0,payload={sections:structuredClone(draft.sections)};
-  saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision});if(result.outline.revision>=(draft.revision||0)){draft.revision=result.outline.revision;baseline=structuredClone(result.outline);}if(!disposed){dirty=!sameDraft(shape(draft),shape(baseline));keep();}}catch(err){error=err.message;if(reload&&!disposed&&attempt<1){try{if(receive(await reload())&&draft.revision>revision&&!incoming){error='';return;}}catch{}}throw err;}finally{saving=null;update();}})();
+  pendingSave={revision:revision+1,sections:structuredClone(payload.sections)};saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision});if(result.outline.revision>=(draft.revision||0)){draft.revision=result.outline.revision;baseline=structuredClone(result.outline);}if(!disposed){dirty=!sameDraft(shape(draft),shape(baseline));keep();}}catch(err){error=err.message;if(reload&&!disposed&&attempt<1){try{if(receive(await reload())&&draft.revision>revision&&!incoming){error='';return;}}catch{}}throw err;}finally{saving=null;pendingSave=null;update();}})();
   await saving;if(dirty&&!disposed)return flush(attempt+1);
  }
  function receive(data,prefer){
   if(!alive()||!data)return;if(drag){queuedRemote=data;return;}const latest=data.outline||{revision:0,sections:[]},changed=data.stamp!==remoteStamp;remoteStamp=data.stamp;
   if(latest.revision>(draft.revision||0)){
+   if(pendingSave&&latest.revision===pendingSave.revision&&sameDraft(latest.sections,pendingSave.sections)){baseline=structuredClone(latest);draft.revision=latest.revision;dirty=!sameDraft(shape(draft),shape(baseline));keep();return true;}
    const merged=mergeDraft(shape(baseline),shape(draft),shape(latest),prefer);
    if(merged.conflict){incoming=data;update();return false;}
    const id=draft.sections[current]?.id;draft={revision:latest.revision,sections:restore(merged.value)};baseline=structuredClone(latest);incoming=null;error='';dirty=!sameDraft(shape(draft),shape(baseline));current=Math.max(0,draft.sections.findIndex(s=>s.id===id));keep();

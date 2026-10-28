@@ -83,3 +83,4 @@ export function missingPreparation(preparation,raw,requirements){
   const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?formItems(preparation.topology):PREPARATION_ITEMS,modes=form?formPreparationItems(requirements,preparation.topology):preparationItems(requirements);
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }
+export const sharedPreparationReady=(answer,agenda)=>!!answer?.content?.trim()&&isPreparationSchema(answer?.preparation?.schema)&&!missingPreparation(answer.preparation,answer.content,{items:agendaModes(agenda)}).length;
