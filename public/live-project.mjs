@@ -4,7 +4,7 @@ const tabs={sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬�
 const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionMemo'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
 export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=liveDatabase,outline,preparation,meeting,activity}){
- let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false;
+ let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false,lastPointer=null;
  const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0&&(active()||ui.tab==='ideas'||ui.preparation?.receive),graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
  const send=()=>{timer=null;if(stopped||!mine||!joined)return;void sdk.update(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',...state,...outlineState,at:sdk.serverTimestamp()}).catch(()=>{});};
  const schedule=()=>{if(!timer)timer=setTimeout(send,80);};
@@ -31,6 +31,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
  function adopt(room){const value=rooms[room],c=graphs()[room];if(!active()||!others.length||!c||value?.meetingId!==ui.meeting.id||value.by===connection)return;try{c.receiveLayout({positions:JSON.parse(value.positions),view:JSON.parse(value.view),camera:!!ui.shareCamera});}catch{};}
  function syncRooms(){for(const c of Object.values(graphs()))c.shareLayout?.(active()&&!!others.length);if(!active()||!others.length)return;const leader=all.filter(p=>p.tab===ui.tab).sort((a,b)=>a.joinedAt-b.joinedAt||a.connection.localeCompare(b.connection))[0];for(const room of Object.keys(graphs())){if(rooms[room]?.meetingId===ui.meeting.id)adopt(room);else if(leader?.connection===connection)publish(room);}}
  const pointer=e=>{
+  lastPointer={clientX:e.clientX,clientY:e.clientY,target:e.target};
   if(!root.querySelector('.workspace-project'))return;const graph=e.target.closest?.('[data-cloud-map],[data-meeting-map]'),field=e.target.closest?.('[data-preparation-field],[data-section-title],[data-section-memo]');let element,anchor='page',key='',index=0;
   if(graph){element=graph.querySelector('[data-cloud-stage]');anchor='graph';key=graph.hasAttribute('data-meeting-map')?'meeting':'ideas';}
   else if(field){element=field;anchor=field.hasAttribute('data-preparation-field')?'preparation':field.hasAttribute('data-section-title')?'title':'memo';key=field.dataset[fields[anchor]];index=+field.dataset.index||0;}
@@ -38,7 +39,8 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;const zoom=anchor==='graph'?(graphs()[key]?.snapshot().view.zoom||1):1;
   state={anchor,key,index,x:anchor==='graph'?(e.clientX-r.left)/zoom:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:anchor==='graph'?(e.clientY-r.top)/zoom:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};if(state.x<0||state.y<0)return;schedule();
  };
- root.addEventListener('pointermove',pointer);root.ownerDocument?.addEventListener('scroll',paint,true);
+ function viewport(){paint();if(lastPointer){const target=root.ownerDocument?.elementFromPoint?.(lastPointer.clientX,lastPointer.clientY)||lastPointer.target;if(root.contains?.(target))pointer({...lastPointer,target});}}
+ root.addEventListener('pointermove',pointer);root.ownerDocument?.addEventListener('scroll',viewport,true);
  load().then(async client=>{if(stopped||!client)return;({sdk,db}=client);
   const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{others=[];paint();}));
   listen('outline',v=>{if(v)try{outline?.({revision:v.revision,sections:JSON.parse(v.sections)});}catch{}});
@@ -49,5 +51,5 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   listen('participants',v=>{const now=Date.now();all=Object.entries(v||{}).flatMap(([id,connections])=>Object.entries(connections||{}).filter(([,p])=>p&&typeof p.name==='string'&&/^#[0-9a-f]{6}$/.test(p.color)&&Object.hasOwn(tabs,p.tab)&&Number.isFinite(p.at)&&now-p.at<90000).map(([connection,p])=>({uid:id,connection,...p})));others=all.filter(p=>p.uid!==uid);paint();syncRooms();});
   mine=sdk.ref(db,`${path}/participants/${uid}/${connection}`);await sdk.onDisconnect(mine).remove();await sdk.set(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',at:sdk.serverTimestamp(),joinedAt:sdk.serverTimestamp()});joined=true;if(stopped){void sdk.remove(mine);return;}send();beat=setInterval(send,30000);paintTimer=setInterval(()=>{others=others.filter(p=>Date.now()-(p.at||0)<90000);paint();},10000);
  }).catch(()=>{});
- return {forgetCanvas(room){delete rooms[room];},publishCanvas:publish,render(next){ui=next;for(const [room,c] of Object.entries(graphs())){c.onLayout(()=>publish(room));c.onViewport?.(paint);}if(ui.outline)ui.outline.onPresence?.(next=>{outlineState={slide:next.slide||'',field:next.field||''};schedule();});else outlineState={slide:'',field:''};schedule();paint();syncRooms();},dispose(){stopped=true;offs.forEach(off=>off());clearInterval(beat);clearInterval(paintTimer);clearTimeout(timer);root.removeEventListener('pointermove',pointer);root.ownerDocument?.removeEventListener('scroll',paint,true);if(mine)void sdk.remove(mine).catch(()=>{});root.querySelector('[data-project-cursors]')?.remove();}};
+ return {forgetCanvas(room){delete rooms[room];},publishCanvas:publish,render(next){ui=next;for(const [room,c] of Object.entries(graphs())){c.onLayout(()=>publish(room));c.onViewport?.(viewport);}if(ui.outline)ui.outline.onPresence?.(next=>{outlineState={slide:next.slide||'',field:next.field||''};schedule();});else outlineState={slide:'',field:''};schedule();paint();syncRooms();},dispose(){stopped=true;offs.forEach(off=>off());clearInterval(beat);clearInterval(paintTimer);clearTimeout(timer);root.removeEventListener('pointermove',pointer);root.ownerDocument?.removeEventListener('scroll',paint,true);if(mine)void sdk.remove(mine).catch(()=>{});root.querySelector('[data-project-cursors]')?.remove();}};
 }
