@@ -29,7 +29,7 @@ export const MEMO_TOPICS=[
 // Explicit graph gaps and recorded decisions only; this is not a model recommendation.
 export function agendaCards(opening,projectType){
   opening={...opening,today:opening.today||scheduleDate()};
-  const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[],addressed=new Set(graph.nodes.filter(n=>n.agenda&&n.decision?.status==='accepted').map(n=>n.fillTarget??n.agenda.targetId));
+  const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[];
   if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
   if(projectType==='problem-solving'){
     for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
@@ -49,11 +49,7 @@ export function agendaCards(opening,projectType){
       continue;
     }
     if(node.temporary){gaps.push(node);continue;}
-    if(node.content&&node.decision?.status==='deferred'&&!addressed.has(node.id)){
-      const role=node.span?.label||CARDS.review.defaultRole,item=AGENDA_ITEMS.find(item=>item.id===role);if(!item)continue;
-      const revisit=TEMPLATES.revisit,values={content:short(node.content),...(node.reason?{reason:short(node.reason)}:{})},prompt={text:revisit.prompts[node.reason?'withReason':'plain'],values};
-      cards.push({id:`review:${node.id}`,subSession:'revisit',role,targetId:node.id,modes:{[role]:'required'},prompts:{[role]:prompt},title:revisit.title,question:prompt.text,questionValues:values,reason:node.reason||CARDS.review.reason,source:node.content,recommended:true});
-    }
+
   }
   // Empty slots go in chain order, so a solution claims the effect after it before that effect is asked alone.
   const order=HISTRON.order,others=cards.splice(0);
@@ -89,7 +85,7 @@ export function agendaCards(opening,projectType){
   }
   if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
   const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(KINEXIN.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(KINEXIN.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
-  const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()];
+  const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,...(opening.plan?.scopes?.[c.id]?{modes:opening.plan.scopes[c.id]}:{}),domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()];
   if(currentRecommendations(opening)){
     const ranked=new Map(opening.agendaRecommendations.cards.map((r,i)=>[r.id,{...r,rank:i}]));
     return unique.map(c=>ranked.has(c.id)?{...c,...ranked.get(c.id),directOnly:false,recommended:true}:{...c,recommended:false}).sort((a,b)=>(a.rank??999)-(b.rank??999));

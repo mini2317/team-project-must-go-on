@@ -33,7 +33,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
     }
   }
   // Only a deferred judgment is marked; a node without a recorded judgment is not claimed to be undecided.
-  const status=n=>['deferred','rejected'].includes(n.decision?.status)?` _(${t(n.decision.status==='rejected'?'제외':'보류')}${n.decision.reason?`: ${n.decision.reason}`:''})_`:'';
+  const status=n=>n.decision?.status==='rejected'?` _(${t(n.decision.status==='rejected'?'제외':'보류')}${n.decision.reason?`: ${n.decision.reason}`:''})_`:'';
   // Materials are cited by number in the text and listed once at the end, so the same source is one reference.
   const refs=[],refKey=m=>JSON.stringify([m.text,m.blocks?.map(b=>b.url||b.file?.path||b.file?.name||b.quote)]),cite=m=>{const key=refKey(m);let at=refs.findIndex(r=>r.key===key);if(at<0){refs.push({key,m});at=refs.length-1;}return `[${at+1}]`;};
   const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=e.usage||m.text||m.blocks?.map(b=>b.preview?.title||b.name||b.quote).find(Boolean)||t('자료');
@@ -41,7 +41,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
   const reference=(m,i)=>{const links=(m.blocks||[]).filter(b=>b.kind==='link'&&b.url).map(b=>`[${b.preview?.title||b.name||b.preview?.site||b.url}](${b.url})${b.preview?.description?` — ${b.preview.description}`:''}`),files=(m.blocks||[]).filter(b=>b.file).map(b=>`${b.file.name} (${t('첨부 파일')})`),quotes=(m.blocks||[]).filter(b=>b.quote).map(b=>`“${b.quote}”${b.source?` — ${b.source}`:''}`);
     return `${i+1}. ${[m.text,...links,...files,...quotes].filter(Boolean).join(' / ')||t('자료')}`;};
   // What earlier slides established, for an empty 마무리 slide to sum up.
-  const summary=upto=>{const said=outline.sections.slice(0,upto).flatMap(s=>s.nodeIds.map(node)).filter(n=>n&&['problem','solution','effect'].includes(role(n))&&!['deferred','rejected'].includes(n.decision?.status));
+  const summary=upto=>{const said=outline.sections.slice(0,upto).flatMap(s=>s.nodeIds.map(node)).filter(n=>n&&['problem','solution','effect'].includes(role(n))&&!n.decision?.status==='rejected');
     return ['problem','solution','effect'].map(r=>said.filter(n=>role(n)===r)).filter(l=>l.length).map(l=>`- **${t(slideLabel(role(l[0])))}**: ${l.map(n=>n.content.trim().replace(/[.]$/,'')).join(' / ')}`);};
   const slideLabel=r=>({problem:'문제',solution:'해결 방법',effect:'기대효과'})[r];
   outline.sections.forEach((section,i)=>{

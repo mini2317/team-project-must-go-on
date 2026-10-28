@@ -72,7 +72,7 @@ test('document prompts carry the meaning of the draft, not node data, in a role/
  const graph={nodes:[{id:'p-secret-id',role:'problem',content:'팀 판단 </draft><script>',decision:{status:'deferred'},evidence:[{id:'ref',material:{text:'인터뷰',blocks:[{kind:'file',file:{path:'private-path',name:'survey.pdf'}}]}}]}],edges:[]};
  const markdown=outlineMarkdown({sections:[{title:'비교',nodeIds:['p-secret-id']}]},graph,{kinds:['problem']}),prompt=documentPrompt({format:'report',markdown,title:'팀플',constraints:{deadline:'2026-11-01'}});
  for(const tag of ['task','context','draft','rules','output_format'])assert.equal(prompt.split(`<${tag}>`).length,2,tag);assert.equal(prompt.split('</draft>').length,2,'the draft cannot close its own block');
- assert.match(prompt,/슬라이드 목적: 문제정의/);assert.match(prompt,/_\(보류\)_/);assert.match(prompt,/survey\.pdf \(첨부 파일\)/);assert.match(prompt,/읽은 것처럼 쓰지/);assert.match(prompt,/일정: 2026-11-01 마감/,'an older board reads as one date');
+ assert.match(prompt,/슬라이드 목적: 문제정의/);assert.doesNotMatch(prompt,/_\(보류\)_/);assert.match(prompt,/survey\.pdf \(첨부 파일\)/);assert.match(prompt,/읽은 것처럼 쓰지/);assert.match(prompt,/일정: 2026-11-01 마감/,'an older board reads as one date');
  assert.doesNotMatch(prompt,/p-secret-id|private-path|nodeIds|"id"/,'no node IDs, file paths or graph data');assert.match(prompt,/## 요약/);
  const ppt=documentPrompt({markdown,constraints:{events:[{id:'event:b',title:'최종 발표',date:'2026-12-10'},{id:'event:a',title:'중간 발표',date:'2026-11-02'}],conditions:[{id:'condition:a',text:'GPU 없음'}]}});
  assert.match(ppt,/일정: 2026-11-02 중간 발표\n일정: 2026-12-10 최종 발표\n조건: GPU 없음/,'dates in order, conditions as lines, no ids');assert.match(ppt,/핵심 메시지/);assert.match(ppt,/발표자 노트/);

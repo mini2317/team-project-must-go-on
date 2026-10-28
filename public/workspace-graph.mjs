@@ -125,7 +125,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
-  let layout=layoutOpeningGraph(model,positions,sizes),translationLayout=false;
+  let layout=layoutOpeningGraph(model,positions,sizes),translationLayout=false,layoutChanged=()=>{},pendingLayout=null;
+  if(view.shared)for(const [id,p] of Object.entries(positions))if(layout.positions.has(id)&&Number.isFinite(p.x)&&Number.isFinite(p.y))Object.assign(layout.positions.get(id),{x:p.x,y:p.y});
   const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+(parent.width-p.width)/2;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
   // Future discussions are projections, so only real nodes keep positions between renders.
   for(const [id,p] of layout.positions)if(!model.nodes.find(n=>n.id===id)?.futureAgenda)positions[id]={...p};
@@ -176,7 +177,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       draw();easing=moving?(globalThis.requestAnimationFrame||(fn=>setTimeout(fn,16)))(step):null;};
     if(globalThis.requestAnimationFrame)easing=requestAnimationFrame(step);else{for(const [id,p] of goal)layout.positions.set(id,{...p});draw();}
   }
-  const release=e=>{if(pan){if(pan.moved)suppress=true;pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;if(!translationLayout)for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;}drag=null;};
+  const release=e=>{if(pan){if(pan.moved){suppress=true;layoutChanged();}pan=null;root.classList?.remove('is-panning');return;}if(!drag)return;if(drag.moved){const target=e.type==='pointercancel'?drag.start:drag.target;if(!translationLayout)for(const [id,p] of target)positions[id]={...p};ease(target);suppress=true;layoutChanged();}drag=null;if(pendingLayout){const next=pendingLayout;pendingLayout=null;receiveLayout(next);}};
   root.addEventListener('pointerup',release);root.addEventListener('pointercancel',release);root.addEventListener('lostpointercapture',release);
   root.addEventListener('dragstart',e=>{if(e.target.closest?.('[data-cloud-node]'))e.preventDefault();});
   root.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();suppress=false;}},{capture:true});
@@ -190,5 +191,6 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
       if(neighbors.length===1){e.preventDefault();view.focusId=neighbors[0];cards.find(c=>c.dataset.cloudNode===neighbors[0])?.click();}return;}
     const card=e.target.closest('[data-cloud-node]');if(!card||card.classList?.contains('future-discussion')||!e.shiftKey)return;e.preventDefault();const id=card.dataset.cloudNode,p=dragPosition(layout.positions.get(id),...step,1);layout.positions.set(id,p);if(!translationLayout)for(const [key,value] of layout.positions)positions[key]={...value};draw();});
   if(view.focusId){const target=cards.find(c=>c.dataset.cloudNode===view.focusId);delete view.focusId;target?.focus({preventScroll:false});}
-  return {remeasure(translated=false){translationLayout=translated;const measured=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));layout=layoutOpeningGraph(model,translated?{}:positions,measured);draw();}};
+  function receiveLayout(value){if(drag||pan){pendingLayout=value;return;}for(const [id,p] of Object.entries(value.positions||{}))if(typeof id==='string'&&id.length<=300&&Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&p.x>=0&&p.y>=0&&p.x<1000000&&p.y<1000000){const next={...layout.positions.get(id),x:p.x,y:p.y};Object.defineProperty(positions,id,{value:next,writable:true,enumerable:true,configurable:true});if(layout.positions.has(id))layout.positions.set(id,next);}draw();if(value.camera&&Number.isFinite(value.view?.zoom)&&value.view.zoom>=.1&&value.view.zoom<=2){zoom=value.view.zoom;scale();root.scrollLeft=Math.max(0,value.view.left||0);root.scrollTop=Math.max(0,value.view.top||0);}}
+  return {root,dragging:()=>!!drag||!!pan,room:root.hasAttribute?.('data-meeting-map')?'meeting':root.hasAttribute?.('data-cloud-map')?'ideas':null,onLayout(fn){layoutChanged=fn;},shareLayout(value){view.shared=value;},snapshot:()=>({positions:Object.fromEntries(Object.entries(positions).map(([id,p])=>[id,{x:p.x,y:p.y}])),view:{zoom,left:root.scrollLeft,top:root.scrollTop}}),receiveLayout,remeasure(translated=false){translationLayout=translated;const measured=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));layout=layoutOpeningGraph(model,translated&&!view.shared?{}:positions,measured);draw();}};
 }

@@ -1513,5 +1513,15 @@
   "공동 준비로 가져오기": "Use in shared preparation",
   "함께 준비한 내용": "Shared preparation",
   "팀이 함께 작성": "Written together",
-  "팀원 변경 불러오기": "Load teammate updates"
+  "팀원 변경 불러오기": "Load teammate updates",
+  "준비 범위": "Preparation scope",
+  "이 카드에 대한 판단": "Decision on this card",
+  "어떤 문제에 집중할까요?": "Which problem should we focus on?",
+  "집중할 문제 고르기": "Choose a problem to focus on",
+  "선택한 문제": "Selected problem",
+  "다른 안": "Other proposals",
+  "이 문제로 정하고 회의 마치기": "Choose this problem and finish",
+  "비교 새로고침": "Refresh comparison",
+  "각 카드의 채택 또는 제외를 먼저 정해 주세요.": "Accept or exclude each card first.",
+  "미결정": "Undecided"
 }
