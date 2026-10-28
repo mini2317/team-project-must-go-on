@@ -211,7 +211,7 @@ test('slides pull newer shared content and merge a local claim without overwriti
  const c=mountProjectData(root,{...ui,kind:'outline',graph,value,reload:async()=>structuredClone(remote),save:async input=>{saved.push(input);return {outline:{...input.value,revision:input.expectedRevision+1}};}});t.after(()=>c.dispose());await new Promise(r=>setImmediate(r));
  for(const fn of handlers.input)fn({target:{dataset:{sectionMemo:'0'},value:'내가 적은 주장',hasAttribute:()=>false}});
  remote={outline:{revision:2,sections:[{...value.sections[0],title:'팀원이 고친 제목'}]},graph,stamp:'2'};
- const click=async(dataset,attr)=>{for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset,hasAttribute:k=>k===attr}:null}});};await click({},'data-slide-refresh');
+ const click=async(dataset,attr)=>{for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset,hasAttribute:k=>k===attr}:null}});};c.receive(remote.outline);
  assert.match(root.innerHTML,/팀원이 고친 제목/);assert.match(root.innerHTML,/내가 적은 주장/);await c.flush();assert.equal(saved[0].expectedRevision,2);assert.equal(saved[0].value.sections[0].title,'팀원이 고친 제목');assert.equal(saved[0].value.sections[0].memo,'내가 적은 주장');assert.deepEqual(Object.keys(saved[0].value),['sections']);c.dispose();
 });
 
@@ -225,4 +225,16 @@ test('overlapping slide edits remain visible until the user chooses, and a teamm
  assert.match(errors.innerHTML,/수정 내용 비교/);await assert.rejects(c.flush(),/겹친 수정/);
  for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset:{slideResolve:'remote'},hasAttribute:()=>false}:null}});
  assert.match(root.innerHTML,/다른 팀원 제목/);assert.doesNotMatch(root.innerHTML,/data-slide-resolve/);assert.equal(c.dirty(),false);c.dispose();
+});
+
+test('a live echo of my own save is acknowledged once, and a failed save without a newer revision never loops',async t=>{
+ const graph={nodes:[],edges:[]},value={revision:1,sections:[{id:'section:a',title:'원래 제목',nodeIds:[]}]},handlers={};let count=0,c;
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>(handlers[n]??=[]).push(fn)};
+ c=mountProjectData(root,{...ui,kind:'outline',graph,value,save:async input=>{assert.ok(++count<=2,'no save echo loop');const outline={...input.value,revision:input.expectedRevision+1};c.receive(outline);return {outline};}});t.after(()=>c.dispose());
+ for(const fn of handlers.input)fn({target:{dataset:{sectionTitle:'0'},value:'한 번만 저장',hasAttribute:()=>false}});
+ await c.flush();assert.equal(count,1);assert.equal(c.dirty(),false);c.dispose();
+ const later={},r={...root,addEventListener:(n,fn)=>(later[n]??=[]).push(fn)};let retries=0;
+ const failed=mountProjectData(r,{...ui,kind:'outline',graph,value,reload:async()=>({outline:value,stamp:'same'}),save:async()=>{retries++;throw Error('offline');}});t.after(()=>failed.dispose());await new Promise(r=>setImmediate(r));
+ for(const fn of later.input)fn({target:{dataset:{sectionTitle:'0'},value:'저장 대기 중',hasAttribute:()=>false}});
+ await assert.rejects(failed.flush(),/offline/);assert.equal(retries,1);assert.equal(failed.dirty(),true);
 });

@@ -1,13 +1,12 @@
 import {formDraft,formSubmission,mountPreparationForm} from './preparation-form.mjs';
-import {mergeDraft} from './draft-merge.mjs';
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+import {mergeDraft,sameDraft} from './draft-merge.mjs';
 const editable=d=>Object.fromEntries(['fields','extras','parents','nodeRefs','materials','links','stage'].filter(k=>d[k]!==undefined).map(k=>[k,structuredClone(d[k])]));
 export function mountSharedPreparation(root,{answer,agenda,cacheKey,save,pull,legacy=[],changed=()=>{},...ui}){
  if(!root)return {dirty:()=>false,flush:async()=>{},ready:()=>answer?.preparation?.stage==='ready',finish:async()=>{},edit:async()=>{},dispose(){}};
  let draft=formDraft(answer,null,agenda),base=editable(draft),incoming=null,error='',timer,poll,writing=null,disposed=false,controller;
  try{const cached=JSON.parse(globalThis.localStorage?.getItem(cacheKey)||'null');if(cached?.base&&cached?.draft){const result=mergeDraft(cached.base,cached.draft,base);if(result.conflict){incoming=answer;Object.assign(draft,cached.draft);draft.revision=cached.revision;base=cached.base;}else Object.assign(draft,result.value);}}catch{}
  draft.raw=formSubmission(draft).answer;
- const dirty=()=>!same(base,editable(draft));
+ const dirty=()=>!sameDraft(base,editable(draft));
  const keep=()=>{try{if(dirty())globalThis.localStorage?.setItem(cacheKey,JSON.stringify({base,draft:editable(draft),revision:draft.revision}));else globalThis.localStorage?.removeItem(cacheKey);}catch{}};
  function status(){if(disposed)return;const el=root.querySelector('[data-shared-status]');if(!el)return;el.innerHTML=incoming?`<section class="shared-conflict" role="alert"><p>${ui.t('같은 내용을 함께 수정했어요. 어느 변경을 반영할까요?')}</p><details><summary>${ui.t('수정 내용 비교')}</summary><h4>${ui.t('내 변경')}</h4><pre>${ui.esc(formSubmission(draft).answer)}</pre><h4>${ui.t('팀원 변경')}</h4><pre>${ui.esc(incoming.content||'')}</pre></details><div><button type="button" data-shared-resolve="local">${ui.t('내 변경 반영')}</button><button type="button" data-shared-resolve="remote">${ui.t('팀원 변경 반영')}</button></div></section>`:error?`<p role="alert">${ui.esc(error)} <button type="button" class="text" data-shared-retry>${ui.t('다시 시도')}</button></p>`:'';}
  function render(){
@@ -29,10 +28,10 @@ export function mountSharedPreparation(root,{answer,agenda,cacheKey,save,pull,le
   if(incoming)throw Error(ui.t('겹친 수정 내용을 먼저 확인해 주세요.'));
   if(!dirty())return {answer:{revision:draft.revision}};
   const run=async retry=>{const input=formSubmission(draft),sent=editable(draft);if(input.answer.length>4000)throw Error(ui.t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));
-   try{const result=await save(input);base=sent;draft.revision=result.answer.revision;error='';changed(result.answer,result);keep();return result;}
+   try{const result=await save(input);base=sent;draft.revision=result.answer.revision;error='';if(!disposed){changed(result.answer,result);keep();}return result;}
    catch(err){if(!retry){const latest=await pull().catch(()=>null);if(latest&&latest.revision>draft.revision){if(!receive(latest))throw Error(ui.t('겹친 수정 내용을 먼저 확인해 주세요.'));return run(true);}}throw err;}
   };
-  writing=run(false).catch(err=>{error=ui.t(err.message);keep();status();throw err;}).finally(()=>{writing=null;if(!disposed&&dirty()&&!incoming&&!error)schedule();});
+  writing=run(false).catch(err=>{error=ui.t(err.message);if(!disposed){keep();status();}throw err;}).finally(()=>{writing=null;if(!disposed&&dirty()&&!incoming&&!error)schedule();});
   return writing;
  }
  async function flush(){let result=await write();while(!disposed&&dirty()&&!incoming)result=await write();return result;}

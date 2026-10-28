@@ -7,6 +7,7 @@ import {agendaCards} from '../functions/agendas.mjs';
 import {agendaModes,answerKey} from '../functions/project-types.mjs';
 
 test('shared drafts merge disjoint fields but overlapping text and ordered lists require a choice',()=>{
+ assert.equal(mergeDraft([{a:1,b:2}],[{b:2,a:1}],[{a:2,b:2}]).conflict,undefined,'JSON key order is not an edit');
  const base={fields:{technology:'기술',effect:'효과'},materials:[]},mine={...structuredClone(base),fields:{technology:'새 기술',effect:'효과'}},theirs={...structuredClone(base),fields:{technology:'기술',effect:'새 효과'}};
  assert.deepEqual(mergeDraft(base,mine,theirs),{value:{fields:{technology:'새 기술',effect:'새 효과'},materials:[]},conflict:false});
  theirs.fields.technology='다른 기술';assert.equal(mergeDraft(base,mine,theirs).conflict,true);
@@ -44,4 +45,14 @@ test('a shared preparation saves edits typed during an in-flight save with the n
  const type=(key,value)=>{for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:key,index:'0'},value}});};
  type('technology','공동 기술');const pending=controller.flush();type('effect','다른 팀원이 볼 효과');finish();await pending;await controller.flush();
  assert.deepEqual(saved.map(s=>s.expectedRevision),[0,1]);assert.match(saved[1].answer,/다른 팀원이 볼 효과/);assert.equal(controller.dirty(),false);controller.dispose();
+});
+
+
+test('a disposed shared editor does not erase the next editor cache when its in-flight save finishes',async t=>{
+ const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),previous=globalThis.localStorage,cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};t.after(()=>{globalThis.localStorage=previous;});
+ let form,complete;const status={innerHTML:''},root={querySelector:q=>q==='[data-shared-form]'?form:status,addEventListener(){}};
+ Object.defineProperty(root,'innerHTML',{set(){form={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}};}});
+ const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'lifecycle-test',t:x=>x,esc:String,icon:()=>'',save:input=>new Promise(r=>complete=()=>r({answer:{revision:1,content:input.answer,preparation:input.preparation}})),pull:async()=>null,changed:()=>assert.fail('an old editor never redraws the new one')});
+ for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:'technology',index:'0'},value:'저장 중인 기술'}});
+ const pending=c.flush();c.dispose();cache.set('lifecycle-test','next editor pending content');complete();await pending;assert.equal(cache.get('lifecycle-test'),'next editor pending content');
 });

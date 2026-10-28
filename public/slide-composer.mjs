@@ -1,4 +1,4 @@
-import {mergeDraft} from './draft-merge.mjs';
+import {mergeDraft,sameDraft} from './draft-merge.mjs';
 import {documentPrompt} from './document-prompt.mjs';
 import {outlineMarkdown} from './outline-markdown.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
@@ -22,10 +22,10 @@ export function transferSlideNode(sections,{id,from=null,to=null,index,field='no
 }
 export function mountSlideComposer(root,{value,cached,graph,sources=[],classifySlide,remember=()=>{},save,reload,copy,imageUrl,constraints={},title='',t,esc,icon}){
  let baseline=structuredClone(cached?.baseline||value||{revision:0,sections:[]}),incoming=null,refreshing=false,remoteStamp;
- let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,sequence=0,disposed=false,drag=null,ignoreClickUntil=0;
+ let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,disposed=false,drag=null,ignoreClickUntil=0;
  delete draft.baseline;
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
- let others=[],tell=()=>{},pointer={};
+ let others=[],tell=()=>{},pointer={},queuedRemote=null;
  const alive=()=>!disposed&&root.isConnected!==false,node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed);
  const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
  const context=n=>{if(n.role==='problem')return '';const seen=new Set([n.id]);let layer=[n.id];for(let depth=0;depth<3;depth++){layer=[...new Set(graph.edges.filter(e=>!e.memo).flatMap(e=>layer.includes(e.from)?[e.to]:layer.includes(e.to)?[e.from]:[]))].filter(id=>!seen.has(id));layer.forEach(id=>seen.add(id));const problems=layer.map(node).filter(n=>n?.role==='problem');if(problems.length)return problems.map(n=>n.content).join(' / ');}return '';};
@@ -67,7 +67,7 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
  function fitTitle(){const el=root.querySelector('[data-section-title]');if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}}
  function loadImages(){for(const img of root.querySelectorAll('img[data-storage-src]'))imageUrl?.(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});}
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(()=>{});},600);}
- function changed(){dirty=true;sequence++;error='';keep();update();schedule();askLater();}
+ function changed(){dirty=true;error='';keep();update();schedule();askLater();}
  function askLater(){clearTimeout(kindTimer);if(classifySlide)kindTimer=setTimeout(askKinds,1000);}
  async function askKinds(){
   for(const [i,s] of draft.sections.entries()){
@@ -82,16 +82,16 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   clearTimeout(timer);if(saving){await saving;if(dirty&&!disposed)return flush(attempt+1);return;}if(!dirty||disposed)return;
   if(draft.sections.some(s=>!s.title.trim())){error=t('슬라이드 제목을 입력해 주세요.');update();throw Error(error);}
   if(incoming)throw Error(t('겹친 수정 내용을 먼저 확인해 주세요.'));
-  const mark=sequence,revision=draft.revision||0,payload={sections:structuredClone(draft.sections)};
-  saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision});draft.revision=result.outline.revision;baseline=structuredClone(result.outline);if(!disposed){dirty=sequence!==mark;keep();}}catch(err){error=err.message;if(reload&&!disposed&&attempt<1){try{if(receive(await reload())&&!incoming){error='';return;}}catch{}}throw err;}finally{saving=null;update();}})();
-  await saving;if(dirty&&!disposed)return flush();
+  const revision=draft.revision||0,payload={sections:structuredClone(draft.sections)};
+  saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision});if(result.outline.revision>=(draft.revision||0)){draft.revision=result.outline.revision;baseline=structuredClone(result.outline);}if(!disposed){dirty=!sameDraft(shape(draft),shape(baseline));keep();}}catch(err){error=err.message;if(reload&&!disposed&&attempt<1){try{if(receive(await reload())&&draft.revision>revision&&!incoming){error='';return;}}catch{}}throw err;}finally{saving=null;update();}})();
+  await saving;if(dirty&&!disposed)return flush(attempt+1);
  }
  function receive(data,prefer){
-  if(!alive()||!data||drag)return;const latest=data.outline||{revision:0,sections:[]},changed=data.stamp!==remoteStamp;remoteStamp=data.stamp;
+  if(!alive()||!data)return;if(drag){queuedRemote=data;return;}const latest=data.outline||{revision:0,sections:[]},changed=data.stamp!==remoteStamp;remoteStamp=data.stamp;
   if(latest.revision>(draft.revision||0)){
    const merged=mergeDraft(shape(baseline),shape(draft),shape(latest),prefer);
    if(merged.conflict){incoming=data;update();return false;}
-   const id=draft.sections[current]?.id;draft={revision:latest.revision,sections:restore(merged.value)};baseline=structuredClone(latest);incoming=null;error='';dirty=JSON.stringify(shape(draft))!==JSON.stringify(shape(baseline));sequence++;current=Math.max(0,draft.sections.findIndex(s=>s.id===id));keep();
+   const id=draft.sections[current]?.id;draft={revision:latest.revision,sections:restore(merged.value)};baseline=structuredClone(latest);incoming=null;error='';dirty=!sameDraft(shape(draft),shape(baseline));current=Math.max(0,draft.sections.findIndex(s=>s.id===id));keep();
   }else if(!changed)return;
   graph=data.graph||graph;sources=data.sources||sources;constraints=data.constraints||constraints;
   if(!drag){const active=root.ownerDocument?.activeElement,key=active?.hasAttribute?.('data-section-title')?'data-section-title':active?.hasAttribute?.('data-section-memo')?'data-section-memo':null,start=active?.selectionStart,end=active?.selectionEnd;render();if(key){const input=root.querySelector(`[${key}="${current}"]`);input?.focus();if(Number.isInteger(start))input?.setSelectionRange?.(start,end);}}
@@ -121,7 +121,7 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   if(el.hasAttribute('data-section-add')){if(addSlide()){changed();render();root.querySelector('[data-section-title]')?.focus();}return;}
   if(el.dataset.sectionRemove!==undefined){draft.sections.splice(+el.dataset.sectionRemove,1);changed();render();}
  });
- function clearDrag(){if(!drag)return;drag.ghost?.remove();drag.target?.classList.remove('is-drop-target');root.classList?.remove('is-node-dragging');drag=null;}
+ function clearDrag(){if(!drag)return;drag.ghost?.remove();drag.target?.classList.remove('is-drop-target');root.classList?.remove('is-node-dragging');drag=null;if(queuedRemote){const data=queuedRemote;queuedRemote=null;queueMicrotask(()=>receive(data));}}
  root.addEventListener('pointerdown',e=>{const card=e.target.closest?.('[data-slide-drag]');if(!card||e.button!==0||e.pointerType==='touch'&&!card.classList.contains('order-grip'))return;const control=e.target.closest('button,input,textarea');if(control&&control!==card&&!control.hasAttribute('data-slide-drag')&&!control.hasAttribute('data-slide-source'))return;drag={card,id:card.dataset.slideDrag,field:card.dataset.dragField||'nodeIds',from:card.dataset.from===undefined?null:+card.dataset.from,x:e.clientX,y:e.clientY,pointer:e.pointerId};});
  root.addEventListener('pointermove',e=>{if(!drag)return;if(e.buttons===0){clearDrag();return;}if(!drag.ghost&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;e.preventDefault();if(!drag.ghost){drag.card.setPointerCapture?.(e.pointerId);drag.ghost=drag.card.cloneNode(true);drag.ghost.classList.add('slide-drag-ghost');root.append(drag.ghost);root.classList.add('is-node-dragging');}drag.ghost.style.left=`${e.clientX+12}px`;drag.ghost.style.top=`${e.clientY+12}px`;drag.target?.classList.remove('is-drop-target');drag.target=root.ownerDocument.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slide-drop]');if(drag.target&&root.contains(drag.target))drag.target.classList.add('is-drop-target');});
  root.addEventListener('pointerup',e=>{
