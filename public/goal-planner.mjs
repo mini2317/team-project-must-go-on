@@ -1,52 +1,54 @@
-import {newGoal,GOAL_PRESETS,PROJECT_PURPOSES} from '../functions/goal-planning.mjs';
+import {GOAL_TOPICS,newGoal} from '../functions/goal-planning.mjs';
 import {scheduleOf,validDate,addEvents} from '../functions/schedule.mjs';
 import {mountScheduleImport} from './schedule-import.mjs';
 
-export function mountGoalPlanner(root,{opening,owner,cached,remember=()=>{},save,suggest,creation=false,projectPurpose=false,onBack,onCancel,onBusy=()=>{},t,esc,icon}){
+export function mountGoalPlanner(root,{opening,owner,cached,remember=()=>{},save,creation=false,projectPurpose=false,onBack,onCancel,onBusy=()=>{},t,esc,icon}){
  if(!root)return {dispose(){},dirty:()=>false};
  const state=cached||{board:structuredClone(scheduleOf(opening.board)),revision:opening.board?.revision||0,editId:null};
- const choosingPurpose=creation||projectPurpose;state.kind??=state.board.purpose||null;
  const original=state.board.goals?.find(g=>g.id===state.editId);
- state.purpose??={id:original?.id||'plan:'+crypto.randomUUID(),title:original?.title||'',eventId:original?.eventId||null};
- state.events??=structuredClone(state.board.events);const event=state.board.events.find(e=>e.id===state.purpose.eventId);let busy=false,error='',disposed=false;
- const descriptions={proposal:'해결할 문제와 해결 방향을 정합니다.',implementation:'구현 방식과 사용할 기술을 정합니다.',mvp:'핵심 기능을 직접 구현합니다.'};
- const choices=()=>`<fieldset class="project-purpose-choices" aria-labelledby="purpose-question">${PROJECT_PURPOSES.map(kind=>`<label><input type="radio" name="projectPurpose" data-purpose-kind value="${kind}" ${state.kind===kind?'checked':''}><span><strong>${t(GOAL_PRESETS[kind].title)}</strong><small>${t(descriptions[kind])}</small></span></label>`).join('')}</fieldset>`;
+ state.purpose??={id:original?.id||'plan:'+crypto.randomUUID(),eventId:original?.eventId||null};
+ state.checks??=structuredClone(original?.checks||(projectPurpose&&state.board.purpose?newGoal(state.board.purpose,'').checks:[]));state.events??=structuredClone(state.board.events);state.targets??={};state.goalIds??={};
+ const event=state.board.events.find(e=>e.id===state.purpose.eventId);let busy=false,error='',disposed=false;
  const keep=()=>remember(structuredClone(state));
+ const checkChoices=(checks,eventId='')=>`<div class="goal-check-choices" role="group" aria-label="${t(eventId||event?'이때까지 무엇을 해냈으면 좋겠나요?':'프로젝트 전체 목표')}">${Object.entries(GOAL_TOPICS).map(([type,label])=>`<button type="button" data-goal-check="${type}" data-goal-event="${esc(eventId)}" aria-pressed="${checks.some(c=>c.type===type)}">${t(label)}</button>`).join('')}</div>${checks.some(c=>c.type==='custom')?`<input class="goal-custom" data-goal-custom data-goal-event="${esc(eventId)}" maxlength="200" aria-label="${t('직접 정한 목표')}" placeholder="${t('예: 실제 기기에서 핵심 기능 시연')}" value="${esc(checks.find(c=>c.type==='custom').text||'')}">`:''}`;
  function render(){
   if(disposed)return;
-  root.innerHTML=`<section class="goal-editor purpose-editor"><header>${event?`<p class="purpose-context">${esc(event.title)} / ${esc(event.date)}</p>`:''}<h3 id="purpose-question">${t(event?'이때까지 무엇을 해낼 수 있으면 좋을까요?':choosingPurpose?'어떤 결과물을 만드나요?':'무엇을 해낼 수 있으면 좋을까요?')}</h3></header>${owner?`${choosingPurpose?choices():`<textarea class="purpose-input" data-goal-title maxlength="100" rows="3" aria-labelledby="purpose-question" placeholder="${t('예: 해결법이 왜 필요하고 어떻게 구현할 수 있는지 설명할 수 있어요.')}">${esc(state.purpose.title)}</textarea>`}${creation?`<section class="purpose-dates"><header><h4>${t('발표와 제출 일정')}</h4><button type="button" class="text goal-import" data-goal-import>${icon('file')}${t('PDF에서 가져오기')}</button></header>${state.events.map((e,i)=>`<div class="purpose-date-row"><label>${t('일정 이름')}<input data-purpose-event="${i}" data-event-key="title" maxlength="100" value="${esc(e.title)}" placeholder="${t('예: 중간 발표')}"></label><label>${t('날짜')}<input type="date" data-purpose-event="${i}" data-event-key="date" value="${esc(e.date)}"></label><button type="button" class="icon-button" data-purpose-remove="${i}" aria-label="${esc(t('{name} 빼기',{name:e.title||t('일정')}))}">${icon('close')}</button></div>`).join('')}<button type="button" class="text goal-add-entry" data-purpose-add ${state.events.length>=30?'disabled':''}>${icon('plus')}${t('일정 추가')}</button></section>`:''}${error?`<p class="goal-error" role="alert">${esc(error)}</p>`:''}<footer><button type="button" class="${creation?'goal-previous':'text'}" ${creation?'data-goal-back':'data-goal-cancel'}>${creation?icon('back'):''}${t(creation?'이전':'취소')}</button><button type="button" class="primary" data-goal-save>${t(busy?(choosingPurpose?'저장 중…':'목적을 살펴보는 중…'):creation?'만들기':'저장')}${busy?'':icon('next')}</button></footer>`:`<p>${t('프로젝트 소유자가 목표를 정하면 여기서 확인할 수 있어요.')}</p>`}<div data-goal-import-host></div></section>`;
+  const dates=`<div class="purpose-dates"><button type="button" class="text goal-import" data-goal-import>${icon('file')}${t('PDF에서 가져오기')}</button>${state.events.map((e,i)=>`<section class="creation-date-goal"><div class="purpose-date-row"><label>${t('일정 이름')}<input data-purpose-event="${i}" data-event-key="title" maxlength="100" value="${esc(e.title)}" placeholder="${t('예: 중간 발표')}"></label><label>${t('날짜')}<input type="date" data-purpose-event="${i}" data-event-key="date" value="${esc(e.date)}"></label><button type="button" class="icon-button" data-purpose-remove="${i}" aria-label="${esc(t('{name} 빼기',{name:e.title||t('일정')}))}">${icon('close')}</button></div><h4>${t('이때까지 무엇을 해냈으면 좋겠나요?')}</h4>${checkChoices(state.targets[e.id]||[],e.id)}</section>`).join('')}${!state.events.length?`<p class="creation-dates-empty">${t('일정은 나중에 추가해도 괜찮아요.')}</p>`:''}<button type="button" class="text goal-add-entry" data-purpose-add ${state.events.length>=30?'disabled':''}>${icon('plus')}${t('일정 추가')}</button></div>`;
+  root.innerHTML=`<section class="goal-editor purpose-editor"><header>${!creation&&event?`<p class="purpose-context">${esc(event.title)} / ${esc(event.date)}</p>`:''}<h3 id="purpose-question">${t(creation?'일정과 목표':event?'이때까지 무엇을 해냈으면 좋겠나요?':'프로젝트에서 무엇을 해냈으면 좋겠나요?')}</h3></header>${owner?`${creation?`<section class="creation-project-goal"><h4>${t('프로젝트 전체 목표')}</h4>${checkChoices(state.checks)}</section>${dates}`:checkChoices(state.checks)}${error?`<p class="goal-error" role="alert">${esc(error)}</p>`:''}<footer><button type="button" class="${creation?'goal-previous':'text'}" ${creation?'data-goal-back':'data-goal-cancel'}>${creation?icon('back'):''}${t(creation?'이전':'취소')}</button><button type="button" class="primary" data-goal-save>${t(busy?'저장 중…':creation?'만들기':'저장')}${busy?'':icon('next')}</button></footer>`:`<p>${t('프로젝트 소유자가 목표를 정하면 여기서 확인할 수 있어요.')}</p>`}<div data-goal-import-host></div></section>`;
   if(busy)root.querySelectorAll('button,input,textarea,select').forEach(el=>el.disabled=true);
  }
+ const titleOf=checks=>checks.map(c=>c.text||GOAL_TOPICS[c.type]).join(', ').slice(0,100);
+ const goal=(checks,id,eventId)=>({id,kind:'purpose',title:titleOf(checks),eventId,checks:structuredClone(checks)});
  async function persist(){
-  const title=state.purpose.title.trim(),events=state.events.filter(e=>e.title.trim()||e.date);
-  if(!choosingPurpose&&!title||events.some(e=>!e.title.trim()||!validDate(e.date))){error=t('목적과 일정의 이름, 날짜를 확인해 주세요.');render();return;}
-  const board=structuredClone(state.board);board.goals=(board.goals||[]).filter(g=>g.id!==original?.id);board.events=events.map(e=>({...e,title:e.title.trim()}));
-  if(choosingPurpose)board.purpose=state.kind||null;
-  busy=true;onBusy(true);error='';render();
-  try{
-   if(!choosingPurpose&&title){
-    const unchanged=original?.title===title;
-    let goal=unchanged&&original.checks.length?structuredClone(original):newGoal('purpose',state.purpose.id);
-    if(!unchanged||!goal.checks.length){
-     // Keep failed or ambiguous interpretation empty rather than inventing a checklist.
-     if(state.interpreted?.title!==title){let checks=[];try{checks=(await suggest(title)).checks;}catch{}if(disposed)return;state.interpreted={title,checks};keep();}
-     goal.checks=state.interpreted.checks.map(type=>({type,required:true,scope:'all'}));
-    }
-    goal.title=title;goal.eventId=state.purpose.eventId||(creation&&events.length===1?events[0].id:null);if(goal.eventId!==original?.eventId)goal.checks.forEach(c=>delete c.confirmation);board.goals.push(goal);
-   }
-   if(!projectPurpose)board.focusGoalId=board.goals.some(g=>g.id===state.board.focusGoalId)?state.board.focusGoalId:board.goals[0]?.id||null;
-   const result=await save({kind:'board',value:board,expectedRevision:state.revision});if(!disposed){state.board=structuredClone(scheduleOf(result.board));state.revision=result.board.revision;remember(null);onCancel?.();}
-  }catch(err){if(!disposed)error=err.message;}finally{busy=false;if(!disposed){onBusy(false);render();}}
+  const events=state.events.filter(e=>e.title.trim()||e.date||state.targets[e.id]?.length),checks=creation?[...state.checks,...events.flatMap(e=>state.targets[e.id]||[])]:state.checks;
+  if(!creation&&!checks.length||checks.some(c=>c.type==='custom'&&!c.text?.trim())){error=t('목표를 고르고 직접 정한 조건을 확인해 주세요.');render();return;}
+  if(events.some(e=>!e.title.trim()||!validDate(e.date))){error=t('일정의 이름과 날짜를 확인해 주세요.');render();return;}
+  const board=structuredClone(state.board);board.events=events.map(e=>({...e,title:e.title.trim()}));
+  board.goals=(board.goals||[]).filter(g=>g.id!==original?.id);
+  if(creation){
+   if(state.checks.length)board.goals.push(goal(state.checks,state.purpose.id,null));
+   for(const e of events){const selected=state.targets[e.id]||[];if(selected.length){state.goalIds[e.id]??='plan:'+crypto.randomUUID();board.goals.push(goal(selected,state.goalIds[e.id],e.id));}}
+   board.focusGoalId=board.goals.find(g=>g.eventId)?.id||board.goals[0]?.id||null;
+  }else{
+   const value=original?{...structuredClone(original),checks:structuredClone(state.checks)}:goal(state.checks,state.purpose.id,state.purpose.eventId||null);
+   if(original?.kind==='purpose'&&original.title===titleOf(original.checks))value.title=titleOf(state.checks);
+   value.eventId=state.purpose.eventId||null;if(value.eventId!==original?.eventId)value.checks.forEach(c=>delete c.confirmation);board.goals.push(value);board.focusGoalId=value.id;if(projectPurpose)board.purpose=null;
+  }
+  if(board.goals.length>10){error=t('목표는 10개까지 정할 수 있어요.');render();return;}
+  busy=true;onBusy(true);error='';keep();render();
+  try{const result=await save({kind:'board',value:board,expectedRevision:state.revision});if(!disposed){state.board=structuredClone(scheduleOf(result.board));state.revision=result.board.revision;remember(null);onCancel?.();}}
+  catch(err){if(!disposed)error=err.message;}finally{busy=false;if(!disposed){onBusy(false);render();}}
  }
- function input(e){const el=e.target;if(el.hasAttribute('data-purpose-kind'))state.kind=el.value;else if(el.hasAttribute('data-goal-title'))state.purpose.title=el.value;else if(el.dataset.purposeEvent!==undefined)state.events[+el.dataset.purposeEvent][el.dataset.eventKey]=el.value;else return;keep();}
- function changed(e){if(e.target.hasAttribute('data-purpose-kind'))input(e);else if(e.target.dataset.purposeEvent!==undefined){input(e);render();}}
+ const checksFor=el=>el.dataset.goalEvent?(state.targets[el.dataset.goalEvent]??=[]):state.checks;
+ function input(e){const el=e.target;if(el.hasAttribute('data-goal-custom'))checksFor(el).find(c=>c.type==='custom').text=el.value;else if(el.dataset.purposeEvent!==undefined)state.events[+el.dataset.purposeEvent][el.dataset.eventKey]=el.value;else return;keep();}
  async function click(e){const el=e.target.closest('button');if(!el||!root.contains(el)||busy)return;e.stopPropagation();if(!owner)return;
+  if(el.dataset.goalCheck){const checks=checksFor(el),type=el.dataset.goalCheck,i=checks.findIndex(c=>c.type===type);if(i>=0)checks.splice(i,1);else checks.push(structuredClone((!creation&&original?.checks.find(c=>c.type===type))||{type,required:true,scope:'all',...(type==='custom'?{text:''}:{})}));keep();error='';render();root.querySelector(`[data-goal-check="${type}"][data-goal-event="${el.dataset.goalEvent||''}"]`)?.focus();return;}
   if(el.hasAttribute('data-goal-back')){keep();onBack();return;}if(el.hasAttribute('data-goal-cancel')){onCancel?.();return;}
   if(el.hasAttribute('data-goal-save')){await persist();return;}
   if(el.hasAttribute('data-purpose-add')){state.events.push({id:'event:'+crypto.randomUUID(),title:'',date:''});keep();render();return;}
-  if(el.dataset.purposeRemove!==undefined){const [removed]=state.events.splice(+el.dataset.purposeRemove,1);if(state.purpose.eventId===removed.id)state.purpose.eventId=null;keep();render();return;}
+  if(el.dataset.purposeRemove!==undefined){const [removed]=state.events.splice(+el.dataset.purposeRemove,1);delete state.targets[removed.id];delete state.goalIds[removed.id];keep();render();return;}
   if(el.hasAttribute('data-goal-import'))mountScheduleImport(root.querySelector('[data-goal-import-host]'),{t,esc,icon,onAdd:events=>{if(disposed)return;state.events=addEvents(state.events,events);keep();error='';render();}});
  }
- root.addEventListener('input',input);root.addEventListener('change',changed);root.addEventListener('click',click);render();
- return {dirty:()=>choosingPurpose?state.kind!==(state.board.purpose||null)||JSON.stringify(state.events)!==JSON.stringify(state.board.events):state.purpose.title!==(original?.title||'')||JSON.stringify(state.events)!==JSON.stringify(state.board.events)||state.purpose.eventId!==(original?.eventId||null),dispose(){disposed=true;root.removeEventListener('input',input);root.removeEventListener('change',changed);root.removeEventListener('click',click);}};
+ root.addEventListener('input',input);root.addEventListener('click',click);render();
+ return {dirty:()=>JSON.stringify(state.events)!==JSON.stringify(state.board.events)||(creation?Object.values(state.targets).some(c=>c.length):JSON.stringify(state.checks)!==JSON.stringify(original?.checks||[])),dispose(){disposed=true;root.removeEventListener('input',input);root.removeEventListener('click',click);}};
 }

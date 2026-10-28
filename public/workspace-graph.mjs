@@ -26,7 +26,7 @@ export function futureDiscussionGraph(graph,opening,projectType){
   if(card.fills)for(const target of card.targetIds||[card.targetId])if(graph.nodes.some(n=>n.id===target&&n.temporary))replaced.set(target,id);
  }
  const edges=graph.edges.map(e=>({...e,from:replaced.get(e.from)||e.from,to:replaced.get(e.to)||e.to,...(replaced.has(e.from)||replaced.has(e.to)?{future:true,direction:edgeDirection(graph,e)}:{})})).filter(e=>e.from!==e.to);
- for(const n of nodes){if(n.futureAgenda.fills)continue;const anchor=graph.nodes.find(p=>p.id===n.futureAgenda.targetId)||graph.nodes.find(p=>!p.temporary&&nodeRole(p)==='problem');if(anchor)edges.push({from:anchor.id,to:n.id,future:true,direction:n.definition.future.direction});}
+ for(const n of nodes){if(n.futureAgenda.fills)continue;const anchor=graph.nodes.find(p=>p.id===n.futureAgenda.targetId);if(anchor)edges.push({from:anchor.id,to:n.id,future:true,direction:n.definition.future.direction});}
  return {base:graph,nodes:[...graph.nodes.filter(n=>!replaced.has(n.id)),...nodes],edges:[...new Map(edges.map(e=>[e.from+'>'+e.to,e])).values()]};
 }
 export function trimGraphSpace(positions){

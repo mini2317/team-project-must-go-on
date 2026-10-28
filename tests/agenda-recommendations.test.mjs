@@ -56,7 +56,7 @@ test('rename is owner-only and revision-checked, preserving all project contents
  await assert.rejects(handleWorkspace(req('owner','덮어쓸 이름'),f.db),/바뀌었습니다/);
 });
 test('recommendations expire when graph, schedule or meeting changes and the deck offers a manual path',()=>{
- const opening=fixture();opening.agendaRecommendations={programVersion:4,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
+ const opening=fixture();opening.agendaRecommendations={programVersion:5,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
  const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/검토할 내용/);
  for(const key of ['map','board']){opening[key].revision++;assert.equal(currentRecommendations(opening),false);opening[key].revision--;}
  opening.meeting={id:'new',revision:0};assert.equal(currentRecommendations(opening),false);
@@ -64,7 +64,7 @@ test('recommendations expire when graph, schedule or meeting changes and the dec
 
 test('successful recommendations cache by state, explicit refresh reruns, and returned metadata does not choose an agenda',async()=>{
  const f=database({name:'이름'}),req=(extra={})=>({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input:{projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0,...extra}}});let calls=0;
- const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],model:'jev-1.13.0',programId:'agenda-priority',programVersion:4,fallback:false,evaluated:1,available:1};}};
+ const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],model:'jev-1.13.0',programId:'agenda-priority',programVersion:5,fallback:false,evaluated:1,available:1};}};
  const a=await handleWorkspace(req(),f.db,services);assert.equal(a.recommendations.cards.length,1);assert.equal((await handleWorkspace(req(),f.db,services)).cached,true);assert.equal(calls,1);await handleWorkspace(req({force:true}),f.db,services);assert.equal(calls,2);assert.equal(f.data.get(`tmgo_projects/${f.id}`).openingAgenda,undefined);
  await assert.rejects(handleWorkspace(req({force:'yes'}),f.db,services),/추천 요청/);
 });
@@ -103,7 +103,7 @@ test('document composition is its own domain, shares semantic claims and slide o
  const f=database({openingSharedMappings:Object.fromEntries(o.sharedMappings.map(m=>[m.id,m])),agendaPlan:{revision:0,choices:{}}});await assert.rejects(handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.choose',expectedUid:'owner',input:{projectId:f.id,cardId:'compose:outline',choice:'queued',expectedRevision:0}}},f.db),/안건을 다시/);
 });
 test('recommendations expire when slide structure or service calendar changes',()=>{
- const o=fixture();o.agendaRecommendations={programVersion:4,outlineRevision:0,cards:[],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.equal(currentRecommendations(o),true);o.outline={revision:1};assert.equal(currentRecommendations(o),false);o.outline=null;o.agendaRecommendations.today='2020-01-01';assert.equal(currentRecommendations(o),false);
+ const o=fixture();o.agendaRecommendations={programVersion:5,outlineRevision:0,cards:[],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.equal(currentRecommendations(o),true);o.outline={revision:1};assert.equal(currentRecommendations(o),false);o.outline=null;o.agendaRecommendations.today='2020-01-01';assert.equal(currentRecommendations(o),false);
 });
 
 test('future discussions are view-only, replace rather than duplicate gaps, and use KINEXIN layout and panel declarations',async()=>{
@@ -140,14 +140,32 @@ test('bounded selection agrees with independent exhaustive enumeration across ov
 test('recommendations and direct choices are distinct accessible tabs with one shared selection',()=>{
  const ui={owner:true,t:x=>x,esc:x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''},cards=[{id:'main',definitionId:'problem-definition',main:true,topology:'problem-branches-v3',title:'문제정의',question:'문제?'},{id:'verify:p',subSession:'verify-problem',role:'problem',title:'<script>검증</script>',question:'확인?',source:'우리 문제',recommended:true}];
  const recommended=renderAgendaDeck({...ui,cards});assert.match(recommended,/role="tab" id="agenda-view-recommended" aria-selected="true"/);assert.match(recommended,/role="tabpanel" aria-labelledby="agenda-view-recommended"/);assert.match(recommended,/agenda-card /);assert.doesNotMatch(recommended,/agenda-direct-list/);
- const direct=renderAgendaDeck({...ui,cards,browsing:true,choices:{'verify:p':'queued'}});assert.match(direct,/id="agenda-view-all" aria-selected="true"/);assert.match(direct,/agenda-direct-list/);assert.doesNotMatch(direct,/class="agenda-card /);assert.match(direct,/data-id="verify:p" disabled/);assert.match(direct,/고른 주제/);assert.match(direct,/<small data-content-text>우리 문제<\/small>/);assert.match(direct,/&lt;script&gt;/);assert.doesNotMatch(direct,/<script>/);for(const html of [recommended,direct])assert.ok(html.indexOf('data-workspace-action="agendas-recommend"')<html.indexOf('class="agenda-view-tabs"'));const empty=renderAgendaDeck({...ui,cards:[{...cards[1],recommended:false}]});assert.doesNotMatch(empty,/class="agenda-card /);assert.match(empty,/아직 추천받은 안건/);
+ const direct=renderAgendaDeck({...ui,cards,browsing:true,choices:{'verify:p':'queued'}});assert.match(direct,/id="agenda-view-all" aria-selected="true"/);assert.match(direct,/agenda-direct-list/);assert.doesNotMatch(direct,/class="agenda-card /);assert.match(direct,/data-id="verify:p" disabled/);assert.match(direct,/고른 주제/);assert.match(direct,/<small data-content-text>우리 문제<\/small>/);assert.match(direct,/&lt;script&gt;/);assert.doesNotMatch(direct,/<script>/);for(const html of [recommended,direct])assert.ok(html.indexOf('data-workspace-action="agendas-recommend"')<html.indexOf('class="agenda-view-tabs"'));const empty=renderAgendaDeck({...ui,cards:[{...cards[1],recommended:false}]});assert.doesNotMatch(empty,/class="agenda-card /);assert.match(empty,/안건 추천을 누르면/);
 });
 
 test('recommendations after a completed meeting remain current and a cache missing the published revision is regenerated',async()=>{
  const f=database({openingSharedRevision:3}),request={auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input:{projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0}}};let calls=0;
- const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'문제를 다시 검토',score:.8,origin:'jev'}],programId:'agenda-priority',programVersion:4,fallback:false};}};
+ const services={recommendAgendas:async()=>{calls++;return {cards:[{id:'main:problem-definition',reason:'문제를 다시 검토',score:.8,origin:'jev'}],programId:'agenda-priority',programVersion:5,fallback:false};}};
  const result=await handleWorkspace(request,f.db,services);assert.equal(result.recommendations.sharedRevision,3);const opening={sharedRevision:3,agendaRecommendations:result.recommendations};assert.equal(currentRecommendations(opening),true);
  assert.equal((await handleWorkspace(request,f.db,services)).cached,true);assert.equal(calls,1);
  delete f.data.get(`tmgo_projects/${f.id}`).agendaRecommendations.sharedRevision;const repaired=await handleWorkspace(request,f.db,services);assert.equal(repaired.recommendations.sharedRevision,3);assert.equal(calls,2);assert.ok(!repaired.cached);
  assert.equal(currentRecommendations({...opening,sharedRevision:4}),false,'newly published decisions invalidate earlier recommendations');
+});
+
+
+test('future view shows every supported candidate independently of goal relevance or uncertain semantics, and document composition has no claim edge',async()=>{
+ const {futureAgendas}=await import('../functions/agendas.mjs'),{futureDiscussionGraph,sharedGraph}=await import('../public/workspace-graph.mjs');
+ const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution');
+ const agenda={targetId:solution.id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);d.fields.technology='기존 모델 활용';o.sharedMappings.push(saved(d,'detail',agenda));
+ o.board.goals=[{id:'plan:test',title:'발표 준비',checks:[{type:'slides',required:true,scope:'all'}]}];
+ const cards=agendaCards(o,'problem-solving').filter(c=>!c.id.startsWith('memo:')),future=futureAgendas(o,'problem-solving');
+ assert.deepEqual(new Set(future.map(c=>c.id)),new Set(cards.map(c=>c.id)));assert.ok(future.some(c=>c.semanticCheck&&!c.recommended));assert.ok(future.some(c=>c.goal&&!c.goal.checks.length));
+ const graph=futureDiscussionGraph(sharedGraph(o,'problem-solving'),o,'problem-solving'),composition=graph.nodes.find(n=>n.futureAgenda?.action==='outline');assert.ok(composition);assert.ok(!graph.edges.some(e=>e.from===composition.id||e.to===composition.id));
+ for(const n of graph.nodes.filter(n=>n.futureAgenda?.targetId&&!n.futureAgenda.fills))assert.ok(graph.edges.some(e=>e.from===n.futureAgenda.targetId&&e.to===n.id));
+});
+
+test('recommendation notices distinguish unfinished analysis from an absence of useful discussions',()=>{
+ const opening={agendaRecommendations:{programVersion:5,mapRevision:0,boardRevision:0,meetingRevision:0,outlineRevision:0,meetingId:null,cards:[],solver:{decisions:[{id:'a',blockedBy:['need-unknown']}]}}},ui={owner:true,t:x=>x,esc:String,icon:()=>''};
+ const unknown=renderAgendaDeck({...ui,opening,cards:[]});assert.match(unknown,/정보가 부족/);assert.doesNotMatch(unknown,/추가로 추천할 안건을 찾지/);
+ opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({...ui,opening,cards:[]}),/추천을 끝내지 못/);
 });
