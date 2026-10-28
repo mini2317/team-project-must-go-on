@@ -118,3 +118,9 @@ test('the nearest unfinished dated goal takes precedence over a global goal or a
  o.board.events=[{id:'event:late',title:'최종 발표',date:'2026-12-04'},{id:'event:near',title:'중간 발표',date:'2026-10-29'}];o.board.goals=[global,late,near];o.board.focusGoalId=late.id;assert.equal(activeGoal(o).id,near.id);
  o.today='2026-11-01';assert.equal(activeGoal(o).id,late.id);o.today='2026-12-05';o.board.focusGoalId=global.id;assert.equal(activeGoal(o).id,global.id);
 });
+
+
+test('an explicit technology review goal recommends the missing review without a semantic model',async()=>{
+ const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution'),agenda={id:'detail',targetId:solution.id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);d.fields.technology='Firestore';d.fields.flow='의견을 작성하고 비교한다';const input=formSubmission(d);o.sharedMappings.push({id:'detail',uid:'owner',roundId:'detail',agenda,content:input.answer,preparation:input.preparation,decision:{status:'accepted'}});o.board.goals[0].checks=[{type:'feasibility',required:true,scope:'all'}];
+ const technology=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='technology'),r=await recommendAgendas(o,'problem-solving',null);assert.ok(r.cards.some(c=>c.id==='verify:'+technology.id&&c.origin==='structure'));
+});
