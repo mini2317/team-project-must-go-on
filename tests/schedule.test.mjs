@@ -28,7 +28,7 @@ test('schedule edits are modal and atomic, cancellation does not insert a date, 
  await h.fire('click',h.button({eventAdd:''}));assert.match(h.root.innerHTML,/<dialog class="schedule-dialog"/);assert.equal((h.root.innerHTML.match(/class="schedule-event /g)||[]).length,1);await h.fire('click',h.button({scheduleCancel:''}));assert.equal(saved.length,0);assert.doesNotMatch(h.root.innerHTML,/<dialog/);
  await h.fire('click',h.button({eventEdit:'event:deadline'}));await h.fire('input',{dataset:{scheduleField:'title'},value:'새 마감',hasAttribute:()=>false});await h.fire('submit',{matches:()=>true});assert.match(h.root.innerHTML,/revision conflict/);assert.match(h.root.innerHTML,/value="새 마감"/);assert.equal(saved[0].expectedRevision,3);
  fail=false;await h.fire('submit',{matches:()=>true});assert.deepEqual(saved[0],saved[1]);assert.doesNotMatch(h.root.innerHTML,/<dialog/);assert.match(h.root.innerHTML,/새 마감/);
- await h.fire('click',h.button({eventEdit:'event:deadline'}));await h.fire('click',h.button({scheduleRemove:''}));assert.equal(saved[2].expectedRevision,4);assert.deepEqual(saved[2].value.events,[]);assert.deepEqual(saved[2].value.conditions,[{id:'condition:legacy-0',text:'화요일 오후만'}]);assert.match(h.root.innerHTML,/발표나 제출처럼 정해진 날짜/);
+ await h.fire('click',h.button({eventEdit:'event:deadline'}));await h.fire('click',h.button({scheduleRemove:''}));assert.equal(saved[2].expectedRevision,4);assert.deepEqual(saved[2].value.events,[]);assert.deepEqual(saved[2].value.conditions,[{id:'condition:legacy-0',text:'화요일 오후만'}]);assert.match(h.root.innerHTML,/아직 일정이 없어요/);
 });
 test('the library filters source kinds, shows details beside the list and has no unused chip',async()=>{
  const sources=[{id:'a',revision:1,material:{text:'설문',blocks:[{kind:'link',url:'https://forms.example.test/x'}]},uses:[{nodeId:'p',label:'해결하려는 문제',content:'문제'}]},{id:'b',revision:1,material:{text:'',blocks:[{kind:'quote',quote:'평균 3일이 걸렸다',source:'회고록'}]},uses:[]}];
@@ -46,4 +46,11 @@ test('dates picked from a PDF join the list as new rows without repeating one al
 });
 test('the 일정 page offers PDF import beside adding a date',()=>{
   const h=harness('board',{value:{revision:1,events:[],conditions:[]}});assert.match(h.root.innerHTML,/<h2>일정<\/h2>[\s\S]*class="schedule-head-actions"><button type="button" data-event-import[^>]*>\[file\] PDF에서 가져오기<\/button><button type="button" class="primary" data-event-add[^>]*>\[plus\] 일정 추가/,'both ways to add a date sit in the page header');assert.match(h.root.innerHTML,/<div data-schedule-import><\/div>/);
+});
+
+test('project purpose is separate from dated goals and only supports the offered outcomes',async()=>{
+ const {goalStates,activeGoal}=await import('../functions/goal-planning.mjs');
+ const value={events:[],conditions:[],goals:[],focusGoalId:null,purpose:'implementation'},saved=scheduleInput(value);
+ assert.equal(saved.purpose,'implementation');assert.deepEqual(saved.goals,[]);assert.equal(scheduleOf(saved).purpose,'implementation');assert.equal(scheduleInput({...value,purpose:'custom'}),null);assert.equal(scheduleInput({...value,purpose:{kind:'proposal'}}),null);
+ const opening={board:saved,sharedMappings:[],map:{}};assert.equal(goalStates(opening).length,1);assert.equal(activeGoal(opening).id,'project-purpose');assert.equal(activeGoal(opening).projectPurpose,true);assert.ok(activeGoal(opening).checks.some(c=>c.type==='implementation'));
 });

@@ -33,17 +33,13 @@ test('editing an existing dated purpose preserves earlier checks and does not re
  assert.equal(saved[0].expectedRevision,3);assert.deepEqual(saved[0].value.events,board.events);assert.equal(saved[0].value.goals[0].eventId,'event:a');assert.deepEqual(saved[0].value.goals[0].checks,goal.checks);assert.deepEqual(saved[0].value.conditions,board.conditions);assert.equal(board.goals[0].eventId,'event:a');c.dispose();
 });
 
-test('creation interprets an outcome separately from dates, retains drafts and retries exactly, and permits an unset purpose',async()=>{
- const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={},saved=[];let returned=0,cached,tries=0,interpretations=0;
+test('creation selects a project purpose separately from dated goals and retries the same setup',async()=>{
+ const {mountGoalPlanner}=await import('../public/goal-planner.mjs'),handlers={},saved=[];let cached,tries=0,returned=0;
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],contains:()=>true,addEventListener:(k,fn)=>handlers[k]=fn,removeEventListener(){}};
- const options={...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,suggest:async title=>{interpretations++;assert.equal(title,'구현 가능성을 설득하고 싶어요');return {checks:['feasibility','slides']};},save:async input=>{saved.push(structuredClone(input));if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:1}};}};
- let c=mountGoalPlanner(root,options);const click=(attribute,dataset={})=>handlers.click({target:{closest:()=>({dataset,hasAttribute:k=>k===attribute})},stopPropagation(){}});
- assert.match(root.innerHTML,/이번 프로젝트로 무엇을 이루고 싶나요/);assert.match(root.innerHTML,/data-goal-import/);assert.doesNotMatch(root.innerHTML,/준비 수준|data-goal-preset|data-goal-suggest/);
- const input=(value,attribute,dataset={})=>handlers.input({target:{dataset,value,hasAttribute:k=>k===attribute}});
- input('구현 가능성을 설득하고 싶어요','data-goal-title');await click('data-purpose-add');input('최종 발표',null,{purposeEvent:'0',eventKey:'title'});input('2026-11-01',null,{purposeEvent:'0',eventKey:'date'});
- await click('data-goal-back');assert.equal(returned,1);c.dispose();c=mountGoalPlanner(root,{...options,cached});assert.match(root.innerHTML,/>구현 가능성을 설득하고 싶어요<\/textarea>/);
- await click('data-goal-save');assert.match(root.innerHTML,/연결 실패/);await click('data-goal-save');assert.deepEqual(saved[0],saved[1]);assert.equal(interpretations,1);assert.equal(saved[1].value.goals[0].kind,'purpose');assert.equal(saved[1].value.goals[0].eventId,saved[1].value.events[0].id);assert.equal(saved[1].value.events[0].title,'최종 발표');assert.deepEqual(saved[1].value.goals[0].checks.map(c=>c.type),['feasibility','slides']);c.dispose();
- c=mountGoalPlanner(root,{...options,save:async input=>{assert.deepEqual(input.value.goals,[]);assert.deepEqual(input.value.events,[]);return {board:{...input.value,revision:1}};}});await click('data-goal-save');c.dispose();
+ const options={...ui,opening:{board:{events:[],conditions:[],goals:[]}},owner:true,creation:true,onBack:()=>returned++,remember:v=>cached=v,suggest:()=>assert.fail('a selected preset needs no model interpretation'),save:async input=>{saved.push(structuredClone(input));if(!tries++)throw Error('연결 실패');return {board:{...input.value,revision:1}};}};
+ let c=mountGoalPlanner(root,options);const click=attribute=>handlers.click({target:{closest:()=>({dataset:{},hasAttribute:k=>k===attribute})},stopPropagation(){}}),input=(value,attribute,dataset={})=>handlers.input({target:{value,dataset,hasAttribute:k=>k===attribute}});
+ assert.match(root.innerHTML,/data-purpose-kind/);assert.doesNotMatch(root.innerHTML,/data-goal-title|<textarea/);input('implementation','data-purpose-kind');await click('data-purpose-add');input('발표',null,{purposeEvent:'0',eventKey:'title'});input('2026-12-04',null,{purposeEvent:'0',eventKey:'date'});await click('data-goal-back');assert.equal(returned,1);c.dispose();c=mountGoalPlanner(root,{...options,cached});assert.match(root.innerHTML,/value="implementation" checked/);
+ await click('data-goal-save');assert.match(root.innerHTML,/연결 실패/);await click('data-goal-save');assert.deepEqual(saved[0],saved[1]);assert.equal(saved[1].value.purpose,'implementation');assert.deepEqual(saved[1].value.goals,[]);assert.equal(saved[1].value.events.length,1);c.dispose();
 });
 
 test('slides show roles and related problems, keep references, and save additions/removals without copying graph text',async()=>{

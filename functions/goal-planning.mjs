@@ -12,6 +12,7 @@ export const GOAL_PRESETS={
  mvp:{title:'작동하는 결과 준비',checks:['solution','implementation','feasibility','custom']},
  custom:{title:'직접 작성',checks:['custom']}
 };
+export const PROJECT_PURPOSES=['proposal','implementation','mvp'];
 export function newGoal(kind,id){const preset=GOAL_PRESETS[kind];return {id,kind,title:kind==='custom'?'':preset.title,eventId:null,checks:preset.checks.map(type=>({type,required:true,scope:'all',...(type==='custom'?{text:kind==='mvp'?'작동하는 핵심 흐름을 확인했어요':''}:{})}))};}
 // A starting plan for a deliverable, not a claim that its assignment requirements are known.
 export function deliverableGoal(title,id){
@@ -42,7 +43,7 @@ export function descendants(graph,id){
  return graph.nodes.filter(n=>ids.has(n.id)&&real(n));
 }
 export function goalStates(opening,projectType='problem-solving'){
- if(!opening?.board?.goals?.length)return [];
+ const goals=[...(opening?.board?.goals||[]),...(PROJECT_PURPOSES.includes(opening?.board?.purpose)?[{...newGoal(opening.board.purpose,'project-purpose'),projectPurpose:true}]:[])];if(!goals.length)return [];
  // Only published mappings are planning facts; a personal preparation or an active meeting is never a completed goal.
  const graph=preparationGraph({...opening,mappings:opening?.sharedMappings||[],answers:[]},projectType),nodes=graph.nodes.filter(real),solutions=nodes.filter(n=>nodeRole(n)==='solution'&&selected(n)),problems=nodes.filter(n=>nodeRole(n)==='problem'&&selected(n));
  const checkState=c=>{
@@ -65,7 +66,7 @@ export function goalStates(opening,projectType='problem-solving'){
   const teamConfirmed=confirmed(c,opening),automatic=['problem','solution'].includes(c.type)&&refs.some(n=>n.decision?.status==='accepted'&&!n.edit);
   return {...c,status:ready&&(teamConfirmed||automatic)?'met':ready?'unknown':'unmet',ready,prerequisites,stale:!!c.confirmation&&!teamConfirmed,refs:[...new Set(refs.map(n=>n.id))],missing};
  };
- return (opening?.board?.goals||[]).map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:checks.length>0&&(required.length?required:checks).every(c=>c.status==='met')};});
+ return goals.map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:checks.length>0&&(required.length?required:checks).every(c=>c.status==='met')};});
 }
 export function activeGoal(opening,projectType){const states=goalStates(opening,projectType);return states.find(g=>g.id===opening?.board?.focusGoalId)||states.find(g=>!g.complete)||states[0]||null;}
 // Goal relevance and dates are observed facts, never model scores. A missing duration cannot prove a deadline feasible.
