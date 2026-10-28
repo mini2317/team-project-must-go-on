@@ -124,3 +124,8 @@ test('an explicit technology review goal recommends the missing review without a
  const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution'),agenda={id:'detail',targetId:solution.id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);d.fields.technology='Firestore';d.fields.flow='의견을 작성하고 비교한다';const input=formSubmission(d);o.sharedMappings.push({id:'detail',uid:'owner',roundId:'detail',agenda,content:input.answer,preparation:input.preparation,decision:{status:'accepted'}});o.board.goals[0].checks=[{type:'feasibility',required:true,scope:'all'}];
  const technology=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='technology'),r=await recommendAgendas(o,'problem-solving',null);assert.ok(r.cards.some(c=>c.id==='verify:'+technology.id&&c.origin==='structure'));
 });
+
+
+test('a custom goal supplies semantic context without excluding every supported discussion by type',async()=>{
+ const o=fixture();o.board.goals[0].checks=[{type:'custom',required:true,scope:'all',text:'팀원이 실제로 사용할 수 있는 시제품'}];const seen=[],r=await recommendAgendas(o,'problem-solving','test',model(seen));assert.ok(r.cards.length);assert.ok(r.solver.decisions.every(d=>!d.blockedBy.includes('goal')));assert.ok(JSON.stringify(seen).includes('팀원이 실제로 사용할 수 있는 시제품'));
+});
