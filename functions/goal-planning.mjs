@@ -4,6 +4,7 @@ export const GOAL_CHECKS={
  problem:'해결할 문제를 정했어요',solution:'검토할 해결법을 골랐어요',implementation:'구현 방식과 사용 흐름을 설명할 수 있어요',
  feasibility:'핵심 기술의 검토 결과가 있어요',slides:'각 장의 주장과 관련 자료를 정리했어요',custom:'직접 정한 조건'
 };
+export const GOAL_ICONS={problem:'problem',solution:'solution',implementation:'settings',feasibility:'check',slides:'slides',custom:'edit'};
 export const GOAL_TOPICS={problem:'해결할 문제',solution:'해결 방향',implementation:'구현 방식',feasibility:'기술 검토',slides:'발표 흐름',custom:'직접 정한 목표'};
 export const GOAL_PRESETS={
  purpose:{title:'팀의 목적',checks:[]},

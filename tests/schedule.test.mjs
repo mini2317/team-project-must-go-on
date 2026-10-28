@@ -54,3 +54,8 @@ test('project purpose is separate from dated goals and only supports the offered
  assert.equal(saved.purpose,'implementation');assert.deepEqual(saved.goals,[]);assert.equal(scheduleOf(saved).purpose,'implementation');assert.equal(scheduleInput({...value,purpose:'custom'}),null);assert.equal(scheduleInput({...value,purpose:{kind:'proposal'}}),null);
  const opening={board:saved,sharedMappings:[],map:{}};assert.equal(goalStates(opening).length,1);assert.equal(activeGoal(opening).id,'project-purpose');assert.equal(activeGoal(opening).projectPurpose,true);assert.ok(activeGoal(opening).checks.some(c=>c.type==='implementation'));
 });
+
+test('schedule displays each selected goal with its matching icon without changing the editable goal',()=>{
+ const value={events:[{id:'event:one',title:'발표',date:'2099-01-01'}],conditions:[],goals:[{id:'g',kind:'purpose',title:'해결할 문제, 발표 흐름, 핵심 기능 시연',eventId:'event:one',checks:[{type:'problem'},{type:'slides'},{type:'custom',text:'핵심 기능 시연'}]}]};
+ for(const owner of [true,false]){const h=harness('board',{integrated:true,owner,value});assert.match(h.root.innerHTML,/\[problem\][\s\S]*해결할 문제[\s\S]*\[slides\][\s\S]*발표 흐름[\s\S]*\[edit\][\s\S]*핵심 기능 시연/);assert.equal((h.root.innerHTML.match(/data-goal-edit="g"/g)||[]).length,owner?1:0);}
+});

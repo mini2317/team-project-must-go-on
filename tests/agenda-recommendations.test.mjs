@@ -182,3 +182,12 @@ test('team members can read the saved recommendations, but cannot request or que
  const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
  await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{action:'agendas.recommend',expectedUid:'member',input}},f.db,services),/소유자/);
 });
+
+test('future solution detail extends to the right of its solution',async()=>{
+ const {discussionDefinition}=await import('../functions/project-types.mjs');
+ const {layoutOpeningGraph,edgeDirection}=await import('../public/workspace-graph.mjs');
+ const definition=discussionDefinition({id:'main:solution-detail:s',definitionId:'solution-detail',main:true,targetId:'s',role:'solution'});
+ assert.equal(definition.future.direction,'right');
+ const graph={nodes:[{id:'s',role:'solution'},{id:'future',role:'future'}],edges:[{from:'s',to:'future',future:true,direction:definition.future.direction}]};
+ const layout=layoutOpeningGraph(graph);assert.equal(edgeDirection(graph,graph.edges[0]),'right');assert.ok(layout.positions.get('future').x>=layout.positions.get('s').x+layout.positions.get('s').width);
+});
