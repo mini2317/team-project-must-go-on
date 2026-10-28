@@ -5,17 +5,19 @@ import {liveMirror} from '../functions/live.mjs';
 import {focusedProblems} from '../functions/problem-choice.mjs';
 const tick=()=>new Promise(r=>setImmediate(r));
 function client(){
- const listeners={},writes=[],header={innerHTML:''};let layer,layoutChange,received=[];
+ const listeners={},writes=[],header={innerHTML:''};let layer,layoutChange,viewportChange,zoom=1,stageTop=30,received=[];
  const root={ownerDocument:{createElement:()=>({dataset:{},remove(){}}),addEventListener(){},removeEventListener(){}},querySelector:q=>q==='[data-project-cursors]'?layer:q==='[data-project-peers]'?header:q==='.workspace-project'?{}:null,append:el=>layer=el,addEventListener(){},removeEventListener(){}};
  const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn)=>{listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async(ref,value)=>{writes.push({path:ref.path,value});},update:async(ref,value)=>{writes.push({path:ref.path,value});},remove:async()=>{},serverTimestamp:()=>1};
- const graph={room:'ideas',root:{querySelector:()=>({getBoundingClientRect:()=>({left:20,top:30,width:300,height:300})})},onLayout:fn=>layoutChange=fn,snapshot:()=>({positions:{n:{x:100,y:200}},view:{zoom:1,left:0,top:0}}),receiveLayout:value=>received.push(value)};
- const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,writes,header,layer:()=>layer,received,drag:()=>layoutChange()};
+ const graph={room:'ideas',root:{getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500}),querySelector:()=>({getBoundingClientRect:()=>({left:20,top:stageTop,width:300,height:300})})},onLayout:fn=>layoutChange=fn,onViewport:fn=>viewportChange=fn,snapshot:()=>({positions:{n:{x:100,y:200}},view:{zoom,left:0,top:0}}),receiveLayout:value=>received.push(value)};
+ const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,writes,header,layer:()=>layer,received,zoom:value=>{zoom=value;viewportChange();},pan:top=>{stageTop=top;viewportChange();},drag:()=>layoutChange()};
 }
 test('presence stays hidden when alone, shows teammate tabs, and a later join adopts the existing layout without the camera',async()=>{
  const f=client();await tick();await tick();assert.equal(f.header.innerHTML,'');assert.equal(f.writes.filter(w=>w.path.includes('/canvases/')).length,0);
  const connection=f.writes[0].path.split('/').at(-1),now=Date.now();f.listeners.participants({u:{[connection]:{name:'우리',color:'#1971c2',tab:'ideas',joinedAt:2,at:now}},v:{existing:{name:'팀원',color:'#2b8a3e',tab:'ideas',joinedAt:1,at:now,anchor:'graph',key:'ideas',x:40,y:60}}});
  f.listeners.canvases({ideas:{meetingId:'m',positions:JSON.stringify({n:{x:200,y:300}}),view:JSON.stringify({zoom:2,left:400,top:500}),by:'existing'}});
  assert.match(f.header.innerHTML,/팀원 \/ 아이디어/);assert.match(f.layer().innerHTML,/left:60px;top:90px/);assert.equal(f.received.at(-1).camera,false);assert.deepEqual(f.received.at(-1).positions,{n:{x:200,y:300}});
+ f.zoom(2);assert.match(f.layer().innerHTML,/left:100px;top:150px/,'the same world point follows the receiver zoom immediately');
+ f.pan(-300);assert.equal(f.layer().innerHTML,'','a cursor outside the map never covers the surrounding interface');f.pan(30);assert.match(f.layer().innerHTML,/left:100px;top:150px/);
  const malicious={name:'팀원',color:'#1971c2',tab:'ideas',at:now,anchor:'graph',key:'__proto__',x:1,y:1};assert.doesNotThrow(()=>f.listeners.participants({v:{forged:malicious}}));assert.equal(f.layer().innerHTML,'');
  f.drag();assert.equal(f.writes.filter(w=>w.path.includes('/canvases/')).length,1);assert.ok(f.writes.every(w=>!w.path.includes('/collaborations')),'presence never writes shared document content');f.c.dispose();
 });

@@ -966,3 +966,13 @@ test('verification scopes, live collaboration/privacy, per-account presence and 
  const canvas={meetingId:started.id,positions:JSON.stringify({node:{x:100,y:200}}),view:JSON.stringify({zoom:1,left:0,top:0}),by:connection,at:{'.sv':'timestamp'}};assert.equal((await put(member,'canvases/ideas',canvas)).status,200);assert.equal((await put(member,'canvases/ideas',{...canvas,meetingId:'x'.repeat(24)})).status,401);assert.equal((await put(outsider,'canvases/ideas',canvas)).status,401);
  const current=await call(owner,'projects.get',{projectId});await call(owner,'projects.remove',{projectId,memberUid:member.uid,expectedRevision:current.project.accessRevision});assert.equal((await live(member,`${projectId}/participants`)).status,401);assert.equal((await put(member,'canvases/ideas',canvas)).status,401);
 });
+
+test('project purpose is selected separately from dated goals, is owner controlled, and survives older schedule clients',async()=>{
+ const owner=await savedUser('purpose-owner'),member=await savedUser('purpose-member'),requestId=randomUUID(),setup={events:[],goals:[],focusGoalId:null,purpose:'implementation'},input={name:'목적과 일정',projectType:'problem-solving',requestId,initialBoard:setup},projectId=(await call(owner,'projects.create',input)).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await rejects(call(owner,'projects.create',{...input,initialBoard:{...setup,purpose:'mvp'}}),'ALREADY_EXISTS');
+ assert.equal((await call(owner,'projects.create',input)).project.id,projectId);let v=await call(owner,'projects.get',{projectId});assert.equal(v.opening.board.purpose,'implementation');assert.deepEqual(v.opening.board.goals,[]);assert.equal(v.opening.board.events.length,0);
+ const board={events:[],conditions:[],goals:[],focusGoalId:null};await rejects(call(member,'project-data.save',{projectId,kind:'board',value:{...board,purpose:'mvp'},expectedRevision:v.opening.board.revision}),'PERMISSION_DENIED');
+ const saved=await call(member,'project-data.save',{projectId,kind:'board',value:board,expectedRevision:v.opening.board.revision});assert.equal(saved.board.purpose,'implementation');
+ await rejects(call(owner,'project-data.save',{projectId,kind:'board',value:{...board,purpose:'unknown'},expectedRevision:saved.board.revision}),'INVALID_ARGUMENT');
+ const changed=await call(owner,'project-data.save',{projectId,kind:'board',value:{...board,purpose:'mvp'},expectedRevision:saved.board.revision});assert.equal(changed.board.purpose,'mvp');
+});

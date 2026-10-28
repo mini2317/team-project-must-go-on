@@ -240,7 +240,7 @@ async function executeWorkspace(request,db,services={}) {
         if(input.kind==='board'){
           stored=scheduleInput(input.value);if(!stored)error('invalid-argument','일정과 조건을 확인해 주세요.');
           // Older schedule clients cannot erase planning data. Only the owner approves or changes goal conditions.
-          const old=project.board||{};if(old.goals?.some(g=>g.eventId&&!stored.events.some(e=>e.id===g.eventId)&&stored.goals===undefined))error('failed-precondition','이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.');if(stored.goals===undefined&&old.goals)Object.assign(stored,{goals:old.goals,focusGoalId:old.focusGoalId||null});
+          const old=project.board||{};if(stored.purpose===undefined&&old.purpose!==undefined)stored.purpose=old.purpose;if(stored.purpose!==old.purpose&&project.ownerId!==uid)error('permission-denied','소유자만 프로젝트 목적을 바꿀 수 있어요.');if(old.goals?.some(g=>g.eventId&&!stored.events.some(e=>e.id===g.eventId)&&stored.goals===undefined))error('failed-precondition','이 일정에 연결된 준비 목표의 날짜를 먼저 바꿔 주세요.');if(stored.goals===undefined&&old.goals)Object.assign(stored,{goals:old.goals,focusGoalId:old.focusGoalId||null});
           // The route edits travel with the board; a client that does not send them keeps them, and only the owner changes them.
           if(stored.route===undefined&&old.route)stored.route=old.route;if(!isDeepStrictEqual(stored.route||null,old.route||null)&&project.ownerId!==uid)error('permission-denied','소유자만 논의 경로를 바꿀 수 있어요.');
           if(!isDeepStrictEqual([stored.goals||[],stored.focusGoalId||null],[old.goals||[],old.focusGoalId||null])){
@@ -273,10 +273,10 @@ async function executeWorkspace(request,db,services={}) {
     if(input.preparationGoal!==undefined&&(!goals||kind.id!=='problem-solving'||goals[0].checks.some(c=>c.confirmation)))error('invalid-argument','준비 목표를 확인해 주세요.');
     let initialBoard=null;
     if(input.initialBoard!==undefined){
-      object(input.initialBoard,['events','goals','focusGoalId']);initialBoard=scheduleInput({...input.initialBoard,conditions:[]});
+      object(input.initialBoard,['events','goals','focusGoalId','purpose']);initialBoard=scheduleInput({...input.initialBoard,conditions:[]});
       if(!initialBoard||!initialBoard.goals||input.preparationGoal!==undefined||kind.id!=='problem-solving'||initialBoard.goals.some(g=>g.checks.some(c=>c.confirmation)))error('invalid-argument','목표와 일정을 확인해 주세요.');
     }
-    const creationSetupHash=initialBoard?hash(JSON.stringify([initialBoard.events.map(e=>[e.id,e.title,e.date]),initialBoard.goals.map(g=>[g.id,g.kind,g.title,g.eventId,g.checks.map(c=>[c.type,c.required,c.scope,c.text??null])]),initialBoard.focusGoalId])):null;
+    const creationSetupHash=initialBoard?hash(JSON.stringify([initialBoard.events.map(e=>[e.id,e.title,e.date]),initialBoard.goals.map(g=>[g.id,g.kind,g.title,g.eventId,g.checks.map(c=>[c.type,c.required,c.scope,c.text??null])]),initialBoard.focusGoalId,...(initialBoard.purpose!==undefined?[initialBoard.purpose]:[])])):null;
     const goal=goals?.[0],creationGoalHash=goal?hash(JSON.stringify({id:goal.id,kind:goal.kind,title:goal.title,eventId:goal.eventId,checks:goal.checks.map(c=>({type:c.type,required:c.required,scope:c.scope,text:c.text??null}))})):null;
     const id=hash(`${uid}:${input.requestId}`).slice(0,32),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
