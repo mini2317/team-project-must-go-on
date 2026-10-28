@@ -1500,5 +1500,18 @@
   "조건을 입력해 주세요.": "Enter a condition.",
   "이 안건 준비 마치기": "Finish preparing this topic",
   "안건 고르기": "Choose topics",
-  "{name}님이 쓰는 중": "{name} is typing"
+  "{name}님이 쓰는 중": "{name} is typing",
+  "같은 내용을 함께 수정했어요. 어느 변경을 반영할까요?": "You both changed the same content. Which change should stay?",
+  "수정 내용 비교": "Compare changes",
+  "내 변경": "My changes",
+  "팀원 변경": "Teammate’s changes",
+  "내 변경 반영": "Keep my changes",
+  "팀원 변경 반영": "Keep teammate’s changes",
+  "겹친 수정 내용을 먼저 확인해 주세요.": "Resolve the overlapping changes first.",
+  "팀이 함께 준비해요": "Prepare together",
+  "이전에 개인적으로 준비한 내용": "Earlier personal preparation",
+  "공동 준비로 가져오기": "Use in shared preparation",
+  "함께 준비한 내용": "Shared preparation",
+  "팀이 함께 작성": "Written together",
+  "팀원 변경 불러오기": "Load teammate updates"
 }

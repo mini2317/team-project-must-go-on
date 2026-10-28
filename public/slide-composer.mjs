@@ -1,3 +1,4 @@
+import {mergeDraft,sameDraft} from './draft-merge.mjs';
 import {documentPrompt} from './document-prompt.mjs';
 import {outlineMarkdown} from './outline-markdown.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
@@ -6,7 +7,6 @@ import {renderNodeAssets,renderMaterials,sourceTitle,sourcePreview} from './prep
 import {evidenceType} from './evidence.mjs';
 import {SLIDE_KINDS,OTHER_SLIDE,slideKind,ruleSlideKind,slideKey} from '../functions/slide-kinds.mjs';
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
-import {mergeOutline} from '../functions/outline-merge.mjs';
 
 // A palette drag copies a reference; a drag from a page moves it. The graph itself never changes.
 export function transferSlideNode(sections,{id,from=null,to=null,index,field='nodeIds'}={}){
@@ -20,15 +20,17 @@ export function transferSlideNode(sections,{id,from=null,to=null,index,field='no
  if(target){target.splice(index===undefined?target.length:Math.max(0,Math.min(target.length,index)),0,id);sections[to][field]=target;}
  return true;
 }
-export function mountSlideComposer(root,{value,cached,graph,sources=[],classifySlide,remember=()=>{},save,copy,imageUrl,constraints={},title='',t,esc,icon}){
- let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,sequence=0,disposed=false,drag=null,ignoreClickUntil=0;
- // base: the slides as last saved on the server, so teammates' saves can be merged slide by slide into what I am typing.
- let base=structuredClone(value?.sections||[]),others=[],tell=()=>{},pointer={};
+export function mountSlideComposer(root,{value,cached,graph,sources=[],classifySlide,remember=()=>{},save,reload,copy,imageUrl,constraints={},title='',t,esc,icon}){
+ let baseline=structuredClone(cached?.baseline||value||{revision:0,sections:[]}),incoming=null,refreshing=false,remoteStamp;
+ let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode='nodes',shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,disposed=false,drag=null,ignoreClickUntil=0;
+ delete draft.baseline;
+ const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
+ let others=[],tell=()=>{},pointer={},queuedRemote=null;
  const alive=()=>!disposed&&root.isConnected!==false,node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed);
  const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
  const context=n=>{if(n.role==='problem')return '';const seen=new Set([n.id]);let layer=[n.id];for(let depth=0;depth<3;depth++){layer=[...new Set(graph.edges.filter(e=>!e.memo).flatMap(e=>layer.includes(e.from)?[e.to]:layer.includes(e.to)?[e.from]:[]))].filter(id=>!seen.has(id));layer.forEach(id=>seen.add(id));const problems=layer.map(node).filter(n=>n?.role==='problem');if(problems.length)return problems.map(n=>n.content).join(' / ');}return '';};
- const candidates=graph.nodes.filter(n=>!n.temporary&&!n.removed&&!['question','memo-add'].includes(n.kind)).map(n=>({node:n,context:context(n)}));
- const palette=()=>candidates.filter(({node:n,context})=>[n.content,t(n.label||'메모'),context].join(' ').toLocaleLowerCase().includes(query)).map(({node:n,context})=>`<button type="button" class="slide-pick" data-slide-node="${esc(n.id)}" data-slide-drag="${esc(n.id)}" aria-pressed="${!!draft.sections[current]?.nodeIds.includes(n.id)}"><span class="slide-pick-label">${symbol(n)}<strong>${t(n.label||'메모')}</strong>${icon(draft.sections[current]?.nodeIds.includes(n.id)?'check':'plus')}</span><span class="slide-pick-content">${esc(n.content)}</span>${context?`<small class="slide-pick-context">${esc(context)}</small>`:''}</button>`).join('')||`<p class="slide-library-empty">${t('고를 노드가 없어요.')}</p>`;
+ const candidates=()=>graph.nodes.filter(n=>!n.temporary&&!n.removed&&!['question','memo-add'].includes(n.kind)).map(n=>({node:n,context:context(n)}));
+ const palette=()=>candidates().filter(({node:n,context})=>[n.content,t(n.label||'메모'),context].join(' ').toLocaleLowerCase().includes(query)).map(({node:n,context})=>`<button type="button" class="slide-pick" data-slide-node="${esc(n.id)}" data-slide-drag="${esc(n.id)}" aria-pressed="${!!draft.sections[current]?.nodeIds.includes(n.id)}"><span class="slide-pick-label">${symbol(n)}<strong>${t(n.label||'메모')}</strong>${icon(draft.sections[current]?.nodeIds.includes(n.id)?'check':'plus')}</span><span class="slide-pick-content">${esc(n.content)}</span>${context?`<small class="slide-pick-context">${esc(context)}</small>`:''}</button>`).join('')||`<p class="slide-library-empty">${t('고를 노드가 없어요.')}</p>`;
  // A slide's kind: a manual pick, else the rules, else Jev's answer for this exact content (asked when the rules cannot tell).
  const roleOf=id=>{const n=node(id);return n?.role||n?.kind;},source=id=>sources.find(s=>s.id===id);
  const ruled=(s,i)=>ruleSlideKind(s,{index:i,count:draft.sections.length,roleOf});
@@ -41,7 +43,7 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
  function positionTabs(before){for(const track of root.querySelectorAll('[data-slide-segments]')){const pill=track.querySelector('.slide-segment-pill'),button=track.querySelector('[aria-pressed=true]');if(!pill||!button)continue;const x=button.offsetLeft,w=button.offsetWidth;Object.assign(pill.style,{left:`${x}px`,width:`${w}px`});const old=before?.key===track.dataset.slideSegments?before:null;if(old&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)pill.animate?.([{left:`${old.x}px`,width:`${old.w}px`},{left:`${x}px`,width:`${w}px`}],{duration:320,easing:'cubic-bezier(.22,.68,0,1)'});}}
  const tabPosition=el=>({key:el.parentElement?.dataset.slideSegments,x:el.parentElement?.querySelector('[aria-pressed=true]')?.offsetLeft,w:el.parentElement?.querySelector('[aria-pressed=true]')?.offsetWidth});
  const kinds=()=>draft.sections.map((s,i)=>kindOf(s,i)),markdown=()=>outlineMarkdown(draft,graph,{title,sources,kinds:kinds(),t}),prompt=format=>documentPrompt({format,markdown:markdown(),title,constraints,t}),output=()=>mode==='markdown'?markdown():prompt(mode);
- const errors=()=>error?`<p role="alert">${esc(error)} <button type="button" class="text" data-slide-retry>${t('다시 시도')}</button></p>`:'';
+ const errors=()=>incoming?`<section class="shared-conflict" role="alert"><p>${t('같은 내용을 함께 수정했어요. 어느 변경을 반영할까요?')}</p><details><summary>${t('수정 내용 비교')}</summary><h4>${t('내 변경')}</h4><pre>${esc(markdown())}</pre><h4>${t('팀원 변경')}</h4><pre>${esc(outlineMarkdown(incoming.outline,incoming.graph||graph,{title,sources:incoming.sources||sources,t}))}</pre></details><div><button type="button" data-slide-resolve="local">${t('내 변경 반영')}</button><button type="button" data-slide-resolve="remote">${t('팀원 변경 반영')}</button></div></section>`:error?`<p role="alert">${esc(error)} <button type="button" class="text" data-slide-retry>${t('다시 시도')}</button></p>`:'';
  function update(){if(!alive())return;const el=root.querySelector('[data-slide-errors]');if(el)el.innerHTML=errors();const preview=root.querySelector('[data-prompt-text]');if(preview)preview.value=output();const doc=root.querySelector('[data-outline-preview]');if(doc)doc.innerHTML=renderMarkdown(markdown());const raw=root.querySelector('[data-outline-text]');if(raw)raw.value=markdown();}
  function render(before){
   clearDrag();
@@ -49,12 +51,11 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   const pages=`<aside class="slide-navigation"><div class="slide-thumbnails" data-order-list="outline">${draft.sections.map((s,i)=>`<div class="slide-thumbnail-row" data-order-item="${i}" data-slide-drop="${i}"><div class="slide-thumbnail-number">${i+1}${orderGrip({t,icon})}</div><button class="slide-thumbnail" type="button" data-slide-select="${i}" aria-pressed="${i===current}">${kindChip(s,i)}<strong data-thumbnail-title="${i}">${esc(s.title)}</strong><span class="slide-peer-dots" data-peer-slot="${esc(s.id)}"></span>${s.nodeIds.slice(0,3).map(id=>`<span>${esc(node(id)?.content||t('대상 없음'))}</span>`).join('')}</button></div>`).join('')}</div><button class="slide-add text" type="button" data-section-add ${draft.sections.length>=20?'disabled':''}>${icon('plus')} ${t('장 추가')}</button></aside>`;
   const cards=slide?.nodeIds.map((id,i)=>{const n=node(id);return `<article class="slide-node" data-slide-drag="${esc(id)}" data-from="${current}" data-drop-index="${i}"><header>${n?symbol(n):icon('info')}<strong>${t(n?.label||'대상 없음')}</strong><button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-node="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header><p>${esc(n?.content||t('대상 없음'))}</p>${n?renderNodeAssets(n,{t,esc,icon}):''}</article>`;}).join('');
   const attached=(slide?.sourceIds||[]).map(id=>{const s=source(id);return s?`<article class="slide-source" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" data-drop-index="${slide.sourceIds.indexOf(id)}"><header>${icon('file')}<strong>${esc(sourceTitle(s.material,t))}</strong>${evidenceType(s.material,{t,esc,icon})}<button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-source="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header>${renderMaterials({blocks:s.material.blocks||[]},{t,esc,icon})}${s.uses?.length?`<p class="slide-source-uses"><span>${t('연결')}</span>${uses(s)}</p>`:''}</article>`:'';}).join('');
-  const editor=slide?`<section class="slide-composer"><div class="slide-composer-toolbar">${tabs('composer-mode',[['nodes','노드','map'],['markdown','마크다운','file'],['report','보고서','report'],['ppt','PPT','slides']],mode,'구성 보기')}<button type="button" class="icon-button" data-section-remove="${current}" aria-label="${t('슬라이드 지우기')}">${icon('trash')}</button></div>${mode==='nodes'?`<div class="slide-canvas" data-slide-drop="${current}"><div class="slide-peers" data-slide-peers aria-hidden="true"></div><span class="slide-peer-typing" data-peer-typing="title"></span>${kindMenu(slide,current)}<textarea class="slide-direct-title" data-section-title="${current}" aria-label="${t('슬라이드 제목')}" maxlength="100" rows="1">${esc(slide.title)}</textarea><div class="slide-canvas-nodes">${cards||(attached?'':`<div class="slide-canvas-empty">${icon('slides')}<p>${t('노드나 자료를 이 장에 담으세요.')}</p></div>`)}</div>${attached?`<section class="slide-sources"><h4>${t('자료')}</h4>${attached}</section>`:''}<label class="slide-memo"><span>${t('이 슬라이드에서 주장하고자 하는 것은 무엇인가요?')}</span><span class="slide-peer-typing" data-peer-typing="memo"></span><textarea data-section-memo="${current}" maxlength="1000" rows="3" placeholder="${t('이 장에서 전달할 핵심 주장을 적어 주세요.')}">${esc(slide.memo||'')}</textarea></label></div>`:`<section class="document-prompt"><header><p>${t(mode==='markdown'?'장 순서와 핵심 주장, 판단의 맥락과 자료를 글로 이었어요. 고치려면 장 구성을 바꾸세요.':mode==='report'?'위 마크다운 초안을 바탕으로 보고서를 쓰게 하는 프롬프트예요.':'위 마크다운 초안을 바탕으로 발표 자료를 만들게 하는 프롬프트예요.')}</p>${mode==='markdown'?`<button type="button" class="markdown-toggle" role="switch" aria-checked="${preview}" data-outline-preview-toggle>${t('미리보기')}<span aria-hidden="true"></span></button>`:''}<button type="button" data-prompt-copy aria-label="${t(mode==='markdown'?'마크다운 복사':'프롬프트 복사')}"><span data-copy-icon>${icon('copy')}</span></button></header>${mode==='markdown'?(preview?`<article class="outline-document markdown-body" data-outline-preview>${renderMarkdown(markdown())}</article>`:`<textarea class="outline-text" data-outline-text readonly aria-label="${t('마크다운')}" rows="22">${esc(markdown())}</textarea>`):`<textarea data-prompt-text readonly aria-label="${t('생성할 문서의 프롬프트')}" rows="22">${esc(output())}</textarea>`}</section>`}</section>`:`<section class="slide-start slide-canvas-empty">${icon('slides')}<h2>${t('발표와 보고서의 흐름을 만들어 보세요.')}</h2><p>${t('장을 나누고 노드를 순서대로 담으면 문서에 쓸 프롬프트가 정리돼요.')}</p><button type="button" class="primary" data-section-add>${icon('plus')} ${t('첫 장 만들기')}</button></section>`;
+  const editor=slide?`<section class="slide-composer"><div class="slide-composer-toolbar">${tabs('composer-mode',[['nodes','노드','map'],['markdown','마크다운','file'],['report','보고서','report'],['ppt','PPT','slides']],mode,'구성 보기')}${reload?`<button type="button" class="icon-button" data-slide-refresh aria-label="${t('팀원 변경 불러오기')}" title="${t('팀원 변경 불러오기')}">${icon('refresh')}</button>`:''}<button type="button" class="icon-button" data-section-remove="${current}" aria-label="${t('슬라이드 지우기')}">${icon('trash')}</button></div>${mode==='nodes'?`<div class="slide-canvas" data-slide-drop="${current}"><div class="slide-peers" data-slide-peers aria-hidden="true"></div><span class="slide-peer-typing" data-peer-typing="title"></span>${kindMenu(slide,current)}<textarea class="slide-direct-title" data-section-title="${current}" aria-label="${t('슬라이드 제목')}" maxlength="100" rows="1">${esc(slide.title)}</textarea><div class="slide-canvas-nodes">${cards||(attached?'':`<div class="slide-canvas-empty">${icon('slides')}<p>${t('노드나 자료를 이 장에 담으세요.')}</p></div>`)}</div>${attached?`<section class="slide-sources"><h4>${t('자료')}</h4>${attached}</section>`:''}<label class="slide-memo"><span>${t('이 슬라이드에서 주장하고자 하는 것은 무엇인가요?')}</span><span class="slide-peer-typing" data-peer-typing="memo"></span><textarea data-section-memo="${current}" maxlength="1000" rows="3" placeholder="${t('이 장에서 전달할 핵심 주장을 적어 주세요.')}">${esc(slide.memo||'')}</textarea></label></div>`:`<section class="document-prompt"><header><p>${t(mode==='markdown'?'장 순서와 핵심 주장, 판단의 맥락과 자료를 글로 이었어요. 고치려면 장 구성을 바꾸세요.':mode==='report'?'위 마크다운 초안을 바탕으로 보고서를 쓰게 하는 프롬프트예요.':'위 마크다운 초안을 바탕으로 발표 자료를 만들게 하는 프롬프트예요.')}</p>${mode==='markdown'?`<button type="button" class="markdown-toggle" role="switch" aria-checked="${preview}" data-outline-preview-toggle>${t('미리보기')}<span aria-hidden="true"></span></button>`:''}<button type="button" data-prompt-copy aria-label="${t(mode==='markdown'?'마크다운 복사':'프롬프트 복사')}"><span data-copy-icon>${icon('copy')}</span></button></header>${mode==='markdown'?(preview?`<article class="outline-document markdown-body" data-outline-preview>${renderMarkdown(markdown())}</article>`:`<textarea class="outline-text" data-outline-text readonly aria-label="${t('마크다운')}" rows="22">${esc(markdown())}</textarea>`):`<textarea data-prompt-text readonly aria-label="${t('생성할 문서의 프롬프트')}" rows="22">${esc(output())}</textarea>`}</section>`}</section>`:`<section class="slide-start slide-canvas-empty">${icon('slides')}<h2>${t('발표와 보고서의 흐름을 만들어 보세요.')}</h2><p>${t('장을 나누고 노드를 순서대로 담으면 문서에 쓸 프롬프트가 정리돼요.')}</p><button type="button" class="primary" data-section-add>${icon('plus')} ${t('첫 장 만들기')}</button></section>`;
   root.innerHTML=`<section class="slide-workspace"><div data-slide-errors>${errors()}</div><div class="slide-layout${slide?'':' is-empty'}">${slide?pages:''}${editor}<aside class="slide-library" data-slide-drop="library"><header class="slide-library-heading"><h3>${t('아이디어에서 가져오기')}</h3></header>${tabs('slide-shelf',[['nodes','노드','map'],['sources','자료','file']],shelf,'가져올 것')}<input type="search" data-slide-search aria-label="${t(shelf==='nodes'?'노드 찾기':'자료 찾기')}" placeholder="${t(shelf==='nodes'?'노드 찾기':'자료 찾기')}" value="${esc(query)}"><div class="slide-library-list" data-slide-library>${shelf==='nodes'?palette():shelfSources()}</div><p class="slide-drop-remove">${icon('minus')} ${t('여기에 놓으면 이 장에서 빠져요.')}</p></aside></div></section>`;
   fitTitle();positionTabs(before);
   loadImages();paintPeers();say();
  }
-
  // Teammates on the slides tab: dots on the slides they are on, their pointer on the slide I am on, and who is typing where.
  function paintPeers(){
   if(!alive())return;const here=draft.sections[current]?.id;
@@ -63,21 +64,10 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   for(const mark of root.querySelectorAll('[data-peer-typing]')){const who=others.filter(p=>p.slide===here&&p.field===mark.dataset.peerTyping);mark.innerHTML=who.length?`<span style="--peer:${who[0].color}">${esc(t('{name}님이 쓰는 중',{name:who.map(p=>p.name).join(', ')}))}</span>`:'';}
  }
  function say(){const el=root.ownerDocument?.activeElement,field=el&&root.contains(el)?el.dataset?.sectionTitle!==undefined?'title':el.dataset?.sectionMemo!==undefined?'memo':null:null;tell({slide:draft.sections[current]?.id||null,field,...pointer});}
- // A redraw for a teammate's change keeps my caret where it was.
- function refresh(){
-  if(drag){paintPeers();return;}
-  const el=root.ownerDocument?.activeElement,key=el&&root.contains(el)?el.dataset?.sectionTitle!==undefined?'[data-section-title]':el.dataset?.sectionMemo!==undefined?'[data-section-memo]':el.hasAttribute?.('data-slide-search')?'[data-slide-search]':null:null,range=key?[el.selectionStart,el.selectionEnd]:null;
-  render();if(key){const next=root.querySelector(key);next?.focus();try{next?.setSelectionRange(...range);}catch{}}
- }
- function adopt(sections,revision,sent){
-  const keep=draft.sections[current]?.id,mine=draft.sections,from=sent||base;base=structuredClone(sections);draft.revision=revision;
-  draft.sections=dirty?mergeOutline(from,mine,sections):structuredClone(sections);if(dirty)remember(structuredClone(draft));
-  const at=draft.sections.findIndex(s=>s.id===keep);if(at>=0)current=at;if(JSON.stringify(draft.sections)!==JSON.stringify(mine))refresh();
- }
  function fitTitle(){const el=root.querySelector('[data-section-title]');if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}}
  function loadImages(){for(const img of root.querySelectorAll('img[data-storage-src]'))imageUrl?.(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});}
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(()=>{});},600);}
- function changed(){dirty=true;sequence++;error='';remember(structuredClone(draft));update();schedule();askLater();}
+ function changed(){dirty=true;error='';keep();update();schedule();askLater();}
  function askLater(){clearTimeout(kindTimer);if(classifySlide)kindTimer=setTimeout(askKinds,1000);}
  async function askKinds(){
   for(const [i,s] of draft.sections.entries()){
@@ -88,14 +78,28 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
    finally{asking.delete(s.id);if(alive()&&!drag&&!['INPUT','TEXTAREA'].includes(root.ownerDocument?.activeElement?.tagName))render();}
   }
  }
- async function flush(){
-  clearTimeout(timer);if(saving){await saving;if(dirty&&!disposed)return flush();return;}if(!dirty||disposed)return;
+ async function flush(attempt=0){
+  clearTimeout(timer);if(saving){await saving;if(dirty&&!disposed)return flush(attempt+1);return;}if(!dirty||disposed)return;
   if(draft.sections.some(s=>!s.title.trim())){error=t('슬라이드 제목을 입력해 주세요.');update();throw Error(error);}
-  const mark=sequence,{revision=0,...payload}=structuredClone(draft),from=structuredClone(base);
-  saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision,base:from});if(!disposed){dirty=sequence!==mark;const next=result.outline;
-   // The server may have merged in a teammate's slides; fold those into what was typed since.
-   if(JSON.stringify(next.sections)===JSON.stringify(payload.sections)){base=structuredClone(next.sections);draft.revision=next.revision;}else{const was=dirty;dirty=true;adopt(next.sections,next.revision,payload.sections);dirty=was;}remember(dirty?structuredClone(draft):null);}}catch(err){error=err.message;throw err;}finally{saving=null;update();}})();
-  await saving;if(dirty&&!disposed)return flush();
+  if(incoming)throw Error(t('겹친 수정 내용을 먼저 확인해 주세요.'));
+  const revision=draft.revision||0,payload={sections:structuredClone(draft.sections)};
+  saving=(async()=>{try{const result=await save({kind:'outline',value:payload,expectedRevision:revision});if(result.outline.revision>=(draft.revision||0)){draft.revision=result.outline.revision;baseline=structuredClone(result.outline);}if(!disposed){dirty=!sameDraft(shape(draft),shape(baseline));keep();}}catch(err){error=err.message;if(reload&&!disposed&&attempt<1){try{if(receive(await reload())&&draft.revision>revision&&!incoming){error='';return;}}catch{}}throw err;}finally{saving=null;update();}})();
+  await saving;if(dirty&&!disposed)return flush(attempt+1);
+ }
+ function receive(data,prefer){
+  if(!alive()||!data)return;if(drag){queuedRemote=data;return;}const latest=data.outline||{revision:0,sections:[]},changed=data.stamp!==remoteStamp;remoteStamp=data.stamp;
+  if(latest.revision>(draft.revision||0)){
+   const merged=mergeDraft(shape(baseline),shape(draft),shape(latest),prefer);
+   if(merged.conflict){incoming=data;update();return false;}
+   const id=draft.sections[current]?.id;draft={revision:latest.revision,sections:restore(merged.value)};baseline=structuredClone(latest);incoming=null;error='';dirty=!sameDraft(shape(draft),shape(baseline));current=Math.max(0,draft.sections.findIndex(s=>s.id===id));keep();
+  }else if(!changed)return;
+  graph=data.graph||graph;sources=data.sources||sources;constraints=data.constraints||constraints;
+  if(!drag){const active=root.ownerDocument?.activeElement,key=active?.hasAttribute?.('data-section-title')?'data-section-title':active?.hasAttribute?.('data-section-memo')?'data-section-memo':null,start=active?.selectionStart,end=active?.selectionEnd;render();if(key){const input=root.querySelector(`[${key}="${current}"]`);input?.focus();if(Number.isInteger(start))input?.setSelectionRange?.(start,end);}}
+  if(dirty&&!incoming)schedule();return true;
+ }
+ async function refresh(){
+  if(disposed||!reload||refreshing)return;
+  refreshing=true;try{receive(await reload());}catch(err){error=err.message;update();}finally{refreshing=false;}
  }
  function addSlide(){if(draft.sections.length>=20)return false;draft.sections.push({id:'section:'+crypto.randomUUID(),title:t('새 슬라이드'),nodeIds:[]});current=draft.sections.length-1;return true;}
  function transfer(data){if(!(data.field==='sourceIds'?source(data.id):node(data.id))&&data.from===null)return false;if(transferSlideNode(draft.sections,data)){changed();render();return true;}return false;}
@@ -103,6 +107,8 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
  root.addEventListener('input',e=>{if(e.target.dataset?.sectionMemo!==undefined){const s=draft.sections[+e.target.dataset.sectionMemo];if(s){if(e.target.value.trim())s.memo=e.target.value;else delete s.memo;changed();}return;}if(e.target.dataset.sectionTitle!==undefined){draft.sections[+e.target.dataset.sectionTitle].title=e.target.value;fitTitle();const title=root.querySelector(`[data-thumbnail-title="${e.target.dataset.sectionTitle}"]`);if(title)title.textContent=e.target.value;changed();}if(e.target.hasAttribute('data-slide-search')){query=e.target.value.toLocaleLowerCase();root.querySelector('[data-slide-library]').innerHTML=shelf==='nodes'?palette():shelfSources();loadImages();}});
  root.addEventListener('click',async e=>{
   const el=e.target.closest('button');if(!el||Date.now()<ignoreClickUntil)return;
+  if(el.hasAttribute('data-slide-refresh')){await refresh();return;}
+  if(el.dataset.slideResolve&&incoming){receive(incoming,el.dataset.slideResolve);void flush().catch(()=>{});return;}
   if(el.dataset.composerMode){const before=tabPosition(el);mode=el.dataset.composerMode;render(before);return;}
   if(el.hasAttribute('data-outline-preview-toggle')){preview=!preview;render();return;}
   if(el.hasAttribute('data-prompt-copy')){await copy(el,output());return;}
@@ -115,7 +121,7 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
   if(el.hasAttribute('data-section-add')){if(addSlide()){changed();render();root.querySelector('[data-section-title]')?.focus();}return;}
   if(el.dataset.sectionRemove!==undefined){draft.sections.splice(+el.dataset.sectionRemove,1);changed();render();}
  });
- function clearDrag(){if(!drag)return;drag.ghost?.remove();drag.target?.classList.remove('is-drop-target');root.classList?.remove('is-node-dragging');drag=null;}
+ function clearDrag(){if(!drag)return;drag.ghost?.remove();drag.target?.classList.remove('is-drop-target');root.classList?.remove('is-node-dragging');drag=null;if(queuedRemote){const data=queuedRemote;queuedRemote=null;queueMicrotask(()=>receive(data));}}
  root.addEventListener('pointerdown',e=>{const card=e.target.closest?.('[data-slide-drag]');if(!card||e.button!==0||e.pointerType==='touch'&&!card.classList.contains('order-grip'))return;const control=e.target.closest('button,input,textarea');if(control&&control!==card&&!control.hasAttribute('data-slide-drag')&&!control.hasAttribute('data-slide-source'))return;drag={card,id:card.dataset.slideDrag,field:card.dataset.dragField||'nodeIds',from:card.dataset.from===undefined?null:+card.dataset.from,x:e.clientX,y:e.clientY,pointer:e.pointerId};});
  root.addEventListener('pointermove',e=>{if(!drag)return;if(e.buttons===0){clearDrag();return;}if(!drag.ghost&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;e.preventDefault();if(!drag.ghost){drag.card.setPointerCapture?.(e.pointerId);drag.ghost=drag.card.cloneNode(true);drag.ghost.classList.add('slide-drag-ghost');root.append(drag.ghost);root.classList.add('is-node-dragging');}drag.ghost.style.left=`${e.clientX+12}px`;drag.ghost.style.top=`${e.clientY+12}px`;drag.target?.classList.remove('is-drop-target');drag.target=root.ownerDocument.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slide-drop]');if(drag.target&&root.contains(drag.target))drag.target.classList.add('is-drop-target');});
  root.addEventListener('pointerup',e=>{
@@ -132,8 +138,5 @@ export function mountSlideComposer(root,{value,cached,graph,sources=[],classifyS
  mountReordering(root,(list,from,to)=>{if(list!=='outline')return;const selected=draft.sections[current]?.id;if(moveItem(draft.sections,from,to)){current=draft.sections.findIndex(s=>s.id===selected);changed();render();}});
  root.addEventListener('focusin',say);root.addEventListener('focusout',()=>setTimeout(say));
  root.addEventListener('pointermove',e=>{const canvas=e.target.closest?.('.slide-canvas');if(!canvas){if(pointer.x!==undefined){pointer={};say();}return;}const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;pointer={x:Math.min(1,Math.max(0,(e.clientX-box.left)/box.width)),y:Math.min(1,Math.max(0,(e.clientY-box.top)/box.height))};say();});
- render();if(dirty)schedule();askLater();return {dirty:()=>dirty,flush,dispose:()=>{disposed=true;clearTimeout(timer);clearTimeout(kindTimer);clearDrag();},
-  // A teammate's saved slides (newer than mine): taken as they are, or merged slide by slide into unsaved typing.
-  receive(outline){if(!alive()||!Array.isArray(outline?.sections)||!(outline.revision>(draft.revision||0)))return;adopt(outline.sections,outline.revision);},
-  peers(list){others=list;paintPeers();},onPresence(fn){tell=fn;say();}};
+ render();if(dirty)schedule();askLater();if(reload)void refresh();return {dirty:()=>dirty,flush,dispose:()=>{disposed=true;clearTimeout(timer);clearTimeout(kindTimer);clearDrag();},receive:outline=>receive({outline}),peers(list){others=list;paintPeers();},onPresence(fn){tell=fn;say();}};
 }

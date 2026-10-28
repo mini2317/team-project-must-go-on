@@ -39,7 +39,7 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
   out.push(`- ${t('결과')}: ${Object.entries(statuses).map(([id,text])=>`${t(text)} ${judged.filter(n=>n.decision?.status===id).length}`).join(' / ')}`,'',`## ${t('안별 결과')}`);
   meeting.candidates.forEach((c,i)=>{
     const root=meeting.decisions[`purpose:${c.id}`];
-    out.push('',`### ${t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})} — ${status(root?.status)}${because(root?.reason)}`);
+    out.push('',`### ${(c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)}))} — ${status(root?.status)}${because(root?.reason)}`);
     for(const n of inFlowOrder(model,own.filter(n=>n.candidateId===c.id)))out.push(n.temporary?`- ${label(n)}: (${t('비어 있음')})`:`- ${label(n)}: ${one(nodeText(n))} → ${status(n.decision?.status)}${n.record?.whole||meeting.decisions[n.id]?.reason===root?.reason?'':because(meeting.decisions[n.id]?.reason)}`);
   });
   const supports=model.nodes.flatMap(n=>(n.evidence||[]).map(e=>`- ${label(n)} ‘${one(n.content)}’: ${one(e.usage||e.material.text||t('참고자료'))}${e.material.category?' ['+t(EVIDENCE_TYPES.find(c=>c.id===e.material.category.kind)?.label||'기타')+']':''}${e.material.blocks?.length?' / '+e.material.blocks.map(b=>b.url||b.file?.name||b.source||b.quote||'').filter(Boolean).join(' / '):''}`));if(supports.length)out.push('',`## ${t('관련 자료')}`,...supports);
@@ -135,7 +135,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
     const proposals=meeting.candidates.map((c,i)=>{
       const root=meeting.decisions[`purpose:${c.id}`],items=inFlowOrder(model,model.nodes.filter(n=>n.candidateId===c.id&&!n.context&&n.kind!=='memo'));
       const lines=items.map(n=>n.removed?`<li class="minutes-removed"><span>${t(n.label||'제안')} / ${t('회의에서 지움')}</span><p><s>${esc(n.removed.content||n.content)}</s></p></li>`:n.temporary?`<li class="minutes-empty"><span>${t(n.label||'제안')}</span><p>${t('아직 비어 있어요')}</p></li>`:`<li class="minutes-${n.decision?.status||'deferred'}"><span>${t(n.label||'제안')} ${decisionMark(n.decision?.status,t,icon)}</span><p>${esc(nodeText(n))}</p>${n.record?.whole?'':meeting.decisions[n.id]?.reason?`<p class="minutes-reason">${esc(meeting.decisions[n.id].reason)}</p>`:''}${memosFor(n.id).map(m=>`<p class="minutes-memo">${esc(m.content)}</p>`).join('')}</li>`).join('');
-      return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc(t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)}))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
+      return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc((c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
     }).join('');
     const later=judged.filter(n=>n.decision.status==='deferred');
     body=`<div class="history-minutes">${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>`;

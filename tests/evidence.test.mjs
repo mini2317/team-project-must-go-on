@@ -57,14 +57,20 @@ test('an outer source list never resets a nested editor category control',()=>{
 });
 
 
-test('Jev reads the material before the note, sees the attached claim and is never asked about 기타',async()=>{
+test('Jev reads the source and user description together, sees the attached claim and is never asked about 기타',async()=>{
  let request;const fetcher=async(url,options)=>{request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({limitation:.9}))};};
  const material={usage:'이 자료로 말하려는 것: '+'긴 설명 '.repeat(200),text:'다른 학교 시범 운영에서 알림을 끈 학생이 많았다',blocks:[]};
  const out=await classifyEvidence(material,'key',fetcher,[{label:'해결법',content:'공지를 문자로 보낸다'}]);assert.equal(out.kind,'limitation');
  const node=id=>request.state.nodes.find(n=>n.id===id);assert.match(node('evidence').excerpt,/^다른 학교 시범 운영/);assert.doesNotMatch(node('evidence').excerpt,/긴 설명/,'the note does not crowd the material');
  assert.equal(node('note').role,'author_note');assert.equal(node('claim0').excerpt,'해결법: 공지를 문자로 보낸다');assert.deepEqual(request.state.edges.find(e=>e.to==='claim0'),{from:'evidence',to:'claim0',relation:'attached_to'});
- assert.ok(!('other' in request.questions));assert.match(request.questions.limitation.instructions,/claim node it is attached to/);
+ assert.ok(!('other' in request.questions));assert.match(request.questions.limitation.instructions,/Claim nodes provide attachment context/);assert.deepEqual(request.state.focusIds,['evidence','note']);assert.match(request.questions.support.instructions,/description is substantive classification input/);
  assert.equal((await classifyEvidence({text:'잘 모르겠는 자료',blocks:[]},'key',async()=>({ok:true,text:async()=>JSON.stringify(result({}))}))).kind,'other','nothing clears a category: 기타, without asking about 기타');
+});
+test('a bare link with only the member description is still classified, without inventing a fetched page',async()=>{
+ let request;const material={usage:'이 API 공식 문서에는 웹훅 등록 방법과 인증 파라미터가 설명되어 있다.',blocks:[{kind:'link',url:'https://example.test/private?token=secret'}]};
+ const out=await classifyEvidence(material,'key',async(_url,o)=>{request=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify(result({technical:.95}))};});
+ assert.equal(out.kind,'technical');assert.equal(request.state.nodes.find(n=>n.id==='note').excerpt,material.usage);assert.doesNotMatch(JSON.stringify(request),/token=secret|\/private/);
+ const noteOnly=await classifyEvidence({usage:material.usage,blocks:[]},'key',async(_url,o)=>{request=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify(result({technical:.95}))};});assert.equal(noteOnly.kind,'technical');assert.equal(request.state.nodes[0].excerpt,'No source excerpt is available.');
 });
 test('a bare link site or a camera-style image name is not sent to Jev, while titled links and named files are',async()=>{
  let calls=0,request;const fetcher=async(url,options)=>{calls++;request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({precedent:.9}))};};

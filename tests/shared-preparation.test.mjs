@@ -1,0 +1,58 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeDraft} from '../public/draft-merge.mjs';
+import {handleWorkspace} from '../functions/workspace.mjs';
+import {formDraft,formSubmission} from '../public/preparation-form.mjs';
+import {agendaCards} from '../functions/agendas.mjs';
+import {agendaModes,answerKey} from '../functions/project-types.mjs';
+
+test('shared drafts merge disjoint fields but overlapping text and ordered lists require a choice',()=>{
+ assert.equal(mergeDraft([{a:1,b:2}],[{b:2,a:1}],[{a:2,b:2}]).conflict,undefined,'JSON key order is not an edit');
+ const base={fields:{technology:'기술',effect:'효과'},materials:[]},mine={...structuredClone(base),fields:{technology:'새 기술',effect:'효과'}},theirs={...structuredClone(base),fields:{technology:'기술',effect:'새 효과'}};
+ assert.deepEqual(mergeDraft(base,mine,theirs),{value:{fields:{technology:'새 기술',effect:'새 효과'},materials:[]},conflict:false});
+ theirs.fields.technology='다른 기술';assert.equal(mergeDraft(base,mine,theirs).conflict,true);
+ assert.deepEqual(mergeDraft(base,mine,theirs,'local').value,{fields:{technology:'새 기술',effect:'새 효과'},materials:[]});assert.equal(mergeDraft(base,mine,theirs,'remote').value.fields.technology,'다른 기술');
+ assert.equal(mergeDraft({ids:['a']},{ids:['a','b']},{ids:['c','a']}).conflict,true);assert.deepEqual(base.fields,{technology:'기술',effect:'효과'});
+});
+function fixture(){
+ const d=formDraft();Object.assign(d.fields,{problem:'결정을 놓친다',solution:'결정을 공유한다',effect:'놓치는 내용이 줄어든다'});d.stage='ready';const f=formSubmission(d),mapping={id:'original',uid:'owner',revision:1,content:f.answer,preparation:f.preparation,decision:{status:'accepted'}},agenda=agendaCards({schema:'purpose-v1',sharedMappings:[mapping],answers:[]},'problem-solving').find(c=>c.definitionId==='solution-detail'),id='a'.repeat(32),roundId='b'.repeat(24);
+ const project={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',openingSharedMappings:{original:mapping},openingRoundId:roundId,openingAgenda:agenda,openingAgendas:[agenda],openingRequirements:{items:agendaModes(agenda),revision:1,startedAt:1},openingAnswers:{owner:{agendaId:'old-private',content:'공유하지 않은 원문',revision:1}},accessRevision:0};
+ const data=new Map([[`tmgo_projects/${id}`,project],...['owner','member','outsider'].map(uid=>['tmgo_profiles/'+uid,{name:uid,email:uid+'@example.test',completedAt:1,visibility:{name:true,email:false,github:false,phone:false}}])]);
+ const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))})}),db={doc,getAll:async(...refs)=>Promise.all(refs.map(r=>r.get())),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(uid,action,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action,input}},db),draft=formDraft(null,null,agenda);draft.fields.technology='Firestore로 동기화';return {id,roundId,agenda,data,call,draft,input:()=>({projectId:id,roundId,agendaId:agenda.id,...formSubmission(draft)})};
+}
+test('members edit one shared elaboration with strict revisions while private preparation and meeting authority remain protected',async()=>{
+ const f=fixture();await assert.rejects(f.call('outsider','elaborations.save',f.input()),/팀원/);await assert.rejects(f.call('member','elaborations.save',{...f.input(),roundId:'c'.repeat(24)}),/안건/);
+ const first=await f.call('owner','elaborations.save',f.input());assert.equal(first.answer.revision,1);assert.equal(first.answer.shared,true);
+ const read=await f.call('member','projects.get',{projectId:f.id});assert.equal(read.opening.collaborations[0].content,first.answer.content);assert.equal(read.opening.answers.length,0);assert.ok(!JSON.stringify(read).includes('공유하지 않은 원문'));
+ await assert.rejects(f.call('member','elaborations.save',f.input()),/팀원.*공동 준비/);
+ f.draft.revision=1;f.draft.fields.effect='모든 팀원이 같은 결정을 본다';f.draft.stage='ready';const second=await f.call('member','elaborations.save',f.input());assert.equal(second.answer.revision,2);assert.equal(second.answer.proposalId,first.answer.proposalId);
+ const start={projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(second.answer)]:2}};await assert.rejects(f.call('member','meetings.start',start),/소유자/);
+ const result=await f.call('owner','meetings.start',start);assert.equal(result.meeting.candidates.length,1);assert.equal(result.meeting.candidates[0].shared,true);assert.match(result.meeting.candidates[0].content,/모든 팀원/);
+ assert.equal(f.data.get(`tmgo_projects/${f.id}`).openingAnswers.owner.content,'공유하지 않은 원문');
+});
+test('shared elaboration rejects a non-solution agenda, missing required technology and forged source files',async()=>{
+ const f=fixture();await assert.rejects(f.call('member','elaborations.save',{...f.input(),agendaId:'main:problem-definition'}),/구체화 안건/);
+ f.draft.fields.technology='';f.draft.stage='ready';await assert.rejects(f.call('member','elaborations.save',f.input()),/필수/);
+ f.draft.fields.technology='기술';f.draft.materials=[{text:'출처',target:{role:'technology',index:0},blocks:[{kind:'file',file:{path:`projects/${f.id}/files/outsider/11111111-1111-4111-8111-111111111111.pdf`,name:'other.pdf',size:5,type:'application/pdf'}}]}];await assert.rejects(f.call('member','elaborations.save',f.input()),/프로젝트 자료/);
+});
+
+test('a shared preparation saves edits typed during an in-flight save with the new revision',async()=>{
+ const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),saved=[],rootHandlers={};let form,finish;
+ const element=()=>({innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}}),status={innerHTML:''},root={querySelector:q=>q==='[data-shared-form]'?form:status,addEventListener:(n,fn)=>rootHandlers[n]=fn};
+ Object.defineProperty(root,'innerHTML',{set(){form=element();}});
+ const controller=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'shared-test',t:x=>x,esc:String,icon:()=>'',save:async input=>{saved.push(structuredClone(input));if(saved.length===1)await new Promise(r=>finish=r);return {answer:{uid:'team',shared:true,content:input.answer,preparation:input.preparation,revision:input.expectedRevision+1}};},pull:async()=>null});
+ const type=(key,value)=>{for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:key,index:'0'},value}});};
+ type('technology','공동 기술');const pending=controller.flush();type('effect','다른 팀원이 볼 효과');finish();await pending;await controller.flush();
+ assert.deepEqual(saved.map(s=>s.expectedRevision),[0,1]);assert.match(saved[1].answer,/다른 팀원이 볼 효과/);assert.equal(controller.dirty(),false);controller.dispose();
+});
+
+
+test('a disposed shared editor does not erase the next editor cache when its in-flight save finishes',async t=>{
+ const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),previous=globalThis.localStorage,cache=new Map();globalThis.localStorage={getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};t.after(()=>{globalThis.localStorage=previous;});
+ let form,complete;const status={innerHTML:''},root={querySelector:q=>q==='[data-shared-form]'?form:status,addEventListener(){}};
+ Object.defineProperty(root,'innerHTML',{set(){form={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}};}});
+ const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'lifecycle-test',t:x=>x,esc:String,icon:()=>'',save:input=>new Promise(r=>complete=()=>r({answer:{revision:1,content:input.answer,preparation:input.preparation}})),pull:async()=>null,changed:()=>assert.fail('an old editor never redraws the new one')});
+ for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:'technology',index:'0'},value:'저장 중인 기술'}});
+ const pending=c.flush();c.dispose();cache.set('lifecycle-test','next editor pending content');complete();await pending;assert.equal(cache.get('lifecycle-test'),'next editor pending content');
+});

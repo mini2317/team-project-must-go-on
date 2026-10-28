@@ -7,8 +7,8 @@ import {scheduleOf,daysUntil,validDate,addEvents} from '../functions/schedule.mj
 import {mountScheduleImport} from './schedule-import.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 
-export function mountProjectData(root,{projectName='',kind,integrated=false,owner=false,editGoal=()=>{},value,cached,remember=()=>{},sources=[],graph,constraints={},copy,save,saveSource,upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
- if(kind==='outline')return mountSlideComposer(root,{value,cached,graph,sources,classifySlide,remember,save,copy,imageUrl,constraints,title:projectName,t,esc,icon});
+export function mountProjectData(root,{projectName='',kind,integrated=false,owner=false,editGoal=()=>{},value,cached,remember=()=>{},sources=[],graph,constraints={},copy,save,reload,saveSource,upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
+ if(kind==='outline')return mountSlideComposer(root,{value,cached,graph,sources,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
  let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=sources[0]?.id,query='',filter='all',scheduleEditor=null,disposed=false;
  const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary),message=()=>error?`<p role="alert">${esc(error)}</p>`:'';
