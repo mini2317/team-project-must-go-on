@@ -236,3 +236,11 @@ test('a live echo of my own save is acknowledged once, and a failed save without
  for(const fn of later.input)fn({target:{dataset:{sectionTitle:'0'},value:'저장 대기 중',hasAttribute:()=>false}});
  await assert.rejects(failed.flush(),/offline/);assert.equal(retries,1);assert.equal(failed.dirty(),true);
 });
+
+test('two rapid node additions survive an in-flight slide save and its live echo',async t=>{
+ const graph={nodes:[{id:'a',role:'problem',content:'첫 노드'},{id:'b',role:'solution',content:'다음 노드'}],edges:[]},value={revision:1,sections:[{id:'section:a',title:'구성',nodeIds:[]}]},handlers={},saved=[];let complete,c;
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>(handlers[n]??=[]).push(fn)};
+ c=mountProjectData(root,{...ui,kind:'outline',graph,value,save:async input=>{saved.push(structuredClone(input));if(saved.length===1)await new Promise(r=>complete=r);return {outline:{...input.value,revision:input.expectedRevision+1}};}});t.after(()=>c.dispose());
+ const add=async id=>{for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset:{slideNode:id},hasAttribute:()=>false}:null}});};
+ await add('a');const pending=c.flush();await add('b');c.receive({revision:2,sections:saved[0].value.sections});complete();await pending;assert.deepEqual(saved.map(x=>x.expectedRevision),[1,2]);assert.deepEqual(saved[1].value.sections[0].nodeIds,['a','b']);assert.equal(c.dirty(),false);
+});

@@ -963,7 +963,7 @@ test('wrapping waits for the scheduled decision save instead of discarding the d
  const f=await projectFixture({schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]},'owner',{setTimeout:fn=>{pending=fn;return 1;},clearTimeout(){}});await f.click('project-tab','sessions');
  const form={dataset:{meetingId:'m',nodeId:'purpose:c'},querySelector:()=>null,querySelectorAll:()=>[],requestSubmit:()=>saves++},target={name:'status',value:'accepted',closest:()=>form,matches:()=>false};
  f.handlers.change({target});await f.click('meeting-wrap');assert.match(f.app.innerHTML,/data-meeting-map/);assert.doesNotMatch(f.app.innerHTML,/meeting-wrap-step/);assert.equal(saves,0);
- pending();assert.equal(saves,1);await f.click('meeting-wrap');assert.match(f.app.innerHTML,/meeting-wrap-step/);
+ pending();assert.equal(saves,1);await f.click('meeting-wrap');assert.doesNotMatch(f.app.innerHTML,/meeting-wrap-step/,'an unsaved decision remains in the meeting');assert.match(f.app.innerHTML,/data-meeting-map/);
 });
 
 test('one missing solution yields one card for that slot, never neighbor explore cards for the same missing role',()=>{

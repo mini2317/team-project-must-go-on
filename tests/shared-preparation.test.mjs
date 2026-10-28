@@ -93,3 +93,20 @@ test('choosing one problem preserves its shared dependencies and frozen records 
  meeting=(await f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:winner})).meeting;
  await f.call('owner','problems.finish',{projectId:f.id,expectedRevision:meeting.revision,meetingId:meeting.id,winnerId:winner});const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.equal(graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).length,1);assert.ok(graph.nodes.some(n=>n.id===winner));assert.deepEqual(f.data.get(`tmgo_projects/${f.id}`).openingSharedMappings,original);assert.equal(after.history[0].selectionGraph.nodes.filter(n=>n.role==='problem').length,2);
 });
+
+test('shared live echo acknowledges an in-flight save without discarding later typing',async()=>{
+ const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),saves=[];let form,resolve;
+ const root={querySelector:q=>q==='[data-shared-form]'?form:{innerHTML:''},addEventListener(){}};
+ Object.defineProperty(root,'innerHTML',{set(){form={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}};}});
+ const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'live-echo',t:x=>x,esc:String,icon:()=>'',save:async input=>{saves.push(structuredClone(input));if(saves.length===1)await new Promise(r=>resolve=r);return {answer:{content:input.answer,preparation:input.preparation,revision:input.expectedRevision+1}};},pull:async()=>null});
+ const type=(key,value)=>{for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:key,index:'0'},value}});};
+ type('technology','첫 번째');const saving=c.flush();type('technology','첫 번째와 두 번째');const sent=saves[0];c.receive({content:sent.answer,preparation:{...sent.preparation,stage:'ready'},revision:1});resolve();await saving;assert.equal(saves.length,2);assert.equal(saves[1].expectedRevision,1);assert.match(saves[1].answer,/첫 번째와 두 번째/);assert.equal(c.dirty(),false);c.dispose();
+});
+
+test('valid shared preparation is ready automatically, and a meeting freezes further shared writes',async()=>{
+ const f=fixture(),saved=await f.call('member','elaborations.save',f.input());assert.equal(saved.answer.preparation.stage,'ready');const result=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});assert.equal(result.meeting.phase,'active');f.draft.revision=1;f.draft.fields.technology='늦게 저장한 내용';await assert.rejects(f.call('member','elaborations.save',f.input()),/회의가 시작/);assert.equal((await f.call('owner','projects.get',{projectId:f.id})).opening.meeting.phase,'active');
+});
+
+test('an older valid shared draft can start without forcing a new edit or changing stored data',async()=>{
+ const f=fixture(),saved=await f.call('member','elaborations.save',f.input()),project=f.data.get(`tmgo_projects/${f.id}`),stored=Object.values(project.openingCollaborations)[0];stored.preparation.stage='write';const view=await f.call('owner','projects.get',{projectId:f.id});assert.equal(view.opening.preparations.find(p=>p.shared).stage,'ready');assert.equal(stored.preparation.stage,'write');const started=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});assert.equal(started.meeting.candidates[0].content,saved.answer.content);
+});

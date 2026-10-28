@@ -169,3 +169,8 @@ test('recommendation notices distinguish unfinished analysis from an absence of 
  const unknown=renderAgendaDeck({...ui,opening,cards:[]});assert.match(unknown,/정보가 부족/);assert.doesNotMatch(unknown,/추가로 추천할 안건을 찾지/);
  opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({...ui,opening,cards:[]}),/추천을 끝내지 못/);
 });
+
+test('direct discussion choices show each solution without a separate checkbox dialog',()=>{
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[]},cards=['A 해결법','B 해결법'].map((source,i)=>({id:'solution:'+i,definitionId:'solution-detail',main:true,topology:'solution-details-v2',title:'해결법 구체화',question:'어떻게 구현할까요?',source}));
+ const html=renderAgendaDeck({opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
+});
