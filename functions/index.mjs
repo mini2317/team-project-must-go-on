@@ -1,3 +1,4 @@
+import {structureText} from './text-structure.mjs';
 import {suggestGoalChecks} from './goal-suggestions.mjs';
 import {recommendAgendas} from './agenda-recommendations.mjs';
 import {classifyEvidence} from './evidence-classification.mjs';
@@ -17,7 +18,8 @@ initializeApp();
 // The emulator keeps rules on the <project>-default-rtdb namespace, the same name the deployed default instance has.
 const emulatedDatabase=process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const live=liveMirror(()=>emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase());
-export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore(),{live,translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)}));
+// Display generation uses runtime credentials and never becomes a team decision.
+export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore(),{live,structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)}));
 
 const jevKey=defineSecret('TYPESAFE_API_KEY');
 export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{

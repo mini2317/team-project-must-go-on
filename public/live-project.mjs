@@ -24,11 +24,12 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   }finally{followingBusy=false;}
  }
  function peerHTML(p){const mine=p.uid===uid,label=p.name+' / '+t(tabs[p.tab]||''),isFollowing=p.uid===following;
+  if(mine)return `<span class="project-peer-self" title="${esc(p.name+' / '+t('나'))}"><span class="project-peer-avatar" style="--peer:${p.color}">${esc([...p.name][0]||'?')}</span><small>${t('나')}</small></span>`;
   return `<div class="project-peer${menu===p.uid?' is-open':''}"><button type="button" class="project-peer-avatar${isFollowing?' is-followed':''}" style="--peer:${p.color}" data-peer-id="${esc(p.uid)}" aria-label="${esc(label)}" aria-expanded="${menu===p.uid}">${esc([...p.name][0]||'?')}</button><div class="project-peer-info"><strong>${esc(p.name)}${mine?` <small>${t('나')}</small>`:''}</strong><span>${t(tabs[p.tab]||'')}</span>${mine?'':`<button type="button" data-follow-peer="${esc(p.uid)}" ${p.following&&!isFollowing?'disabled':''}>${t(isFollowing?'따라가기 취소':'따라가기')}</button>`}</div></div>`;
  }
  function peerAction(e){const button=e.target.closest?.('[data-follow-peer],[data-peer-id],[data-peer-more],[data-follow-stop]');if(!button){if(menu){menu=null;paint();}return;}
   if(button.hasAttribute('data-follow-stop')){stopFollowing();return;}
-  if(button.hasAttribute('data-follow-peer')){const id=button.dataset.followPeer;if(id===following){stopFollowing();return;}if(!peers().some(p=>p.uid===id&&!p.following))return;following=id;menu=null;schedule();paint();void followPeer();return;}
+  if(button.hasAttribute('data-follow-peer')){const id=button.dataset.followPeer;if(id===uid)return;if(id===following){stopFollowing();return;}if(!peers().some(p=>p.uid===id&&!p.following))return;following=id;menu=null;schedule();paint();void followPeer();return;}
   menu=button.hasAttribute('data-peer-more')?(menu==='more'?null:'more'):(menu===button.dataset.peerId?null:button.dataset.peerId);paint();
   [...(root.querySelectorAll?.('[data-peer-id],[data-peer-more]')||[])].find(el=>el.dataset.peerId===button.dataset.peerId&&el.hasAttribute('data-peer-more')===button.hasAttribute('data-peer-more'))?.focus?.();
  }

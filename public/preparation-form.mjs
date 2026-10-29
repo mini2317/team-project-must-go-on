@@ -1,3 +1,5 @@
+import {mountDocumentWriters} from './document-writer.mjs';
+import {renderMarkdown} from './markdown-preview.mjs';
 import {evidenceType,evidenceMark,kindClass,mountEvidenceTypes} from './evidence.mjs';
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
 import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_TOPOLOGY,isProblemTopology,isSolutionTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
@@ -51,18 +53,19 @@ export function renderMaterials(entry,options){
 }
 // Only the description is prose. Attachments are drawn separately instead of inflating the card with full URLs.
 export const nodeDescription=node=>node.material&&node.originalContent===undefined?materialPage(node.material)?.text||'':node.content;
-export function renderNodeAssets(node,{t,esc,icon}){
+export function renderNodeAssets(node,{t,esc,icon,compact=false}){
  if(node.temporary||node.removed)return '';
- const assets=blocks=>blocks.length?`<span class="node-assets">${blocks.map((m,index)=>{
+ const assets=blocks=>blocks.length?`<span class="node-assets">${blocks.slice(0,compact?2:blocks.length).map((m,index)=>{
   if(m.kind==='image'&&m.file)return `<span class="node-asset-image"><img data-workspace-action="image-open" data-node="${esc(node.id)}" data-index="${index}" data-id="${esc(m.file.path)}" data-tab="${esc(m.file.name)}" data-storage-src="${esc(m.file.path)}" alt="${esc(m.file.name)}" draggable="false"></span>`;
   if(m.kind==='link'&&materialUrl(m.url)){const url=materialUrl(m.url);return `<span class="node-asset-link" title="${esc(m.url)}">${icon('link')}<span><b>${esc(m.name||m.preview?.title||url.hostname)}</b></span></span>`;}
   if(m.kind==='quote')return `<span class="node-asset-quote">${esc(m.quote)}${m.source?`<small>${esc(m.source)}</small>`:''}</span>`;
   return m.file?`<span class="node-asset-file">${icon('file')}<span>${esc(m.file.name)}</span></span>`:'';
- }).join('')}</span>`:'';
- const own=assets(materialPage(node.material)?.blocks||[]),evidence=node.evidence||[];
- return own+(evidence.length?`<span class="node-supports"><span class="node-supports-label">${t('관련 자료')}</span>${evidence.map(e=>`<span class="node-support-item${kindClass(e.material)}">${e.usage||e.material.text?`<span class="node-support-title">${esc(e.usage||e.material.text)}</span>`:''}${evidenceType(e.material,{t,esc,icon})}${assets(e.material.blocks||[])}</span>`).join('')}</span>`:'');
+ }).join('')}${compact&&blocks.length>2?`<small class="node-material-count">${t('자료 {n}개',{n:blocks.length})}</small>`:''}</span>`:'';
+ const own=assets(materialPage(node.material)?.blocks||[]),all=node.evidence||[],evidence=compact?all.slice(0,1):all;
+ return own+(evidence.length?`<span class="node-supports"><span class="node-supports-label">${t('관련 자료')}</span>${evidence.map(e=>`<span class="node-support-item${kindClass(e.material)}">${e.usage||e.material.text?`<span class="node-support-title">${esc(e.usage||e.material.text)}</span>`:''}${evidenceType(e.material,{t,esc,icon})}${assets(e.material.blocks||[])}</span>`).join('')}${compact&&all.length>1?`<small class="node-material-count">${t('관련 자료 {n}개',{n:all.length})}</small>`:''}</span>`:'');
 }
-// The card already shows the node's text, so the panel shows only what the card cannot: its attachments.
+export function renderNodeDocument(node,{t,esc}){const text=nodeDescription(node);return text?`<section class="inspector-section node-document"><h4>${t('내용')}</h4><article class="markdown-body" data-content-text>${renderMarkdown(text)}</article></section>`:'';}
+// Attachments stay separate from the full source document in the inspector.
 export function renderNodeContent(node,options){
   if(node.evidence?.length)return node.evidence.map(e=>`<article class="node-evidence${kindClass(e.material)}"${options.editableEvidence?` data-evidence-card="${options.esc(e.id)}"`:''}><header>${evidenceMark(e.material,options.icon)}<strong>${options.esc(e.usage||sourceTitle(e.material,options.t))}</strong>${evidenceType(e.material,{...options,...(options.editableEvidence?{key:e.id}:{})})}${options.editableEvidence?`<div class="evidence-tools"><button type="button" class="icon-button" data-workspace-action="source-edit" data-id="${options.esc(node.id)}" data-source="${options.esc(e.id)}" aria-label="${options.t('관련 자료 수정')}">${options.icon('edit')}</button><button type="button" class="icon-button" data-workspace-action="source-detach" data-id="${options.esc(node.id)}" data-source="${options.esc(e.id)}" aria-label="${options.t('이 노드에서 빼기')}">${options.icon('trash')}</button></div>`:''}</header>${renderMaterials({...e.material,text:e.usage&&e.usage!==e.material.text?e.material.text:''},{...options,nodeId:node.id,editable:false})}</article>`).join('');
   const page=materialPage(node.material);if(!page)return '';
@@ -189,7 +192,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>${addAnother&&!elaborating?`<button type="button" class="text" data-preparation-action="another">${icon('plus')} ${t('다른 안 준비하기')}</button>`:''}`:`<button class="primary" type="submit">${t(sourceMode?'저장':'준비 마치기')} ${sourceMode?'':icon('check')}</button>`}</footer>`:'';
     root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer&&!sourceMode?`<header><h2>${t(ready?'준비한 내용':elaborating?'함께 구체화하기':agenda?'내 제안':'내 생각 준비하기')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>${!ready&&!agenda?`<p class="preparation-intro">${t('팀원들과 비교할 제안을 한 가지 적어 주세요. 아래 질문에 답하면 맵에서 연결해서 볼 수 있어요. 완성된 기획이 아니어도 괜찮아요.')}</p>`:''}`:''}${!ready&&sourceMode?`<div class="evidence-tools-bar">${evidenceType(d.materials[0],{t,esc,icon,key:'0'})}</div>`:''}<form data-preparation-form novalidate>${ready?nodesView():sourceMode?evidencePage(d.materials[0],0):elaborating?elaborationCards():groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
-    root.querySelectorAll('button,textarea,input,select').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();rendered(root);categoryControls?.refresh();
+    root.querySelectorAll('button,textarea,input,select').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();mountDocumentWriters(root,{t,esc});rendered(root);categoryControls?.refresh();
   }
   async function persist(){const input=formSubmission(d);if(input.answer.length>4000)throw new Error(t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));const result=await save(input);d.raw=input.answer;d.revision=result.answer.revision;}
   const changed=()=>{syncEvidence(d);d.raw=formSubmission(d).answer;remember(d);};
