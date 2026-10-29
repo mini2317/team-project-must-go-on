@@ -4,12 +4,12 @@ import {connectLiveProject} from '../public/live-project.mjs';
 import {liveMirror} from '../functions/live.mjs';
 import {focusedProblems} from '../functions/problem-choice.mjs';
 const tick=()=>new Promise(r=>setImmediate(r));
-function client(){
+function client(navigate=()=>true){
  const events={},listeners={},writes=[],header={innerHTML:''};let layer,layoutChange,viewportChange,zoom=1,stageTop=30,received=[];
  const root={ownerDocument:{createElement:()=>({dataset:{},remove(){}}),addEventListener(){},removeEventListener(){}},querySelector:q=>q==='[data-project-cursors]'?layer:q==='[data-project-peers]'?header:q==='.workspace-project'?{}:null,append:el=>layer=el,contains:()=>true,addEventListener:(name,fn)=>events[name]=fn,removeEventListener(){}};
  const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn)=>{listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async(ref,value)=>{writes.push({path:ref.path,value});},update:async(ref,value)=>{writes.push({path:ref.path,value});},remove:async()=>{},serverTimestamp:()=>1};
- const graph={room:'ideas',root:{hasAttribute:()=>false,getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500}),querySelector:()=>({getBoundingClientRect:()=>({left:20,top:stageTop,width:300,height:300})})},onLayout:fn=>layoutChange=fn,onViewport:fn=>viewportChange=fn,snapshot:()=>({positions:{n:{x:100,y:200}},view:{zoom,left:0,top:0}}),receiveLayout:value=>received.push(value)};
- const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,writes,point:(x,y)=>events.pointermove({clientX:x,clientY:y,target:{closest:q=>q==='[data-cloud-map],[data-meeting-map]'?graph.root:null}}),header,layer:()=>layer,received,zoom:value=>{zoom=value;viewportChange();},pan:top=>{stageTop=top;viewportChange();},drag:()=>layoutChange()};
+ const graph={room:'ideas',root:{clientWidth:400,clientHeight:300,hasAttribute:()=>false,getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500}),querySelector:()=>({getBoundingClientRect:()=>({left:20,top:stageTop,width:300,height:300})})},onLayout:fn=>layoutChange=fn,onViewport:fn=>viewportChange=fn,snapshot:()=>({positions:{n:{x:100,y:200}},view:{zoom,left:0,top:0}}),receiveLayout:value=>received.push(value)};
+ const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',navigate,esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,writes,click:dataset=>events.click({target:{closest:()=>({dataset,hasAttribute:k=>Object.hasOwn(dataset,k.replace(/^data-/,'').replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))})}}),stop:()=>events.pointerdown({target:{closest:()=>null}}),point:(x,y)=>events.pointermove({clientX:x,clientY:y,target:{closest:q=>q==='[data-cloud-map],[data-meeting-map]'?graph.root:null}}),header,layer:()=>layer,received,zoom:value=>{zoom=value;viewportChange();},pan:top=>{stageTop=top;viewportChange();},drag:()=>layoutChange()};
 }
 test('presence stays hidden when alone, shows teammate tabs, and a later join adopts the existing layout without the camera',async()=>{
  const f=client();await tick();await tick();assert.match(f.header.innerHTML,/우리/);assert.equal(f.writes.filter(w=>w.path.includes('/canvases/')).length,0);
@@ -41,4 +41,18 @@ test('a late mirror from the same millisecond cannot roll slides or meeting resu
  let current=null;const ref={transaction:async fn=>{const next=fn(current);if(next!==undefined)current=structuredClone(next);}},mirror=liveMirror(()=>({ref:()=>ref})),base={memberIds:['owner'],accessRevision:1,updatedAt:100,openingRoundId:'r',openingMeeting:{id:'m',phase:'active',revision:2},mapRevision:1,openingSharedRevision:1,outline:{revision:2,sections:[{id:'s',title:'두 노드',nodeIds:['a','b']}]}};
  await mirror.sync('p',base);await mirror.sync('p',{...base,outline:{revision:1,sections:[{id:'s',title:'한 노드',nodeIds:['a']}]}});assert.equal(current.outline.revision,2);assert.deepEqual(JSON.parse(current.outline.sections)[0].nodeIds,['a','b']);await mirror.sync('p',{...base,openingMeeting:{...base.openingMeeting,revision:1}});assert.equal(current.activity.meetingRevision,2);
  await mirror.sync('p',{...base,memberIds:[],deletedAt:1,accessRevision:2});assert.equal(current.deleted,true,'membership revocation always wins');
+});
+
+test('following adopts a teammate camera, cancels on interaction or exit, and does not follow a following peer',async()=>{
+ const visits=[],f=client(peer=>{visits.push(peer.tab);return true;});await tick();await tick();
+ const peer={name:'팀원',color:'#1971c2',tab:'ideas',joinedAt:1,at:Date.now(),camera:{room:'ideas',zoom:1.5,x:600,y:500}};
+ f.listeners.participants({v:{existing:peer}});f.click({followPeer:'v'});await tick();
+ assert.match(f.header.innerHTML,/따라가기 취소/);assert.deepEqual(f.received.at(-1),{camera:true,view:{zoom:1.5,left:700,top:600}});assert.deepEqual(visits,['ideas']);
+ f.stop();assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);
+ f.click({followPeer:'v'});await tick();f.click({followPeer:'v'});assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);
+ f.listeners.participants({v:{existing:{...peer,following:'someone'}}});f.click({followPeer:'v'});assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);
+ f.listeners.participants({v:{existing:peer}});f.click({followPeer:'v'});await tick();f.listeners.participants({});await tick();assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);f.c.dispose();
+});
+test('following refuses to navigate away from an unsaved editor and validates camera data',async()=>{
+ const f=client(()=>false);await tick();await tick();f.listeners.participants({v:{c:{name:'팀원',color:'#1971c2',tab:'board',at:Date.now()}}});f.click({followPeer:'v'});await tick();assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);assert.equal(f.received.length,0);f.c.dispose();
 });

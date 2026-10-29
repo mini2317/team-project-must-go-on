@@ -150,7 +150,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   const fit=()=>{const boxes=[...layout.positions.values()];if(!boxes.length)return;const left=Math.min(...boxes.map(p=>p.x)),top=Math.min(...boxes.map(p=>p.y)),right=Math.max(...boxes.map(p=>p.x+p.width)),bottom=Math.max(...boxes.map(p=>p.y+p.height)),pad=24;
     zoom=Math.max(.1,Math.min(2,(root.clientWidth-pad*2)/(right-left),(root.clientHeight-pad*2-(controls?.offsetHeight?controls.offsetHeight+20:0))/(bottom-top)));scale();root.scrollLeft=Math.max(0,left*zoom-pad);root.scrollTop=Math.max(0,top*zoom-pad);};
   controls?.addEventListener('click',e=>{const action=e.target.closest('[data-cloud-zoom]')?.dataset.cloudZoom;if(!action)return;if(action==='fit'){fit();return;}zoomTo(action==='reset'?1:Math.max(.1,zoom+(action==='in'?.2:-.2)));});
-  root.addEventListener('scroll',()=>{view.left=root.scrollLeft;view.top=root.scrollTop;});
+  root.addEventListener('scroll',()=>{view.left=root.scrollLeft;view.top=root.scrollTop;viewChanged();});
   // Pinch (trackpad, or Ctrl/Cmd + wheel) zooms the map around the pointer instead of the whole page.
   const zoomAt=(value,clientX,clientY)=>{const box=root.getBoundingClientRect?.()||{left:0,top:0},ox=clientX-box.left,oy=clientY-box.top,x=(root.scrollLeft+ox)/zoom,y=(root.scrollTop+oy)/zoom;zoom=Math.max(.1,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-ox);root.scrollTop=Math.max(0,y*zoom-oy);};
   root.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoomAt(zoom*Math.exp(-e.deltaY*.01),e.clientX,e.clientY);},{passive:false});
