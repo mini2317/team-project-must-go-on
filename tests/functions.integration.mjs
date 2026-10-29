@@ -983,3 +983,10 @@ test('multiple explicit readiness goals survive creation and shared schedule rel
  const projectId=(await call(owner,'projects.create',request)).project.id;await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});const view=await call(member,'projects.get',{projectId});assert.deepEqual(view.opening.board.goals,setup.goals);assert.equal(view.opening.board.focusGoalId,dated.id);
  const value={events:[event],conditions:[],goals:[whole,{...dated,checks:[dated.checks[0]]}],focusGoalId:dated.id,purpose:null};await rejects(call(member,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'PERMISSION_DENIED');const result=await call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value});assert.equal(result.board.revision,2);await rejects(call(owner,'project-data.save',{projectId,kind:'board',expectedRevision:1,value}),'FAILED_PRECONDITION');assert.deepEqual((await call(member,'projects.get',{projectId})).opening.board.goals,value.goals);
 });
+
+
+test('private text previews reject anonymous, nonmember and malformed requests before provider I/O',async()=>{
+ const owner=await savedUser('previewowner'),other=await savedUser('previewother'),projectId=(await call(owner,'projects.create',{name:'읽기 미리보기 권한',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const input={projectId,text:'확인한 적 없는 효과를 확정하지 않는다.',role:'effect'};await rejects(call(null,'text.structure',input),'UNAUTHENTICATED');await rejects(call(other,'text.structure',input),'PERMISSION_DENIED');await rejects(call(owner,'text.structure',{...input,text:'a'.repeat(4001)}),'INVALID_ARGUMENT');await rejects(call(owner,'text.structure',{...input,endpoint:'https://outside.test'}),'INVALID_ARGUMENT');
+ const view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.revision,0);assert.equal(view.opening.sharedMappings.length,0);assert.doesNotMatch(JSON.stringify(view),/nodePreviewCache/);
+});

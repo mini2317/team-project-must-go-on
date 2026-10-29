@@ -1591,5 +1591,16 @@
   "지금까지 정한 내용을 각 장의 주장과 뒷받침 자료로 엮어 보세요.": "Organize your decisions into a claim and supporting material for each slide.",
   "발표 흐름을 정리하기 전에 해결 방향이나 이번 목표의 선행 내용을 먼저 정해 주세요.": "Set the solution direction and prerequisite decisions before organizing the presentation.",
   "발표 준비 목표가 없고 마감까지 여유가 있어, 지금은 다른 판단을 먼저 추천해요.": "Presentation preparation is not a current goal and the deadline is not close, so other decisions come first.",
-  "이번 목표인 {items} 준비에 필요한 내용이에요.": "This helps you prepare for your current goal: {items}."
+  "이번 목표인 {items} 준비에 필요한 내용이에요.": "This helps you prepare for your current goal: {items}.",
+  "목록": "List",
+  "소제목": "Heading",
+  "맵에 표시할 내용": "Map preview",
+  "방법": "Method",
+  "변화": "Change",
+  "기술": "Technology",
+  "데이터": "Data",
+  "배경": "Context",
+  "다음 생각": "Next idea",
+  "자료 {n}개": "{n} attachments",
+  "관련 자료 {n}개": "{n} sources"
 }

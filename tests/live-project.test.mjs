@@ -56,3 +56,9 @@ test('following adopts a teammate camera, cancels on interaction or exit, and do
 test('following refuses to navigate away from an unsaved editor and validates camera data',async()=>{
  const f=client(()=>false);await tick();await tick();f.listeners.participants({v:{c:{name:'팀원',color:'#1971c2',tab:'board',at:Date.now()}}});f.click({followPeer:'v'});await tick();assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);assert.equal(f.received.length,0);f.c.dispose();
 });
+
+
+test('your own presence is a passive identity and never a following target',async()=>{
+ const visits=[],f=client(peer=>{visits.push(peer.uid);return true;});await tick();await tick();const now=Date.now();f.listeners.participants({u:{mine:{name:'우리',color:'#1971c2',tab:'ideas',at:now}},v:{other:{name:'우리',color:'#2b8a3e',tab:'ideas',at:now}}});
+ assert.match(f.header.innerHTML,/class="project-peer-self"/);assert.doesNotMatch(f.header.innerHTML,/data-follow-peer="u"/);assert.match(f.header.innerHTML,/data-follow-peer="v"/,'same names are still different people');f.click({followPeer:'u'});await tick();assert.deepEqual(visits,[]);assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);f.c.dispose();
+});

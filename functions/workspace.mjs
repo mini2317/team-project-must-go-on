@@ -1,3 +1,4 @@
+import {structureInput,structureResult,structureKey,STRUCTURE_VERSION} from './text-structure.mjs';
 import {goalStamp,goalsInput} from './goal-planning.mjs';
 import {translationInput} from './text-translation.mjs';
 import {KINEXIN} from './project-types.mjs';
@@ -149,7 +150,7 @@ const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(project):pro
 function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=action==='text.structure'?15:action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
@@ -162,7 +163,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -343,6 +344,20 @@ async function executeWorkspace(request,db,services={}) {
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
     return {project:summary(id,project),opening:kind?{agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid&&!a.shared),collaborations:projectAnswers(project).filter(a=>a.shared),preparations:project.memberIds.flatMap(author=>{const answers=meetingAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}).concat(projectAnswers(project).filter(a=>a.shared).map(a=>({uid:a.uid,shared:true,proposalId:a.proposalId,agendaId:a.agendaId,stage:sharedPreparationReady(a,answerAgenda(project,a))?'ready':'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length}))),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+  }
+  if(action==='text.structure'){
+    object(input,['projectId','text','role']);if(!structureInput(input.text,input.role))error('invalid-argument','정리할 내용을 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`),p=(await ref.get()).data();joined(p,uid);
+    // A published claim has one reading preview for everyone; private draft excerpts remain account-scoped.
+    const visible=[...projectGraph(p).nodes,...(p.openingMeeting?.phase==='active'?meetingGraph(p).nodes:[])],shared=visible.some(n=>!n.temporary&&nodeRole(n)===input.role&&(n.material&&n.originalContent===undefined?materialPage(n.material)?.text||'':n.content)===input.text);
+    const key=structureKey(shared?'shared':'private:'+uid,input.role,input.text),cached=p.nodePreviewCache?.[key];if(cached?.version===STRUCTURE_VERSION)return {preview:cached,cached:true};
+    if(!services.structure)error('failed-precondition','자동 정리 연결을 확인해 주세요.');
+    // shortcut: a shared monthly character budget bounds MVP spend; tune from actual usage before expanding it.
+    const month=scheduleDate().slice(0,7),budget=db.doc(`tmgo_limits/${hash('structure-month:'+month)}`);
+    await db.runTransaction(async tx=>{const current=(await tx.get(budget)).data(),used=current?.characters||0;if(used+input.text.length>500000)error('resource-exhausted','이번 달 자동 정리 사용량에 도달했어요. 원문은 계속 볼 수 있어요.');const [year,m]=month.split('-').map(Number);tx.set(budget,{characters:used+input.text.length,cleanupAt:Timestamp.fromMillis(Date.UTC(year,m+1,1))});});
+    let result;try{result=await services.structure(input.text,input.role);result={...structureResult({headline:result.headline,sections:result.sections},input.text),model:String(result.model||'').slice(0,80)};}catch{error('unavailable','자동 정리를 불러오지 못했어요. 원문은 그대로 있어요.');}
+    const preview=await db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();joined(current,uid);if(current.nodePreviewCache?.[key]?.version===STRUCTURE_VERSION)return current.nodePreviewCache[key];const entries=Object.entries({...current.nodePreviewCache,[key]:result}).slice(-60);while(entries.length&&Buffer.byteLength(JSON.stringify({...current,nodePreviewCache:Object.fromEntries(entries)}),'utf8')>786432)entries.shift();if(entries.length)tx.update(ref,{nodePreviewCache:Object.fromEntries(entries)});return result;});
+    return {preview,cached:preview!==result};
   }
   if(action==='text.translate'){
     object(input,['projectId','texts','language']);if(!translationInput(input.texts,input.language))error('invalid-argument','번역할 내용과 언어를 확인해 주세요.');
