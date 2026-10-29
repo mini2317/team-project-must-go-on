@@ -26,8 +26,19 @@ export const MEMO_TOPICS=[
   {id:'open',role:'memo',title:'자유 논의',description:'정해진 항목 밖의 생각이나 할 일을 논의해요.'}
 ];
 
+// A presentation date is not an instruction to stop deciding and start writing slides.
+export function compositionEligibility(opening,graph,goal=activeGoal(opening,'problem-solving')){
+ const selected=graph.nodes.filter(n=>!n.temporary&&n.decision?.status!=='rejected');
+ if(!selected.some(n=>nodeRole(n)==='solution'))return 'prerequisite';
+ if(goal?.checks.some(c=>c.required&&c.type!=='slides'&&!c.ready))return 'prerequisite';
+ if(goal?.checks.some(c=>c.type==='slides'&&c.status!=='met'))return null;
+ const today=opening.today||scheduleDate(),soon=scheduleOf(opening.board).events.some(e=>new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title)&&e.date>=today&&(Date.parse(e.date)-Date.parse(today))/86400000<=7);
+ return soon?null:'timing';
+}
+
 // Observable missing steps do not need a model to confirm that they are absent.
 export function structuralAgenda(card,graph,opening){
+ if(card.action==='outline'&&compositionEligibility(opening,graph))return null;
  if(card.fills)return 'gap';
  if(card.scheduleTrigger)return 'deliverable';
  if(card.id==='main:problem-definition'&&!graph.nodes.some(n=>nodeRole(n)==='problem'))return 'prerequisite';
@@ -104,7 +115,7 @@ export function agendaCards(opening,projectType){
       cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});
     }
   }
-  if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
+  if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length&&!compositionEligibility(opening,graph)?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&(Date.parse(e.date)-Date.parse(opening.today||scheduleDate()))/86400000<=7&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
   const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(KINEXIN.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(KINEXIN.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
   const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,...(opening.plan?.scopes?.[c.id]?{modes:opening.plan.scopes[c.id]}:{}),domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()].map(c=>({...c,recommended:c.recommended||(!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length)&&!!structuralAgenda(c,graph,opening)}));
   if(currentRecommendations(opening)){

@@ -94,6 +94,30 @@
               },
               "field": {
                 ".validate": "newData.isString() && (newData.val() === '' || newData.val() === 'title' || newData.val() === 'memo')"
+              },
+              "following": {
+                ".validate": "newData.isString() && newData.val().length <= 128"
+              },
+              "screenY": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+              },
+              "camera": {
+                ".validate": "newData.hasChildren(['room','zoom','x','y'])",
+                "room": {
+                  ".validate": "newData.isString() && (newData.val() === 'ideas' || newData.val() === 'meeting')"
+                },
+                "zoom": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0.1 && newData.val() <= 2"
+                },
+                "x": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+                },
+                "y": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
+                },
+                "$other": {
+                  ".validate": false
+                }
               }
             }
           }

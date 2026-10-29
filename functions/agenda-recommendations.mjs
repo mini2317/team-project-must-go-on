@@ -1,5 +1,5 @@
 import {activeGoal} from './goal-planning.mjs';
-import {agendaCards,structuralAgenda} from './agendas.mjs';
+import {agendaCards,structuralAgenda,compositionEligibility} from './agendas.mjs';
 import {preparationGraph,nodeRole} from './preparation-graph.mjs';
 import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
@@ -87,9 +87,10 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
  const window=selected.slice(offset,offset+16),basis=c=>structuralAgenda(c,graph,opening),goal=activeGoal(opening,projectType),options=[],batches=[];
  const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
- const evaluate=(c,facts,origin,score)=>{const checks={...observed(c),...facts};return {...c,origin,reason:reason(c),score,priority:c.goal?.rank||0,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
- for(const c of window.filter(c=>basis(c)||!observed(c).goal))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));
- const checked=window.filter(c=>!basis(c)&&observed(c).goal);for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
+ const blockedComposition=c=>c.action==='outline'?compositionEligibility(opening,graph,goal):null;
+ const evaluate=(c,facts,origin,score)=>{const blocked=blockedComposition(c),checks={...observed(c),...facts,...(blocked?{[blocked]:false}:{})};return {...c,origin,reason:reason(c),score,priority:c.goal?.rank||0,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
+ for(const c of window.filter(c=>basis(c)||!observed(c).goal||blockedComposition(c)))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));
+ const checked=window.filter(c=>!basis(c)&&observed(c).goal&&!blockedComposition(c));for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
  let failed=false,modelUsed=false;const trace=[];
  // shortcut: inspect 16 variables per page, with at most two concurrent Jev requests; continue for larger maps.
  for(let b=0;b<batches.length;b+=2){const results=await Promise.all(batches.slice(b,b+2).map(async cards=>{
