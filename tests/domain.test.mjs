@@ -222,3 +222,19 @@ test('a required child is needed under every answered parent, and mentions use t
  assert.deepEqual(missingPreparation(prep([span('technology',0,1),span('technologyReason',4,9)]),raw,{items}),[]);
  assert.equal(nodeTitle('## 결정 모으기\n\n긴 본문'),'결정 모으기');assert.equal(nodeTitle('회의 뒤 **결정**을 잃는다. 그래서 모은다.'),'회의 뒤 결정을 잃는다.');
 });
+
+test('expected questions come from the map, quote its nodes, and only the server turns a card into a 자료',async()=>{
+ const {questionCards}=await import('../functions/question-cards.mjs'),g=graph(prepared()),{cards,missing}=questionCards(g);
+ assert.equal(missing,null);assert.ok(cards.length>=6);assert.deepEqual(cards.slice(0,3).map(c=>c.kind),['원리 연결','효과 확인','문제 실재']);
+ for(const c of cards){assert.match(c.key,/^[a-f\d]{8}$/);for(const x of c.quotes){const n=g.nodes.find(n=>n.id===x.nodeId);assert.ok(n);assert.ok(c.question.includes(x.quote));}}
+ assert.deepEqual(questionCards(graph(prepared())).cards.map(c=>c.key),cards.map(c=>c.key));
+ assert.equal(questionCards({nodes:[{id:'s',role:'solution',content:'모은다',kind:'element'}],edges:[]}).missing,'no-problem');
+ const id='b'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/outsider',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',openingSharedMappings:{a:mapping(prepared())}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(uid,action,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action,input:{projectId:id,...input}}},db,{});
+ const key=cards[0].key,saved=await call('member','sources.question',{key});
+ const source=saved.resources.find(s=>s.id==='question:'+key);assert.equal(source.material.text,cards[0].question);assert.equal(source.material.blocks[0].kind,'quote');assert.equal(source.question.kind,'원리 연결');
+ await assert.rejects(call('member','sources.question',{key}),/이미/);await assert.rejects(call('member','sources.question',{key:'00000000'}),/다시 만들어야/);await assert.rejects(call('outsider','sources.question',{key:cards[1].key}),/permission|팀원|참여/);
+ const dismissed=await call('member','sources.dismissQuestion',{key:cards[1].key});assert.deepEqual(dismissed.dismissedQuestions,[cards[1].key]);
+ const edited=await call('member','sources.save',{sourceId:'question:'+key,expectedRevision:1,material:{text:'우리 답을 덧붙인 질문',blocks:source.material.blocks}});assert.equal(edited.resources.find(s=>s.id==='question:'+key).question.kind,'원리 연결');
+});

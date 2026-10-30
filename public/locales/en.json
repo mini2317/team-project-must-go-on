@@ -1651,5 +1651,17 @@
   "‘{event}’({date})까지 {days}일 남았고, 아직 채우지 못한 목표는 {items}예요.": "{days} days left until ‘{event}’ ({date}); still open: {items}.",
   "‘{event}’({date}) 목표 중 아직 채우지 못한 것: {items}": "Still open for ‘{event}’ ({date}): {items}",
   "이번 목표에서 아직 채우지 못한 것: {items}": "Still open in this goal: {items}",
-  "이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.": "{items} can only continue after this discussion."
+  "이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.": "{items} can only continue after this discussion.",
+  "예상 질문": "Expected questions",
+  "맵에 적힌 내용으로 만든 기본 질문이에요. 발표에서 받을 만한 질문을 골라 자료실에 넣으세요.": "Basic questions built from what the map says. Keep the ones you may be asked in your presentation.",
+  "다른 질문": "Other questions",
+  "맵에 문제가 없어 문제와 관련된 질문은 만들지 않았어요.": "The map has no problem yet, so no problem questions were made.",
+  "버리기": "Set aside",
+  "자료실에 넣기": "Keep in library",
+  "원리 연결": "How it works",
+  "효과 확인": "Checking the change",
+  "문제 실재": "Is the problem real",
+  "대안·차별": "Alternatives",
+  "실행 가능성": "Feasibility",
+  "부작용·부담": "Side effects"
 }
