@@ -79,9 +79,16 @@ export const agendaItems=agenda=>agendaRoles(agenda).map(role=>{const item=AGEND
 export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
 export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
 export const formPreparationItems=(value,topology=value?.topology)=>Object.fromEntries(formItems(topology).map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
+// The one role among these whose HISTRON steps lead to this role (기술 → 기술로 얻는 것, 검증 → 판단 기준), if any.
+export const itemParent=(role,roles)=>{const from=roles.filter(p=>NODES[p]?.next?.includes(role));return from.length===1?from[0]:null;};
 export function missingPreparation(preparation,raw,requirements){
   if(!isPreparationSchema(preparation?.schema))return [];
-  if(preparation.schema===AGENDA_SCHEMA)return AGENDA_ITEMS.filter(item=>requirements?.items?.[item.id]==='required'&&!preparation.spans.some(span=>span.label===item.id&&raw.slice(span.start,span.end).trim()));
+  if(preparation.schema===AGENDA_SCHEMA){
+   const filled=role=>preparation.spans.filter(span=>span.label===role&&raw.slice(span.start,span.end).trim()),roles=Object.keys(requirements?.items||{});
+   // A required step that grows from another (기술 → 기술로 얻는 것) is needed under every answered parent, not only once.
+   return AGENDA_ITEMS.filter(item=>{if(requirements?.items?.[item.id]!=='required')return false;const own=filled(item.id),parent=itemParent(item.id,roles),count=parent?filled(parent).length:0;
+    return !own.length||Array.from({length:count},(_,i)=>i).some(i=>!own.some(span=>(span.parent??0)===i));});
+  }
   const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?formItems(preparation.topology):PREPARATION_ITEMS,modes=form?formPreparationItems(requirements,preparation.topology):preparationItems(requirements);
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }

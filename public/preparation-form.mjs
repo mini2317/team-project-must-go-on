@@ -1,8 +1,9 @@
+import {nodeTitle} from './node-preview.mjs';
 import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {evidenceType,evidenceMark,kindClass,mountEvidenceTypes} from './evidence.mjs';
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
-import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_TOPOLOGY,isProblemTopology,isSolutionTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA,FORM_TOPOLOGY,isProblemTopology,isSolutionTopology,formItems,AGENDA_ITEMS,PREPARATION_MODES,HISTRON,formPreparationItems,agendaItems,agendaModes,agendaRoles,itemParent} from '../functions/project-types.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 import {materialPage,materialUrl,parentRole} from '../functions/preparation-graph.mjs';
 
@@ -114,7 +115,10 @@ export function formSubmission(draft){
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
 export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,targets:fixedTargets,linkPreview,footer=true,rendered=()=>{},classify,categoryChange}){
-  const items=agenda?agendaItems(agenda):formItems(d.topology),modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements,d.topology),missing=()=>items.filter(item=>modes[item.id]==='required'&&!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()));let invalid=false,error='',activeMaterial=0;
+  const items=agenda?agendaItems(agenda):formItems(d.topology),modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements,d.topology),missing=()=>items.filter(item=>{if(modes[item.id]!=='required')return false;if(!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()))return true;
+    // Same rule as the server: each answered parent (기술) needs its own required child (기술로 얻는 것).
+    const parent=agenda&&itemParent(item.id,items.map(i=>i.id)),answered=parent?pagesOf(d,parent).map((text,i)=>text.trim()?i:-1).filter(i=>i>=0):[];
+    return answered.some(i=>!pagesOf(d,item.id).some((text,k)=>text.trim()&&(pageParent(d,item.id,k)??answered[0])===i));});let invalid=false,error='',activeMaterial=0;
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   // 해결법 구체화 is built as cards around the solution, not asked question by question: an optional item shows once someone adds it.
   // A link's public title and description come from the server once typing stops; a changed address drops the old one.
@@ -189,7 +193,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
       const principle=has('mechanism')&&visible('mechanism')?pagesOf(d,'mechanism').map((_,i)=>card('mechanism',i)).join(''):'';
       const rest=['difference','flow','benefit','effect'].filter(role=>has(role)&&visible(role)).map(role=>pagesOf(d,role).map((_,i)=>card(role,i)).join('')).join('');
       const adds=['mechanism','technology','difference','flow','benefit','effect'].filter(has).map(role=>`<button type="button" data-preparation-action="elab-add" data-role="${role}">${icon('plus')} ${t(items.find(x=>x.id===role).label)}</button>`).join('');
-      return `<section class="elab-board"><article class="elab-anchor">${agenda?.context?`<div class="elab-problem"><small>${t('해결할 문제')}</small><p data-content-text>${esc(agenda.context)}</p></div>`:''}<small>${t('구체화하는 해결법')}</small><strong>${esc(agenda?.source||'')}</strong></article><div class="elab-cards">${principle}${techs}${rest}</div><div class="elab-adds">${adds}</div></section>`;
+      return `<section class="elab-board"><article class="elab-anchor">${agenda?.context?`<div class="elab-problem"><small>${t('해결할 문제')}</small><p data-content-text>${esc(nodeTitle(agenda.context))}</p></div>`:''}<small>${t('구체화하는 해결법')}</small><strong>${esc(nodeTitle(agenda?.source))}</strong></article><div class="elab-cards">${principle}${techs}${rest}</div><div class="elab-adds">${adds}</div></section>`;
     };
     const field=item=>{const bad=invalid&&missing().some(m=>m.id===item.id),status=PREPARATION_MODES.find(mode=>mode.id===modes[item.id]);return `<section class="preparation-field${bad?' needs-input':''}"><label for="preparation-${item.id}"><span class="preparation-question-text">${item.prompt?t(item.prompt.text,item.prompt.values):t(item.question)}</span><small class="preparation-requirement">${icon(status.icon)} ${t(status.label)}</small></label><div class="preparation-subhead"><p id="preparation-${item.id}-hint" class="preparation-hint">${t(item.hint||item.reason)}</p>${pager(item,pagesOf(d,item.id).length,current(item.id))}</div><div data-parent-picker="${item.id}">${parentPicker(item)}</div>${editor(item,bad)}${evidence(item.id,current(item.id))}${bad?`<div id="preparation-${item.id}-error">${info(t('필수 항목을 입력해 주세요.'))}</div>`:''}</section>`;};
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
@@ -256,7 +260,9 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     if(action==='page-parent'){d.parents??={};(d.parents[role]??=[])[current(role)]=+target.dataset.parent;changed();render();return;}
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='elab-add'){const pages=pagesOf(d,role);let i;if(!visible(role)||(pages.length===1&&!pages[0].trim()&&!opened.has(role)&&modes[role]!=='required')){i=0;}else{d.extras[role].push('');i=pagesOf(d,role).length-1;}opened.add(role);
-      if(role==='technologyReason'&&target.dataset.parent!==undefined){d.parents??={};(d.parents.technologyReason??=[])[i]=+target.dataset.parent;}changed();render();focusWriting(root.querySelector(`[data-preparation-field="${role}"][data-index="${i}"]`));return;}
+      if(role==='technologyReason'&&target.dataset.parent!==undefined){d.parents??={};(d.parents.technologyReason??=[])[i]=+target.dataset.parent;}
+      // A new 기술 brings an empty required 기술로 얻는 것 with it, so the requirement is visible under each one.
+      if(role==='technology'&&modes.technologyReason==='required'&&items.some(x=>x.id==='technologyReason')){d.extras.technologyReason.push('');d.parents??={};(d.parents.technologyReason??=[])[pagesOf(d,'technologyReason').length-1]=i;}changed();render();focusWriting(root.querySelector(`[data-preparation-field="${role}"][data-index="${i}"]`));return;}
     if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();focusWriting(root.querySelector(`[data-preparation-field="${role}"]`));return;}
     if(action==='page-remove'){const i=target.dataset.answerIndex!==undefined?+target.dataset.answerIndex:current(role);
       // The last card of an optional item clears and hides instead of leaving an empty card behind.

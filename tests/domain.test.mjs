@@ -5,7 +5,8 @@ import {preparationGraph,graphResources} from '../functions/preparation-graph.mj
 import {preparationInput,handleWorkspace} from '../functions/workspace.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
 import {discussionContext,recommendQuestions} from '../functions/discussion-suggestions.mjs';
-import {missingPreparation,DISCUSSION_LOOKS,discussionLook} from '../functions/project-types.mjs';
+import {missingPreparation,DISCUSSION_LOOKS,discussionLook,AGENDA_SCHEMA} from '../functions/project-types.mjs';
+import {nodeTitle} from '../public/node-preview.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
 import {readFileSync} from 'node:fs';
 import {additionPlan} from '../functions/crisper.mjs';
@@ -211,4 +212,13 @@ test('solution mechanisms explain their own method, remain optional, and preserv
  const md=outlineMarkdown({sections:[{title:'해결 과정',nodeIds:[solutions[0].id,principle.id],sourceIds:[]}]},model);assert.match(md,/해결 원리: 意見を/);assert.doesNotMatch(md,/검증된|입증된/);
  const oldAgenda={...agenda,roles:agenda.roles.filter(r=>r!=='mechanism')},old=formDraft(null,null,oldAgenda);old.fields.technology='기존 입력';const saved=mapping(old,'old');saved.agenda=oldAgenda;
  const before=JSON.stringify(saved),restored=formDraft({content:saved.content,preparation:saved.preparation},null,oldAgenda);assert.ok(!Object.hasOwn(restored.fields,'mechanism'));assert.equal(formSubmission(restored).answer,saved.content);preparationGraph({...opening,sharedMappings:[base,saved]},'problem-solving');assert.equal(JSON.stringify(saved),before);
+});
+
+test('a required child is needed under every answered parent, and mentions use the node title',()=>{
+ const items={technology:'required',technologyReason:'required'},raw='A\nB\n얻는 것',span=(label,start,end,parent)=>({label,start,end,...(parent===undefined?{}:{parent})});
+ const prep=spans=>({schema:AGENDA_SCHEMA,spans});
+ assert.deepEqual(missingPreparation(prep([span('technology',0,1),span('technology',2,3),span('technologyReason',4,9,0)]),raw,{items}).map(i=>i.id),['technologyReason']);
+ assert.deepEqual(missingPreparation(prep([span('technology',0,1),span('technology',2,3),span('technologyReason',4,9,0),span('technologyReason',4,9,1)]),raw,{items}),[]);
+ assert.deepEqual(missingPreparation(prep([span('technology',0,1),span('technologyReason',4,9)]),raw,{items}),[]);
+ assert.equal(nodeTitle('## 결정 모으기\n\n긴 본문'),'결정 모으기');assert.equal(nodeTitle('회의 뒤 **결정**을 잃는다. 그래서 모은다.'),'회의 뒤 결정을 잃는다.');
 });
