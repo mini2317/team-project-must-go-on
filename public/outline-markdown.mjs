@@ -7,7 +7,7 @@ const clause=text=>/다[.!?]?$/.test(text.trim());
 const end=text=>{const s=text.trim();return /[.!?]$/.test(s)?s:s+'.';};
 const quote=text=>`‘${text.trim()}’`;
 
-export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=>x}={}){
+export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],questions=[],t=x=>x}={}){
   const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed),role=n=>n?.role||n?.kind;
   const edges=graph.edges.filter(e=>!e.memo),near=(n,r)=>edges.flatMap(e=>e.to===n.id?[e.from]:e.from===n.id?[e.to]:[]).map(node).filter(m=>m&&role(m)===r);
   const parents=(n,r)=>edges.filter(e=>e.to===n.id).map(e=>node(e.from)).filter(m=>m&&role(m)===r);
@@ -78,6 +78,9 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
     }
     extra();
   });
+  // The team's 예상 질문 document closes the deck as prepared answers.
+  const asked=questions.filter(q=>q.question?.trim());
+  if(asked.length)lines.push('',`## ${t('예상 질문')}`,...asked.flatMap((q,i)=>['',`**Q${i+1}. ${q.question.trim()}**`,...(q.answer?.trim()?['',q.answer.trim()]:['',`_${t('아직 답을 적지 않았어요.')}_`])]));
   if(refs.length)lines.push('',`## ${t('참고 자료')}`,'',...refs.map((r,i)=>reference(r.m,i)));
   return lines.join('\n')+'\n';
 }

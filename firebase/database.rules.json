@@ -7,6 +7,9 @@
         "outline": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         },
+        "qa": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
         "presence": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true",
           "$uid": {
@@ -60,7 +63,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
               },
               "tab": {
-                ".validate": "newData.isString() && newData.val().matches(/^(sessions|ideas|board|outline|materials|versions|settings)$/)"
+                ".validate": "newData.isString() && newData.val().matches(/^(sessions|ideas|board|outline|questions|materials|versions|settings)$/)"
               },
               "meetingId": {
                 ".validate": "newData.isString() && newData.val().length <= 24"

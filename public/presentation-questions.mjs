@@ -13,11 +13,18 @@ export function presentationQuestions(opening,projectType,{t}){
  // Technology questions count only when Jev judged them needed (stored suggestions), not for every technology.
  const judged=new Set((opening.questionSuggestions?.cards||[]).map(c=>c.id));
  const open=agendaCards(shared,projectType).filter(c=>c.question&&(c.fills&&c.source||c.id.startsWith('verify:')&&!near(c.targetId,'verification')||c.id.startsWith('question:')&&judged.has(c.id)&&!near(c.targetId,c.role)));
- const list=open.map(c=>({id:c.id,question:t(c.question,c.questionValues||{}),about:nodeTitle(c.source||''),nodeId:c.fills?null:c.targetId}));
+ // Session questions are the team's planning questions ("어떻게 측정할까요?"); here they are asked the way an audience would,
+ // naming the judgment they are about.
+ const asked=c=>{const node=nodeTitle(c.source||'').replace(/[.!?。]+$/,'');
+  if(c.id.startsWith('verify:'))return t({problem:'‘{node}’라는 문제가 실제로 있다는 근거가 있나요?',effect:'‘{node}’라는 변화가 생겼는지 어떻게 측정하나요?',technology:'‘{node}’로 정말 구현할 수 있는지 확인해 봤나요?'}[c.reviewRole]||'‘{node}’는 어떻게 확인했나요?',{node});
+  if(c.role==='dataPlan')return t('‘{node}’에 필요한 데이터는 어디서 얻나요?',{node});
+  if(c.role==='contribution')return t('‘{node}’를 쓰면서 팀이 새로 만든 것은 무엇인가요?',{node});
+  return t('‘{node}’에 대해: {question}',{node,question:t(c.question,c.questionValues||{})});};
+ const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId}));
  for(const s of real.filter(n=>nodeRole(n)==='solution')){
-  const solution=nodeTitle(s.content);
-  if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),about:solution,nodeId:s.id});
-  list.push({id:'extra:burden:'+s.id,question:t('‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?',{solution}),about:solution,nodeId:s.id});
+  const solution=nodeTitle(s.content).replace(/[.!?。]+$/,'');
+  if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),nodeId:s.id});
+  list.push({id:'extra:burden:'+s.id,question:t('‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?',{solution}),nodeId:s.id});
  }
  return [...new Map(list.map(q=>[q.id,q])).values()];
 }

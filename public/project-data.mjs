@@ -8,21 +8,15 @@ import {scheduleOf,daysUntil,validDate,addEvents} from '../functions/schedule.mj
 import {mountScheduleImport} from './schedule-import.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 
-export function mountProjectData(root,{projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],graph,constraints={},copy,save,reload,saveSource,questions,openSource=()=>{},selected:initialSource,upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
- if(kind==='outline')return mountSlideComposer(root,{value,cached,graph,sources,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
+export function mountProjectData(root,{projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
+ if(kind==='outline')return mountSlideComposer(root,{value,cached,graph,sources,questions,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
- let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=initialSource||sources[0]?.id,query='',filter='all',scheduleEditor=null,disposed=false,questionAt=0;
+ let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=sources[0]?.id,query='',filter='all',scheduleEditor=null,disposed=false;
  const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary),message=()=>error?`<p role="alert">${esc(error)}</p>`:'';
  const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
  let categoryController,editorController;
  function render(){
   categoryController?.dispose();editorController?.dispose();
-  if(kind==='questions'){
-   const open=(questions?.list||[]).filter(q=>!questions.dismissed.includes(q.id)&&!sources.some(s=>s.material.question&&s.material.text===q.question));if(questionAt>=open.length)questionAt=0;
-   const kept=sources.filter(s=>s.material.question);
-   root.innerHTML=`<section class="question-page"><header class="data-page-heading"><h2>${t('예상 질문')}</h2></header>${message()}<section class="question-cards"><header><div><h3>${t('준비할 질문')}</h3><p>${t('아직 정하지 않았거나 세션에서 묻지 않은 것이에요. 발표에서 받으면 어떻게 답할지 준비해 두세요.')}</p></div>${open.length>3?`<button type="button" class="text" data-question-more>${icon('refresh')} ${t('다른 질문')} <span>${Math.floor(questionAt/3)+1}/${Math.ceil(open.length/3)}</span></button>`:''}</header>${open.length?`<div class="question-card-list">${open.slice(questionAt,questionAt+3).map(q=>`<article class="question-card"><p data-content-text>${esc(q.question)}</p>${q.about?(q.nodeId?`<button type="button" class="text question-about" data-locate="${esc(q.nodeId)}">${icon('map')} <span data-content-text>${esc(q.about)}</span></button>`:`<span class="question-about" data-content-text>${esc(q.about)}</span>`):''}<footer><button type="button" class="text" data-question-dismiss="${esc(q.id)}">${t('버리기')}</button><button type="button" class="primary" data-question-keep="${esc(q.id)}">${icon('plus')} ${t('자료실에 넣기')}</button></footer></article>`).join('')}</div>`:`<p class="question-empty">${t('지금 맵에서 새로 준비할 질문은 없어요.')}</p>`}</section>${kept.length?`<section class="question-kept"><h3>${t('자료실에 넣은 질문')} <span>${kept.length}</span></h3><ul>${kept.map(s=>`<li><button type="button" class="text" data-source-open="${esc(s.id)}">${icon('question')}<span data-content-text>${esc(s.material.text||'')}</span>${icon('next')}</button></li>`).join('')}</ul></section>`:''}</section>`;
-   return;
-  }
   if(kind==='materials'){
    const kinds=s=>{const b=s.material.blocks||[];return s.material.question?'question':b.some(x=>x.kind==='image')?'image':b[0]?.kind||'text';};
    const FILTERS=[['all','전체',()=>true],['link','링크',s=>kinds(s)==='link'],['quote','인용',s=>kinds(s)==='quote'],['file','파일',s=>kinds(s)==='file'],['image','이미지',s=>kinds(s)==='image'],['question','예상 질문',s=>kinds(s)==='question']];
@@ -87,10 +81,6 @@ export function mountProjectData(root,{projectName='',kind,integrated=false,owne
   const el=e.target.closest('button');if(!el||busy)return;
   if(el.dataset.locate){locate(el.dataset.locate);return;}
   if(el.dataset.sourceFilter){filter=el.dataset.sourceFilter;render();return;}
-  if(el.dataset.sourceOpen){openSource(el.dataset.sourceOpen);return;}
-  if(el.hasAttribute('data-question-more')){questionAt+=3;render();return;}
-  if(el.dataset.questionKeep||el.dataset.questionDismiss){const id=el.dataset.questionKeep||el.dataset.questionDismiss,q=questions.list.find(x=>x.id===id);if(!q)return;busy=true;error='';el.disabled=true;
-   try{if(el.dataset.questionDismiss)questions.dismissed=(await questions.dismiss(id)).dismissedQuestions;else{const result=await saveSource({material:{question:true,text:q.question,blocks:q.about?[{kind:'quote',quote:q.about,source:t('관련 판단')}]:[]},expectedRevision:0});sources=result.resources;selectedSource=result.sourceId;}}catch(err){error=err.message;}busy=false;render();return;}
   if(el.dataset.sourceToggle){selectedSource=el.dataset.sourceToggle;render();return;}
   if(el.hasAttribute('data-source-new')||el.dataset.sourceEdit!==undefined){const source=sources[+el.dataset.sourceEdit],d=formDraft(null,null,{role:'evidence'});if(source){d.materials=[structuredClone(source.material)];d.fields.evidence=materialText(d.materials[0]);}else d.materials=[{text:'',blocks:[]}];editing={source,draft:d};render();return;}
   if(el.hasAttribute('data-source-close')){editing=null;render();return;}

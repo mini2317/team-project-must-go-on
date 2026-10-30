@@ -223,17 +223,21 @@ test('a required child is needed under every answered parent, and mentions use t
  assert.equal(nodeTitle('## 결정 모으기\n\n긴 본문'),'결정 모으기');assert.equal(nodeTitle('회의 뒤 **결정**을 잃는다. 그래서 모은다.'),'회의 뒤 결정을 잃는다.');
 });
 
-test('presentation questions are the open session questions plus difference and burden, and a kept one is a marked 자료',async()=>{
+test('expected questions are asked as an audience would, and the team document merges question by question',async()=>{
  const {presentationQuestions}=await import('../public/presentation-questions.mjs'),t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},list=presentationQuestions(opening,'problem-solving',{t});
- assert.ok(list.some(q=>q.id.startsWith('verify:')&&/실제로 있는지/.test(q.question)));
+ assert.ok(list.some(q=>q.id.startsWith('verify:')&&/‘준비한 의견을 비교하기 어렵다’라는 문제가 실제로 있다는 근거/.test(q.question)));
+ assert.ok(list.some(q=>/‘결정 시간을 줄인다’라는 변화가 생겼는지 어떻게 측정하나요/.test(q.question)));
  assert.equal(list.filter(q=>q.id.startsWith('extra:burden:')).length,2);assert.equal(list.filter(q=>q.id.startsWith('extra:difference:')).length,2);
- assert.ok(!list.some(q=>q.id.startsWith('question:')),'technology questions only after Jev judged them needed');
- assert.ok(list.every(q=>!/[#*]/.test(q.question)));assert.deepEqual(presentationQuestions(opening,'game',{t}),[]);
- const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
+ assert.ok(!list.some(q=>q.id.startsWith('question:')),'technology questions only after Jev judged them needed');assert.deepEqual(presentationQuestions(opening,'game',{t}),[]);
+ const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
- const call=(action,input)=>handleWorkspace({auth:{uid:'member'},data:{expectedUid:'member',action,input:{projectId:id,...input}}},db,{});
- const kept=await call('sources.save',{expectedRevision:0,material:{question:true,text:list[0].question,blocks:[]}});assert.equal(kept.resources[0].material.question,true);
- await assert.rejects(call('sources.save',{expectedRevision:0,material:{question:'yes',text:'x',blocks:[]}}),/예상 질문/);
- assert.deepEqual((await call('sources.dismissQuestion',{id:list[1].id})).dismissedQuestions,[list[1].id]);await assert.rejects(call('sources.dismissQuestion',{id:'<x>'}),/질문을 확인/);
+ const call=(uid,action,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action,input:{projectId:id,...input}}},db,{});
+ const a={id:'qa:'+'1'.repeat(8)+'-1111-1111-1111-'+'1'.repeat(12),question:'근거가 있나요?',answer:'',from:list[0].id},b={id:'qa:'+'2'.repeat(8)+'-2222-2222-2222-'+'2'.repeat(12),question:'부담은?',answer:''};
+ const first=await call('member','project-data.save',{kind:'qa',expectedRevision:0,value:{items:[a]}});assert.equal(first.qa.revision,1);
+ await call('owner','project-data.save',{kind:'qa',expectedRevision:1,value:{items:[{...a,answer:'설문 30명'}]}});
+ const merged=await call('member','project-data.save',{kind:'qa',expectedRevision:1,base:[a],value:{items:[a,b]}});assert.deepEqual(merged.qa.items.map(i=>[i.id,i.answer]),[[a.id,'설문 30명'],[b.id,'']]);
+ await assert.rejects(call('member','project-data.save',{kind:'qa',expectedRevision:3,value:{items:[{...b,id:'qa:x'}]}}),/예상 질문/);
+ assert.deepEqual((await call('member','sources.dismissQuestion',{id:list[1].id})).dismissedQuestions,[list[1].id]);
 });
+
