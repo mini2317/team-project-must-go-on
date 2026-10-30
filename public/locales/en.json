@@ -1584,7 +1584,6 @@
   "‘{source}’에는 {items} 내용이 아직 연결되지 않았어요.": "“{source}” does not yet have connected details for {items}.",
   "‘{source}’을 만드는 방법과 사용 흐름을 더 검토할 수 있어요.": "Review how to build “{source}” and how people will use it.",
   "필요한 카드를 함께 채우고 회의에서 사용할 내용을 고르세요.": "Complete the relevant cards together, then choose what to adopt in the meeting.",
-  "팀이 함께 해결할 문제와 원하는 변화를 정하는 논의예요.": "Agree on the problem to solve and the change your team wants.",
   "각자의 문제 제안을 비교해 이번에 다룰 범위를 맞춰 보세요.": "Compare your proposals and agree on the scope to address.",
   "슬라이드 {count}장의 주장과 자료 순서를 더 정리할 수 있어요.": "Review the claims and supporting material across your {count} slides.",
   "슬라이드에 정리한 주장과 자료가 아직 없어요.": "There are no slide claims or supporting materials yet.",
@@ -1635,8 +1634,6 @@
   "같은 기능을 떠올리고 있는지, 사용자가 시작해서 결과를 얻기까지의 흐름을 비교해 보세요.": "Compare the path from the first action to the result to check that you have the same experience in mind.",
   "구현할 기능과 사용자가 얻는 변화를 구분해 보세요. 기대하는 변화는 이후에 검증할 수 있어요.": "Distinguish what you will build from what improves for users. You can test the expected change later.",
   "각자 생각한 구현 방향을 비교하고, 함께 사용할 내용을 고르세요.": "Compare your implementation ideas and choose what to use together.",
-  "{date} ‘{event}’까지 준비할 내용: {items}": "To prepare for “{event}” on {date}: {items}",
-  "이번 목표에서 준비할 내용: {items}": "To prepare for your current goal: {items}",
   "블록": "Blocks",
   "본문": "Body",
   "이 장에서 할 이야기를 자유롭게 적어 주세요.": "Write freely what this slide should say.",
@@ -1647,5 +1644,12 @@
   "우리가 선택한 이 해결법은 사용자에게 구체적으로 어떤 변화를 제공하나요?": "What specific change does this chosen solution give users?",
   "누가, 이 방법을 쓰기 전과 비교해 무엇이 달라지는지 적어 주세요.": "Write who it is for and what differs compared with before.",
   "사용자에게 어떤 변화를 줄지": "what change it gives users",
-  "이 방법으로 사용자는": "With this method, users"
+  "이 방법으로 사용자는": "With this method, users",
+  "맵에 아직 정한 문제가 없어요. 해결법과 구현은 문제를 정한 뒤에 이어갈 수 있어요.": "There is no problem on the map yet. Solutions and implementation can follow once a problem is chosen.",
+  "문제 제안 {n}개가 있지만 팀이 채택한 문제는 아직 없어요.": "There are {n} problem proposals, but the team has not adopted one yet.",
+  "채택한 문제 {n}개를 다시 살펴보거나 새 문제를 더할 수 있어요.": "You can revisit the {n} adopted problems or add a new one.",
+  "‘{event}’({date})까지 {days}일 남았고, 아직 채우지 못한 목표는 {items}예요.": "{days} days left until ‘{event}’ ({date}); still open: {items}.",
+  "‘{event}’({date}) 목표 중 아직 채우지 못한 것: {items}": "Still open for ‘{event}’ ({date}): {items}",
+  "이번 목표에서 아직 채우지 못한 것: {items}": "Still open in this goal: {items}",
+  "이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.": "{items} can only continue after this discussion."
 }

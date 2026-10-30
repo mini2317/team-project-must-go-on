@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {EditorState,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,changeBlock,addBlock,moveBlock,removeBlock,selectBlock} from '../public/editor-kit.mjs';
+import {EditorState,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,changeBlock,addBlock,moveBlock,removeBlock,selectBlock,appendBlock} from '../public/editor-kit.mjs';
 import {undo,redo} from 'prosemirror-history';
 const fixture=text=>{let state=EditorState.create({doc:parseDocument(text),plugins:writerPlugins()});return {get state(){return state;},send:tr=>{state=state.apply(tr);},text:()=>serializeDocument(state.doc)};};
 test('existing prose, headings, nested lists and emphasis load as visual blocks without changing their text',()=>{
@@ -25,4 +25,16 @@ test('pasted HTML remains text, unsafe links are not rendered, and inline images
 
 test('formatting an empty heading or list cannot satisfy a required answer',()=>{
  for(const kind of ['text','heading','bullet','number','quote']){const f=fixture('');changeBlock(kind,f.state,f.send);assert.equal(f.text(),'');}
+});
+
+test('typed Markdown turns into blocks and marks, and a click below the page continues it',()=>{
+ const typed=(text,start='')=>{const f=fixture(start);for(const ch of text){const view={state:f.state,composing:false,dispatch:f.send},{from,to}=f.state.selection;if(!f.state.plugins.some(p=>p.props.handleTextInput?.(view,from,to,ch,()=>f.state.tr.insertText(ch,from,to))))f.send(f.state.tr.insertText(ch,from,to));}return f;};
+ const end=f=>f.send(f.state.tr.setSelection(TextSelection.atEnd(f.state.doc)));
+ assert.equal(typed('# 관찰').state.doc.firstChild.type.name,'heading');
+ assert.equal(typed('- 하나').state.doc.firstChild.type.name,'bullet_list');
+ assert.equal(typed('1. 첫째').state.doc.firstChild.type.name,'ordered_list');
+ assert.equal(typed('> 인용').state.doc.firstChild.type.name,'blockquote');
+ assert.equal(typed('---').state.doc.firstChild.type.name,'horizontal_rule');
+ const bold=typed('말은 **결정**이다');assert.equal(bold.text(),'말은 **결정**이다');assert.ok(bold.state.doc.firstChild.child(1).marks.some(m=>m.type.name==='strong'));
+ const f=fixture('끝');end(f);f.send(appendBlock(f.state));assert.equal(f.state.doc.childCount,2);f.send(appendBlock(f.state));assert.equal(f.state.doc.childCount,2);
 });

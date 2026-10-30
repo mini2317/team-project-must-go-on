@@ -1,5 +1,6 @@
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
 import {currentRecommendations,agendaConstraints} from '../functions/agendas.mjs';
+import {selected} from '../functions/goal-planning.mjs';
 import {isSolutionTopology,DISCUSSION_LOOKS,discussionLook,discussionDefinition,KINEXIN,HISTRON} from '../functions/project-types.mjs';
 const look=card=>DISCUSSION_LOOKS[discussionLook(card)];
 const excerpt=text=>{const s=String(text||'').replace(/\s+/g,' ').trim();return s.length>100?s.slice(0,100)+'…':s;};
@@ -15,10 +16,16 @@ export function agendaReason(card,opening,{t,content=value=>value}){
   const topics={mechanism:'문제의 어떤 부분을 어떻게 해결할지',technology:'어떤 기술로 구현할지',technologyReason:'그 기술을 써서 무엇을 얻을지',flow:'사용자가 어떤 순서로 이용할지',difference:'기존 방식과 무엇이 다를지',benefit:'사용자에게 어떤 변화를 줄지',effect:'누구의 어떤 불편이 줄어들지'};
   state=missing.length?t('이 방법을 구체화하면서 {items} 함께 이야기해 보세요.',{items:missing.slice(0,3).map(role=>t(topics[role]||HISTRON.nodes[role]?.label||role)).join(', ')}):t('공유한 구현 설명을 함께 검토하고, 이번에 사용할 방향을 맞춰 볼 수 있어요.');
   action=missing.includes('mechanism')?t('기술 이름만으로는 문제가 해결되는 과정을 설명하기 어려워요. 해결 원리를 먼저 풀어보세요.'):missing.includes('flow')?t('같은 기능을 떠올리고 있는지, 사용자가 시작해서 결과를 얻기까지의 흐름을 비교해 보세요.'):missing.includes('benefit')||missing.includes('effect')?t('구현할 기능과 사용자가 얻는 변화를 구분해 보세요. 기대하는 변화는 이후에 검증할 수 있어요.'):t('각자 생각한 구현 방향을 비교하고, 함께 사용할 내용을 고르세요.');
- }else if(card.id==='main:problem-definition'){state=t('팀이 함께 해결할 문제와 원하는 변화를 정하는 논의예요.');action=t('각자의 문제 제안을 비교해 이번에 다룰 범위를 맞춰 보세요.');}
+ }else if(card.id==='main:problem-definition'){
+  // Say what the map is missing, not what a problem definition is.
+  const problems=preparationGraph(opening||{},'problem-solving').nodes.filter(n=>nodeRole(n)==='problem'&&!n.temporary),chosen=problems.filter(selected).length;
+  state=!problems.length?t('맵에 아직 정한 문제가 없어요. 해결법과 구현은 문제를 정한 뒤에 이어갈 수 있어요.'):!chosen?t('문제 제안 {n}개가 있지만 팀이 채택한 문제는 아직 없어요.',{n:problems.length}):t('채택한 문제 {n}개를 다시 살펴보거나 새 문제를 더할 수 있어요.',{n:chosen});
+  action=t('각자의 문제 제안을 비교해 이번에 다룰 범위를 맞춰 보세요.');}
  else if(card.action==='outline'){const count=opening?.outline?.sections?.length||0;state=count?t('슬라이드 {count}장의 주장과 자료 순서를 더 정리할 수 있어요.',{count}):t('슬라이드에 정리한 주장과 자료가 아직 없어요.');action=t('지금까지 정한 내용을 각 장의 주장과 뒷받침 자료로 엮어 보세요.');}
  else return t(card.reason||'');
- const g=card.goal,e=g?.event,items=g?.checks?.map(c=>t(c.label)).join(', '),goal=items?(e&&!card.scheduleTrigger?t('{date} ‘{event}’까지 준비할 내용: {items}',{date:e.date,event:content(e.title),items}):t('이번 목표에서 준비할 내용: {items}',{items})):'';
+ // Why now: the deadline that is closest, which of its conditions are still open, and what waits on this discussion.
+ const g=card.goal,e=g?.event,items=g?.checks?.map(c=>t(c.label)).join(', '),after=g?.checks?.filter(c=>c.prerequisite).map(c=>t(c.label)).join(', ');
+ const goal=items?(e&&!card.scheduleTrigger?(Number.isInteger(g.days)&&g.days>=0?t('‘{event}’({date})까지 {days}일 남았고, 아직 채우지 못한 목표는 {items}예요.',{date:e.date,event:content(e.title),days:g.days,items}):t('‘{event}’({date}) 목표 중 아직 채우지 못한 것: {items}',{date:e.date,event:content(e.title),items})):t('이번 목표에서 아직 채우지 못한 것: {items}',{items}))+(after?' '+t('이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.',{items:after}):''):'';
  return [goal,state,action].filter(Boolean).join('\n');
 }
 function reasonMarkup(card,opening,{t,esc}){

@@ -58,7 +58,7 @@ test('rename is owner-only and revision-checked, preserving all project contents
 });
 test('recommendations expire when graph, schedule or meeting changes and the deck offers a manual path',()=>{
  const opening=fixture();opening.agendaRecommendations={programVersion:KINEXIN.recommendation.version,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
- const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/팀이 함께 해결할 문제/);
+ const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/채택한 문제|정한 문제가 없어요/);
  for(const key of ['map','board']){opening[key].revision++;assert.equal(currentRecommendations(opening),false);opening[key].revision--;}
  opening.meeting={id:'new',revision:0};assert.equal(currentRecommendations(opening),false);
 });
@@ -209,7 +209,8 @@ test('distant deliverables stay available manually without displacing unresolved
 test('recommendation explanations discuss the unresolved question instead of a missing graph edge',()=>{
  const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'{'+k+'}'),o=fixture(),card=agendaCards(o,'problem-solving').find(c=>c.main&&c.targetId);
  card.goal={checks:[{label:'구현 방식',type:'implementation'}],event:{date:'2026-12-04',title:'최종 발표'}};
- const before=agendaReason(card,o,{t});assert.match(before,/문제의 어떤 부분을 어떻게 해결할지/);assert.match(before,/2026-12-04.*최종 발표/);assert.doesNotMatch(before,/연결되지|노드|논의한 적|회의를 하지/);
+ const before=agendaReason(card,o,{t});assert.match(before,/문제의 어떤 부분을 어떻게 해결할지/);assert.match(before,/최종 발표.*2026-12-04/);
+ card.goal={...card.goal,days:35,checks:[...card.goal.checks,{label:'발표 흐름',type:'slides',prerequisite:true}]};const now=agendaReason(card,o,{t});assert.match(now,/35일 남았고/);assert.match(now,/먼저 끝나야 발표 흐름 준비를/);card.goal={checks:[{label:'구현 방식',type:'implementation'}],event:{date:'2026-12-04',title:'최종 발표'}};assert.doesNotMatch(before,/연결되지|노드|논의한 적|회의를 하지/);
  const d=formDraft(null,null,card);d.fields.mechanism='결정을 한곳에 모아 누락을 줄인다';d.fields.technology='Firestore';o.sharedMappings.push(saved(d,'details',card));
  const after=agendaReason(card,o,{t});assert.match(after,/사용자가 어떤 순서로 이용할지/);assert.doesNotMatch(after,/기술 이름만으로는|문제의 어떤 부분을 어떻게 해결할지/);
  const html=renderAgendaDeck({cards:[card],opening:o,browsing:true,owner:true,t,esc:String,icon:()=>''});assert.match(html,/agenda-direct-entry discussion-look-solution-detail/);

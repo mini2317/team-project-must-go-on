@@ -1,4 +1,4 @@
-import {EditorState,EditorView,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
+import {EditorState,EditorView,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
 
 export function focusWriting(area,from,to=from){if(area?.documentWriter)area.documentWriter.focus(from,to);else{area?.focus();if(Number.isInteger(from))area?.setSelectionRange?.(from,to);}}
 const kinds=[['text','일반 글','T'],['heading','소제목','H'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞']];
@@ -15,7 +15,9 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   function close(){mode='';slash=null;menu.hidden=true;}
   function renderMenu(){menu.innerHTML=`<p class="writing-menu-label">${t(mode==='turn'?'바꾸기':'블록')}</p>`+kinds.map(([id,label,symbol])=>`<button type="button" data-writing-kind="${id}"><span aria-hidden="true">${symbol}</span>${t(label)}</button>`).join('')+(mode==='turn'?`<hr><button type="button" data-writing-move="-1" ${selected===0?'disabled':''}>${t('위로 옮기기')}</button><button type="button" data-writing-move="1" ${selected===view.state.doc.childCount-1?'disabled':''}>${t('아래로 옮기기')}</button><button type="button" data-writing-delete>${t('문단 삭제')}</button>`:'');}
   function locate(index){selected=Math.max(0,Math.min(index,view.state.doc.childCount-1));const child=view.dom.children[selected];if(child){const a=box.getBoundingClientRect(),b=child.getBoundingClientRect();handles.style.top=(b.top-a.top)+'px';}handles.hidden=!editable();}
-  function show(modeName){if(!editable())return;mode=modeName;renderMenu();menu.style.top=(parseFloat(handles.style.top)||0)+34+'px';menu.hidden=false;bubble.hidden=true;}
+  // The menu sits in the viewport so a clipping card or the page's scroll position never hides its lower items; it opens upward near the bottom edge.
+  function place(){if(menu.hidden)return;const h=handles.getBoundingClientRect(),vh=doc.defaultView.innerHeight,below=vh-h.bottom-12,above=h.top-12,up=below<240&&above>below;menu.style.left=h.left+34+'px';menu.style.maxHeight=Math.max(120,Math.min(330,up?above:below))+'px';menu.style.top=up?'':h.bottom+4+'px';menu.style.bottom=up?vh-h.top+4+'px':'';}
+  function show(modeName){if(!editable())return;mode=modeName;renderMenu();menu.hidden=false;bubble.hidden=true;place();}
   function update(){
    if(disposed)return;view.dom.dataset.empty=String(view.state.doc.childCount===1&&!view.state.doc.textContent);locate(blockAt(view.state).index);
    const selection=view.state.selection;bubble.hidden=!editable()||selection.empty||!view.hasFocus()||!!mode;
@@ -33,11 +35,12 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
    if(e.key==='ArrowDown'){e.preventDefault();menu.querySelector('button:not(:disabled)')?.focus();return true;}
    if(e.key==='Enter'&&mode==='slash'){e.preventDefault();menu.querySelector('button')?.click();return true;}return false;
   }});validState=view.state;
-  const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins()});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;clearTimeout(timer);attributeChanges.disconnect();doc.removeEventListener('pointerdown',outside);view.destroy();delete area.documentWriter;}};
+  const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins()});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;clearTimeout(timer);attributeChanges.disconnect();doc.removeEventListener('pointerdown',outside);doc.defaultView.removeEventListener('scroll',place,true);doc.defaultView.removeEventListener('resize',place);view.destroy();delete area.documentWriter;}};
   area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
   host.addEventListener('input',e=>e.stopPropagation());
   host.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(disposed)return;const value=serializeDocument(view.state.doc);if(area.maxLength>=0&&value.length>area.maxLength){view.updateState(validState);status.textContent=t('{n}자 이내로 적어 주세요.',{n:area.maxLength});status.hidden=false;}save();update();},60);});
   host.addEventListener('focusin',()=>{box.classList.add('is-focused');update();});host.addEventListener('focusout',()=>{box.classList.remove('is-focused');bubble.hidden=true;});
+  host.addEventListener('mousedown',e=>{const last=view.dom.lastElementChild;if(e.button!==0||!editable()||!last||e.clientY<=last.getBoundingClientRect().bottom||e.target.closest('a'))return;e.preventDefault();view.dispatch(appendBlock(view.state).scrollIntoView());view.focus();});
   host.addEventListener('pointermove',e=>{if(drag||!editable())return;const row=e.target.closest('.ProseMirror > *');if(row)locate([...view.dom.children].indexOf(row));});
   box.addEventListener('pointerdown',e=>{if(e.target.closest('.writing-handles,.writing-bubble,.writing-menu'))e.preventDefault();});
   box.addEventListener('click',e=>{
@@ -59,7 +62,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   grip.addEventListener('pointerup',release);grip.addEventListener('pointercancel',cancelDrag);grip.addEventListener('lostpointercapture',cancelDrag);
   // Any press outside the open menu closes it, including one on the text itself; the handles reopen it on click.
   function outside(e){if(!menu.hidden&&!menu.contains(e.target)&&!handles.contains(e.target))close();if(!box.contains(e.target))bubble.hidden=true;}
-  doc.addEventListener('pointerdown',outside);
+  doc.addEventListener('pointerdown',outside);doc.defaultView.addEventListener('scroll',place,true);doc.defaultView.addEventListener('resize',place);
   const attributeChanges=new MutationObserver(()=>{view.setProps({editable});handles.hidden=!editable();if(!editable())close();view.dom.setAttribute('aria-readonly',String(!editable()));});attributeChanges.observe(area,{attributes:true,attributeFilter:['disabled','readonly']});update();
  }
  return {composing:()=>writers.some(w=>w.composing()),dispose:()=>writers.forEach(w=>w.dispose())};
