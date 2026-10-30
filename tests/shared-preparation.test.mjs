@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeDraft} from '../public/draft-merge.mjs';
+import {mergeDraft,fieldChanges} from '../public/draft-merge.mjs';
 import {handleWorkspace} from '../functions/workspace.mjs';
 import {formDraft,formSubmission} from '../public/preparation-form.mjs';
 import {agendaCards} from '../functions/agendas.mjs';
@@ -109,4 +109,19 @@ test('valid shared preparation is ready automatically, and a meeting freezes fur
 
 test('an older valid shared draft can start without forcing a new edit or changing stored data',async()=>{
  const f=fixture(),saved=await f.call('member','elaborations.save',f.input()),project=f.data.get(`tmgo_projects/${f.id}`),stored=Object.values(project.openingCollaborations)[0];stored.preparation.stage='write';const view=await f.call('owner','projects.get',{projectId:f.id});assert.equal(view.opening.preparations.find(p=>p.shared).stage,'ready');assert.equal(stored.preparation.stage,'write');const started=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});assert.equal(started.meeting.candidates[0].content,saved.answer.content);
+});
+
+test('a remote field update waits for composition to finish and then keeps the completed local word',async()=>{
+ const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');const code=(await readFile(new URL('../public/shared-preparation.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replaceAll('export ','');
+ const f=fixture(),draft=formDraft(null,null,f.agenda);draft.fields.technology='Firestore';draft.fields.effect='원래 효과';const input=formSubmission(draft),answer={content:input.answer,preparation:input.preparation,revision:1};
+ const callbacks={},timers=[],mounted=[],remember=[],status={},root={ownerDocument:{activeElement:null},querySelector:q=>q==='[data-shared-status]'?status:{},addEventListener:(n,fn)=>callbacks[n]=fn};let composing=true,saves=0;
+ const mount=runInNewContext(code+'\nmountSharedPreparation',{formDraft,formSubmission,mergeDraft,fieldChanges,sameDraft:(a,b)=>JSON.stringify(a)===JSON.stringify(b),structuredClone,focusWriting(){},setTimeout:(fn,ms)=>(timers.push({fn,ms}),timers.length),clearTimeout(){},mountPreparationForm:(_root,d,ui)=>{mounted.push(d);remember.push(ui.remember);return {composing:()=>composing,dispose(){}};}});
+ const controller=mount(root,{answer,agenda:f.agenda,t:x=>x,icon:()=>'',esc:String,save:async()=>{saves++;return {answer:{revision:3}};},pull:async()=>null});mounted[0].fields.technology='Firestore 동';remember[0]();timers.find(t=>t.ms===450).fn();assert.equal(saves,0,'composition is not autosaved halfway through a word');
+ const remote=formDraft(answer,null,f.agenda);remote.fields.effect='팀원이 바꾼 효과';const update=formSubmission(remote);controller.receive({content:update.answer,preparation:update.preparation,revision:2});assert.equal(mounted.length,1,'no DOM replacement during composition');
+ mounted[0].fields.technology='Firestore 동기화';composing=false;callbacks.compositionend();timers.find(t=>t.ms===80).fn();assert.equal(mounted.length,2);assert.equal(mounted[1].fields.technology,'Firestore 동기화');assert.equal(mounted[1].fields.effect,'팀원이 바꾼 효과');timers.find(t=>t.ms===40).fn();await new Promise(resolve=>setImmediate(resolve));assert.equal(saves,1,'the completed word saves after composition');controller.dispose();
+});
+
+
+test('text-only shared patches avoid replacing editor instances, while structural changes require a render',()=>{
+ const before={fields:{technology:'기술',effect:'효과'},extras:{technology:[],effect:[]},materials:[],stage:'write'},after=structuredClone(before);after.fields.effect='팀원이 바꾼 효과';assert.deepEqual(fieldChanges(before,after),[{role:'effect',index:0,value:'팀원이 바꾼 효과'}]);after.materials=[{text:'새 자료'}];assert.equal(fieldChanges(before,after),null);after.materials=[];after.extras.technology=['다른 기술'];assert.equal(fieldChanges(before,after),null);
 });

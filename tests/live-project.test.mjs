@@ -62,3 +62,10 @@ test('your own presence is a passive identity and never a following target',asyn
  const visits=[],f=client(peer=>{visits.push(peer.uid);return true;});await tick();await tick();const now=Date.now();f.listeners.participants({u:{mine:{name:'우리',color:'#1971c2',tab:'ideas',at:now}},v:{other:{name:'우리',color:'#2b8a3e',tab:'ideas',at:now}}});
  assert.match(f.header.innerHTML,/class="project-peer-self"/);assert.doesNotMatch(f.header.innerHTML,/data-follow-peer="u"/);assert.match(f.header.innerHTML,/data-follow-peer="v"/,'same names are still different people');f.click({followPeer:'u'});await tick();assert.deepEqual(visits,[]);assert.doesNotMatch(f.header.innerHTML,/data-follow-stop/);f.c.dispose();
 });
+
+test('preparation cursors use the visible document editor rather than its hidden backing field',async()=>{
+ const listeners={};let layer;const editor={getBoundingClientRect:()=>({left:100,top:200,width:300,height:120})},field={dataset:{preparationField:'technology',index:'0'},documentWriter:{dom:editor},getBoundingClientRect:()=>({left:0,top:0,width:0,height:0})};
+ const root={ownerDocument:{createElement:()=>({dataset:{},remove(){}}),addEventListener(){},removeEventListener(){}},querySelector:q=>q==='[data-project-cursors]'?layer:q==='.workspace-project'?{}:null,querySelectorAll:()=>[field],append:el=>layer=el,addEventListener(){},removeEventListener(){}};
+ const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn)=>{listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async()=>{},update:async()=>{},remove:async()=>{},serverTimestamp:()=>1};
+ const c=connectLiveProject(root,{projectId:'p',uid:'me',name:'나',esc:String,load:async()=>({sdk,db:{}})});c.render({tab:'sessions',graphs:[]});await tick();await tick();listeners.participants({other:{conn:{name:'팀원',color:'#1971c2',tab:'sessions',at:Date.now(),anchor:'preparation',key:'technology',index:0,x:.5,y:.5}}});assert.match(layer.innerHTML,/left:250px;top:260px/);c.dispose();
+});

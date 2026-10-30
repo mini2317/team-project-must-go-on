@@ -1,6 +1,7 @@
+import {renderMarkdown} from './markdown-preview.mjs';
 const LABELS={subject:'대상',situation:'상황',problem:'문제',method:'방법',flow:'사용 흐름',change:'변화',condition:'조건',technology:'기술',reason:'이유',data:'데이터',criterion:'판단 기준',difference:'차별점',context:'배경',next:'다음 생각'};
 export const needsPreview=text=>String(text||'').length>220||String(text||'').split('\n').length>5;
-export function nodeProse(text,role,{esc,attribute='',editable=false}={}){return `<div class="node-prose${needsPreview(text)?' has-preview':''}" data-node-preview-role="${esc(role||'memo')}" data-node-source-value="${esc(text||'')}"><strong data-node-preview-source ${attribute}${editable?' class="is-editable"':''}>${esc(text||'')}</strong><div data-node-preview-body hidden></div></div>`;}
+export function nodeProse(text,role,{esc,attribute='',editable=false}={}){return `<div class="node-prose${needsPreview(text)?' has-preview':''}" data-node-preview-role="${esc(role||'memo')}" data-node-source-value="${esc(text||'')}"><div data-node-preview-source data-content-text ${attribute}${editable?' class="is-editable"':''}>${renderMarkdown(text||'')}</div><div data-node-preview-body hidden></div></div>`;}
 export function previewMarkup(preview,source,{t,esc,attribute='',editable=false}){
  const text=(quote,tag)=>`<${tag} ${attribute} data-preview-start="${source.indexOf(quote)}"${editable?' class="is-editable"':''} data-content-text>${esc(quote)}</${tag}>`;
  return text(preview.headline,'strong')+(preview.sections?.length?`<dl>${preview.sections.map(s=>`<div><dt>${t(LABELS[s.label]||'내용')}</dt><dd>${text(s.quote,'span')}</dd></div>`).join('')}</dl>`:'');

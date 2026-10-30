@@ -1,12 +1,65 @@
-import {nodeProse,needsPreview} from './node-preview.mjs';
-// Keep the existing textarea and input events: autosave, IME and shared preparation keep their current behavior.
-export function mountDocumentWriters(root,{t,esc}){
+import {EditorState,EditorView,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
+
+export function focusWriting(area,from,to=from){if(area?.documentWriter)area.documentWriter.focus(from,to);else{area?.focus();if(Number.isInteger(from))area?.setSelectionRange?.(from,to);}}
+const kinds=[['text','일반 글','T'],['heading','소제목','H'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞']];
+export function mountDocumentWriters(root,{t,esc,icon=()=>''}){
+ const writers=[];
  for(const area of root.querySelectorAll('textarea[data-preparation-field]')){
-  if(!area.ownerDocument?.createElement||area.closest('.document-writer'))continue;const doc=area.ownerDocument,box=doc.createElement('div');box.className='document-writer';area.before(box);box.append(area);
-  const tools=doc.createElement('div');tools.className='writing-tools';tools.innerHTML=`<button type="button" data-writing-command="list" ${area.disabled||area.readOnly?'disabled':''}>${t('목록')}</button><button type="button" data-writing-command="heading" ${area.disabled||area.readOnly?'disabled':''}>${t('소제목')}</button>`;box.prepend(tools);
-  const preview=doc.createElement('div');preview.className='writing-preview';box.append(preview);let timer;
-  const update=()=>{area.style.height='auto';area.style.height=Math.max(120,Math.min(520,area.scrollHeight))+'px';clearTimeout(timer);timer=setTimeout(()=>{if(!area.isConnected)return;preview.hidden=!needsPreview(area.value);preview.innerHTML=preview.hidden?'':`<small>${t('맵에 표시할 내용')}</small>${nodeProse(area.value,area.dataset.preparationField,{esc})}`;},900);};
-  area.addEventListener('input',update);area.addEventListener('blur',update);update();
-  tools.addEventListener('click',e=>{const action=e.target.closest('[data-writing-command]')?.dataset.writingCommand;if(!action||area.disabled||area.readOnly)return;const start=area.selectionStart,end=area.selectionEnd,from=area.value.lastIndexOf('\n',start-1)+1,to=area.value.indexOf('\n',end),until=to<0?area.value.length:to,text=area.value.slice(from,until),prefix=action==='list'?'- ':'### ',replacement=text.split('\n').map(line=>line.startsWith(prefix)?line.slice(prefix.length):prefix+line).join('\n');if(area.maxLength>=0&&area.value.length-text.length+replacement.length>area.maxLength)return;area.setRangeText(replacement,from,until,'select');area.focus();area.dispatchEvent(new Event('input',{bubbles:true}));});
+  if(!area.ownerDocument?.createElement||area.documentWriter)continue;
+  const doc=area.ownerDocument,box=doc.createElement('div'),host=doc.createElement('div'),handles=doc.createElement('div'),menu=doc.createElement('div'),bubble=doc.createElement('div'),status=doc.createElement('p');
+  box.className='document-writer';host.className='writing-page';handles.className='writing-handles';menu.className='writing-menu';bubble.className='writing-bubble';status.className='writing-error';status.setAttribute('role','alert');status.hidden=true;menu.hidden=true;bubble.hidden=true;area.before(box);box.append(area,host,handles,menu,bubble,status);area.hidden=true;
+  handles.innerHTML=`<button type="button" data-writing-add aria-label="${t('문단 추가')}" title="${t('문단 추가')}">${icon('plus')||'+'}</button><button type="button" data-writing-handle aria-label="${t('문단 메뉴')}" title="${t('드래그해서 순서 바꾸기')}">${icon('grip')||'⠿'}</button>`;
+  bubble.innerHTML=`<button type="button" data-writing-mark="strong" aria-label="${t('굵게')}" title="${t('굵게')}"><b>B</b></button><button type="button" data-writing-mark="em" aria-label="${t('기울임')}" title="${t('기울임')}"><i>I</i></button>`;
+  let view,timer,selected=0,mode='',slash=null,drag=null,suppressGrip=false,validState,disposed=false;const editable=()=>!area.disabled&&!area.readOnly;
+  function save(){const value=serializeDocument(view.state.doc);if(value===area.value)return;area.value=value;area.dispatchEvent(new Event('input',{bubbles:true}));}
+  function close(){mode='';slash=null;menu.hidden=true;}
+  function renderMenu(){menu.innerHTML=kinds.map(([id,label,symbol])=>`<button type="button" data-writing-kind="${id}"><span aria-hidden="true">${symbol}</span>${t(label)}</button>`).join('')+(mode==='turn'?`<hr><button type="button" data-writing-move="-1" ${selected===0?'disabled':''}>${t('위로 옮기기')}</button><button type="button" data-writing-move="1" ${selected===view.state.doc.childCount-1?'disabled':''}>${t('아래로 옮기기')}</button><button type="button" data-writing-delete>${t('문단 삭제')}</button>`:'');}
+  function locate(index){selected=Math.max(0,Math.min(index,view.state.doc.childCount-1));const child=view.dom.children[selected];if(child){const a=box.getBoundingClientRect(),b=child.getBoundingClientRect();handles.style.top=(b.top-a.top)+'px';}handles.hidden=!editable();}
+  function show(modeName){if(!editable())return;mode=modeName;renderMenu();menu.style.top=handles.style.top;menu.hidden=false;bubble.hidden=true;}
+  function update(){
+   if(disposed)return;view.dom.dataset.empty=String(view.state.doc.childCount===1&&!view.state.doc.textContent);locate(blockAt(view.state).index);
+   const selection=view.state.selection;bubble.hidden=!editable()||selection.empty||!view.hasFocus()||!!mode;
+   if(!bubble.hidden){const a=box.getBoundingClientRect(),b=view.coordsAtPos(selection.from);bubble.style.top=Math.max(0,b.top-a.top-38)+'px';bubble.style.left=Math.min(Math.max(8,b.left-a.left),box.clientWidth-90)+'px';}
+   const current=selection.$from.parent;if(!view.composing&&current.isTextblock&&/^\/$/.test(current.textContent)&&selection.$from.parentOffset===1){slash={from:selection.from-1,to:selection.from};show('slash');}else if(mode==='slash'&&!/^\/$/.test(current.textContent))close();
+  }
+  function dispatch(tr){
+   if(disposed||tr.docChanged&&!editable())return;const next=view.state.apply(tr),value=serializeDocument(next.doc),max=area.maxLength;
+   if(tr.docChanged&&max>=0&&value.length>max&&value.length>=serializeDocument(view.state.doc).length&&!view.composing){status.textContent=t('{n}자 이내로 적어 주세요.',{n:max});status.hidden=false;view.updateState(view.state);return;}
+   view.updateState(next);if(value.length<=max||max<0){if(!view.composing)validState=next;status.hidden=true;if(tr.docChanged)save();}update();
+  }
+  view=new EditorView(host,{state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins()}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),'data-preparation-field':area.dataset.preparationField,'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
+   if(menu.hidden||view.composing)return false;
+   if(e.key==='Escape'){e.preventDefault();close();return true;}
+   if(e.key==='ArrowDown'){e.preventDefault();menu.querySelector('button:not(:disabled)')?.focus();return true;}
+   if(e.key==='Enter'&&mode==='slash'){e.preventDefault();menu.querySelector('button')?.click();return true;}return false;
+  }});validState=view.state;
+  const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins()});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;clearTimeout(timer);attributeChanges.disconnect();doc.removeEventListener('pointerdown',outside);view.destroy();delete area.documentWriter;}};
+  area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
+  host.addEventListener('input',e=>e.stopPropagation());
+  host.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(disposed)return;const value=serializeDocument(view.state.doc);if(area.maxLength>=0&&value.length>area.maxLength){view.updateState(validState);status.textContent=t('{n}자 이내로 적어 주세요.',{n:area.maxLength});status.hidden=false;}save();update();},60);});
+  host.addEventListener('focusin',()=>{box.classList.add('is-focused');update();});host.addEventListener('focusout',()=>{box.classList.remove('is-focused');bubble.hidden=true;});
+  host.addEventListener('pointermove',e=>{if(drag||!editable())return;const row=e.target.closest('.ProseMirror > *');if(row)locate([...view.dom.children].indexOf(row));});
+  box.addEventListener('pointerdown',e=>{if(e.target.closest('.writing-handles,.writing-bubble,.writing-menu'))e.preventDefault();});
+  box.addEventListener('click',e=>{
+   if(!editable())return;
+   if(e.target.closest('[data-writing-add]')){show('add');return;}
+   if(e.target.closest('[data-writing-handle]')){if(suppressGrip){suppressGrip=false;return;}if(blockAt(view.state).index!==selected)view.dispatch(view.state.tr.setSelection(selectBlock(view.state,selected)));show('turn');return;}
+   const kind=e.target.closest('[data-writing-kind]')?.dataset.writingKind;
+   if(kind){const index=selected,action=mode,range=slash;close();if(action==='add'){const block=view.state.doc.child(index);if(block.textContent)view.dispatch(addBlock(view.state,index));else view.dispatch(view.state.tr.setSelection(selectBlock(view.state,index)));}if(action==='slash'&&range)view.dispatch(view.state.tr.delete(range.from,range.to));changeBlock(kind,view.state,tr=>view.dispatch(tr));view.focus();update();return;}
+   const mark=e.target.closest('[data-writing-mark]')?.dataset.writingMark;if(mark){toggleMark(schema.marks[mark])(view.state,tr=>view.dispatch(tr));view.focus();update();return;}
+   const move=e.target.closest('[data-writing-move]');if(move){const tr=moveBlock(view.state,selected,selected+(+move.dataset.writingMove));close();if(tr)view.dispatch(tr);view.focus();return;}
+   if(e.target.closest('[data-writing-delete]')){close();view.dispatch(removeBlock(view.state,selected));view.focus();}
+  });
+  menu.addEventListener('keydown',e=>{const buttons=[...menu.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(doc.activeElement);if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();buttons[(index+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length]?.focus();}else if(e.key==='Escape'){e.preventDefault();close();view.focus();}});
+  const grip=handles.querySelector('[data-writing-handle]');
+  grip.addEventListener('pointerdown',e=>{if(e.button!==0||!editable())return;suppressGrip=false;close();drag={from:selected,to:selected,y:e.clientY,moved:false,rows:[...view.dom.children],boxes:[...view.dom.children].map(el=>el.getBoundingClientRect())};grip.setPointerCapture(e.pointerId);});
+  grip.addEventListener('pointermove',e=>{if(!drag)return;if(Math.abs(e.clientY-drag.y)<5&&!drag.moved)return;drag.moved=true;box.classList.add('is-moving-block');drag.to=drag.boxes.findIndex(b=>e.clientY<b.top+b.height/2);if(drag.to<0)drag.to=drag.rows.length-1;for(const [i,row] of drag.rows.entries())row.classList.toggle('writing-drop-target',i===drag.to);});
+  function release(e){if(!drag)return;const state=drag;drag=null;for(const row of state.rows)row.classList.remove('writing-drop-target');if(state.moved){e.preventDefault();const tr=moveBlock(view.state,state.from,state.to);if(tr)view.dispatch(tr);view.focus();suppressGrip=true;box.classList.remove('is-moving-block');}else box.classList.remove('is-moving-block');}
+  const cancelDrag=()=>{if(drag){for(const row of drag.rows)row.classList.remove('writing-drop-target');drag=null;box.classList.remove('is-moving-block');}};
+  grip.addEventListener('pointerup',release);grip.addEventListener('pointercancel',cancelDrag);grip.addEventListener('lostpointercapture',cancelDrag);
+  function outside(e){if(!box.contains(e.target)){close();bubble.hidden=true;}}
+  doc.addEventListener('pointerdown',outside);
+  const attributeChanges=new MutationObserver(()=>{view.setProps({editable});handles.hidden=!editable();if(!editable())close();view.dom.setAttribute('aria-readonly',String(!editable()));});attributeChanges.observe(area,{attributes:true,attributeFilter:['disabled','readonly']});update();
  }
+ return {composing:()=>writers.some(w=>w.composing()),dispose:()=>writers.forEach(w=>w.dispose())};
 }
