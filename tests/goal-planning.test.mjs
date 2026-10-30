@@ -53,8 +53,13 @@ test('a missing prerequisite is recommended before a later goal, without inventi
 test('publishing a new meeting invalidates a previous manual check independently of map edits',()=>{
  const o=fixture(),goal=newGoal('custom',id);goal.title='공통 목표';goal.checks[0].text='결과 확인';goal.checks[0].confirmation=goalStamp(o);o.board.goals=[goal];assert.equal(activeGoal(o).complete,true);o.sharedRevision=1;assert.equal(activeGoal(o).complete,false);
 });
-test('declared goal priority wins a conflicting semantic score, while blocked choices remain excluded',async()=>{
- const {solveAgendaSelection}=await import('../functions/agenda-recommendations.mjs');const r=solveAgendaSelection([{id:'required',priority:100,score:.5,group:'same',blocked:[]},{id:'helpful',priority:30,score:1,group:'same',blocked:[]},{id:'blocked',priority:1000,score:1,group:'other',blocked:['target']}],3);assert.deepEqual(r.selected.map(c=>c.id),['required']);
+test('the team weights decide between goal fit and semantic need, while blocked choices remain excluded',async()=>{
+ const {solveAgendaSelection,recommendationParts,reweighAgendas}=await import('../functions/agenda-recommendations.mjs');
+ const options=[{id:'goal',score:.5,parts:{goal:1,deadline:.5,need:.5},group:'same',blocked:[],checks:[]},{id:'need',score:1,parts:{goal:0,deadline:0,need:1},group:'same',blocked:[],checks:[]},{id:'blocked',score:1,parts:{goal:1,deadline:1,need:1},group:'other',blocked:['target']}];
+ assert.deepEqual(solveAgendaSelection(options,3,{goal:60,deadline:20,need:20}).selected.map(c=>c.id),['goal']);
+ assert.deepEqual(solveAgendaSelection(options,3,{goal:10,deadline:10,need:80}).selected.map(c=>c.id),['need']);
+ assert.deepEqual(recommendationParts({goal:{checks:[{},{}],open:4,days:7}},.9),{goal:.5,deadline:.75,need:.9});assert.deepEqual(recommendationParts({},.4),{goal:0,deadline:0,need:.4});
+ const stored={cards:[],solver:{version:2,limit:3,options}};assert.deepEqual(reweighAgendas(stored,{goal:0,deadline:0,need:100}).cards.map(c=>c.id),['need']);assert.equal(reweighAgendas({solver:{version:1}},{goal:0,deadline:0,need:100}),null);
 });
 test('a technical review goal does not ask for an unrelated problem or effect verification',()=>{
  const o=fixture();o.board.goals[0].checks=[{type:'feasibility',scope:'all',required:true}];const cards=agendaCandidates(o,'problem-solving');assert.ok(cards.filter(c=>c.id.startsWith('verify:')).every(c=>!c.goal.checks.length));
@@ -128,4 +133,16 @@ test('an explicit technology review goal recommends the missing review without a
 
 test('a custom goal supplies semantic context without excluding every supported discussion by type',async()=>{
  const o=fixture();o.board.goals[0].checks=[{type:'custom',required:true,scope:'all',text:'팀원이 실제로 사용할 수 있는 시제품'}];const seen=[],r=await recommendAgendas(o,'problem-solving','test',model(seen));assert.ok(r.cards.length);assert.ok(r.solver.decisions.every(d=>!d.blockedBy.includes('goal')));assert.ok(JSON.stringify(seen).includes('팀원이 실제로 사용할 수 있는 시제품'));
+});
+
+test('only the owner sets the three recommendation weights, and the stored options are re-ranked without the model',async()=>{
+ const {handleWorkspace}=await import('../functions/workspace.mjs'),id='d'.repeat(32);
+ const options=[{id:'a',reason:'',score:.2,parts:{goal:1,deadline:0,need:.2},origin:'structure',group:'x',blocked:[],checks:[]},{id:'b',reason:'',score:1,parts:{goal:0,deadline:0,need:1},origin:'jev',group:'x',blocked:[],checks:[]}];
+ const data=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',agendaRecommendations:{cards:[{id:'a'}],solver:{version:2,limit:3,options}}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(uid,weights)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'agendas.weights',input:{projectId:id,weights}}},db,{});
+ await assert.rejects(call('member',{goal:0,deadline:0,need:100}),/소유자/);await assert.rejects(call('owner',{goal:50,deadline:0,need:40}),/비중/);
+ const r=await call('owner',{goal:0,deadline:0,need:100});assert.deepEqual(r.recommendations.cards.map(c=>c.id),['b']);assert.deepEqual(data.get(`tmgo_projects/${id}`).recommendationWeights,{goal:0,deadline:0,need:100});
+ const {weightsAt,toPercents}=await import('../public/weight-triangle.mjs');assert.deepEqual(weightsAt(110,16),{goal:100,deadline:0,need:0});assert.deepEqual(weightsAt(204,178),{goal:0,deadline:0,need:100});
+ for(const w of [toPercents({goal:1,deadline:1,need:1}),weightsAt(90,120),weightsAt(-50,300)])assert.equal(w.goal+w.deadline+w.need,100);
 });

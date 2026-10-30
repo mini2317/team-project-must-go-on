@@ -82,5 +82,5 @@ export function goalRelevance(card,opening,projectType,goal=activeGoal(opening,p
   c.type==='slides'&&card.action==='outline'));
  const required=checks.some(c=>c.required),date=goal.event?.date||null,today=opening?.today;
  const days=date&&today?Math.round((Date.parse(date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000):null;
- return {id:goal.id,title:goal.title,event:goal.event,checks:checks.map(c=>({type:c.type,label:c.text||GOAL_TOPICS[c.type],required:c.required,missing:c.missing,prerequisite:prerequisite(c)})),required,days,rank:checks.length?(required?100:30)+(checks.some(prerequisite)?40:0)+(days===null?0:days<=3?20:days<=7?10:0):0};
+ return {id:goal.id,title:goal.title,event:goal.event,open:goal.checks.filter(c=>c.status!=='met').length,checks:checks.map(c=>({type:c.type,label:c.text||GOAL_TOPICS[c.type],required:c.required,missing:c.missing,prerequisite:prerequisite(c)})),required,days,rank:checks.length?(required?100:30)+(checks.some(prerequisite)?40:0)+(days===null?0:days<=3?20:days<=7?10:0):0};
 }

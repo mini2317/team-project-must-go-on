@@ -1656,8 +1656,17 @@
   "다른 질문": "Other questions",
   "버리기": "Set aside",
   "자료실에 넣기": "Keep in library",
-  "발표 예상 질문": "Expected presentation questions",
   "아직 정하지 않았거나 세션에서 묻지 않은 것이에요. 발표에서 받으면 어떻게 답할지 준비해 두세요.": "Things not yet decided or never asked in a session. Prepare how you would answer them in the presentation.",
   "‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?": "How does ‘{solution}’ differ from what people use now?",
-  "‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?": "Does ‘{solution}’ add any new burden or risk for users?"
+  "‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?": "Does ‘{solution}’ add any new burden or risk for users?",
+  "필요": "Need",
+  "남은 목표 조건 중 이 논의가 채우거나 풀어 주는 비율": "Share of the remaining goal conditions this discussion fills or unblocks",
+  "목표 날짜가 가까울수록 커져요(4주 이상 남으면 0)": "Grows as the goal date nears (0 if four weeks or more away)",
+  "맵 내용을 보고 Jev가 판단한 필요도와 아직 다루지 않은 정도": "How needed Jev judges it from the map, and how far it is still untouched",
+  "균등하게": "Even",
+  "소유자가 정해요.": "The owner sets this.",
+  "100점 만점": "out of 100",
+  "준비할 질문": "Questions to prepare",
+  "지금 맵에서 새로 준비할 질문은 없어요.": "No new questions to prepare from the map right now.",
+  "자료실에 넣은 질문": "Questions kept in the library"
 }

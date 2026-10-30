@@ -62,11 +62,21 @@ export function agendaProgram(cards){
  ]};
 }
 const reason=c=>c.scheduleTrigger?'다가오는 발표나 제출을 준비할 문서 구성이 아직 없어요.':c.fills?'아직 정리하지 않은 내용이 있어, 이어서 함께 이야기할 수 있어요.':c.action==='outline'?'채택한 내용을 발표와 보고서의 주장과 근거 순서로 정리할 수 있어요.':c.semanticCheck==='training'?'학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.':c.semanticCheck==='reuse'?'기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.':c.id.startsWith('verify:')?'이 판단을 확인할 방법이 아직 정리되지 않았어요.':c.main&&c.targetId?'해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.':'현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.';
+// Three criteria, each 0–1, weighted by the team on the triangle (percent, summing to 100). No hidden bonuses:
+// 목표 = share of the active goal's unmet conditions this discussion fills or unblocks; 마감 = how close that goal's date is
+// (28 days or more = 0, the day itself = 1), only for discussions tied to the goal; 필요 = Jev's need × not yet covered (empty slots 1).
+export const WEIGHT_KEYS=['goal','deadline','need'],DEFAULT_WEIGHTS={goal:34,deadline:33,need:33};
+export const validWeights=w=>!!w&&typeof w==='object'&&!Array.isArray(w)&&Object.keys(w).length===3&&WEIGHT_KEYS.every(k=>Number.isSafeInteger(w[k])&&w[k]>=0&&w[k]<=100)&&WEIGHT_KEYS.reduce((n,k)=>n+w[k],0)===100;
+export function recommendationParts(c,score){
+ const tied=!!c.goal?.checks?.length,round=v=>Math.round(Math.max(0,Math.min(1,v))*1000)/1000;
+ return {goal:tied&&c.goal.open?round(c.goal.checks.length/c.goal.open):0,deadline:tied&&Number.isInteger(c.goal.days)?round(1-c.goal.days/28):0,need:round(score)};
+}
+const weighted=(c,w)=>c.parts?WEIGHT_KEYS.reduce((n,k)=>n+w[k]*c.parts[k],0)/100:c.score;
 // Binary variables select or omit each candidate. Unary predicates, target exclusivity and the five-item bound are hard constraints.
 // Scores order feasible combinations; they are model heuristics, not calibrated probabilities.
-export function solveAgendaSelection(options,limit=5){
+export function solveAgendaSelection(options,limit=5,weights=DEFAULT_WEIGHTS){
  if(options.length>16||!Number.isInteger(limit)||limit<1||limit>5)throw Error('Agenda solver bounds');
- const weight=c=>(c.priority||0)*100+c.score,feasible=options.filter(o=>!o.blocked.length).sort((a,b)=>weight(b)-weight(a)||a.id.localeCompare(b.id));
+ const weight=c=>weighted(c,weights),feasible=options.filter(o=>!o.blocked.length).sort((a,b)=>weight(b)-weight(a)||a.id.localeCompare(b.id));
  let best=[],objective=-1;
  function search(index,chosen,groups,total){
   if(total>objective){best=[...chosen];objective=total;}
@@ -80,7 +90,7 @@ export function solveAgendaSelection(options,limit=5){
  const selected=new Set(best.map(c=>c.id)),groups=new Set(best.map(c=>c.group));
  return {selected:best,objective,decisions:options.map(c=>({id:c.id,selected:selected.has(c.id),blockedBy:c.blocked.length?c.blocked:selected.has(c.id)?[]:[groups.has(c.group)?'unique':'capacity']}))};
 }
-export async function recommendAgendas(opening,projectType,key,fetcher=fetch,offset=0){
+export async function recommendAgendas(opening,projectType,key,fetcher=fetch,offset=0,weights=DEFAULT_WEIGHTS){
  const candidates=agendaCandidates(opening,projectType),selected=[],domains=new Map(),graph=preparationGraph(opening,projectType),targetIds=new Set(graph.nodes.map(n=>n.id));
  for(const c of candidates){const d=agendaDomain(c);if(!domains.has(d))domains.set(d,new Map());const buckets=domains.get(d),k=subject(c);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(c);}
  const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
@@ -88,7 +98,7 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  const window=selected.slice(offset,offset+16),basis=c=>structuralAgenda(c,graph,opening),goal=activeGoal(opening,projectType),options=[],batches=[];
  const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
  const blockedComposition=c=>c.action==='outline'?compositionEligibility(opening,graph,goal):null;
- const evaluate=(c,facts,origin,score)=>{const blocked=blockedComposition(c),checks={...observed(c),...facts,...(blocked?{[blocked]:false}:{})};return {...c,origin,reason:reason(c),score,priority:c.goal?.rank||0,group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
+ const evaluate=(c,facts,origin,score)=>{const blocked=blockedComposition(c),checks={...observed(c),...facts,...(blocked?{[blocked]:false}:{})};return {...c,origin,reason:reason(c),score,parts:recommendationParts(c,score),group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
  for(const c of window.filter(c=>basis(c)||!observed(c).goal||blockedComposition(c)))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));
  const checked=window.filter(c=>!basis(c)&&observed(c).goal&&!blockedComposition(c));for(let i=0;i<checked.length;i+=5)batches.push(checked.slice(i,i+5));
  let failed=false,modelUsed=false;const trace=[];
@@ -108,6 +118,14 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
    options.push(evaluate(c,facts,'jev',score));
   }
  }}
- const solution=solveAgendaSelection(options,goal?3:5),cards=solution.selected.map(({id,reason,score,origin,checks})=>({id,reason,score,origin,checks:[...checks,'unique','capacity']}));
- return {cards,solver:{version:1,variables:options.length,objective:solution.objective,decisions:solution.decisions},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:KINEXIN.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
+ const limit=goal?3:5,solution=solveAgendaSelection(options,limit,weights),cards=pickedCards(solution);
+ // The evaluated options are kept so a weight change re-ranks them without asking Jev again.
+ return {cards,solver:{version:2,limit,variables:options.length,objective:solution.objective,decisions:solution.decisions,options:options.map(({id,reason,score,parts,origin,group,blocked,checks})=>({id,reason,score,parts,origin,group,blocked,checks}))},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:KINEXIN.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
+}
+const pickedCards=solution=>solution.selected.map(({id,reason,score,parts,origin,checks})=>({id,reason,score,parts,origin,checks:[...checks,'unique','capacity']}));
+// Same options, new weights: only the ranking changes.
+export function reweighAgendas(recommendations,weights){
+ const solver=recommendations?.solver;if(solver?.version!==2||!Array.isArray(solver.options))return null;
+ const solution=solveAgendaSelection(solver.options,solver.limit,weights);
+ return {...recommendations,cards:pickedCards(solution),solver:{...solver,objective:solution.objective,decisions:solution.decisions}};
 }
