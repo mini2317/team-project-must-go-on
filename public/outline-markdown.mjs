@@ -21,6 +21,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
       case 'importance':return lead(problems.some(said)?t('특히'):'',n.label||'해결이 필요한 이유');
       case 'solution':{const other=problems.some(p=>near(p,'solution').some(s=>s.id!==n.id&&said(s)));return other&&!clause(c)?end(t('다른 방법으로 {name}도 검토했다',{name:quote(c)})):lead(other?t('또 다른 방법으로'):problems.some(said)?t('그래서'):problems.length?t('{problem} 문제를 풀기 위해',{problem:quote(problems[0].content)}):'',n.label||'해결법');}
       case 'effect':return lead(solutions.length&&!problems.length?t('이렇게 하면'):t('문제가 해결되면'),n.label||'기대효과');
+      case 'mechanism':return `${t('해결 원리')}: ${end(c)}`;
       case 'technology':return `${t('사용 기술')}: ${end(c)}`;
       case 'technologyReason':return lead(t('이 기술로'),n.label||'기술로 얻는 것');
       case 'difference':return lead(t('기존 방식과 달리'),n.label||'차별점');

@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "main": [
     {
       "id": "problem-definition",
@@ -40,6 +40,7 @@
       "topology": "solution-details-v2",
       "anchorRole": "solution",
       "roles": [
+        "mechanism",
         "technology",
         "technologyReason",
         "difference",
@@ -47,6 +48,7 @@
         "effect"
       ],
       "modes": {
+        "mechanism": "optional",
         "technology": "required",
         "technologyReason": "optional",
         "difference": "optional",
@@ -55,7 +57,7 @@
       },
       "prompts": {
         "effect": {
-          "text": "이 해결법으로 누구에게 어떤 변화가 생기나요?",
+          "text": "이 해결법을 사용하면 누구의 어떤 불편이 줄거나 무엇이 좋아지나요?",
           "values": {}
         }
       },
@@ -75,8 +77,8 @@
           "constraints"
         ]
       },
-      "outcome": "구현 방식과 사용자 흐름",
-      "question": "이 해결법을 어떻게 구현하고 사용할까요?"
+      "outcome": "해결 원리와 구현 방식",
+      "question": "이 해결법은 문제를 어떻게 해결하고, 어떻게 구현할까요?"
     }
   ],
   "validation": {
@@ -217,6 +219,7 @@
         "ink": "#1e5f69"
       },
       "roles": [
+        "mechanism",
         "technology",
         "technologyReason",
         "difference",
@@ -312,7 +315,7 @@
     "constraints": "Treat dated events and stated conditions as constraints, not discussion topics. Prefer the next useful step that can be prepared within them. A deadline alone is not a reason to reopen a completed discussion. A missing timeline does not imply unlimited time or resources. Never invent a restriction or treat a past event as a future deadline.",
     "domains": {
       "problem-definition": "Define or revise a concrete problem, its intended change and possible solutions.",
-      "solution-detail": "Elaborate an existing solution: implementation choices, user flow, differences, effects and technology-specific questions.",
+      "solution-detail": "Explain how an existing solution addresses its problem, then elaborate implementation choices, user flow, differences, expected user benefits and technology-specific questions. A technology name or a problem-solution link alone does not explain the solution mechanism.",
       "verification": "Plan how to test an existing claim, effect or technical feasibility.",
       "composition": "Organize existing shared decisions and supporting materials into the claims and argument order of a presentation or report. This opens the slide workspace; it is not a new meeting."
     },
@@ -370,6 +373,6 @@
         "source": "structure"
       }
     },
-    "version": 6
+    "version": 7
   }
 }

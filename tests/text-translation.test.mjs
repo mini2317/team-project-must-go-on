@@ -73,7 +73,7 @@ test('translation rate limits stop the eleventh provider call in one minute',asy
 });
 test('recommendation explanation connects observed missing work or deadline to a concrete next action',()=>{
  const t=(s,values={})=>s.replace(/\{(\w+)\}/g,(_,k)=>values[k]??'{'+k+'}');
- const gap=agendaReason({id:'gap:solution',fills:'hole',title:'해결법',source:'회의 결정을 놓친다'},{},{t});assert.match(gap,/회의 결정을 놓친다.*해결법.*비어/);
+ const gap=agendaReason({id:'gap:solution',fills:'hole',title:'해결법',source:'회의 결정을 놓친다'},{},{t});assert.match(gap,/해결법.*이어서 정리/);assert.doesNotMatch(gap,/노드|연결|비어/);
  const deadline=agendaReason({scheduleTrigger:{date:'2026-11-02',title:'최종 발표'}},{},{t});assert.match(deadline,/2026-11-02.*최종 발표.*슬라이드.*비어/);assert.doesNotMatch(deadline,/Jev|선택 규칙|상태 확인/);
 });
 

@@ -1,0 +1,20 @@
+{
+  "role": "mechanism",
+  "about": "해결법이 연결된 문제의 어떤 부분을 어떤 방식으로 줄이는지 설명한다. 효과가 실제로 입증되었다는 뜻은 아니다.",
+  "label": "해결 원리",
+  "relation": "explained_by",
+  "next": [],
+  "icon": "link",
+  "colors": {
+    "head": "#e7e1f7",
+    "ink": "#55377a",
+    "line": "#c9bbe3"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

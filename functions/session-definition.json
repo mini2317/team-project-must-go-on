@@ -127,6 +127,12 @@
         "relation": "follows_up"
       },
       {
+        "id": "mechanism",
+        "question": "이 해결법은 문제의 어떤 부분을, 어떤 방식으로 해결하나요?",
+        "hint": "문제의 어느 부분에 작용하는지, 그 과정에서 무엇이 달라지는지 적어 주세요.",
+        "defaultMode": "optional"
+      },
+      {
         "id": "technology",
         "question": "어떤 기술을 사용하나요?",
         "hint": "해결법을 구현할 기술이나 도구를 적어 주세요.",
