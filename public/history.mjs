@@ -61,6 +61,7 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
     for(const [id,title] of [['accepted','채택된 내용'],['deferred','보류 중인 내용']])if(group(id).length)out.push('',`### ${t(title)}`,...group(id).map(n=>`- ${label(n)}: ${one(nodeText(n))}`));
     const gaps=nodes.filter(n=>n.temporary);if(gaps.length)out.push('',`### ${t('비어 있는 칸')}`,...gaps.map(n=>`- ${label(n)}`));
   }
+  if(meeting.document?.trim())out.push('',`## ${t('회의 문서')}`,'',meeting.document.trim());
   return out.join('\n')+'\n';
 }
 
@@ -143,7 +144,8 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
       return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc((c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
     }).join('');
     const later=judged.filter(n=>n.decision.status==='deferred');
-    body=`<div class="history-minutes">${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>`;
+    const sharedDoc=meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:'';
+    body=`<div class="history-minutes">${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
   }else{
     const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}${n.removed?' record-removed':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}${n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`${nodeProse(nodeDescription(n),n.role||n.span?.label,{esc})}${renderNodeAssets(n,{t,esc,icon,compact:true})}`}${n.removed?`<small>${t('회의에서 지움')}</small>`:n.context?`<small>${t('이전 회의의 연결')}</small>`:''}</button>`).join('');
     const notes=node?Object.entries(meeting.notes||{}).filter(([,notes])=>notes[node.id]?.text):[];

@@ -7,6 +7,9 @@
         "outline": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         },
+        "notes": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
         "qa": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         },

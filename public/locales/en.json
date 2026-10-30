@@ -1680,5 +1680,8 @@
   "‘{node}’는 어떻게 확인했나요?": "How did you check ‘{node}’?",
   "‘{node}’에 필요한 데이터는 어디서 얻나요?": "Where do you get the data ‘{node}’ needs?",
   "‘{node}’를 쓰면서 팀이 새로 만든 것은 무엇인가요?": "What did the team build beyond using ‘{node}’?",
-  "‘{node}’에 대해: {question}": "About ‘{node}’: {question}"
+  "‘{node}’에 대해: {question}": "About ‘{node}’: {question}",
+  "회의 문서": "Meeting document",
+  "팀원 모두 함께 적어요. 자동으로 저장되고 회의 기록에 남아요.": "Everyone on the team writes here. It saves automatically and stays in the meeting record.",
+  "논의한 내용, 정한 것, 남은 질문을 함께 적어 주세요.": "Write down what was discussed, what was decided and what is still open."
 }

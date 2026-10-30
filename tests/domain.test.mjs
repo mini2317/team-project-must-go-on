@@ -241,3 +241,16 @@ test('expected questions are asked as an audience would, and the team document m
  assert.deepEqual((await call('member','sources.dismissQuestion',{id:list[1].id})).dismissedQuestions,[list[1].id]);
 });
 
+
+test('the meeting document merges line edits, accepts any member only during the active meeting, and stays in the record',async()=>{
+ const {mergeText}=await import('../functions/text-merge.mjs');
+ assert.equal(mergeText('a\nb\nc','a\nB\nc','a\nb\nC'),'a\nB\nC');assert.equal(mergeText('a','a\nX','a\nY'),'a\nX\nY');assert.equal(mergeText('a\nb','a\nX','a\nY'),'a\nX\nY');assert.equal(mergeText('a','a','a\nb'),'a\nb');
+ const id='e'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/outsider',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',openingMeeting:{id:'m1',phase:'active'}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(uid,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'meetings.notes',input:{projectId:id,meetingId:'m1',...input}}},db,{});
+ assert.equal((await call('member',{expectedRevision:0,text:'결정: A안'})).notes.revision,1);
+ await call('member',{expectedRevision:1,text:'결정: A안\n남은 질문: 데이터'});
+ const merged=await call('member',{expectedRevision:1,base:'결정: A안',text:'참석: 4명\n결정: A안'});assert.equal(merged.notes.text,'참석: 4명\n결정: A안\n남은 질문: 데이터');
+ await assert.rejects(call('member',{expectedRevision:0,text:'x'}),/다른 팀원/);await assert.rejects(call('outsider',{expectedRevision:3,text:'x'}),/permission|팀원|참여/);
+ await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{expectedUid:'member',action:'meetings.notes',input:{projectId:id,meetingId:'old',expectedRevision:3,text:'x'}}},db,{}),/진행 중인 회의/);
+});
