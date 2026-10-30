@@ -77,7 +77,7 @@ export function goalRelevance(card,opening,projectType,goal=activeGoal(opening,p
  const checks=goal.checks.filter(c=>c.status!=='met'&&(!c.missing.length||!card.targetId||!card.main||c.missing.includes(card.targetId))&&(prerequisite(c)||
   c.type==='problem'&&(card.role==='problem'||card.id==='main:problem-definition')||
   c.type==='solution'&&(card.role==='solution'||card.id==='main:problem-definition')||
-  c.type==='implementation'&&(card.main&&card.targetId||['mechanism','technology','technologyReason','difference','flow','dataPlan','contribution'].includes(card.role))||
+  c.type==='implementation'&&(card.main&&card.targetId||['mechanism','benefit','technology','technologyReason','difference','flow','dataPlan','contribution'].includes(card.role))||
   c.type==='feasibility'&&(['verification','criterion','result'].includes(card.role)&&card.reviewRole==='technology'||card.main&&card.targetId||card.semanticCheck)||
   c.type==='slides'&&card.action==='outline'));
  const required=checks.some(c=>c.required),date=goal.event?.date||null,today=opening?.today;

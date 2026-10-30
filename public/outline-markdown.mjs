@@ -22,6 +22,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
       case 'solution':{const other=problems.some(p=>near(p,'solution').some(s=>s.id!==n.id&&said(s)));return other&&!clause(c)?end(t('다른 방법으로 {name}도 검토했다',{name:quote(c)})):lead(other?t('또 다른 방법으로'):problems.some(said)?t('그래서'):problems.length?t('{problem} 문제를 풀기 위해',{problem:quote(problems[0].content)}):'',n.label||'해결법');}
       case 'effect':return lead(solutions.length&&!problems.length?t('이렇게 하면'):t('문제가 해결되면'),n.label||'기대효과');
       case 'mechanism':return `${t('해결 원리')}: ${end(c)}`;
+      case 'benefit':return lead(t('이 방법으로 사용자는'),n.label||'제공하는 변화');
       case 'technology':return `${t('사용 기술')}: ${end(c)}`;
       case 'technologyReason':return lead(t('이 기술로'),n.label||'기술로 얻는 것');
       case 'difference':return lead(t('기존 방식과 달리'),n.label||'차별점');
@@ -53,7 +54,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
     // A material already quoted under one of this slide's nodes is not repeated.
     const shown=new Set(nodes.flatMap(n=>(n.evidence||[]).map(e=>refKey(e.material||{})))),own=attached.filter(s=>!shown.has(refKey(s.material)));
     const extra=()=>{if(own.length)lines.push('',...own.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
-      if(section.memo?.trim())lines.push('',`> **${t('핵심 주장')}** ${section.memo.trim().replace(/\n+/g,' ')}`);};
+      if(section.memo?.trim())lines.push('',section.memo.trim());};
     if(!nodes.length){
       if(kind?.id==='title'&&title&&title.trim()!==section.title.trim())lines.push('',title);
       else if(kind?.id==='closing'){const points=summary(i);if(points.length)lines.push('',...points);}

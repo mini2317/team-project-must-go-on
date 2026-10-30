@@ -457,7 +457,7 @@ button.primary.is-planned:disabled{opacity:1;background:#eef3ff;color:#3e5d9f;bo
 .type-alternative{--node-tint:#f6f5f2;--node-border:#d6d2c7;--node-accent:#827456}
 .type-benefit{--node-tint:#f0f6f4;--node-border:#c5d8d1;--node-accent:#4f7c6e}
 .type-comparison{--node-tint:#f2f3fb;--node-border:#cdd1e6;--node-accent:#66709b}
-.type-mechanism{--node-tint:#f1f6f8;--node-border:#c6d8df;--node-accent:#547786}
+.type-mechanism{--node-tint:#f1f6f8;--node-border:#c6d8df;--node-accent:#547786}.type-benefit{--node-tint:#f1f8f3;--node-border:#c4dfcd;--node-accent:#3f7a55}
 .type-verification{--node-tint:#f8f4ed;--node-border:#dfd2bb;--node-accent:#987942}
 .adaptive-node-detail{padding:22px;border-top:1px solid var(--line)}
 .adaptive-node-detail>header{display:flex;align-items:center;justify-content:space-between;gap:8px}

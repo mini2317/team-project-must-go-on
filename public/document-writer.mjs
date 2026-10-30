@@ -2,9 +2,9 @@ import {EditorState,EditorView,TextSelection,schema,parseDocument,serializeDocum
 
 export function focusWriting(area,from,to=from){if(area?.documentWriter)area.documentWriter.focus(from,to);else{area?.focus();if(Number.isInteger(from))area?.setSelectionRange?.(from,to);}}
 const kinds=[['text','일반 글','T'],['heading','소제목','H'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞']];
-export function mountDocumentWriters(root,{t,esc,icon=()=>''}){
+export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[data-preparation-field]'}){
  const writers=[];
- for(const area of root.querySelectorAll('textarea[data-preparation-field]')){
+ for(const area of root.querySelectorAll(selector)){
   if(!area.ownerDocument?.createElement||area.documentWriter)continue;
   const doc=area.ownerDocument,box=doc.createElement('div'),host=doc.createElement('div'),handles=doc.createElement('div'),menu=doc.createElement('div'),bubble=doc.createElement('div'),status=doc.createElement('p');
   box.className='document-writer';host.className='writing-page';handles.className='writing-handles';menu.className='writing-menu';bubble.className='writing-bubble';status.className='writing-error';status.setAttribute('role','alert');status.hidden=true;menu.hidden=true;bubble.hidden=true;area.before(box);box.append(area,host,handles,menu,bubble,status);area.hidden=true;
@@ -27,7 +27,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>''}){
    if(tr.docChanged&&max>=0&&value.length>max&&value.length>=serializeDocument(view.state.doc).length&&!view.composing){status.textContent=t('{n}자 이내로 적어 주세요.',{n:max});status.hidden=false;view.updateState(view.state);return;}
    view.updateState(next);if(value.length<=max||max<0){if(!view.composing)validState=next;status.hidden=true;if(tr.docChanged)save();}update();
   }
-  view=new EditorView(host,{state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins()}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),'data-preparation-field':area.dataset.preparationField,'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
+  view=new EditorView(host,{state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins()}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),...Object.fromEntries([...area.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value])),'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
    if(menu.hidden||view.composing)return false;
    if(e.key==='Escape'){e.preventDefault();close();return true;}
    if(e.key==='ArrowDown'){e.preventDefault();menu.querySelector('button:not(:disabled)')?.focus();return true;}
@@ -57,7 +57,8 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>''}){
   function release(e){if(!drag)return;const state=drag;drag=null;for(const row of state.rows)row.classList.remove('writing-drop-target');if(state.moved){e.preventDefault();const tr=moveBlock(view.state,state.from,state.to);if(tr)view.dispatch(tr);view.focus();suppressGrip=true;box.classList.remove('is-moving-block');}else box.classList.remove('is-moving-block');}
   const cancelDrag=()=>{if(drag){for(const row of drag.rows)row.classList.remove('writing-drop-target');drag=null;box.classList.remove('is-moving-block');}};
   grip.addEventListener('pointerup',release);grip.addEventListener('pointercancel',cancelDrag);grip.addEventListener('lostpointercapture',cancelDrag);
-  function outside(e){if(!box.contains(e.target)){close();bubble.hidden=true;}}
+  // Any press outside the open menu closes it, including one on the text itself; the handles reopen it on click.
+  function outside(e){if(!menu.hidden&&!menu.contains(e.target)&&!handles.contains(e.target))close();if(!box.contains(e.target))bubble.hidden=true;}
   doc.addEventListener('pointerdown',outside);
   const attributeChanges=new MutationObserver(()=>{view.setProps({editable});handles.hidden=!editable();if(!editable())close();view.dom.setAttribute('aria-readonly',String(!editable()));});attributeChanges.observe(area,{attributes:true,attributeFilter:['disabled','readonly']});update();
  }
