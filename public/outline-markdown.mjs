@@ -53,8 +53,11 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],t=x=
     // Materials put on the slide itself follow its text, each with what it is linked to.
     // A material already quoted under one of this slide's nodes is not repeated.
     const shown=new Set(nodes.flatMap(n=>(n.evidence||[]).map(e=>refKey(e.material||{})))),own=attached.filter(s=>!shown.has(refKey(s.material)));
-    const extra=()=>{if(own.length)lines.push('',...own.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
-      if(section.memo?.trim())lines.push('',section.memo.trim());};
+    // 예상 질문 kept in 자료실 close the slide as the questions to prepare for, not as supporting material.
+    const asked=own.filter(s=>s.material.question),plain=own.filter(s=>!s.material.question);
+    const extra=()=>{if(plain.length)lines.push('',...plain.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
+      if(section.memo?.trim())lines.push('',section.memo.trim());
+      if(asked.length)lines.push('',`**${t('예상 질문')}**`,'',...asked.map(s=>`- ${String(s.material.text||'').trim()}`));};
     if(!nodes.length){
       if(kind?.id==='title'&&title&&title.trim()!==section.title.trim())lines.push('',title);
       else if(kind?.id==='closing'){const points=summary(i);if(points.length)lines.push('',...points);}

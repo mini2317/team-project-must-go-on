@@ -8,7 +8,7 @@ export function nodeTitle(text){
  return sentence.length>80?sentence.slice(0,80)+'…':sentence;
 }
 export const needsPreview=text=>String(text||'').length>220||String(text||'').split('\n').length>5;
-export function nodeProse(text,role,{esc,attribute='',editable=false}={}){return `<div class="node-prose${needsPreview(text)?' has-preview':''}" data-node-preview-role="${esc(role||'memo')}" data-node-source-value="${esc(text||'')}"><div data-node-preview-source data-content-text ${attribute}${editable?' class="is-editable"':''}>${renderMarkdown(text||'')}</div><div data-node-preview-body hidden></div></div>`;}
+export function nodeProse(text,role,{esc,attribute='',editable=false}={}){return `<div class="node-prose" data-node-preview-role="${esc(role||'memo')}" data-node-source-value="${esc(text||'')}"><div data-node-preview-source data-content-text ${attribute}${editable?' class="is-editable"':''}>${renderMarkdown(text||'')}</div><div data-node-preview-body hidden></div></div>`;}
 export function previewMarkup(preview,source,{t,esc,attribute='',editable=false}){
  const text=(quote,tag)=>`<${tag} ${attribute} data-preview-start="${source.indexOf(quote)}"${editable?' class="is-editable"':''} data-content-text>${esc(quote)}</${tag}>`;
  return text(preview.headline,'strong')+(preview.sections?.length?`<dl>${preview.sections.map(s=>`<div><dt>${t(LABELS[s.label]||'내용')}</dt><dd>${text(s.quote,'span')}</dd></div>`).join('')}</dl>`:'');

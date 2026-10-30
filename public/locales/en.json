@@ -1651,5 +1651,13 @@
   "‘{event}’({date})까지 {days}일 남았고, 아직 채우지 못한 목표는 {items}예요.": "{days} days left until ‘{event}’ ({date}); still open: {items}.",
   "‘{event}’({date}) 목표 중 아직 채우지 못한 것: {items}": "Still open for ‘{event}’ ({date}): {items}",
   "이번 목표에서 아직 채우지 못한 것: {items}": "Still open in this goal: {items}",
-  "이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.": "{items} can only continue after this discussion."
+  "이 논의가 먼저 끝나야 {items} 준비를 이어갈 수 있어요.": "{items} can only continue after this discussion.",
+  "예상 질문": "Expected questions",
+  "다른 질문": "Other questions",
+  "버리기": "Set aside",
+  "자료실에 넣기": "Keep in library",
+  "발표 예상 질문": "Expected presentation questions",
+  "아직 정하지 않았거나 세션에서 묻지 않은 것이에요. 발표에서 받으면 어떻게 답할지 준비해 두세요.": "Things not yet decided or never asked in a session. Prepare how you would answer them in the presentation.",
+  "‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?": "How does ‘{solution}’ differ from what people use now?",
+  "‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?": "Does ‘{solution}’ add any new burden or risk for users?"
 }

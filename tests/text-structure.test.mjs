@@ -72,6 +72,6 @@ test('a delayed preview cannot paint another account, and duplicate reads use th
 });
 test('failed previews leave readable text, and display markup escapes source with original edit offsets',async()=>{
  const f=displayFixture(async()=>{throw Error('offline');});f.controller.refresh();await tick();assert.equal(f.original.hidden,false);assert.equal(f.body.hidden,true);f.controller.dispose();
- assert.equal(needsPreview('short'),false);assert.equal(needsPreview('a'.repeat(221)),true);assert.match(nodeProse('a'.repeat(221),'problem',{esc}),/node-prose has-preview/,'reserve long-card space before async content arrives');assert.match(nodeProse('<script>x</script>','problem',{esc}),/&lt;script>/);
+ assert.equal(needsPreview('short'),false);assert.equal(needsPreview('a'.repeat(221)),true);assert.doesNotMatch(nodeProse('a'.repeat(221),'problem',{esc}),/has-preview/,'map cards show the written text, not a reserved summary slot');assert.match(nodeProse('<script>x</script>','problem',{esc}),/&lt;script>/);
  const html=previewMarkup({headline:'<img>',sections:[{label:'problem',quote:'original'}]},'lead original <img>',{t:s=>s,esc,attribute:'data-map-text',editable:true});assert.doesNotMatch(html,/<img>/);assert.match(html,/data-preview-start="5"/);assert.match(html,/data-map-text/);
 });

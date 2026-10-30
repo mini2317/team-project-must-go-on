@@ -222,3 +222,18 @@ test('a required child is needed under every answered parent, and mentions use t
  assert.deepEqual(missingPreparation(prep([span('technology',0,1),span('technologyReason',4,9)]),raw,{items}),[]);
  assert.equal(nodeTitle('## 결정 모으기\n\n긴 본문'),'결정 모으기');assert.equal(nodeTitle('회의 뒤 **결정**을 잃는다. 그래서 모은다.'),'회의 뒤 결정을 잃는다.');
 });
+
+test('presentation questions are the open session questions plus difference and burden, and a kept one is a marked 자료',async()=>{
+ const {presentationQuestions}=await import('../public/presentation-questions.mjs'),t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},list=presentationQuestions(opening,'problem-solving',{t});
+ assert.ok(list.some(q=>q.id.startsWith('verify:')&&/실제로 있는지/.test(q.question)));
+ assert.equal(list.filter(q=>q.id.startsWith('extra:burden:')).length,2);assert.equal(list.filter(q=>q.id.startsWith('extra:difference:')).length,2);
+ assert.ok(!list.some(q=>q.id.startsWith('question:')),'technology questions only after Jev judged them needed');
+ assert.ok(list.every(q=>!/[#*]/.test(q.question)));assert.deepEqual(presentationQuestions(opening,'game',{t}),[]);
+ const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(action,input)=>handleWorkspace({auth:{uid:'member'},data:{expectedUid:'member',action,input:{projectId:id,...input}}},db,{});
+ const kept=await call('sources.save',{expectedRevision:0,material:{question:true,text:list[0].question,blocks:[]}});assert.equal(kept.resources[0].material.question,true);
+ await assert.rejects(call('sources.save',{expectedRevision:0,material:{question:'yes',text:'x',blocks:[]}}),/예상 질문/);
+ assert.deepEqual((await call('sources.dismissQuestion',{id:list[1].id})).dismissedQuestions,[list[1].id]);await assert.rejects(call('sources.dismissQuestion',{id:'<x>'}),/질문을 확인/);
+});
