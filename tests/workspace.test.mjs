@@ -1288,7 +1288,7 @@ test('the delete dialog keeps its node card while connections use compact labele
  assert.match(f.app.innerHTML,/<button type="button" class="links-toggle" data-workspace-action="links-toggle" aria-expanded="true">/);assert.match(f.app.innerHTML,/class="link-row"><button type="button" class="linked-node" data-workspace-action="graph-neighbor"[\s\S]*대상 바꾸기[\s\S]*연결 끊기/);assert.doesNotMatch(f.app.innerHTML,/static-node/);
  assert.doesNotMatch(f.app.innerHTML,/danger-divider/);assert.match(f.app.innerHTML,/<button class="node-remove"/);
  await f.click('links-toggle');assert.match(f.app.innerHTML,/aria-expanded="false"/);assert.doesNotMatch(f.app.innerHTML,/class="link-row"/);
- await f.click('map-remove',undefined,solution);assert.match(f.app.innerHTML,/<dialog class="remove-dialog"[\s\S]*<div class="cloud-map-node element role-solution static-node">[\s\S]*<strong[^>]*>방법<\/strong>/);assert.doesNotMatch(f.app.innerHTML,/빈칸으로 남아요/);
+ await f.click('map-remove',undefined,solution);assert.match(f.app.innerHTML,/<dialog class="remove-dialog"[\s\S]*<div class="cloud-map-node element role-solution static-node">[\s\S]*<p>방법<\/p>/);assert.doesNotMatch(f.app.innerHTML,/빈칸으로 남아요/);
 });
 test('agenda tabs close with a small ×: at once when nothing is written, after one question otherwise',async()=>{
  const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],sent=[];

@@ -1602,5 +1602,17 @@
   "배경": "Context",
   "다음 생각": "Next idea",
   "자료 {n}개": "{n} attachments",
-  "관련 자료 {n}개": "{n} sources"
+  "관련 자료 {n}개": "{n} sources",
+  "일반 글": "Text",
+  "글머리표 목록": "Bulleted list",
+  "번호 목록": "Numbered list",
+  "문단 추가": "Add block",
+  "문단 메뉴": "Block menu",
+  "문단 삭제": "Delete block",
+  "위로 옮기기": "Move up",
+  "아래로 옮기기": "Move down",
+  "굵게": "Bold",
+  "기울임": "Italic",
+  "생각을 적어 주세요.": "Write your thoughts.",
+  "{n}자 이내로 적어 주세요.": "Use {n} characters or fewer."
 }

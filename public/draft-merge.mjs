@@ -12,3 +12,8 @@ export function mergeDraft(base,local,remote,prefer){
  }
  return prefer?{value:structuredClone(prefer==='local'?local:remote)}:{value:structuredClone(local),conflict:true};
 }
+// Plain text patches leave the other editors (and their undo/IME state) mounted.
+export function fieldChanges(before,after){
+ const {fields:a={},extras:ax={},...left}=before,{fields:b={},extras:bx={},...right}=after;if(!sameDraft(left,right))return null;
+ const changes=[];for(const role of new Set([...Object.keys(a),...Object.keys(b),...Object.keys(ax),...Object.keys(bx)])){const old=[a[role]||'',...(ax[role]||[])],next=[b[role]||'',...(bx[role]||[])];if(old.length!==next.length)return null;for(let index=0;index<next.length;index++)if(old[index]!==next[index])changes.push({role,index,value:next[index]});}return changes;
+}

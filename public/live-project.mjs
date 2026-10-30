@@ -43,7 +43,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   else if(peer.anchor==='section'){const [key,id]=peer.key.split('|');if(!Object.hasOwn(sections,key))return;if(id&&!([...root.querySelectorAll('[data-cloud-node][aria-pressed=true]')].some(n=>n.dataset.cloudNode===id)))return;element=root.querySelectorAll(sections[key])[peer.index||0];}
   else if(fields[peer.anchor])element=[...root.querySelectorAll(`[data-${fields[peer.anchor].replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}]`)].find(el=>el.dataset[fields[peer.anchor]]===peer.key&&String(el.dataset.index||0)===String(peer.index||0));
   else element=root.querySelector('.workspace-page-content');
-  if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;
+  if(element?.documentWriter)element=element.documentWriter.dom;if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;
   if(peer.anchor==='graph'){const c=graphs()[peer.key],zoom=c?.snapshot().view.zoom||1,at={x:r.left+peer.x*zoom,y:r.top+peer.y*zoom},frame=c.root.getBoundingClientRect?.();if(frame&&(at.x<frame.left||at.x>frame.right||at.y<frame.top||at.y>frame.bottom))return;return at;}
   return {x:r.left+peer.x*r.width,y:r.top+peer.y*r.height};
  }
@@ -71,7 +71,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   if(graph){element=graph.querySelector('[data-cloud-stage]');anchor='graph';key=graph.hasAttribute('data-meeting-map')?'meeting':'ideas';}
   else if(field){element=field;anchor=field.hasAttribute('data-preparation-field')?'preparation':field.hasAttribute('data-section-title')?'title':'memo';key=field.dataset[fields[anchor]];index=+field.dataset.index||0;}
   else {const control=e.target.closest?.('[data-workspace-action]');const match=Object.entries(sections).map(([id,selector])=>[id,selector,e.target.closest?.(selector)]).find(([, ,el])=>el&&root.contains(el));if(control&&ownerActions.has(control.dataset.workspaceAction)){element=control;anchor='action';key=control.dataset.workspaceAction;index=[...root.querySelectorAll('[data-workspace-action]')].filter(el=>el.dataset.workspaceAction===key).indexOf(control);}else if(match){[key,,element]=match;anchor='section';index=[...root.querySelectorAll(sections[key])].indexOf(element);if(key==='ideasPanel'||key==='meetingPanel'){const selected=root.querySelector('[data-cloud-node][aria-pressed=true]');if(!selected)return;key+='|'+selected.dataset.cloudNode;}}else element=root.querySelector('.workspace-page-content');}
-  if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;const zoom=anchor==='graph'?(graphs()[key]?.snapshot().view.zoom||1):1;
+  if(element?.documentWriter)element=element.documentWriter.dom;if(!element)return;const r=element.getBoundingClientRect();if(!r.width||!r.height)return;const zoom=anchor==='graph'?(graphs()[key]?.snapshot().view.zoom||1):1;
   state={anchor,key,index,screenY:Math.max(0,Math.min(1,e.clientY/(globalThis.innerHeight||1))),x:anchor==='graph'?(e.clientX-r.left)/zoom:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:anchor==='graph'?(e.clientY-r.top)/zoom:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};if(state.x<0||state.y<0)return;schedule();
  };
  function viewport(){paint();schedule();if(lastPointer){const target=root.ownerDocument?.elementFromPoint?.(lastPointer.clientX,lastPointer.clientY)||lastPointer.target;if(root.contains?.(target))pointer({...lastPointer,target});}}

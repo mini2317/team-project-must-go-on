@@ -1,4 +1,4 @@
-import {mountDocumentWriters} from './document-writer.mjs';
+import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {evidenceType,evidenceMark,kindClass,mountEvidenceTypes} from './evidence.mjs';
 import {moveItem,orderGrip,mountReordering} from './reorder.mjs';
@@ -158,7 +158,9 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     const answered=pagesOf(d,before).map((text,i)=>({text,i})).filter(p=>p.text.trim());
     return `<div class="answer-parent" role="radiogroup" aria-label="${t('이어지는 {label}',{label:t(beforeItem.label)})}"><span class="answer-parent-label">${icon(HISTRON.nodes[before]?.icon||'problem')} ${t(beforeItem.label)}</span>${answered.map((p,n)=>`<button type="button" role="radio" aria-checked="${p.i===picked}" data-preparation-action="page-parent" data-role="${item.id}" data-parent="${p.i}"><b>${n+1}</b><span>${esc(p.text.replace(/\s+/g,' ').trim().slice(0,24))}</span></button>`).join('')}</div>`;
   };
+  let writers=null;
   function render(){
+    writers?.dispose();
     const ready=d.stage==='ready';
 
     const editor=(item,bad)=>{
@@ -192,7 +194,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     const groups=['required','optional'].map(mode=>{const fields=items.filter(item=>item.id!=='evidence'&&modes[item.id]===mode);return fields.length?`<section class="preparation-group mode-${mode}" aria-label="${t(PREPARATION_MODES.find(m=>m.id===mode).label)}">${fields.map(field).join('')}</section>`:'';}).join('');
     const actions=footer?`<footer>${ready?`<button type="button" data-preparation-action="edit">${t('수정하기')}</button>${addAnother&&!elaborating?`<button type="button" class="text" data-preparation-action="another">${icon('plus')} ${t('다른 안 준비하기')}</button>`:''}`:`<button class="primary" type="submit">${t(sourceMode?'저장':'준비 마치기')} ${sourceMode?'':icon('check')}</button>`}</footer>`:'';
     root.innerHTML=`<section class="preparation-form${ready?' is-ready':''}">${footer&&!sourceMode?`<header><h2>${t(ready?'준비한 내용':elaborating?'함께 구체화하기':agenda?'내 제안':'내 생각 준비하기')}</h2>${canEditScope?`<button class="text" type="button" data-workspace-action="requirements-edit" aria-label="${t('준비 범위 수정')}" title="${t('준비 범위 수정')}">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header>${!ready&&!agenda?`<p class="preparation-intro">${t('팀원들과 비교할 제안을 한 가지 적어 주세요. 아래 질문에 답하면 맵에서 연결해서 볼 수 있어요. 완성된 기획이 아니어도 괜찮아요.')}</p>`:''}`:''}${!ready&&sourceMode?`<div class="evidence-tools-bar">${evidenceType(d.materials[0],{t,esc,icon,key:'0'})}</div>`:''}<form data-preparation-form novalidate>${ready?nodesView():sourceMode?evidencePage(d.materials[0],0):elaborating?elaborationCards():groups+(items.every(item=>item.id==='evidence')?evidence('evidence',0):'')}${actions}${error?`<p class="first-info" role="alert">${icon('info')}<span>${esc(error)}</span></p>`:''}</form></section>`;
-    root.querySelectorAll('button,textarea,input,select').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();mountDocumentWriters(root,{t,esc});rendered(root);categoryControls?.refresh();
+    root.querySelectorAll('button,textarea,input,select').forEach(el=>el.disabled=d.busy||el.disabled);remember(d);showPreview();writers=mountDocumentWriters(root,{t,esc,icon});rendered(root);categoryControls?.refresh();
   }
   async function persist(){const input=formSubmission(d);if(input.answer.length>4000)throw new Error(t('전체 준비 내용은 4,000자 이내로 적어 주세요.'));const result=await save(input);d.raw=input.answer;d.revision=result.answer.revision;}
   const changed=()=>{syncEvidence(d);d.raw=formSubmission(d).answer;remember(d);};
@@ -226,7 +228,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   // Returns whether the answer is now ready; a missing required item or a bad link stops it and is shown in place.
   async function finish(){
     if(d.busy)return false;
-    if(missing().length){if(sourceMode)error=t('자료를 넣어 주세요.');invalid=true;const first=missing()[0];pageAt[first.id]=0;render();root.querySelector(`[data-preparation-field="${first.id}"]`)?.focus();return false;}
+    if(missing().length){if(sourceMode)error=t('자료를 넣어 주세요.');invalid=true;const first=missing()[0];pageAt[first.id]=0;render();focusWriting(root.querySelector(`[data-preparation-field="${first.id}"]`));return false;}
     if(d.materials.some(m=>materialText(m)&&m.target&&!pagesOf(d,m.target.role)?.[m.target.index]?.trim())){error=t('자료를 붙일 답변을 먼저 적어 주세요.');render();return false;}
     if(badLink()){error=t('링크 주소는 http:// 또는 https://로 시작해야 해요.');render();return false;}
     if(d.materials.some(page=>page.blocks?.some(m=>m.uploading))){error=t('파일을 다 올린 뒤 준비를 마쳐 주세요.');render();return false;}
@@ -253,8 +255,8 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     if(action==='page-parent'){d.parents??={};(d.parents[role]??=[])[current(role)]=+target.dataset.parent;changed();render();return;}
     if(action==='page-prev'||action==='page-next'){pageAt[role]=current(role)+(action==='page-next'?1:-1);render();return;}
     if(action==='elab-add'){const pages=pagesOf(d,role);let i;if(!visible(role)||(pages.length===1&&!pages[0].trim()&&!opened.has(role)&&modes[role]!=='required')){i=0;}else{d.extras[role].push('');i=pagesOf(d,role).length-1;}opened.add(role);
-      if(role==='technologyReason'&&target.dataset.parent!==undefined){d.parents??={};(d.parents.technologyReason??=[])[i]=+target.dataset.parent;}changed();render();root.querySelector(`[data-preparation-field="${role}"][data-index="${i}"]`)?.focus();return;}
-    if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();root.querySelector(`[data-preparation-field="${role}"]`)?.focus();return;}
+      if(role==='technologyReason'&&target.dataset.parent!==undefined){d.parents??={};(d.parents.technologyReason??=[])[i]=+target.dataset.parent;}changed();render();focusWriting(root.querySelector(`[data-preparation-field="${role}"][data-index="${i}"]`));return;}
+    if(action==='page-add'){if(role==='evidence')d.materials.push({text:'',blocks:[]});else d.extras[role].push('');pageAt[role]=pagesOf(d,role).length-1;render();focusWriting(root.querySelector(`[data-preparation-field="${role}"]`));return;}
     if(action==='page-remove'){const i=target.dataset.answerIndex!==undefined?+target.dataset.answerIndex:current(role);
       // The last card of an optional item clears and hides instead of leaving an empty card behind.
       if(elaborating&&pagesOf(d,role).length===1){if(d.materials.some(m=>m.target?.role===role&&materialText(m))){error=t('이 답에 붙인 자료를 먼저 빼 주세요.');render();return;}d.fields[role]='';d.nodeRefs?.[role]?.splice(0,1);opened.delete(role);changed();render();return;}if(d.materials.some(m=>m.target?.role===role&&m.target.index===i&&materialText(m))){error=t('이 답에 붙인 자료를 먼저 빼 주세요.');render();return;}d.materials=d.materials.filter(m=>m.target?.role!==role||m.target.index!==i);for(const m of d.materials)if(m.target?.role===role&&m.target.index>i)m.target.index--;// Picks shift with the pages: this page's pick goes, and pages after it that pointed at it fall back to the default.
@@ -271,5 +273,10 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   });
   const categoryControls=mountEvidenceTypes(root,{icon,t,entries:()=>d.stage==='ready'?[]:d.materials.map((material,i)=>({key:String(i),material,targets:fixedTargets||(material.target?[{label:items.find(x=>x.id===material.target.role)?.label||'',content:pagesOf(d,material.target.role)[material.target.index]||''}]:[])})),classify,change:async entry=>{await categoryChange?.(entry.material);changed();},failed:err=>{error=err.message;render();}});
   render();
-  return {finish,edit,ready:()=>d.stage==='ready',dispose:()=>categoryControls.dispose()};
+  function patchFields(changes){
+    const areas=changes.map(change=>({change,area:root.querySelector(`textarea[data-preparation-field="${change.role}"][data-index="${change.index}"]`)}));if(areas.some(({area})=>!area))return false;
+    for(const {area,change} of areas){if(area.documentWriter)area.documentWriter.setText(change.value);else area.value=change.value;}
+    for(const item of items){const slot=root.querySelector(`[data-parent-picker="${item.id}"]`);if(slot)slot.innerHTML=parentPicker(item);}return true;
+  }
+  return {finish,edit,patchFields,ready:()=>d.stage==='ready',composing:()=>!!writers?.composing(),dispose:()=>{writers?.dispose();categoryControls.dispose();}};
 }
