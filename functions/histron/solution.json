@@ -1,11 +1,12 @@
 {
   "role": "solution",
-  "about": "문제를 해결할 방법. 기술, 차별점, 사용자 플로우로 구체화한다.",
+  "about": "문제를 해결할 방법. 해결 원리, 기술, 차별점, 사용자 플로우와 기대효과로 구체화한다.",
   "label": "해결법",
   "relation": "has_solution",
   "step": 2,
   "next": [
     "problem",
+    "mechanism",
     "technology",
     "difference",
     "flow",
@@ -30,6 +31,7 @@
     "technology": "right",
     "difference": "right",
     "flow": "right",
-    "effect": "right"
+    "effect": "right",
+    "mechanism": "up"
   }
 }

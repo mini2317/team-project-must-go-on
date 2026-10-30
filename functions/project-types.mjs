@@ -7,6 +7,7 @@ import SESSION from './session-definition.json' with {type:'json'};
 import PROBLEM from './histron/problem.json' with {type:'json'};
 import IMPORTANCE from './histron/importance.json' with {type:'json'};
 import SOLUTION from './histron/solution.json' with {type:'json'};
+import MECHANISM from './histron/mechanism.json' with {type:'json'};
 import EFFECT from './histron/effect.json' with {type:'json'};
 import EVIDENCE from './histron/evidence.json' with {type:'json'};
 import EMPTY from './histron/empty.json' with {type:'json'};
@@ -25,9 +26,9 @@ export {KINEXIN};
 // discussion the map raised (an empty link, a deferred judgment, a memo, a recommended question, a further look).
 export const DISCUSSION_LOOKS={...Object.fromEntries(KINEXIN.main.map(m=>[m.id,{...m,label:m.title}])),verification:KINEXIN.validation,composition:{...KINEXIN.composition,label:KINEXIN.composition.title},...KINEXIN.discussions};
 export const discussionLook=card=>{const id=String(card?.id||'');return card?.action==='outline'?'composition':card?.main?card.definitionId:card?.definitionId==='verification'?'verification':id.startsWith('memo:')?'memo':id.startsWith('question:')?'suggestion':card?.subSession==='revisit'?'revisit':card?.fills?'fill':'explore';};
-export const agendaDomain=card=>card.action==='outline'?'composition':card.domain||(card.definitionId==='verification'||card.role==='verification'?'verification':card.main?card.definitionId:isSolutionTopology(card.topology)||['technology','technologyReason','dataPlan','contribution','flow','difference'].includes(card.role)?'solution-detail':'problem-definition');
+export const agendaDomain=card=>card.action==='outline'?'composition':card.domain||(card.definitionId==='verification'||card.role==='verification'?'verification':card.main?card.definitionId:isSolutionTopology(card.topology)||['mechanism','technology','technologyReason','dataPlan','contribution','flow','difference'].includes(card.role)?'solution-detail':'problem-definition');
 export const discussionDefinition=card=>({composition:KINEXIN.composition,verification:KINEXIN.validation,...Object.fromEntries(KINEXIN.main.map(d=>[d.id,d]))})[agendaDomain(card)]||KINEXIN.main[0];
-const NODES=Object.fromEntries([PROBLEM,IMPORTANCE,SOLUTION,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
+const NODES=Object.fromEntries([PROBLEM,IMPORTANCE,SOLUTION,MECHANISM,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
 // `order` is the main chain, read from each node's step.
 export const HISTRON={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
 export const SESSION_DEFINITION=SESSION;

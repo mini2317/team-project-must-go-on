@@ -29,7 +29,7 @@ test('the server check refuses plans that break the type order or fill a slot th
 test('a 해결법 can lead to a new 문제 that grows its own chain, without loops',()=>{
   const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('i','importance','결정이 늦어진다'),node('s','solution','투표로 정한다'),node('e','effect','결정이 빨라진다'),node('q','problem','투표를 안 하는 사람이 생긴다')],
     edges:[{from:'i',to:'p'},{from:'p',to:'s'},{from:'s',to:'e'}]};
-  assert.deepEqual(nextRoles('solution'),['problem','technology','difference','flow','effect']);
+  assert.deepEqual(nextRoles('solution'),['problem','mechanism','technology','difference','flow','effect']);
   const plan=additionPlan(two,{mode:'append',from:'s',role:'problem'});
   assert.deepEqual(plan,{drafts:[{role:'problem',from:['s'],to:[]}],gap:{role:'solution',from:['draft:0'],to:[]}},'the new problem leaves its solution slot');
   assert.ok(checkPlan(two,plan));

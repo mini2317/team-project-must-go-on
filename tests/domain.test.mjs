@@ -118,7 +118,7 @@ test('multiple solutions under a problem stay within a fresh canvas without chan
 test('elaboration asks only the technology, and what a technology brings hangs off that technology',()=>{
  const base=mapping(prepared()),solution=graph(prepared()).nodes.find(n=>n.role==='solution');
  const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
- assert.deepEqual(agenda.modes,{technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'});
+ assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'});
  const d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.extras.technology=['BERT'];d.fields.technologyReason='빠른 배포';d.extras.technologyReason=['문장 분류'];d.parents={technologyReason:[0,1]};d.stage='ready';
  const input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
  const model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...mapping(d,'detail'),agenda}]},'problem-solving'),id=content=>model.nodes.find(n=>n.content===content).id;
@@ -193,4 +193,18 @@ test('the outline reads as connected prose: details stay with their solution, on
  assert.doesNotMatch(md,/임시|아직 정하지/);assert.match(md,/## 3\. 빈 장\n\n_이 장에 담은 내용이 없어요\._/);
  const alone=outlineMarkdown({sections:[{title:'해결',nodeIds:['s']}]},g,{t});assert.match(alone,/‘팀 회의 시간이 매번 안 맞는다’ 문제를 풀기 위해 투표로 회의 시간을 정한다\./,'a solution without its problem names it');
  for(const format of ['report','ppt']){const p=documentPrompt({format,markdown:md,t});assert.match(p,/<draft>[\s\S]*그래서 투표로[\s\S]*<\/draft>/);assert.match(p,format==='report'?/보고서를 작성하세요/:/발표 슬라이드를 구성하세요/);assert.doesNotMatch(p,/<project-data>/);}
+});
+
+test('solution mechanisms explain their own method, remain optional, and preserve earlier elaborations',async()=>{
+ const {outlineMarkdown}=await import('../public/outline-markdown.mjs');
+ const base=mapping(prepared()),opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},initial=preparationGraph(opening,'problem-solving'),solutions=initial.nodes.filter(n=>n.role==='solution'),agenda=agendaCards(opening,'problem-solving').find(c=>c.main&&c.targetId===solutions[0].id);
+ assert.equal(agenda.roles[0],'mechanism');assert.equal(agenda.modes.mechanism,'optional');
+ const d=formDraft(null,null,agenda);d.fields.mechanism='意見を一か所に並べて、同じ基準で比較する';d.fields.technology='Firestore';d.fields.effect='팀원의 중복 질문이 줄어든다';d.materials=[{text:'비교 화면 설계',target:{role:'mechanism',index:0},blocks:[]}];
+ const input=formSubmission(d);assert.doesNotThrow(()=>preparationInput(input.preparation,input.answer));assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
+ const model=preparationGraph({...opening,sharedMappings:[base,{...mapping(d,'mechanism'),agenda}]},'problem-solving'),principle=model.nodes.find(n=>n.role==='mechanism');
+ assert.ok(model.edges.some(e=>e.from===solutions[0].id&&e.to===principle.id&&e.relation==='explained_by'));assert.ok(!model.edges.some(e=>e.from===solutions[1].id&&e.to===principle.id));assert.equal(principle.evidence[0].material.text,'비교 화면 설계');
+ assert.ok(model.edges.some(e=>e.from===solutions[0].id&&model.nodes.find(n=>n.id===e.to)?.role==='effect'),'benefit and mechanism are separate children');
+ const md=outlineMarkdown({sections:[{title:'해결 과정',nodeIds:[solutions[0].id,principle.id],sourceIds:[]}]},model);assert.match(md,/해결 원리: 意見を/);assert.doesNotMatch(md,/검증된|입증된/);
+ const oldAgenda={...agenda,roles:agenda.roles.filter(r=>r!=='mechanism')},old=formDraft(null,null,oldAgenda);old.fields.technology='기존 입력';const saved=mapping(old,'old');saved.agenda=oldAgenda;
+ const before=JSON.stringify(saved),restored=formDraft({content:saved.content,preparation:saved.preparation},null,oldAgenda);assert.ok(!Object.hasOwn(restored.fields,'mechanism'));assert.equal(formSubmission(restored).answer,saved.content);preparationGraph({...opening,sharedMappings:[base,saved]},'problem-solving');assert.equal(JSON.stringify(saved),before);
 });

@@ -5,20 +5,21 @@ const look=card=>DISCUSSION_LOOKS[discussionLook(card)];
 const excerpt=text=>{const s=String(text||'').replace(/\s+/g,' ').trim();return s.length>100?s.slice(0,100)+'…':s;};
 export function agendaReason(card,opening,{t,content=value=>value}){
  const source=card.source?content(excerpt(card.source)):'';let state,action;
- if(card.fills){state=t('‘{source}’에 연결된 {topic} 내용이 비어 있어요.',{source:source||t('현재 정한 내용'),topic:t(card.title)});action=t('이 항목을 채워 다음 판단에 필요한 맥락을 정리해 보세요.');}
+ if(card.fills){state=t('이번에는 {topic} 내용을 이어서 정리해 보세요.',{topic:t(card.title)});action=card.question?t(card.question,card.questionValues||{}):t('다음 판단에 필요한 내용을 함께 정해 보세요.');}
  else if(card.semanticCheck==='training'){state=t('‘{source}’을 학습시키는 데 필요한 데이터 확보 계획을 확인하려 해요.',{source});action=t('데이터 출처와 확보 방법, 사용할 수 있는 조건을 함께 정해 보세요.');}
  else if(card.semanticCheck==='reuse'){state=t('‘{source}’을 활용할 때 우리 팀이 새롭게 제공하는 부분을 확인하려 해요.',{source});action=t('기존 기술이 해 주는 일과 팀이 더 만드는 가치를 구분해 보세요.');}
  else if(card.scheduleTrigger){const e=card.scheduleTrigger;state=t('{date}에 ‘{event}’ 일정이 있지만, 슬라이드 구성은 아직 비어 있어요. 전달할 주장과 자료 순서를 먼저 정리해 보세요.',{date:e.date,event:content(e.title)});}
  else if(card.id?.startsWith('verify:')){state=t('‘{source}’을 확인할 방법과 판단 기준을 더 정리할 수 있어요.',{source});action=t(card.reviewRole==='technology'?'구현 환경에서 무엇을 시험하고, 어떤 결과면 가능하다고 볼지 정해 보세요.':card.reviewRole==='effect'?'변화를 어떻게 측정하고 무엇과 비교할지 정해 보세요.':'누구에게 어떤 상황을 확인하고, 무엇을 근거로 판단할지 정해 보세요.');}
  else if(card.main&&card.targetId){
-  const graph=preparationGraph(opening||{},'problem-solving'),related=graph.nodes.filter(n=>!n.temporary&&(n.scopeId===card.targetId||graph.edges.some(e=>e.from===card.targetId&&e.to===n.id))),roles=new Set(related.map(nodeRole)),checks=card.goal?.checks||[],wanted=checks.some(c=>c.type==='implementation')?['technology','flow']:checks.some(c=>c.type==='feasibility')?['technology']:(card.roles||[]).filter(role=>card.modes?.[role]==='required'),missing=wanted.filter(role=>!roles.has(role)).map(role=>t(HISTRON.nodes[role]?.label||role));
-  state=missing.length?t('‘{source}’에는 {items} 내용이 아직 연결되지 않았어요.',{source,items:missing.join(', ')}):t('‘{source}’을 만드는 방법과 사용 흐름을 더 검토할 수 있어요.',{source});action=t('필요한 카드를 함께 채우고 회의에서 사용할 내용을 고르세요.');
+  const graph=preparationGraph(opening||{},'problem-solving'),related=graph.nodes.filter(n=>!n.temporary&&(n.scopeId===card.targetId||graph.edges.some(e=>e.from===card.targetId&&e.to===n.id))),roles=new Set(related.map(nodeRole)),checks=card.goal?.checks||[],wanted=checks.some(c=>c.type==='implementation')?['mechanism','technology','flow']:checks.some(c=>c.type==='feasibility')?['mechanism','technology']:(card.roles||[]).filter(role=>card.modes?.[role]!=='later'),missing=wanted.filter(role=>!roles.has(role));
+  const topics={mechanism:'문제의 어떤 부분을 어떻게 해결할지',technology:'어떤 기술로 구현할지',technologyReason:'그 기술을 써서 무엇을 얻을지',flow:'사용자가 어떤 순서로 이용할지',difference:'기존 방식과 무엇이 다를지',effect:'누구의 어떤 불편이 줄어들지'};
+  state=missing.length?t('이 방법을 구체화하면서 {items} 함께 이야기해 보세요.',{items:missing.slice(0,3).map(role=>t(topics[role]||HISTRON.nodes[role]?.label||role)).join(', ')}):t('공유한 구현 설명을 함께 검토하고, 이번에 사용할 방향을 맞춰 볼 수 있어요.');
+  action=missing.includes('mechanism')?t('기술 이름만으로는 문제가 해결되는 과정을 설명하기 어려워요. 해결 원리를 먼저 풀어보세요.'):missing.includes('flow')?t('같은 기능을 떠올리고 있는지, 사용자가 시작해서 결과를 얻기까지의 흐름을 비교해 보세요.'):missing.includes('effect')?t('구현할 기능과 사용자가 얻는 변화를 구분해 보세요. 기대하는 변화는 이후에 검증할 수 있어요.'):t('각자 생각한 구현 방향을 비교하고, 함께 사용할 내용을 고르세요.');
  }else if(card.id==='main:problem-definition'){state=t('팀이 함께 해결할 문제와 원하는 변화를 정하는 논의예요.');action=t('각자의 문제 제안을 비교해 이번에 다룰 범위를 맞춰 보세요.');}
  else if(card.action==='outline'){const count=opening?.outline?.sections?.length||0;state=count?t('슬라이드 {count}장의 주장과 자료 순서를 더 정리할 수 있어요.',{count}):t('슬라이드에 정리한 주장과 자료가 아직 없어요.');action=t('지금까지 정한 내용을 각 장의 주장과 뒷받침 자료로 엮어 보세요.');}
  else return t(card.reason||'');
- const g=card.goal,goal=g?.checks?.length?t('이번 목표인 {items} 준비에 필요한 내용이에요.',{items:g.checks.map(c=>t(c.label)).join(', ')}):'';
- const e=g?.event,date=e&&!card.scheduleTrigger?t('{date} {event} 준비와 연결돼 있어요.',{date:e.date,event:content(e.title)}):'';
- return [state,[goal,date].filter(Boolean).join(' '),action].filter(Boolean).join('\n');
+ const g=card.goal,e=g?.event,items=g?.checks?.map(c=>t(c.label)).join(', '),goal=items?(e&&!card.scheduleTrigger?t('{date} ‘{event}’까지 준비할 내용: {items}',{date:e.date,event:content(e.title),items}):t('이번 목표에서 준비할 내용: {items}',{items})):'';
+ return [goal,state,action].filter(Boolean).join('\n');
 }
 function reasonMarkup(card,opening,{t,esc}){
  const fragments=[],text=agendaReason(card,opening,{t,content:value=>{fragments.push(value);return `\uFFF0${fragments.length-1}\uFFF1`;}});
@@ -39,7 +40,7 @@ export function renderAgendaDeck({cards,choices={},index=0,owner,memos=[],editin
   const available=pool.map((card,i)=>[card,i]).sort(([a,i],[b,j])=>(choices[a.id]==='deferred')-(choices[b.id]==='deferred')||i-j).map(([card])=>card),position=available.length?Math.min(index,available.length-1):0,card=available[position];
   const mainButton=c=>`<button type="button" class="discussion-look-${discussionLook(c)}" data-workspace-action="agenda-queue" data-id="${esc(c.id)}" ${!owner||choices[c.id]==='queued'?'disabled':''}>${icon(look(c).icon)}${c.source?`<span class="main-solution-copy"><strong>${esc(c.source)}</strong><small>${esc(t(c.title))}</small></span>`:`<strong>${esc(t(c.title))}</strong>`}${icon(choices[c.id]==='queued'?'check':'plus')}</button>`;
   const scope=c=>owner&&Object.keys(c.modes||{}).length>1?`<button type="button" class="agenda-direct-scope" data-workspace-action="agenda-scope" data-id="${esc(c.id)}" aria-label="${esc(t('준비 범위'))} / ${esc(c.source||t(c.title))}">${icon('settings')} ${t('준비 범위')}</button>`:'';
-  const entry=(c,button)=>`<div class="agenda-direct-entry">${button}${scope(c)}</div>`;
+  const entry=(c,button)=>`<div class="agenda-direct-entry discussion-look-${discussionLook(c)}">${button}${scope(c)}</div>`;
   const solutionMains=main.filter(c=>isSolutionTopology(c.topology));
   const problemChoice=preparationGraph(opening,'problem-solving').nodes.filter(n=>n.role==='problem'&&!n.temporary).length>1?`<button type="button" class="discussion-look-problem-definition" data-workspace-action="problem-start" ${owner?'':'disabled'}>${icon('problem')}<strong>${t('집중할 문제 고르기')}</strong>${icon('next')}</button>`:'';
   const mainChoices=main.filter(c=>!isSolutionTopology(c.topology)).map(c=>entry(c,mainButton(c))).join('')+solutionMains.map(c=>entry(c,mainButton(c))).join('');
@@ -49,7 +50,7 @@ export function renderAgendaDeck({cards,choices={},index=0,owner,memos=[],editin
   const deck=card?`<div class="agenda-deck"><article class="agenda-card discussion-look-${discussionLook(card)}" data-agenda-card="${esc(card.id)}">
     <header class="agenda-card-heading"><span class="agenda-glyph" aria-hidden="true">${icon(look(card).icon)}</span><div><h3>${esc(t(card.title))}</h3></div><span class="agenda-counter">${position+1} / ${available.length}</span></header>
     <div class="agenda-card-body"><p class="agenda-question">${esc(t(card.question,card.questionValues||{}))}</p>
-    ${card.source?`<div class="agenda-start"><span>${t('지금 정한 내용')}</span><p>${esc(card.source||'')}</p></div>`:''}
+    ${card.source?`<div class="agenda-start">${card.context&&card.main?`<section><span>${t('해결할 문제')}</span><p data-content-text>${esc(card.context)}</p></section>`:''}<section><span>${t(card.main?'해결 방향':'지금 정한 내용')}</span><p data-content-text>${esc(card.source)}</p></section></div>`:''}
     <p class="agenda-outcome">${icon('next')}<span>${esc(t(definition.outcome))}</span></p>
     ${card.reason||card.fills||card.recommended?`<div class="agenda-reason"><strong>${t('추천 이유')}</strong>${reasonMarkup(card,opening,{t,esc})}</div>`:''}
     ${card.origin==='jev'&&constraints.length?`<details class="agenda-constraints"><summary>${icon('calendar')} ${t('일정과 조건')}</summary><ul>${constraints.map(c=>`<li>${esc(c.text)}</li>`).join('')}</ul></details>`:''}
