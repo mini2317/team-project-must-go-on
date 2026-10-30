@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "main": [
     {
       "id": "problem-definition",
@@ -45,7 +45,7 @@
         "technologyReason",
         "difference",
         "flow",
-        "effect"
+        "benefit"
       ],
       "modes": {
         "mechanism": "optional",
@@ -53,14 +53,9 @@
         "technologyReason": "optional",
         "difference": "optional",
         "flow": "optional",
-        "effect": "optional"
+        "benefit": "optional"
       },
-      "prompts": {
-        "effect": {
-          "text": "이 해결법을 사용하면 누구의 어떤 불편이 줄거나 무엇이 좋아지나요?",
-          "values": {}
-        }
-      },
+      "prompts": {},
       "icon": "solution",
       "colors": {
         "bg": "#d6f3e3",
@@ -239,7 +234,8 @@
         "ink": "#2f4f74"
       },
       "roles": [
-        "effect"
+        "effect",
+        "benefit"
       ],
       "words": "효과|기대|변화|성과",
       "meaning": "expected effects or what changes for users"

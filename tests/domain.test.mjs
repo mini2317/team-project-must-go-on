@@ -118,7 +118,7 @@ test('multiple solutions under a problem stay within a fresh canvas without chan
 test('elaboration asks only the technology, and what a technology brings hangs off that technology',()=>{
  const base=mapping(prepared()),solution=graph(prepared()).nodes.find(n=>n.role==='solution');
  const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
- assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',effect:'optional'});
+ assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',benefit:'optional'});
  const d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.extras.technology=['BERT'];d.fields.technologyReason='빠른 배포';d.extras.technologyReason=['문장 분류'];d.parents={technologyReason:[0,1]};d.stage='ready';
  const input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
  const model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...mapping(d,'detail'),agenda}]},'problem-solving'),id=content=>model.nodes.find(n=>n.content===content).id;
@@ -128,7 +128,10 @@ test('elaboration asks only the technology, and what a technology brings hangs o
 });
 test('solution effects are optional, scoped to the selected method, and can explicitly reuse a problem effect',()=>{
  const base=mapping(prepared()),initial=graph(prepared()),solution=initial.nodes.find(n=>n.role==='solution'),goal=initial.nodes.find(n=>n.role==='effect');
- const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ // Elaborations saved before D186 asked an effect; their stored agenda keeps doing so.
+ const fresh=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ assert.ok(!fresh.roles.includes('effect'));assert.equal(fresh.modes.benefit,'optional');
+ const agenda={...fresh,roles:fresh.roles.map(r=>r==='benefit'?'effect':r),modes:Object.fromEntries(Object.entries(fresh.modes).map(([r,v])=>[r==='benefit'?'effect':r,v])),prompts:{...fresh.prompts,effect:{text:'이 해결법으로 누구에게 어떤 변화가 생기나요?',values:{}}}};
  assert.equal(agenda.topology,'solution-details-v2');assert.equal(agenda.modes.effect,'optional');assert.match(agenda.prompts.effect.text,/이 해결법/);
  const d=formDraft(null,null,agenda);Object.assign(d.fields,{technology:'알림',technologyReason:'누락 방지',difference:'판단별 알림',flow:'입력 → 확인'});d.stage='ready';
  let input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
@@ -199,11 +202,12 @@ test('solution mechanisms explain their own method, remain optional, and preserv
  const {outlineMarkdown}=await import('../public/outline-markdown.mjs');
  const base=mapping(prepared()),opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},initial=preparationGraph(opening,'problem-solving'),solutions=initial.nodes.filter(n=>n.role==='solution'),agenda=agendaCards(opening,'problem-solving').find(c=>c.main&&c.targetId===solutions[0].id);
  assert.equal(agenda.roles[0],'mechanism');assert.equal(agenda.modes.mechanism,'optional');
- const d=formDraft(null,null,agenda);d.fields.mechanism='意見を一か所に並べて、同じ基準で比較する';d.fields.technology='Firestore';d.fields.effect='팀원의 중복 질문이 줄어든다';d.materials=[{text:'비교 화면 설계',target:{role:'mechanism',index:0},blocks:[]}];
+ const d=formDraft(null,null,agenda);d.fields.mechanism='意見を一か所に並べて、同じ基準で比較する';d.fields.technology='Firestore';d.fields.benefit='팀원의 중복 질문이 줄어든다';d.materials=[{text:'비교 화면 설계',target:{role:'mechanism',index:0},blocks:[]}];
  const input=formSubmission(d);assert.doesNotThrow(()=>preparationInput(input.preparation,input.answer));assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
  const model=preparationGraph({...opening,sharedMappings:[base,{...mapping(d,'mechanism'),agenda}]},'problem-solving'),principle=model.nodes.find(n=>n.role==='mechanism');
  assert.ok(model.edges.some(e=>e.from===solutions[0].id&&e.to===principle.id&&e.relation==='explained_by'));assert.ok(!model.edges.some(e=>e.from===solutions[1].id&&e.to===principle.id));assert.equal(principle.evidence[0].material.text,'비교 화면 설계');
- assert.ok(model.edges.some(e=>e.from===solutions[0].id&&model.nodes.find(n=>n.id===e.to)?.role==='effect'),'benefit and mechanism are separate children');
+ assert.ok(model.edges.some(e=>e.from===solutions[0].id&&model.nodes.find(n=>n.id===e.to)?.role==='benefit'),'benefit and mechanism are separate children');
+ assert.match(outlineMarkdown({sections:[{title:'변화',nodeIds:[model.nodes.find(n=>n.role==='benefit').id],sourceIds:[]}]},model),/이 방법으로 사용자는/);
  const md=outlineMarkdown({sections:[{title:'해결 과정',nodeIds:[solutions[0].id,principle.id],sourceIds:[]}]},model);assert.match(md,/해결 원리: 意見を/);assert.doesNotMatch(md,/검증된|입증된/);
  const oldAgenda={...agenda,roles:agenda.roles.filter(r=>r!=='mechanism')},old=formDraft(null,null,oldAgenda);old.fields.technology='기존 입력';const saved=mapping(old,'old');saved.agenda=oldAgenda;
  const before=JSON.stringify(saved),restored=formDraft({content:saved.content,preparation:saved.preparation},null,oldAgenda);assert.ok(!Object.hasOwn(restored.fields,'mechanism'));assert.equal(formSubmission(restored).answer,saved.content);preparationGraph({...opening,sharedMappings:[base,saved]},'problem-solving');assert.equal(JSON.stringify(saved),before);

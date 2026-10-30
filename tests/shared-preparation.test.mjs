@@ -26,7 +26,7 @@ test('members edit one shared elaboration with strict revisions while private pr
  const first=await f.call('owner','elaborations.save',f.input());assert.equal(first.answer.revision,1);assert.equal(first.answer.shared,true);
  const read=await f.call('member','projects.get',{projectId:f.id});assert.equal(read.opening.collaborations[0].content,first.answer.content);assert.equal(read.opening.answers.length,0);assert.ok(!JSON.stringify(read).includes('공유하지 않은 원문'));
  await assert.rejects(f.call('member','elaborations.save',f.input()),/팀원.*공동 준비/);
- f.draft.revision=1;f.draft.fields.effect='모든 팀원이 같은 결정을 본다';f.draft.stage='ready';const second=await f.call('member','elaborations.save',f.input());assert.equal(second.answer.revision,2);assert.equal(second.answer.proposalId,first.answer.proposalId);
+ f.draft.revision=1;f.draft.fields.benefit='모든 팀원이 같은 결정을 본다';f.draft.stage='ready';const second=await f.call('member','elaborations.save',f.input());assert.equal(second.answer.revision,2);assert.equal(second.answer.proposalId,first.answer.proposalId);
  const start={projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(second.answer)]:2}};await assert.rejects(f.call('member','meetings.start',start),/소유자/);
  const result=await f.call('owner','meetings.start',start);assert.equal(result.meeting.candidates.length,1);assert.equal(result.meeting.candidates[0].shared,true);assert.match(result.meeting.candidates[0].content,/모든 팀원/);
  assert.equal(f.data.get(`tmgo_projects/${f.id}`).openingAnswers.owner.content,'공유하지 않은 원문');
@@ -43,7 +43,7 @@ test('a shared preparation saves edits typed during an in-flight save with the n
  Object.defineProperty(root,'innerHTML',{set(){form=element();}});
  const controller=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'shared-test',t:x=>x,esc:String,icon:()=>'',save:async input=>{saved.push(structuredClone(input));if(saved.length===1)await new Promise(r=>finish=r);return {answer:{uid:'team',shared:true,content:input.answer,preparation:input.preparation,revision:input.expectedRevision+1}};},pull:async()=>null});
  const type=(key,value)=>{for(const fn of form.handlers.input)fn({target:{dataset:{preparationField:key,index:'0'},value}});};
- type('technology','공동 기술');const pending=controller.flush();type('effect','다른 팀원이 볼 효과');finish();await pending;await controller.flush();
+ type('technology','공동 기술');const pending=controller.flush();type('benefit','다른 팀원이 볼 효과');finish();await pending;await controller.flush();
  assert.deepEqual(saved.map(s=>s.expectedRevision),[0,1]);assert.match(saved[1].answer,/다른 팀원이 볼 효과/);assert.equal(controller.dirty(),false);controller.dispose();
 });
 
@@ -53,10 +53,10 @@ test('a live save echo preserves an optional card opened before typing',async()=
  const root={querySelector:q=>q==='[data-shared-form]'?form:{innerHTML:''},addEventListener(){}};
  Object.defineProperty(root,'innerHTML',{set(){form={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],handlers:{},addEventListener(n,fn){(this.handlers[n]??=[]).push(fn);}};}});
  const c=mountSharedPreparation(root,{agenda:f.agenda,cacheKey:'opened-test',t:x=>x,esc:String,icon:()=>'',save:async()=>{},pull:async()=>null});
- for(const fn of form.handlers.click||[])await fn({preventDefault(){},target:{closest:q=>q==='[data-preparation-action]'?{dataset:{preparationAction:'elab-add',role:'effect'}}:null}});
- assert.match(form.innerHTML,/aria-label="기대효과"/);
+ for(const fn of form.handlers.click||[])await fn({preventDefault(){},target:{closest:q=>q==='[data-preparation-action]'?{dataset:{preparationAction:'elab-add',role:'benefit'}}:null}});
+ assert.match(form.innerHTML,/aria-label="제공하는 변화"/);
  const d=formDraft(null,null,f.agenda);d.fields.technology='팀원이 쓴 기술';c.receive({revision:1,content:formSubmission(d).answer,preparation:formSubmission(d).preparation});
- assert.match(form.innerHTML,/aria-label="기대효과"/);c.dispose();
+ assert.match(form.innerHTML,/aria-label="제공하는 변화"/);c.dispose();
 });
 
 test('a disposed shared editor does not erase the next editor cache when its in-flight save finishes',async t=>{
@@ -78,8 +78,8 @@ test('verification scope is owner/revision checked, survives queueing and drives
 });
 
 test('technical cards are judged independently, rejected technology is absent while an accepted effect publishes',async()=>{
- const {cardTargets,preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture();f.draft.fields.effect='팀원이 결정을 바로 확인한다';f.draft.stage='ready';const saved=await f.call('member','elaborations.save',f.input()),start=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});let m=start.meeting;
- assert.equal(m.cardDecisions,true);const targets=cardTargets(m.candidates[0]),technology=targets.find(n=>n.role==='technology'),effect=targets.find(n=>n.role==='effect');
+ const {cardTargets,preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture();f.draft.fields.benefit='팀원이 결정을 바로 확인한다';f.draft.stage='ready';const saved=await f.call('member','elaborations.save',f.input()),start=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});let m=start.meeting;
+ assert.equal(m.cardDecisions,true);const targets=cardTargets(m.candidates[0]),technology=targets.find(n=>n.role==='technology'),effect=targets.find(n=>n.role==='benefit');
  const input=()=>({projectId:f.id,roundId:f.roundId,meetingId:m.id,expectedRevision:m.revision});await assert.rejects(f.call('owner','meetings.finish',input()),/각 카드/);
  m=(await f.call('owner','meetings.review',{...input(),nodeId:technology.id,status:'rejected',reason:''})).meeting;assert.equal(m.decisions[effect.id],undefined);
  m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'accepted',reason:''})).meeting;await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:effect.id,status:'rejected',reason:''}),/소유자/);
@@ -113,12 +113,12 @@ test('an older valid shared draft can start without forcing a new edit or changi
 
 test('a remote field update waits for composition to finish and then keeps the completed local word',async()=>{
  const {readFile}=await import('node:fs/promises'),{runInNewContext}=await import('node:vm');const code=(await readFile(new URL('../public/shared-preparation.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replaceAll('export ','');
- const f=fixture(),draft=formDraft(null,null,f.agenda);draft.fields.technology='Firestore';draft.fields.effect='원래 효과';const input=formSubmission(draft),answer={content:input.answer,preparation:input.preparation,revision:1};
+ const f=fixture(),draft=formDraft(null,null,f.agenda);draft.fields.technology='Firestore';draft.fields.benefit='원래 효과';const input=formSubmission(draft),answer={content:input.answer,preparation:input.preparation,revision:1};
  const callbacks={},timers=[],mounted=[],remember=[],status={},root={ownerDocument:{activeElement:null},querySelector:q=>q==='[data-shared-status]'?status:{},addEventListener:(n,fn)=>callbacks[n]=fn};let composing=true,saves=0;
  const mount=runInNewContext(code+'\nmountSharedPreparation',{formDraft,formSubmission,mergeDraft,fieldChanges,sameDraft:(a,b)=>JSON.stringify(a)===JSON.stringify(b),structuredClone,focusWriting(){},setTimeout:(fn,ms)=>(timers.push({fn,ms}),timers.length),clearTimeout(){},mountPreparationForm:(_root,d,ui)=>{mounted.push(d);remember.push(ui.remember);return {composing:()=>composing,dispose(){}};}});
  const controller=mount(root,{answer,agenda:f.agenda,t:x=>x,icon:()=>'',esc:String,save:async()=>{saves++;return {answer:{revision:3}};},pull:async()=>null});mounted[0].fields.technology='Firestore 동';remember[0]();timers.find(t=>t.ms===450).fn();assert.equal(saves,0,'composition is not autosaved halfway through a word');
- const remote=formDraft(answer,null,f.agenda);remote.fields.effect='팀원이 바꾼 효과';const update=formSubmission(remote);controller.receive({content:update.answer,preparation:update.preparation,revision:2});assert.equal(mounted.length,1,'no DOM replacement during composition');
- mounted[0].fields.technology='Firestore 동기화';composing=false;callbacks.compositionend();timers.find(t=>t.ms===80).fn();assert.equal(mounted.length,2);assert.equal(mounted[1].fields.technology,'Firestore 동기화');assert.equal(mounted[1].fields.effect,'팀원이 바꾼 효과');timers.find(t=>t.ms===40).fn();await new Promise(resolve=>setImmediate(resolve));assert.equal(saves,1,'the completed word saves after composition');controller.dispose();
+ const remote=formDraft(answer,null,f.agenda);remote.fields.benefit='팀원이 바꾼 효과';const update=formSubmission(remote);controller.receive({content:update.answer,preparation:update.preparation,revision:2});assert.equal(mounted.length,1,'no DOM replacement during composition');
+ mounted[0].fields.technology='Firestore 동기화';composing=false;callbacks.compositionend();timers.find(t=>t.ms===80).fn();assert.equal(mounted.length,2);assert.equal(mounted[1].fields.technology,'Firestore 동기화');assert.equal(mounted[1].fields.benefit,'팀원이 바꾼 효과');timers.find(t=>t.ms===40).fn();await new Promise(resolve=>setImmediate(resolve));assert.equal(saves,1,'the completed word saves after composition');controller.dispose();
 });
 
 

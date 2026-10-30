@@ -133,6 +133,12 @@
         "defaultMode": "optional"
       },
       {
+        "id": "benefit",
+        "question": "우리가 선택한 이 해결법은 사용자에게 구체적으로 어떤 변화를 제공하나요?",
+        "hint": "누가, 이 방법을 쓰기 전과 비교해 무엇이 달라지는지 적어 주세요.",
+        "defaultMode": "optional"
+      },
+      {
         "id": "technology",
         "question": "어떤 기술을 사용하나요?",
         "hint": "해결법을 구현할 기술이나 도구를 적어 주세요.",

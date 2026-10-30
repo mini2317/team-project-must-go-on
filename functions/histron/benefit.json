@@ -1,0 +1,22 @@
+{
+  "role": "benefit",
+  "about": "선택한 해결법이 사용자에게 구체적으로 주는 변화. 문제정의의 기대효과(문제가 풀렸을 때 원하는 변화)와 구분한다. 입증된 결과가 아니라 팀이 주장하는 변화다.",
+  "label": "제공하는 변화",
+  "relation": "delivers_change",
+  "next": [],
+  "icon": "check",
+  "colors": {
+    "head": "#dff1e6",
+    "ink": "#23633f",
+    "line": "#a9d7ba"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "discussion",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

@@ -1637,5 +1637,15 @@
   "각자 생각한 구현 방향을 비교하고, 함께 사용할 내용을 고르세요.": "Compare your implementation ideas and choose what to use together.",
   "{date} ‘{event}’까지 준비할 내용: {items}": "To prepare for “{event}” on {date}: {items}",
   "이번 목표에서 준비할 내용: {items}": "To prepare for your current goal: {items}",
-  "블록": "Blocks"
+  "블록": "Blocks",
+  "본문": "Body",
+  "이 장에서 할 이야기를 자유롭게 적어 주세요.": "Write freely what this slide should say.",
+  "장 순서와 본문, 판단의 맥락과 자료를 글로 이었어요. 고치려면 장 구성을 바꾸세요.": "Slide order, body text, decision context and materials are joined into prose. Change the slides to edit it.",
+  "각 장의 본문은 팀이 그 장에서 하려는 이야기입니다. 본문을 중심으로 자료와 설명을 조직하고, 자료가 뒷받침하는 범위를 넘어서 주장하지 마세요.": "Each slide body is what the team wants to say on that slide. Organize materials and explanation around it, and do not claim beyond what the materials support.",
+  "본문이 비어 있는 장이 {n}개예요.": "{n} slides have no body yet.",
+  "제공하는 변화": "Change delivered",
+  "우리가 선택한 이 해결법은 사용자에게 구체적으로 어떤 변화를 제공하나요?": "What specific change does this chosen solution give users?",
+  "누가, 이 방법을 쓰기 전과 비교해 무엇이 달라지는지 적어 주세요.": "Write who it is for and what differs compared with before.",
+  "사용자에게 어떤 변화를 줄지": "what change it gives users",
+  "이 방법으로 사용자는": "With this method, users"
 }
