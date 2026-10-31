@@ -2,7 +2,7 @@
 import {randomBytes} from 'node:crypto';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
 import {preparationGraph,cardTargets,meetingMappings,memoParents,linkOptions,suggestedLinks} from './preparation-graph.mjs';
-import {error,hash,object,projectId,openingPhase,joined,projectAgendas,queuedPlan,meetingAnswers,projectScope,roundInput,currentQuestion,readyAnswers,belongsTo,meetingTargets,resourceCatalog,projectGraph,meetingSize} from './workspace-common.mjs';
+import {error,hash,object,projectId,openingPhase,joined,projectAgendas,queuedPlan,meetingAnswers,projectScope,roundInput,currentQuestion,readyAnswers,belongsTo,meetingTargets,resourceCatalog,projectGraph,meetingSize,mapState} from './workspace-common.mjs';
 
 export const MEETING_ACTIONS=['meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo'];
 export async function meetingAction(action,input,{db,uid}){
@@ -114,6 +114,15 @@ export async function meetingAction(action,input,{db,uid}){
    const decisions={...meeting.decisions};
    for(const candidate of meeting.candidates){if(meeting.cardDecisions&&isSolutionTopology(candidate.preparation.topology)){if(cardTargets(candidate).some(n=>!['accepted','rejected'].includes(decisions[n.id]?.status)))error('failed-precondition','각 카드의 채택 또는 제외를 먼저 정해 주세요.');continue;}const root=`purpose:${candidate.id}`,decision=decisions[root];if(!['accepted','rejected'].includes(decision?.status))error('failed-precondition','각 안의 채택 또는 제외를 먼저 정해 주세요.');for(const id of meetingTargets(candidate))decisions[id]={...decision};}
    Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
+   // Rebuttal sessions: an adopted rewrite becomes the node's text, adopting none keeps it; either way the rebuttal is answered.
+   const rebuttalChanges={},rebuttals={...project.mapRebuttals},edits={...project.mapEdits};
+   for(const c of meeting.candidates.filter(c=>c.agenda?.rebuts)){
+     const target=c.agenda.targetId,accepted=decisions[`purpose:${c.id}`]?.status==='accepted',open=rebuttals[target];if(!open)continue;
+     if(accepted&&rebuttalChanges[target])error('failed-precondition','반박 대응에서는 고친 안을 하나만 채택해 주세요.');
+     const span=c.preparation.spans.find(s=>s.label===c.agenda.role),edited=Object.entries(meeting.edits||{}).find(([id,e])=>(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`))&&e.content!==undefined)?.[1].content,text=(edited??(span?c.content.slice(span.start,span.end):'')).trim();
+     if(accepted&&text){rebuttalChanges[target]=true;edits[target]={...edits[target],content:text,by:uid,updatedAt:now};}
+     rebuttals[target]={...open,outcome:rebuttalChanges[target]?'revise':'keep',reason:decisions[`purpose:${c.id}`]?.reason||'',meetingId:meeting.id,by:uid,updatedAt:now};
+   }
    // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
    // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
    // changes then no longer alter how this record reads, and the rest of the map is not copied into it.
@@ -134,7 +143,8 @@ export async function meetingAction(action,input,{db,uid}){
    const usedSources=new Set(sources.filter(s=>s.uses.some(use=>kept(use.nodeId))).map(s=>s.id));meeting.map.resources=Object.fromEntries(Object.entries(resources).filter(([id])=>usedSources.has(id)));
    // The meeting's shared document is kept with its record.
    if(project.meetingNotes?.meetingId===meeting.id&&project.meetingNotes.text.trim())meeting.document=project.meetingNotes.text;
-   const sharedRevision=(project.openingSharedRevision||0)+1,update={openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
-   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings)};
+   const rebutted=meeting.candidates.some(c=>c.agenda?.rebuts&&project.mapRebuttals?.[c.agenda.targetId]);
+   const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted?{mapRebuttals:rebuttals,mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted?{map:mapState({...project,...update})}:{})};
  });
 }

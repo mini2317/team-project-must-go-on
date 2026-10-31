@@ -202,6 +202,9 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       // Links chosen in preparation or the meeting replace where the answer attaches; it then fills no slot.
       if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({... (supporting(nodeRole(node))?{from:node.id,to:filled.get(from)?.id||from}:{from:filled.get(from)?.id||from,to:node.id}),relation:supporting(nodeRole(node))?relationFor(nodeRole(node),nodeRole(nodes.find(n=>n.id===(filled.get(from)?.id||from)))):preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
+      // A rebuttal answer is a proposed rewrite of its node: shown beside it while judged, never a node of its own on the shared map
+      // (an adopted one becomes the node's text when the meeting ends).
+      if(node.agenda.rebuts){if(shared){nodes.splice(nodes.indexOf(node),1);for(let i=edges.length-1;i>=0;i--)if(edges[i].from===node.id||edges[i].to===node.id)edges.splice(i,1);}else edges.push({from:target.id,to:node.id,relation:'proposes_revision',temporary:true});continue;}
       if(target.temporary&&node.decision?.status==='accepted'){
         slotEdges.set(target.id,edges.filter(e=>!e.memo&&(e.from===target.id||e.to===target.id)).map(e=>({...e})));
         for(const edge of edges){if(edge.to===target.id){edge.to=node.id;delete edge.temporary;}if(edge.from===target.id)edge.from=node.id;}

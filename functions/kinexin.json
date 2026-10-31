@@ -159,6 +159,14 @@
         "bg": "#eef0f3",
         "ink": "#58667a"
       }
+    },
+    "rebut": {
+      "label": "반박 대응",
+      "icon": "warning",
+      "colors": {
+        "bg": "#fde8e6",
+        "ink": "#9b2f27"
+      }
     }
   },
   "slides": [

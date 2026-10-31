@@ -262,3 +262,16 @@ test('the meeting document merges line edits, accepts any member only during the
  await assert.rejects(call('member',{expectedRevision:0,text:'x'}),/다른 팀원/);await assert.rejects(call('outsider',{expectedRevision:3,text:'x'}),/permission|팀원|참여/);
  await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{expectedUid:'member',action:'meetings.notes',input:{projectId:id,meetingId:'old',expectedRevision:3,text:'x'}}},db,{}),/진행 중인 회의/);
 });
+test('a 반박·한계 material marks its node until answered; handing it to the team makes a rebuttal card whose rewrite stays off the shared map',async()=>{
+ const {openRebuttal}=await import('../functions/evidence-types.mjs');
+ const m=mapping(prepared()),target=graph(prepared()).nodes.find(n=>n.role==='effect'),resources={limit:{revision:1,material:{text:'파일럿에서 시간이 줄지 않았다',blocks:[],category:{kind:'limitation',manual:true}}},ok:{revision:1,material:{text:'설문',blocks:[],category:{kind:'support',manual:true}}}};
+ const opening=rebuttals=>({schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,rebuttals,resourceUses:{a:{nodeId:target.id,sourceId:'limit',state:'attached'},b:{nodeId:target.id,sourceId:'ok',state:'attached'}}}});
+ const node=o=>preparationGraph(o,'problem-solving').nodes.find(n=>n.id===target.id);
+ assert.deepEqual(openRebuttal(node(opening({}))),{ids:['limit'],discussing:false});
+ assert.equal(openRebuttal(node(opening({[target.id]:{outcome:'keep',sources:['limit']}})),{[target.id]:{outcome:'keep',sources:['limit']}}),null,'answered');
+ const discussed=opening({[target.id]:{outcome:'discuss',sources:['limit']}});assert.deepEqual(openRebuttal(node(discussed),discussed.map.rebuttals),{ids:['limit'],discussing:true});
+ assert.ok(!agendaCards(opening({}),'problem-solving').some(c=>c.rebuts),'no card until handed to the team');
+ const card=agendaCards(discussed,'problem-solving').find(c=>c.id===`rebut:${target.id}`);assert.equal(card.role,'effect');assert.equal(card.targetId,target.id);assert.equal(card.modes.effect,'required');
+ const d=formDraft(null,null,card);d.fields.effect='결정 시간을 20% 줄인다';d.stage='ready';const rewrite={...mapping(d,'r'),agenda:card};
+ assert.ok(!preparationGraph({...discussed,sharedMappings:[m,rewrite]},'problem-solving').nodes.some(n=>n.content==='결정 시간을 20% 줄인다'),'not a node of its own on the shared map');
+});

@@ -1701,5 +1701,22 @@
   "이 질문 무시하기": "Ignore this question",
   "무시하기": "Ignore",
   "세션 진행하기": "Hold the session",
-  "답하지 않은 질문 {n}개": "{n} unanswered questions"
+  "답하지 않은 질문 {n}개": "{n} unanswered questions",
+  "팀 논의 중": "In team discussion",
+  "반박": "Rebutted",
+  "반박·한계 자료가 있어요": "There is rebutting or limiting material",
+  "팀 논의로 넘겼어요. 회의에서 고친 안을 채택하면 이 내용이 바뀌고, 채택하지 않으면 그대로 둬요.": "Handed to the team. Adopting a revision in the meeting changes this text; adopting none keeps it.",
+  "논의 카드 보기": "Open the discussion card",
+  "이 자료를 보고 어떻게 할지 정해 주세요. 팀이 함께 정해야 하면 논의로 넘겨요.": "Decide what to do with this material. If the team should decide together, hand it to a discussion.",
+  "그대로 두는 이유": "Why keep it as is",
+  "그대로 두기": "Keep as is",
+  "고치기": "Revise",
+  "팀 논의로 넘기기": "Hand to the team",
+  "그대로 두는 이유를 적어 주세요.": "Write why it stays as is.",
+  "반박 대응": "Rebuttal response",
+  "반박·한계 자료를 반영하면 이 내용을 어떻게 고쳐야 할까요? 그대로 두자는 의견이면 지금 내용을 적고 이유를 덧붙여 주세요.": "With the rebutting or limiting material in mind, how should this be revised? If you think it should stay, write the current text and add why.",
+  "반박·한계 자료가 붙어 팀 논의로 넘긴 내용이에요.": "Content handed to the team because rebutting or limiting material was attached.",
+  "반박 대응에서는 고친 안을 하나만 채택해 주세요.": "Adopt only one revision for a rebuttal.",
+  "반박·한계 자료가 붙은 노드를 골라 주세요.": "Choose a node with rebutting or limiting material.",
+  "유지하는 이유를 적어 주세요.": "Write why it is kept."
 }

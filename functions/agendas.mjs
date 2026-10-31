@@ -3,6 +3,7 @@ import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain} from './project-types.mjs';
 import {scheduleOf,scheduleDate} from './schedule.mjs';
+import {openRebuttal} from './evidence-types.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -66,6 +67,12 @@ export function agendaCards(opening,projectType){
   if(projectType==='problem-solving'){
     for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
     for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
+  }
+  // A rebuttal handed to the team: each member prepares how the node should read with it; adopting one revises the node,
+  // adopting none keeps it (functions/meetings.mjs).
+  if(projectType==='problem-solving')for(const node of graph.nodes.filter(n=>!n.temporary&&openRebuttal(n,opening.map?.rebuttals)?.discussing)){
+    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'';
+    cards.push({id:`rebut:${node.id}`,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:'반박·한계 자료를 반영하면 이 내용을 어떻게 고쳐야 할까요? 그대로 두자는 의견이면 지금 내용을 적고 이유를 덧붙여 주세요.',reason:'반박·한계 자료가 붙어 팀 논의로 넘긴 내용이에요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},recommended:true});
   }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){
