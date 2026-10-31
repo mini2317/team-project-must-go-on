@@ -7,7 +7,7 @@ import {meetingGraph,decisionMark,proposalDecision} from './meeting.mjs';
 import {mapControls,nodeIcon} from './workspace-graph.mjs';
 
 const statuses={accepted:'채택',rejected:'제외'};
-const belongs=(id,c)=>id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`);
+const belongs=(id,c)=>typeof id==="string"&&(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`));
 
 // Reconstruct connections from frozen meeting inputs, including dropped proposals and related earlier inputs.
 // Items read in the order of their links (문제 → 이유 → 해결법 → 기대효과), empty slots included.
