@@ -1171,7 +1171,7 @@ test('a click that lands after an editor blur re-rendered the panel is replayed 
 test('the map change log reads who changed what, newest first',()=>{
  const log=[{id:'1',at:1,by:'a',type:'node.add',after:[{id:'added:x',label:'solution',content:'카드로 고른다'}]},{id:'2',at:2,by:'b',type:'link.retarget',before:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'카드'}},after:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'기록'}}}];
  const html=renderHistory({history:[],mapLog:log,members:[{uid:'a',name:'김기획'},{uid:'b',name:'이정민'}],t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>'',dateLabel:String});
- assert.match(html,/맵 변경 기록/);assert.match(html,/이정민[\s\S]*연결 대상 바꾸기[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*김기획[\s\S]*노드 추가: 해결법 ‘카드로 고른다’/);
+ assert.match(html,/맵 변경 기록/);assert.match(html,/해결이 필요한 이유를 다른 해결법에 이었어요[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*이정민[\s\S]*해결법을 새로 적었어요[\s\S]*‘카드로 고른다’[\s\S]*김기획/,'particles follow the last syllable');
 });
 test('map changes sit in the record timeline where they happened, with timeline and Markdown tabs',()=>{
  const t=(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,base={members:[{uid:'a',name:'김기획'}],t,esc:String,icon:()=>'',dateLabel:at=>'d'+at,timeLabel:at=>'h'+at};
@@ -1182,7 +1182,8 @@ test('map changes sit in the record timeline where they happened, with timeline 
  const between=renderHistory({...base,history,mapLog:log,meetingId:'map-log:1'});
  assert.match(between,/aria-selected="true"[^>]*data-id="timeline"/);assert.match(between,/2건/);assert.doesNotMatch(between,/‘카드’/,'each group shows only its own changes');
  const md=renderHistory({...base,history,mapLog:log,meetingId:'map-log:1',view:'markdown'}),text=md.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)[1];
- assert.match(text,/^# 맵 변경 기록 \/ d20/);assert.match(text,/- 기간: d20 h20 – d25 h25/);assert.match(text,/- d20 h20 김기획: 노드 지움: 기대효과 ‘빨라짐’\n- d25 h25 김기획: 문구 수정: 해결법 ‘투표’ → ‘앱’/);
+ assert.match(text,/^# 맵 변경 기록 \/ d20/);assert.match(text,/- 기간: d20 h20 – d25 h25/);assert.match(text,/- d20 h20 김기획: 기대효과를 맵에서 뺐어요 — ‘빨라짐’\n- d25 h25 김기획: 해결법을 고쳐 썼어요 — ‘투표’ → ‘앱’/);
+ assert.match(renderHistory({...base,history:[],mapLog:[{id:'r',at:1,by:'a',type:'node.rebuttal',op:'raise',nodeId:'n1',question:'정말인가요?'},{id:'e',at:2,by:'a',type:'node.edit',before:{label:'해결법',content:'모아서 진행시켜요'},after:{content:'모아서 진행'}}],nodes:[{id:'n1',label:'문제',content:'## 시간\n\n> 많이 쓴다'}]}),/해결법을 다듬었어요[\s\S]*문제에 반박 질문을 올렸어요[\s\S]*‘시간’ \/ “정말인가요\?”/,'rebuttals read as sentences and small edits as touch-ups');
 });
 test('node icons come from HISTRON, in records as on the map',()=>{
  assert.equal(nodeIcon({kind:'element',role:'effect'}),HISTRON.nodes.effect.icon);assert.equal(nodeIcon({kind:'gap',role:'effect',temporary:true}),HISTRON.empty.icon);

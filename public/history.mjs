@@ -1,4 +1,4 @@
-import {nodeProse} from './node-preview.mjs';
+import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {isSolutionTopology} from '../functions/project-types.mjs';
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {nodeText,nodeDescription,renderNodeAssets,renderNodeContent,renderNodeDocument} from './preparation-form.mjs';
@@ -92,30 +92,46 @@ export function historyGraph(meeting,history=[]){
 // Changes made on the map outside meetings (nodes added, edited or removed, links added, cut or moved).
 // They are grouped by the meetings between them, so each group sits in the timeline where it happened.
 const roleLabel=role=>({problem:'해결하려는 문제',importance:'해결이 필요한 이유',solution:'해결법',effect:'기대효과',evidence:'자료'})[role]||role;
-function mapChange(e,{t,esc}){
-  const node=n=>n?`${t(n.label||'제안')} ‘${esc(n.content||t('비어 있음'))}’`:t('지워진 노드'),link=l=>l?`${node(l.from)} → ${node(l.to)}`:'';
-  return e.type==='material.edit'?`${t('자료 변경')}: ${node(e.before)}`:e.type==='image.edit'?`${t('사진 변경')}: ${node(e.before)} / ${esc(e.fileBefore)} → ${esc(e.fileAfter)}`:e.type==='node.add'?`${t('노드 추가')}: ${e.after.map(n=>node({label:roleLabel(n.label),content:n.content})).join(', ')}`:e.type==='node.edit'?`${t('문구 수정')}: ${node(e.before)} → ‘${esc(e.after?.content||'')}’`:e.type==='node.remove'?`${t('노드 지움')}: ${node(e.before)}`:e.type==='link.add'?`${t('연결 추가')}: ${link(e.after)}`:e.type==='link.remove'?`${t('연결 끊기')}: ${link(e.before)}`:e.type==='link.retarget'?`${t('연결 대상 바꾸기')}: ${link(e.before)} ⇒ ${link(e.after)}`:'';
+// Korean particle after a word: 을/를, 와/과 depend on whether the last syllable has a final consonant.
+const josa=(word,withFinal,without)=>{const c=String(word).trim().slice(-1).charCodeAt(0);return c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?withFinal:without;};
+// Two texts that keep most of their start and end: a touch-up, not a rewrite.
+const touchUp=(a='',b='')=>{let p=0;while(p<a.length&&p<b.length&&a[p]===b[p])p++;let q=0;while(q<a.length-p&&q<b.length-p&&a[a.length-1-q]===b[b.length-1-q])q++;return (p+q)/Math.max(a.length,b.length,1)>=.6;};
+// Each change says what it did to the proposal (a sentence) and, below it, which text it touched.
+function mapChange(e,{t,nodes=[]}){
+ const label=n=>t(n?.label||'노드'),quote=n=>n?`‘${nodeTitle(n.content)||t('비어 있음')}’`:t('지워진 노드');
+ const say=(text,v={})=>{const values={...v};for(const [k,w] of Object.entries(v))if(typeof w==='string'){values[k+'Eul']=josa(w,'을','를');values[k+'Wa']=josa(w,'과','와');}return t(text,values);};
+ const linkDetail=l=>l?`${quote(l.from)} → ${quote(l.to)}`:'';
+ if(e.type==='node.add'){const first=e.after[0]||{},a=t(roleLabel(first.label));return {what:say(e.after.length>1?'{a}{aEul} 포함해 노드 {n}개를 새로 적었어요':'{a}{aEul} 새로 적었어요',{a,n:String(e.after.length)}),detail:e.after.map(n=>quote(n)).join(', ')};}
+ if(e.type==='node.edit')return {what:say(touchUp(e.before?.content,e.after?.content)?'{a}{aEul} 다듬었어요':'{a}{aEul} 고쳐 썼어요',{a:label(e.before)}),detail:`${quote(e.before)} → ${quote(e.after)}`};
+ if(e.type==='node.remove')return {what:say('{a}{aEul} 맵에서 뺐어요',{a:label(e.before)}),detail:quote(e.before)};
+ if(e.type==='material.edit')return {what:say('{a}의 관련 자료를 바꿨어요',{a:label(e.before)}),detail:quote(e.before)};
+ if(e.type==='image.edit')return {what:say('{a}의 사진을 바꿨어요',{a:label(e.before)}),detail:`${e.fileBefore||''} → ${e.fileAfter||''}`};
+ if(e.type==='link.add')return {what:say('{a}{aWa} {b}{bEul} 이었어요',{a:label(e.after?.from),b:label(e.after?.to)}),detail:linkDetail(e.after)};
+ if(e.type==='link.remove')return {what:say('{a}{aWa} {b}의 연결을 끊었어요',{a:label(e.before?.from),b:label(e.before?.to)}),detail:linkDetail(e.before)};
+ if(e.type==='link.retarget')return {what:say('{a}{aEul} 다른 {b}에 이었어요',{a:label(e.after?.from),b:label(e.after?.to)}),detail:`${linkDetail(e.before)} ⇒ ${linkDetail(e.after)}`};
+ if(e.type==='node.rebuttal'){const node=nodes.find(n=>n.id===e.nodeId),a=label(node);return {what:say(e.op==='raise'?'{a}에 반박 질문을 올렸어요':e.op==='edit'?'{a}에 올린 반박 질문을 고쳤어요':'{a}에 올린 반박 질문을 거뒀어요',{a}),detail:[node&&quote(node),e.question&&`“${e.question}”`].filter(Boolean).join(' / ')};}
+ return {what:'',detail:''};
 }
 export function mapLogGroups(log,history){
   const ends=history.map(m=>m.completedAt).sort((a,b)=>a-b),groups=new Map();
   for(const e of log){const k=ends.filter(at=>at<e.at).length;if(!groups.has(k))groups.set(k,{id:`map-log:${k}`,entries:[]});groups.get(k).entries.push(e);}
   return [...groups.values()].map(g=>({...g,at:g.entries.at(-1).at}));
 }
-export function mapLogMarkdown(group,{members,t,dateLabel,timeLabel=()=>''}){
+export function mapLogMarkdown(group,{members,t,dateLabel,timeLabel=()=>'',nodes=[]}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),when=at=>`${dateLabel(at)} ${timeLabel(at)}`.trim(),[first,last]=[group.entries[0],group.entries.at(-1)];
   return [`# ${t('맵 변경 기록')} / ${dateLabel(first.at)}`,'',`- ${t('기간')}: ${when(first.at)}${first===last?'':` – ${when(last.at)}`}`,`- ${t('변경')}: ${t('{n}건',{n:group.entries.length})}`,'',`## ${t('바뀐 것')}`,
-    ...group.entries.map(e=>`- ${when(e.at)} ${name(e.by)}: ${mapChange(e,{t,esc:v=>String(v??'').replace(/\s+/g,' ').trim()})}`)].join('\n')+'\n';
+    ...group.entries.map(e=>{const c=mapChange(e,{t,nodes}),flat=v=>String(v??'').replace(/\s+/g,' ').trim();return `- ${when(e.at)} ${name(e.by)}: ${flat(c.what)}${c.detail?` — ${flat(c.detail)}`:''}`;})].join('\n')+'\n';
 }
 function markdownPanel(md,preview,{t,esc,icon}){
   return `<div class="history-markdown"><div><button type="button" class="markdown-toggle" role="switch" aria-checked="${preview}" data-workspace-action="history-preview">${t('미리보기')}<span aria-hidden="true"></span></button><button class="primary" data-workspace-action="history-copy"><span data-copy-icon>${icon('copy')}</span> ${t('복사')}</button></div><textarea readonly data-history-markdown aria-label="${t('마크다운')}" ${preview?'hidden':''} rows="${Math.min(40,md.split('\n').length+1)}">${esc(md)}</textarea>${preview?`<article class="markdown-preview">${renderMarkdown(md)}</article>`:''}</div>`;
 }
-export function renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel=()=>'',view='timeline',preview=false}){
+export function renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel=()=>'',view='timeline',preview=false,nodes=[]}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),markdown=view==='markdown';
   const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['timeline','타임라인'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${(id==='markdown')===markdown}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
-  const body=markdown?markdownPanel(mapLogMarkdown(group,{members,t,dateLabel,timeLabel}),preview,{t,esc,icon}):`<ol class="map-log">${[...group.entries].reverse().map(e=>`<li><time>${dateLabel(e.at)} ${timeLabel(e.at)}</time><strong>${esc(name(e.by))}</strong><p>${mapChange(e,{t,esc})}</p></li>`).join('')}</ol>`;
+  const body=markdown?markdownPanel(mapLogMarkdown(group,{members,t,dateLabel,timeLabel,nodes}),preview,{t,esc,icon}):`<ol class="map-log">${[...group.entries].reverse().map(e=>{const c=mapChange(e,{t,nodes});return `<li><p class="map-log-what">${esc(c.what)}</p>${c.detail?`<p class="map-log-detail" data-content-text>${esc(c.detail)}</p>`:''}<small>${esc(name(e.by))} · <time>${dateLabel(e.at)} ${timeLabel(e.at)}</time></small></li>`;}).join('')}</ol>`;
   return `<article class="history-sheet map-log-sheet"><header class="history-heading"><div><h3>${t('맵 변경 기록')}</h3><span>${t('{n}건',{n:group.entries.length})}</span></div></header>${views}${body}</article>`;
 }
-export function renderHistory({history,meetingId,selected,view='graph',preview=false,members,t,esc,icon,dateLabel,timeLabel,current=null,mapLog=[]}){
+export function renderHistory({history,meetingId,selected,view='graph',preview=false,members,t,esc,icon,dateLabel,timeLabel,current=null,mapLog=[],nodes=[]}){
   const groups=mapLogGroups(mapLog,history),group=meetingId?.startsWith('map-log')?groups.find(g=>g.id===meetingId)||groups.at(-1):!history.length?groups.at(-1):null;
   if(!history.length&&!group)return `<section class="project-empty-view"><div class="project-empty-content">${icon('history')}<h3>${t('아직 마친 회의가 없어요.')}</h3><p>${t('회의를 마무리하면 누가 낸 어떤 내용을 어떻게 판단했는지 여기에 남아요.')}</p></div></section>`;
   const meeting=group?null:history.find(m=>m.id===meetingId)||history[0],title=m=>t('{n}번째 회의',{n:history.length-history.indexOf(m)});
@@ -123,7 +139,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
   const items=[...history.map(m=>({at:m.completedAt,html:`<li><button aria-pressed="${m===meeting}" data-workspace-action="history-meeting" data-id="${esc(m.id)}"><span>${title(m)}</span><strong>${esc((topic=>topic?t(topic):m.question||'')(m.candidates.find(c=>c.agenda?.title)?.agenda.title))}</strong><small>${dateLabel(m.completedAt)}</small></button></li>`})),
     ...groups.map(g=>({at:g.at,html:`<li><button class="map-log-entry" aria-pressed="${g===group}" data-workspace-action="history-meeting" data-id="${g.id}"><span>${t('맵 변경 기록')}</span><strong>${t('{n}건',{n:g.entries.length})}</strong><small>${dateLabel(g.at)}</small></button></li>`}))].sort((a,b)=>a.at-b.at);
   const meetings=items.length>1?`<nav class="history-timeline" aria-label="${t('마친 회의')}"><ol>${items.map(i=>i.html).join('')}</ol></nav>`:'';
-  if(group)return `<section class="decision-history">${meetings}${renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel,view,preview})}</section>`;
+  if(group)return `<section class="decision-history">${meetings}${renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel,view,preview,nodes})}</section>`;
   if(!['minutes','markdown'].includes(view))view='graph';
   const model=historyGraph(meeting,history),name=id=>members.find(m=>m.uid===id)?.name||t('팀원');
   const node=model.nodes.find(n=>n.id===selected),decision=node?.record?.decision;
