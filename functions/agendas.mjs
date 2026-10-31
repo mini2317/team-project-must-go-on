@@ -3,7 +3,7 @@ import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain} from './project-types.mjs';
 import {scheduleOf,scheduleDate} from './schedule.mjs';
-import {openRebuttal} from './evidence-types.mjs';
+import {openRebuttals} from './evidence-types.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -70,9 +70,10 @@ export function agendaCards(opening,projectType){
   }
   // A rebuttal raised on the map: the member's own question, asked about one node. Each member prepares how the node should
   // read in answer; adopting one revises the node, adopting none keeps it (functions/meetings.mjs).
-  if(projectType==='problem-solving')for(const node of graph.nodes.filter(n=>!n.temporary&&openRebuttal(n,opening.map?.rebuttals))){
-    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'',asked=opening.map.rebuttals[node.id].question;
-    cards.push({id:`rebut:${node.id}`,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:asked,reason:'팀원이 맵에서 이 내용에 반박 질문을 올렸어요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},prompts:{[role]:{text:'이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.',values:{node:node.content.slice(0,80)}}},recommended:true});
+  if(projectType==='problem-solving')for(const r of openRebuttals(opening.map?.rebuttals)){
+    const node=graph.nodes.find(n=>n.id===r.nodeId&&!n.temporary);if(!node)continue;
+    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'';
+    cards.push({id:`rebut:${r.id}`,rebuttalId:r.id,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:r.question,reason:'팀원이 맵에서 이 내용에 반박 질문을 올렸어요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},prompts:{[role]:{text:'이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.',values:{node:node.content.slice(0,80)}}},recommended:false});
   }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){

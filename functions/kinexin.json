@@ -389,7 +389,12 @@
       "sessions": [
         "문제정의",
         "검증"
-      ]
+      ],
+      "icon": "problem",
+      "colors": {
+        "bg": "#ffe2dc",
+        "ink": "#8a2c1d"
+      }
     },
     {
       "id": "mechanism",
@@ -404,7 +409,12 @@
       "sessions": [
         "문제정의",
         "해결법 구체화"
-      ]
+      ],
+      "icon": "solution",
+      "colors": {
+        "bg": "#d6f3e3",
+        "ink": "#1d6b46"
+      }
     },
     {
       "id": "difference",
@@ -416,7 +426,12 @@
       ],
       "sessions": [
         "해결법 구체화"
-      ]
+      ],
+      "icon": "branch",
+      "colors": {
+        "bg": "#ebe7fb",
+        "ink": "#4a3f8f"
+      }
     },
     {
       "id": "feasibility",
@@ -430,7 +445,12 @@
       "sessions": [
         "해결법 구체화",
         "검증"
-      ]
+      ],
+      "icon": "settings",
+      "colors": {
+        "bg": "#dff3f5",
+        "ink": "#1e5f69"
+      }
     },
     {
       "id": "evaluation",
@@ -443,7 +463,12 @@
       ],
       "sessions": [
         "검증"
-      ]
+      ],
+      "icon": "report",
+      "colors": {
+        "bg": "#efe6fb",
+        "ink": "#5e3a8c"
+      }
     }
   ]
 }

@@ -1,6 +1,7 @@
 import {agendaCards} from '../functions/agendas.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
 import {nodeTitle} from './node-preview.mjs';
+import {claimOf} from '../functions/project-types.mjs';
 
 // 발표 예상 질문: what the team would still have to answer on the day. Questions sessions already ask and the team has not
 // settled come first, in the sessions' own words; only what no session asks (how a solution differs when there is no 차별점,
@@ -21,11 +22,13 @@ export function presentationQuestions(opening,projectType,{t}){
   if(c.role==='contribution')return t('‘{node}’를 쓰면서 팀이 새로 만든 것은 무엇인가요?',{node});
   return t('‘{node}’에 대해: {question}',{node,question:t(c.question,c.questionValues||{})});};
  // A question a session answers carries that session's card: the answer is to hold the session, not to type one here.
- const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId,cardId:c.id}));
+ // Which claim the question tests, so it carries that claim's icon and color: what a check is about, else the node's role.
+ const claim=c=>c.id.startsWith('verify:')?{problem:'problem',effect:'evaluation',technology:'feasibility'}[c.reviewRole]:claimOf(c.role)?.id||null;
+ const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId,cardId:c.id,claim:claim(c)}));
  for(const s of real.filter(n=>nodeRole(n)==='solution')){
   const solution=nodeTitle(s.content).replace(/[.!?。]+$/,'');
-  if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),nodeId:s.id});
-  list.push({id:'extra:burden:'+s.id,question:t('‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?',{solution}),nodeId:s.id});
+  if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),nodeId:s.id,claim:'difference'});
+  list.push({id:'extra:burden:'+s.id,question:t('‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?',{solution}),nodeId:s.id,claim:'feasibility'});
  }
  return [...new Map(list.map(q=>[q.id,q])).values()];
 }

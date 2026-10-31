@@ -4,7 +4,7 @@ import {translationInput} from './text-translation.mjs';
 import {KINEXIN} from './project-types.mjs';
 import {scheduleDate} from './schedule.mjs';
 import {agendaCandidates,DEFAULT_WEIGHTS,WEIGHT_KEYS,validWeights,reweighAgendas} from './agenda-recommendations.mjs';
-import {validTargets,openRebuttal,rebuttalIds} from './evidence-types.mjs';
+import {validTargets,openRebuttals,rebuttalIds} from './evidence-types.mjs';
 import {fetchLinkPreview,LinkPreviewError} from './link-preview.mjs';
 import {validSlideKind} from './slide-kinds.mjs';
 import {problemBranch} from './problem-choice.mjs';
@@ -96,12 +96,38 @@ async function executeWorkspace(request,db,services={}) {
       const notes={meetingId:meeting.id,revision:current.revision+1,text};tx.update(ref,{meetingNotes:notes,updatedAt:Date.now()});return {notes};
     });
   }
+  // 반박하기: a member writes the question a node has to answer. It goes straight into the topics to prepare (agendaPlan) as a
+  // 반박 대응 card. It does not change the map, so the map revision and current recommendations stay as they are.
+  if(action==='map.rebuttal'){
+    object(input,['projectId','op','nodeId','rebuttalId','question']);
+    if(!['raise','edit','withdraw'].includes(input.op))error('invalid-argument','반박 동작을 확인해 주세요.');
+    if(input.op!=='withdraw'&&(typeof input.question!=='string'||!input.question.trim()||input.question.length>500))error('invalid-argument','반박 질문을 적어 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);const now=Date.now(),rebuttals={...project.mapRebuttals},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};let entry;
+      if(input.op==='raise'){
+        const node=projectGraph(project).nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));if(!node)error('invalid-argument','반박할 노드를 골라 주세요.');
+        if(openRebuttals(rebuttals).length>=50)error('resource-exhausted','열린 반박은 50개까지 둘 수 있어요.');
+        if(Object.values(choices).filter(c=>c==='queued').length>=20)error('resource-exhausted','준비할 안건은 한 번에 20개까지 담을 수 있습니다.');
+        const id='rb'+randomBytes(8).toString('hex');entry={id,nodeId:node.id};rebuttals[id]={nodeId:node.id,question:input.question.trim(),outcome:'discuss',sources:rebuttalIds(node),by:uid,createdAt:now,updatedAt:now};choices[`rebut:${id}`]='queued';
+      }else{
+        const id=input.rebuttalId,r=typeof id==='string'&&rebuttals[id];if(!r||r.outcome!=='discuss')error('invalid-argument','반박을 찾지 못했어요.');
+        if(r.by!==uid&&project.ownerId!==uid)error('permission-denied','올린 사람이나 소유자만 반박을 바꿀 수 있어요.');
+        if(choices[`rebut:${id}`]==='started')error('failed-precondition','회의에 올라간 반박은 바꿀 수 없어요.');
+        entry={id,nodeId:r.nodeId||id};
+        if(input.op==='edit')rebuttals[id]={...r,question:input.question.trim(),updatedAt:now};else{delete rebuttals[id];delete choices[`rebut:${id}`];}
+      }
+      const agendaPlan={...plan,revision:plan.revision+1,choices},update={mapRebuttals:rebuttals,agendaPlan,updatedAt:now,...logged(project,uid,now,{type:'node.rebuttal',op:input.op,rebuttalId:entry.id,nodeId:entry.nodeId,...(input.op==='withdraw'?{}:{question:input.question.trim()})})};
+      meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),plan:agendaPlan};
+    });
+  }
   if(action==='sources.dismissQuestion'){
-    object(input,['projectId','id']);if(typeof input.id!=='string'||!/^[\w:.-]{1,300}$/.test(input.id))error('invalid-argument','질문을 확인해 주세요.');
+    object(input,['projectId','id','restore']);if(typeof input.id!=='string'||!/^[\w:.-]{1,300}$/.test(input.id)||input.restore!==undefined&&typeof input.restore!=='boolean')error('invalid-argument','질문을 확인해 주세요.');
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
-      const update={dismissedQuestions:[...(project.dismissedQuestions||[]).filter(k=>k!==input.id),input.id].slice(-200),mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
+      // Ignoring is not deleting: an ignored question can be brought back. It changes no map, so recommendations stay current.
+      const kept=(project.dismissedQuestions||[]).filter(k=>k!==input.id),update={dismissedQuestions:input.restore?kept:[...kept,input.id].slice(-200),updatedAt:Date.now()};
       tx.update(ref,update);const next={...project,...update};return {map:mapState(next),dismissedQuestions:next.dismissedQuestions};
     });
   }
@@ -298,8 +324,8 @@ async function executeWorkspace(request,db,services={}) {
     const graph=projectGraph(project),graphHash=hash(JSON.stringify(graph)),result=await services.recommendQuestions(graph,input.nodeId,project.board);
     return db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();check(current);if(hash(JSON.stringify(projectGraph(current)))!==graphHash)error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');const questionSuggestions={model:result.model||null,programId:result.programId||null,programVersion:result.programVersion||null,graphHash,mapRevision:input.expectedRevision,boardRevision:input.boardRevision,cards:result.cards};const update={questionSuggestions};meetingSize(current,update);tx.update(ref,update);return {...result,questionSuggestions};});
   }
-  if(['map.material','map.image','map.edit','map.remove','map.memo','map.add','map.link','map.rebuttal','memos.recommend'].includes(action)){
-    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:action==='map.rebuttal'?['nodeId','question']:['nodeId'])]);
+  if(['map.material','map.image','map.edit','map.remove','map.memo','map.add','map.link','memos.recommend'].includes(action)){
+    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:['nodeId'])]);
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
     const check=project=>{joined(project,uid);if(action==='memos.recommend'&&project.ownerId!==uid)error('permission-denied','소유자만 안건을 추천받을 수 있습니다.');if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
     if(action==='memos.recommend'){
@@ -369,12 +395,6 @@ async function executeWorkspace(request,db,services={}) {
           if(node.deleted&&project.mapRemovals?.[node.id]){const removals={...project.mapRemovals};delete removals[node.id];update.mapRemovals=removals;}
           Object.assign(update,logged(project,uid,now,{type:'node.edit',before:snapshot(node),after:snapshot({...node,content:input.text})}));
         }
-      }else if(action==='map.rebuttal'){
-        // 반박하기: a member writes the question the node has to answer; it becomes a 반박 대응 discussion for the team.
-        const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));
-        if(!node)error('invalid-argument','반박할 노드를 골라 주세요.');if(openRebuttal(node,project.mapRebuttals))error('failed-precondition','이미 논의 중인 반박이 있어요.');
-        if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500)error('invalid-argument','반박 질문을 적어 주세요.');
-        update={mapRebuttals:{...project.mapRebuttals,[node.id]:{outcome:'discuss',question:input.question.trim(),sources:rebuttalIds(node),by:uid,updatedAt:now}},...logged(project,uid,now,{type:'node.rebuttal',question:input.question.trim(),before:snapshot(node)})};
       }else if(action==='map.link'){
         // Links change without touching nodes: add (next role only), remove, or move one end of a link (retarget).
         const find=id=>graph.nodes.find(n=>n.id===id),edge=graph.edges.find(e=>!e.memo&&e.from===input.from&&e.to===input.to),links={...project.mapLinks},key=(from,to)=>hash(`${from}>${to}`).slice(0,24);

@@ -237,7 +237,9 @@ test('expected questions are asked as an audience would, and the team document m
  assert.equal(unansweredQuestions({...opening,dismissedQuestions:[list[0].id],qa:{revision:1,items:[{id:'qa:1',question:'남은 질문',answer:'',from:list[1].id}]}},'problem-solving',{t}),list.length-2+1);
  const qaRoot={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  mountQaDocument(qaRoot,{value:{revision:0,items:[]},suggestions:list,startSession(){},t,esc:String,icon:x=>x});
- assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-take="extra:/);assert.match(qaRoot.innerHTML,/무시하기/);
+ assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-suggestion="extra:[^"]*"><header>[\s\S]*?data-qa-answer/,'template questions are answered in place');assert.match(qaRoot.innerHTML,/무시하기/);
+ assert.ok(list.every(q=>q.claim),'every found question carries a claim look');
+ const ignored={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};mountQaDocument(ignored,{value:{revision:0,items:[]},suggestions:list,dismissed:[list[0].id],startSession(){},t,esc:String,icon:x=>x});assert.match(ignored.innerHTML,new RegExp(`무시한 질문 1개[\\s\\S]*data-qa-restore="${list[0].id}"`));
  const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
  const call=(uid,action,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action,input:{projectId:id,...input}}},db,{});
@@ -262,16 +264,30 @@ test('the meeting document merges line edits, accepts any member only during the
  await assert.rejects(call('member',{expectedRevision:0,text:'x'}),/다른 팀원/);await assert.rejects(call('outsider',{expectedRevision:3,text:'x'}),/permission|팀원|참여/);
  await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{expectedUid:'member',action:'meetings.notes',input:{projectId:id,meetingId:'old',expectedRevision:3,text:'x'}}},db,{}),/진행 중인 회의/);
 });
-test('a rebuttal is a question raised on a node; it becomes a 반박 대응 card asking that question, and its rewrite stays off the shared map',async()=>{
- const {openRebuttal,rebuttalIds}=await import('../functions/evidence-types.mjs');
+test('rebuttals are questions raised on a node, several per node; each is its own 반박 대응 card and its rewrite stays off the shared map',async()=>{
+ const {openRebuttals,rebuttalIds}=await import('../functions/evidence-types.mjs');
  const m=mapping(prepared()),target=graph(prepared()).nodes.find(n=>n.role==='effect'),resources={limit:{revision:1,material:{text:'파일럿에서 시간이 줄지 않았다',blocks:[],category:{kind:'limitation',manual:true}}}};
  const opening=rebuttals=>({schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,rebuttals,resourceUses:{a:{nodeId:target.id,sourceId:'limit',state:'attached'}}}});
- const node=o=>preparationGraph(o,'problem-solving').nodes.find(n=>n.id===target.id);
- assert.deepEqual(rebuttalIds(node(opening({}))),['limit'],'a 반박·한계 material is only a hint');assert.equal(openRebuttal(node(opening({})),{}),null);
+ assert.deepEqual(rebuttalIds(preparationGraph(opening({}),'problem-solving').nodes.find(n=>n.id===target.id)),['limit'],'a 반박·한계 material is only a hint');
  assert.ok(!agendaCards(opening({}),'problem-solving').some(c=>c.rebuts),'no card until someone raises a question');
- const raised=opening({[target.id]:{outcome:'discuss',question:'정말 결정 시간이 줄어드나요?',sources:[]}});
- const card=agendaCards(raised,'problem-solving').find(c=>c.id===`rebut:${target.id}`);assert.equal(card.question,'정말 결정 시간이 줄어드나요?');assert.equal(card.role,'effect');assert.equal(card.modes.effect,'required');
- assert.ok(!agendaCards(opening({[target.id]:{outcome:'keep',question:'q',sources:[]}}),'problem-solving').some(c=>c.rebuts),'answered rebuttals leave the deck');
+ const raised=opening({rb1:{nodeId:target.id,question:'정말 결정 시간이 줄어드나요?',outcome:'discuss'},rb2:{nodeId:target.id,question:'누구의 시간인가요?',outcome:'discuss'},rb3:{nodeId:target.id,question:'q',outcome:'keep'},[target.id]:{question:'예전 반박',outcome:'discuss'}});
+ assert.deepEqual(openRebuttals(raised.map.rebuttals,target.id).map(r=>r.id),['rb1','rb2',target.id],'older entries keyed by the node still count');
+ const cards=agendaCards(raised,'problem-solving').filter(c=>c.rebuts);assert.deepEqual(cards.map(c=>c.question),['정말 결정 시간이 줄어드나요?','누구의 시간인가요?','예전 반박']);
+ const card=cards[0];assert.equal(card.id,'rebut:rb1');assert.equal(card.rebuttalId,'rb1');assert.equal(card.targetId,target.id);assert.equal(card.modes.effect,'required');
+ assert.ok(agendaCards(raised,'problem-solving').some(c=>c.id===`verify:${target.id}`),'other discussions on the node stay');
  const d=formDraft(null,null,card);d.fields.effect='결정 시간을 20% 줄인다';d.stage='ready';const rewrite={...mapping(d,'r'),agenda:card};
  assert.ok(!preparationGraph({...raised,sharedMappings:[m,rewrite]},'problem-solving').nodes.some(n=>n.content==='결정 시간을 20% 줄인다'),'not a node of its own on the shared map');
+});
+test('raising a rebuttal queues its card without touching the map revision; the author edits or withdraws it',async()=>{
+ const m=mapping(prepared()),target=graph(prepared()).nodes.find(n=>n.role==='effect'),id='d'.repeat(32);
+ const data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/other',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member','other'],projectType:'problem-solving',mapRevision:7,openingSharedMappings:{[m.id]:m}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const call=(uid,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'map.rebuttal',input:{projectId:id,...input}}},db,{});
+ const raised=await call('member',{op:'raise',nodeId:target.id,question:'정말 줄어드나요?'}),rid=Object.keys(raised.map.rebuttals)[0];
+ assert.equal(raised.map.revision,7,'the map is unchanged');assert.equal(raised.plan.choices[`rebut:${rid}`],'queued');
+ await call('member',{op:'raise',nodeId:target.id,question:'누구에게요?'});assert.equal(Object.keys(data.get(`tmgo_projects/${id}`).mapRebuttals).length,2,'several per node');
+ await assert.rejects(call('other',{op:'edit',rebuttalId:rid,question:'x'}),/올린 사람/);
+ await call('member',{op:'edit',rebuttalId:rid,question:'정말 시간이 줄어드나요?'});assert.equal(data.get(`tmgo_projects/${id}`).mapRebuttals[rid].question,'정말 시간이 줄어드나요?');
+ const gone=await call('owner',{op:'withdraw',rebuttalId:rid});assert.equal(gone.map.rebuttals[rid],undefined);assert.equal(gone.plan.choices[`rebut:${rid}`],undefined);
+ await assert.rejects(call('member',{op:'raise',nodeId:target.id,question:'  '}),/반박 질문/);
 });
