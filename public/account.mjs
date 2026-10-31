@@ -13,7 +13,7 @@ let client=null,functionsClient=null;
 let profileIdentity=null,paintAccount=()=>{};
 export function setAccountProfile(uid,profile){
   if(accountState.user?.uid!==uid)return;
-  profileIdentity={uid,name:profile?.name||accountState.user.displayName||accountState.user.email||''};paintAccount();
+  profileIdentity={uid,color:profile?.color||'',name:profile?.name||accountState.user.displayName||accountState.user.email||''};paintAccount();
 }
 let accountState={ready:false,configured:null,user:null,error:''};
 const observers=new Set();
@@ -120,7 +120,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
     root.querySelector('[data-account-help]')?.toggleAttribute('hidden',!user);root.querySelector('[data-account-divider]')?.toggleAttribute('hidden',!user);
     root.querySelector('[data-account-label]').textContent=waiting?'':name||t('내 정보');
     // Avatar shows the first letter of the account name instead of a generic silhouette.
-    const avatar=root.querySelector('[data-account-avatar]');if(avatar){avatar.textContent=restoring||waiting?'':[...name.trim()][0]?.toUpperCase()||'';avatar.classList?.toggle('has-initial',!!avatar.textContent);}
+    const avatar=root.querySelector('[data-account-avatar]');if(avatar){avatar.textContent=restoring||waiting?'':[...name.trim()][0]?.toUpperCase()||'';avatar.classList?.toggle('has-initial',!!avatar.textContent);avatar.style?.setProperty('--avatar',known&&profileIdentity.color?profileIdentity.color:'');avatar.classList?.toggle('has-color',!!(known&&profileIdentity.color));}
     status.textContent=t(message||(runtime.emulators?'로컬 에뮬레이터 / 실제 계정/데이터와 분리':''));
   }
   paintAccount=()=>render(lastMessage);

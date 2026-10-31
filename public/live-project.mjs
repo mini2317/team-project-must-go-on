@@ -5,9 +5,9 @@ const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionM
 const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
 const sections={heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
-export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=liveDatabase,outline,qa,notes,preparation,meeting,activity,recommendations,navigate=()=>true}){
+export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,esc,load=liveDatabase,outline,qa,notes,preparation,meeting,activity,recommendations,navigate=()=>true}){
  let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false,lastPointer=null,following=null,menu=null,avatarRoot=null,avatarHTML='',followingBusy=false;
- const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0,graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
+ const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid,picked),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0,graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
  const send=()=>{timer=null;if(stopped||!mine||!joined)return;void sdk.update(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',...state,...outlineState,following:following||'',camera:camera(),at:sdk.serverTimestamp()}).catch(()=>{});};
  const schedule=()=>{if(!timer)timer=setTimeout(send,80);};
  const peers=()=>Object.values(Object.fromEntries(others.map(p=>[p.uid,p])));
@@ -24,7 +24,7 @@ export function connectLiveProject(root,{projectId,uid,name,t=x=>x,esc,load=live
   }finally{followingBusy=false;}
  }
  function peerHTML(p){const mine=p.uid===uid,label=p.name+' / '+t(tabs[p.tab]||''),isFollowing=p.uid===following;
-  if(mine)return `<span class="project-peer-self" title="${esc(p.name+' / '+t('나'))}"><span class="project-peer-avatar" style="--peer:${p.color}">${esc([...p.name][0]||'?')}</span><small>${t('나')}</small></span>`;
+  if(mine)return `<span class="project-peer-self" title="${esc(p.name)}"><span class="project-peer-avatar" style="--peer:${p.color}">${esc([...p.name][0]||'?')}</span></span>`;
   return `<div class="project-peer${menu===p.uid?' is-open':''}"><button type="button" class="project-peer-avatar${isFollowing?' is-followed':''}" style="--peer:${p.color}" data-peer-id="${esc(p.uid)}" aria-label="${esc(label)}" aria-expanded="${menu===p.uid}">${esc([...p.name][0]||'?')}</button><div class="project-peer-info"><strong>${esc(p.name)}${mine?` <small>${t('나')}</small>`:''}</strong><span>${t(tabs[p.tab]||'')}</span>${mine?'':`<button type="button" data-follow-peer="${esc(p.uid)}" ${p.following&&!isFollowing?'disabled':''}>${t(isFollowing?'따라가기 취소':'따라가기')}</button>`}</div></div>`;
  }
  function peerAction(e){const button=e.target.closest?.('[data-follow-peer],[data-peer-id],[data-peer-more],[data-follow-stop]');if(!button){if(menu){menu=null;paint();}return;}

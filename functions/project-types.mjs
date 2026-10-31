@@ -24,6 +24,8 @@ import RESULT from './histron/result.json' with {type:'json'};
 import KINEXIN from './kinexin.json' with {type:'json'};
 export {KINEXIN};
 // The five claims a project proposal has to explain (wiki/methodology-derivation.md); each node role serves one.
+// The colors a person can pick for their initial avatar and cursor; without a pick, one follows from the uid.
+export const PROFILE_COLORS=['#d9480f','#2b8a3e','#1971c2','#ae3ec9','#0c8599','#c2255c','#5f3dc4','#e67700'];
 export const CLAIMS=KINEXIN.claims,claimOf=role=>CLAIMS.find(c=>c.roles.includes(role))||null;
 // Every discussion card takes its look from KINEXIN: its main session, the validation sub-session, or the kind of
 // discussion the map raised (an empty link, a deferred judgment, a memo, a recommended question, a further look).

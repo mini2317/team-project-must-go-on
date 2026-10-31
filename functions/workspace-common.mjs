@@ -3,7 +3,7 @@ import {validEvidenceType} from './evidence-types.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
-import {agendaQuestion,agendaModes,preparationItems,openingQuestion,FORM_SCHEMA,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation,isSolutionTopology} from './project-types.mjs';
+import {agendaQuestion,agendaModes,preparationItems,openingQuestion,FORM_SCHEMA,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,missingPreparation,isSolutionTopology,PROFILE_COLORS} from './project-types.mjs';
 import {preparationGraph,materialUrl,parentRole,graphResources} from './preparation-graph.mjs';
 
 export const error=(code,message)=>{throw new HttpsError(code,message);};
@@ -20,7 +20,8 @@ export function object(value,keys) {
   return value;
 }
 export function profileInput(value) {
-  object(value,['name','email','github','phone','studentId','visibility']);
+  object(value,['name','email','github','phone','studentId','visibility','color']);
+  if(value.color!==undefined&&value.color!==''&&!PROFILE_COLORS.includes(value.color))error('invalid-argument','색을 확인해 주세요.');
   for(const [key,max] of Object.entries({name:60,email:254,github:39,phone:30,studentId:20}))if(typeof value[key]==='string'&&value[key].length>max)error('invalid-argument',`${key}: 최대 ${max}자로 입력해 주세요.`);
   const name=required(value.name,'이름',60),email=required(value.email,'이메일',254),github=typeof value.github==='string'?value.github.trim().replace(/^@/,''):'';
   if(value.github!==undefined&&typeof value.github!=='string')error('invalid-argument','GitHub 핸들을 확인해 주세요.');
@@ -33,7 +34,7 @@ export function profileInput(value) {
   if(studentId&&!/^[A-Za-z\d-]{1,20}$/.test(studentId))error('invalid-argument','학번은 영문/숫자로 입력해 주세요.');
   if(phone&&(!/^[+()\d .-]{7,30}$/.test(phone)||phone.replace(/\D/g,'').length<7))error('invalid-argument','전화번호를 확인해 주세요.');
   if(value.visibility!==undefined){object(value.visibility,['name','email','github','phone','studentId']);if(['name','email','github','phone'].some(key=>typeof value.visibility[key]!=='boolean')||value.visibility.studentId!==undefined&&typeof value.visibility.studentId!=='boolean')error('invalid-argument','공개 설정을 확인해 주세요.');}
-  return {name,email,github,phone,studentId,...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
+  return {name,email,github,phone,studentId,...(value.color===undefined?{}:{color:value.color}),...(value.visibility===undefined?{}:{visibility:{...value.visibility,name:true}})};
 }
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
@@ -88,8 +89,8 @@ export const inviteCode=value=>{
 };
 export const contactKeys=['name','email','github','phone','studentId'];
 // Contacts other than the name are shared only when explicitly marked public; missing settings mean private.
-export const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true]))});
-export const sharedProfile=p=>Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true?p[key]||'':'']));
+export const ownProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,p[key]||''])),visibility:Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true])),color:p.color||''});
+export const sharedProfile=p=>({...Object.fromEntries(contactKeys.map(key=>[key,key==='name'||p.visibility?.[key]===true?p[key]||'':''])),color:p.color||''});
 export const openingPhase=p=>p.openingMeeting?.phase==='completed'?'planning':p.openingMeeting?.phase==='active'?'active':p.openingRequirements?.startedAt||Object.keys(p.openingAnswers||{}).length||Object.keys(p.openingMappings||{}).length?'active':'preparing';
 export const summary=(id,p)=>({id,name:p.name,goal:p.goal||'',projectType:p.projectType||null,ownerId:p.ownerId,updatedAt:p.updatedAt,createdAt:p.createdAt,accessRevision:p.accessRevision||0});
 export function joined(project,uid,owner=false) {
