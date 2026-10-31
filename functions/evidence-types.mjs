@@ -2,11 +2,12 @@
 // Each character has its own icon and colors, used wherever the material is shown. Retired characters stay readable on
 // materials that already carry them, but are no longer offered or judged.
 export const EVIDENCE_TYPES=[
- {id:'support',label:'뒷받침 근거',icon:'check',colors:{bg:'#e5f3e3',ink:'#2f6b25'}},
- {id:'research',label:'선행 연구',icon:'book',colors:{bg:'#e3eef9',ink:'#2f4f74'}},
- {id:'technical',label:'기술 참고',icon:'settings',colors:{bg:'#dff3f5',ink:'#1e5f69'}},
- {id:'limitation',label:'한계와 반례',icon:'warning',colors:{bg:'#fde8e6',ink:'#9b2f27'}},
- {id:'other',label:'기타',icon:'tag',colors:{bg:'#eef0f3',ink:'#58667a'}},
+ // Only the direction is chosen: what the source says follows from the node it is attached to (문제, 해결 원리, 기술 …).
+ {id:'support',label:'뒷받침',icon:'check',colors:{bg:'#e5f3e3',ink:'#2f6b25'}},
+ {id:'limitation',label:'반박·한계',icon:'warning',colors:{bg:'#fde8e6',ink:'#9b2f27'}},
+ {id:'research',label:'선행 연구',icon:'book',colors:{bg:'#e3eef9',ink:'#2f4f74'},retired:true},
+ {id:'technical',label:'기술 참고',icon:'settings',colors:{bg:'#dff3f5',ink:'#1e5f69'},retired:true},
+ {id:'other',label:'기타',icon:'tag',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
  {id:'observation',label:'관찰 자료',icon:'eye',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
  {id:'precedent',label:'선행 사례',icon:'history',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
  {id:'validation',label:'검증 결과',icon:'check',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true}

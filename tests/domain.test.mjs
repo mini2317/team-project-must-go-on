@@ -192,7 +192,7 @@ test('the outline reads as connected prose: details stay with their solution, on
  const g={nodes:[{id:'p',role:'problem',content:'팀 회의 시간이 매번 안 맞는다',decision:{status:'accepted'},evidence:[{id:'src',usage:'설문에서 15명이 일정 조율이 힘들다고 답했다',material:{category:{kind:'support'},blocks:[{kind:'link',url:'https://forms.example.test/s'}]}}]},{id:'s',role:'solution',content:'투표로 회의 시간을 정한다'},{id:'s2',role:'solution',content:'고정 회의 시간',decision:{status:'deferred',reason:'동의 필요'}},{id:'e',role:'effect',content:'결정이 빨라진다'},{id:'tc',role:'technology',content:'Firebase Functions'},{id:'x',role:'effect',content:'임시',temporary:true}],
   edges:[{from:'p',to:'s'},{from:'p',to:'s2'},{from:'s',to:'e'},{from:'s',to:'tc'}]};
  const outline={sections:[{title:'문제',nodeIds:['p']},{title:'해결',nodeIds:['s','s2','tc','e','x']},{title:'빈 장',nodeIds:[]}]},md=outlineMarkdown(outline,g,{title:'회의 시간',t});
- assert.match(md,/팀 회의 시간이 매번 안 맞는다\.\n\n- \*\*뒷받침 근거\*\*: 설문에서 15명이 일정 조율이 힘들다고 답했다 \[1\]/);assert.match(md,/## 참고 자료[\s\S]*https:\/\/forms\.example\.test\/s/);
+ assert.match(md,/팀 회의 시간이 매번 안 맞는다\.\n\n- \*\*뒷받침\*\*: 설문에서 15명이 일정 조율이 힘들다고 답했다 \[1\]/);assert.match(md,/## 참고 자료[\s\S]*https:\/\/forms\.example\.test\/s/);
  assert.match(md,/그래서 투표로 회의 시간을 정한다\. 사용 기술: Firebase Functions\. 이렇게 하면 결정이 빨라진다\.\n\n다른 방법으로 ‘고정 회의 시간’도 검토했다\./);
  assert.doesNotMatch(md,/임시|아직 정하지/);assert.match(md,/## 3\. 빈 장\n\n_이 장에 담은 내용이 없어요\._/);
  const alone=outlineMarkdown({sections:[{title:'해결',nodeIds:['s']}]},g,{t});assert.match(alone,/‘팀 회의 시간이 매번 안 맞는다’ 문제를 풀기 위해 투표로 회의 시간을 정한다\./,'a solution without its problem names it');
