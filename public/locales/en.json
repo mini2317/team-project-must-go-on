@@ -1718,5 +1718,16 @@
   "반박·한계 자료가 붙어 팀 논의로 넘긴 내용이에요.": "Content handed to the team because rebutting or limiting material was attached.",
   "반박 대응에서는 고친 안을 하나만 채택해 주세요.": "Adopt only one revision for a rebuttal.",
   "반박·한계 자료가 붙은 노드를 골라 주세요.": "Choose a node with rebutting or limiting material.",
-  "유지하는 이유를 적어 주세요.": "Write why it is kept."
+  "유지하는 이유를 적어 주세요.": "Write why it is kept.",
+  "반박 질문": "Rebuttal question",
+  "팀 논의에서 답해요. 회의에서 고친 안을 채택하면 이 내용이 바뀌고, 채택하지 않으면 그대로 둬요.": "The team answers it in a discussion. Adopting a revision in the meeting changes this text; adopting none keeps it.",
+  "반박하기": "Rebut",
+  "이 내용의 어떤 점이 의심스러운지 질문으로 적어 주세요.": "Write, as a question, what seems doubtful about this.",
+  "논의로 올리기": "Raise as a discussion",
+  "반박·한계 자료가 붙어 있어요.": "Rebutting or limiting material is attached.",
+  "반박 질문을 적어 주세요.": "Write the rebuttal question.",
+  "팀원이 맵에서 이 내용에 반박 질문을 올렸어요.": "A teammate raised a rebuttal question on this from the map.",
+  "이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.": "How should ‘{node}’ change to answer this question? If it needs no change, write the current text as is and leave the reason as a memo.",
+  "반박할 노드를 골라 주세요.": "Choose a node to rebut.",
+  "이미 논의 중인 반박이 있어요.": "A rebuttal on this is already being discussed."
 }

@@ -68,11 +68,11 @@ export function agendaCards(opening,projectType){
     for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
     for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
   }
-  // A rebuttal handed to the team: each member prepares how the node should read with it; adopting one revises the node,
-  // adopting none keeps it (functions/meetings.mjs).
-  if(projectType==='problem-solving')for(const node of graph.nodes.filter(n=>!n.temporary&&openRebuttal(n,opening.map?.rebuttals)?.discussing)){
-    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'';
-    cards.push({id:`rebut:${node.id}`,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:'반박·한계 자료를 반영하면 이 내용을 어떻게 고쳐야 할까요? 그대로 두자는 의견이면 지금 내용을 적고 이유를 덧붙여 주세요.',reason:'반박·한계 자료가 붙어 팀 논의로 넘긴 내용이에요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},recommended:true});
+  // A rebuttal raised on the map: the member's own question, asked about one node. Each member prepares how the node should
+  // read in answer; adopting one revises the node, adopting none keeps it (functions/meetings.mjs).
+  if(projectType==='problem-solving')for(const node of graph.nodes.filter(n=>!n.temporary&&openRebuttal(n,opening.map?.rebuttals))){
+    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'',asked=opening.map.rebuttals[node.id].question;
+    cards.push({id:`rebut:${node.id}`,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:asked,reason:'팀원이 맵에서 이 내용에 반박 질문을 올렸어요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},prompts:{[role]:{text:'이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.',values:{node:node.content.slice(0,80)}}},recommended:true});
   }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){

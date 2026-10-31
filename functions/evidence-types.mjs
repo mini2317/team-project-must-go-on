@@ -28,10 +28,7 @@ export function evidenceContent(material){
 const generic=/^(img|dsc|pxl|mvimg|kakaotalk|screenshot|screen shot|스크린샷|image|photo|사진)?[\s_\-\d.()]*\.[a-z0-9]{2,5}$/i;
 export const metadataOnly=material=>!material.text?.trim()&&!material.usage?.trim()&&(material.blocks||[]).every(b=>!b.name?.trim()&&!b.preview?.title&&!b.preview?.description&&!b.text?.trim()&&!b.quote?.trim()&&(!b.file||generic.test(b.file.name||'')));
 export const validTargets=value=>Array.isArray(value)&&value.length<=3&&value.every(v=>v&&typeof v==='object'&&Object.keys(v).every(k=>['label','content'].includes(k))&&typeof v.label==='string'&&v.label.length<=60&&typeof v.content==='string'&&v.content.length<=2000);
-// A node is rebutted while a 반박·한계 material on it has not been answered: kept, revised or removed directly on the map, or
-// handed to the team ('discuss'), in which case it stays marked until that session's meeting ends.
+// 반박·한계 materials on a node: a hint that the node may need a rebuttal, never a rebuttal on their own.
 export const rebuttalIds=node=>(node?.evidence||[]).filter(e=>e.material?.category?.kind==='limitation').map(e=>e.id);
-export function openRebuttal(node,rebuttals={}){
- const ids=rebuttalIds(node),done=rebuttals?.[node?.id],covered=!!done&&ids.every(id=>done.sources.includes(id));
- return ids.length&&!(covered&&done.outcome!=='discuss')?{ids,discussing:covered}:null;
-}
+// A rebuttal is a question a member raised against a node on the map; it is open until a meeting answers it.
+export const openRebuttal=(node,rebuttals={})=>{const r=rebuttals?.[node?.id];return r?.outcome==='discuss'?r:null;};
