@@ -1729,5 +1729,10 @@
   "팀원이 맵에서 이 내용에 반박 질문을 올렸어요.": "A teammate raised a rebuttal question on this from the map.",
   "이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.": "How should ‘{node}’ change to answer this question? If it needs no change, write the current text as is and leave the reason as a memo.",
   "반박할 노드를 골라 주세요.": "Choose a node to rebut.",
-  "이미 논의 중인 반박이 있어요.": "A rebuttal on this is already being discussed."
+  "이미 논의 중인 반박이 있어요.": "A rebuttal on this is already being discussed.",
+  "아직 못 채운 목표 조건을 이 논의가 많이 채울수록 높아요.": "Higher the more unmet goal conditions this discussion fills.",
+  "가장 가까운 목표 날짜가 다가올수록 높아요. 4주 넘게 남으면 0이에요.": "Higher as the nearest goal date approaches; 0 if more than 4 weeks away.",
+  "Jev가 맵을 보고 지금 필요하다고 판단할수록, 아직 다루지 않은 내용일수록 높아요.": "Higher the more Jev judges it needed from the map, and the less it has been covered.",
+  "점을 끌어 세 기준의 비중을 정해요. 안건마다 세 점수를 이 비중으로 더해 순위를 매겨요.": "Drag the point to set how much each criterion counts. Each agenda is ranked by its three scores weighted this way.",
+  "안건마다 세 점수를 이 비중으로 더해 순위를 매겨요. 비중은 소유자가 정해요.": "Each agenda is ranked by its three scores weighted this way. The owner sets the weights."
 }
