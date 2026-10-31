@@ -95,3 +95,10 @@ export function missingPreparation(preparation,raw,requirements){
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }
 export const sharedPreparationReady=(answer,agenda)=>!!answer?.content?.trim()&&isPreparationSchema(answer?.preparation?.schema)&&!missingPreparation(answer.preparation,answer.content,{items:agendaModes(agenda)}).length;
+// How another screen (and a server prompt) names a node: its first heading, else its first sentence, without Markdown marks. Saved text is unchanged.
+export function nodeTitle(text){
+ const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean),heading=lines.find(l=>/^#{1,6}\s+\S/.test(l));
+ const plain=(heading||lines[0]||'').replace(/^#{1,6}\s+|^(?:[-+*]|\d+[.)]|>)\s+/g,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(\*\*|__|\*|_|`|~~)(.+?)\1/g,'$2').trim();
+ const sentence=heading?plain:plain.split(/(?<=[.!?。])\s/)[0];
+ return sentence.length>80?sentence.slice(0,80)+'…':sentence;
+}

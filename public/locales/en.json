@@ -1753,5 +1753,6 @@
   "아직 질문이 없어요. 직접 추가하거나 맵을 채우면 질문이 생겨요.": "No questions yet. Add one, or fill the map and questions will appear.",
   "질문 직접 추가": "Add a question",
   "무시한 질문 {n}개": "{n} ignored questions",
-  "되살리기": "Restore"
+  "되살리기": "Restore",
+  "회의에서 채택한 글로 이 노드의 글이 바뀌어요.": "The text the meeting adopts replaces this node's text."
 }

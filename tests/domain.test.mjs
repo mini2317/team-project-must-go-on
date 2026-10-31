@@ -274,6 +274,7 @@ test('rebuttals are questions raised on a node, several per node; each is its ow
  assert.deepEqual(openRebuttals(raised.map.rebuttals,target.id).map(r=>r.id),['rb1','rb2',target.id],'older entries keyed by the node still count');
  const cards=agendaCards(raised,'problem-solving').filter(c=>c.rebuts);assert.deepEqual(cards.map(c=>c.question),['정말 결정 시간이 줄어드나요?','누구의 시간인가요?','예전 반박']);
  const card=cards[0];assert.equal(card.id,'rebut:rb1');assert.equal(card.rebuttalId,'rb1');assert.equal(card.targetId,target.id);assert.equal(card.modes.effect,'required');
+ {const {nodeTitle}=await import('../functions/project-types.mjs');assert.equal(nodeTitle('## 우웅ㅇ\n\n> "우웅"'),'우웅ㅇ');assert.equal(card.prompts.effect.values.node,nodeTitle(target.content),'the prompt names the node by its title, not raw Markdown');}
  assert.ok(agendaCards(raised,'problem-solving').some(c=>c.id===`verify:${target.id}`),'other discussions on the node stay');
  const d=formDraft(null,null,card);d.fields.effect='결정 시간을 20% 줄인다';d.stage='ready';const rewrite={...mapping(d,'r'),agenda:card};
  assert.ok(!preparationGraph({...raised,sharedMappings:[m,rewrite]},'problem-solving').nodes.some(n=>n.content==='결정 시간을 20% 줄인다'),'not a node of its own on the shared map');

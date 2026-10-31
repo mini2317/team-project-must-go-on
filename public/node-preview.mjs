@@ -1,12 +1,6 @@
 import {renderMarkdown} from './markdown-preview.mjs';
 const LABELS={subject:'대상',situation:'상황',problem:'문제',method:'방법',flow:'사용 흐름',change:'변화',condition:'조건',technology:'기술',reason:'이유',data:'데이터',criterion:'판단 기준',difference:'차별점',context:'배경',next:'다음 생각'};
-// How another screen names a node: its first heading, else its first sentence, without Markdown marks. Saved text is unchanged.
-export function nodeTitle(text){
- const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean),heading=lines.find(l=>/^#{1,6}\s+\S/.test(l));
- const plain=(heading||lines[0]||'').replace(/^#{1,6}\s+|^(?:[-+*]|\d+[.)]|>)\s+/g,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(\*\*|__|\*|_|`|~~)(.+?)\1/g,'$2').trim();
- const sentence=heading?plain:plain.split(/(?<=[.!?。])\s/)[0];
- return sentence.length>80?sentence.slice(0,80)+'…':sentence;
-}
+export {nodeTitle} from '../functions/project-types.mjs';
 export const needsPreview=text=>String(text||'').length>220||String(text||'').split('\n').length>5;
 export function nodeProse(text,role,{esc,attribute='',editable=false}={}){return `<div class="node-prose" data-node-preview-role="${esc(role||'memo')}" data-node-source-value="${esc(text||'')}"><div data-node-preview-source data-content-text ${attribute}${editable?' class="is-editable"':''}>${renderMarkdown(text||'')}</div><div data-node-preview-body hidden></div></div>`;}
 export function previewMarkup(preview,source,{t,esc,attribute='',editable=false}){
