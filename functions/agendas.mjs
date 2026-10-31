@@ -45,7 +45,7 @@ export function structuralAgenda(card,graph,opening){
  const checks=card.goal?.checks||[];
  if(card.main&&card.targetId){
   const roles=new Set(descendants(graph,card.targetId).map(nodeRole));
-  if(checks.some(c=>c.type==='implementation')&&(!roles.has('technology')||!roles.has('flow'))||checks.some(c=>c.type==='feasibility')&&!roles.has('technology'))return 'prerequisite';
+  if(checks.some(c=>['implementation','feasibility'].includes(c.type))&&!roles.has('technology'))return 'prerequisite';
  }
  if(card.definitionId==='verification'&&card.reviewRole==='technology'&&checks.some(c=>c.type==='feasibility')){
   const roles=new Set(descendants(graph,card.targetId).map(nodeRole));

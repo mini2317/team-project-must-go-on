@@ -119,13 +119,13 @@ test('multiple solutions under a problem stay within a fresh canvas without chan
 test('elaboration asks only the technology, and what a technology brings hangs off that technology',()=>{
  const base=mapping(prepared()),solution=graph(prepared()).nodes.find(n=>n.role==='solution');
  const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
- assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',flow:'optional',benefit:'optional'});
+ assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',benefit:'optional'});
  const d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.extras.technology=['BERT'];d.fields.technologyReason='빠른 배포';d.extras.technologyReason=['문장 분류'];d.parents={technologyReason:[0,1]};d.stage='ready';
  const input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
  const model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...mapping(d,'detail'),agenda}]},'problem-solving'),id=content=>model.nodes.find(n=>n.content===content).id;
  assert.ok(model.edges.some(e=>e.from===id('Firebase')&&e.to===id('빠른 배포')));assert.ok(model.edges.some(e=>e.from===id('BERT')&&e.to===id('문장 분류')));
  assert.ok(!model.edges.some(e=>e.to===id('Firebase')&&e.from===id('빠른 배포')),'it comes out of the technology, not into it');
- const only=formDraft(null,null,agenda);only.fields.flow='입력 → 확인';only.stage='ready';const missing=formSubmission(only);assert.deepEqual(missingPreparation(missing.preparation,missing.answer,{items:agenda.modes}).map(i=>i.id),['technology']);
+ const only=formDraft(null,null,agenda);only.fields.difference='판단별 알림';only.stage='ready';const missing=formSubmission(only);assert.deepEqual(missingPreparation(missing.preparation,missing.answer,{items:agenda.modes}).map(i=>i.id),['technology']);
 });
 test('solution effects are optional, scoped to the selected method, and can explicitly reuse a problem effect',()=>{
  const base=mapping(prepared()),initial=graph(prepared()),solution=initial.nodes.find(n=>n.role==='solution'),goal=initial.nodes.find(n=>n.role==='effect');
@@ -230,6 +230,14 @@ test('expected questions are asked as an audience would, and the team document m
  assert.ok(list.some(q=>/‘결정 시간을 줄인다’라는 변화가 생겼는지 어떻게 측정하나요/.test(q.question)));
  assert.equal(list.filter(q=>q.id.startsWith('extra:burden:')).length,2);assert.equal(list.filter(q=>q.id.startsWith('extra:difference:')).length,2);
  assert.ok(!list.some(q=>q.id.startsWith('question:')),'technology questions only after Jev judged them needed');assert.deepEqual(presentationQuestions(opening,'game',{t}),[]);
+ // A session's question opens that session; a template question goes into the document. Unanswered ones are counted.
+ const {unansweredQuestions}=await import('../public/presentation-questions.mjs'),{mountQaDocument}=await import('../public/qa-document.mjs');
+ assert.ok(list.filter(q=>q.id.startsWith('verify:')).every(q=>q.cardId===q.id));assert.ok(list.filter(q=>q.id.startsWith('extra:')).every(q=>!q.cardId));
+ assert.equal(unansweredQuestions(opening,'problem-solving',{t}),list.length);
+ assert.equal(unansweredQuestions({...opening,dismissedQuestions:[list[0].id],qa:{revision:1,items:[{id:'qa:1',question:'남은 질문',answer:'',from:list[1].id}]}},'problem-solving',{t}),list.length-2+1);
+ const qaRoot={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ mountQaDocument(qaRoot,{value:{revision:0,items:[]},suggestions:list,startSession(){},t,esc:String,icon:x=>x});
+ assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-take="extra:/);assert.match(qaRoot.innerHTML,/무시하기/);
  const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
  const call=(uid,action,input)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action,input:{projectId:id,...input}}},db,{});

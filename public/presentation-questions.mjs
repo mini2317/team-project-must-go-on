@@ -20,11 +20,17 @@ export function presentationQuestions(opening,projectType,{t}){
   if(c.role==='dataPlan')return t('‘{node}’에 필요한 데이터는 어디서 얻나요?',{node});
   if(c.role==='contribution')return t('‘{node}’를 쓰면서 팀이 새로 만든 것은 무엇인가요?',{node});
   return t('‘{node}’에 대해: {question}',{node,question:t(c.question,c.questionValues||{})});};
- const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId}));
+ // A question a session answers carries that session's card: the answer is to hold the session, not to type one here.
+ const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId,cardId:c.id}));
  for(const s of real.filter(n=>nodeRole(n)==='solution')){
   const solution=nodeTitle(s.content).replace(/[.!?。]+$/,'');
   if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),nodeId:s.id});
   list.push({id:'extra:burden:'+s.id,question:t('‘{solution}’라는 방법 때문에 사용자에게 새로 생기는 부담이나 위험은 없나요?',{solution}),nodeId:s.id});
  }
  return [...new Map(list.map(q=>[q.id,q])).values()];
+}
+// Questions still waiting for the team: suggestions nobody took or set aside, and document questions without an answer.
+export function unansweredQuestions(opening,projectType,{t}){
+ const items=opening?.qa?.items||[],dismissed=opening?.dismissedQuestions||[];
+ return presentationQuestions(opening,projectType,{t}).filter(q=>!dismissed.includes(q.id)&&!items.some(i=>i.from===q.id)).length+items.filter(i=>i.question?.trim()&&!i.answer?.trim()).length;
 }

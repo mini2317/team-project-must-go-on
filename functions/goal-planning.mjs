@@ -53,7 +53,7 @@ export function goalStates(opening,projectType='problem-solving'){
   if(c.type==='implementation'||c.type==='feasibility'){
    if(!solutions.length)prerequisites=problems.length?['solution']:['problem','solution'];
    const tests=solutions.map(s=>{const branch=descendants(graph,s.id),roles=new Set(branch.map(nodeRole));
-    const good=c.type==='implementation'?roles.has('technology')&&roles.has('flow'):roles.has('technology')&&roles.has('verification')&&roles.has('criterion')&&roles.has('result');
+    const good=c.type==='implementation'?roles.has('technology'):roles.has('technology')&&roles.has('verification')&&roles.has('criterion')&&roles.has('result');
     return {s,good,branch};});
    ready=tests.length>0&&(c.scope==='any'?tests.some(t=>t.good):tests.every(t=>t.good));refs=tests.filter(t=>t.good||!ready).flatMap(t=>[t.s,...t.branch]);missing=tests.filter(t=>!t.good).map(t=>t.s.id);
   }

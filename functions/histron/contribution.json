@@ -17,5 +17,8 @@
     "source",
     "edit"
   ],
-  "placement": {}
+  "placement": {},
+  "linksTo": [
+    "difference"
+  ]
 }

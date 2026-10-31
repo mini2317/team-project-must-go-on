@@ -41,12 +41,16 @@ export function agendaDetails(card,opening,{t,esc,icon}){
 }
 // One deck of what the map actually asks for (empty slots, deferred decisions, memos); the generic
 // "explore this further" cards only appear when the map asks for nothing. Cards taken off the list return at the end.
+// The cards the deck steps through, in order; the questions tab uses it to open the deck at one card.
+export function deckCards({cards,choices={},browsing=false}){
+  const open=cards.filter(card=>(!card.main||card.recommended)&&(browsing||!card.directOnly)&&!card.id.startsWith('memo:')&&choices[card.id]!=='queued'),pool=browsing?open:open.filter(card=>card.recommended);
+  return pool.map((card,i)=>[card,i]).sort(([a,i],[b,j])=>(choices[a.id]==='deferred')-(choices[b.id]==='deferred')||i-j).map(([card])=>card);
+}
 export function renderAgendaDeck({cards,choices={},index=0,owner,memos=[],editing=false,opening,browsing=false,recommending=false,weightsOpen=false,t,esc,icon}){
   const recommendations=currentRecommendations(opening)?opening.agendaRecommendations:null;
   const uncertain=recommendations?.solver?.decisions.some(d=>d.blockedBy.some(k=>k.endsWith('-unknown')));
   const recommendationNotice=recommendations?.fallback?'추천을 끝내지 못했어요. 다시 시도하거나 직접 고를 수 있어요.':uncertain&&!recommendations?.cards.length?'다음 논의를 정할 정보가 부족해요. 직접 고르기에서 전체 후보를 볼 수 있어요.':recommendations?.cards.length?'지금 논의할 만한 안건을 골랐어요.':'현재 기록에서 새로 다룰 필요가 뚜렷한 안건은 없어요.';
-  const main=cards.filter(c=>c.main),open=cards.filter(card=>(!card.main||card.recommended)&&(browsing||!card.directOnly)&&!card.id.startsWith('memo:')&&choices[card.id]!=='queued'),asked=open.filter(card=>card.recommended),pool=browsing?open:asked;
-  const available=pool.map((card,i)=>[card,i]).sort(([a,i],[b,j])=>(choices[a.id]==='deferred')-(choices[b.id]==='deferred')||i-j).map(([card])=>card),position=available.length?Math.min(index,available.length-1):0,card=available[position];
+  const main=cards.filter(c=>c.main),available=deckCards({cards,choices,browsing}),position=available.length?Math.min(index,available.length-1):0,card=available[position];
   const mainButton=c=>`<button type="button" class="discussion-look-${discussionLook(c)}" data-workspace-action="agenda-queue" data-id="${esc(c.id)}" ${!owner||choices[c.id]==='queued'?'disabled':''}>${icon(look(c).icon)}${c.source?`<span class="main-solution-copy"><strong>${esc(nodeTitle(c.source))}</strong><small>${esc(t(c.title))}</small></span>`:`<strong>${esc(t(c.title))}</strong>`}${icon(choices[c.id]==='queued'?'check':'plus')}</button>`;
   const scope=c=>owner&&Object.keys(c.modes||{}).length>1?`<button type="button" class="agenda-direct-scope" data-workspace-action="agenda-scope" data-id="${esc(c.id)}" aria-label="${esc(t('준비 범위'))} / ${esc(c.source||t(c.title))}">${icon('settings')} ${t('준비 범위')}</button>`:'';
   const entry=(c,button)=>`<div class="agenda-direct-entry discussion-look-${discussionLook(c)}">${button}${scope(c)}</div>`;

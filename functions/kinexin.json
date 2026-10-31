@@ -44,7 +44,6 @@
         "technology",
         "technologyReason",
         "difference",
-        "flow",
         "benefit"
       ],
       "modes": {
@@ -52,7 +51,6 @@
         "technology": "required",
         "technologyReason": "optional",
         "difference": "optional",
-        "flow": "optional",
         "benefit": "optional"
       },
       "prompts": {},
@@ -223,7 +221,7 @@
         "contribution"
       ],
       "words": "기술|구현|구조|아키텍처|흐름|기능|차별",
-      "meaning": "how it is built: technology, features, user flow, or how it differs"
+      "meaning": "how it is built: technology, features, or how it differs"
     },
     {
       "id": "effect",
@@ -311,7 +309,7 @@
     "constraints": "Treat dated events and stated conditions as constraints, not discussion topics. Prefer the next useful step that can be prepared within them. A deadline alone is not a reason to reopen a completed discussion. A missing timeline does not imply unlimited time or resources. Never invent a restriction or treat a past event as a future deadline.",
     "domains": {
       "problem-definition": "Define or revise a concrete problem, its intended change and possible solutions.",
-      "solution-detail": "Explain how an existing solution addresses its problem, then elaborate implementation choices, user flow, differences, expected user benefits and technology-specific questions. A technology name or a problem-solution link alone does not explain the solution mechanism.",
+      "solution-detail": "Explain how an existing solution addresses its problem, then elaborate implementation choices, differences, expected user benefits and technology-specific questions. A technology name or a problem-solution link alone does not explain the solution mechanism.",
       "verification": "Plan how to test an existing claim, effect or technical feasibility.",
       "composition": "Organize existing shared decisions and supporting materials into the claims and argument order of a presentation or report. This opens the slide workspace; it is not a new meeting."
     },
@@ -370,5 +368,74 @@
       }
     },
     "version": 7
-  }
+  },
+  "claims": [
+    {
+      "id": "problem",
+      "label": "문제",
+      "ask": "이 문제가 실제로 있고 중요한가요?",
+      "roles": [
+        "problem",
+        "importance"
+      ],
+      "sessions": [
+        "문제정의",
+        "검증"
+      ]
+    },
+    {
+      "id": "mechanism",
+      "label": "해결 원리",
+      "ask": "이 해결법이 왜 그 문제를 줄이나요?",
+      "roles": [
+        "solution",
+        "mechanism",
+        "benefit",
+        "effect"
+      ],
+      "sessions": [
+        "문제정의",
+        "해결법 구체화"
+      ]
+    },
+    {
+      "id": "difference",
+      "label": "차별성",
+      "ask": "기존 방법과 무엇이 다른가요?",
+      "roles": [
+        "difference",
+        "contribution"
+      ],
+      "sessions": [
+        "해결법 구체화"
+      ]
+    },
+    {
+      "id": "feasibility",
+      "label": "실현 가능성",
+      "ask": "주어진 기간과 조건에서 해낼 수 있나요?",
+      "roles": [
+        "technology",
+        "technologyReason",
+        "dataPlan"
+      ],
+      "sessions": [
+        "해결법 구체화",
+        "검증"
+      ]
+    },
+    {
+      "id": "evaluation",
+      "label": "평가",
+      "ask": "효과를 어떻게 확인하나요?",
+      "roles": [
+        "verification",
+        "criterion",
+        "result"
+      ],
+      "sessions": [
+        "검증"
+      ]
+    }
+  ]
 }

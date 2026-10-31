@@ -23,6 +23,8 @@ import CRITERION from './histron/criterion.json' with {type:'json'};
 import RESULT from './histron/result.json' with {type:'json'};
 import KINEXIN from './kinexin.json' with {type:'json'};
 export {KINEXIN};
+// The five claims a project proposal has to explain (wiki/methodology-derivation.md); each node role serves one.
+export const CLAIMS=KINEXIN.claims,claimOf=role=>CLAIMS.find(c=>c.roles.includes(role))||null;
 // Every discussion card takes its look from KINEXIN: its main session, the validation sub-session, or the kind of
 // discussion the map raised (an empty link, a deferred judgment, a memo, a recommended question, a further look).
 export const DISCUSSION_LOOKS={...Object.fromEntries(KINEXIN.main.map(m=>[m.id,{...m,label:m.title}])),verification:KINEXIN.validation,composition:{...KINEXIN.composition,label:KINEXIN.composition.title},...KINEXIN.discussions};

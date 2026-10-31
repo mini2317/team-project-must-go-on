@@ -29,7 +29,7 @@ test('the server check refuses plans that break the type order or fill a slot th
 test('a 해결법 can lead to a new 문제 that grows its own chain, without loops',()=>{
   const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('i','importance','결정이 늦어진다'),node('s','solution','투표로 정한다'),node('e','effect','결정이 빨라진다'),node('q','problem','투표를 안 하는 사람이 생긴다')],
     edges:[{from:'i',to:'p'},{from:'p',to:'s'},{from:'s',to:'e'}]};
-  assert.deepEqual(nextRoles('solution'),['problem','mechanism','technology','difference','flow','effect','benefit']);
+  assert.deepEqual(nextRoles('solution'),['problem','mechanism','technology','difference','effect','benefit']);
   const plan=additionPlan(two,{mode:'append',from:'s',role:'problem'});
   assert.deepEqual(plan,{drafts:[{role:'problem',from:['s'],to:[]}],gap:{role:'solution',from:['draft:0'],to:[]}},'the new problem leaves its solution slot');
   assert.ok(checkPlan(two,plan));
@@ -53,4 +53,10 @@ test('shape rules ignore unrelated branches and refuse ambiguous matching neighb
  const graph={nodes:[node('proof','evidence','자료'),node('i','importance','피해'),node('p','problem','문제'),node('s','solution'),node('e','effect','효과')],edges:[{from:'proof',to:'s'},{from:'p',to:'s'},{from:'i',to:'p'},{from:'s',to:'e'}]};
  assert.equal(match(graph,rule('bridge'),graph.nodes[3]).bound.problem.id,'p');
  graph.nodes.push(node('p2','problem','다른 문제'));graph.edges.push({from:'p2',to:'s'});assert.equal(match(graph,rule('bridge'),graph.nodes[3]),null);
+});
+test('새롭게 제공하는 가치 and 차별점 can be linked by hand in either direction, but never grow from each other in forms',async()=>{
+ const {linkPlan,nextRoles}=await import('../functions/crisper.mjs'),{claimOf,CLAIMS}=await import('../functions/project-types.mjs');
+ const model={nodes:[node('c','contribution','a'),node('d','difference','b')],edges:[]};
+ assert.ok(linkPlan(model,'c','d'));assert.ok(linkPlan(model,'d','c'));assert.ok(!nextRoles('contribution').includes('difference'));
+ assert.deepEqual(CLAIMS.map(c=>c.id),['problem','mechanism','difference','feasibility','evaluation']);assert.equal(claimOf('contribution').id,'difference');assert.equal(claimOf('flow'),null);
 });

@@ -67,7 +67,8 @@ const FILLED_ICONS = {
   slides:'<path fill-rule="evenodd" d="M3 3h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-8v2.4l4.5 1.8-.8 1.8-4.7-1.9L7.3 23l-.8-1.8 4.5-1.8V17H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm3 4v2h7V7H6Zm0 4v2h12v-2H6Z"/>',
   file:'<path fill-rule="evenodd" d="M5 2h8v6h6v14H5V2Zm10 0 5 5h-5V2ZM8 12v2h8v-2H8Zm0 4v2h5v-2H8Z"/>',
   history:'<path fill-rule="evenodd" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm-1 4v6.6l4.5 2.6 1-1.7-3.5-2V7h-2Z"/><path d="M2 2h2v5h5v2H2V2Z"/>',
-  settings:'<path d="M3 6h18v2H3zM3 16h18v2H3z"/><circle cx="9" cy="7" r="4"/><circle cx="15" cy="17" r="4"/>'
+  settings:'<path d="M3 6h18v2H3zM3 16h18v2H3z"/><circle cx="9" cy="7" r="4"/><circle cx="15" cy="17" r="4"/>',
+  question:'<circle cx="12" cy="12" r="10"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#fff"/>'
 };
 const icon=(name,filled=false)=>{const solid=filled&&FILLED_ICONS[name];return `<svg class="icon${solid?' icon-filled':''}" viewBox="0 0 24 24" fill="${solid?'currentColor':'none'}" stroke="${solid?'none':'currentColor'}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${solid||ICONS[name]||ICONS.map}</svg>`;};
 mountWorkspace({app,icon,esc});

@@ -35,7 +35,9 @@ export const rule=name=>RULES[name];
 // ---- Type constraints ----
 // A direct link joins a role to one HISTRON lists after it (next), or a supporting role (자료) to what it attaches to.
 export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRole)||NODES[fromRole]?.attachesTo?.includes(toRole));
-const allowed=(model,from,to)=>!model.nodes.some(n=>n.topology)&&['problem','solution','effect'].includes(from)&&['problem','solution','effect'].includes(to)?['problem:solution','solution:effect','solution:problem'].includes(from+':'+to):linkable(from,to);
+// linksTo: a link a person may draw by hand, kept out of forms and build-on menus (새롭게 제공하는 가치 ↔ 차별점).
+const joined=(a,b)=>!!(NODES[a]?.linksTo?.includes(b)||NODES[b]?.linksTo?.includes(a));
+const allowed=(model,from,to)=>joined(from,to)||(!model.nodes.some(n=>n.topology)&&['problem','solution','effect'].includes(from)&&['problem','solution','effect'].includes(to)?['problem:solution','solution:effect','solution:problem'].includes(from+':'+to):linkable(from,to));
 export const previousRoles=role=>Object.hasOwn(NODES,role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 // The earlier answer a page of this role continues: the step before it on the main path, or the one role it attaches to

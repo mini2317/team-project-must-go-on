@@ -1,6 +1,6 @@
 {
   "role": "solution",
-  "about": "문제를 해결할 방법. 해결 원리, 기술, 차별점, 사용자 플로우와 사용자에게 제공하는 변화로 구체화한다.",
+  "about": "문제를 해결할 방법. 해결 원리, 기술, 차별점과 사용자에게 제공하는 변화로 구체화한다.",
   "label": "해결법",
   "relation": "has_solution",
   "step": 2,
@@ -9,7 +9,6 @@
     "mechanism",
     "technology",
     "difference",
-    "flow",
     "effect",
     "benefit"
   ],
@@ -31,7 +30,6 @@
     "problem": "down",
     "technology": "right",
     "difference": "right",
-    "flow": "right",
     "effect": "right",
     "mechanism": "up",
     "benefit": "right"

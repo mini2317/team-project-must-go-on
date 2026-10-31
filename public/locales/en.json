@@ -1685,5 +1685,21 @@
   "팀원 모두 함께 적어요. 자동으로 저장되고 회의 기록에 남아요.": "Everyone on the team writes here. It saves automatically and stays in the meeting record.",
   "논의한 내용, 정한 것, 남은 질문을 함께 적어 주세요.": "Write down what was discussed, what was decided and what is still open.",
   "뒷받침": "Supports",
-  "반박·한계": "Rebuts or limits"
+  "반박·한계": "Rebuts or limits",
+  "아직 노드가 없어요. {sessions}에서 채워요.": "No nodes yet. Filled in {sessions}.",
+  "차별성": "Difference",
+  "실현 가능성": "Feasibility",
+  "평가": "Evaluation",
+  "이 문제가 실제로 있고 중요한가요?": "Is this problem real and important?",
+  "이 해결법이 왜 그 문제를 줄이나요?": "Why does this solution reduce the problem?",
+  "기존 방법과 무엇이 다른가요?": "How is it different from existing approaches?",
+  "주어진 기간과 조건에서 해낼 수 있나요?": "Can it be done in the given time and conditions?",
+  "효과를 어떻게 확인하나요?": "How will the effect be checked?",
+  "그 밖": "Other",
+  "메모와 어느 주장에도 속하지 않는 노드": "Memos and nodes that serve no claim",
+  "세션으로 답할 질문은 세션을 진행하면 사라져요. 나머지는 문서에 넣고 답을 적어요.": "Questions a session answers disappear once you hold that session. Add the rest to the document and write your answer.",
+  "이 질문 무시하기": "Ignore this question",
+  "무시하기": "Ignore",
+  "세션 진행하기": "Hold the session",
+  "답하지 않은 질문 {n}개": "{n} unanswered questions"
 }
