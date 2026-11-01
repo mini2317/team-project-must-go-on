@@ -75,6 +75,12 @@ export function agendaCards(opening,projectType){
     const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'';
     cards.push({id:`rebut:${r.id}`,rebuttalId:r.id,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:r.question,reason:'팀원이 맵에서 이 내용에 반박 질문을 올렸어요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},prompts:{[role]:{text:'이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.',values:{node:nodeTitle(node.content)},hint:'회의에서 채택한 글로 이 노드의 글이 바뀌어요.'}},recommended:false});
   }
+  // 확인이 필요해요 (D201): a meeting adopted this card but left a question to check; it is prepared like any verification,
+  // with the team's own question, and adopting a proposal for it closes the check (functions/meetings.mjs).
+  if(projectType==='problem-solving')for(const [id,c] of Object.entries(opening.map?.checks||{})){
+    if(c.outcome!=='open')continue;const node=graph.nodes.find(n=>n.id===c.nodeId&&!n.temporary);if(!node)continue;
+    cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,title:'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
+  }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){
       const solution=graph.nodes.find(n=>n.id===edge.from);

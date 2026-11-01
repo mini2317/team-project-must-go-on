@@ -6,7 +6,7 @@ import {renderMarkdown} from './markdown-preview.mjs';
 import {meetingGraph,decisionMark,proposalDecision} from './meeting.mjs';
 import {mapControls,nodeIcon} from './workspace-graph.mjs';
 
-const statuses={accepted:'채택',rejected:'제외'};
+const statuses={accepted:'채택',alternative:'대안',rejected:'제외'};
 const belongs=(id,c)=>typeof id==="string"&&(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`));
 
 // Reconstruct connections from frozen meeting inputs, including dropped proposals and related earlier inputs.
@@ -34,20 +34,21 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
   const label=n=>t(n.label||'제안'),status=s=>t(statuses[s]||'미결정'),letter=i=>i<26?String.fromCharCode(65+i):String(i+1),because=r=>r?` (${t('이유')}: ${one(r)})`:'';
   const own=model.nodes.filter(n=>!n.context&&n.kind!=='memo'&&!n.removed),judged=own.filter(n=>!n.temporary);
   const prior={};for(const m of history.filter(m=>m.id!==meeting.id&&m.completedAt<meeting.completedAt).sort((a,b)=>a.completedAt-b.completedAt))Object.assign(prior,m.decisions);
-  const original=new Map(meetingGraph({...meeting,edits:{}}).nodes.map(n=>[n.id,n.content]));
+  const original=new Map(meetingGraph({...meeting,edits:{},decisions:{}}).nodes.map(n=>[n.id,n.content]));
   const out=[`# ${t('{n}번째 회의',{n:history.length-history.indexOf(meeting)})} / ${dateLabel(meeting.completedAt)}`,'',...(timeLabel&&meeting.startedAt?[`- ${t('시간')}: ${meetingTime(meeting,{t,dateLabel,timeLabel})}`]:[]),`- ${t('질문')}: ${one(meeting.question)}`];
   const agenda=meeting.candidates.find(c=>c.agenda)?.agenda,target=agenda&&model.nodes.find(n=>n.id===agenda.targetId);
   if(agenda)out.push(`- ${t('안건')}: ${one(t(agenda.title||'제안'))}`);
   if(target)out.push(`- ${t('대상')}: ${target.temporary?t('비어 있던 {label} 칸',{label:label(target)}):`${label(target)} — ${one(target.content)}`}`);
-  out.push(`- ${t('결과')}: ${Object.entries(statuses).map(([id,text])=>`${t(text)} ${judged.filter(n=>n.decision?.status===id).length}`).join(' / ')}`,'',`## ${t('안별 결과')}`);
+  out.push(`- ${t('결과')}: ${Object.entries(statuses).filter(([id])=>id!=='alternative'||judged.some(n=>n.decision?.status===id)).map(([id,text])=>`${t(text)} ${judged.filter(n=>n.decision?.status===id).length}`).join(' / ')}`,'',`## ${t('안별 결과')}`);
   meeting.candidates.forEach((c,i)=>{
     const root=proposalDecision(meeting,c);
     out.push('',`### ${(c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)}))} — ${status(root?.status)}${because(root?.reason)}`);
-    for(const n of inFlowOrder(model,own.filter(n=>n.candidateId===c.id)))out.push(n.temporary?`- ${label(n)}: (${t('비어 있음')})`:`- ${label(n)}: ${one(nodeText(n))} → ${status(n.decision?.status)}`);
+    for(const n of inFlowOrder(model,own.filter(n=>n.candidateId===c.id)))out.push(n.temporary?`- ${label(n)}: (${t('비어 있음')})`:`- ${label(n)}: ${one(nodeText(n))} → ${status(n.decision?.status)}${n.decision?.check?` (${t('확인 필요')}: ${one(n.decision.check)})`:''}`);
   });
   const supports=model.nodes.flatMap(n=>(n.evidence||[]).map(e=>`- ${label(n)} ‘${one(n.content)}’: ${one(e.usage||e.material.text||t('참고자료'))}${e.material.category?' ['+t(EVIDENCE_TYPES.find(c=>c.id===e.material.category.kind)?.label||'기타')+']':''}${e.material.blocks?.length?' / '+e.material.blocks.map(b=>b.url||b.file?.name||b.source||b.quote||'').filter(Boolean).join(' / '):''}`));if(supports.length)out.push('',`## ${t('관련 자료')}`,...supports);
   const changes=[...judged.filter(n=>prior[n.id]&&prior[n.id].status!==n.decision?.status).map(n=>`- ${label(n)}: ${status(prior[n.id].status)} → ${status(n.decision?.status)}`),
-    ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.content!==undefined).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);if(!n||n.removed)return '';return edit.filled||!original.get(id)?`- ${label(n)} ${t('빈 칸 채움')}: "${one(edit.content)}"`:`- ${label(n)} ${t('문구 수정')}: "${one(original.get(id))}" → "${one(edit.content)}"`;}).filter(Boolean),
+    ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.mergedFrom?.length).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);return n?`- ${label(n)} ${t('카드 합치기')}: ${[id,...edit.mergedFrom].map(x=>`"${one(original.get(x)||'')}"`).join(' + ')} → "${one(edit.content)}"`:'';}).filter(Boolean),
+    ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.content!==undefined&&!edit.mergedFrom?.length).map(([id,edit])=>{const n=model.nodes.find(n=>n.id===id);if(!n||n.removed)return '';return edit.filled||!original.get(id)?`- ${label(n)} ${t('빈 칸 채움')}: "${one(edit.content)}"`:`- ${label(n)} ${t('문구 수정')}: "${one(original.get(id))}" → "${one(edit.content)}"`;}).filter(Boolean),
     ...Object.entries(meeting.edits||{}).filter(([,edit])=>edit.material).map(([id])=>`- ${label(model.nodes.find(n=>n.id===id)||{})} ${t('사진 변경')}`),
     ...Object.entries(meeting.removals||{}).map(([,removal])=>`- ${t(removal.label||'제안')} ${t('지움')}: "${one(removal.content)}"`)];
   out.push('',`## ${t('이번 회의에서 바뀐 것')}`,...(changes.length?changes:[`- ${t('없음')}`]));
@@ -57,7 +58,7 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
   if(later.length)out.push('',`## ${t('다음에 다시 볼 것')}`,...later.map(n=>`- ${label(n)}: ${one(nodeText(n))}`));
   if(current){
     const nodes=current.nodes.filter(n=>n.kind!=='question'&&n.kind!=='memo'),filled=nodes.filter(n=>!n.temporary),group=id=>filled.filter(n=>(n.decision?.status||'deferred')===id);
-    out.push('',`## ${t('현재 아이디어 맵')}`,`- ${Object.entries(statuses).map(([id,text])=>`${t(text)} ${group(id).length}`).join(' / ')}`);
+    out.push('',`## ${t('현재 아이디어 맵')}`,`- ${Object.entries(statuses).filter(([id])=>id!=='alternative').map(([id,text])=>`${t(text)} ${group(id).length}`).join(' / ')}`);
     for(const [id,title] of [['accepted','채택된 내용'],['deferred','보류 중인 내용']])if(group(id).length)out.push('',`### ${t(title)}`,...group(id).map(n=>`- ${label(n)}: ${one(nodeText(n))}`));
     const gaps=nodes.filter(n=>n.temporary);if(gaps.length)out.push('',`### ${t('비어 있는 칸')}`,...gaps.map(n=>`- ${label(n)}`));
   }

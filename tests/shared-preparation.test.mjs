@@ -125,3 +125,34 @@ test('a remote field update waits for composition to finish and then keeps the c
 test('text-only shared patches avoid replacing editor instances, while structural changes require a render',()=>{
  const before={fields:{technology:'기술',effect:'효과'},extras:{technology:[],effect:[]},materials:[],stage:'write'},after=structuredClone(before);after.fields.effect='팀원이 바꾼 효과';assert.deepEqual(fieldChanges(before,after),[{role:'effect',index:0,value:'팀원이 바꾼 효과'}]);after.materials=[{text:'새 자료'}];assert.equal(fieldChanges(before,after),null);after.materials=[];after.extras.technology=['다른 기술'];assert.equal(fieldChanges(before,after),null);
 });
+
+test('D201: members merge and rewrite cards, the owner keeps alternatives and checks, and a check opens and closes a verification topic',async()=>{
+ const {cardTargets,preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture();Object.assign(f.draft.fields,{difference:'실시간으로 본다',benefit:'팀원이 결정을 바로 확인한다'});f.draft.extras.difference=['기록이 남는다'];f.draft.stage='ready';
+ const saved=await f.call('member','elaborations.save',f.input());let m=(await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}})).meeting;
+ const targets=cardTargets(m.candidates[0]),[d0,d1]=targets.filter(n=>n.role==='difference'),technology=targets.find(n=>n.role==='technology'),benefit=targets.find(n=>n.role==='benefit');assert.ok(d0&&d1);
+ const input=()=>({projectId:f.id,roundId:f.roundId,meetingId:m.id,expectedRevision:m.revision});
+ await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:d0.id,mergeIds:[technology.id]}),/같은 종류/);
+ m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,mergeIds:[d1.id]})).meeting;assert.equal(m.edits[d0.id].content,'실시간으로 본다\n\n기록이 남는다');assert.deepEqual(m.decisions[d1.id].status,'merged');
+ m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,unmerge:true})).meeting;assert.equal(m.edits[d0.id],undefined);assert.equal(m.decisions[d1.id],undefined);
+ m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,mergeIds:[d1.id]})).meeting;
+ m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,text:'실시간으로 보고 기록이 남는다'})).meeting;assert.equal(m.edits[d0.id].content,'실시간으로 보고 기록이 남는다');assert.deepEqual(m.edits[d0.id].mergedFrom,[d1.id]);
+ await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:d0.id,status:'alternative',reason:''}),/소유자/);
+ await assert.rejects(f.call('owner','meetings.review',{...input(),nodeId:d1.id,status:'accepted',reason:''}),/합친 카드/);
+ await assert.rejects(f.call('owner','meetings.review',{...input(),nodeId:benefit.id,check:'확인'}),/채택한 카드/);
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:technology.id,status:'accepted',reason:'',check:'무료 한도로 되는지'})).meeting;assert.equal(m.decisions[technology.id].check,'무료 한도로 되는지');
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:d0.id,status:'alternative',reason:''})).meeting;
+ await assert.rejects(f.call('owner','meetings.finish',input()),/각 카드/);
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:benefit.id,status:'accepted',reason:''})).meeting;
+ const finished=await f.call('owner','meetings.finish',input()),[checkId,check]=Object.entries(finished.map.checks)[0];
+ assert.equal(check.question,'무료 한도로 되는지');assert.equal(check.outcome,'open');assert.equal(check.nodeId,technology.id);assert.equal(finished.plan.choices[`check:${checkId}`],'queued');
+ const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');
+ assert.ok(graph.nodes.some(n=>n.id===technology.id));assert.ok(!graph.nodes.some(n=>n.id===d0.id||n.id===d1.id));
+ const {historyGraph,meetingMarkdown}=await import('../public/history.mjs'),record=historyGraph(after.history[0]);assert.equal(record.nodes.find(n=>n.id===d0.id).decision.status,'alternative');assert.ok(!record.nodes.some(n=>n.id===d1.id));
+ const card=agendaCards(after,'problem-solving').find(c=>c.id===`check:${checkId}`);assert.equal(card.question,'무료 한도로 되는지');assert.equal(card.targetId,technology.id);
+ const started=await f.call('owner','agendas.start',{projectId:f.id,meetingId:after.meeting.id,cardIds:[card.id],mapRevision:after.map.revision,expectedRevision:after.plan.revision});
+ const d=formDraft(null,null,started.agenda);Object.assign(d.fields,{verification:'무료 요금제로 일주일 써 본다',criterion:'한도 안에서 동기화된다'});d.stage='ready';
+ const answer=await f.call('owner','projects.answer',{projectId:f.id,roundId:started.roundId,agendaId:card.id,...formSubmission(d)});
+ const ready=(await f.call('owner','projects.get',{projectId:f.id})).opening;let v=(await f.call('owner','meetings.start',{projectId:f.id,roundId:started.roundId,expectedRevision:ready.meeting?.revision||0,scopeRevision:started.requirements.revision,accessRevision:0,answerRevisions:Object.fromEntries(ready.preparations.filter(p=>p.stage==='ready').map(p=>[answerKey(p),p.revision]))})).meeting;assert.ok(answer.answer);
+ v=(await f.call('owner','meetings.review',{projectId:f.id,roundId:started.roundId,meetingId:v.id,expectedRevision:v.revision,nodeId:`purpose:${v.candidates[0].id}`,status:'accepted',reason:''})).meeting;
+ const closed=await f.call('owner','meetings.finish',{projectId:f.id,roundId:started.roundId,meetingId:v.id,expectedRevision:v.revision});assert.equal(closed.map.checks[checkId].outcome,'done');
+});
