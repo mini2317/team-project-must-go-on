@@ -107,6 +107,9 @@
               "screenY": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
               },
+              "typing": {
+                ".validate": "newData.isBoolean()"
+              },
               "camera": {
                 ".validate": "newData.hasChildren(['room','zoom','x','y'])",
                 "room": {
