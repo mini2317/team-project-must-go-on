@@ -1846,3 +1846,5 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 .qa-ignored .qa-claim{flex:none;opacity:.8}
 .qa-ignored .qa-restore{flex:none;min-height:0;height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:13px;color:#4c5bd4}.qa-ignored .qa-restore:hover{background:#eef0fb}
 .qa-page .qa-item .qa-question{min-height:0!important;height:auto;field-sizing:content;box-shadow:none}
+/* 내 색 sits first in the profile form and its title reads like the other field titles. */
+.settings-color{margin:0 0 24px}.settings-color legend{font-size:16px;font-weight:650;color:#4c5870}

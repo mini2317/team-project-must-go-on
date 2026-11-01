@@ -158,7 +158,7 @@ test('future view shows every supported candidate independently of goal relevanc
  const {futureAgendas}=await import('../functions/agendas.mjs'),{futureDiscussionGraph,sharedGraph}=await import('../public/workspace-graph.mjs');
  const o=fixture(),solution=preparationGraph(o,'problem-solving').nodes.find(n=>n.role==='solution');
  const agenda={targetId:solution.id,topology:'solution-details-v2',roles:['technology','flow']},d=formDraft(null,null,agenda);d.fields.technology='기존 모델 활용';o.sharedMappings.push(saved(d,'detail',agenda));
- o.board.goals=[{id:'plan:test',title:'발표 준비',checks:[{type:'slides',required:true,scope:'all'}]}];
+ o.board.events=[{id:'event:t',title:'발표',date:'2026-11-20'}];o.board.goals=[{id:'plan:test',eventId:'event:t',title:'발표 준비',checks:[{type:'slides',required:true,scope:'all'}]}];
  const cards=agendaCards(o,'problem-solving').filter(c=>!c.id.startsWith('memo:')),future=futureAgendas(o,'problem-solving');
  assert.deepEqual(new Set(future.map(c=>c.id)),new Set(cards.map(c=>c.id)));assert.ok(future.some(c=>c.semanticCheck&&!c.recommended));assert.ok(future.some(c=>c.goal&&!c.goal.checks.length));
  const graph=futureDiscussionGraph(sharedGraph(o,'problem-solving'),o,'problem-solving'),composition=graph.nodes.find(n=>n.futureAgenda?.action==='outline');assert.ok(composition);assert.ok(!graph.edges.some(e=>e.from===composition.id||e.to===composition.id));
@@ -199,7 +199,7 @@ test('distant deliverables stay available manually without displacing unresolved
  assert.ok(agendaCandidates(o,'problem-solving').some(c=>c.action==='outline'));
  assert.ok(!r.cards.some(c=>c.id==='compose:outline'));assert.deepEqual(r.solver.decisions.find(d=>d.id==='compose:outline').blockedBy,['timing']);
  assert.ok(seen.length>0);assert.ok(seen.every(({request})=>!request.state.nodes.some(n=>n.excerpt.includes('Domain: composition'))));
- o.board.goals=[{id:'g',title:'구현 계획',checks:[{type:'implementation',required:true,scope:'all'},{type:'slides',required:true,scope:'all'}]}];
+ o.board.goals=[{id:'g',eventId:'event:far',title:'구현 계획',checks:[{type:'implementation',required:true,scope:'all'},{type:'slides',required:true,scope:'all'}]}];
  const blocked=await recommendAgendas(o,'problem-solving','test',model(k=>k.startsWith('covered')?.05:.95));assert.ok(!blocked.cards.some(c=>c.id==='compose:outline'));assert.ok(blocked.solver.decisions.find(d=>d.id==='compose:outline').blockedBy.includes('prerequisite'));
  o.board.goals[0].checks=[{type:'slides',required:true,scope:'all'}];const explicit=await recommendAgendas(o,'problem-solving',null);assert.ok(explicit.cards.some(c=>c.id==='compose:outline'),'an explicit current slide goal can proceed without waiting for urgency');
  o.board.goals=[];o.board.events[0].date='2026-11-02';const soon=await recommendAgendas(o,'problem-solving',null);assert.ok(soon.cards.some(c=>c.id==='compose:outline'));

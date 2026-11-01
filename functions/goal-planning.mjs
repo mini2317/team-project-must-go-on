@@ -69,7 +69,8 @@ export function goalStates(opening,projectType='problem-solving'){
  };
  return goals.map(g=>{const checks=g.checks.map(checkState),required=checks.filter(c=>c.required);return {...g,checks,event:opening.board.events?.find(e=>e.id===g.eventId)||null,complete:checks.length>0&&(required.length?required:checks).every(c=>c.status==='met')};});
 }
-export function activeGoal(opening,projectType){const states=goalStates(opening,projectType),pending=states.filter(g=>!g.complete),today=opening?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return pending.filter(g=>g.event?.date>=today).sort((a,b)=>a.event.date.localeCompare(b.event.date))[0]||pending.find(g=>g.id===opening?.board?.focusGoalId)||pending[0]||states.find(g=>g.id===opening?.board?.focusGoalId)||states[0]||null;}
+// Project-wide goals are set aside for now (D204): only a goal tied to a date steers recommendations. Stored ones are kept.
+export function activeGoal(opening,projectType){const states=goalStates(opening,projectType).filter(g=>g.event),pending=states.filter(g=>!g.complete),today=opening?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return pending.filter(g=>g.event?.date>=today).sort((a,b)=>a.event.date.localeCompare(b.event.date))[0]||pending.find(g=>g.id===opening?.board?.focusGoalId)||pending[0]||states.find(g=>g.id===opening?.board?.focusGoalId)||states[0]||null;}
 // Goal relevance and dates are observed facts, never model scores. A missing duration cannot prove a deadline feasible.
 export function goalRelevance(card,opening,projectType,goal=activeGoal(opening,projectType)){
  if(!goal)return null;

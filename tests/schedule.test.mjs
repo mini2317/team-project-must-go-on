@@ -52,7 +52,7 @@ test('project purpose is separate from dated goals and only supports the offered
  const {goalStates,activeGoal}=await import('../functions/goal-planning.mjs');
  const value={events:[],conditions:[],goals:[],focusGoalId:null,purpose:'implementation'},saved=scheduleInput(value);
  assert.equal(saved.purpose,'implementation');assert.deepEqual(saved.goals,[]);assert.equal(scheduleOf(saved).purpose,'implementation');assert.equal(scheduleInput({...value,purpose:'custom'}),null);assert.equal(scheduleInput({...value,purpose:{kind:'proposal'}}),null);
- const opening={board:saved,sharedMappings:[],map:{}};assert.equal(goalStates(opening).length,1);assert.equal(activeGoal(opening).id,'project-purpose');assert.equal(activeGoal(opening).projectPurpose,true);assert.ok(activeGoal(opening).checks.some(c=>c.type==='implementation'));
+ const opening={board:saved,sharedMappings:[],map:{}};assert.equal(goalStates(opening).length,1);assert.equal(activeGoal(opening),null,'a stored project purpose is kept but no longer steers recommendations (D204)');
 });
 
 test('schedule displays each selected goal with its matching icon without changing the editable goal',()=>{

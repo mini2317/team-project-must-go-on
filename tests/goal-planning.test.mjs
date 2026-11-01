@@ -16,7 +16,7 @@ test('goal input is bounded and rejects forged state, unknown checks and danglin
 });
 test('published decisions, ready content and team confirmation have different goal states',()=>{
  const o=fixture(),before=structuredClone(o),states=goalStates(o)[0];assert.equal(states.checks.find(c=>c.type==='solution').status,'met');assert.equal(states.checks.find(c=>c.type==='implementation').status,'unmet');assert.deepEqual(o,before);
- const custom=newGoal('custom',id);custom.title='데모';custom.checks[0].text='실제 기기에서 작동을 확인';o.board.goals=[custom];assert.equal(activeGoal(o).checks[0].status,'unknown');custom.checks[0].confirmation=goalStamp(o);assert.equal(activeGoal(o).complete,true);o.map.revision++;assert.equal(activeGoal(o).checks[0].status,'unknown');assert.equal(activeGoal(o).checks[0].stale,true);
+ const custom={...newGoal('custom',id),eventId:event};custom.title='데모';custom.checks[0].text='실제 기기에서 작동을 확인';o.board.goals=[custom];assert.equal(activeGoal(o).checks[0].status,'unknown');custom.checks[0].confirmation=goalStamp(o);assert.equal(activeGoal(o).complete,true);o.map.revision++;assert.equal(activeGoal(o).checks[0].status,'unknown');assert.equal(activeGoal(o).checks[0].stale,true);
  const privateOnly=fixture();privateOnly.mappings=privateOnly.sharedMappings;privateOnly.sharedMappings=[];assert.equal(goalStates(privateOnly)[0].checks.find(c=>c.type==='solution').status,'unmet','draft mappings never fulfill shared goals');
 });
 test('multiple chosen solutions use the requested all/any scope and content changes invalidate confirmation',()=>{
@@ -51,7 +51,7 @@ test('a missing prerequisite is recommended before a later goal, without inventi
  const candidates=agendaCandidates(o,'problem-solving'),first=candidates.find(c=>c.id==='main:problem-definition');assert.ok(first.goal.checks[0].prerequisite);const r=await recommendAgendas(o,'problem-solving',null);assert.ok(r.cards.some(c=>c.id===first.id&&c.origin==='structure'));assert.ok(!JSON.stringify(r).includes('estimatedMinutes'));
 });
 test('publishing a new meeting invalidates a previous manual check independently of map edits',()=>{
- const o=fixture(),goal=newGoal('custom',id);goal.title='공통 목표';goal.checks[0].text='결과 확인';goal.checks[0].confirmation=goalStamp(o);o.board.goals=[goal];assert.equal(activeGoal(o).complete,true);o.sharedRevision=1;assert.equal(activeGoal(o).complete,false);
+ const o=fixture(),goal={...newGoal('custom',id),eventId:event};goal.title='공통 목표';goal.checks[0].text='결과 확인';goal.checks[0].confirmation=goalStamp(o);o.board.goals=[goal];assert.equal(activeGoal(o).complete,true);o.sharedRevision=1;assert.equal(activeGoal(o).complete,false);
 });
 test('the team weights decide between goal fit and semantic need, while blocked choices remain excluded',async()=>{
  const {solveAgendaSelection,recommendationParts,reweighAgendas}=await import('../functions/agenda-recommendations.mjs');
@@ -101,7 +101,7 @@ test('project creation stores connected deliverables and dates atomically and re
 
 test('a purpose with no interpretation stays pending rather than inheriting a preset or appearing fulfilled',async()=>{
  const goal={...newGoal('purpose',id),title:'회의에서 결정을 놓치는 일을 줄이고 싶어요'};
- assert.deepEqual(goalsInput([goal],[]),[goal]);assert.deepEqual(goal.checks,[]);const o=fixture();o.board.goals=[goal];assert.equal(goalStates(o)[0].complete,false);assert.equal(goalRelevance({id:'main:problem-definition'},o).rank,0);
+ assert.deepEqual(goalsInput([goal],[]),[goal]);assert.deepEqual(goal.checks,[]);const o=fixture();o.board.goals=[{...goal,eventId:event}];assert.equal(goalStates(o)[0].complete,false);assert.equal(goalRelevance({id:'main:problem-definition'},o).rank,0);
  const bad=structuredClone(goal);bad.kind='proposal';assert.equal(goalsInput([bad],[]),null);
  const f=database(),before=structuredClone(f.read()),request={auth:{uid:'owner'},data:{action:'goals.suggest',expectedUid:'owner',input:{title:goal.title}}};
  assert.deepEqual(await handleWorkspace(request,f.db,{suggestGoalChecks:async()=>({checks:['problem','solution']})}),{checks:['problem','solution']});assert.deepEqual(f.read(),before);
@@ -118,10 +118,10 @@ test('observable unmet goal steps remain available before Jev runs and on a fail
  o.board.goals[0].checks=[];o.sharedMappings=[];const pending=await recommendAgendas(o,'problem-solving',null);assert.ok(pending.cards.some(c=>c.id==='main:problem-definition'));
 });
 
-test('the nearest unfinished dated goal takes precedence over a global goal or a later saved focus',()=>{
+test('the nearest unfinished dated goal takes precedence over a later saved focus, and a project-wide goal no longer steers (D204)',()=>{
  const o=fixture(),global={...newGoal('implementation','global'),eventId:null},late={...newGoal('implementation','late'),eventId:'event:late'},near={...newGoal('proposal','near'),eventId:'event:near'};
  o.board.events=[{id:'event:late',title:'최종 발표',date:'2026-12-04'},{id:'event:near',title:'중간 발표',date:'2026-10-29'}];o.board.goals=[global,late,near];o.board.focusGoalId=late.id;assert.equal(activeGoal(o).id,near.id);
- o.today='2026-11-01';assert.equal(activeGoal(o).id,late.id);o.today='2026-12-05';o.board.focusGoalId=global.id;assert.equal(activeGoal(o).id,global.id);
+ o.today='2026-11-01';assert.equal(activeGoal(o).id,late.id);o.today='2026-12-05';o.board.focusGoalId=global.id;assert.equal(activeGoal(o).id,late.id);
 });
 
 
