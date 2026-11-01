@@ -1,7 +1,7 @@
 const liveDatabase=()=>import('./account.mjs').then(m=>m.liveDatabase());
 
 import {PROFILE_COLORS as COLORS} from '../functions/project-types.mjs';
-export const peerColor=(uid,picked)=>COLORS.includes(picked)?picked:COLORS[[...String(uid)].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7)%COLORS.length];
+export const peerColor=(uid,picked)=>COLORS.includes(picked)?picked:COLORS[[...String(uid)].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7)%8];
 const STALE=90000;
 
 // Connects a slide composer to the project's live copy: slides teammates saved come in, and everyone sees who is on
