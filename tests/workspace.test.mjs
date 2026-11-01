@@ -891,16 +891,16 @@ test('home sorting changes order without mutating project data',async()=>{
  f.handlers.change({target:{matches:()=>true,value:'name'}});assert.deepEqual(order(),['a','b','c']);f.handlers.change({target:{matches:()=>true,value:'created'}});assert.deepEqual(order(),['a','c','b']);assert.deepEqual(projects,before);
 });
 
-test('several agendas show one preparation at a time while meeting readiness covers every agenda',async()=>{
+test('several agendas show one preparation at a time and the owner can start once any agenda is ready',async()=>{
  const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],d=formDraft(null,null,agendas[0]);d.fields.solution='첫 답변';d.stage='ready';const saved=formSubmission(d),id=randomUUID(),answers=[{uid:'owner',agendaId:'one',agenda:agendas[0],content:saved.answer,revision:1,preparation:saved.preparation},{uid:'owner',proposalId:id,agendaId:'two',agenda:agendas[1],content:saved.answer,revision:1,preparation:{...saved.preparation,stage:'write'}}];
  const opening={schema:'purpose-v1',phase:'active',roundId:'a'.repeat(24),agendas,agenda:agendas[0],requirements:{items:{solution:'required'}},answers,mappings:[],preparations:answers.map(a=>({uid:a.uid,proposalId:a.proposalId,agendaId:a.agendaId,stage:a.preparation.stage,revision:1}))};
  const f=await projectFixture(opening);await f.click('project-tab','sessions');
  assert.equal((f.app.innerHTML.match(/class="agenda-form"/g)||[]).length,1);
  assert.match(f.app.innerHTML,/<h3>첫 안건<\/h3>[\s\S]*data-first-session data-proposal=""/);assert.doesNotMatch(f.app.innerHTML,/<h3>둘째 안건<\/h3>/);
  assert.match(f.app.innerHTML,/data-workspace-action="agendas-edit"/,'the ready agenda has an edit action');
- assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.match(f.app.innerHTML,/meeting-start" disabled/);
+ assert.match(f.app.innerHTML,/1\/2개 안건 준비 완료/);assert.doesNotMatch(f.app.innerHTML,/meeting-start" disabled/);
  await f.click('preparation-next');assert.match(f.app.innerHTML,/<h3>둘째 안건<\/h3>/);assert.doesNotMatch(f.app.innerHTML,/<h3>첫 안건<\/h3>/);assert.equal((f.app.innerHTML.match(/class="agenda-form"/g)||[]).length,1);assert.match(f.app.innerHTML,/data-workspace-action="agendas-finish"/);
- await f.click('preparation-prev');assert.match(f.app.innerHTML,/<h3>첫 안건<\/h3>/);assert.match(f.app.innerHTML,/data-workspace-action="agendas-edit"/);assert.match(f.app.innerHTML,/meeting-start" disabled/);
+ await f.click('preparation-prev');assert.match(f.app.innerHTML,/<h3>첫 안건<\/h3>/);assert.match(f.app.innerHTML,/data-workspace-action="agendas-edit"/);assert.doesNotMatch(f.app.innerHTML,/meeting-start" disabled/);
  opening.preparations[1].stage='ready';opening.answers[1].preparation.stage='ready';const ready=await projectFixture(opening);await ready.click('project-tab','sessions');assert.match(ready.app.innerHTML,/2\/2개 안건 준비 완료/);assert.doesNotMatch(ready.app.innerHTML,/meeting-start" disabled/);assert.match(ready.app.innerHTML,/data-workspace-action="agendas-edit"/);
 });
 test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
@@ -1016,7 +1016,7 @@ test('trimming global blank space preserves every relative node position and edg
 test('the meeting exposes memo agenda selection and Jev suggestions, and an erased node asks before removal',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const input=formSubmission(d),id='purpose:c:problem:0',memo='memo:'+'a'.repeat(24),meeting={id:'m',phase:'active',revision:2,candidates:[{id:'c',uid:'owner',revision:1,content:input.answer,preparation:input.preparation}],requirements:{items:formPreparationItems()},decisions:{'purpose:c':{status:'accepted'}},memos:{[memo]:{parentId:id,candidateId:'c',content:'조사할 자료',createdBy:'owner'}},notes:{}};
  const opening={schema:'purpose-v1',phase:'active',answers:[],meeting,map:{revision:0,memos:{},edits:{}}},f=await projectFixture(opening,'owner',{call:async action=>{assert.equal(action,'memos.recommend');return {suggestions:[{id:'evidence',score:.8}]};}});
- await f.click('project-tab','sessions');await f.click('meeting-node',undefined,memo);assert.match(f.app.innerHTML,/data-workspace-action="memo-plan"/);assert.match(f.app.innerHTML,/data-workspace-action="memo-pick"/);await f.click('memo-plan',undefined,memo);assert.match(f.app.innerHTML,/Jev 추천/);
+ await f.click('project-tab','sessions');await f.click('meeting-node',undefined,memo);assert.match(f.app.innerHTML,/data-workspace-action="memo-plan"/);assert.match(f.app.innerHTML,/data-workspace-action="memo-pick"/);await f.click('memo-plan',undefined,memo);assert.match(f.app.innerHTML,/시스템 추천/);
  opening.sharedMappings=meetingMappings(meeting);opening.meeting={...meeting,phase:'completed'};await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);await f.handlers.focusout({target:{dataset:{mapEditor:id},value:''}});assert.match(f.app.innerHTML,/data-workspace-action="map-remove-confirm"/);assert.ok(!f.calls.includes('map.remove'));await f.click('map-remove-cancel');assert.match(f.app.innerHTML,/문제/);
 });
 test('a memo connects by picking a canvas node, rejects its descendants and cancels without saving',async()=>{

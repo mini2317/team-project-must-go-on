@@ -119,6 +119,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   let activeDialog=null;
   const info=text=>`<p class="workspace-info">${icon('info')}<span>${text}</span></p>`;
+  function confirmStart(lines){
+    const dialog=document.createElement('dialog');dialog.className='scope-dialog confirm-dialog';dialog.setAttribute('aria-labelledby','confirm-start-title');
+    dialog.innerHTML=`<form method="dialog"><header><h3 id="confirm-start-title">${t('회의를 바로 시작할까요?')}</h3></header>${lines.map(line=>`<p>${esc(line)}</p>`).join('')}<footer><button type="submit" value="cancel">${t('취소')}</button><button type="submit" value="start" class="primary">${t('바로 시작')}</button></footer></form>`;
+    app.append(dialog);dialog.showModal();
+    return new Promise(resolve=>dialog.addEventListener('close',()=>{resolve(dialog.returnValue==='start');dialog.remove();}));
+  }
   function message(text,success=false) {const target=app.querySelector('dialog[open] [data-workspace-status]')||app.querySelector('[data-workspace-status]');if(target){target.textContent=text;target.hidden=false;target.classList.toggle('is-success',success);}}
   function renderSettings(){
     accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
@@ -357,7 +363,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderMemoPlan(memo){
     const state=memoPlanning,topics=[...MEMO_TOPICS].sort((a,b)=>state.suggestions.findIndex(s=>s.id===a.id)-state.suggestions.findIndex(s=>s.id===b.id)),recommended=new Set(state.suggestions.map(s=>s.id));
     topics.sort((a,b)=>Number(recommended.has(b.id))-Number(recommended.has(a.id)));
-    return `<section class="memo-plan"><h4>${t('어떤 논의로 이어갈까요?')}</h4>${state.busy?`<p role="status">${t('Jev가 메모와 연결을 살펴보고 있어요.')}</p>`:state.error?`<p role="status">${esc(state.error)}</p><button type="button" data-workspace-action="memo-plan" data-id="${esc(memo.id)}">${t('추천 다시 받기')}</button>`:!state.suggestions.length?`<p>${t('추천을 좁히지 못했어요. 직접 골라 주세요.')}</p>`:''}<div class="memo-topic-list">${topics.map(topic=>`<label><input type="radio" name="memo-topic" value="${topic.id}" ${state.topic===topic.id?'checked':''}><span><strong>${t(topic.title)}</strong>${recommended.has(topic.id)?`<small>${t('Jev 추천')}</small>`:''}<p>${t(topic.description)}</p></span></label>`).join('')}</div><button type="button" class="primary" data-workspace-action="memo-queue" ${state.topic?'':'disabled'}>${t('준비 목록에 추가')}</button></section>`;
+    return `<section class="memo-plan"><h4>${t('어떤 논의로 이어갈까요?')}</h4>${state.busy?`<p role="status">${t('시스템이 메모와 연결을 살펴보고 있어요.')}</p>`:state.error?`<p role="status">${esc(state.error)}</p><button type="button" data-workspace-action="memo-plan" data-id="${esc(memo.id)}">${t('추천 다시 받기')}</button>`:!state.suggestions.length?`<p>${t('추천을 좁히지 못했어요. 직접 골라 주세요.')}</p>`:''}<div class="memo-topic-list">${topics.map(topic=>`<label><input type="radio" name="memo-topic" value="${topic.id}" ${state.topic===topic.id?'checked':''}><span><strong>${t(topic.title)}</strong>${recommended.has(topic.id)?`<small>${t('시스템 추천')}</small>`:''}<p>${t(topic.description)}</p></span></label>`).join('')}</div><button type="button" class="primary" data-workspace-action="memo-queue" ${state.topic?'':'disabled'}>${t('준비 목록에 추가')}</button></section>`;
   }
   // 자료: everything attached as evidence on the shared map, images first, then files, links and quotes, each with the evidence it belongs to.
   function renderMaterialsTab(){
@@ -590,7 +596,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const people=(opening.preparations||opening.answers.map(a=>({uid:a.uid,...(a.proposalId?{proposalId:a.proposalId}:{}),stage:a.preparation?.stage||'write',revision:a.revision}))).map(p=>({...p}));
     for(const [id,draft] of Object.entries(proposalDrafts)){const own=people.find(p=>p.uid===state.user.uid&&(p.proposalId||'')===id);if(own&&draft.stage!=='ready')own.stage=draft.stage;}
     for(const id of Object.keys(proposalDrafts))if(!people.some(p=>p.uid===state.user.uid&&(p.proposalId||'')===id))people.push({uid:state.user.uid,...(id?{proposalId:id}:{}),stage:'write',revision:0});
-    const ready=people.filter(p=>p.stage==='ready'&&!p.missingRequired),agendas=activeAgendas(),covered=agendas.filter(a=>ready.some(p=>(p.agendaId|| (agendas.length===1?a.id:null))===a.id)).length,canStart=ready.length&&(!agendas.length||covered===agendas.length);
+    const ready=people.filter(p=>p.stage==='ready'&&!p.missingRequired),agendas=activeAgendas(),covered=agendas.filter(a=>ready.some(p=>(p.agendaId|| (agendas.length===1?a.id:null))===a.id)).length,canStart=ready.length>0;
     return `<section class="meeting-entry" data-meeting-entry aria-label="${t('회의 시작')}"><span class="meeting-ready-count">${agendas.length>1?t('{ready}/{total}개 안건 준비 완료',{ready:covered,total:agendas.length}):t('{ready}개 안 준비 완료',{ready:ready.length})}</span><div class="meeting-entry-actions">${opening.meeting?.phase==='active'?`<button class="primary" data-workspace-action="meeting-open">${t('회의 계속하기')} ${icon('next')}</button>`:project.ownerId===state.user.uid?`<button class="primary" data-workspace-action="meeting-start" ${canStart?'':'disabled'}>${t(opening.meeting?.phase==='preparing'?'회의 다시 시작':'회의 시작')} ${icon('next')}</button>`:`<span>${t('소유자가 회의를 시작할 수 있어요.')}</span>`}<button class="meeting-refresh" data-workspace-action="refresh" aria-label="${t('준비 현황 새로고침')}" title="${t('준비 현황 새로고침')}">${icon('refresh')}</button></div></section>`;
   }
   const scopeItem=item=>{
@@ -915,8 +921,24 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       }
       if(action==='meeting-start'){
         if(isSolutionTopology(activeAgenda()?.topology))await formControllers[0]?.flush?.();
-        const ready=(opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision}))).filter(p=>p.stage==='ready'&&!p.missingRequired);
-        const result=await call('meetings.start',{projectId:project.id,roundId:opening.roundId||null,expectedRevision:opening.meeting?.revision||0,answerRevisions:Object.fromEntries(ready.map(p=>[answerKey(p),p.revision])),scopeRevision:opening.requirements?.revision||0,accessRevision:project.accessRevision||0});
+        // Agendas nobody finished stay out of this meeting (their drafts stay stored); the owner is told and starts anyway.
+        const send=()=>{const people=opening.preparations||opening.answers.map(a=>({uid:a.uid,stage:a.preparation?.stage||'write',revision:a.revision})),ready=people.filter(p=>p.stage==='ready'&&!p.missingRequired),agendas=activeAgendas(),label=a=>isSolutionTopology(a.topology)?nodeTitle(a.source):t(a.title);
+          return {ready,writing:people.filter(p=>p.stage!=='ready'||p.missingRequired).filter(p=>p.revision).length,missing:agendas.filter(a=>!ready.some(p=>(p.agendaId||(agendas.length===1?a.id:null))===a.id)).map(label)};};
+        const start=({ready})=>call('meetings.start',{projectId:project.id,roundId:opening.roundId||null,expectedRevision:opening.meeting?.revision||0,answerRevisions:Object.fromEntries(ready.map(p=>[answerKey(p),p.revision])),scopeRevision:opening.requirements?.revision||0,accessRevision:project.accessRevision||0,skipUnprepared:true});
+        const situation=({missing,writing})=>[missing.length?t('아직 준비를 마치지 않은 안건이 있어요: {agendas}. 이 안건은 이번 회의에서 빠지고, 다음에 안건을 고를 때 다시 고를 수 있어요.',{agendas:missing.join(', ')}):'',writing?t('준비를 쓰고 있는 안이 {n}개 있어요. 마치지 않은 안은 이번 회의에 들어가지 않아요.',{n:writing}):''].filter(Boolean);
+        let plan=send(),lines=situation(plan);
+        if(!plan.ready.length){message(t('한 명 이상 준비를 마친 뒤 회의를 시작해 주세요.'));return;}
+        if(lines.length&&!await confirmStart(lines))return;
+        let result;
+        try{result=await start(plan);}
+        catch(error){
+          // Someone joined, left or changed a preparation since this page loaded: reload, say what that means, and start on the latest state.
+          if(!/준비 내용이나 참여자가 바뀌었습니다/.test(error?.message||''))throw error;
+          await refresh();if(version!==epoch)return;plan=send();
+          if(!plan.ready.length){message(t('한 명 이상 준비를 마친 뒤 회의를 시작해 주세요.'));return;}
+          if(!await confirmStart([t('그사이 팀원이 들어오거나 준비 내용이 바뀌었어요. 지금 준비를 마친 안 {n}개로 회의를 시작해요.',{n:plan.ready.length}),...situation(plan)]))return;
+          result=await start(plan);
+        }
         if(version===epoch){opening.meeting=result.meeting;meetingPreparing=false;meetingSelection=null;meetingEditing=null;meetingPositions={};meetingConfirming=false;renderProject();}
       }
       if(['agenda-queue','agenda-defer','agendas-start','memo-queue'].includes(action)){

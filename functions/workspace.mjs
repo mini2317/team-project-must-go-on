@@ -331,7 +331,7 @@ async function executeWorkspace(request,db,services={}) {
     if(action==='memos.recommend'){
       const project=(await ref.get()).data();check(project);const graph=editGraph(project,input.nodeId),memo=graph.nodes.find(n=>n.id===input.nodeId&&n.kind==='memo'&&n.content.trim());
       if(!memo)error('invalid-argument','내용이 있는 메모를 선택해 주세요.');
-      if(!services.recommendMemo)error('failed-precondition','Jev 추천 함수 설정을 확인해 주세요. 직접 논의 종류를 고를 수도 있어요.');
+      if(!services.recommendMemo)error('failed-precondition','추천 함수 설정을 확인해 주세요. 직접 논의 종류를 고를 수도 있어요.');
       const result=await services.recommendMemo(graph,memo);check((await ref.get()).data());return result;
     }
     return db.runTransaction(async tx=>{

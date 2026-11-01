@@ -1,7 +1,7 @@
 import {Schema,Fragment} from 'prosemirror-model';
 import {schema as markdownSchema,MarkdownParser,defaultMarkdownParser,defaultMarkdownSerializer} from 'prosemirror-markdown';
-import {EditorState,TextSelection,Selection} from 'prosemirror-state';
-import {EditorView} from 'prosemirror-view';
+import {EditorState,TextSelection,Selection,Plugin} from 'prosemirror-state';
+import {EditorView,Decoration,DecorationSet} from 'prosemirror-view';
 import {baseKeymap,setBlockType,wrapIn,lift,toggleMark} from 'prosemirror-commands';
 import {wrapInList,splitListItem,liftListItem} from 'prosemirror-schema-list';
 import {history,undo,redo} from 'prosemirror-history';
@@ -28,7 +28,9 @@ const markdownRules=()=>inputRules({rules:[
  mark(/(?<![*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/,schema.marks.em),
  mark(/`([^`]+)`$/,schema.marks.code)
 ]});
-export const writerPlugins=()=>[history(),markdownRules(),keymap({Backspace:undoInputRule,'Mod-z':undo,'Mod-Shift-z':redo,'Mod-y':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),'Shift-Enter':(s,d)=>{d?.(s.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());return true;}}),keymap(baseKeymap)];
+// The empty block under the caret shows a hint, so a block opened by a click below the text is visible before anything is typed.
+const emptyHint=hint=>new Plugin({props:{decorations(state){const {$from,empty}=state.selection,block=$from.parent;if(!empty||!block.isTextblock||block.content.size||state.doc.childCount===1&&!state.doc.textContent)return null;return DecorationSet.create(state.doc,[Decoration.node($from.before(),$from.after(),{class:'is-empty-block','data-hint':hint})]);}}});
+export const writerPlugins=(hint='')=>[...(hint?[emptyHint(hint)]:[]),history(),markdownRules(),keymap({Backspace:undoInputRule,'Mod-z':undo,'Mod-Shift-z':redo,'Mod-y':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),'Shift-Enter':(s,d)=>{d?.(s.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());return true;}}),keymap(baseKeymap)];
 export function blockAt(state){const pos=state.selection.$from;return {index:pos.index(0),start:pos.depth?pos.before(1):0,node:state.doc.child(pos.index(0))};}
 export function selectBlock(state,index){let pos=0;for(let i=0;i<index;i++)pos+=state.doc.child(i).nodeSize;return TextSelection.near(state.doc.resolve(Math.min(pos+1,state.doc.content.size)));}
 export function changeBlock(kind,state,dispatch){
@@ -36,7 +38,9 @@ export function changeBlock(kind,state,dispatch){
  // Unwrap the selected paragraph first, so turning a list into a heading does not leave a heading inside a bullet.
  while(liftListItem(schema.nodes.list_item)(current,send)){}
  while(lift(current,send)){}
- setBlockType(kind==='heading'?schema.nodes.heading:schema.nodes.paragraph,kind==='heading'?{level:2}:{})(current,send);
+ // heading1~3 pick a level; plain 'heading' stays a level-2 소제목.
+ const level=kind==='heading'?2:+(/^heading([1-3])$/.exec(kind)?.[1]||0);
+ setBlockType(level?schema.nodes.heading:schema.nodes.paragraph,level?{level}:{})(current,send);
  if(kind==='bullet'||kind==='number')wrapInList(kind==='bullet'?schema.nodes.bullet_list:schema.nodes.ordered_list)(current,send);
  else if(kind==='quote')wrapIn(schema.nodes.blockquote)(current,send);
  return true;

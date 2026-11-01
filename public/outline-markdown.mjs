@@ -38,17 +38,22 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],ques
   const status=n=>n.decision?.status==='rejected'?` _(${t(n.decision.status==='rejected'?'제외':'보류')}${n.decision.reason?`: ${n.decision.reason}`:''})_`:'';
   // Materials are cited by number in the text and listed once at the end, so the same source is one reference.
   const refs=[],refKey=m=>JSON.stringify([m.text,m.blocks?.map(b=>b.url||b.file?.path||b.file?.name||b.quote)]),cite=m=>{const key=refKey(m);let at=refs.findIndex(r=>r.key===key);if(at<0){refs.push({key,m});at=refs.length-1;}return `[${at+1}]`;};
-  const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=e.usage||m.text||m.blocks?.map(b=>b.preview?.title||b.name||b.quote).find(Boolean)||t('자료');
-    return `- ${kind?`**${t(kind.label)}**: `:''}${said} ${cite(m)}`;};
-  const reference=(m,i)=>{const links=(m.blocks||[]).filter(b=>b.kind==='link'&&b.url).map(b=>`[${b.preview?.title||b.name||b.preview?.site||b.url}](${b.url})${b.preview?.description?` — ${b.preview.description}`:''}`),files=(m.blocks||[]).filter(b=>b.file).map(b=>`${b.file.name} (${t('첨부 파일')})`),quotes=(m.blocks||[]).filter(b=>b.quote).map(b=>`“${b.quote}”${b.source?` — ${b.source}`:''}`);
-    return `${i+1}. ${[m.text,...links,...files,...quotes].filter(Boolean).join(' / ')||t('자료')}`;};
+  // In the text a material reads as what the team wrote about it, then what it is; the list at the end only says where it is.
+  const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=(e.usage||m.text||'').trim(),what=m.blocks?.map(b=>b.preview?.title||b.name||b.file?.name||b.quote).find(Boolean)?.trim();
+    return `- ${kind?`**${t(kind.label)}**: `:''}${said&&what&&said!==what?`${said} (${what})`:said||what||t('자료')} ${cite(m)}`;};
+  // A page's description is cut to its first sentence, enough to say what the page is.
+  const brief=text=>{const first=text.trim().split(/(?<=[.!?。])\s/)[0];return first.length>100?first.slice(0,99)+'…':first;};
+  const reference=(m,i)=>{const links=(m.blocks||[]).filter(b=>b.kind==='link'&&b.url).map(b=>`[${b.preview?.title||b.name||b.preview?.site||b.url}](${b.url})${b.preview?.description?` — ${brief(b.preview.description)}`:''}`),files=(m.blocks||[]).filter(b=>b.file).map(b=>`${b.file.name} (${t('첨부 파일')})`),quotes=(m.blocks||[]).filter(b=>b.quote).map(b=>`“${b.quote}”${b.source?` — ${b.source}`:''}`);
+    return `${i+1}. ${[...links,...files,...quotes].join(' / ')||m.text||t('자료')}`;};
+  // A slide's own text sits under the slide heading, so its headings start one level below it.
+  const demote=text=>{const levels=[...text.matchAll(/^(#{1,6})\s/gm)].map(m=>m[1].length),shift=levels.length?Math.max(0,3-Math.min(...levels)):0;return shift?text.replace(/^(#{1,6})(?=\s)/gm,h=>'#'.repeat(Math.min(6,h.length+shift))):text;};
   // What earlier slides established, for an empty 마무리 slide to sum up.
-  const summary=upto=>{const said=outline.sections.slice(0,upto).flatMap(s=>s.nodeIds.map(node)).filter(n=>n&&['problem','solution','effect'].includes(role(n))&&!n.decision?.status==='rejected');
+  const summary=upto=>{const said=outline.sections.slice(0,upto).flatMap(s=>s.nodeIds.map(node)).filter(n=>n&&['problem','solution','effect'].includes(role(n))&&n.decision?.status!=='rejected');
     return ['problem','solution','effect'].map(r=>said.filter(n=>role(n)===r)).filter(l=>l.length).map(l=>`- **${t(slideLabel(role(l[0])))}**: ${l.map(n=>n.content.trim().replace(/[.]$/,'')).join(' / ')}`);};
   const slideLabel=r=>({problem:'문제',solution:'해결 방법',effect:'기대효과'})[r];
   outline.sections.forEach((section,i)=>{
     const kind=slideKind(kinds[i]);
-    lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}`);if(kind)lines.push('',`*${t('슬라이드 목적')}: ${t(kind.label)}*`);
+    lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}${kind?` (${t(kind.label)})`:''}`);
     const nodes=section.nodeIds.map(node).filter(Boolean),attached=(section.sourceIds||[]).map(id=>sources.find(s=>s.id===id)).filter(Boolean);
     // Materials put on the slide itself follow its text, each with what it is linked to.
     // A material already quoted under one of this slide's nodes is not repeated.
@@ -56,7 +61,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],ques
     // 예상 질문 kept in 자료실 close the slide as the questions to prepare for, not as supporting material.
     const asked=own.filter(s=>s.material.question),plain=own.filter(s=>!s.material.question);
     const extra=()=>{if(plain.length)lines.push('',...plain.map(s=>material({material:s.material})+(s.uses?.length?` _(${t('관련')}: ${s.uses.map(u=>quote(u.content||'')).join(', ')})_`:'')));
-      if(section.memo?.trim())lines.push('',section.memo.trim());
+      if(section.memo?.trim())lines.push('',demote(section.memo.trim()));
       if(asked.length)lines.push('',`**${t('예상 질문')}**`,'',...asked.map(s=>`- ${String(s.material.text||'').trim()}`));};
     if(!nodes.length){
       if(kind?.id==='title'&&title&&title.trim()!==section.title.trim())lines.push('',title);
