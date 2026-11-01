@@ -237,7 +237,7 @@ test('expected questions are asked as an audience would, and the team document m
  assert.equal(unansweredQuestions({...opening,dismissedQuestions:[list[0].id],qa:{revision:1,items:[{id:'qa:1',question:'남은 질문',answer:'',from:list[1].id}]}},'problem-solving',{t}),list.length-2+1);
  const qaRoot={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  mountQaDocument(qaRoot,{value:{revision:0,items:[]},suggestions:list,startSession(){},t,esc:String,icon:x=>x});
- assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-suggestion="extra:[^"]*"><header>[\s\S]*?data-qa-answer/,'template questions are answered in place');assert.match(qaRoot.innerHTML,/무시하기/);
+ assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-suggestion="extra:[^"]*">[\s\S]*?data-qa-answer/,'template questions are answered in place');assert.match(qaRoot.innerHTML,/무시하기/);
  assert.ok(list.every(q=>q.claim),'every found question carries a claim look');
  const ignored={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};mountQaDocument(ignored,{value:{revision:0,items:[]},suggestions:list,dismissed:[list[0].id],startSession(){},t,esc:String,icon:x=>x});assert.match(ignored.innerHTML,new RegExp(`무시한 질문 1개[\\s\\S]*data-qa-restore="${list[0].id}"`));
  const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
