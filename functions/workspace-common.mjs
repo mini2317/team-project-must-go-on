@@ -138,7 +138,7 @@ export const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(proje
 export function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 export async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='text.structure'?15:action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=action==='text.structure'?15:action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest','schedule.review'].includes(action)?5:['evidence.classify','slides.classify','links.preview'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');

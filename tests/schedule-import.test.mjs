@@ -34,7 +34,7 @@ test('a real PDF is read in the file order of its lines, and nothing is added wi
   await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:last.id},checked:true}});
   assert.deepEqual([add.disabled,add.textContent],[false,'1개 넣기'],'the add button follows the ticks without redrawing the list');
   await hostHandlers.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}});
-  assert.deepEqual(added,[{title:'최종 발표',date:'2026-12-08'}]);assert.equal(host.innerHTML,'');
+  assert.deepEqual(added,[{title:'최종 발표',date:'2026-12-08',checks:[]}]);assert.equal(host.innerHTML,'');
 });
 test('a PDF without text says it cannot be read',async()=>{
   const handlers={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},host={innerHTML:'',querySelector:sel=>sel==='dialog'?{showModal(){},close(){}}:body,addEventListener(){}};
@@ -66,4 +66,21 @@ test('PDF selection survives an asynchronous save failure and prevents duplicate
  await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[{}],dataset:{}}});await handlers.change({target:{hasAttribute:()=>false,dataset:{importPick:'candidate:0'},checked:true}});
  const click=()=>clicks.click({target:{closest:()=>({hasAttribute:n=>n==='data-import-add'})}}),pending=click();await click();assert.equal(calls,1);finish('다시 연결해 주세요.');await pending;assert.match(body.innerHTML,/다시 연결해 주세요/);assert.match(body.innerHTML,/data-import-pick="candidate:0" checked/);assert.equal(dialog.open,true);
  const retry=click();finish();await retry;assert.equal(calls,2);assert.equal(dialog.open,false);assert.equal(host.innerHTML,'');
+});
+
+test('D206: Jev sets aside dates unrelated to the project, pre-picks the rest with goals, and the goals stay editable',async()=>{
+  const buf=await readFile(new URL('./fixtures/class-handout.pdf',import.meta.url)),file={arrayBuffer:async()=>buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)};
+  const handlers={},hostHandlers={},body={innerHTML:'',addEventListener:(n,fn)=>handlers[n]=fn,querySelector:()=>null},dialog={showModal(){},close(){}};
+  const host={innerHTML:'',querySelector:sel=>sel==='dialog'?dialog:body,addEventListener:(n,fn)=>hostHandlers[n]=fn};
+  let asked;const added=[];
+  mountScheduleImport(host,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:n=>`[${n}]`,today,read:readPdfLines,onAdd:events=>added.push(...events),review:async events=>{asked=events;return {items:events.map(e=>({id:e.id,keep:/발표/.test(e.title),checks:/최종 발표/.test(e.title)?['slides','solution']:[]}))};}});
+  await handlers.change({target:{hasAttribute:n=>n==='data-import-file',files:[file],dataset:{}}});
+  assert.ok(asked.length>0&&asked.every(e=>typeof e.id==='string'&&e.title&&typeof e.line==='string'),'each found date goes to Jev with its source line');
+  assert.match(body.innerHTML,/프로젝트와 관련 없어 보이는 일정 \d+개/,'the rest are folded away');
+  const final=asked.find(e=>e.title==='최종 발표');assert.match(body.innerHTML,new RegExp(`data-import-pick="${final.id}" checked`),'kept dates are pre-picked');
+  assert.match(body.innerHTML,new RegExp(`data-import-check="slides" data-import-id="${final.id}" aria-pressed="true"`));
+  const button={dataset:{importCheck:'slides',importId:final.id},setAttribute(){},hasAttribute:()=>false};await hostHandlers.click({target:{closest:()=>button}});
+  await hostHandlers.click({target:{closest:()=>({dataset:{},hasAttribute:n=>n==='data-import-add'})}});
+  assert.deepEqual(added.find(e=>e.title==='최종 발표').checks,['solution'],'a goal toggled off is not added');
+  assert.ok(added.every(e=>/발표/.test(e.title)),'set-aside dates are not added unless picked');
 });

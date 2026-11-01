@@ -88,7 +88,10 @@ export function mountProjectData(root,{projectName='',kind,integrated=false,owne
    e.stopPropagation();const source=sources.find(s=>s.material.blocks.some(b=>b.file?.path===el.dataset.id)),block=source?.material.blocks.find(b=>b.file?.path===el.dataset.id);if(!block)return;
    mountImageEditor(root,{file:block.file,load:()=>imageUrl(block.file.path),upload,t,esc,icon,apply:async file=>{const material=structuredClone(source.material);material.blocks.find(b=>b.file?.path===block.file.path).file=file;const result=await saveSource({sourceId:source.id,expectedRevision:source.revision,material:{text:material.text||'',blocks:material.blocks}});sources=result.resources;render();}});return;
   }
-  if(el.hasAttribute('data-event-import')){mountScheduleImport(root.querySelector('[data-schedule-import]'),{t,esc,icon,onAdd:async events=>{const next=structuredClone(draft);next.events=addEvents(next.events,events);if(!await commitBoard(next,{importing:true}))return error;}});return;}
+  if(el.hasAttribute('data-event-import')){mountScheduleImport(root.querySelector('[data-schedule-import]'),{t,esc,icon,onAdd:async events=>{const next=structuredClone(draft),before=new Set(next.events.map(e=>e.id));next.events=addEvents(next.events,events);
+   // Goals Jev suggested for an imported date are saved as that date's goals (at most 10 goals in all).
+   next.goals=[...(next.goals||[])];for(const e of next.events.filter(e=>!before.has(e.id))){const picked=events.find(x=>x.date===e.date&&x.title.trim()===e.title);if(picked?.checks?.length&&next.goals.length<10)next.goals.push({id:'plan:'+crypto.randomUUID(),kind:'purpose',title:picked.checks.map(type=>GOAL_TOPICS[type]).join(', ').slice(0,100),eventId:e.id,checks:picked.checks.map(type=>({type,required:true,scope:'all'}))});}
+   if(!await commitBoard(next,{importing:true}))return error;}});return;}
   if(el.dataset.goalEdit){editGoal(el.dataset.goalEdit);return;}if(el.dataset.goalAdd){editGoal(null,el.dataset.goalAdd);return;}
   if(el.hasAttribute('data-schedule-cancel')){scheduleEditor=null;error='';render();return;}
   if(el.hasAttribute('data-schedule-remove')){await removeScheduleItem();return;}

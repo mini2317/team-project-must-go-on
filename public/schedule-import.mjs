@@ -1,7 +1,9 @@
 // PDF 일정 가져오기: reads the text of a class handout (OT, 강의계획서) in the browser and lists date candidates; nothing is
-// added until the person picks them. Rules only (date patterns, lines rebuilt from text positions), no model. The file is
-// not uploaded. A scanned PDF has no text to read and says so.
+// added until the person picks them. Dates come from rules (date patterns, lines rebuilt from text positions). The file is
+// not uploaded. A scanned PDF has no text to read and says so. Finding dates is rules only; Jev then only suggests which
+// dates matter to the project and what each should reach (D206).
 import {validDate} from '../functions/schedule.mjs';
+import {GOAL_TOPICS,GOAL_ICONS} from '../functions/goal-planning.mjs';
 
 const pad=n=>String(n).padStart(2,'0'),iso=(y,m,d)=>`${y}-${pad(m)}-${pad(d)}`;
 const shift=(date,days)=>{const [y,m,d]=date.split('-').map(Number),t=new Date(Date.UTC(y,m-1,d+days));return iso(t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate());};
@@ -93,40 +95,54 @@ export async function readPdfLines(file,{maxPages=40}={}){
   return pages;
 }
 
-// The dialog: pick a PDF, see the dates found with the line each came from, fix names or dates, tick the ones to add.
-export function mountScheduleImport(host,{t,esc,icon,onAdd,read=readPdfLines,today=new Date()}){
-  let state={stage:'pick'},pages=[],termStart='',candidates=[],addError='',adding=false;const picked=new Set();
+// The dialog: pick a PDF, and Jev sets aside dates that are not project milestones and suggests the state each kept date
+// should reach (D206). Everything stays editable: names, dates, goals, and which ones to add.
+export function mountScheduleImport(host,{t,esc,icon,onAdd,read=readPdfLines,review=events=>import('./account.mjs').then(m=>m.callWorkspace('schedule.review',{events})),today=new Date()}){
+  let state={stage:'pick'},pages=[],termStart='',candidates=[],addError='',adding=false,reviewed=false;const picked=new Set(),aside=new Set(),edits=new Map();
   host.innerHTML=`<dialog class="schedule-import" aria-labelledby="schedule-import-title"><header><h3 id="schedule-import-title">${t('PDF에서 일정 가져오기')}</h3><button type="button" class="icon-button" data-import-close aria-label="${t('닫기')}">${icon('close')}</button></header><div data-import-body></div></dialog>`;
   const dialog=host.querySelector('dialog'),body=host.querySelector('[data-import-body]');
   // Shown in date order, so each month appears once; undated (week-only) ones come last.
-  const refresh=()=>{candidates=scheduleCandidates(pages,{today,termStart}).map(c=>({...c,...(edits.get(c.id)||{})})).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));};const edits=new Map();
+  const refresh=()=>{candidates=scheduleCandidates(pages,{today,termStart}).map(c=>({checks:[],...c,...(edits.get(c.id)||{})})).sort((a,b)=>(a.date||'9').localeCompare(b.date||'9'));};
   const month=c=>c?(c.date?c.date.slice(5,7):''):undefined;
+  const goals=c=>`<div class="schedule-import-goals" role="group" aria-label="${t('이번 일정에서 어떤 상태에 도달하고 싶나요?')}">${Object.entries(GOAL_TOPICS).filter(([type])=>type!=='custom').map(([type,label])=>`<button type="button" data-import-check="${type}" data-import-id="${c.id}" aria-pressed="${c.checks.includes(type)}" title="${t(label)}">${icon(GOAL_ICONS[type])}<span>${t(label)}</span></button>`).join('')}</div>`;
+  const row=(c,i,list)=>`${month(c)!==month(list[i-1])?`<li class="schedule-import-month" aria-hidden="true">${month(c)?t('{m}월',{m:+month(c)}):t('날짜 미정')}</li>`:''}<li class="schedule-import-row${picked.has(c.id)?' is-picked':''}"><input type="checkbox" data-import-pick="${c.id}" ${picked.has(c.id)?'checked':''} ${c.date?'':'disabled'} aria-label="${t('넣기')}"><input type="date" data-import-date="${c.id}" value="${esc(c.date)}" aria-label="${t('날짜')}"><div class="schedule-import-what"><input data-import-title="${c.id}" value="${esc(c.title)}" maxlength="100" placeholder="${t('일정 이름')}" aria-label="${t('일정 이름')}"><small>${t('{page}쪽',{page:c.page})} / ${c.parent?`${esc(c.parent)} › `:''}${esc(c.line.length>120?c.line.slice(0,120)+'…':c.line)}</small></div>${goals(c)}</li>`;
   function render(){
     const close=host.querySelector('[data-import-close]');if(close)close.disabled=adding;
-    if(state.stage==='pick'||state.stage==='reading'||state.stage==='error')return body.innerHTML=`<p>${t('수업 안내(OT)나 강의계획서 PDF에서 날짜를 찾아요. 파일은 이 브라우저에서만 읽고 올리지 않아요.')}</p><label class="schedule-import-pick">${icon('file')} ${t(state.stage==='reading'?'읽는 중…':'PDF 고르기')}<input type="file" accept="application/pdf,.pdf" data-import-file ${state.stage==='reading'?'disabled':''}></label>${state.stage==='error'?`<p class="schedule-import-note" role="alert">${esc(state.message)}</p>`:''}`;
-    const weekly=candidates.filter(c=>c.week),ready=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim());
-    body.innerHTML=`${weekly.length?`<label class="schedule-import-term"><span>${t('날짜 대신 주차로만 적힌 일정이 {n}개 있어요. 1주차 시작일을 정하면 날짜로 바꿔요.',{n:weekly.length})}</span><input type="date" data-import-term value="${esc(termStart)}" aria-label="${t('1주차 시작일')}"></label>`:''}${candidates.length?`<div class="schedule-import-tools"><span>${t('{n}개 찾음',{n:candidates.length})}</span><button type="button" class="text" data-import-all>${t(candidates.every(c=>picked.has(c.id))?'모두 해제':'모두 선택')}</button></div><ol class="schedule-import-list">${candidates.map((c,i)=>`${month(c)!==month(candidates[i-1])?`<li class="schedule-import-month" aria-hidden="true">${month(c)?t('{m}월',{m:+month(c)}):t('날짜 미정')}</li>`:''}<li${picked.has(c.id)?' class="is-picked"':''}><input type="checkbox" data-import-pick="${c.id}" ${picked.has(c.id)?'checked':''} ${c.date?'':'disabled'} aria-label="${t('넣기')}"><input type="date" data-import-date="${c.id}" value="${esc(c.date)}" aria-label="${t('날짜')}"><input data-import-title="${c.id}" value="${esc(c.title)}" maxlength="100" placeholder="${t('일정 이름')}" aria-label="${t('일정 이름')}"><small>${t('{page}쪽',{page:c.page})} / ${c.parent?`${esc(c.parent)} › `:''}${esc(c.line.length>90?c.line.slice(0,90)+'…':c.line)}</small></li>`).join('')}</ol>`:`<p class="schedule-import-note">${t('날짜를 찾지 못했어요.')}</p>`}${addError?`<p class="schedule-import-note" role="alert">${esc(addError)}</p>`:''}<footer><button type="button" data-import-close>${t('취소')}</button><button type="button" class="primary" data-import-add ${ready.length&&!adding?'':'disabled'}>${t('{n}개 넣기',{n:ready.length})}</button></footer>`;
+    if(state.stage==='reading'||state.stage==='reviewing')return body.innerHTML=`<div class="schedule-import-loading" role="status"><span class="spinner" aria-hidden="true"></span><p>${t(state.stage==='reading'?'PDF를 읽고 있어요.':'프로젝트 일정과 목표를 고르고 있어요.')}</p></div>`;
+    if(state.stage==='pick'||state.stage==='error')return body.innerHTML=`<p>${t('수업 안내(OT)나 강의계획서 PDF에서 날짜를 찾아요. 파일은 이 브라우저에서만 읽고 올리지 않아요.')}</p><label class="schedule-import-pick">${icon('file')} ${t('PDF 고르기')}<input type="file" accept="application/pdf,.pdf" data-import-file></label>${state.stage==='error'?`<p class="schedule-import-note" role="alert">${esc(state.message)}</p>`:''}`;
+    const weekly=candidates.filter(c=>c.week),main=candidates.filter(c=>!aside.has(c.id)),rest=candidates.filter(c=>aside.has(c.id)),ready=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim());
+    body.innerHTML=`${weekly.length?`<label class="schedule-import-term"><span>${t('날짜 대신 주차로만 적힌 일정이 {n}개 있어요. 1주차 시작일을 정하면 날짜로 바꿔요.',{n:weekly.length})}</span><input type="date" data-import-term value="${esc(termStart)}" aria-label="${t('1주차 시작일')}"></label>`:''}${candidates.length?`<div class="schedule-import-tools"><span>${reviewed?t('프로젝트 일정 {n}개를 골랐어요. 목표는 날짜마다 바꿀 수 있어요.',{n:main.length}):t('{n}개 찾음',{n:candidates.length})}</span><button type="button" class="text" data-import-all>${t(main.filter(c=>c.date).every(c=>picked.has(c.id))?'모두 해제':'모두 선택')}</button></div><div class="schedule-import-scroll"><ol class="schedule-import-list">${main.map(row).join('')}</ol>${rest.length?`<details class="schedule-import-aside"><summary>${icon('next')}<span>${t('프로젝트와 관련 없어 보이는 일정 {n}개',{n:rest.length})}</span></summary><ol class="schedule-import-list">${rest.map(row).join('')}</ol></details>`:''}</div>`:`<p class="schedule-import-note">${t('날짜를 찾지 못했어요.')}</p>`}${state.notice?`<p class="schedule-import-note">${esc(state.notice)}</p>`:''}${addError?`<p class="schedule-import-note" role="alert">${esc(addError)}</p>`:''}<footer><button type="button" data-import-close>${t('취소')}</button><button type="button" class="primary" data-import-add ${ready.length&&!adding?'':'disabled'}>${t('{n}개 넣기',{n:ready.length})}</button></footer>`;
     if(adding)body.querySelectorAll?.('input,button').forEach(el=>el.disabled=true);
+  }
+  // Jev reads the found dates once; a failure leaves every date in the list for the person to pick.
+  async function ask(){
+    const list=candidates.slice(0,40);if(!list.length)return;state={stage:'reviewing'};render();
+    try{const {items}=await review(list.map(c=>({id:c.id,title:c.title.slice(0,100)||t('일정'),line:c.line.slice(0,300)})));
+      for(const r of items){if(!r.keep){aside.add(r.id);continue;}edits.set(r.id,{...edits.get(r.id),checks:r.checks});const c=candidates.find(c=>c.id===r.id);if(c?.date)picked.add(r.id);}
+      reviewed=true;state={stage:'list'};}
+    catch{state={stage:'list',notice:t('자동으로 고르지 못했어요. 넣을 일정을 직접 골라 주세요.')};}
+    refresh();render();
   }
   body.addEventListener('change',async e=>{
     if(e.target.hasAttribute('data-import-file')){const file=e.target.files?.[0];if(!file)return;state={stage:'reading'};render();if(!dialog.open)dialog.showModal?.();
       try{pages=await read(file);if(!pages.some(lines=>lines.length)){state={stage:'error',message:t('글자를 읽을 수 없는 PDF예요. 스캔한 문서는 가져올 수 없어요.')};return render();}
         // A 개강 date in the file is the first guess for week 1; it can be changed.
-        state={stage:'list'};refresh();termStart=candidates.find(c=>/개강/.test(c.title)&&c.date)?.date||'';refresh();render();}
+        refresh();termStart=candidates.find(c=>/개강/.test(c.title)&&c.date)?.date||'';refresh();await ask();}
       catch{state={stage:'error',message:t('PDF를 읽지 못했어요.')};render();}return;}
     if(e.target.hasAttribute('data-import-term')){termStart=e.target.value;refresh();render();return;}
     // Ticking updates the row and the add button in place, so a scrolled list stays where it is.
     const id=e.target.dataset.importPick;if(id){if(e.target.checked)picked.add(id);else picked.delete(id);e.target.closest?.('li')?.classList.toggle('is-picked',e.target.checked);sync();return;}
     if(e.target.dataset.importDate){const id=e.target.dataset.importDate;edits.set(id,{...edits.get(id),date:e.target.value});refresh();render();}
   });
-  const sync=()=>{const add=body.querySelector('[data-import-add]'),all=body.querySelector('[data-import-all]');if(add){const n=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim()).length;add.disabled=!n;add.textContent=t('{n}개 넣기',{n});}if(all)all.textContent=t(candidates.filter(c=>c.date).every(c=>picked.has(c.id))?'모두 해제':'모두 선택');};
+  const sync=()=>{const add=body.querySelector('[data-import-add]'),all=body.querySelector('[data-import-all]');if(add){const n=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim()).length;add.disabled=!n;add.textContent=t('{n}개 넣기',{n});}if(all)all.textContent=t(candidates.filter(c=>!aside.has(c.id)&&c.date).every(c=>picked.has(c.id))?'모두 해제':'모두 선택');};
   body.addEventListener('input',e=>{const id=e.target.dataset.importTitle;if(!id)return;edits.set(id,{...edits.get(id),title:e.target.value});const c=candidates.find(c=>c.id===id);if(c)c.title=e.target.value;sync();});
   dialog.addEventListener?.('cancel',e=>{if(adding)e.preventDefault();});
   host.addEventListener('click',async e=>{
     const el=e.target.closest?.('button');if(!el||adding)return;
     if(el.hasAttribute('data-import-close')){dialog.close();host.innerHTML='';return;}
-    if(el.hasAttribute('data-import-all')){const all=candidates.filter(c=>c.date).every(c=>picked.has(c.id));for(const c of candidates)if(c.date){if(all)picked.delete(c.id);else picked.add(c.id);}render();return;}
-    if(el.hasAttribute('data-import-add')){const events=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim()).map(c=>({title:c.title.trim(),date:c.date}));if(!events.length)return;adding=true;addError='';render();try{const error=await onAdd(events);if(typeof error==='string')addError=error;else{if(dialog.open)dialog.close();host.innerHTML='';}}catch(err){addError=err.message;}finally{adding=false;if(addError)render();}}
+    if(el.dataset?.importCheck){const c=candidates.find(c=>c.id===el.dataset.importId);if(!c)return;const checks=c.checks.includes(el.dataset.importCheck)?c.checks.filter(x=>x!==el.dataset.importCheck):[...c.checks,el.dataset.importCheck];c.checks=checks;edits.set(c.id,{...edits.get(c.id),checks});el.setAttribute('aria-pressed',String(checks.includes(el.dataset.importCheck)));return;}
+    if(el.hasAttribute('data-import-all')){const list=candidates.filter(c=>!aside.has(c.id)&&c.date),all=list.every(c=>picked.has(c.id));for(const c of list){if(all)picked.delete(c.id);else picked.add(c.id);}render();return;}
+    if(el.hasAttribute('data-import-add')){const events=candidates.filter(c=>picked.has(c.id)&&c.date&&c.title.trim()).map(c=>({title:c.title.trim(),date:c.date,checks:[...c.checks]}));if(!events.length)return;adding=true;addError='';render();try{const error=await onAdd(events);if(typeof error==='string')addError=error;else{if(dialog.open)dialog.close();host.innerHTML='';}}catch(err){addError=err.message;}finally{adding=false;if(addError)render();}}
   });
   // The file picker opens at once; the dialog shows only once a file is chosen (or to retry after a failure).
   render();const input=body.querySelector?.('[data-import-file]');

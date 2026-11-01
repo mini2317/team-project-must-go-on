@@ -1816,5 +1816,15 @@
   "채택한 카드에만 확인할 내용을 남길 수 있어요.": "Only adopted cards can carry something to check.",
   "회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.": "Adopted in a meeting with a note that it needs checking.",
   "팀의 답변": "Our answer",
-  "답변을 적어 주세요.": "Write the answer."
+  "답변을 적어 주세요.": "Write the answer.",
+  "아직 일정이 없어요. 직접 추가하거나 강의계획서 PDF에서 가져올 수 있어요.": "No dates yet. Add one or import them from a syllabus PDF.",
+  "날짜마다 그때까지 도달하고 싶은 상태를 골라요. 일정은 나중에 추가해도 괜찮아요.": "For each date, pick the state you want to reach by then. You can add dates later.",
+  "PDF를 읽고 있어요.": "Reading the PDF.",
+  "프로젝트 일정과 목표를 고르고 있어요.": "Picking project dates and goals.",
+  "프로젝트 일정 {n}개를 골랐어요. 목표는 날짜마다 바꿀 수 있어요.": "Picked {n} project dates. You can change the goals for each date.",
+  "프로젝트와 관련 없어 보이는 일정 {n}개": "{n} dates that look unrelated to the project",
+  "자동으로 고르지 못했어요. 넣을 일정을 직접 골라 주세요.": "Could not pick automatically. Choose the dates to add.",
+  "가져온 일정을 확인해 주세요.": "Check the imported dates.",
+  "일정을 살펴보지 못했어요. 직접 골라 주세요.": "Could not review the dates. Choose them yourself.",
+  "일정 검토 결과를 확인하지 못했어요.": "Could not read the date review."
 }

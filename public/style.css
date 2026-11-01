@@ -1897,3 +1897,37 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 .rebuttal-item>div{flex:1;min-width:0;display:grid;gap:4px}.rebuttal-item p{margin:0;font-size:14px;line-height:1.55;color:#2f3a52}
 .rebuttal-state{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#7a8499}.rebuttal-state .icon{width:13px;height:13px}.rebuttal-state.is-started{color:#8a5212}
 .rebuttal-tools .icon-button{width:28px;height:28px;min-height:0}
+/* New project, 일정과 목표 (D206): a wide page; add and import side by side on top; each date a card; a plain empty state. */
+.purpose-editor{max-width:920px}
+.purpose-intro{margin:6px 0 0;font-size:15px;line-height:1.6;color:#68758b}
+.purpose-dates{margin-top:8px;padding-top:0;border-top:0;display:grid;gap:12px}
+.purpose-date-tools{display:flex;flex-wrap:wrap;gap:8px}
+.purpose-dates .purpose-tool{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border:1px solid #d5dbe6;border-radius:9px;background:#fff;font-size:14px;font-weight:600;color:#33415b}.purpose-dates .purpose-tool:hover{background:#f4f6fa}
+.creation-dates-empty{display:flex;align-items:center;gap:12px;padding:22px 20px;border:1.5px dashed #d5dbe6;border-radius:12px;background:#fbfcfe;color:#68758b}.creation-dates-empty .icon{width:22px;height:22px;flex:none}.creation-dates-empty p{margin:0;font-size:14px;line-height:1.6}
+.creation-date-goal{padding:18px 20px 20px;border:1px solid #e1e5ed!important;border-radius:12px;background:#fff}
+.creation-date-goal h4{margin:4px 0 10px;font-size:14px;font-weight:650;color:#4c5870}
+.purpose-editor>footer{margin-top:24px}
+/* PDF import (D206): uses the laptop width, one row per date (pick, date, name and source, goals), a plain loader. */
+.schedule-import,.project-home dialog.schedule-import{width:min(1120px,calc(100vw - 48px));max-width:none;max-height:min(88dvh,900px);padding:24px 28px;flex-direction:column}
+.schedule-import[open],.project-home dialog.schedule-import[open]{display:flex}
+.schedule-import>[data-import-body]{display:flex;flex-direction:column;min-height:0;flex:1}
+.schedule-import-loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:220px}.schedule-import-loading p{margin:0;font-size:15px;color:#5f6b80}
+.spinner{width:28px;height:28px;border:3px solid #e1e5f3;border-top-color:#5865d8;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+.schedule-import-tools{margin-bottom:10px;font-size:14px}
+.schedule-import-scroll{min-height:0;flex:1;overflow:auto;padding-right:4px}
+.schedule-import-scroll .schedule-import-list{max-height:none;overflow:visible}
+.schedule-import-list li.schedule-import-row{grid-template-columns:auto 160px minmax(220px,1fr) auto;align-items:start;gap:10px 14px;padding:12px 14px}
+.schedule-import-row>input[type=checkbox]{margin-top:10px}
+.schedule-import-what{display:grid;gap:4px;min-width:0}.schedule-import-what small{grid-column:auto!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.schedule-import-goals{display:flex;flex-wrap:wrap;gap:4px;max-width:420px}
+.schedule-import-goals button{display:inline-flex;align-items:center;gap:4px;min-height:0;height:30px;padding:0 9px;border:1px solid #e1e5ed;border-radius:7px;background:#fff;font-size:12.5px;color:#68758b}
+.schedule-import-goals button .icon{width:14px;height:14px}
+.schedule-import-goals button[aria-pressed=true]{border-color:#9aa6ef;background:#eef0fd;color:#3d4fb5;font-weight:600}
+.schedule-import-aside{margin-top:14px}
+.schedule-import-aside>summary{display:inline-flex;align-items:center;gap:6px;padding:6px 8px 6px 4px;border-radius:8px;font-size:13px;font-weight:550;color:#5d6880;list-style:none;cursor:pointer}.schedule-import-aside>summary::-webkit-details-marker{display:none}
+.schedule-import-aside>summary .icon{width:14px;height:14px;transition:transform .15s}.schedule-import-aside[open]>summary .icon{transform:rotate(90deg)}
+.schedule-import-aside .schedule-import-list{margin-top:8px;opacity:.85}
+@media(max-width:900px){.schedule-import-list li.schedule-import-row{grid-template-columns:auto 150px minmax(0,1fr)}.schedule-import-goals{grid-column:2/-1;max-width:none}}
+@media(max-width:600px){.schedule-import{padding:18px}.schedule-import-list li.schedule-import-row{grid-template-columns:auto minmax(0,1fr)}.schedule-import-row>input[type=date],.schedule-import-what,.schedule-import-goals{grid-column:2}}
+@media(min-width:1100px){.schedule-import-goals{flex-wrap:nowrap;max-width:none}}

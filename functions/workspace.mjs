@@ -28,7 +28,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -52,6 +52,17 @@ async function executeWorkspace(request,db,services={}) {
     // The page is fetched by the server only for members, and only when it is public; a page that cannot be read is no preview, not an error.
     try{const preview=await (services.linkPreview||fetchLinkPreview)(input.url);return {preview:preview?{url:input.url,...preview}:null};}
     catch(err){if(err instanceof LinkPreviewError&&err.reason==='blocked')error('invalid-argument','공개된 링크만 미리 볼 수 있어요.');return {preview:null};}
+  }
+  // PDF import review (D206): which found dates are project milestones and what state each needs. Suggestions only; nothing is saved.
+  if(action==='schedule.review'){
+    object(input,['projectId','events']);const ref=input.projectId===undefined?null:db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    if(ref){const p=(await ref.get()).data();joined(p,uid);}else onboard((await profileRef.get()).data());
+    if(!Array.isArray(input.events)||!input.events.length||input.events.length>40||input.events.some(e=>!e||typeof e!=='object'||Object.keys(e).some(k=>!['id','title','line'].includes(k))||typeof e.id!=='string'||!/^[\w:.-]{1,60}$/.test(e.id)||typeof e.title!=='string'||!e.title.trim()||e.title.length>100||e.line!==undefined&&(typeof e.line!=='string'||e.line.length>300))||new Set(input.events.map(e=>e.id)).size!==input.events.length)error('invalid-argument','가져온 일정을 확인해 주세요.');
+    if(!services.reviewSchedule)error('failed-precondition','일정을 살펴보지 못했어요. 직접 골라 주세요.');
+    let result;try{result=await services.reviewSchedule(input.events.map(e=>({id:e.id,title:e.title.trim(),line:e.line||''})));}catch{error('unavailable','일정을 살펴보지 못했어요. 직접 골라 주세요.');}
+    const types=['problem','solution','implementation','feasibility','slides'];
+    if(!Array.isArray(result?.items)||result.items.length!==input.events.length||result.items.some((r,i)=>r.id!==input.events[i].id||typeof r.keep!=='boolean'||!Array.isArray(r.checks)||r.checks.some(c=>!types.includes(c))))error('internal','일정 검토 결과를 확인하지 못했어요.');
+    return {items:result.items};
   }
   if(action==='goals.suggest'){
     object(input,['projectId','title']);const title=required(input.title,'목적',100),ref=input.projectId===undefined?null:db.doc(`tmgo_projects/${projectId(input.projectId)}`);

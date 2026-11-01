@@ -59,3 +59,16 @@ test('schedule displays each selected goal with its matching icon without changi
  const value={events:[{id:'event:one',title:'발표',date:'2099-01-01'}],conditions:[],goals:[{id:'g',kind:'purpose',title:'해결할 문제, 발표 흐름, 핵심 기능 시연',eventId:'event:one',checks:[{type:'problem'},{type:'slides'},{type:'custom',text:'핵심 기능 시연'}]}]};
  for(const owner of [true,false]){const h=harness('board',{integrated:true,owner,value});assert.match(h.root.innerHTML,/\[problem\][\s\S]*해결할 문제[\s\S]*\[slides\][\s\S]*발표 흐름[\s\S]*\[edit\][\s\S]*핵심 기능 시연/);assert.equal((h.root.innerHTML.match(/data-goal-edit="g"/g)||[]).length,owner?1:0);}
 });
+
+test('D206: schedule review keeps project milestones, reads goals only for kept dates, and validates its input',async()=>{
+ const {reviewSchedule}=await import('../functions/schedule-review.mjs'),{handleWorkspace}=await import('../functions/workspace.mjs'),seen=[];
+ const fetcher=async(_,init)=>{const q=JSON.parse(init.body);seen.push(q);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:Object.fromEntries(Object.keys(q.questions).map(k=>[k,{type:'noul',noul:['keep:e1','slides:e1','problem:e1'].includes(k)?.9:.1}]))})};};
+ const events=[{id:'e1',title:'최종 발표',line:'15주차 최종 발표 (팀당 10분)'},{id:'e2',title:'TOPCIT 모집',line:'TOPCIT 추가점수 모집'}];
+ const r=await reviewSchedule(events,'key',fetcher);
+ assert.deepEqual(r.items,[{id:'e1',keep:true,checks:['problem','slides']},{id:'e2',keep:false,checks:[]}]);
+ assert.equal(seen.length,2);assert.ok(Object.keys(seen[1].questions).every(k=>k.endsWith(':e1')),'goals are asked only for kept dates');
+ const data=new Map([['tmgo_profiles/u',{completedAt:1}]]),db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,v)=>data.set(ref.path,v)})};
+ const call=input=>handleWorkspace({auth:{uid:'u'},data:{action:'schedule.review',expectedUid:'u',input}},db,{reviewSchedule:async e=>reviewSchedule(e,'key',fetcher)});
+ assert.deepEqual((await call({events})).items[0].checks,['problem','slides']);
+ await assert.rejects(call({events:[{id:'bad id!',title:'x'}]}),/확인/);await assert.rejects(call({events:[]}),/확인/);
+});
