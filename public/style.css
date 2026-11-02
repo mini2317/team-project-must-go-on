@@ -1993,3 +1993,5 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 [data-translate-aside][data-translation]::after{content:attr(data-translation);display:block;margin-top:2px;font-size:12px;font-weight:500;line-height:1.4;letter-spacing:0;color:#4453c4}
 h1[data-translation]::after{font-size:13px;margin-top:0}
 .team-member-heading h3>span[data-translation]{display:inline-block}
+.team-member-heading h3 .member-name{font-size:inherit;font-weight:inherit;color:inherit;margin:0;padding:0;background:none}
+.project-name-form>div[data-translation]{flex-wrap:wrap}.project-name-form>div[data-translation]::after{flex-basis:100%;margin-top:6px}
