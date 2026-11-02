@@ -244,3 +244,25 @@ test('two rapid node additions survive an in-flight slide save and its live echo
  const add=async id=>{for(const fn of handlers.click)await fn({target:{closest:q=>q==='button'?{dataset:{slideNode:id},hasAttribute:()=>false}:null}});};
  await add('a');const pending=c.flush();await add('b');c.receive({revision:2,sections:saved[0].value.sections});complete();await pending;assert.deepEqual(saved.map(x=>x.expectedRevision),[1,2]);assert.deepEqual(saved[1].value.sections[0].nodeIds,['a','b']);assert.equal(c.dirty(),false);
 });
+
+test('rebuttal context separates the question from a safely rendered original, including markdown titles',async()=>{
+ const {renderAgendaContext}=await import('../public/agenda-deck.mjs');
+ const card={id:'rebut:r',rebuts:true,title:'반박 대응',question:'<script>질문</script> 무엇을 바꾸나요?',source:'## 팀의 판단\n\n> 원래 설명\n\n- 비교 기준'},before=structuredClone(card);
+ const html=renderAgendaContext(card,ui,2);
+ assert.match(html,/rebuttal-question[\s\S]*&lt;script>/);assert.doesNotMatch(html,/<script>/);
+ assert.match(html,/<summary>[\s\S]*팀의 판단/);assert.match(html,/<h2>팀의 판단<\/h2>/);assert.match(html,/<blockquote>/);assert.doesNotMatch(html,/## 팀의 판단|agenda-rebuttal/);
+ assert.deepEqual(card,before,'reading the source does not rewrite it');
+ assert.match(renderAgendaContext({title:'검증',source:'## 기준'},ui,2),/안건 \{n\}[\s\S]*검증[\s\S]*기준/);
+});
+
+test('rebuttal preparation stays concise for saved prompts and keeps required validation and original answer text',async()=>{
+ const {formDraft,mountPreparationForm,formSubmission}=await import('../public/preparation-form.mjs');
+ const agenda={id:'rebut:r',rebuts:true,role:'solution',topology:'single-slot-v2',title:'반박 대응',source:'## 원래 글\n\n> 설명',question:'왜 필요한가요?',modes:{solution:'required'},prompts:{solution:{text:'오래된 긴 안내: ## 원래 글',hint:'방향을 실행할 방법을 검토하려고 필요해요.'}}};
+ const draft=formDraft(null,null,agenda),root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};let saved;
+ const c=mountPreparationForm(root,draft,{...ui,agenda,remember(){},save:async input=>{saved=input;return {answer:{revision:1}};}});
+ assert.match(root.innerHTML,/preparation-form is-rebuttal/);assert.match(root.innerHTML,/수정 제안/);assert.match(root.innerHTML,/채택한 제안이 현재 내용을 대신해요/);
+ assert.doesNotMatch(root.innerHTML,/오래된 긴 안내|방향을 실행할 방법|<h2>내 제안|1 \/ 1/);assert.match(root.innerHTML,/다른 제안 추가/);
+ assert.equal(await c.finish(),false);assert.equal(saved,undefined);assert.match(root.innerHTML,/aria-invalid="true"/);
+ draft.fields.solution='## 고친 글\n\n> 원문 인용\n\n- 근거';const expected=formSubmission(draft).answer;
+ assert.equal(await c.finish(),true);assert.equal(saved.answer,expected);assert.equal(draft.fields.solution,'## 고친 글\n\n> 원문 인용\n\n- 근거');assert.equal(agenda.source,'## 원래 글\n\n> 설명');assert.match(root.innerHTML,/<h2>고친 글<\/h2>/);assert.doesNotMatch(root.innerHTML,/맵에 이렇게 들어가요|다른 노드로 바꾸기/);c.dispose();
+});

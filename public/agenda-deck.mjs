@@ -1,10 +1,17 @@
 import {nodeTitle} from './node-preview.mjs';
+import {renderMarkdown} from './markdown-preview.mjs';
 import {weightTriangle,WEIGHT_LABELS} from './weight-triangle.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
 import {currentRecommendations,agendaConstraints} from '../functions/agendas.mjs';
 import {selected} from '../functions/goal-planning.mjs';
 import {isSolutionTopology,DISCUSSION_LOOKS,discussionLook,discussionDefinition,KINEXIN,HISTRON} from '../functions/project-types.mjs';
 const look=card=>DISCUSSION_LOOKS[discussionLook(card)];
+// Keep the question visible and the full source available without putting either into the input label.
+export function renderAgendaContext(card,{t,esc,icon},number){
+ if(!card)return '';
+ if(card.rebuts)return `<section class="agenda-context rebuttal-context discussion-look-rebut"><header><span class="discussion-mark" aria-hidden="true">${icon(DISCUSSION_LOOKS.rebut.icon)}</span><h3>${esc(t(card.title))}</h3></header><div class="rebuttal-question"><strong>${t('반박 질문')}</strong><p data-content-text>${esc(card.question||'')}</p></div>${card.source?`<details class="rebuttal-source"><summary><span>${t('검토할 내용')}</span><strong data-content-text>${esc(nodeTitle(card.source))}</strong></summary><article class="markdown-body" data-content-text>${renderMarkdown(card.source)}</article></details>`:''}</section>`;
+ return `<div class="agenda-context">${number?`<span>${t('안건 {n}',{n:number})}</span>`:''}<h3>${t(card.title)}</h3>${card.source?`<p>${esc(nodeTitle(card.source))}</p>`:''}</div>`;
+}
 const excerpt=nodeTitle;
 export function agendaReason(card,opening,{t,content=value=>value}){
  const source=card.source?content(excerpt(card.source)):'';let state,action;
