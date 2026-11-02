@@ -12,7 +12,8 @@ import {liveMirror} from './live.mjs';
 import {defineSecret} from 'firebase-functions/params';
 import {recommendQuestions} from './discussion-suggestions.mjs';
 import {recommendMemo} from './memo-suggestions.mjs';
-import {onCall,HttpsError} from 'firebase-functions/v2/https';
+import {onCall,onRequest,HttpsError} from 'firebase-functions/v2/https';
+import {handleNotion,handleNotionCallback} from './notion.mjs';
 import {handleWorkspace} from './workspace.mjs';
 
 initializeApp();
@@ -27,3 +28,16 @@ export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,min
   if(!['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
   return handleWorkspace(request,getFirestore(),{live,suggestGoalChecks:title=>suggestGoalChecks(title,jevKey.value()),reviewSchedule:events=>reviewSchedule(events,jevKey.value()),recommendAgendas:(opening,type,offset,weights)=>recommendAgendas(opening,type,jevKey.value(),fetch,offset,weights),classifySlide:slide=>classifySlide(slide,jevKey.value()),classifyEvidence:(material,targets)=>classifyEvidence(material,jevKey.value(),fetch,targets),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
 });
+
+// Notion (D208): separate functions so the workspace function never holds Notion credentials. Both secrets must be set
+// (firebase functions:secrets:set NOTION_CLIENT_ID / NOTION_CLIENT_SECRET) before these deploy.
+const notionClientId=defineSecret('NOTION_CLIENT_ID'),notionClientSecret=defineSecret('NOTION_CLIENT_SECRET');
+// The redirect is the function's own address, so hosting needs no rewrite to a function that may not be deployed yet.
+const APP_ORIGIN='https://team-project-must-go-on.web.app',notionRedirect=`https://asia-northeast3-${process.env.GCLOUD_PROJECT||'teamprojectmustgoon'}.cloudfunctions.net/notionOAuth`;
+const notionCredentials=()=>({clientId:notionClientId.value(),clientSecret:notionClientSecret.value()});
+export const notion=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[notionClientId,notionClientSecret]},request=>handleNotion(request,getFirestore(),{credentials:notionCredentials(),redirectUri:notionRedirect}));
+export const notionOAuth=onRequest({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[notionClientId,notionClientSecret]},async(req,res)=>{
+  if(req.method!=='GET'){res.status(405).end();return;}
+  res.set('Cache-Control','no-store').redirect(302,await handleNotionCallback(req.query||{},getFirestore(),{credentials:notionCredentials(),redirectUri:notionRedirect,appOrigin:APP_ORIGIN}));
+});
+

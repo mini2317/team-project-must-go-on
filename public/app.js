@@ -3,6 +3,7 @@ import {mountWorkspace} from './workspace.mjs';
 const app = document.querySelector('#app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICONS = {
+  share:'<path d="M12 15V3m-5 5 5-5 5 5M4 13v8h16v-8"/>',
   download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
   crop:'<path d="M6 3v15h15M3 6h15v15"/>',
   resize:'<rect x="4" y="5" width="16" height="14" rx="1"/><path d="m8 13 8-4M12 9h4v4M12 15H8v-4"/>',

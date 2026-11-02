@@ -4,6 +4,8 @@ import {EditorState,EditorView,TextSelection,Decoration,DecorationSet,schema,par
 // Teammate translation inside writers (D207): the saved text is always the original. Each paragraph shows its translation;
 // the one being edited shows the original with its translation underneath for reference. Edits are never translated back.
 let translator=null;const translated=new Map(),pending=new Set(),live=new Set();let translateTimer=null;
+// An outside source (Notion, D208) can fill a block from the block menu; the host decides whether one is available.
+let importer=null;export function setWriterImporter(next){importer=next;}
 export function setWriterTranslation(next){translator=next;for(const refresh of live)refresh();}
 const scripts={ko:/[\uac00-\ud7a3]/,ja:/[\u3040-\u30ff]/,zh:/[\u4e00-\u9fff]/};
 // Text already written in the reader's language is left alone (a cheap script check, not a language model).
@@ -27,7 +29,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   // What a block is now, in the menu's terms, so 바꾸기 marks the current one.
   function kindOf(index){const node=view.state.doc.maybeChild(index);if(!node)return '';if(node.type===schema.nodes.heading)return 'heading'+Math.min(3,node.attrs.level);return {bullet_list:'bullet',ordered_list:'number',blockquote:'quote',paragraph:'text'}[node.type.name]||'';}
   function close(){mode='';slash=null;menu.hidden=true;}
-  function renderMenu(){menu.innerHTML=`<p class="writing-menu-label">${t(mode==='turn'?'바꾸기':'블록')}</p>`+kinds.map(([id,label,symbol])=>`<button type="button" data-writing-kind="${id}" ${mode==='turn'&&id===kindOf(selected)?'aria-current="true"':''}><span aria-hidden="true">${symbol}</span>${t(label)}</button>`).join('')+(mode==='turn'?`<hr><button type="button" data-writing-move="-1" ${selected===0?'disabled':''}>${t('위로 옮기기')}</button><button type="button" data-writing-move="1" ${selected===view.state.doc.childCount-1?'disabled':''}>${t('아래로 옮기기')}</button><button type="button" data-writing-delete>${t('문단 삭제')}</button>`:'');}
+  function renderMenu(){menu.innerHTML=`<p class="writing-menu-label">${t(mode==='turn'?'바꾸기':'블록')}</p>`+kinds.map(([id,label,symbol])=>`<button type="button" data-writing-kind="${id}" ${mode==='turn'&&id===kindOf(selected)?'aria-current="true"':''}><span aria-hidden="true">${symbol}</span>${t(label)}</button>`).join('')+(mode!=='turn'&&importer?`<hr><button type="button" data-writing-import><span aria-hidden="true">N</span>${t(importer.label)}</button>`:'')+(mode==='turn'?`<hr><button type="button" data-writing-move="-1" ${selected===0?'disabled':''}>${t('위로 옮기기')}</button><button type="button" data-writing-move="1" ${selected===view.state.doc.childCount-1?'disabled':''}>${t('아래로 옮기기')}</button><button type="button" data-writing-delete>${t('문단 삭제')}</button>`:'');}
   function locate(index){selected=Math.max(0,Math.min(index,view.state.doc.childCount-1));const child=view.dom.children[selected];if(child){const a=box.getBoundingClientRect(),b=child.getBoundingClientRect();handles.style.top=(b.top-a.top)+'px';}handles.hidden=!editable();}
   // The menu sits in the viewport so a clipping card or the page's scroll position never hides its lower items; it opens upward near the bottom edge.
   function place(){if(menu.hidden)return;const h=handles.getBoundingClientRect(),vh=doc.defaultView.innerHeight,below=vh-h.bottom-12,above=h.top-12,up=below<240&&above>below;menu.style.left=h.left+34+'px';menu.style.maxHeight=Math.max(120,Math.min(330,up?above:below))+'px';menu.style.top=up?'':h.bottom+4+'px';menu.style.bottom=up?vh-h.top+4+'px':'';}
@@ -85,6 +87,10 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
    if(e.target.closest('[data-writing-handle]')){if(suppressGrip){suppressGrip=false;return;}if(blockAt(view.state).index!==selected)view.dispatch(view.state.tr.setSelection(selectBlock(view.state,selected)));show('turn');return;}
    const kind=e.target.closest('[data-writing-kind]')?.dataset.writingKind;
    if(kind){const index=selected,action=mode,range=slash;close();if(action==='add'){const block=view.state.doc.child(index);if(block.textContent)view.dispatch(addBlock(view.state,index));else view.dispatch(view.state.tr.setSelection(selectBlock(view.state,index)));}if(action==='slash'&&range)view.dispatch(view.state.tr.delete(range.from,range.to));changeBlock(kind,view.state,tr=>view.dispatch(tr));view.focus();update();return;}
+   // Imported markdown fills the empty block it was asked from, or goes right after the current one.
+   if(e.target.closest('[data-writing-import]')){const index=selected,range=slash;close();if(range)view.dispatch(view.state.tr.delete(range.from,range.to));
+    void importer?.pick().then(markdown=>{if(disposed||!markdown?.trim())return;const content=parseDocument(markdown).content,block=view.state.doc.child(Math.min(index,view.state.doc.childCount-1));let at=0;for(let i=0;i<Math.min(index,view.state.doc.childCount-1);i++)at+=view.state.doc.child(i).nodeSize;
+     const tr=block.textContent.trim()?view.state.tr.insert(at+block.nodeSize,content):view.state.tr.replaceWith(at,at+block.nodeSize,content);view.dispatch(tr.scrollIntoView());view.focus();});return;}
    const mark=e.target.closest('[data-writing-mark]')?.dataset.writingMark;if(mark){toggleMark(schema.marks[mark])(view.state,tr=>view.dispatch(tr));view.focus();update();return;}
    const move=e.target.closest('[data-writing-move]');if(move){const tr=moveBlock(view.state,selected,selected+(+move.dataset.writingMove));close();if(tr)view.dispatch(tr);view.focus();return;}
    if(e.target.closest('[data-writing-delete]')){close();view.dispatch(removeBlock(view.state,selected));view.focus();}
