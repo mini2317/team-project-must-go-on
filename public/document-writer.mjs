@@ -56,15 +56,22 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
   const shown=new Map(),visible=new Map();
   function translationDecorations(state){
-   // Only a caret opens a paragraph's original; a dragged selection keeps translations so they can be copied.
-   visible.clear();const c=translator?.context();if(!c?.enabled||!c.projectId)return null;const decorations=[],active=view?.hasFocus()&&state.selection.empty?state.selection.$from:null,{from,to,empty}=state.selection;
+   // The paragraph holding the selection head stays open in its original, also while selecting inside it; a selection that
+   // reaches other paragraphs highlights their translations, which then copy as translations.
+   visible.clear();const c=translator?.context();if(!c?.enabled||!c.projectId)return null;const decorations=[],active=view?.hasFocus()?state.selection.$head:null,{from,to,empty}=state.selection;
    state.doc.descendants((node,pos)=>{if(!node.isTextblock)return true;const text=node.textContent.trim();if(!text||alreadyIn(text,c.language))return false;
     // The paragraph being written is not translated keystroke by keystroke; it is asked once the caret leaves it.
     // While a paragraph is edited its last translation stays underneath as the reference, even after its text changes.
     const editing=active&&active.pos>=pos&&active.pos<=pos+node.nodeSize,fresh=translated.get(translationKey(c,text)),value=fresh??(editing?shown.get(pos):undefined);
     if(fresh!==undefined)shown.set(pos,fresh);
     if(value===undefined){if(!editing)pending.add(text);return false;}if(value.trim()===text)return false;
-    if(editing){decorations.push(Decoration.widget(pos+node.nodeSize,()=>{const el=doc.createElement('div');el.className='writer-translation-ref';el.contentEditable='false';el.textContent=value;return el;},{side:1,ignoreSelection:true,key:'ref:'+value}));
+    if(editing){decorations.push(Decoration.widget(pos+node.nodeSize,()=>{
+     // The translation under the open paragraph: its own color and icon, a rule above, selectable, with a copy button.
+     const el=doc.createElement('div');el.className='writer-translation-ref';el.contentEditable='false';
+     el.innerHTML=`<span class="writer-translation-icon" aria-hidden="true">${icon('translate')}</span><span class="writer-translation-text"></span><button type="button" class="writer-translation-copy" aria-label="${t('번역 복사')}" title="${t('번역 복사')}">${icon('copy')}</button>`;
+     el.querySelector('.writer-translation-text').textContent=value;
+     el.querySelector('button').addEventListener('click',async()=>{try{await globalThis.navigator?.clipboard?.writeText(value);el.classList.add('is-copied');setTimeout(()=>el.classList.remove('is-copied'),1200);}catch{}});
+     return el;},{side:1,ignoreSelection:true,key:'ref:'+value,stopEvent:e=>/^(mouse|pointer|click|copy|dblclick)/.test(e.type)}));
      decorations.push(Decoration.node(pos,pos+node.nodeSize,{class:'is-original','data-original-label':t('원문')}));}
     else{visible.set(pos,value);const picked=!empty&&from<pos+node.nodeSize&&to>pos;decorations.push(Decoration.inline(pos+1,pos+node.nodeSize-1,{class:'writer-original-hidden'}));decorations.push(Decoration.widget(pos+1,(_view,getPos)=>{const el=doc.createElement('span');el.className='writer-translation'+(picked?' is-selected':'');el.contentEditable='false';el.textContent=value;
      // A plain click (no drag) opens that paragraph's original with the caret at its end; a drag selects the translation.

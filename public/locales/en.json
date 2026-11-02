@@ -1868,5 +1868,6 @@
   "보낼 문서를 확인해 주세요.": "Check the document to send.",
   "이전에 보낸 노션 페이지가 없어요.": "No Notion page was sent before.",
   "페이지 바꾸기": "Change pages",
-  "노션 화면에서 공유할 페이지나 워크스페이스를 다시 골라요.": "Pick again, in Notion, which pages or workspace to share."
+  "노션 화면에서 공유할 페이지나 워크스페이스를 다시 골라요.": "Pick again, in Notion, which pages or workspace to share.",
+  "번역 복사": "Copy translation"
 }

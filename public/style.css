@@ -1971,3 +1971,10 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 .rebuttal-status{flex:none;width:14px;height:14px;margin-top:4px;border:2px solid #9aa3b5;border-radius:50%;box-sizing:border-box}
 .rebuttal-status.is-started{border-color:#e08a1e;background:conic-gradient(#e08a1e 0 50%,transparent 50% 100%)}
 .rebuttal-item p{color:#1f2940}.rebuttal-state{color:#7a8499!important;font-size:12px}
+/* The open paragraph's translation (D210): a rule above, its own blue, a translate icon, selectable text and a copy button. */
+.writer-translation-ref{display:flex;align-items:flex-start;gap:8px;margin:6px 0 12px;padding:8px 0 0;border-left:0;border-top:1px solid #e3e6ef;font-size:14px;line-height:1.6;color:#4453c4;user-select:text;cursor:text}
+.writer-translation-icon{flex:none;display:grid;place-items:center;margin-top:2px;color:#4453c4}.writer-translation-icon .icon{width:15px;height:15px}
+.writer-translation-text{flex:1;min-width:0;white-space:pre-wrap}
+.writer-translation-copy{flex:none;display:grid;place-items:center;width:26px;height:26px;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:#7a85c9;opacity:0;cursor:pointer}.writer-translation-ref:hover .writer-translation-copy,.writer-translation-copy:focus-visible{opacity:1}.writer-translation-copy:hover{background:#eef0fb;color:#4453c4}.writer-translation-copy .icon{width:14px;height:14px}
+.writer-translation-ref.is-copied .writer-translation-copy{opacity:1;color:#1a7f4b}
+.document-writer .is-original::after{color:#4453c4}
