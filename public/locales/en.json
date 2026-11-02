@@ -1869,5 +1869,9 @@
   "이전에 보낸 노션 페이지가 없어요.": "No Notion page was sent before.",
   "페이지 바꾸기": "Change pages",
   "노션 화면에서 공유할 페이지나 워크스페이스를 다시 골라요.": "Pick again, in Notion, which pages or workspace to share.",
-  "번역 복사": "Copy translation"
+  "번역 복사": "Copy translation",
+  "노션 워크스페이스": "Notion workspaces",
+  "워크스페이스 {n}개에 연결됨": "Connected to {n} workspaces",
+  "노션 화면에서 워크스페이스를 고르고 공유할 페이지를 정해요. 이미 연결한 워크스페이스를 고르면 페이지만 바뀌어요.": "Pick a workspace and the pages to share on Notion's screen. Picking a connected workspace only changes its pages.",
+  "노션 워크스페이스를 확인해 주세요.": "Check the Notion workspace."
 }

@@ -7,7 +7,7 @@ let status=null;
 export async function notionStatus(fresh=false){if(fresh||!status){try{status=await call('notion.status');}catch{status={configured:false,connected:false,exports:{}};}}return status;}
 export const forgetNotionStatus=()=>{status=null;};
 export async function connectNotion(){const {url}=await call('notion.start');globalThis.location.assign(url);}
-export async function disconnectNotion(){await call('notion.disconnect');status=null;}
+export async function disconnectNotion(workspaceId){await call('notion.disconnect',workspaceId?{workspaceId}:{});status=null;}
 
 function dialogShell({t,icon,title}){
   const dialog=document.createElement('dialog');dialog.className='notion-dialog';dialog.setAttribute('aria-label',t(title));
@@ -20,15 +20,17 @@ function dialogShell({t,icon,title}){
 export function pickNotionPage({t,esc,icon,mode='read'}){
   return new Promise(resolve=>{
     const dialog=dialogShell({t,icon,title:mode==='read'?'노션에서 가져오기':'노션 어디에 만들까요?'}),body=dialog.querySelector('[data-notion-body]');
-    let pages=[],query='',picked=null,preview=null,busy=false,error='',timer=null,done=false;
+    // With several workspaces connected, a switcher above the list picks which one to browse.
+    let pages=[],query='',picked=null,preview=null,busy=false,error='',timer=null,done=false,workspaces=[],workspaceId='';
     const finish=value=>{if(done)return;done=true;dialog.close();dialog.remove();resolve(value);};
-    const draw=()=>{body.innerHTML=`<div class="notion-layout${mode==='read'?' has-preview':''}"><section class="notion-pages"><input type="search" data-notion-search placeholder="${t('페이지 찾기')}" aria-label="${t('페이지 찾기')}" value="${esc(query)}"><ul>${busy&&!pages.length?`<li class="notion-loading"><span class="spinner" aria-hidden="true"></span></li>`:pages.length?pages.map(p=>`<li><button type="button" data-notion-page="${esc(p.id)}" aria-pressed="${picked?.id===p.id}"><strong>${esc(p.title)}</strong>${p.edited?`<small>${esc(p.edited.slice(0,10))}</small>`:''}</button></li>`).join(''):`<li class="notion-empty">${t('보이는 페이지가 없어요. 노션을 연결할 때 공유한 페이지만 보여요.')}</li>`}</ul></section>${mode==='read'?`<section class="notion-preview">${preview?`<h4>${esc(preview.title)}</h4>${preview.truncated?`<p class="notion-note">${t('페이지가 길어서 앞부분만 가져와요.')}</p>`:''}<article class="markdown-preview">${renderMarkdown(preview.markdown||'')}</article>`:picked?`<div class="notion-loading"><span class="spinner" aria-hidden="true"></span></div>`:`<p class="notion-note">${t('왼쪽에서 페이지를 고르면 내용을 미리 볼 수 있어요.')}</p>`}</section>`:''}</div>${error?`<p class="notion-error" role="alert">${esc(error)}</p>`:''}<footer><button type="button" data-notion-close>${t('취소')}</button><button type="button" class="primary" data-notion-pick ${(mode==='read'?preview:picked)?'':'disabled'}>${t(mode==='read'?'가져오기':'여기에 만들기')}</button></footer>`;};
-    async function search(){busy=true;draw();try{pages=(await call('notion.search',query.trim()?{query}:{})).pages;error='';}catch(err){error=err.message;}busy=false;draw();const input=body.querySelector('[data-notion-search]');input?.focus();input?.setSelectionRange?.(query.length,query.length);}
+    const draw=()=>{body.innerHTML=`<div class="notion-layout${mode==='read'?' has-preview':''}"><section class="notion-pages">${workspaces.length>1?`<div class="notion-workspaces" role="tablist" aria-label="${t('노션 워크스페이스')}">${workspaces.map(w=>`<button type="button" role="tab" data-notion-workspace="${esc(w.id)}" aria-selected="${w.id===workspaceId}">${esc(w.name)}</button>`).join('')}</div>`:''}<input type="search" data-notion-search placeholder="${t('페이지 찾기')}" aria-label="${t('페이지 찾기')}" value="${esc(query)}"><ul>${busy&&!pages.length?`<li class="notion-loading"><span class="spinner" aria-hidden="true"></span></li>`:pages.length?pages.map(p=>`<li><button type="button" data-notion-page="${esc(p.id)}" aria-pressed="${picked?.id===p.id}"><strong>${esc(p.title)}</strong>${p.edited?`<small>${esc(p.edited.slice(0,10))}</small>`:''}</button></li>`).join(''):`<li class="notion-empty">${t('보이는 페이지가 없어요. 노션을 연결할 때 공유한 페이지만 보여요.')}</li>`}</ul></section>${mode==='read'?`<section class="notion-preview">${preview?`<h4>${esc(preview.title)}</h4>${preview.truncated?`<p class="notion-note">${t('페이지가 길어서 앞부분만 가져와요.')}</p>`:''}<article class="markdown-preview">${renderMarkdown(preview.markdown||'')}</article>`:picked?`<div class="notion-loading"><span class="spinner" aria-hidden="true"></span></div>`:`<p class="notion-note">${t('왼쪽에서 페이지를 고르면 내용을 미리 볼 수 있어요.')}</p>`}</section>`:''}</div>${error?`<p class="notion-error" role="alert">${esc(error)}</p>`:''}<footer><button type="button" data-notion-close>${t('취소')}</button><button type="button" class="primary" data-notion-pick ${(mode==='read'?preview:picked)?'':'disabled'}>${t(mode==='read'?'가져오기':'여기에 만들기')}</button></footer>`;};
+    async function search(){busy=true;draw();try{if(!workspaces.length){const s=await notionStatus(true);workspaces=s.workspaces||[];workspaceId=workspaces[0]?.id||'';}pages=(await call('notion.search',{...(query.trim()?{query}:{}),...(workspaceId?{workspaceId}:{})})).pages;error='';}catch(err){error=err.message;}busy=false;draw();const input=body.querySelector('[data-notion-search]');input?.focus();input?.setSelectionRange?.(query.length,query.length);}
     dialog.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
     dialog.addEventListener('input',e=>{if(!e.target.matches('[data-notion-search]'))return;query=e.target.value;clearTimeout(timer);timer=setTimeout(search,300);});
     dialog.addEventListener('click',async e=>{const el=e.target.closest('button');if(!el)return;
       if(el.hasAttribute('data-notion-close')){finish(null);return;}
-      if(el.dataset.notionPage){picked=pages.find(p=>p.id===el.dataset.notionPage);preview=null;draw();if(mode!=='read')return;const id=picked.id;try{const page=await call('notion.read',{pageId:id});if(picked?.id===id){preview=page;error='';}}catch(err){error=err.message;}draw();return;}
+      if(el.dataset.notionWorkspace){if(el.dataset.notionWorkspace===workspaceId)return;workspaceId=el.dataset.notionWorkspace;pages=[];picked=null;preview=null;search();return;}
+      if(el.dataset.notionPage){picked={...pages.find(p=>p.id===el.dataset.notionPage),workspaceId};preview=null;draw();if(mode!=='read')return;const id=picked.id;try{const page=await call('notion.read',{pageId:id,...(workspaceId?{workspaceId}:{})});if(picked?.id===id){preview=page;error='';}}catch(err){error=err.message;}draw();return;}
       if(el.hasAttribute('data-notion-pick'))finish(mode==='read'?preview:picked);});
     search();
   });
@@ -45,7 +47,7 @@ export async function sendToNotion({markdown,title,key,t,esc,icon}){
   const previous=state.exports?.[key];
   if(previous){const choice=await chooseExport({t,icon,url:previous.url});if(!choice)return null;if(choice==='replace'){const result=await call('notion.export',{markdown,title,key,replace:true});status=null;return result.url;}}
   const parent=await pickNotionPage({t,esc,icon,mode:'parent'});if(!parent)return null;
-  const result=await call('notion.export',{markdown,title,key,parentId:parent.id});status=null;return result.url;
+  const result=await call('notion.export',{markdown,title,key,parentId:parent.id,...(parent.workspaceId?{workspaceId:parent.workspaceId}:{})});status=null;return result.url;
 }
 
 // The open project and whether Notion is usable; screens show their Notion buttons only then (html[data-notion=on]).

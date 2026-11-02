@@ -141,7 +141,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   async function paintNotionSettings(fresh=false){
     const row=app.querySelector('[data-notion-settings]');if(!row)return;const s=await notionStatus(fresh);if(!row.isConnected)return;
-    row.innerHTML=`<span class="settings-connection-icon" aria-hidden="true">${icon('notion')}</span><div><strong>Notion</strong><span>${esc(!s.configured?t('아직 연결할 수 없어요. 준비 중이에요.'):s.connected?t('{name}에 연결됨',{name:s.workspaceName||'Notion'}):t('연결하면 노션 페이지를 논의와 자료로 가져오고, 기록과 예상 질문, 슬라이드를 노션으로 보낼 수 있어요.'))}</span></div>${!s.configured?'':s.connected?`<div class="settings-connection-actions"><button type="button" data-workspace-action="notion-connect" title="${t('노션 화면에서 공유할 페이지나 워크스페이스를 다시 골라요.')}">${t('페이지 바꾸기')}</button><button type="button" class="text" data-workspace-action="notion-disconnect">${t('연결 해제')}</button></div>`:`<button type="button" class="primary" data-workspace-action="notion-connect">${t('노션 연결')}</button>`}`;
+    // One row for Notion, then one line per connected workspace. 연결 추가 reopens Notion's screen to add a workspace or re-pick pages.
+    const list=s.workspaces||[];
+    row.innerHTML=`<div class="settings-connection-head"><span class="settings-connection-icon" aria-hidden="true">${icon('notion')}</span><div><strong>Notion</strong><span>${esc(!s.configured?t('아직 연결할 수 없어요. 준비 중이에요.'):s.connected?t('워크스페이스 {n}개에 연결됨',{n:list.length}):t('연결하면 노션 페이지를 논의와 자료로 가져오고, 기록과 예상 질문, 슬라이드를 노션으로 보낼 수 있어요.'))}</span></div>${!s.configured?'':`<button type="button" class="${s.connected?'':'primary'}" data-workspace-action="notion-connect" title="${t('노션 화면에서 워크스페이스를 고르고 공유할 페이지를 정해요. 이미 연결한 워크스페이스를 고르면 페이지만 바뀌어요.')}">${t(s.connected?'연결 추가':'노션 연결')}</button>`}</div>${list.length?`<ul class="settings-workspaces">${list.map(w=>`<li><span>${esc(w.name)}</span><button type="button" class="text" data-workspace-action="notion-disconnect" data-id="${esc(w.id)}">${t('연결 해제')}</button></li>`).join('')}</ul>`:''}`;
   }
   // Writers and screens offer Notion only when it is set up and connected.
   async function refreshNotion(){const s=await notionStatus();const available=!!(s.configured&&s.connected);setNotionContext({projectId:project?.id||'',available});
@@ -748,7 +750,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='history-view'){if(!['graph','minutes','markdown','timeline'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-notion'){const area=app.querySelector('[data-history-markdown]');if(area)await exportToNotion({kind:'record:'+(recordMeeting||'latest'),markdown:area.value,title:t('회의 기록'),t,esc,icon});return;}
     if(action==='notion-connect'){button.disabled=true;try{await connectNotion();}catch(error){button.disabled=false;message(errorText(error));}return;}
-    if(action==='notion-disconnect'){button.disabled=true;try{await disconnectNotion();}catch(error){message(errorText(error));}paintNotionSettings(true);refreshNotion();return;}
+    if(action==='notion-disconnect'){button.disabled=true;try{await disconnectNotion(button.dataset.id);}catch(error){message(errorText(error));}paintNotionSettings(true);refreshNotion();return;}
     if(action==='history-copy'){const area=app.querySelector('[data-history-markdown]');if(area)await copyValue(button,area.value);return;}
     if(action==='history-node'){recordSelection=button.dataset.id;renderProject();return;}
     if(action==='history-close'){recordSelection=null;renderProject();return;}
