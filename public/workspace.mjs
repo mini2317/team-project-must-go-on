@@ -1,4 +1,6 @@
 import {nodeProse,nodeTitle} from './node-preview.mjs';
+import {mapMarkdown} from './map-markdown.mjs';
+import {renderMarkdown} from './markdown-preview.mjs';
 import {presentationQuestions,unansweredQuestions} from './presentation-questions.mjs';
 import {mountWeightTriangle} from './weight-triangle.mjs';
 import {mountQaDocument} from './qa-document.mjs';
@@ -71,7 +73,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView='graph',recordPositions={},recordViews={};
   let rebutting=null,agendaIndex=0,agendaBrowseAll=false,weightsOpen=false,meetingNotes=null,agendaRecommending=null,agendaDropping=null,materialEditing=null,adding=null,addMenu=false,meetingLinking=null,pressed=null,clicked=false,mapEditing=null,mapDrafts={},dataDrafts={},mapRemoving=null,memoPlanning=null,planningAgenda=false,removeMember='';
   let projectSort='updated';try{const saved=globalThis.localStorage?.getItem('tmgo.projectSort');if(['updated','name','created'].includes(saved))projectSort=saved;}catch{}
-  let futureVisible=false,rejectedVisible=false,navOpen=false;
+  let futureVisible=false,rejectedVisible=false,navOpen=false,mapView='nodes';
   const navMedia=globalThis.matchMedia?.('(max-width:700px)');
   let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null,transferTarget='';
   let liveProject=null,liveProjectKey='',liveRefresh=null,goalController=null,projectDataController=null,evidenceController=null,graphControllers=[],translationFragments=[],painting=false,translationEnabled=false,translationDraft=null;
@@ -332,10 +334,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const ready=plan.drafts.every((d,i)=>adding.texts[i]?.trim());
     return `<aside class="cloud-map-inspector add-panel">${head}<p>${t(adding.mode==='link'?'맵의 반투명 노드에 사이에 들어갈 내용을 적어 주세요.':adding.mode==='sibling'?'같은 연결로 하나 더 만들어요. 반투명 노드에 내용을 적어 주세요.':'반투명 노드에 내용을 적어 주세요.')}</p><footer class="add-actions"><button type="button" data-workspace-action="node-add-cancel">${t('취소')}</button><button type="button" class="primary" data-workspace-action="node-add-save" ${ready?'':'disabled'}>${t('추가하기')}</button></footer></aside>`;
   }
+  // The idea map written out as Markdown (read only), for reading the team's state or pasting it into a prompt.
+  function mapDocument(){
+    const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length),graph=sharedGraph(opening,project.projectType),relations=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[];
+    return mapMarkdown(graph,{title:project.name,rebuttalsOf:id=>shared?openRebuttals(opening?.map?.rebuttals,id):[],checksOf:id=>shared?openChecks(opening?.map?.checks,id):[],relationsOf:id=>relations.filter(c=>c.targetId===id),t});
+  }
   function renderIdeas(){
     const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length)&&!mapPreview,graph=ideasGraph(),selected=graph.nodes.find(n=>n.id===graphSelection),owner=!!state.user&&!meetingConfirming;
     const addMemo=owner?`<button type="button" class="map-add-memo" data-workspace-action="map-memo-add">${icon('plus')} ${t('메모 추가')}</button>`:'';
     if(!graph.nodes.some(n=>n.kind!=='question'&&!n.temporary))return `<section class="project-empty-view cloud-ideas-empty"><div class="project-empty-content">${icon('map')}<h3>${t(shared?'이번 회의에서 채택하거나 보류한 방향이 없어요.':'아직 아이디어 맵에 반영된 내용이 없어요.')}</h3>${meetingConfirming?'':`<p>${t('논의에서 생각을 준비하거나 메모를 먼저 남겨 보세요.')}</p><div class="empty-map-actions"><button class="primary" data-workspace-action="project-tab" data-tab="sessions">${t('논의에서 시작하기')} ${icon('next')}</button>${addMemo}${(opening?.history||[]).length?`<button type="button" class="text" data-workspace-action="rejected-toggle">${t('제외와 대안 보기')}</button>`:''}</div>`}</div></section>`;
+    const documentView=projectTab==='ideas'&&!meetingConfirming&&!mapPreview,viewSwitch=documentView?`<div class="map-view-switch" role="tablist" aria-label="${t('맵 보기 방식')}">${[['nodes','map','노드'],['markdown','file','Markdown']].map(([id,symbol,label])=>`<button type="button" role="tab" aria-selected="${mapView===id}" data-workspace-action="map-view" data-id="${id}">${icon(symbol)} ${t(label)}</button>`).join('')}</div>`:'';
+    if(documentView&&mapView==='markdown')return `<section class="cloud-ideas figma-canvas map-markdown-view"><div class="cloud-map-layout"><section class="cloud-map-frame">${viewSwitch}<div class="map-markdown"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></div></section></div></section>`;
     // Relations between past decisions that need another look (D214), computed once per map render.
     const relationCards=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[],relationsOf=id=>relationCards.filter(c=>c.targetId===id);
     const plain=graph.base||graph,pickable=memoLinking?new Set(memoParents(plain,memoLinking).map(n=>n.id)):adding?.mode==='retarget'?new Set(plain.nodes.filter(n=>retargetable(plain,adding.edge,adding.keep,n.id)).map(n=>n.id)):adding?.mode==='pick'||adding?.mode==='link'?new Set(plain.nodes.filter(n=>linkPlan(plain,adding.from,n.id)).map(n=>n.id)):null;
@@ -385,7 +394,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
     // The idea map tab follows Figma: a full canvas with a floating toolbar and a properties panel that stays on the right.
     const canvas=projectTab==='ideas';
-    return `<section class="cloud-ideas${canvas?' figma-canvas':''}"><div class="cloud-map-layout"><section class="cloud-map-frame">${memoPickNotice()}${canvas?`<div class="map-view-toggles"><button type="button" class="map-future-toggle" role="switch" aria-checked="${futureVisible}" data-workspace-action="future-toggle">${icon('session')} ${t('향후 논의 보기')}<span aria-hidden="true"></span></button><button type="button" class="map-future-toggle map-rejected-toggle" role="switch" aria-checked="${rejectedVisible}" data-workspace-action="rejected-toggle">${icon('close')} ${t('제외와 대안 보기')}<span aria-hidden="true"></span></button></div>`:''}${mapControls(t,icon,addMemo)}<div class="cloud-map" data-cloud-map ${meetingConfirming?'data-wrap-map':''} tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${inspector}</div></section>`;
+    return `<section class="cloud-ideas${canvas?' figma-canvas':''}"><div class="cloud-map-layout"><section class="cloud-map-frame">${viewSwitch}${memoPickNotice()}${canvas?`<div class="map-view-toggles"><button type="button" class="map-future-toggle" role="switch" aria-checked="${futureVisible}" data-workspace-action="future-toggle">${icon('session')} ${t('향후 논의 보기')}<span aria-hidden="true"></span></button><button type="button" class="map-future-toggle map-rejected-toggle" role="switch" aria-checked="${rejectedVisible}" data-workspace-action="rejected-toggle">${icon('close')} ${t('제외와 대안 보기')}<span aria-hidden="true"></span></button></div>`:''}${mapControls(t,icon,addMemo)}<div class="cloud-map" data-cloud-map ${meetingConfirming?'data-wrap-map':''} tabindex="0" aria-label="${t('아이디어 맵')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}</div></div></div></section>${inspector}</div></section>`;
   }
   function renderMemoPlan(memo){
     const state=memoPlanning,topics=[...MEMO_TOPICS].sort((a,b)=>state.suggestions.findIndex(s=>s.id===a.id)-state.suggestions.findIndex(s=>s.id===b.id)),recommended=new Set(state.suggestions.map(s=>s.id));
@@ -766,6 +775,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='meeting-agendas'){planningAgenda=true;renderProject();return;}
     if(action==='agenda-edit-cancel'){planningAgenda=false;renderProject();return;}
     if(action==='meeting-prepare'){if(planning()){renderProject();return;}meetingPreparing=true;meetingConfirming=false;renderProject();return;}
+    if(action==='map-view'){mapView=button.dataset.id==='markdown'?'markdown':'nodes';graphSelection=null;renderProject();return;}
+    if(action==='map-markdown-copy'){await copyValue(button,mapDocument());return;}
+    if(action==='map-markdown-notion'){await exportToNotion({kind:'map',markdown:mapDocument(),title:t('아이디어 맵'),t,esc,icon});return;}
     if(action==='future-toggle'){futureVisible=!futureVisible;graphSelection=null;renderProject();return;}
     if(action==='rejected-toggle'){rejectedVisible=!rejectedVisible;graphSelection=null;renderProject();return;}
     if(action==='rejected-node'){graphSelection=button.dataset.id;renderProject();return;}
