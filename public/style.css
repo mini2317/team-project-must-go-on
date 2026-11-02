@@ -1960,3 +1960,14 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 /* The Notion mark keeps its own black and white; only its size follows the surrounding icon. */
 .notion-logo{flex:none}.settings-connection-icon{background:none;border-radius:0;width:32px;height:32px}.settings-connection-icon .notion-logo{width:28px;height:28px}
 .writer-translation.is-selected{background:#cfe0ff;border-radius:2px}
+/* 예상 질문 (D209): no divider; the claim icon sits on a solid claim color, the name in plain dark text. */
+.qa-kind{border-right:0!important;padding-right:0!important}
+.qa-kind-icon{background:var(--claim-ink);color:#fff}
+.qa-kind strong{color:#33415b}
+.qa-ignored .qa-kind{opacity:1}
+/* Rebuttals (D209), after Linear's issue rows: a status circle (open / in a meeting) before plain text, no colored bar or tinted box. */
+.rebuttal-list{gap:0}
+.rebuttal-item{display:flex;align-items:flex-start;gap:10px;padding:8px 2px;border:0!important;border-radius:0;background:transparent!important;border-top:1px solid #eef0f4!important}.rebuttal-item:first-child{border-top:0!important}
+.rebuttal-status{flex:none;width:14px;height:14px;margin-top:4px;border:2px solid #9aa3b5;border-radius:50%;box-sizing:border-box}
+.rebuttal-status.is-started{border-color:#e08a1e;background:conic-gradient(#e08a1e 0 50%,transparent 50% 100%)}
+.rebuttal-item p{color:#1f2940}.rebuttal-state{color:#7a8499!important;font-size:12px}
