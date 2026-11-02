@@ -250,7 +250,7 @@ test('rebuttal context separates the question from a safely rendered original, i
  const card={id:'rebut:r',rebuts:true,title:'반박 대응',question:'<script>질문</script> 무엇을 바꾸나요?',source:'## 팀의 판단\n\n> 원래 설명\n\n- 비교 기준'},before=structuredClone(card);
  const html=renderAgendaContext(card,ui,2);
  assert.match(html,/rebuttal-question[\s\S]*&lt;script>/);assert.doesNotMatch(html,/<script>/);
- assert.match(html,/<summary>[\s\S]*팀의 판단/);assert.match(html,/<h2>팀의 판단<\/h2>/);assert.match(html,/<blockquote>/);assert.doesNotMatch(html,/## 팀의 판단|agenda-rebuttal/);
+ assert.doesNotMatch(html,/<details|<summary/,'the challenged text is shown open (D213)');assert.match(html,/검토할 내용[\s\S]*팀의 판단/);assert.match(html,/--look-ink:/);assert.match(html,/<h2>팀의 판단<\/h2>/);assert.match(html,/<blockquote>/);assert.doesNotMatch(html,/## 팀의 판단|agenda-rebuttal/);
  assert.deepEqual(card,before,'reading the source does not rewrite it');
  assert.match(renderAgendaContext({title:'검증',source:'## 기준'},ui,2),/안건 \{n\}[\s\S]*검증[\s\S]*기준/);
 });

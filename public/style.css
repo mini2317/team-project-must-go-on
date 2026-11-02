@@ -2025,3 +2025,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .preparation-form.is-rebuttal footer{margin-top:20px}
 .rebuttal-proposals h3{font-size:18px}.rebuttal-proposals>ol{padding-left:24px;margin:16px 0}.rebuttal-proposals>ol>li{padding:0 0 16px 8px;margin-bottom:16px;border-bottom:1px solid var(--line)}.rebuttal-proposals>ol>li:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
 @media(max-width:650px){.rebuttal-context>header h3{font-size:20px}.agenda-context .rebuttal-question>p{font-size:17px}.preparation-form.is-rebuttal .preparation-field>label{font-size:18px}.preparation-form.is-rebuttal .preparation-hint{flex-basis:100%}.preparation-form.is-rebuttal .writing-page{padding-left:42px}.rebuttal-source>.markdown-body{padding:12px}}
+/* 검토할 내용 (D213): the text being challenged is shown in full, plain, under a small label like 반박 질문. */
+.rebuttal-source{margin-top:18px;border:0;border-radius:0;background:none}
+.rebuttal-source>strong{display:block;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.rebuttal-source>.markdown-body{padding:0;border-top:0;font-size:15px;line-height:1.7;color:#25304a;overflow-wrap:anywhere}
+.rebuttal-source .markdown-body blockquote{margin:4px 0 4px 12px;padding:0;border:0;color:#5d6880}.rebuttal-source .markdown-body>:first-child{margin-top:0}
