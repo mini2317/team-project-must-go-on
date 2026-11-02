@@ -4,6 +4,7 @@ import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain,nodeTitle} from './project-types.mjs';
 import {scheduleOf,scheduleDate} from './schedule.mjs';
 import {openRebuttals} from './evidence-types.mjs';
+import {reviewRelations} from './relation-reviews.mjs';
 
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
@@ -80,6 +81,12 @@ export function agendaCards(opening,projectType){
   if(projectType==='problem-solving')for(const [id,c] of Object.entries(opening.map?.checks||{})){
     if(c.outcome!=='open')continue;const node=graph.nodes.find(n=>n.id===c.nodeId&&!n.temporary);if(!node)continue;
     cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,title:'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
+  }
+  // 관계 검토 (D214): a relation between past decisions that needs another look. Prepared like a rebuttal (a rewrite of the node
+  // below, starting from its current text); the meeting keeps, revises or drops that node (functions/meetings.mjs).
+  if(projectType==='problem-solving')for(const r of reviewRelations(opening,graph)){
+    const node=graph.nodes.find(n=>n.id===r.targetId),label=HISTRON.nodes[r.targetRole]?.label||node?.label||'';if(!node)continue;
+    cards.push({id:`relation:${r.id}`,reviewId:r.id,reviewKind:r.kind,reviewFingerprint:r.fingerprint,role:r.targetRole,targetId:node.id,rebuts:true,domain:agendaDomain({role:r.targetRole})||'problem-definition',topology:'single-slot-v2',title:'관계 검토',question:r.reason.replace(/\{(\w+)\}/g,(_,k)=>r.values[k]??''),reason:'팀이 내린 판단 사이에서 다시 볼 관계를 찾았어요.',source:node.content,sourceLabel:label,modes:{[r.targetRole]:'required'},prompts:{[r.targetRole]:{text:'이 관계를 보고 ‘{node}’를 어떻게 할까요?',values:{node:nodeTitle(node.content)},hint:'그대로 두려면 지금 글을 그대로 두고, 고치려면 고친 글을 적어 주세요. 맵에서 뺄지는 회의에서 정해요.'}},recommended:false});
   }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){

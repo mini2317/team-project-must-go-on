@@ -269,10 +269,10 @@ test('rebuttals are questions raised on a node, several per node; each is its ow
  const m=mapping(prepared()),target=graph(prepared()).nodes.find(n=>n.role==='effect'),resources={limit:{revision:1,material:{text:'파일럿에서 시간이 줄지 않았다',blocks:[],category:{kind:'limitation',manual:true}}}};
  const opening=rebuttals=>({schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,rebuttals,resourceUses:{a:{nodeId:target.id,sourceId:'limit',state:'attached'}}}});
  assert.deepEqual(rebuttalIds(preparationGraph(opening({}),'problem-solving').nodes.find(n=>n.id===target.id)),['limit'],'a 반박·한계 material is only a hint');
- assert.ok(!agendaCards(opening({}),'problem-solving').some(c=>c.rebuts),'no card until someone raises a question');
+ assert.ok(!agendaCards(opening({}),'problem-solving').some(c=>c.rebuts&&!c.reviewId),'no rebuttal card until someone raises a question (관계 검토 cards are separate, D214)');
  const raised=opening({rb1:{nodeId:target.id,question:'정말 결정 시간이 줄어드나요?',outcome:'discuss'},rb2:{nodeId:target.id,question:'누구의 시간인가요?',outcome:'discuss'},rb3:{nodeId:target.id,question:'q',outcome:'keep'},[target.id]:{question:'예전 반박',outcome:'discuss'}});
  assert.deepEqual(openRebuttals(raised.map.rebuttals,target.id).map(r=>r.id),['rb1','rb2',target.id],'older entries keyed by the node still count');
- const cards=agendaCards(raised,'problem-solving').filter(c=>c.rebuts);assert.deepEqual(cards.map(c=>c.question),['정말 결정 시간이 줄어드나요?','누구의 시간인가요?','예전 반박']);
+ const cards=agendaCards(raised,'problem-solving').filter(c=>c.rebuts&&!c.reviewId);assert.deepEqual(cards.map(c=>c.question),['정말 결정 시간이 줄어드나요?','누구의 시간인가요?','예전 반박']);
  const card=cards[0];assert.equal(card.id,'rebut:rb1');assert.equal(card.rebuttalId,'rb1');assert.equal(card.targetId,target.id);assert.equal(card.modes.effect,'required');
  {const {nodeTitle}=await import('../functions/project-types.mjs');assert.equal(nodeTitle('## 우웅ㅇ\n\n> "우웅"'),'우웅ㅇ');assert.equal(card.prompts.effect.values.node,nodeTitle(target.content),'the prompt names the node by its title, not raw Markdown');}
  assert.ok(agendaCards(raised,'problem-solving').some(c=>c.id===`verify:${target.id}`),'other discussions on the node stay');

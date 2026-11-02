@@ -9,7 +9,7 @@ export const CARD_DONE=['accepted','alternative','rejected','merged'];
 export const MEETING_ACTIONS=['meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo'];
 export async function meetingAction(action,input,{db,uid}){
  const starting=action==='meetings.start',preparing=action==='meetings.prepare',reviewing=action==='meetings.review',memoAction=action==='meetings.memo';
- object(input,['projectId','expectedRevision','roundId',...(starting?['answerRevisions','scopeRevision','accessRevision','skipUnprepared']:['meetingId']),...(reviewing?['nodeId','status','reason','note','text','remove','misplaced','links','check','mergeIds','unmerge']:memoAction?['parentId','memoId','content']:[])]);
+ object(input,['projectId','expectedRevision','roundId',...(starting?['answerRevisions','scopeRevision','accessRevision','skipUnprepared']:['meetingId']),...(reviewing?['nodeId','status','reason','note','text','remove','misplaced','links','check','mergeIds','unmerge','drop']:memoAction?['parentId','memoId','content']:[])]);
  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','회의 버전을 확인해 주세요.');
  const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
  return db.runTransaction(async tx=>{
@@ -66,6 +66,14 @@ export async function meetingAction(action,input,{db,uid}){
      const memo=typeof input.nodeId==='string'&&Object.hasOwn(previous.memos||{},input.nodeId),filled=slot&&!!previous.edits?.[input.nodeId];
      if(!target&&!slot&&!memo)error('invalid-argument','회의에서 검토할 노드를 선택해 주세요.');
      if(previous.removals?.[input.nodeId])error('failed-precondition','이미 지운 노드예요.');
+     // 관계 검토 (D214): the owner can mark that the node under review leaves the map when the meeting ends.
+     if(input.drop!==undefined){
+       if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
+       const candidate=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`&&c.agenda?.reviewId);
+       if(!candidate||typeof input.drop!=='boolean'||[input.status,input.text,input.note,input.links].some(v=>v!==undefined))error('invalid-argument','관계 검토의 판단을 확인해 주세요.');
+       meeting.reviewDrops={...previous.reviewDrops,[candidate.agenda.reviewId]:input.drop};
+       const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
+     }
      // The facilitator can point an agenda answer at other (or several) existing nodes; the answer itself is unchanged.
      if(input.links!==undefined){
        if(project.ownerId!==uid)error('permission-denied','진행자만 연결 대상을 바꿀 수 있습니다.');
@@ -147,12 +155,27 @@ export async function meetingAction(action,input,{db,uid}){
    Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
    // Rebuttal sessions: an adopted rewrite becomes the node's text, adopting none keeps it; either way the rebuttal is answered.
    const rebuttalChanges={},rebuttals={...project.mapRebuttals},edits={...project.mapEdits};
-   for(const c of meeting.candidates.filter(c=>c.agenda?.rebuts)){
+   const answerText=c=>{const span=c.preparation.spans.find(s=>s.label===c.agenda.role),edited=Object.entries(meeting.edits||{}).find(([id,e])=>(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`))&&e.content!==undefined)?.[1].content;return (edited??(span?c.content.slice(span.start,span.end):'')).trim();};
+   for(const c of meeting.candidates.filter(c=>c.agenda?.rebuts&&!c.agenda.reviewId)){
      const target=c.agenda.targetId,rid=c.agenda.rebuttalId??target,accepted=decisions[`purpose:${c.id}`]?.status==='accepted',open=rebuttals[rid];if(!open)continue;
      if(accepted&&rebuttalChanges[target])error('failed-precondition','반박 대응에서는 고친 안을 하나만 채택해 주세요.');
-     const span=c.preparation.spans.find(s=>s.label===c.agenda.role),edited=Object.entries(meeting.edits||{}).find(([id,e])=>(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`))&&e.content!==undefined)?.[1].content,text=(edited??(span?c.content.slice(span.start,span.end):'')).trim();
+     const text=answerText(c);
      if(accepted&&text){rebuttalChanges[target]=true;edits[target]={...edits[target],content:text,by:uid,updatedAt:now};}
      rebuttals[rid]={...open,outcome:accepted&&text?'revise':'keep',reason:decisions[`purpose:${c.id}`]?.reason||'',meetingId:meeting.id,by:uid,updatedAt:now};
+   }
+   // 관계 검토 (D214): adopting a changed text revises the node, adopting none (or the same text) keeps it, and a marked drop
+   // removes it from the map. The outcome is recorded with the relation's facts, so a kept relation stays quiet until they change.
+   const reviews={...project.mapReviews},removals={...project.mapRemovals},groups=new Map();let reviewed=false;
+   for(const c of meeting.candidates.filter(c=>c.agenda?.reviewId)){if(!groups.has(c.agenda.reviewId))groups.set(c.agenda.reviewId,[]);groups.get(c.agenda.reviewId).push(c);}
+   const current=groups.size?projectGraph(project):null;
+   for(const [rid,group] of groups){
+     const agenda=group[0].agenda,target=agenda.targetId,node=current.nodes.find(n=>n.id===target&&!n.temporary);let text='';
+     for(const c of group)if(decisions[`purpose:${c.id}`]?.status==='accepted'){if(text)error('failed-precondition','관계 검토에서는 고친 안을 하나만 채택해 주세요.');text=answerText(c);}
+     const outcome=meeting.reviewDrops?.[rid]&&node?'drop':text&&node&&text!==node.content.trim()?'revise':'keep';
+     if(outcome==='revise')edits[target]={...edits[target],content:text,by:uid,updatedAt:now};
+     if(outcome==='drop')removals[target]={label:node.label||'',content:node.content,by:uid,updatedAt:now};
+     const why=group.map(c=>decisions[`purpose:${c.id}`]?.reason).find(Boolean)||'';
+     reviews[rid]={kind:agenda.reviewKind,fingerprint:agenda.reviewFingerprint,targetId:target,outcome,reason:why,meetingId:meeting.id,by:uid,updatedAt:now};reviewed=true;
    }
    // 확인이 필요해요 (D201): each adopted card's note opens a check and queues its verification card at once, like a rebuttal;
    // a verification meeting held from that card closes the check when it adopts a proposal.
@@ -183,8 +206,8 @@ export async function meetingAction(action,input,{db,uid}){
    const usedSources=new Set(sources.filter(s=>s.uses.some(use=>kept(use.nodeId))).map(s=>s.id));meeting.map.resources=Object.fromEntries(Object.entries(resources).filter(([id])=>usedSources.has(id)));
    // The meeting's shared document is kept with its record.
    if(project.meetingNotes?.meetingId===meeting.id&&project.meetingNotes.text.trim())meeting.document=project.meetingNotes.text;
-   const rebutted=meeting.candidates.some(c=>c.agenda?.rebuts&&project.mapRebuttals?.[c.agenda.rebuttalId??c.agenda.targetId]);
-   const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted?{mapRebuttals:rebuttals,mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),...(checked?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
-   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked?{map:mapState({...project,...update})}:{}),...(checked?{plan:update.agendaPlan}:{})};
+   const rebutted=meeting.candidates.some(c=>c.agenda?.rebuts&&!c.agenda.reviewId&&project.mapRebuttals?.[c.agenda.rebuttalId??c.agenda.targetId]);
+   const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted||reviewed?{mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),...(rebutted?{mapRebuttals:rebuttals}:{}),...(reviewed?{mapReviews:reviews,mapRemovals:removals}:{}),...(checked?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked||reviewed?{map:mapState({...project,...update})}:{}),...(checked?{plan:update.agendaPlan}:{})};
  });
 }

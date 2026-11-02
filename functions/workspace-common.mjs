@@ -125,7 +125,7 @@ export const meetingTargets=candidate=>{
   if(candidate.preparation.schema===AGENDA_SCHEMA)return [root,...candidate.preparation.spans.slice(1).map((span,i)=>`${root}:${span.label}:${i+1}`)];
   return [root,...candidate.preparation.spans.flatMap((span,i)=>isProblemTopology(candidate.preparation.topology)&&span.label==='evidence'?[]:[`${root}:${span.label}:${i}`])];
 };
-export const mapState=project=>({selection:project.problemSelection||null,resourceUses:project.resourceUses||{},resources:project.resources||{},revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{},nodes:project.mapNodes||{},links:project.mapLinks||{},rebuttals:project.mapRebuttals||{},checks:project.mapChecks||{},log:project.mapLog||[]});
+export const mapState=project=>({selection:project.problemSelection||null,resourceUses:project.resourceUses||{},resources:project.resources||{},revision:project.mapRevision||0,edits:project.mapEdits||{},memos:project.mapMemos||{},removals:project.mapRemovals||{},nodes:project.mapNodes||{},links:project.mapLinks||{},rebuttals:project.mapRebuttals||{},checks:project.mapChecks||{},reviews:project.mapReviews||{},log:project.mapLog||[]});
 // Every map change is logged with who, when, and what it was before and after; nodes are kept as short snapshots so the log reads after they change.
 export const snapshot=node=>node&&{id:node.id,label:node.label||'',content:String(node.content||'').slice(0,120)};
 export const logged=(project,uid,now,entry)=>({mapLog:[...(project.mapLog||[]),{id:randomBytes(6).toString('hex'),at:now,by:uid,...entry}].slice(-300)});

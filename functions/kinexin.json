@@ -167,6 +167,14 @@
         "bg": "#fce4f1",
         "ink": "#a3195b"
       }
+    },
+    "relation": {
+      "label": "관계 검토",
+      "icon": "branch",
+      "colors": {
+        "bg": "#dcf2ee",
+        "ink": "#0f6b5f"
+      }
     }
   },
   "slides": [

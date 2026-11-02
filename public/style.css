@@ -2030,3 +2030,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .rebuttal-source>strong{display:block;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--muted)}
 .rebuttal-source>.markdown-body{padding:0;border-top:0;font-size:15px;line-height:1.7;color:#25304a;overflow-wrap:anywhere}
 .rebuttal-source .markdown-body blockquote{margin:4px 0 4px 12px;padding:0;border:0;color:#5d6880}.rebuttal-source .markdown-body>:first-child{margin-top:0}
+/* 관계 검토 (D214): a map mark and a panel list in the review look; the meeting option to drop the node. */
+.node-relation{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 7px;border-radius:999px;background:#0f6b5f;color:#fff;font-size:11px;font-weight:700}.node-relation .icon{width:12px;height:12px}
+.inspector-relations h4{display:flex;align-items:center;gap:6px;color:#0f6b5f}.inspector-relations h4 .icon{width:15px;height:15px}
+.relation-list{list-style:none;margin:0;padding:0;display:grid;gap:0}.relation-list li{display:grid;gap:6px;padding:10px 0;border-top:1px solid #eef0f4}.relation-list li:first-child{border-top:0;padding-top:2px}.relation-list p{margin:0;font-size:14px;line-height:1.6;color:#1f2940}.relation-list small{font-size:12px;color:#7a8499}.relation-list .text{justify-self:start;display:inline-flex;align-items:center;gap:4px;min-height:0;height:30px;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:13px;color:#0f6b5f}.relation-list .text:hover{background:#eef6f4}
+.meeting-review-drop{display:flex;align-items:flex-start;gap:8px;margin:12px 0 4px;font-size:14px;line-height:1.5;color:#1f2940;cursor:pointer}.meeting-review-drop input{margin-top:3px}.meeting-review-note{margin:0;font-size:12px;line-height:1.6;color:#7a8499}
