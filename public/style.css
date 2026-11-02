@@ -1957,3 +1957,5 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 .settings-connection-actions{display:flex;gap:6px;flex:none}
 .writing-menu [data-writing-import] .icon{width:15px;height:15px}
 .settings-connection .settings-connection-actions{display:flex;flex-direction:row;align-items:center;gap:4px}.settings-connection .settings-connection-actions button,.settings-connection>button{width:auto;min-height:0;height:36px;margin:0;padding:0 14px;font-size:14px;white-space:nowrap}.settings-connection .settings-connection-actions .text{border:0;background:transparent;color:#68758b}.settings-connection .settings-connection-actions .text:hover{background:#f3f5f9}
+/* The Notion mark keeps its own black and white; only its size follows the surrounding icon. */
+.notion-logo{flex:none}.settings-connection-icon{background:none;border-radius:0;width:32px;height:32px}.settings-connection-icon .notion-logo{width:28px;height:28px}
