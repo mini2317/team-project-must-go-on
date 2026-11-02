@@ -164,8 +164,8 @@
       "label": "반박 대응",
       "icon": "warning",
       "colors": {
-        "bg": "#fde8e6",
-        "ink": "#9b2f27"
+        "bg": "#fce4f1",
+        "ink": "#a3195b"
       }
     }
   },

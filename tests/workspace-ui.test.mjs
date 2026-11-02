@@ -255,14 +255,15 @@ test('rebuttal context separates the question from a safely rendered original, i
  assert.match(renderAgendaContext({title:'검증',source:'## 기준'},ui,2),/안건 \{n\}[\s\S]*검증[\s\S]*기준/);
 });
 
-test('rebuttal preparation stays concise for saved prompts and keeps required validation and original answer text',async()=>{
+test('rebuttal preparation stays concise for saved prompts, starts from the current text (D213), and keeps required validation and original answer text',async()=>{
  const {formDraft,mountPreparationForm,formSubmission}=await import('../public/preparation-form.mjs');
  const agenda={id:'rebut:r',rebuts:true,role:'solution',topology:'single-slot-v2',title:'반박 대응',source:'## 원래 글\n\n> 설명',question:'왜 필요한가요?',modes:{solution:'required'},prompts:{solution:{text:'오래된 긴 안내: ## 원래 글',hint:'방향을 실행할 방법을 검토하려고 필요해요.'}}};
  const draft=formDraft(null,null,agenda),root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}};let saved;
  const c=mountPreparationForm(root,draft,{...ui,agenda,remember(){},save:async input=>{saved=input;return {answer:{revision:1}};}});
- assert.match(root.innerHTML,/preparation-form is-rebuttal/);assert.match(root.innerHTML,/수정 제안/);assert.match(root.innerHTML,/채택한 제안이 현재 내용을 대신해요/);
+ assert.match(root.innerHTML,/preparation-form is-rebuttal/);assert.match(root.innerHTML,/수정 제안/);assert.match(root.innerHTML,/현재 내용이 채워져 있어요/);assert.equal(draft.fields.solution,'## 원래 글\n\n> 설명','the answer starts from the node text');
  assert.doesNotMatch(root.innerHTML,/오래된 긴 안내|방향을 실행할 방법|<h2>내 제안|1 \/ 1/);assert.match(root.innerHTML,/다른 제안 추가/);
- assert.equal(await c.finish(),false);assert.equal(saved,undefined);assert.match(root.innerHTML,/aria-invalid="true"/);
+ draft.fields.solution='';c.dispose();const cleared=mountPreparationForm(root,draft,{...ui,agenda,remember(){},save:async input=>{saved=input;return {answer:{revision:1}};}});assert.equal(await cleared.finish(),false);assert.equal(saved,undefined);assert.match(root.innerHTML,/aria-invalid="true"/);
  draft.fields.solution='## 고친 글\n\n> 원문 인용\n\n- 근거';const expected=formSubmission(draft).answer;
- assert.equal(await c.finish(),true);assert.equal(saved.answer,expected);assert.equal(draft.fields.solution,'## 고친 글\n\n> 원문 인용\n\n- 근거');assert.equal(agenda.source,'## 원래 글\n\n> 설명');assert.match(root.innerHTML,/<h2>고친 글<\/h2>/);assert.doesNotMatch(root.innerHTML,/맵에 이렇게 들어가요|다른 노드로 바꾸기/);c.dispose();
+ assert.equal(await cleared.finish(),true);assert.equal(saved.answer,expected);assert.equal(draft.fields.solution,'## 고친 글\n\n> 원문 인용\n\n- 근거');assert.equal(agenda.source,'## 원래 글\n\n> 설명');assert.match(root.innerHTML,/<h2>고친 글<\/h2>/);assert.doesNotMatch(root.innerHTML,/맵에 이렇게 들어가요|다른 노드로 바꾸기/);cleared.dispose();
+ const old=formDraft({content:'저장된 답',revision:1,preparation:{schema:'agenda-v1',stage:'write',spans:[]}},null,agenda);assert.notEqual(old.fields.solution,agenda.source,'a saved answer is never replaced by the node text');
 });

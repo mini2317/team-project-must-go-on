@@ -1878,5 +1878,6 @@
   "수정 제안": "Suggested revision",
   "채택한 제안이 현재 내용을 대신해요. 유지하려면 현재 내용을 그대로 적어 주세요.": "The accepted proposal replaces the current content. To keep it, enter the current content unchanged.",
   "다른 제안 추가": "Add another proposal",
-  "수정할 내용을 적어 주세요.": "Write your revised content."
+  "수정할 내용을 적어 주세요.": "Write your revised content.",
+  "현재 내용이 채워져 있어요. 고쳐 적으면 채택될 때 현재 내용을 대신하고, 그대로 두면 유지돼요.": "The current content is filled in. Edit it and, once adopted, it replaces the current content; leave it to keep it."
 }
