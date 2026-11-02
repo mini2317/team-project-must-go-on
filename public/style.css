@@ -1800,7 +1800,6 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 
 .inspector-rebuttals>header h4{margin:0!important}.rebuttal-item>p{margin:0!important}
 .inspector-rebuttals button{margin:0!important}.rebuttal-tools>*{margin:0!important}.qa-tools button{margin:0!important}
-.agenda-context .agenda-rebuttal{margin:14px 0 0;padding:12px 16px;border-radius:10px;background:#fde8e6;color:#9b2f27}.agenda-rebuttal>span{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}.agenda-context .agenda-rebuttal p{color:#5c1f19;font-size:15px;margin-top:6px}
 .project-peer-self .project-peer-avatar{box-shadow:0 0 0 2px var(--peer)}.account-avatar.has-initial.has-color{background:var(--avatar);border-color:var(--avatar);color:#fff}.member-initial{background:var(--avatar,#eef0f8);color:#fff;font-weight:700}
 .settings-color{border:0;padding:0;margin:28px 0 0;min-inline-size:0}.settings-color legend{font-size:13px;color:#4c5870;font-weight:550;padding:0;margin-bottom:12px}.settings-color>div{display:flex;flex-wrap:wrap;gap:10px}.project-home .settings-color label{position:relative;margin:0;cursor:pointer}.project-home .settings-color input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}.settings-color label>span[aria-hidden]{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--avatar);color:#fff;font-size:13px;font-weight:700;border:2px solid #fff}.settings-color label:has(input:checked)>span[aria-hidden]{box-shadow:0 0 0 2px var(--avatar)}.settings-color label:has(input:focus-visible)>span[aria-hidden]{outline:2px solid var(--accent);outline-offset:4px}.settings-color p{font-size:12px;color:#74819a;margin-top:10px}
 .sk{display:block;flex:none;max-width:100%;background:#e6eaf1;background-image:linear-gradient(90deg,transparent,#ffffff80,transparent);background-size:200% 100%;animation:skeleton-shimmer 1.6s ease-in-out infinite;border-radius:8px}.sk-panel{display:flex;flex-direction:column;gap:12px;min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px}.sk-col{display:flex;flex-direction:column;gap:12px;min-width:0}.sk-row{display:flex;align-items:center;gap:14px;min-width:0}.sk-center{display:flex;flex-direction:column;gap:20px;max-width:var(--w);margin:0 auto}.sk-split{display:grid;grid-template-columns:var(--cols);gap:24px;align-items:start}.sk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
@@ -1995,3 +1994,34 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .team-member-heading h3>span[data-translation]{display:inline-block}
 .team-member-heading h3 .member-name{font-size:inherit;font-weight:inherit;color:inherit;margin:0;padding:0;background:none}
 .project-name-form>div[data-translation]{flex-wrap:wrap}.project-name-form>div[data-translation]::after{flex-basis:100%;margin-top:6px}
+
+/* Rebuttal preparation: question, source and revision are separate reading levels. */
+.rebuttal-context{max-width:900px;padding-bottom:24px}
+.rebuttal-context>header{display:flex;align-items:center;gap:12px}
+.rebuttal-context>header h3{margin:0;font-size:22px}
+.discussion-look-rebut .discussion-mark,.discussion-look-rebut .agenda-glyph,.agenda-direct-entry.discussion-look-rebut>button:first-child>.icon:first-child{background:var(--look-ink);color:#fff;border-radius:8px}
+.rebuttal-context .discussion-mark{width:40px;height:40px;border-radius:10px}
+.rebuttal-context .discussion-mark .icon{width:24px;height:24px}
+.discussion-look-rebut .agenda-glyph{border-radius:12px}
+.agenda-direct-entry.discussion-look-rebut>button:first-child>.icon:first-child{padding:7px;box-sizing:content-box}
+.agenda-card.discussion-look-rebut .agenda-card-heading{background:#fff}
+.rebuttal-question{margin-top:20px}
+.rebuttal-question>strong{font-size:13px;color:var(--muted)}
+.agenda-context .rebuttal-question>p{margin:6px 0 0;color:#25304a;font-size:18px;line-height:1.7}
+.rebuttal-source{margin-top:18px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.rebuttal-source>summary{padding:12px 16px;cursor:pointer;font-size:13px;color:var(--muted)}
+.rebuttal-source>summary strong{display:block;margin:6px 0 0 16px;font-size:16px;line-height:1.6;color:#25304a;overflow-wrap:anywhere}
+.rebuttal-source>.markdown-body{padding:16px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.preparation-form.is-rebuttal .preparation-group .preparation-field{border:0;padding:0;margin-bottom:0;overflow:visible}
+.preparation-form.is-rebuttal .preparation-field>label{margin:0 0 10px;padding:0;background:transparent;color:#25304a;font-size:19px;align-items:center}
+.preparation-form.is-rebuttal .preparation-requirement{color:#15803d;font-size:12px}
+.preparation-form.is-rebuttal .preparation-requirement .icon{width:16px;height:16px}
+.preparation-form.is-rebuttal .preparation-subhead{flex-wrap:wrap;gap:8px 16px}
+.preparation-form.is-rebuttal .preparation-hint{flex-basis:300px;font-size:14px}
+.preparation-form.is-rebuttal .rebuttal-add{display:inline-flex;align-items:center;gap:6px;padding:4px 0;white-space:nowrap;font-size:13px}
+.preparation-form.is-rebuttal .document-writer{margin:12px 0;border:1px solid var(--line);border-radius:10px}
+.preparation-form.is-rebuttal .writing-page{padding:14px 16px 24px 50px}
+.preparation-form.is-rebuttal .writing-page .ProseMirror{min-height:120px}
+.preparation-form.is-rebuttal footer{margin-top:20px}
+.rebuttal-proposals h3{font-size:18px}.rebuttal-proposals>ol{padding-left:24px;margin:16px 0}.rebuttal-proposals>ol>li{padding:0 0 16px 8px;margin-bottom:16px;border-bottom:1px solid var(--line)}.rebuttal-proposals>ol>li:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+@media(max-width:650px){.rebuttal-context>header h3{font-size:20px}.agenda-context .rebuttal-question>p{font-size:17px}.preparation-form.is-rebuttal .preparation-field>label{font-size:18px}.preparation-form.is-rebuttal .preparation-hint{flex-basis:100%}.preparation-form.is-rebuttal .writing-page{padding-left:42px}.rebuttal-source>.markdown-body{padding:12px}}

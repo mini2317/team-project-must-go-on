@@ -20,7 +20,7 @@ import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from './meeting.mj
 import {agendaCards,preparationCards,MEMO_TOPICS} from '../functions/agendas.mjs';
 import {scheduleLines} from '../functions/schedule.mjs';
 import {meetingMappings,memoParents,cardTargets,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions} from '../functions/preparation-graph.mjs';
-import {renderAgendaDeck,agendaDetails,deckCards} from './agenda-deck.mjs';
+import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
@@ -536,11 +536,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return `<nav class="agenda-strip" aria-label="${t('이번에 준비할 안건')}"><ol>${agendas.map((a,i)=>`<li class="agenda-tab"><button type="button" class="agenda-tab-title" aria-current="${activeAgenda()?.id===a.id}" data-workspace-action="agenda-jump" data-id="${i}"><span>${i+1}</span>${esc(isSolutionTopology(a.topology)?nodeTitle(a.source):t(a.title))}</button>${owner&&agendas.length>1?`<button type="button" class="agenda-tab-close" data-workspace-action="agenda-drop" data-id="${esc(a.id)}" aria-label="${t('{title} 안건 빼기',{title:t(a.title)})}" title="${t('안건 빼기')}">${icon('close')}</button>`:''}</li>`).join('')}</ol></nav>${dropping?`<dialog class="remove-dialog" data-remove-dialog data-cancel="agenda-drop-cancel" aria-labelledby="agenda-drop-title"><h3 id="agenda-drop-title">${t('이 안건을 뺄까요?')}</h3><div class="cloud-map-node static-node agenda-card-preview"><span>${icon('session')} ${esc(t(dropping.title))}</span>${dropping.source?`<strong>${esc(nodeTitle(dropping.source))}</strong>`:''}</div><footer><button type="button" autofocus data-workspace-action="agenda-drop-cancel">${t('취소')}</button><button type="button" class="danger" data-workspace-action="agenda-drop-confirm" data-id="${esc(dropping.id)}">${t('빼기')}</button></footer></dialog>`:''}`;
   }
   // A verification agenda carries the schedule as it was when picked (older agendas kept one deadline and free text).
-  const rebuttalQuote=a=>a?.rebuts&&a.question?`<blockquote class="agenda-rebuttal"><span>${icon('warning')} ${t('반박 질문')}</span><p data-content-text>${esc(a.question)}</p></blockquote>`:'';
   const constraintContext=a=>a?.constraints&&scheduleLines(a.constraints).length?`<aside class="discussion-constraints"><strong>${t('제약조건')}</strong>${scheduleLines(a.constraints).map(line=>`<p>${esc(line)}</p>`).join('')}</aside>`:'';
   function renderAgendaForms(){
     const slots=agendaSlots(),slot=slots.find(s=>s.agenda.id===activeAgenda()?.id)||slots[0],i=slots.indexOf(slot);
-    return `${slots.length>1?renderAgendaStrip():''}<div class="agenda-forms"><section class="agenda-form">${isSolutionTopology(slot.agenda.topology)?'':`<div class="agenda-context"><span>${t('안건 {n}',{n:i+1})}</span><h3>${t(slot.agenda.title)}</h3>${slot.agenda.source?`<p>${esc(nodeTitle(slot.agenda.source))}</p>`:''}${rebuttalQuote(slot.agenda)}</div>`}${constraintContext(slot.agenda)}${agendaScopeButton(slot.agenda)}${slot.shared?'<div data-shared-preparation></div>':`<div data-first-session data-proposal="${esc(slot.id)}"></div>`}</section>${agendaFormsActions()}</div>`;
+    return `${slots.length>1?renderAgendaStrip():''}<div class="agenda-forms"><section class="agenda-form">${isSolutionTopology(slot.agenda.topology)?'':renderAgendaContext(slot.agenda,{t,esc,icon},i+1)}${constraintContext(slot.agenda)}${agendaScopeButton(slot.agenda)}${slot.shared?'<div data-shared-preparation></div>':`<div data-first-session data-proposal="${esc(slot.id)}"></div>`}</section>${agendaFormsActions()}</div>`;
   }
   // Each agenda has its own cached draft and form; changing tabs never reuses another agenda's fields.
   let formControllers=[];
@@ -607,7 +606,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const notice=preparationNotice();
     // The first-session navigator already lists the scope and holds the edit button.
     if((project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&(activeAgendas().length>1||isSolutionTopology(activeAgenda()?.topology)))return notice+renderAgendaForms();
-    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return notice+renderAgendaTabs()+(activeAgenda()?`<div class="agenda-context"><h3>${t(activeAgenda().title)}</h3>${activeAgenda().source?`<p>${esc(nodeTitle(activeAgenda().source))}</p>`:''}${rebuttalQuote(activeAgenda())}</div>`:'')+constraintContext(activeAgenda())+agendaScopeButton(activeAgenda())+renderProposals()+renderOpening();
+    if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return notice+renderAgendaTabs()+renderAgendaContext(activeAgenda(),{t,esc,icon})+constraintContext(activeAgenda())+agendaScopeButton(activeAgenda())+renderProposals()+renderOpening();
     const items=preparationItems(opening.requirements);
     return `<section class="session-scope-summary"><header><h3>${t('이번에 준비할 내용')}</h3>${project.ownerId===state.user.uid?`<button class="text" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비 범위 수정')}</button>`:''}</header><dl>${PREPARATION_MODES.map(mode=>{const labels=PREPARATION_ITEMS.filter(item=>items[item.id]===mode.id).map(item=>t(item.label));return labels.length?`<div><dt><span class="mode-symbol mode-${mode.id}">${mode.symbol}</span> ${t(mode.label)}</dt><dd>${labels.join(' / ')}</dd></div>`:'';}).join('')}</dl></section>${renderOpening()}`;
   }
