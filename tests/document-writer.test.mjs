@@ -38,3 +38,11 @@ test('typed Markdown turns into blocks and marks, and a click below the page con
  const bold=typed('말은 **결정**이다');assert.equal(bold.text(),'말은 **결정**이다');assert.ok(bold.state.doc.firstChild.child(1).marks.some(m=>m.type.name==='strong'));
  const f=fixture('끝');end(f);f.send(appendBlock(f.state));assert.equal(f.state.doc.childCount,2);f.send(appendBlock(f.state));assert.equal(f.state.doc.childCount,2);
 });
+
+test('D207: text already in the reader language is not sent for translation',async()=>{
+ const {alreadyIn}=await import('../public/document-writer.mjs');
+ assert.equal(alreadyIn('전용 워크스페이스를 만든다','ko'),true);assert.equal(alreadyIn('전용 워크스페이스를 만든다','en'),false);
+ assert.equal(alreadyIn('Already in English.','en'),true);assert.equal(alreadyIn('Already in English.','ko'),false);
+ assert.equal(alreadyIn('ワークスペースを作る','ja'),true);assert.equal(alreadyIn('建立工作空间','zh'),true);assert.equal(alreadyIn('建立工作空间','ja'),false);
+ assert.equal(alreadyIn('2026 / 10%','en'),true,'numbers and symbols need no translation');
+});

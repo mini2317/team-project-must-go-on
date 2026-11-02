@@ -1,5 +1,17 @@
-import {EditorState,EditorView,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
+import {translationBatches} from './content-translation.mjs';
+import {EditorState,EditorView,TextSelection,Decoration,DecorationSet,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
 
+// Teammate translation inside writers (D207): the saved text is always the original. Each paragraph shows its translation;
+// the one being edited shows the original with its translation underneath for reference. Edits are never translated back.
+let translator=null;const translated=new Map(),pending=new Set(),live=new Set();let translateTimer=null;
+export function setWriterTranslation(next){translator=next;for(const refresh of live)refresh();}
+const scripts={ko:/[\uac00-\ud7a3]/,ja:/[\u3040-\u30ff]/,zh:/[\u4e00-\u9fff]/};
+// Text already written in the reader's language is left alone (a cheap script check, not a language model).
+export function alreadyIn(text,language){const letters=text.replace(/[\s\d\p{P}\p{S}]/gu,'');if(!letters)return true;if(language==='ko')return scripts.ko.test(letters);if(language==='ja')return scripts.ja.test(letters);if(language==='zh')return scripts.zh.test(letters)&&!scripts.ja.test(letters)&&!scripts.ko.test(letters);return !scripts.ko.test(letters)&&!scripts.ja.test(letters)&&!scripts.zh.test(letters);}
+const translationKey=(c,text)=>c.projectId+'\0'+c.language+'\0'+text;
+function requestTranslations(){clearTimeout(translateTimer);translateTimer=setTimeout(async()=>{const c=translator?.context();if(!c?.enabled||!c.projectId){pending.clear();return;}const texts=[...pending].filter(t=>!translated.has(translationKey(c,t)));pending.clear();
+ for(const batch of translationBatches(texts)){try{const result=await translator.translate({projectId:c.projectId,language:c.language,texts:batch});if(!Array.isArray(result?.texts)||result.texts.length!==batch.length)return;batch.forEach((t,i)=>translated.set(translationKey(c,t),result.texts[i]));while(translated.size>600)translated.delete(translated.keys().next().value);}catch{return;}}
+ for(const refresh of live)refresh();},250);}
 export function focusWriting(area,from,to=from){if(area?.documentWriter)area.documentWriter.focus(from,to);else{area?.focus();if(Number.isInteger(from))area?.setSelectionRange?.(from,to);}}
 const kinds=[['text','일반 글','T'],['heading1','제목 1','H1'],['heading2','제목 2','H2'],['heading3','제목 3','H3'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞']];
 export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[data-preparation-field]'}){
@@ -38,8 +50,26 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
    if(e.key==='Enter'&&mode==='slash'){e.preventDefault();menu.querySelector('button')?.click();return true;}return false;
   }});validState=view.state;
   const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'))});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},// A caret given as a plain-text offset (as read from the rendered node) lands at the same character.
-  focusText(offset){if(disposed)return;let count=0,first=true,at=null;view.state.doc.descendants((n,pos)=>{if(at!==null)return false;if(n.isTextblock){if(!first)count++;first=false;}else if(n.isText){if(count+n.text.length>=offset){at=pos+(offset-count);return false;}count+=n.text.length;}});api.focus(at??view.state.doc.content.size);},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;clearTimeout(timer);attributeChanges.disconnect();shell?.removeEventListener('mousedown',below);doc.removeEventListener('pointerdown',outside);doc.defaultView.removeEventListener('scroll',place,true);doc.defaultView.removeEventListener('resize',place);view.destroy();delete area.documentWriter;}};
+  focusText(offset){if(disposed)return;let count=0,first=true,at=null;view.state.doc.descendants((n,pos)=>{if(at!==null)return false;if(n.isTextblock){if(!first)count++;first=false;}else if(n.isText){if(count+n.text.length>=offset){at=pos+(offset-count);return false;}count+=n.text.length;}});api.focus(at??view.state.doc.content.size);},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;live.delete(retranslate);clearTimeout(timer);attributeChanges.disconnect();shell?.removeEventListener('mousedown',below);doc.removeEventListener('pointerdown',outside);doc.defaultView.removeEventListener('scroll',place,true);doc.defaultView.removeEventListener('resize',place);view.destroy();delete area.documentWriter;}};
   area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
+  const shown=new Map();
+  function translationDecorations(state){
+   const c=translator?.context();if(!c?.enabled||!c.projectId)return null;const decorations=[],active=view?.hasFocus()?state.selection.$from:null;
+   state.doc.descendants((node,pos)=>{if(!node.isTextblock)return true;const text=node.textContent.trim();if(!text||alreadyIn(text,c.language))return false;
+    // The paragraph being written is not translated keystroke by keystroke; it is asked once the caret leaves it.
+    // While a paragraph is edited its last translation stays underneath as the reference, even after its text changes.
+    const editing=active&&active.pos>=pos&&active.pos<=pos+node.nodeSize,fresh=translated.get(translationKey(c,text)),value=fresh??(editing?shown.get(pos):undefined);
+    if(fresh!==undefined)shown.set(pos,fresh);
+    if(value===undefined){if(!editing)pending.add(text);return false;}if(value.trim()===text)return false;
+    if(editing){decorations.push(Decoration.widget(pos+node.nodeSize,()=>{const el=doc.createElement('div');el.className='writer-translation-ref';el.contentEditable='false';el.textContent=value;return el;},{side:1,ignoreSelection:true,key:'ref:'+value}));
+     decorations.push(Decoration.node(pos,pos+node.nodeSize,{class:'is-original','data-original-label':t('원문')}));}
+    else{decorations.push(Decoration.inline(pos+1,pos+node.nodeSize-1,{class:'writer-original-hidden'}));decorations.push(Decoration.widget(pos+1,(_view,getPos)=>{const el=doc.createElement('span');el.className='writer-translation';el.contentEditable='false';el.textContent=value;
+     // Pressing a translated paragraph opens that paragraph's original with the caret at its end.
+     el.addEventListener('mousedown',e=>{if(e.button!==0||!editable())return;e.preventDefault();const at=getPos();if(typeof at!=='number')return;const end=view.state.doc.resolve(Math.min(at,view.state.doc.content.size)).end();view.focus();view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,end)));});return el;},{side:-1,key:'tr:'+value,stopEvent:e=>e.type==='mousedown'}));}
+    return false;});
+   if(pending.size)requestTranslations();return decorations.length?DecorationSet.create(state.doc,decorations):null;}
+  const retranslate=()=>{if(!disposed)view.setProps({decorations:state=>translationDecorations(state)});};
+  live.add(retranslate);retranslate();host.addEventListener('focusin',retranslate);host.addEventListener('focusout',retranslate);
   host.addEventListener('input',e=>e.stopPropagation());
   host.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(disposed)return;const value=serializeDocument(view.state.doc);if(area.maxLength>=0&&value.length>area.maxLength){view.updateState(validState);status.textContent=t('{n}자 이내로 적어 주세요.',{n:area.maxLength});status.hidden=false;}save();update();},60);});
   host.addEventListener('focusin',()=>{box.classList.add('is-focused');update();});host.addEventListener('focusout',()=>{box.classList.remove('is-focused');bubble.hidden=true;});

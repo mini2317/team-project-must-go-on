@@ -1931,3 +1931,7 @@ button.schedule-goal:hover span{text-decoration:underline}.schedule-goal svg{fle
 @media(max-width:900px){.schedule-import-list li.schedule-import-row{grid-template-columns:auto 150px minmax(0,1fr)}.schedule-import-goals{grid-column:2/-1;max-width:none}}
 @media(max-width:600px){.schedule-import{padding:18px}.schedule-import-list li.schedule-import-row{grid-template-columns:auto minmax(0,1fr)}.schedule-import-row>input[type=date],.schedule-import-what,.schedule-import-goals{grid-column:2}}
 @media(min-width:1100px){.schedule-import-goals{flex-wrap:nowrap;max-width:none}}
+/* Teammate translation inside writers (D207): translated paragraphs read normally; the one being edited shows its original with a small label and the translation underneath. */
+.writer-original-hidden{display:none}
+.document-writer .is-original{position:relative}.document-writer .is-original::after{content:attr(data-original-label);position:absolute;right:0;top:-2px;font-size:11px;font-weight:500;color:#9aa3b5;pointer-events:none}
+.writer-translation-ref{margin:-4px 0 10px;padding-left:8px;border-left:2px solid #dfe3ea;font-size:13px;line-height:1.6;color:#8a93a6;user-select:none}

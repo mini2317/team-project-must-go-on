@@ -25,7 +25,7 @@ import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
-import {mountDocumentWriters} from './document-writer.mjs';
+import {mountDocumentWriters,setWriterTranslation} from './document-writer.mjs';
 import {nodeText,nodeDescription,renderNodeAssets,renderMaterial,renderMaterials,renderNodeContent,renderNodeDocument,formDraft,mountPreparationForm,formSubmission,pickSource} from './preparation-form.mjs';
 import {discussionLook,DISCUSSION_LOOKS,isSolutionTopology,PROJECT_TYPES,HISTRON,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,PROFILE_COLORS} from './project-types.mjs';
 import {t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES} from './locale.mjs';
@@ -77,6 +77,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let currentRender=null,settingsDraft=null,projectNameDraft=null,lastLanguage=language(),view=params.get('view')==='settings'?'settings':'projects';
   const accountRoot=globalThis.document?.querySelector('#account');
   const translationContext=()=>({projectId:project?.id,language:language(),fragments:translationFragments,enabled:translationEnabled&&view==='projects'&&projectTab!=='settings'&&!!app.querySelector('.workspace-project')});
+  setWriterTranslation({context:translationContext,translate:input=>call('text.translate',input)});
   const contentTranslations=mountContentTranslation(app,{context:translationContext,translate:input=>call('text.translate',input),changed:value=>graphControllers.forEach(c=>c?.remeasure?.(value)),failed:error=>{translationEnabled=false;message(errorText(error));}});
   const savedTranslation=()=>{try{return !!state?.user&&localStorage.getItem('tmgo.contentTranslation.'+state.user.uid)==='1';}catch{return false;}};
   function savePreferences(){setLanguage(language());translationEnabled=translationDraft??savedTranslation();if(state?.user)try{localStorage.setItem('tmgo.contentTranslation.'+state.user.uid,translationEnabled?'1':'0');}catch{}translationDraft=null;}

@@ -15,7 +15,7 @@ export const schema=new Schema({nodes:markdownSchema.spec.nodes.update('image',i
 const parser=new MarkdownParser(schema,defaultMarkdownParser.tokenizer,defaultMarkdownParser.tokens);
 export const parseDocument=text=>parser.parse(text||'');
 export const serializeDocument=doc=>{let content=!!doc.textContent.trim();doc.descendants(n=>{if(n.type.name==='image')content=true;});return content?defaultMarkdownSerializer.serialize(doc):'';};
-export {EditorState,EditorView,TextSelection,toggleMark};
+export {EditorState,EditorView,TextSelection,toggleMark,Decoration,DecorationSet};
 // Markdown typed at the start of a block turns into that block, as in Notion; `**bold**` and friends become marks.
 const mark=(pattern,type)=>new InputRule(pattern,(state,match,start,end)=>{const text=match[1],tr=state.tr.replaceWith(start,end,schema.text(text,[type.create()]));return tr.removeStoredMark(type);});
 const markdownRules=()=>inputRules({rules:[
