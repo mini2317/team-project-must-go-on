@@ -54,9 +54,10 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'))});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},// A caret given as a plain-text offset (as read from the rendered node) lands at the same character.
   focusText(offset){if(disposed)return;let count=0,first=true,at=null;view.state.doc.descendants((n,pos)=>{if(at!==null)return false;if(n.isTextblock){if(!first)count++;first=false;}else if(n.isText){if(count+n.text.length>=offset){at=pos+(offset-count);return false;}count+=n.text.length;}});api.focus(at??view.state.doc.content.size);},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;live.delete(retranslate);clearTimeout(timer);attributeChanges.disconnect();shell?.removeEventListener('mousedown',below);doc.removeEventListener('pointerdown',outside);doc.defaultView.removeEventListener('scroll',place,true);doc.defaultView.removeEventListener('resize',place);view.destroy();delete area.documentWriter;}};
   area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
-  const shown=new Map();
+  const shown=new Map(),visible=new Map();
   function translationDecorations(state){
-   const c=translator?.context();if(!c?.enabled||!c.projectId)return null;const decorations=[],active=view?.hasFocus()?state.selection.$from:null;
+   // Only a caret opens a paragraph's original; a dragged selection keeps translations so they can be copied.
+   visible.clear();const c=translator?.context();if(!c?.enabled||!c.projectId)return null;const decorations=[],active=view?.hasFocus()&&state.selection.empty?state.selection.$from:null,{from,to,empty}=state.selection;
    state.doc.descendants((node,pos)=>{if(!node.isTextblock)return true;const text=node.textContent.trim();if(!text||alreadyIn(text,c.language))return false;
     // The paragraph being written is not translated keystroke by keystroke; it is asked once the caret leaves it.
     // While a paragraph is edited its last translation stays underneath as the reference, even after its text changes.
@@ -65,12 +66,17 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
     if(value===undefined){if(!editing)pending.add(text);return false;}if(value.trim()===text)return false;
     if(editing){decorations.push(Decoration.widget(pos+node.nodeSize,()=>{const el=doc.createElement('div');el.className='writer-translation-ref';el.contentEditable='false';el.textContent=value;return el;},{side:1,ignoreSelection:true,key:'ref:'+value}));
      decorations.push(Decoration.node(pos,pos+node.nodeSize,{class:'is-original','data-original-label':t('원문')}));}
-    else{decorations.push(Decoration.inline(pos+1,pos+node.nodeSize-1,{class:'writer-original-hidden'}));decorations.push(Decoration.widget(pos+1,(_view,getPos)=>{const el=doc.createElement('span');el.className='writer-translation';el.contentEditable='false';el.textContent=value;
-     // Pressing a translated paragraph opens that paragraph's original with the caret at its end.
-     el.addEventListener('mousedown',e=>{if(e.button!==0||!editable())return;e.preventDefault();const at=getPos();if(typeof at!=='number')return;const end=view.state.doc.resolve(Math.min(at,view.state.doc.content.size)).end();view.focus();view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,end)));});return el;},{side:-1,key:'tr:'+value,stopEvent:e=>e.type==='mousedown'}));}
+    else{visible.set(pos,value);const picked=!empty&&from<pos+node.nodeSize&&to>pos;decorations.push(Decoration.inline(pos+1,pos+node.nodeSize-1,{class:'writer-original-hidden'}));decorations.push(Decoration.widget(pos+1,(_view,getPos)=>{const el=doc.createElement('span');el.className='writer-translation'+(picked?' is-selected':'');el.contentEditable='false';el.textContent=value;
+     // A plain click (no drag) opens that paragraph's original with the caret at its end; a drag selects the translation.
+     el.addEventListener('click',e=>{if(e.button!==0||!editable()||!doc.getSelection()?.isCollapsed)return;const at=getPos();if(typeof at!=='number')return;const end=view.state.doc.resolve(Math.min(at,view.state.doc.content.size)).end();view.focus();view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,end)));});return el;},{side:-1,key:(picked?'trs:':'tr:')+value,stopEvent:e=>e.type==='click'}));}
     return false;});
    if(pending.size)requestTranslations();return decorations.length?DecorationSet.create(state.doc,decorations):null;}
   const retranslate=()=>{if(!disposed)view.setProps({decorations:state=>translationDecorations(state)});};
+  // Copying a selection that shows translations copies what is on screen, not the hidden originals.
+  // A translated paragraph is copied whole in translation (a translation does not line up word by word with its original).
+  host.addEventListener('copy',e=>{const {from,to,empty}=view.state.selection;if(empty||!visible.size)return;const parts=[];let translatedAny=false;
+   view.state.doc.descendants((node,pos)=>{if(!node.isTextblock)return true;if(pos+node.nodeSize<=from||pos>=to)return false;const value=visible.get(pos);if(value!==undefined){parts.push(value);translatedAny=true;}else parts.push(view.state.doc.textBetween(Math.max(from,pos+1),Math.min(to,pos+node.nodeSize-1)));return false;});
+   if(!translatedAny)return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',parts.join('\n'));},true);
   live.add(retranslate);retranslate();host.addEventListener('focusin',retranslate);host.addEventListener('focusout',retranslate);
   host.addEventListener('input',e=>e.stopPropagation());
   host.addEventListener('compositionend',()=>{clearTimeout(timer);timer=setTimeout(()=>{if(disposed)return;const value=serializeDocument(view.state.doc);if(area.maxLength>=0&&value.length>area.maxLength){view.updateState(validState);status.textContent=t('{n}자 이내로 적어 주세요.',{n:area.maxLength});status.hidden=false;}save();update();},60);});
