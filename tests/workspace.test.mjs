@@ -1645,7 +1645,7 @@ test('saving private own contacts never copies them into the team directory',asy
 
 test('project settings rename the project through its revision and update the heading',async()=>{
  const f=await projectFixture(undefined,'owner',{call:async(action,input)=>{assert.equal(action,'projects.rename');assert.equal(input.expectedRevision,6);assert.equal(input.name,'새 팀 제목');return {project:{id:'project',name:input.name,ownerId:'owner',projectType:'game',accessRevision:7}};}});
- await f.click('project-tab','settings');assert.match(f.app.innerHTML,/name="projectName" maxlength="100"/);assert.match(f.app.innerHTML,/data-project-name-unsaved/);assert.match(f.app.innerHTML,/form="project-name-form" class="primary">변경 저장/);assert.doesNotMatch(f.app.innerHTML,/>이름 변경<\/button>/);await f.submitProject('project-name',{projectName:'새 팀 제목'});assert.match(f.app.innerHTML,/<h1>새 팀 제목<\/h1>/);assert.match(f.app.innerHTML,/data-workspace-form="project-name" data-revision="7"/);
+ await f.click('project-tab','settings');assert.match(f.app.innerHTML,/name="projectName" maxlength="100"/);assert.match(f.app.innerHTML,/data-project-name-unsaved/);assert.match(f.app.innerHTML,/form="project-name-form" class="primary">변경 저장/);assert.doesNotMatch(f.app.innerHTML,/>이름 변경<\/button>/);await f.submitProject('project-name',{projectName:'새 팀 제목'});assert.match(f.app.innerHTML,/<h1[^>]*>새 팀 제목<\/h1>/);assert.match(f.app.innerHTML,/data-workspace-form="project-name" data-revision="7"/);
  const member=await projectFixture(undefined,'member');await member.click('project-tab','settings');assert.match(member.app.innerHTML,/name="projectName"[^>]*readonly/);assert.doesNotMatch(member.app.innerHTML,/>이름 변경<\/button>/);
 });
 

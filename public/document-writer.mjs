@@ -1,4 +1,5 @@
-import {translationBatches} from './content-translation.mjs';
+import {translationBatches,alreadyIn} from './content-translation.mjs';
+export {alreadyIn};
 import {EditorState,EditorView,TextSelection,Decoration,DecorationSet,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
 
 // Teammate translation inside writers (D207): the saved text is always the original. Each paragraph shows its translation;
@@ -7,9 +8,6 @@ let translator=null;const translated=new Map(),pending=new Set(),live=new Set();
 // An outside source (Notion, D208) can fill a block from the block menu; the host decides whether one is available.
 let importer=null;export function setWriterImporter(next){importer=next;}
 export function setWriterTranslation(next){translator=next;for(const refresh of live)refresh();}
-const scripts={ko:/[\uac00-\ud7a3]/,ja:/[\u3040-\u30ff]/,zh:/[\u4e00-\u9fff]/};
-// Text already written in the reader's language is left alone (a cheap script check, not a language model).
-export function alreadyIn(text,language){const letters=text.replace(/[\s\d\p{P}\p{S}]/gu,'');if(!letters)return true;if(language==='ko')return scripts.ko.test(letters);if(language==='ja')return scripts.ja.test(letters);if(language==='zh')return scripts.zh.test(letters)&&!scripts.ja.test(letters)&&!scripts.ko.test(letters);return !scripts.ko.test(letters)&&!scripts.ja.test(letters)&&!scripts.zh.test(letters);}
 const translationKey=(c,text)=>c.projectId+'\0'+c.language+'\0'+text;
 function requestTranslations(){clearTimeout(translateTimer);translateTimer=setTimeout(async()=>{const c=translator?.context();if(!c?.enabled||!c.projectId){pending.clear();return;}const texts=[...pending].filter(t=>!translated.has(translationKey(c,t)));pending.clear();
  for(const batch of translationBatches(texts)){try{const result=await translator.translate({projectId:c.projectId,language:c.language,texts:batch});if(!Array.isArray(result?.texts)||result.texts.length!==batch.length)return;batch.forEach((t,i)=>translated.set(translationKey(c,t),result.texts[i]));while(translated.size>600)translated.delete(translated.keys().next().value);}catch{return;}}
@@ -72,7 +70,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
      el.querySelector('.writer-translation-text').textContent=value;
      el.querySelector('button').addEventListener('click',async()=>{try{await globalThis.navigator?.clipboard?.writeText(value);el.classList.add('is-copied');setTimeout(()=>el.classList.remove('is-copied'),1200);}catch{}});
      return el;},{side:1,ignoreSelection:true,key:'ref:'+value,stopEvent:e=>/^(mouse|pointer|click|copy|dblclick)/.test(e.type)}));
-     decorations.push(Decoration.node(pos,pos+node.nodeSize,{class:'is-original','data-original-label':t('원문')}));}
+}
     else{visible.set(pos,value);const picked=!empty&&from<pos+node.nodeSize&&to>pos;decorations.push(Decoration.inline(pos+1,pos+node.nodeSize-1,{class:'writer-original-hidden'}));decorations.push(Decoration.widget(pos+1,(_view,getPos)=>{const el=doc.createElement('span');el.className='writer-translation'+(picked?' is-selected':'');el.contentEditable='false';el.textContent=value;
      // A plain click (no drag) opens that paragraph's original with the caret at its end; a drag selects the translation.
      el.addEventListener('click',e=>{if(e.button!==0||!editable()||!doc.getSelection()?.isCollapsed)return;const at=getPos();if(typeof at!=='number')return;const end=view.state.doc.resolve(Math.min(at,view.state.doc.content.size)).end();view.focus();view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,end)));});return el;},{side:-1,key:(picked?'trs:':'tr:')+value,stopEvent:e=>e.type==='click'}));}
