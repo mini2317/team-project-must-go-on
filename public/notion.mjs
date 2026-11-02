@@ -11,7 +11,7 @@ export async function disconnectNotion(){await call('notion.disconnect');status=
 
 function dialogShell({t,icon,title}){
   const dialog=document.createElement('dialog');dialog.className='notion-dialog';dialog.setAttribute('aria-label',t(title));
-  dialog.innerHTML=`<header><h3>${t(title)}</h3><button type="button" class="icon-button" data-notion-close aria-label="${t('닫기')}">${icon('close')}</button></header><div data-notion-body></div>`;
+  dialog.innerHTML=`<header><h3>${icon('notion')}${t(title)}</h3><button type="button" class="icon-button" data-notion-close aria-label="${t('닫기')}">${icon('close')}</button></header><div data-notion-body></div>`;
   document.body.append(dialog);dialog.showModal();
   return dialog;
 }

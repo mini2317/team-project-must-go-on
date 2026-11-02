@@ -39,6 +39,7 @@ test('D208: a person connects Notion, searches, reads a page as markdown, and ex
  assert.deepEqual((await call('notion.status')).exports,{'p:qa':{url:'https://notion.so/new'}});
  await assert.rejects(call('notion.read',{pageId:'../etc'}),/확인/);await assert.rejects(call('notion.export',{markdown:'x',title:'t',key:'bad key',parentId:'11111111111111111111111111111111'}),/확인/);
  await assert.rejects(call('notion.search',{},'other'),/먼저 연결/,'another person has no connection');
+ const again=await call('notion.start');assert.equal(await handleNotionCallback({state:new URL(again.url).searchParams.get('state'),code:'c'},db,{credentials,redirectUri,appOrigin:'https://app.test',fetcher}),'https://app.test/?view=settings&notion=connected');assert.deepEqual((await call('notion.status')).exports,{'p:qa':{url:'https://notion.so/new'}},'reconnecting the same workspace keeps exports');
  await call('notion.disconnect');assert.equal((await call('notion.status')).connected,false);
  assert.equal(pageTitle({properties:{X:{type:'rich_text'},이름:{type:'title',title:[{plain_text:'a'},{plain_text:'b'}]}}}),'ab');
 });

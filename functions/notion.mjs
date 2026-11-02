@@ -92,7 +92,7 @@ export async function handleNotionCallback(query,db,{credentials,redirectUri,app
   try{
     const token=await exchangeNotionCode(query.code,redirectUri,credentials,fetcher);
     const ref=db.doc(`tmgo_private/${saved.uid}`),previous=(await ref.get()).data()?.notion;
-    await ref.set({notion:{accessToken:token.access_token,refreshToken:token.refresh_token,botId:token.bot_id||'',workspaceId:token.workspace_id||'',workspaceName:String(token.workspace_name||'').slice(0,100),connectedAt:Date.now(),exports:previous?.exports||{}}},{merge:true});
+    await ref.set({notion:{accessToken:token.access_token,refreshToken:token.refresh_token,botId:token.bot_id||'',workspaceId:token.workspace_id||'',workspaceName:String(token.workspace_name||'').slice(0,100),connectedAt:Date.now(),exports:previous?.workspaceId===token.workspace_id?previous.exports||{}:{}}},{merge:true});
     return back('connected');
   }catch{return back('error');}
 }

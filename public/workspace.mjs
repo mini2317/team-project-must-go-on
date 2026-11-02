@@ -141,11 +141,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   async function paintNotionSettings(fresh=false){
     const row=app.querySelector('[data-notion-settings]');if(!row)return;const s=await notionStatus(fresh);if(!row.isConnected)return;
-    row.innerHTML=`<div><strong>Notion</strong><span>${esc(!s.configured?t('아직 연결할 수 없어요. 준비 중이에요.'):s.connected?t('{name}에 연결됨',{name:s.workspaceName||'Notion'}):t('연결하면 노션 페이지를 논의와 자료로 가져오고, 기록과 예상 질문, 슬라이드를 노션으로 보낼 수 있어요.'))}</span></div>${s.configured?`<button type="button" class="${s.connected?'text':'primary'}" data-workspace-action="${s.connected?'notion-disconnect':'notion-connect'}">${t(s.connected?'연결 해제':'노션 연결')}</button>`:''}`;
+    row.innerHTML=`<span class="settings-connection-icon" aria-hidden="true">${icon('notion')}</span><div><strong>Notion</strong><span>${esc(!s.configured?t('아직 연결할 수 없어요. 준비 중이에요.'):s.connected?t('{name}에 연결됨',{name:s.workspaceName||'Notion'}):t('연결하면 노션 페이지를 논의와 자료로 가져오고, 기록과 예상 질문, 슬라이드를 노션으로 보낼 수 있어요.'))}</span></div>${!s.configured?'':s.connected?`<div class="settings-connection-actions"><button type="button" data-workspace-action="notion-connect" title="${t('노션 화면에서 공유할 페이지나 워크스페이스를 다시 골라요.')}">${t('페이지 바꾸기')}</button><button type="button" class="text" data-workspace-action="notion-disconnect">${t('연결 해제')}</button></div>`:`<button type="button" class="primary" data-workspace-action="notion-connect">${t('노션 연결')}</button>`}`;
   }
   // Writers and screens offer Notion only when it is set up and connected.
   async function refreshNotion(){const s=await notionStatus();const available=!!(s.configured&&s.connected);setNotionContext({projectId:project?.id||'',available});
-    setWriterImporter(available?{label:'노션에서 불러오기',pick:async()=>(await pickNotionPage({t,esc,icon}))?.markdown||null}:null);}
+    setWriterImporter(available?{label:'노션에서 불러오기',symbol:icon('notion'),pick:async()=>(await pickNotionPage({t,esc,icon}))?.markdown||null}:null);}
   function renderSettings(){
     accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
     const index=LANGUAGES.findIndex(item=>item.id===language()),previous=LANGUAGES.findIndex(item=>item.id===lastLanguage);lastLanguage=language();
