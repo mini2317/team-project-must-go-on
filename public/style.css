@@ -2174,3 +2174,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .scope-method .method-option{display:inline-flex!important;flex-direction:row;align-items:center;gap:8px;height:44px;margin:0;padding:0 16px;white-space:nowrap;line-height:1.2;font-size:15px}
 .scope-method .method-option>span{display:inline;margin:0;font-weight:600}
 .scope-method .method-option .icon{width:20px;height:20px;flex:none;margin:0}
+.scope-options .scope-method{margin:4px 0 0;padding-top:20px;border-top:1px solid #e9ecf1}.scope-method legend{font-size:16px;font-weight:700;color:#1e2433;padding:0;margin-bottom:12px}
