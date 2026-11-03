@@ -67,7 +67,7 @@ export function mountMethodPreparation(root,d,options){
     root.innerHTML=`<section class="method-preparation">${shared?`<div class="shared-heading">${icon('team')}<span>${t('팀이 함께 마인드맵을 써요')}</span></div>`:''}<div data-method-body></div></section>`;
     const body=root.querySelector('[data-method-body]');
     if(!shared&&d.stage==='ready'){inner=mountPreparationForm(body,d,{...options,save,remember});if(inner)inner.readyView=true;return;}
-    body.innerHTML=`<div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><textarea data-mm-center rows="1" maxlength="500" placeholder="${t('가운데 주제를 자유롭게 적어 주세요')}" aria-label="${t('가운데 주제')}">${esc(d.method.center||'')}</textarea><button type="button" class="icon-button" data-mm-top title="${t('가지 추가')}" aria-label="${t('가지 추가')}">${icon('plus')}</button></div>${d.method.nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div>`;
+    body.innerHTML=`<div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><span class="mindmap-question" tabindex="0" data-mm-center>${esc(question)}</span><button type="button" class="icon-button" data-mm-top title="${t('가지 추가')}" aria-label="${t('가지 추가')}">${icon('plus')}</button></div>${d.method.nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div>`;
     for(const area of root.querySelectorAll('textarea'))fit(area);
     layout(center&&!f);restore(f);
   }
@@ -106,7 +106,7 @@ export function mountMethodPreparation(root,d,options){
     const ids=new Set(d.method.nodes.map(n=>n.id));for(const id of Object.keys(tags()))if(!ids.has(id))delete tags()[id];
     const batch=pending().slice(0,10);if(!batch.length){findNodes();return;}
     detecting=true;paintPanel();const sent=new Map(batch.map(n=>[n.id,n.text.trim()]));
-    try{const result=await detect({question:d.method.center?.trim()||question,method:methodPayload(d),roles,targets:batch.map(n=>n.id)});
+    try{const result=await detect({question,method:methodPayload(d),roles,targets:batch.map(n=>n.id)});
       for(const [id,h] of sent){const scores=result.scores?.[id]||{},best=roles.map(r=>[r,scores[r]??0]).sort((a,b)=>b[1]-a[1])[0]||[null,0];tags()[id]={h,r:best[1]>.5?best[0]:null,s:best[1]};}error='';}
     catch(err){error=err.message;detecting=false;paintPanel();return;}
     detecting=false;options.remember?.(d);paintTags();if(shared)saveSoon();
@@ -116,7 +116,7 @@ export function mountMethodPreparation(root,d,options){
   async function findNodes(force=false){
     const wanted=roles.filter(r=>present(r)&&!d.edited[r]&&(force||!d.fields[r]?.trim()));if(!wanted.length||extracting||disposed)return;
     extracting=true;paintPanel();const key=nodesKey();
-    try{const result=await extract({question:d.method.center?.trim()||question,method:methodPayload(d),roles:wanted});for(const r of wanted){const e=result.elements?.[r];if(e&&!d.edited[r]){d.fields[r]=e.text;d.sources[r]=e.sources;}}d.extractedHash=key;error='';}catch(err){error=err.message;}
+    try{const result=await extract({question,method:methodPayload(d),roles:wanted});for(const r of wanted){const e=result.elements?.[r];if(e&&!d.edited[r]){d.fields[r]=e.text;d.sources[r]=e.sources;}}d.extractedHash=key;error='';}catch(err){error=err.message;}
     extracting=false;options.remember?.(d);paintPanel();if(shared)saveSoon();
   }
   // Only elements marked present go to the map; others keep their text here.
