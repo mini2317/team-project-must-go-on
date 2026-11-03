@@ -228,6 +228,7 @@ test('expected questions are asked as an audience would, and the team document m
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},list=presentationQuestions(opening,'problem-solving',{t});
  assert.ok(list.some(q=>q.id.startsWith('verify:')&&/‘준비한 의견을 비교하기 어렵다’라는 문제가 실제로 있다는 근거/.test(q.question)));
  assert.ok(list.some(q=>/‘결정 시간을 줄인다’라는 변화가 생겼는지 어떻게 측정하나요/.test(q.question)));
+ assert.deepEqual(list[0],{id:'extra:summary',question:'이 서비스를 한 문장으로 요약해 주세요.',nodeId:null,claim:null,label:'서비스 요약'},'the one-sentence summary comes first');
  assert.equal(list.filter(q=>q.id.startsWith('extra:burden:')).length,2);assert.equal(list.filter(q=>q.id.startsWith('extra:difference:')).length,2);
  assert.ok(!list.some(q=>q.id.startsWith('question:')),'technology questions only after Jev judged them needed');assert.deepEqual(presentationQuestions(opening,'game',{t}),[]);
  // A session's question opens that session; a template question goes into the document. Unanswered ones are counted.
@@ -238,7 +239,7 @@ test('expected questions are asked as an audience would, and the team document m
  const qaRoot={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  mountQaDocument(qaRoot,{value:{revision:0,items:[]},suggestions:list,startSession(){},t,esc:String,icon:x=>x});
  assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-suggestion="extra:[^"]*">[\s\S]*?data-qa-answer/,'template questions are answered in place');assert.match(qaRoot.innerHTML,/무시하기/);
- assert.ok(list.every(q=>q.claim),'every found question carries a claim look');
+ assert.ok(list.every(q=>q.claim||q.label),'every found question carries a claim look, or its own name (the summary spans every claim)');
  const ignored={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};mountQaDocument(ignored,{value:{revision:0,items:[]},suggestions:list,dismissed:[list[0].id],startSession(){},t,esc:String,icon:x=>x});assert.match(ignored.innerHTML,new RegExp(`무시한 질문 1개[\\s\\S]*data-qa-restore="${list[0].id}"`));
  const id='c'.repeat(32),data=new Map([['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/owner',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving'}]]);
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};

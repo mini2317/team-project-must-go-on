@@ -24,7 +24,9 @@ export function presentationQuestions(opening,projectType,{t}){
  // A question a session answers carries that session's card: the answer is to hold the session, not to type one here.
  // Which claim the question tests, so it carries that claim's icon and color: what a check is about, else the node's role.
  const claim=c=>c.id.startsWith('verify:')?{problem:'problem',effect:'evaluation',technology:'feasibility'}[c.reviewRole]:claimOf(c.role)?.id||null;
- const list=open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId,cardId:c.id,claim:claim(c)}));
+ // The question almost every audience asks first, once the map has a problem or a solution to sum up.
+ const summary=real.some(n=>['problem','solution'].includes(nodeRole(n)))?[{id:'extra:summary',question:t('이 서비스를 한 문장으로 요약해 주세요.'),nodeId:null,claim:null,label:'서비스 요약'}]:[];
+ const list=[...summary,...open.map(c=>({id:c.id,question:asked(c),nodeId:c.fills?null:c.targetId,cardId:c.id,claim:claim(c)}))];
  for(const s of real.filter(n=>nodeRole(n)==='solution')){
   const solution=nodeTitle(s.content).replace(/[.!?。]+$/,'');
   if(!near(s.id,'difference'))list.push({id:'extra:difference:'+s.id,question:t('‘{solution}’라는 방법은 지금 쓰는 다른 방법과 무엇이 다른가요?',{solution}),nodeId:s.id,claim:'difference'});
