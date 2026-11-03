@@ -19,6 +19,8 @@ const ICONS = {
   quote:'<path d="M5 8h5v5c0 3-2 4.5-4 5M14 8h5v5c0 3-2 4.5-4 5"/>',
   up:'<path d="m6 15 6-6 6 6"/>',
   merge:'<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M8 6.2 16 11M8 17.8l8-4.8"/>',
+  mindmap:'<circle cx="12" cy="12" r="3"/><circle cx="4" cy="5" r="2"/><circle cx="20" cy="5" r="2"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="19" r="2"/><path d="m9.7 10-4.2-3.6m8.8 3.6 4.2-3.6m-8.8 7.6-4.2 3.6m8.8-3.6 4.2 3.6"/>',
+  checklist:'<path d="M11 6h9M11 12h9M11 18h9"/><path d="m3.5 6 1.5 1.5L8 4.5m-4.5 7.5 1.5 1.5L8 10.5m-4.5 7.5 1.5 1.5L8 16.5"/>',
   branch:'<circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 6v12m0-5h5a7 7 0 0 0 7-6"/>',
   report:'<path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 12h8m-8 4h5"/>',
   projects:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',

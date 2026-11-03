@@ -1,4 +1,5 @@
-import {FORM_SCHEMA,AGENDA_SCHEMA} from '../functions/project-types.mjs';
+import {FORM_SCHEMA,AGENDA_SCHEMA,isProblemTopology} from '../functions/project-types.mjs';
+import {mountMethodPreparation} from './method-preparation.mjs';
 import {formDraft,mountPreparationForm} from './preparation-form.mjs';
 import {PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,questionMarkup} from '../functions/project-types.mjs';
 import {selectSpan,fieldsFromSpans,normalizeSpans} from './spans.mjs';
@@ -54,8 +55,10 @@ function glyphs(editor,raw){
   }
   return result;
 }
-export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes,classify,categoryChange,linkPreview}){
+export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,detect,extract,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes,classify,categoryChange,linkPreview}){
   if(!root?.addEventListener)return;
+  // The first discussion can also be prepared as a mind map (D219); other cards keep their form.
+  if(draft.schema===FORM_SCHEMA&&!agenda&&isProblemTopology(draft.topology)&&detect&&extract)return mountMethodPreparation(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview,question,detect,extract});
   if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));

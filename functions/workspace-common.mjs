@@ -1,5 +1,6 @@
 // Input checks and project readers shared by the workspace actions.
 import {validEvidenceType} from './evidence-types.mjs';
+import {mindmapInput} from './mindmap-method.mjs';
 import {createHash,randomBytes} from 'node:crypto';
 import {HttpsError} from 'firebase-functions/v2/https';
 import {Timestamp} from 'firebase-admin/firestore';
@@ -38,7 +39,7 @@ export function profileInput(value) {
 }
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
-  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials']:[])]);
+  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials','method']:[])]);
   if(value.topology!==undefined&&(![FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)||!['problem-branches-v2',FORM_TOPOLOGY,'solution-details-v1','solution-details-v2','verification-v1','single-slot-v2'].includes(value.topology)))error('invalid-argument','준비 구조를 확인해 주세요.');
   if(value.links!==undefined&&(!Array.isArray(value.links)||!value.links.length||value.links.length>5||value.links.some(id=>typeof id!=='string'||!id||id.length>300)||new Set(value.links).size!==value.links.length))error('invalid-argument','연결할 노드를 확인해 주세요.');
   if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
@@ -48,6 +49,7 @@ export function preparationInput(value,raw) {
   if(isProblemTopology(value.topology)&&(counts.problem||0)>1)error('invalid-argument','다른 문제는 새 안으로 적어 주세요.');
   if(value.schema===AGENDA_SCHEMA&&(value.spans.length>40||Object.values(counts).some(n=>n>10)))error('invalid-argument','칸마다 답은 10개까지 적을 수 있어요.');
   const materials=value.materials===undefined?undefined:materialsInput(value.materials,counts.evidence||0);
+  let method;if(value.method!==undefined)try{method=mindmapInput(value.method);}catch{error('invalid-argument','마인드맵을 확인해 주세요.');}
 
   if(materials?.some(page=>page.target&&page.target.index>=(counts[page.target.role]||0)))error('invalid-argument','자료를 붙일 답변을 확인해 주세요.');
   const spans=value.spans.map(span=>{
@@ -60,7 +62,7 @@ export function preparationInput(value,raw) {
   }).sort((a,b)=>a.start-b.start);
   if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
   for(const key of [contentKey,'reason'])if(typeof value[key]!=='string'||value[key].length>(key===contentKey?4000:2000))error('invalid-argument','입력 내용의 길이를 확인해 주세요.');
-  return {...(purpose?{schema:value.schema}:{}),...(value.topology?{topology:value.topology}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{})};
+  return {...(purpose?{schema:value.schema}:{}),...(value.topology?{topology:value.topology}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{}),...(method?{method}:{})};
 }
 // Evidence pages beside the evidence spans, in the same order. Each page is blocks: text, an http(s) link, a quote with its source, or an uploaded file's reference.
 export function materialsInput(value,count){
@@ -138,7 +140,7 @@ export const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(proje
 export function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 export async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='text.structure'?15:action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest','schedule.review'].includes(action)?5:['evidence.classify','slides.classify','links.preview','relations.check'].includes(action)?20:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=action==='text.structure'?15:action==='text.translate'?10:['memos.recommend','questions.recommend','agendas.recommend','goals.suggest','schedule.review'].includes(action)?5:['evidence.classify','slides.classify','links.preview','relations.check'].includes(action)?20:action==='preparation.detect'?40:action==='preparation.extract'?10:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');

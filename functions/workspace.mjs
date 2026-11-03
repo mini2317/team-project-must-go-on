@@ -16,6 +16,7 @@ import {mergeText} from './text-merge.mjs';
 import {agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,formPreparationItems,missingPreparation,sharedPreparationReady,isSolutionTopology} from './project-types.mjs';
 import {preparationCards} from './agendas.mjs';
 import {reviewRelations,decidedAt} from './relation-reviews.mjs';
+import {mindmapInput,MINDMAP_ROLES} from './mindmap-method.mjs';
 import {preparationGraph} from './preparation-graph.mjs';
 import {materialPage,materialUrl,memoParents,additionPlan,linkPlan,retargetable,nodeRole,linkOptions,suggestedLinks} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
@@ -30,7 +31,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -84,6 +85,19 @@ async function executeWorkspace(request,db,services={}) {
     // The character being judged is not part of the question; a handed-back (null) or old one is ignored.
     const material=materialsInput([{...input.material,category:undefined}],1)[0];if(!services.classifyEvidence)error('failed-precondition','자료 성격 자동 분류를 연결하지 못했어요.');
     const result=await services.classifyEvidence(material,input.targets||[]);joined((await ref.get()).data(),uid);return result;
+  }
+  // 준비 방법 마인드맵 (D219): the system judges which elements a member's mind map holds (Jev), and the AI writes a node text
+  // for the elements found (Gemini). Neither writes to the project; the member saves the result as an ordinary preparation.
+  if(action==='preparation.detect'||action==='preparation.extract'){
+    object(input,['projectId','question','method','roles']);let method;try{method=mindmapInput(input.method);}catch{error('invalid-argument','마인드맵을 확인해 주세요.');}
+    if(typeof input.question!=='string'||input.question.length>500||!Array.isArray(input.roles)||!input.roles.length||input.roles.some(r=>!MINDMAP_ROLES.includes(r))||new Set(input.roles).size!==input.roles.length)error('invalid-argument','확인할 요소를 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);const task={question:input.question,nodes:method.nodes,roles:input.roles};
+    if(action==='preparation.detect'){if(!services.detectElements)error('failed-precondition','요소 확인을 연결하지 못했어요.');try{return await services.detectElements(task);}catch{error('unavailable','요소를 확인하지 못했어요. 직접 표시할 수 있어요.');}}
+    if(!services.extractElements)error('failed-precondition','노드 정리를 연결하지 못했어요.');
+    // shortcut: a shared monthly character budget bounds spend, like the reading previews.
+    const size=method.nodes.reduce((n,x)=>n+x.text.length,0),month=scheduleDate().slice(0,7),budget=db.doc(`tmgo_limits/${hash('mindmap-month:'+month)}`);
+    await db.runTransaction(async tx=>{const used=(await tx.get(budget)).data()?.characters||0;if(used+size>500000)error('resource-exhausted','이번 달 노드 정리 사용량에 도달했어요. 노드 글을 직접 적을 수 있어요.');const [year,m]=month.split('-').map(Number);tx.set(budget,{characters:used+size,cleanupAt:Timestamp.fromMillis(Date.UTC(year,m+1,1))});});
+    try{return await services.extractElements(task);}catch{error('unavailable','노드로 정리하지 못했어요. 노드 글을 직접 적을 수 있어요.');}
   }
   // 관계 검토 (D216): Jev judges the rule candidates no one has judged yet (a few per call) and the verdicts are kept with
   // each candidate's fingerprint. A verdict is the system's reading, not a team decision, so the map revision stays.

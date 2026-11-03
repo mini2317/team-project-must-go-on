@@ -2075,3 +2075,50 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 @keyframes map-view-from-right{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
 @keyframes map-view-from-left{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.map-view-switch::before,.map-view-switch.to-markdown::before,.map-view-switch.to-nodes::before,.map-markdown.is-entering,.cloud-map.is-entering{animation:none;transition:none}}
+/* 준비 방법 (D219): method choice with a side explanation on hover, the mind map, and the nodes that go to the map. */
+.method-switch{display:flex;gap:8px;margin:0 0 18px}
+.method-option-wrap{position:relative}
+.method-option{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 16px;border:1px solid #d6dbe3;border-radius:10px;background:#fff;font-size:15px;font-weight:600;color:#3d475b;box-shadow:none}
+.method-option .icon{width:20px;height:20px}
+.method-option[aria-checked=true]{border-color:#1e2433;background:#1e2433;color:#fff}
+.method-tip{position:absolute;left:calc(100% + 10px);top:0;z-index:30;width:300px;padding:14px 16px;border:1px solid #dce1e8;border-radius:12px;background:#fff;box-shadow:0 10px 28px #14233c24;font-size:13px;line-height:1.6;color:#33405a;visibility:hidden;opacity:0;transform:translateX(-4px);transition:opacity .15s,transform .15s,visibility .15s}
+.method-option-wrap:hover .method-tip,.method-option:focus-visible+.method-tip{visibility:visible;opacity:1;transform:none}
+.method-tip strong{display:flex;align-items:center;gap:6px;font-size:14px;color:#1e2433}.method-tip strong .icon{width:18px;height:18px}
+.method-tip p{margin:6px 0}.method-tip ul{margin:6px 0;padding-left:18px}.method-tip li{margin:2px 0}
+.method-fits b{display:block;font-size:12px;color:#6b7587}
+.mindmap-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.mindmap-canvas{min-width:0;padding:20px;border:1px solid #e3e6ec;border-radius:14px;background:#fff;overflow:auto}
+.mindmap-root{display:inline-block;max-width:520px;padding:12px 16px;border-radius:12px;background:#1e2433;color:#fff;font-weight:650;line-height:1.5}
+.mindmap-tree,.mindmap-tree ul{list-style:none;margin:0;padding-left:30px;position:relative}
+.mindmap-tree{margin-top:6px;padding-left:24px}
+.mindmap-tree li{position:relative;padding:6px 0 0 18px}
+.mindmap-tree li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid #c9d0db}
+.mindmap-tree li:last-child::before{bottom:auto;height:26px}
+.mindmap-tree li::after{content:"";position:absolute;left:0;top:26px;width:16px;border-top:2px solid #c9d0db}
+.mindmap-node{display:flex;align-items:flex-start;gap:4px}
+.mindmap-node textarea{width:min(420px,100%);min-height:38px;padding:8px 12px;border:1px solid #d6dbe3;border-radius:10px;background:#fff;font:inherit;line-height:1.5;resize:none;overflow:hidden}
+.mindmap-node textarea:focus{border-color:#525dc9;outline:2px solid #525dc933}
+.mindmap-tools{display:flex;gap:2px;opacity:0;transition:opacity .15s}.mindmap-node:hover .mindmap-tools,.mindmap-node:focus-within .mindmap-tools{opacity:1}
+.mindmap-tools .icon-button{width:30px;height:30px}
+.mindmap-add{margin-top:12px}.mindmap-keys{margin:8px 0 0;font-size:12px;color:#7a8499}
+.mindmap-elements{position:sticky;top:16px;display:grid;gap:10px}
+.mindmap-elements>header{display:flex;align-items:center;justify-content:space-between}.mindmap-elements h3{margin:0;font-size:16px}
+.element-intro{margin:0;font-size:13px;color:#5d687c}
+.element-card{border:1px solid #e3e6ec;border-radius:12px;background:#fff;overflow:hidden}
+.element-card>header{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--head);color:var(--ink)}
+.element-card>header i{display:inline-flex}.element-card>header i .icon{width:18px;height:18px}
+.element-card>header strong{font-size:14px}.element-card>header small{font-size:12px;font-weight:600;opacity:.8}
+.element-status{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:#fff;box-shadow:none;color:var(--ink)}
+.element-status .icon{width:16px;height:16px}
+.element-status.is-system{background:#1d6b46;color:#fff}
+.element-status.is-manual{background:#fff;color:#1d6b46;box-shadow:inset 0 0 0 2px #1d6b46}
+.element-ring{width:14px;height:14px;border-radius:50%;border:2px dashed #8a94a6}
+.element-card textarea{display:block;width:100%;border:0;padding:10px 12px;font:inherit;font-size:14px;line-height:1.55;resize:none;overflow:hidden;background:#fff}
+.element-card textarea:focus{outline:2px solid #525dc933}
+.element-empty,.element-busy{margin:0;padding:10px 12px;font-size:13px;color:#7a8499;display:flex;align-items:center;gap:8px}
+.element-card:not(.is-present)>header{background:#f3f5f8;color:#5d687c}
+.element-source{display:block;padding:0 12px 10px;font-size:12px;color:#7a8499}
+.element-card .first-info{margin:0;padding:0 12px 10px}
+.mindmap-elements footer{display:flex;justify-content:flex-end}
+@media(max-width:900px){.mindmap-layout{grid-template-columns:1fr}.mindmap-elements{position:static}.method-tip{left:0;top:calc(100% + 8px);width:min(300px,80vw)}}
+@media(prefers-reduced-motion:reduce){.method-tip,.mindmap-tools{transition:none}}
