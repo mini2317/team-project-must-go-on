@@ -1,6 +1,8 @@
 // 관계 검토 (D214): relations between the team's past decisions that need another look, found by rules only. Every relation
 // comes with the observed facts behind it; the team decides in a meeting (keep, revise, or drop), and a kept relation is not
 // raised again until one of its facts changes (its fingerprint). Nothing here changes the map.
+// A rule only finds a candidate. 'changed' and 'parallel' are shown only after Jev read the texts and judged that the team
+// should look again (map.reviewChecks, same fingerprint); an unjudged candidate stays hidden (pending) until it is judged.
 import {HISTRON,nodeTitle} from './project-types.mjs';
 import {nodeRole} from './preparation-graph.mjs';
 
@@ -10,7 +12,7 @@ export function relationKey(text){let h=0x811c9dc5;for(const c of String(text)){
 const supporting=role=>!!HISTRON.nodes[role]?.attachesTo?.length;
 
 // When a node was last decided: its meeting decision, or when it was added or filled on the map.
-function decidedAt(node,opening){
+export function decidedAt(node,opening){
   const mapping=(opening.sharedMappings||[]).find(m=>node.id===`purpose:${m.id}`||node.id.startsWith(`purpose:${m.id}:`)||node.id.startsWith(`gap:purpose:${m.id}:`));
   if(mapping)return mapping.nodeDecisions?.[node.id]?.updatedAt||mapping.decision?.updatedAt||0;
   return opening.map?.nodes?.[node.id]?.createdAt||opening.map?.edits?.[node.id]?.updatedAt||0;
@@ -18,10 +20,12 @@ function decidedAt(node,opening){
 const changedAt=(node,opening)=>opening.map?.edits?.[node.id]?.content!==undefined?opening.map.edits[node.id].updatedAt||0:0;
 const day=ms=>{const d=new Date(ms);return `${d.getMonth()+1}/${d.getDate()}`;};
 
-export function reviewRelations(opening,graph){
+export const JUDGED=['changed','parallel'];
+export function reviewRelations(opening,graph,{pending=false}={}){
   const nodes=graph.nodes.filter(real),byId=new Map(nodes.map(n=>[n.id,n])),edges=graph.edges.filter(e=>!e.memo&&!e.temporary&&byId.has(e.from)&&byId.has(e.to));
-  const kept=opening.map?.reviews||{},found=[];
-  const add=(kind,key,target,fingerprint,reason,values,extra={})=>{const id=`${kind}-${relationKey(key)}`;if(kept[id]?.fingerprint===fingerprint&&kept[id].outcome==='keep')return;found.push({id,kind,targetId:target.id,targetRole:nodeRole(target),fingerprint,reason,values,...extra});};
+  const kept=opening.map?.reviews||{},judged=opening.map?.reviewChecks||{},found=[];
+  const add=(kind,key,target,fingerprint,reason,values,extra={})=>{const id=`${kind}-${relationKey(key)}`;if(kept[id]?.fingerprint===fingerprint&&kept[id].outcome==='keep')return;
+    const check=judged[id]?.fingerprint===fingerprint?judged[id]:null;if(pending?!JUDGED.includes(kind)||check:JUDGED.includes(kind)&&!check?.needed)return;found.push({id,kind,targetId:target.id,targetRole:nodeRole(target),fingerprint,reason,values,...extra});};
   // 1. The node above changed after the node below was decided, and the one below was not touched since.
   for(const e of edges){
     const up=byId.get(e.from),low=byId.get(e.to);if(supporting(nodeRole(up)))continue;
@@ -36,7 +40,7 @@ export function reviewRelations(opening,graph){
   for(const p of nodes.filter(n=>nodeRole(n)==='problem')){
     const solutions=edges.filter(e=>e.from===p.id).map(e=>byId.get(e.to)).filter(n=>nodeRole(n)==='solution');
     if(solutions.length<2)continue;const newest=[...solutions].sort((a,b)=>decidedAt(b,opening)-decidedAt(a,opening))[0];
-    add('parallel',p.id,newest,solutions.map(s=>s.id).sort().join(','),'‘{upper}’ 문제에 채택한 해결법이 {n}개예요. ‘{lower}’를 다른 해결법과 함께 둘지 정해요.',{upper:nodeTitle(p.content),lower:nodeTitle(newest.content),n:String(solutions.length)},{upperId:p.id});
+    add('parallel',p.id,newest,solutions.map(s=>s.id).sort().join(','),'‘{upper}’ 문제에 채택한 해결법이 {n}개예요. ‘{lower}’를 다른 해결법과 함께 둘지 정해요.',{upper:nodeTitle(p.content),lower:nodeTitle(newest.content),n:String(solutions.length)},{upperId:p.id,solutionIds:solutions.map(x=>x.id)});
   }
   // Material marked 반박·한계 is only a hint (D198); it opens no relation here.
   return found;

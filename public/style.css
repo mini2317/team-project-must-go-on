@@ -2047,3 +2047,15 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .map-markdown-actions button{display:inline-flex;align-items:center;gap:6px}
 .map-markdown .markdown-preview{background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px 32px}
 @media(max-width:700px){.map-markdown{padding:60px 16px 32px}.map-markdown .markdown-preview{padding:20px 16px}}
+
+/* 다시 볼 관계 (D216): plain colored label on the node, no pill; the panel opens the node above. */
+.node-relation{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:0;border-radius:0;background:none;color:#b45309;font-size:12px;font-weight:700}.node-relation .icon{width:14px;height:14px}
+.inspector-relations h4{color:#b45309}
+.relation-upper{display:block;width:100%;text-align:left;padding:8px 10px;border:1px solid #e3e6ec;border-radius:8px;background:#fff;box-shadow:none}.relation-upper:hover{border-color:#c5cad4}
+.relation-list .relation-note{font-size:12px;color:#7a8499}
+/* Related materials on a map node (D216): every part stays inside the card (grid children may shrink, long text wraps);
+   no tinted fill or side bar (D209), the kind is told by its icon and name. */
+.cloud-map-node .node-supports,.cloud-map-node .node-support-item,.cloud-map-node .node-support-item>*,.cloud-map-node .node-assets,.cloud-map-node .node-assets>span{min-width:0;max-width:100%}
+.cloud-map-node .node-support-item[class*="evidence-kind-"]{background:#fff;border:1px solid #e3e6ec;padding:8px 10px;border-radius:8px}
+.cloud-map-node .node-support-title,.cloud-map-node .node-asset-quote{overflow-wrap:anywhere;-webkit-line-clamp:3}
+.cloud-map-node .node-supports .node-asset-quote{border-left:0;padding-left:0;color:#4d586d}

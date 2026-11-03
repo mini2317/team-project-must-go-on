@@ -15,6 +15,8 @@ import {mergeOutline} from './outline-merge.mjs';
 import {mergeText} from './text-merge.mjs';
 import {agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,formPreparationItems,missingPreparation,sharedPreparationReady,isSolutionTopology} from './project-types.mjs';
 import {preparationCards} from './agendas.mjs';
+import {reviewRelations,decidedAt} from './relation-reviews.mjs';
+import {preparationGraph} from './preparation-graph.mjs';
 import {materialPage,materialUrl,memoParents,additionPlan,linkPlan,retargetable,nodeRole,linkOptions,suggestedLinks} from './preparation-graph.mjs';
 import {checkPlan} from './crisper.mjs';
 import {scheduleInput} from './schedule.mjs';
@@ -28,7 +30,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -82,6 +84,31 @@ async function executeWorkspace(request,db,services={}) {
     // The character being judged is not part of the question; a handed-back (null) or old one is ignored.
     const material=materialsInput([{...input.material,category:undefined}],1)[0];if(!services.classifyEvidence)error('failed-precondition','자료 성격 자동 분류를 연결하지 못했어요.');
     const result=await services.classifyEvidence(material,input.targets||[]);joined((await ref.get()).data(),uid);return result;
+  }
+  // 관계 검토 (D216): Jev judges the rule candidates no one has judged yet (a few per call) and the verdicts are kept with
+  // each candidate's fingerprint. A verdict is the system's reading, not a team decision, so the map revision stays.
+  if(action==='relations.check'){
+    object(input,['projectId']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);let project=(await ref.get()).data();joined(project,uid);
+    if(!services.judgeRelation)error('failed-precondition','관계 검토를 연결하지 못했어요.');
+    const openingOf=p=>({schema:'purpose-v1',answers:[],meeting:p.openingMeeting,sharedMappings:Object.values(p.openingSharedMappings||{}),map:mapState(p)});
+    const opening=openingOf(project),graph=preparationGraph(opening,project.projectType),node=id=>graph.nodes.find(n=>n.id===id),pending=reviewRelations(opening,graph,{pending:true});
+    // The upper text as the lower node was decided against: the first logged edit after that decision keeps it (cut to 120
+    // characters); a longer one is read from the map without its edit.
+    const before=r=>{const at=decidedAt(node(r.targetId),opening),entry=(project.mapLog||[]).find(e=>e.type==='node.edit'&&e.before?.id===r.upperId&&e.at>at);
+      if(entry&&entry.before.content.length<120)return entry.before.content;const edits={...opening.map.edits};delete edits[r.upperId];
+      return preparationGraph({...opening,map:{...opening.map,edits}},project.projectType).nodes.find(n=>n.id===r.upperId)?.content||'';};
+    const checks={};
+    await Promise.all(pending.slice(0,4).map(async r=>{
+      const texts=r.kind==='changed'?{upperRole:nodeRole(node(r.upperId)),lowerRole:r.targetRole,before:before(r),after:node(r.upperId).content,lower:node(r.targetId).content}:{problem:node(r.upperId).content,solutions:r.solutionIds.map(id=>node(id).content)};
+      try{const verdict=await services.judgeRelation(r,texts);if(verdict)checks[r.id]={fingerprint:r.fingerprint,needed:verdict.needed,score:verdict.score,model:verdict.model,at:Date.now()};}catch{}
+    }));
+    if(!Object.keys(checks).length)return {map:mapState(project),remaining:pending.length};
+    return db.runTransaction(async tx=>{
+      project=(await tx.get(ref)).data();joined(project,uid);
+      const kept=Object.entries({...project.mapReviewChecks,...checks}).sort(([,a],[,b])=>b.at-a.at).slice(0,200),update={mapReviewChecks:Object.fromEntries(kept),updatedAt:Date.now()};
+      meetingSize(project,update);tx.update(ref,update);const next={...project,...update};
+      return {map:mapState(next),remaining:Math.max(0,pending.length-Object.keys(checks).length)};
+    });
   }
   if(action==='sources.attach'||action==='sources.detach'){
     object(input,['projectId','nodeId','sourceId','expectedRevision','sourceRevision','usage']);if(input.usage!==undefined&&(typeof input.usage!=='string'||input.usage.length>2000))error('invalid-argument','이 자료로 무엇을 말하려는지 2,000자 이내로 적어 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
