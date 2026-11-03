@@ -99,7 +99,7 @@ async function executeWorkspace(request,db,services={}) {
       return preparationGraph({...opening,map:{...opening.map,edits}},project.projectType).nodes.find(n=>n.id===r.upperId)?.content||'';};
     const checks={};
     await Promise.all(pending.slice(0,4).map(async r=>{
-      const texts=r.kind==='changed'?{upperRole:nodeRole(node(r.upperId)),lowerRole:r.targetRole,before:before(r),after:node(r.upperId).content,lower:node(r.targetId).content}:{problem:node(r.upperId).content,solutions:r.solutionIds.map(id=>node(id).content)};
+      const texts=r.kind==='changed'?{upperRole:nodeRole(node(r.upperId)),lowerRole:r.targetRole,before:before(r),after:node(r.upperId).content,lower:node(r.targetId).content,path:(r.pathIds||[]).map(id=>({role:nodeRole(node(id)),content:node(id).content}))}:{problem:node(r.upperId).content,solutions:r.solutionIds.map(id=>node(id).content)};
       try{const verdict=await services.judgeRelation(r,texts);if(verdict)checks[r.id]={fingerprint:r.fingerprint,needed:verdict.needed,score:verdict.score,model:verdict.model,at:Date.now()};}catch{}
     }));
     if(!Object.keys(checks).length)return {map:mapState(project),remaining:pending.length};

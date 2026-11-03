@@ -34,3 +34,13 @@ test('Jev reads the text before and after the change with the node below, and on
  assert.equal((await judgeRelation({kind:'parallel'},{problem:'P',solutions:['A','B']},'key',fetcher(.6))).needed,true);
  assert.equal(await judgeRelation({kind:'orphan'},{},'key',fetcher(.9)),null,'a fact needs no model');
 });
+
+test('a change is followed down the graph: Jev checks the children first and goes further only through one it judged affected',()=>{
+ const chain={nodes:[{id:'p',role:'problem',content:'P'},{id:'s',role:'solution',content:'S'},{id:'m',role:'mechanism',content:'M'},{id:'late',role:'benefit',content:'L'}],edges:[{from:'p',to:'s'},{from:'s',to:'m'},{from:'s',to:'late'}]};
+ const state=checks=>({map:{nodes:{p:{createdAt:1},s:{createdAt:2},m:{createdAt:3},late:{createdAt:20}},edits:{p:{content:'P2',updatedAt:10}},reviews:{},reviewChecks:checks}});
+ const first=reviewRelations(state({}),chain,{pending:true});
+ assert.deepEqual(first.map(r=>[r.targetId,r.pathIds]),[['s',[]]],'only the child first');
+ const verdict=needed=>({[first[0].id]:{fingerprint:first[0].fingerprint,needed}});
+ assert.deepEqual(reviewRelations(state(verdict(false)),chain,{pending:true}),[],'not affected: the walk stops');
+ assert.deepEqual(reviewRelations(state(verdict(true)),chain,{pending:true}).map(r=>[r.upperId,r.targetId,r.pathIds]),[['p','m',['s']]],'affected: its own children are next, with the path; a node decided after the change is skipped');
+});

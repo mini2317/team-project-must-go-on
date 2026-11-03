@@ -26,11 +26,20 @@ export function reviewRelations(opening,graph,{pending=false}={}){
   const kept=opening.map?.reviews||{},judged=opening.map?.reviewChecks||{},found=[];
   const add=(kind,key,target,fingerprint,reason,values,extra={})=>{const id=`${kind}-${relationKey(key)}`;if(kept[id]?.fingerprint===fingerprint&&kept[id].outcome==='keep')return;
     const check=judged[id]?.fingerprint===fingerprint?judged[id]:null;if(pending?!JUDGED.includes(kind)||check:JUDGED.includes(kind)&&!check?.needed)return;found.push({id,kind,targetId:target.id,targetRole:nodeRole(target),fingerprint,reason,values,...extra});};
-  // 1. The node above changed after the node below was decided, and the one below was not touched since.
-  for(const e of edges){
-    const up=byId.get(e.from),low=byId.get(e.to);if(supporting(nodeRole(up)))continue;
-    const changed=changedAt(up,opening),decided=decidedAt(low,opening);
-    if(changed&&decided&&changed>decided&&changedAt(low,opening)<changed)add('changed',`${up.id}>${low.id}`,low,String(changed),'‘{upper}’이(가) {changed}에 바뀌었는데, 그 아래 ‘{lower}’는 {decided}에 정한 뒤로 다시 보지 않았어요.',{upper:nodeTitle(up.content),lower:nodeTitle(low.content),changed:day(changed),decided:day(decided)},{upperId:up.id});
+  // 1. A node changed after nodes below it were decided. Jev checks its children first and goes further down only through a
+  // node it judged affected (and the team has not kept), so a change is followed along the graph as far as it reaches.
+  // A node decided or edited after the change already saw it, and its own edit starts its own walk.
+  const below=new Map();for(const e of edges)if(!supporting(nodeRole(byId.get(e.from))))below.set(e.from,[...(below.get(e.from)||[]),e.to]);
+  for(const up of nodes){
+    const changed=changedAt(up,opening);if(!changed)continue;
+    const fingerprint=String(changed),queue=[{id:up.id,path:[]}],seen=new Set([up.id]);
+    while(queue.length){const {id,path}=queue.shift();for(const next of below.get(id)||[]){
+      if(seen.has(next))continue;seen.add(next);const low=byId.get(next),decided=decidedAt(low,opening);
+      if(!decided||decided>=changed||changedAt(low,opening)>=changed)continue;
+      const key=`${up.id}>${low.id}`,rid=`changed-${relationKey(key)}`;
+      add('changed',key,low,fingerprint,'‘{upper}’이(가) {changed}에 바뀌었는데, 그 아래 ‘{lower}’는 {decided}에 정한 뒤로 다시 보지 않았어요.',{upper:nodeTitle(up.content),lower:nodeTitle(low.content),changed:day(changed),decided:day(decided)},{upperId:up.id,pathIds:path});
+      if(judged[rid]?.fingerprint===fingerprint&&judged[rid].needed&&!(kept[rid]?.fingerprint===fingerprint&&kept[rid].outcome==='keep'))queue.push({id:next,path:[...path,next]});
+    }}
   }
   // 2. A decision left on its own: what it hung from is gone from the map.
   for(const n of nodes){const role=nodeRole(n);if(['problem','evidence'].includes(role)||supporting(role))continue;

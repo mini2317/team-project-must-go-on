@@ -1903,9 +1903,9 @@
   "다시 볼 관계": "Relation to revisit",
   "다시 보기": "Revisit",
   "다시 볼 관계가 있어요": "There is a relation to revisit",
-  "위 노드가 {date}에 바뀌었어요. 그 전에 정한 이 {label}이(가) 바뀐 내용에도 맞나요?": "The node above changed on {date}. Does this {label}, decided before that, still fit the change?",
   "이 문제에 해결법이 {n}개 있어요. 서로 대신하는 안이라면 하나를 고르거나 함께 두는 이유를 정해요.": "This problem has {n} solutions. If they replace each other, pick one or decide why to keep both.",
   "이어져 있던 노드가 빠져 혼자 남았어요. 어디에 이을지, 그대로 둘지 정해요.": "The node it was linked to is gone, so it stands alone. Decide where to link it or keep it as is.",
   "시스템이 두 글을 읽고 다시 볼 만하다고 판단했어요.": "The system read both texts and judged this worth another look.",
-  "관계 검토를 연결하지 못했어요.": "Could not connect relation review."
+  "관계 검토를 연결하지 못했어요.": "Could not connect relation review.",
+  "이 노드가 기대는 위 노드가 {date}에 바뀌었어요. 그 전에 정한 이 {label}이(가) 바뀐 내용에도 맞나요?": "A node this one rests on changed on {date}. Does this {label}, decided before that, still fit the change?"
 }

@@ -2059,3 +2059,19 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .cloud-map-node .node-support-item[class*="evidence-kind-"]{background:#fff;border:1px solid #e3e6ec;padding:8px 10px;border-radius:8px}
 .cloud-map-node .node-support-title,.cloud-map-node .node-asset-quote{overflow-wrap:anywhere;-webkit-line-clamp:3}
 .cloud-map-node .node-supports .node-asset-quote{border-left:0;padding-left:0;color:#4d586d}
+/* Node/Markdown switch (D217): top right, the map toggles sit under it; a sliding thumb and the view easing in from its side. */
+.map-view-switch{left:auto;right:12px;display:grid;grid-template-columns:1fr 1fr}
+.map-view-switch::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:7px;background:#1e2433;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.map-view-switch[data-view=markdown]::before{transform:translateX(100%)}
+.map-view-switch button{position:relative;z-index:1;justify-content:center;transition:color .2s}
+.map-view-switch button[aria-selected=true]{background:none;color:#fff}
+.map-view-switch.to-markdown::before{animation:map-thumb-right .25s cubic-bezier(.2,.8,.2,1)}
+.map-view-switch.to-nodes::before{animation:map-thumb-left .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes map-thumb-right{from{transform:translateX(0)}to{transform:translateX(100%)}}
+@keyframes map-thumb-left{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.cloud-map-frame:has(>.map-view-switch) .map-view-toggles{top:64px}
+.map-markdown.is-entering{animation:map-view-from-right .28s cubic-bezier(.2,.8,.2,1)}
+.cloud-map.is-entering{animation:map-view-from-left .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes map-view-from-right{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes map-view-from-left{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.map-view-switch::before,.map-view-switch.to-markdown::before,.map-view-switch.to-nodes::before,.map-markdown.is-entering,.cloud-map.is-entering{animation:none;transition:none}}
