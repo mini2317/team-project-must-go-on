@@ -51,6 +51,8 @@ export function mountMethodPreparation(root,d,options){
     const stage=root.querySelector('[data-mm-stage]');if(!stage)return;
     const el=id=>stage.querySelector(`[data-mm-id="${CSS.escape(id)}"]`),rootEl=stage.querySelector('[data-mm-root]'),W=190,GX=44,GY=12,height=new Map(),span=new Map(),pos=new Map();
     const measure=id=>{const kids=children(id),own=el(id).offsetHeight;height.set(id,own);const k=kids.reduce((a,c)=>a+measure(c.id),0)+GY*Math.max(0,kids.length-1);const v=Math.max(own,k);span.set(id,v);return v;};
+    // Measure with room to spare: an absolutely placed box in a zero-width stage would wrap to one letter per line.
+    stage.style.width='4000px';
     const tops=children(null);tops.forEach(n=>measure(n.id));
     const rw=rootEl.offsetWidth,rh=rootEl.offsetHeight;
     const place=(n,depth,y,side)=>{const sp=span.get(n.id),h=height.get(n.id),x=side==='right'?rw/2+GX+(depth-1)*(W+GX):-rw/2-GX-(depth-1)*(W+GX)-W;pos.set(n.id,{x,y:y+(sp-h)/2,side});

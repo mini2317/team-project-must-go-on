@@ -2148,3 +2148,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
  .workspace-app .workspace-sidebar .sidebar-account .account-avatar{display:inline-grid;place-items:center;flex:none;text-align:center}
  .workspace-app .workspace-sidebar .sidebar-account .account-toggle-label{max-width:none;font-size:15px;font-weight:600;text-align:left;flex:1}
 }
+.mindmap-root{width:260px;max-width:none}
