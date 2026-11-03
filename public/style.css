@@ -2122,3 +2122,29 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .mindmap-elements footer{display:flex;justify-content:flex-end}
 @media(max-width:900px){.mindmap-layout{grid-template-columns:1fr}.mindmap-elements{position:static}.method-tip{left:0;top:calc(100% + 8px);width:min(300px,80vw)}}
 @media(prefers-reduced-motion:reduce){.method-tip,.mindmap-tools{transition:none}}
+/* Mind map (D219, redrawn): the question in the middle, branches spreading right and left with curved colored lines. */
+.mindmap-layout{grid-template-areas:"canvas panel" "keys panel";grid-template-rows:auto 1fr}
+.mindmap-canvas{grid-area:canvas;position:relative;height:min(64vh,580px);padding:0;overflow:auto;background:#fff radial-gradient(#dfe3ea 1px,transparent 1px) 0 0/18px 18px}
+.mindmap-keys{grid-area:keys;margin:8px 0 0}
+.mindmap-elements{grid-area:panel}
+.mindmap-stage{position:relative;min-width:100%;min-height:100%}
+.mindmap-lines{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.mindmap-root{position:absolute;display:flex;align-items:center;gap:8px;max-width:280px;padding:14px 12px 14px 18px;border-radius:16px;background:#1e2433;color:#fff;font-weight:650;line-height:1.5;box-shadow:0 6px 18px #14233c2e}
+.mindmap-root .icon-button{flex:none;width:30px;height:30px;border-radius:50%;background:#ffffff1f;color:#fff;border:0}
+.mindmap-root .icon-button:hover{background:#ffffff38}
+.mindmap-node{position:absolute;width:190px;display:block}
+.mindmap-node textarea{display:block;width:100%;min-height:40px;padding:9px 12px;border:2px solid var(--branch);border-radius:12px;background:#fff;font:inherit;font-size:14px;line-height:1.5;resize:none;overflow:hidden;box-shadow:0 2px 6px #14233c0f}
+.mindmap-node textarea:focus{outline:3px solid color-mix(in srgb,var(--branch) 25%,transparent);outline-offset:1px}
+.mindmap-node .mindmap-tools{position:absolute;right:-8px;top:-14px;display:flex;gap:2px;padding:2px;border-radius:9px;background:#fff;box-shadow:0 2px 8px #14233c26}
+.mindmap-node .mindmap-tools .icon-button{width:26px;height:26px}
+.mindmap-node .mindmap-tools .icon-button .icon{width:15px;height:15px}
+@media(max-width:900px){.mindmap-layout{grid-template-areas:"canvas" "keys" "panel";grid-template-rows:auto}.mindmap-canvas{height:60vh}}
+.mindmap-sizer{position:relative}.mindmap-sizer>.mindmap-stage{position:absolute;left:0;top:0;transform-origin:0 0;min-width:0;min-height:0}
+.mindmap-layout{grid-template-columns:minmax(0,1fr) 300px}
+.element-card textarea{min-height:0}
+/* Mobile navigation drawer: the 예상 질문 count sits at the end of its row, and the profile reads as a row (initial centered, full name). */
+@media(max-width:700px){
+ .workspace-app .workspace-sidebar nav a .nav-badge{position:static;margin-left:auto}
+ .workspace-app .workspace-sidebar .sidebar-account .account-avatar{display:inline-grid;place-items:center;flex:none;text-align:center}
+ .workspace-app .workspace-sidebar .sidebar-account .account-toggle-label{max-width:none;font-size:15px;font-weight:600;text-align:left;flex:1}
+}
