@@ -19,12 +19,26 @@ test('a saved preparation keeps its mind map, and a bad one is refused',()=>{
  assert.throws(()=>preparationInput({...prep,method:{kind:'mindmap',nodes:'no'}},raw));
 });
 
-test('the system judges each element over the mind map as a graph; empty branches are left out',async()=>{
- let sent;const fetcher=async(_u,o)=>{sent=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:{problem:{type:'noul',noul:.8},effect:{type:'noul',noul:.2}}})};};
- const result=await detectElements({question:'무엇을 해결하나요?',nodes,roles:['problem','effect']},'key',fetcher);
- assert.deepEqual(result.scores,{problem:.8,effect:.2});
- assert.deepEqual(sent.state.nodes.map(n=>n.id),['question','a','b']);assert.deepEqual(sent.state.edges.map(e=>[e.from,e.to]),[['question','a'],['a','b']]);
- assert.deepEqual(Object.keys(sent.questions),['problem','effect']);
+test('the system judges each target branch for each element; other branches are context and empty ones are left out',async()=>{
+ let sent;const fetcher=async(_u,o)=>{sent=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:{problem__b:{type:'noul',noul:.8},effect__b:{type:'noul',noul:.2}}})};};
+ const result=await detectElements({question:'팀플 회의',nodes,roles:['problem','effect'],targets:['b','c']},'key',fetcher);
+ assert.deepEqual(result.scores,{b:{problem:.8,effect:.2}});
+ assert.deepEqual(sent.state.nodes.map(n=>n.id),['center','a','b']);assert.deepEqual(sent.state.focusIds,['b'],'the empty branch is not judged');
+ assert.deepEqual(Object.keys(sent.questions),['problem__b','effect__b']);
+ assert.deepEqual((await detectElements({question:'',nodes,roles:['problem'],targets:[]},'key',fetcher)).scores,{});
+});
+
+test('a shared mind map merges branch by branch: each side keeps what it changed, deletes stick unless the other side edited',async()=>{
+ const {mergeMindmap}=await import('../public/method-preparation.mjs');
+ const base={center:'C',nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B'},{id:'x',parent:null,text:'X'}],marks:{},tags:{}};
+ const mine={center:'C',nodes:[{id:'a',parent:null,text:'A2'},{id:'b',parent:'a',text:'B'},{id:'m',parent:'a',text:'mine'}],marks:{effect:'manual'},tags:{a:{h:'A2',r:'problem',s:.9}}};
+ const theirs={center:'C!',nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B2'},{id:'x',parent:null,text:'X'},{id:'t',parent:null,text:'theirs'}],marks:{},tags:{}};
+ const merged=mergeMindmap(base,mine,theirs);
+ assert.equal(merged.center,'C!');
+ assert.deepEqual(merged.nodes,[{id:'a',parent:null,text:'A2'},{id:'b',parent:'a',text:'B2'},{id:'m',parent:'a',text:'mine'},{id:'t',parent:null,text:'theirs'}],'my delete of x holds, both new branches stay');
+ assert.deepEqual(merged.marks,{effect:'manual'});assert.deepEqual(merged.tags,{a:{h:'A2',r:'problem',s:.9}});
+ const edited=mergeMindmap(base,mine,{...theirs,nodes:[...theirs.nodes.filter(n=>n.id!=='x'),{id:'x',parent:null,text:'X edited'}]});
+ assert.ok(edited.nodes.some(n=>n.id==='x'&&n.text==='X edited'),'a branch the other side edited survives my delete');
 });
 
 test('the AI writes one node text per found element from named branches, and nothing else passes',async()=>{

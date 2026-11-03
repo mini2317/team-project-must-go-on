@@ -13,7 +13,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {Timestamp} from 'firebase-admin/firestore';
 import {mergeOutline} from './outline-merge.mjs';
 import {mergeText} from './text-merge.mjs';
-import {agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,formPreparationItems,missingPreparation,sharedPreparationReady,isSolutionTopology} from './project-types.mjs';
+import {sharedPreparation,FORM_SCHEMA,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,formPreparationItems,missingPreparation,sharedPreparationReady,isSolutionTopology} from './project-types.mjs';
 import {preparationCards} from './agendas.mjs';
 import {reviewRelations,decidedAt} from './relation-reviews.mjs';
 import {mindmapInput,MINDMAP_ROLES} from './mindmap-method.mjs';
@@ -89,9 +89,10 @@ async function executeWorkspace(request,db,services={}) {
   // 준비 방법 마인드맵 (D219): the system judges which elements a member's mind map holds (Jev), and the AI writes a node text
   // for the elements found (Gemini). Neither writes to the project; the member saves the result as an ordinary preparation.
   if(action==='preparation.detect'||action==='preparation.extract'){
-    object(input,['projectId','question','method','roles']);let method;try{method=mindmapInput(input.method);}catch{error('invalid-argument','마인드맵을 확인해 주세요.');}
+    object(input,['projectId','question','method','roles','targets']);let method;try{method=mindmapInput(input.method);}catch{error('invalid-argument','마인드맵을 확인해 주세요.');}
     if(typeof input.question!=='string'||input.question.length>500||!Array.isArray(input.roles)||!input.roles.length||input.roles.some(r=>!MINDMAP_ROLES.includes(r))||new Set(input.roles).size!==input.roles.length)error('invalid-argument','확인할 요소를 확인해 주세요.');
-    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);const task={question:input.question,nodes:method.nodes,roles:input.roles};
+    const ids=new Set(method.nodes.map(n=>n.id));if(input.targets!==undefined&&(action!=='preparation.detect'||!Array.isArray(input.targets)||input.targets.length>10||input.targets.some(id=>!ids.has(id))||new Set(input.targets).size!==input.targets.length))error('invalid-argument','확인할 가지를 확인해 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);const task={question:input.question,nodes:method.nodes,roles:input.roles,targets:input.targets||[],tags:method.tags||{}};
     if(action==='preparation.detect'){if(!services.detectElements)error('failed-precondition','요소 확인을 연결하지 못했어요.');try{return await services.detectElements(task);}catch{error('unavailable','요소를 확인하지 못했어요. 직접 표시할 수 있어요.');}}
     if(!services.extractElements)error('failed-precondition','노드 정리를 연결하지 못했어요.');
     // shortcut: a shared monthly character budget bounds spend, like the reading previews.
@@ -601,14 +602,16 @@ async function executeWorkspace(request,db,services={}) {
   }
   if(action==='elaborations.save'){
     object(input,['projectId','roundId','agendaId','answer','preparation','expectedRevision']);
-    if(typeof input.agendaId!=='string'||!input.agendaId||input.agendaId.length>300||typeof input.answer!=='string'||input.answer.length>4000||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','공동 준비 내용을 확인해 주세요.');
+    if(input.agendaId!==undefined&&(typeof input.agendaId!=='string'||!input.agendaId||input.agendaId.length>300)||typeof input.answer!=='string'||input.answer.length>4000||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','공동 준비 내용을 확인해 주세요.');
     const preparation=preparationInput(input.preparation,input.answer),ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);roundInput(project,input);
-      const agenda=answerAgenda(project,input);if(project.openingMeeting?.phase==='active')error('failed-precondition','회의가 시작되어 공동 준비를 수정할 수 없어요.');if(openingPhase(project)!=='active'||!isSolutionTopology(agenda?.topology)||preparation.schema!==AGENDA_SCHEMA||preparation.topology!==agenda.topology||preparation.spans.some(span=>span.label!=='evidence'&&!agendaRoles(agenda).includes(span.label)))error('failed-precondition','현재 구체화 안건을 확인해 주세요.');
-      const key=hash(agenda.id).slice(0,24),previous=project.openingCollaborations?.[key];
+      // 공동 준비 (D167, D222): 해결법 구체화, a 문제정의 card prepared as a mind map, or the first preparation set to a mind map.
+      const agenda=input.agendaId?answerAgenda(project,input):null,opening=!input.agendaId;if(project.openingMeeting?.phase==='active')error('failed-precondition','회의가 시작되어 공동 준비를 수정할 수 없어요.');
+      if(openingPhase(project)!=='active'||(opening?projectAgendas(project).length||!sharedPreparation(null,project.openingRequirements)||preparation.schema!==FORM_SCHEMA||preparation.topology!==FORM_TOPOLOGY:!agenda||!sharedPreparation(agenda)||preparation.schema!==AGENDA_SCHEMA||preparation.topology!==agenda.topology||preparation.spans.some(span=>span.label!=='evidence'&&!agendaRoles(agenda).includes(span.label))))error('failed-precondition','현재 구체화 안건을 확인해 주세요.');
+      const key=opening?'opening':hash(agenda.id).slice(0,24),previous=project.openingCollaborations?.[key];
       if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','팀원이 공동 준비를 바꿨어요. 최신 내용을 확인해 주세요.');
-      const graph=projectGraph(project),catalog=resourceCatalog(project);if(!graph.nodes.some(n=>n.id===agenda.targetId&&!n.temporary&&nodeRole(n)==='solution'))error('failed-precondition','구체화할 해결법이 바뀌었어요. 안건을 다시 확인해 주세요.');
+      const graph=projectGraph(project),catalog=resourceCatalog(project);if(isSolutionTopology(agenda?.topology)&&!graph.nodes.some(n=>n.id===agenda.targetId&&!n.temporary&&nodeRole(n)==='solution'))error('failed-precondition','구체화할 해결법이 바뀌었어요. 안건을 다시 확인해 주세요.');
       for(const page of preparation.materials||[]){
         const source=page.sourceId&&catalog.find(s=>s.id===page.sourceId);
         if(page.id&&!page.sourceId&&catalog.some(s=>s.id===page.id)&&!previous?.preparation.materials?.some(m=>m.id===page.id))error('invalid-argument','자료실에서 기존 출처를 골라 주세요.');
@@ -619,9 +622,9 @@ async function executeWorkspace(request,db,services={}) {
       if(preparation.links){const allowed=new Set([...linkOptions(graph,preparation.spans[0]?.label).map(n=>n.id),...suggestedLinks(graph,agenda)]);if(preparation.links.some(id=>!allowed.has(id)))error('invalid-argument','연결할 판단을 확인해 주세요.');}
       if(preparation.stage==='ready'&&missingPreparation(preparation,input.answer,answerRequirements(project,input)).length)error('invalid-argument','필수 항목을 입력해 주세요.');
       preparation.stage=input.answer.trim()&&!missingPreparation(preparation,input.answer,answerRequirements(project,input)).length?'ready':'write';
-      const answer={proposalId:previous?.proposalId||randomUUID(),agendaId:agenda.id,roundId:project.openingRoundId,content:input.answer,preparation,revision:input.expectedRevision+1,updatedAt:Date.now()};
+      const answer={proposalId:previous?.proposalId||randomUUID(),...(agenda?{agendaId:agenda.id}:{}),roundId:project.openingRoundId,content:input.answer,preparation,revision:input.expectedRevision+1,updatedAt:Date.now()};
       const update={openingCollaborations:{...project.openingCollaborations,[key]:answer},updatedAt:answer.updatedAt};
-      meetingSize(project,update);tx.update(ref,update);return {answer:{...answer,uid:'team',shared:true,agenda}};
+      meetingSize(project,update);tx.update(ref,update);return {answer:{...answer,uid:'team',shared:true,...(agenda?{agenda}:{})}};
     });
   }
   if(action==='projects.answer'||action==='projects.connect'){

@@ -2160,3 +2160,11 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .scope-method .method-option-wrap:hover .method-tip,.scope-method .method-option:has(input:focus-visible)+.method-tip{visibility:visible;opacity:1;transform:none}
 .scope-method .method-tip{left:0;top:calc(100% + 8px)}
 .agenda-current{margin:0 0 20px}.agenda-current h3{margin:0 0 8px;font-size:15px}
+/* D222: the element the system read in a branch, the survey's question on each card, and the shared readiness line. */
+.mindmap-tag{position:absolute;left:8px;top:-11px;z-index:1;display:inline-flex;align-items:center;gap:3px;max-width:calc(100% - 16px);padding:1px 7px 1px 5px;border-radius:6px;background:var(--tag-bg);color:var(--tag-ink);font-size:11px;font-weight:700;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 0 0 2px #fff}
+.mindmap-tag .icon{width:12px;height:12px;flex:none}
+.mindmap-node:has(.mindmap-tag) textarea{padding-top:12px}
+.element-question{margin:0;padding:10px 12px 0;font-size:13px;font-weight:600;color:#33405a;line-height:1.5}
+.element-ready{display:flex;align-items:flex-start;gap:8px;margin:2px 0 0;padding:10px 12px;border:1px solid #e3e6ec;border-radius:10px;background:#fff;font-size:13px;line-height:1.5;color:#5d687c}
+.element-ready .icon{width:16px;height:16px;flex:none;margin-top:1px}.element-ready.is-ready{color:#1d6b46;border-color:#a3d9bb}
+.method-preparation>.shared-heading{margin-bottom:12px}
