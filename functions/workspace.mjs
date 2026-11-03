@@ -578,12 +578,14 @@ async function executeWorkspace(request,db,services={}) {
     });
   }
   if(action==='projects.requirements'||action==='projects.start'){
-    object(input,['projectId','items','expectedRevision','roundId']);
+    object(input,['projectId','items','expectedRevision','roundId','method']);
     const form=!!input.items?.problem,topology=form&&!Object.hasOwn(input.items,'importance')?FORM_TOPOLOGY:undefined,definition=form?formItems(topology):PREPARATION_ITEMS;
     object(input.items,definition.map(item=>item.id));
     if(definition.some(item=>(item.id!=='evidence'||input.items.evidence!==undefined)&&!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수/권장/요청하지 않음을 지정해 주세요.');
     if(definition.some(item=>item.locked&&input.items[item.id]!=='required'))error('invalid-argument','해결/달성하려는 것은 항상 필수입니다.');
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','준비 범위 버전을 확인해 주세요.');
+    // 준비 방식 (D221): the first preparation of a problem-solving project can be a survey (form) or a mind map.
+    if(input.method!==undefined&&(!form||!['form','mindmap'].includes(input.method)))error('invalid-argument','준비 방식을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
@@ -592,7 +594,7 @@ async function executeWorkspace(request,db,services={}) {
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
       if((project.openingRequirements?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 준비 범위가 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
       if(action==='projects.start'&&openingPhase(project)==='active')error('failed-precondition','이미 시작한 세션입니다. 새로고침해 주세요.');
-      const requirements={...(topology?{topology}:{}),items:(form?formPreparationItems({items:input.items},topology):preparationItems({items:input.items})),revision:input.expectedRevision+1,...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:action==='projects.start'?{startedAt:Date.now()}:{})};
+      const method=input.method??project.openingRequirements?.method,requirements={...(topology?{topology}:{}),...(form&&method?{method}:{}),items:(form?formPreparationItems({items:input.items},topology):preparationItems({items:input.items})),revision:input.expectedRevision+1,...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:action==='projects.start'?{startedAt:Date.now()}:{})};
       tx.update(ref,{openingRequirements:requirements,updatedAt:Date.now()});
       return {requirements,phase:action==='projects.start'?'active':openingPhase(project),question:openingQuestion(requirements.items)};
     });
