@@ -37,3 +37,13 @@ test('the AI writes one node text per found element from named branches, and not
  assert.deepEqual(JSON.parse(body.contents[0].parts[0].text).mind_map.map(n=>n.id),['a','b'],'only filled branches are sent');
  assert.deepEqual(body.generationConfig.responseSchema.properties.elements.items.properties.role.enum,['problem']);
 });
+
+test('the center is free text, and the owner’s method choice reaches the card the members prepare',async()=>{
+ assert.deepEqual(mindmapInput({kind:'mindmap',center:'팀플 회의',nodes}).center,'팀플 회의');
+ assert.throws(()=>mindmapInput({kind:'mindmap',center:'x'.repeat(501),nodes}));
+ const {preparationCards}=await import('../functions/agendas.mjs');
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[],plan:{revision:1,choices:{},methods:{}}};
+ const card=preparationCards(opening,'problem-solving').find(c=>c.main&&c.topology==='problem-branches-v3');
+ assert.ok(card&&!card.method);opening.plan.methods[card.id]='mindmap';
+ assert.equal(preparationCards(opening,'problem-solving').find(c=>c.id===card.id).method,'mindmap');
+});

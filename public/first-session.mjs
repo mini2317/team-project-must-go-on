@@ -58,7 +58,7 @@ function glyphs(editor,raw){
 export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,detect,extract,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes,classify,categoryChange,linkPreview}){
   if(!root?.addEventListener)return;
   // The first discussion (문제정의, as the opening form or its agenda card) can also be prepared as a mind map (D219).
-  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema)&&!agenda?.rebuts&&isProblemTopology(agenda?.topology||draft.topology)&&detect&&extract)return mountMethodPreparation(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview,question,detect,extract});
+  if(draft.schema===AGENDA_SCHEMA&&agenda?.method==='mindmap'&&!agenda.rebuts&&isProblemTopology(agenda.topology)&&detect&&extract)return mountMethodPreparation(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview,question,detect,extract});
   if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));

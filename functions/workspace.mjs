@@ -534,14 +534,16 @@ async function executeWorkspace(request,db,services={}) {
     });
   }
   if(action==='agendas.scope'){
-    object(input,['projectId','cardId','expectedRevision','modes']);if(typeof input.cardId!=='string'||input.cardId.length>300||!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','준비 범위를 확인해 주세요.');
+    object(input,['projectId','cardId','expectedRevision','modes','method']);if(typeof input.cardId!=='string'||input.cardId.length>300||!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','준비 범위를 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 준비 범위를 정할 수 있어요.');
       const plan=project.agendaPlan||{revision:0,choices:{}};if(plan.revision!==input.expectedRevision||project.openingMeeting?.phase==='active')error('failed-precondition','논의가 바뀌었어요. 다시 확인해 주세요.');
       const card=preparationCards({schema:'purpose-v1',answers:[],agendas:projectAgendas(project),meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType).find(c=>c.id===input.cardId)||projectAgendas(project).find(c=>c.id===input.cardId);
       if(!card||agendaRoles(card).length<2)error('invalid-argument','준비 범위가 있는 논의를 골라 주세요.');const roles=agendaRoles(card);object(input.modes,roles);
       if(roles.some(r=>!['required','optional'].includes(input.modes[r]))||input.modes[roles[0]]!=='required')error('invalid-argument','첫 질문은 필수이며 각 질문의 필수 또는 권장을 골라 주세요.');
-      const nextPlan={...plan,revision:plan.revision+1,scopes:{...plan.scopes,[card.id]:input.modes}},agendas=projectAgendas(project).map(a=>a.id===card.id?{...a,modes:input.modes}:a),update={agendaPlan:nextPlan,updatedAt:Date.now()};
+      // 준비 방식 (D221): a 문제정의 card can be prepared as a survey (form) or a mind map.
+      if(input.method!==undefined&&(!['form','mindmap'].includes(input.method)||!isProblemTopology(card.topology)||card.rebuts))error('invalid-argument','준비 방식을 확인해 주세요.');
+      const nextPlan={...plan,revision:plan.revision+1,scopes:{...plan.scopes,[card.id]:input.modes},...(input.method?{methods:{...plan.methods,[card.id]:input.method}}:{})},agendas=projectAgendas(project).map(a=>a.id===card.id?{...a,modes:input.modes,...(input.method?{method:input.method}:{})}:a),update={agendaPlan:nextPlan,updatedAt:Date.now()};
       if(agendas.some(a=>a.id===card.id)){update.openingAgendas=agendas;update.openingAgenda=agendas[0];update.openingRequirements={...project.openingRequirements,items:Object.assign({},...agendas.map(agendaModes)),revision:(project.openingRequirements?.revision||0)+1};}
       meetingSize(project,update);tx.update(ref,update);return {plan:nextPlan,...(update.openingRequirements?{agendas,agenda:agendas[0],requirements:update.openingRequirements}:{})};});
   }

@@ -2,7 +2,7 @@ import {KINEXIN,HISTRON,formItems,formPreparationItems,agendaItems,agendaModes,P
 import {MINDMAP_ROLES,MINDMAP_LIMITS} from '../functions/mindmap-method.mjs';
 import {mountPreparationForm,formSubmission} from './preparation-form.mjs';
 
-// 준비 방법 (D219): the first discussion can be prepared by answering its questions or by a free mind map. Whatever the
+// 준비 방법 (D219, D221): the owner sets, before the meeting, whether the 문제정의 card is answered like a survey or written as a free mind map. Whatever the
 // method, the result is the same form fields (one text per element), so the panel on the right shows the nodes that go to
 // the idea map. In the mind map the system (Jev) checks, a second after typing stops, which elements the writing holds; a
 // member can mark an element present (or not) by its icon. The AI (Gemini) writes a node text only for elements found.
@@ -10,11 +10,11 @@ export const methodsFor=discussion=>Object.entries(KINEXIN.methods||{}).filter((
 const uid=()=>'m'+Math.random().toString(36).slice(2,10);
 const filled=nodes=>nodes.filter(n=>n.text.trim());
 const hashOf=value=>JSON.stringify(value);
-export const methodPayload=d=>({kind:'mindmap',nodes:d.method.nodes.map(({id,parent,text})=>({id,parent,text})),...(Object.keys(d.method.marks||{}).length?{marks:{...d.method.marks}}:{})});
+export const methodPayload=d=>({kind:'mindmap',...(d.method.center?.trim()?{center:d.method.center}:{}),nodes:d.method.nodes.map(({id,parent,text})=>({id,parent,text})),...(Object.keys(d.method.marks||{}).length?{marks:{...d.method.marks}}:{})});
 
 export function mountMethodPreparation(root,d,options){
   const {t,icon,esc,detect,extract,requirements,agenda}=options,methods=methodsFor('problem-definition'),question=agenda?.question?t(agenda.question,agenda.questionValues||{}):options.question||'';
-  d.methodChoice??=d.method?'mindmap':'form';d.method??={kind:'mindmap',nodes:[{id:uid(),parent:null,text:''}],marks:{}};d.method.marks??={};
+  d.methodChoice='mindmap';d.method??={kind:'mindmap',nodes:[{id:uid(),parent:null,text:''}],marks:{}};d.method.marks??={};
   d.detection??={};d.sources??={};d.edited??={};
   let inner=null,timer=null,detecting=false,again=false,extracting=false,error='',missingShown=false,disposed=false;
   const items=(agenda?agendaItems(agenda):formItems(d.topology)).filter(i=>MINDMAP_ROLES.includes(i.id)),modes=agenda?agendaModes(agenda):formPreparationItems(requirements,d.topology),roles=items.filter(i=>modes[i.id]!=='later').map(i=>i.id);
@@ -24,9 +24,8 @@ export function mountMethodPreparation(root,d,options){
   const score=role=>d.detection.scores?.[role]??null,mark=role=>d.method.marks[role];
   const present=role=>mark(role)==='manual'||mark(role)!=='none'&&score(role)>.5;
   const state=role=>mark(role)==='manual'?'manual':mark(role)==='none'?'none':detecting&&score(role)===null?'checking':score(role)>.5?'system':'none';
-  const nodesHash=()=>hashOf(filled(d.method.nodes).map(n=>[n.id,n.parent,n.text.trim()]));
+  const nodesHash=()=>hashOf([d.method.center?.trim()||'',...filled(d.method.nodes).map(n=>[n.id,n.parent,n.text.trim()])]);
   const children=parent=>d.method.nodes.filter(n=>n.parent===parent);
-  const switcher=()=>`<div class="method-switch" role="radiogroup" aria-label="${t('준비 방법')}">${methods.map(m=>`<div class="method-option-wrap"><button type="button" role="radio" class="method-option" aria-checked="${d.methodChoice===m.id}" data-method="${m.id}" aria-describedby="method-tip-${m.id}">${icon(m.icon)}<span>${t(m.label)}</span></button><div class="method-tip" role="tooltip" id="method-tip-${m.id}"><strong>${icon(m.icon)} ${t(m.label)}</strong><p>${t(m.summary)}</p><ul>${m.details.map(x=>`<li>${t(x)}</li>`).join('')}</ul><p class="method-fits"><b>${t('잘 맞을 때')}</b> ${t(m.fits)}</p></div></div>`).join('')}</div>`;
   // A mind map: the question in the middle, first branches alternating right and left, each branch with its own color.
   const PALETTE=['#e8590c','#1971c2','#2f9e44','#9c36b5','#c2255c','#0c8599','#5f3dc4','#b08900'];
   const topOf=n=>{let x=n;while(x.parent)x=d.method.nodes.find(m=>m.id===x.parent)||{parent:null};return x;};
@@ -39,10 +38,10 @@ export function mountMethodPreparation(root,d,options){
   function panel(){return `<header><h3>${t('맵에 들어갈 노드')}</h3>${stale()?`<button type="button" class="text" data-mm-refresh ${extracting?'disabled':''}>${icon('refresh')} ${t('다시 정리')}</button>`:''}</header><p class="element-intro">${t('어떤 방법으로 준비해도 이 노드들이 아이디어 맵으로 가요.')}</p>${roles.map(card).join('')}${error?`<p class="form-error" role="alert">${esc(error)}</p>`:''}${options.footer===false?'':`<footer><button type="button" class="primary" data-mm-finish ${d.busy?'disabled':''}>${t('준비 마치기')} ${icon('check')}</button></footer>`}`;}
   function render(){
     if(disposed)return;inner?.dispose?.();inner=null;
-    root.innerHTML=`<section class="method-preparation">${d.stage==='ready'?'':switcher()}<div data-method-body></div></section>`;
+    root.innerHTML=`<section class="method-preparation"><div data-method-body></div></section>`;
     const body=root.querySelector('[data-method-body]');
     if(d.methodChoice==='form'||d.stage==='ready'){inner=mountPreparationForm(body,d,{...options,save,remember});if(inner&&d.stage==='ready')inner.readyView=true;return;}
-    body.innerHTML=`<div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><span>${esc(question)}</span><button type="button" class="icon-button" data-mm-top title="${t('가지 추가')}" aria-label="${t('가지 추가')}">${icon('plus')}</button></div>${d.method.nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div>`;
+    body.innerHTML=`<div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><textarea data-mm-center rows="1" maxlength="500" placeholder="${t('가운데 주제를 자유롭게 적어 주세요')}" aria-label="${t('가운데 주제')}">${esc(d.method.center||'')}</textarea><button type="button" class="icon-button" data-mm-top title="${t('가지 추가')}" aria-label="${t('가지 추가')}">${icon('plus')}</button></div>${d.method.nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div>`;
     for(const area of root.querySelectorAll('textarea'))fit(area);
     layout(true);
   }
@@ -76,16 +75,16 @@ export function mountMethodPreparation(root,d,options){
   // One judgment at a time; typing during it asks again with the latest text.
   async function check(){
     if(disposed||d.methodChoice!=='mindmap'||d.stage==='ready')return;const hash=nodesHash();if(hash===d.detection.hash){findNodes();return;}
-    if(detecting){again=true;return;}if(!filled(d.method.nodes).length){d.detection={hash,scores:{}};paintPanel();return;}
+    if(detecting){again=true;return;}if(!filled(d.method.nodes).length&&!d.method.center?.trim()){d.detection={hash,scores:{}};paintPanel();return;}
     detecting=true;paintPanel();
-    try{const result=await detect({question,method:methodPayload(d),roles});d.detection={hash,scores:result.scores||{}};error='';}catch(err){error=err.message;}
+    try{const result=await detect({question:d.method.center?.trim()||question,method:methodPayload(d),roles});d.detection={hash,scores:result.scores||{}};error='';}catch(err){error=err.message;}
     detecting=false;options.remember?.(d);paintPanel();if(again){again=false;check();}else findNodes();
   }
   // Elements found without a node text yet are written by the AI; a text the member edited is never replaced.
   async function findNodes(force=false){
     const wanted=roles.filter(r=>present(r)&&!d.edited[r]&&(force||!d.fields[r]?.trim()));if(!wanted.length||extracting||disposed)return;
     extracting=true;paintPanel();const hash=nodesHash();
-    try{const result=await extract({question,method:methodPayload(d),roles:wanted});for(const r of wanted){const e=result.elements?.[r];if(e&&!d.edited[r]){d.fields[r]=e.text;d.sources[r]=e.sources;}}d.extractedHash=hash;error='';}catch(err){error=err.message;}
+    try{const result=await extract({question:d.method.center?.trim()||question,method:methodPayload(d),roles:wanted});for(const r of wanted){const e=result.elements?.[r];if(e&&!d.edited[r]){d.fields[r]=e.text;d.sources[r]=e.sources;}}d.extractedHash=hash;error='';}catch(err){error=err.message;}
     extracting=false;options.remember?.(d);paintPanel();
   }
   async function finish(){
@@ -111,10 +110,11 @@ export function mountMethodPreparation(root,d,options){
     if(el.hasAttribute('data-mm-remove')){const gone=new Set([n.id,...descendants(n).map(x=>x.id)]);d.method.nodes=d.method.nodes.filter(x=>!gone.has(x.id));if(!d.method.nodes.length)d.method.nodes.push({id:uid(),parent:null,text:''});render();changed();}
   });
   root.addEventListener('input',e=>{const area=e.target;
+    if(area.dataset.mmCenter!==undefined){d.method.center=area.value;fit(area);layout();changed();return;}
     if(area.dataset.mmText!==undefined){const n=nodeOf(area);if(n){n.text=area.value;fit(area);layout();changed();}return;}
     if(area.dataset.mmNode){d.fields[area.dataset.mmNode]=area.value;d.edited[area.dataset.mmNode]=true;fit(area);options.remember?.(d);}
   });
-  root.addEventListener('keydown',e=>{const area=e.target;if(area.dataset?.mmText===undefined||e.isComposing)return;const n=nodeOf(area);if(!n)return;
+  root.addEventListener('keydown',e=>{const area=e.target;if(area.dataset?.mmCenter!==undefined&&!e.isComposing&&(e.key==='Tab'&&!e.shiftKey||e.key==='Enter'&&!e.shiftKey)){e.preventDefault();const empty=children(null).find(x=>!x.text.trim()&&!children(x.id).length);if(empty){focusNode(empty.id);return;}const n=add(null);if(n){render();focusNode(n.id);changed();}return;}if(area.dataset?.mmText===undefined||e.isComposing)return;const n=nodeOf(area);if(!n)return;
     if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const s=add(n.parent,n);if(s){render();focusNode(s.id);changed();}return;}
     if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();const c=add(n.id);if(c){render();focusNode(c.id);changed();}return;}
     if(e.key==='Tab'&&e.shiftKey){e.preventDefault();const parent=d.method.nodes.find(x=>x.id===n.parent);if(!parent)return;

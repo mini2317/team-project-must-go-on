@@ -2149,3 +2149,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
  .workspace-app .workspace-sidebar .sidebar-account .account-toggle-label{max-width:none;font-size:15px;font-weight:600;text-align:left;flex:1}
 }
 .mindmap-root{width:260px;max-width:none}
+/* D221: the center of the mind map is free text, and the owner picks the preparation method in 준비 범위. */
+.mindmap-root textarea{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:transparent;color:#fff;font:inherit;font-weight:650;line-height:1.5;resize:none;overflow:hidden}
+.mindmap-root textarea::placeholder{color:#ffffffa6}.mindmap-root textarea:focus{outline:none}
+.mindmap-root:focus-within{box-shadow:0 0 0 3px #525dc966,0 6px 18px #14233c2e}
+.scope-method{margin:0 0 16px;padding:0;border:0}.scope-method legend{margin-bottom:8px;font-size:14px;font-weight:700}
+.scope-method .method-option{cursor:pointer;position:relative}.scope-method .method-option input{position:absolute;opacity:0;pointer-events:none}
+.scope-method .method-option:has(input:checked){border-color:#1e2433;background:#1e2433;color:#fff}
+.scope-method .method-option:has(input:focus-visible){outline:2px solid #525dc9;outline-offset:2px}
+.scope-method .method-option-wrap:hover .method-tip,.scope-method .method-option:has(input:focus-visible)+.method-tip{visibility:visible;opacity:1;transform:none}
+.scope-method .method-tip{left:0;top:calc(100% + 8px)}
+.agenda-current{margin:0 0 20px}.agenda-current h3{margin:0 0 8px;font-size:15px}
