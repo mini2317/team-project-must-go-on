@@ -990,3 +990,25 @@ test('private text previews reject anonymous, nonmember and malformed requests b
  const input={projectId,text:'확인한 적 없는 효과를 확정하지 않는다.',role:'effect'};await rejects(call(null,'text.structure',input),'UNAUTHENTICATED');await rejects(call(other,'text.structure',input),'PERMISSION_DENIED');await rejects(call(owner,'text.structure',{...input,text:'a'.repeat(4001)}),'INVALID_ARGUMENT');await rejects(call(owner,'text.structure',{...input,endpoint:'https://outside.test'}),'INVALID_ARGUMENT');
  const view=await call(owner,'projects.get',{projectId});assert.equal(view.opening.map.revision,0);assert.equal(view.opening.sharedMappings.length,0);assert.doesNotMatch(JSON.stringify(view),/nodePreviewCache/);
 });
+
+test('free collaboration shares outcomes, protects old map decisions and publishes a follow-up without fixed output slots',async()=>{
+ const owner=await savedUser('outcomeowner'),member=await savedUser('outcomemember'),outsider=await savedUser('outcomeoutsider'),projectId=(await call(owner,'projects.create',{name:'공동 논의',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ await rejects(call(member,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'어떤 방식을 검토할까요?',method:'compare'}),'PERMISSION_DENIED');
+ let m=(await call(owner,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'어떤 방식을 검토할까요?',method:'compare'})).meeting;
+ await call(member,'meetings.notes',{projectId,meetingId:m.id,expectedRevision:0,base:'',text:'먼저 작은 범위로 만들어 본다. 성능을 확인하자.'});
+ const one={id:'outcome:a',kind:'add',role:'solution',targetId:null,text:'먼저 작은 범위로 만들어 본다.',quote:'먼저 작은 범위로 만들어 본다.'};
+ await rejects(call(outsider,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:one}),'PERMISSION_DENIED');
+ m=(await call(member,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:one})).meeting;
+ const question={id:'outcome:b',kind:'question',targetId:m.results[one.id].nodeId,text:'성능을 확인하자.',quote:'성능을 확인하자.'};
+ await rejects(call(owner,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision-1,result:question}),'FAILED_PRECONDITION');
+ m=(await call(owner,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:question})).meeting;
+ assert.equal(JSON.parse(await (await live(member,`${projectId}/meeting`)).json()).results[one.id].text,one.text,'result drafts arrive on the live mirror');
+ let v=await call(member,'projects.get',{projectId});assert.equal(Object.keys(v.opening.meeting.results).length,2);assert.equal(preparationGraph(v.opening,'problem-solving').nodes.length,0);
+ await rejects(call(member,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:1}),'PERMISSION_DENIED');
+ const done=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:1});
+ v=await call(member,'projects.get',{projectId});const g=preparationGraph(v.opening,'problem-solving'),q=Object.values(v.opening.map.questions)[0];assert.ok(g.nodes.some(n=>n.id===m.results[one.id].nodeId));assert.ok(g.nodes.some(n=>n.questionId===q.id));assert.equal(q.status,'open');assert.equal(v.opening.history[0].document,'먼저 작은 범위로 만들어 본다. 성능을 확인하자.');
+ m=(await call(owner,'discussions.start',{projectId,expectedRevision:done.meeting.revision,mapRevision:1,question:q.question,questionId:q.id,targetId:q.targetId,method:'revisit'})).meeting;
+ const closed=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0,closeQuestion:true});assert.equal(closed.map.questions[q.id].status,'resolved');assert.equal(closed.map.revision,2);
+ v=await call(member,'projects.get',{projectId});assert.equal(v.opening.history.length,2);assert.equal(v.opening.history[1].results[one.id].text,one.text);
+});

@@ -65,7 +65,7 @@ export function dedupeGaps(model){
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),has=id=>model.nodes.some(n=>n.id===id);
   for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
-    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,...(n.topology?{topology:n.topology,scopeId:n.scopeId}:{}),uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,...(n.meetingId?{meetingId:n.meetingId}:{}),...(n.source?{source:n.source}:{}),...(n.topology?{topology:n.topology,scopeId:n.scopeId}:{}),uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
   for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
     for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relationFor(nodeRole(model.nodes.find(n=>n.id===from)),n.role)});
     for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relationFor(n.role,nodeRole(target))});}}
@@ -226,6 +226,10 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     // An alternative is kept, not adopted: like a rejected card it is off the live map and shown from the records (D201).
     if(shared)for(const n of [...nodes])if(n.decision?.status==='alternative'){nodes.splice(nodes.indexOf(n),1);for(let i=edges.length-1;i>=0;i--)if(edges[i].from===n.id||edges[i].to===n.id)edges.splice(i,1);}
     if(shared)for(const n of [...nodes])if(n.decision?.status==='rejected'){nodes.splice(nodes.indexOf(n),1);for(let i=edges.length-1;i>=0;i--)if(edges[i].from===n.id||edges[i].to===n.id)edges.splice(i,1);}
+  for(const [id,q] of Object.entries(opening.map?.questions||{}))if(q.status==='open'){
+    nodes.push({id,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:q.question,meetingId:q.meetingId,memo:{parentId:q.targetId||null},questionId:id});
+    if(q.targetId&&nodes.some(n=>n.id===q.targetId))edges.push({from:q.targetId,to:id,memo:true});
+  }
     return focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null);
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
@@ -236,7 +240,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
 // Removed content stays in records; a removed node that was linked stays in the live graph as an empty slot.
 export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
   for(const node of model.nodes)if(edits[node.id]){
-    const edit=edits[node.id];node.edit=edit;
+    const edit=edits[node.id];node.edit=edit;if(edit.source){node.source=edit.source;node.meetingId=edit.source.meetingId;}
     if(edit.material)node.material=edit.material;
     if(edit.content!==undefined){node.originalContent=node.content;node.content=edit.content;
       if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}

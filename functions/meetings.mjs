@@ -14,6 +14,7 @@ export async function meetingAction(action,input,{db,uid}){
  const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
  return db.runTransaction(async tx=>{
    const project=(await tx.get(ref)).data();joined(project,uid);
+   if(project.openingMeeting?.schema==='collaboration-v1'&&project.openingMeeting.phase==='active')error('failed-precondition','공동 논의의 결과 확인에서 마쳐 주세요.');
    roundInput(project,input);const previous=project.openingMeeting,now=Date.now();
    if(!reviewing&&project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 회의를 시작하거나 마칠 수 있습니다.');
    if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의 내용이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');

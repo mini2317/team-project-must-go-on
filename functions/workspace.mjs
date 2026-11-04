@@ -1,3 +1,4 @@
+import {DISCUSSION_ACTIONS,discussionAction} from './discussions.mjs';
 import {structureInput,structureKey,STRUCTURE_VERSION,structureResult} from './text-structure.mjs';
 import {goalStamp,goalsInput} from './goal-planning.mjs';
 import {translationInput} from './text-translation.mjs';
@@ -31,7 +32,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=['text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -499,6 +500,7 @@ async function executeWorkspace(request,db,services={}) {
       Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update})};
     });
   }
+  if(DISCUSSION_ACTIONS.includes(action))return discussionAction(action,input,{db,uid,suggest:services.suggestDiscussionResults});
   if(MEETING_ACTIONS.includes(action))return meetingAction(action,input,{db,uid});
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.
   if(action==='agendas.drop'){
@@ -722,7 +724,7 @@ async function executeWorkspace(request,db,services={}) {
 // Only shared preparation and meeting/map outcomes enter the live copy; personal answers never do.
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
- if(services.live&&id&&(/^(meetings\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','problems.start','problems.choose','problems.finish','agendas.scope'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
+ if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','problems.start','problems.choose','problems.finish','agendas.scope'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
 
