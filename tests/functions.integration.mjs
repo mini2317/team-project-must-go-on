@@ -994,18 +994,18 @@ test('free collaboration shares outcomes, protects old map decisions and publish
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
  
  let m=(await call(owner,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'어떤 방식을 검토할까요?',method:'compare'})).meeting;
- await call(member,'meetings.notes',{projectId,meetingId:m.id,expectedRevision:0,base:'',text:'먼저 작은 범위로 만들어 본다. 성능을 확인하자.'});
- const one={id:'outcome:a',kind:'add',role:'solution',targetId:null,text:'먼저 작은 범위로 만들어 본다.',quote:'먼저 작은 범위로 만들어 본다.'};
+ await call(member,'meetings.notes',{projectId,meetingId:m.id,expectedRevision:0,base:'',text:'먼저 작은 범위로 만들어 본다. 성능을 확인하자.\n\n개발 기간이 3일이라서.'});
+ const one={id:'outcome:a',kind:'add',role:'solution',targetId:null,text:'먼저 작은 범위로 만들어 본다.',quote:'먼저 작은 범위로 만들어 본다.',reason:{key:'notes:1',text:'개발 기간이 3일이라서.'}};
  await rejects(call(outsider,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:one}),'PERMISSION_DENIED');
  m=(await call(member,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:one})).meeting;
  const question={id:'outcome:b',kind:'question',targetId:m.results[one.id].nodeId,text:'성능을 확인하자.',quote:'성능을 확인하자.'};
  await rejects(call(owner,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision-1,result:question}),'FAILED_PRECONDITION');
  m=(await call(owner,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:question})).meeting;
- assert.equal(JSON.parse(await (await live(member,`${projectId}/meeting`)).json()).results[one.id].text,one.text,'result drafts arrive on the live mirror');
+ const shared=JSON.parse(await (await live(member,`${projectId}/meeting`)).json()).results[one.id];assert.equal(shared.text,one.text,'result drafts arrive on the live mirror');assert.equal(shared.reason.text,one.reason.text);
  let v=await call(member,'projects.get',{projectId});assert.equal(Object.keys(v.opening.meeting.results).length,2);assert.equal(preparationGraph(v.opening,'problem-solving').nodes.length,0);
  
  const done=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:1});
- v=await call(member,'projects.get',{projectId});const g=preparationGraph(v.opening,'problem-solving'),q=Object.values(v.opening.map.questions)[0];assert.ok(g.nodes.some(n=>n.id===m.results[one.id].nodeId));assert.ok(g.nodes.some(n=>n.questionId===q.id));assert.equal(q.status,'open');assert.equal(v.opening.history[0].document,'먼저 작은 범위로 만들어 본다. 성능을 확인하자.');
+ v=await call(member,'projects.get',{projectId});const g=preparationGraph(v.opening,'problem-solving'),q=Object.values(v.opening.map.questions)[0];assert.ok(g.nodes.some(n=>n.id===m.results[one.id].nodeId));assert.ok(g.nodes.some(n=>n.questionId===q.id));assert.equal(q.status,'open');assert.equal(v.opening.history[0].document,'먼저 작은 범위로 만들어 본다. 성능을 확인하자.\n\n개발 기간이 3일이라서.');assert.equal(g.nodes.find(n=>n.id===m.results[one.id].nodeId).source.reason.text,one.reason.text);
  m=(await call(owner,'discussions.start',{projectId,expectedRevision:done.meeting.revision,mapRevision:1,question:q.question,questionId:q.id,targetId:q.targetId,method:'revisit'})).meeting;
  const closed=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0,closeQuestion:true});assert.equal(closed.map.questions[q.id].status,'resolved');assert.equal(closed.map.revision,2);
  v=await call(member,'projects.get',{projectId});assert.equal(v.opening.history.length,2);assert.equal(v.opening.history[1].results[one.id].text,one.text);

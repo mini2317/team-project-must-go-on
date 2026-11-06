@@ -1,6 +1,7 @@
 import {HISTRON,nodeTitle} from '../functions/project-types.mjs';
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {workbenchMarkdown} from '../functions/workbench-ops.mjs';
+import {reasonMarkdown} from '../functions/discussion-results.mjs';
 // The idea map as one Markdown document: the team's current state written out so it can be read or pasted into a prompt.
 // Unlike the slide text it is not prose: every node keeps its type, materials and open questions, in map order (each node
 // under the node it first comes from). Nodes are numbered and each one names every node it comes from ("[1]의 해결법"), so a
@@ -37,16 +38,17 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
       const body=text(n),first=nodeTitle(body);lines.push('',`${head} ${name(n)}: ${first||t('제목 없음')}`);
       const rest=body.replace(/^#{1,6}\s+(.*)\n*/,(line,h)=>h.trim()===first?'':line).trim();if(rest&&rest!==first)lines.push('',demote(rest,level));
       const facts=[...link];if(n.original&&n.original.trim()!==body)facts.push(`- ${t('작성한 원문')}: ${n.original.trim().replace(/\s*\n\s*/g,' / ')}`);
+      facts.push(...reasonMarkdown(n.source?.reason,t).map(s=>'- '+s));
       if(STATUS[n.decision?.status])facts.push(`- ${t('판단')}: ${t(STATUS[n.decision.status])}${n.decision.reason?` (${n.decision.reason.trim()})`:''}`);
       for(const e of n.evidence||[])facts.push(material(e));
-      for(const m of memosOf(n.id))facts.push(`- ${t('메모')}: ${text(m)}`);
+      for(const m of memosOf(n.id)){facts.push(`- ${t('메모')}: ${text(m)}`);facts.push(...reasonMarkdown(m.source?.reason,t).map(s=>'  - '+s));}
       for(const [label,items] of [['반박 질문',rebuttalsOf(n.id)],['확인 중',checksOf(n.id)],['다시 볼 관계',relationsOf(n.id)]])for(const q of items){facts.push(`- ${t(label)}: ${q.question}`);open.push(`- ${t(label)}: ${titled(n)}. ${q.question}`);}
       if(facts.length)lines.push('',...facts);
       const worked=workbenchMarkdown(n.workbench,t);if(worked.length)lines.push('',...worked);
     }
   }
   const loose=nodes.filter(n=>n.kind==='memo'&&!edges.some(e=>e.memo&&(e.from===n.id||e.to===n.id)));
-  if(loose.length)lines.push('',`## ${t('메모')}`,'',...loose.map(m=>`- ${text(m)}`));
+  if(loose.length)lines.push('',`## ${t('메모')}`,'',...loose.flatMap(m=>[`- ${text(m)}`,...reasonMarkdown(m.source?.reason,t).map(s=>'  - '+s)]));
   if(open.length)lines.push('',`## ${t('아직 정하지 못한 것')}`,'',...open);
   return lines.join('\n')+'\n';
 }

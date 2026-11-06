@@ -2125,5 +2125,18 @@
   "기존 프로젝트와 비교": "Compared with existing projects",
   "회의 작업대를 확인해 주세요.": "Check the meeting workbench.",
   "이 노드에서는 쓸 수 없어요.": "This node cannot use it.",
-  "진행 중인 회의에서만 쓸 수 있어요.": "Only available in an active meeting."
+  "진행 중인 회의에서만 쓸 수 있어요.": "Only available in an active meeting.",
+  "선택 당시 내용": "Content when selected",
+  "문서에서 가져오기": "Use text from document",
+  "이유 바꾸기": "Change reason",
+  "이유 연결": "Link a reason",
+  "이유로 남길 내용": "Choose the reason",
+  "내용 찾기": "Find content",
+  "직접 적기": "Write a short reason",
+  "이유에 담기": "Use this reason",
+  "가져올 내용이 없어요.": "There is no content to select.",
+  "참고한 내용이 바뀌었어요. 다시 골라 주세요.": "The source has changed. Select it again.",
+  "이유를 확인해 주세요.": "Check the reason.",
+  "회의에서 남긴 이유": "Reason recorded in the meeting",
+  "함께 비교한 내용": "Shared comparison"
 }
