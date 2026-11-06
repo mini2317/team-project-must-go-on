@@ -158,6 +158,9 @@
         },
         "recommendations": {
           ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
+        },
+        "workbench": {
+          ".read": "auth != null && root.child('live/' + $projectId + '/members/' + auth.uid).val() === true"
         }
       }
     }

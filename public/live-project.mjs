@@ -3,9 +3,9 @@ import {peerColor} from './live-slides.mjs';
 const tabs={sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬라이드',questions:'예상 질문',materials:'자료실',versions:'기록',settings:'설정'};
 const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionMemo',mindmap:'mmId'};
 const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
-const sections={notes:'.meeting-notes',results:'.collaboration-results',heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector',mindmapCenter:'.mindmap-root',mindmapPanel:'.mindmap-elements',mindmap:'.mindmap-canvas'};
+const sections={notes:'.meeting-notes',results:'.collaboration-results',heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector',mindmapCenter:'.mindmap-root',mindmapPanel:'.mindmap-elements',mindmap:'.mindmap-canvas',workbench:'.meeting-workbench'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
-export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,esc,load=liveDatabase,outline,qa,notes,preparation,meeting,activity,recommendations,navigate=()=>true}){
+export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,esc,load=liveDatabase,outline,qa,notes,workbench,preparation,meeting,activity,recommendations,navigate=()=>true}){
  let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false,lastPointer=null,following=null,menu=null,avatarRoot=null,avatarHTML='',followingBusy=false;
  const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid,picked),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0,graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
  const send=()=>{timer=null;if(stopped||!mine||!joined)return;void sdk.update(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',...state,...outlineState,following:following||'',camera:camera(),at:sdk.serverTimestamp()}).catch(()=>{});};
@@ -84,6 +84,7 @@ export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,
   const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{others=[];paint();}));
   listen('outline',v=>{if(v)try{outline?.({revision:v.revision,sections:JSON.parse(v.sections)});}catch{}});
   listen('notes',v=>{if(v)notes?.(v);});
+  listen('workbench',v=>{if(v)try{workbench?.({...v,nodes:JSON.parse(v.nodes)});}catch{}});
   listen('qa',v=>{if(v)try{qa?.({revision:v.revision,items:JSON.parse(v.items)});}catch{}});
   listen('recommendations',v=>{try{recommendations?.(v?JSON.parse(v):null);}catch{}});
   listen('collaborations',v=>{if(v)try{preparation?.(JSON.parse(v));}catch{}});

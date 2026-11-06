@@ -1,5 +1,6 @@
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {slideKind} from '../functions/slide-kinds.mjs';
+import {workbenchMarkdown} from '../functions/workbench-ops.mjs';
 // The outline read as a document, like meeting minutes: each node becomes a sentence led in by how it connects to the
 // nodes around it (the problem it answers, the solution it comes from), so the sections read as one line of reasoning.
 // Rules only, no model: a node written as a clause (…다) is joined into the sentence; a short noun phrase keeps a label.
@@ -80,6 +81,8 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],ques
       // Materials follow the sentence they back.
       for(const n of g.items){const parent=edges.filter(e=>e.to===n.id).map(e=>node(e.from)).filter(m=>m&&!told.has(m.id)&&!nodes.includes(m));if(parent.length)paragraph.push(parent.map(m=>`${t(m.label||slideLabel(role(m))||'관련 내용')}: ${quote(m.content)}.`).join(' '));paragraph.push(sentence(n)+status(n));told.add(n.id);if(n.evidence?.length){flush();lines.push('',...n.evidence.map(material));}}
       flush();
+      // The meeting's scope split and comparison table say more than the node's sentence.
+      for(const n of g.items){const worked=workbenchMarkdown(n.workbench,t);if(worked.length)lines.push('',...worked);}
     }
     extra();
   });
