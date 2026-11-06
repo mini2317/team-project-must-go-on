@@ -59,7 +59,7 @@ export async function callWorkspace(action,input={}) {
     if(client.runtime.emulators)sdk.connectFunctionsEmulator(functions,'127.0.0.1',5001);
     return {workspace:sdk.httpsCallable(functions,'workspace',{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions',{timeout:30000}),notion:sdk.httpsCallable(functions,'notion',{timeout:30000})};
   });
-  const callable=(await functionsClient)[action.startsWith('notion.')?'notion':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect'].includes(action)?'memoSuggestions':'workspace'];
+  const callable=(await functionsClient)[action.startsWith('notion.')?'notion':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(action)?'memoSuggestions':'workspace'];
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
   const result=await callable({action,input,expectedUid:uid});
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');

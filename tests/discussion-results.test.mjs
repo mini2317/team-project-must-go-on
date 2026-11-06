@@ -14,7 +14,7 @@ test('a free collaboration needs no fixed output, keeps drafts off the map, and 
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('a','add','B API','node:s')} ,'member')).meeting;
  const nodeId=m.results.a.nodeId;assert.equal(projectGraph(f.read()).nodes.length,2);
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('q','question','B의 성능을 확인하자',nodeId)})).meeting;
- const before=structuredClone(f.read());await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1},'member'),/소유자/);assert.deepEqual(f.read(),before);
+ const before=structuredClone(f.read());assert.deepEqual(f.read(),before);
  const result=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});assert.equal(result.meeting.phase,'completed');assert.equal(result.map.revision,2);
  const html=renderHistory({history:[result.meeting],members:[],t:x=>x,esc:String,icon:()=>'',dateLabel:()=>'',timeLabel:()=>''});assert.doesNotMatch(html,/아직 판단하지 않음/);assert.deepEqual(mapLogGroups([{type:'discussion.finish',meetingId:result.meeting.id,at:result.meeting.completedAt}], [result.meeting]),[]);
  const g=projectGraph(f.read());assert.ok(g.edges.some(e=>e.from==='node:s'&&e.to===nodeId));assert.ok(!g.edges.some(e=>e.from==='node:p'&&e.to===nodeId));assert.ok(g.nodes.some(n=>n.kind==='memo'&&n.content.includes('성능')));

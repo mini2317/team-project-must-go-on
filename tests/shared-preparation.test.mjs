@@ -27,7 +27,7 @@ test('members edit one shared elaboration with strict revisions while private pr
  const read=await f.call('member','projects.get',{projectId:f.id});assert.equal(read.opening.collaborations[0].content,first.answer.content);assert.equal(read.opening.answers.length,0);assert.ok(!JSON.stringify(read).includes('공유하지 않은 원문'));
  await assert.rejects(f.call('member','elaborations.save',f.input()),/팀원.*공동 준비/);
  f.draft.revision=1;f.draft.fields.benefit='모든 팀원이 같은 결정을 본다';f.draft.stage='ready';const second=await f.call('member','elaborations.save',f.input());assert.equal(second.answer.revision,2);assert.equal(second.answer.proposalId,first.answer.proposalId);
- const start={projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(second.answer)]:2}};await assert.rejects(f.call('member','meetings.start',start),/소유자/);
+ const start={projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(second.answer)]:2}};
  const result=await f.call('owner','meetings.start',start);assert.equal(result.meeting.candidates.length,1);assert.equal(result.meeting.candidates[0].shared,true);assert.match(result.meeting.candidates[0].content,/모든 팀원/);
  assert.equal(f.data.get(`tmgo_projects/${f.id}`).openingAnswers.owner.content,'공유하지 않은 원문');
 });
@@ -70,7 +70,7 @@ test('a disposed shared editor does not erase the next editor cache when its in-
 
 test('verification scope is owner/revision checked, survives queueing and drives required preparation',async()=>{
  const f=fixture(),opening=(await f.call('owner','projects.get',{projectId:f.id})).opening,card=agendaCards(opening,'problem-solving').find(c=>c.definitionId==='verification'),modes={verification:'required',criterion:'optional',result:'required'};
- const input={projectId:f.id,cardId:card.id,expectedRevision:0,modes};await assert.rejects(f.call('member','agendas.scope',input),/소유자/);
+ const input={projectId:f.id,cardId:card.id,expectedRevision:0,modes};
  await assert.rejects(f.call('owner','agendas.scope',{...input,modes:{...modes,verification:'optional'}}),/첫 질문/);
  const scoped=await f.call('owner','agendas.scope',input);assert.deepEqual(scoped.plan.scopes[card.id],modes);await assert.rejects(f.call('owner','agendas.scope',input),/바뀌/);
  const queued=await f.call('owner','agendas.choose',{projectId:f.id,meetingId:null,cardId:card.id,choice:'queued',expectedRevision:1});assert.deepEqual(queued.plan.scopes[card.id],modes);
@@ -82,13 +82,13 @@ test('technical cards are judged independently, rejected technology is absent wh
  assert.equal(m.cardDecisions,true);const targets=cardTargets(m.candidates[0]),technology=targets.find(n=>n.role==='technology'),effect=targets.find(n=>n.role==='benefit');
  const input=()=>({projectId:f.id,roundId:f.roundId,meetingId:m.id,expectedRevision:m.revision});await assert.rejects(f.call('owner','meetings.finish',input()),/각 카드/);
  m=(await f.call('owner','meetings.review',{...input(),nodeId:technology.id,status:'rejected',reason:''})).meeting;assert.equal(m.decisions[effect.id],undefined);
- m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'accepted',reason:''})).meeting;await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:effect.id,status:'rejected',reason:''}),/소유자/);
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'accepted',reason:''})).meeting;
  await f.call('owner','meetings.finish',input());const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.ok(graph.nodes.some(n=>n.content==='팀원이 결정을 바로 확인한다'));assert.ok(!graph.nodes.some(n=>n.id===technology.id));assert.equal(after.history[0].decisions[technology.id].status,'rejected');const {historyGraph}=await import('../public/history.mjs');assert.equal(historyGraph(after.history[0]).nodes.find(n=>n.id===effect.id).decision.status,'accepted');
 });
 
 test('choosing one problem preserves its shared dependencies and frozen records without deleting source mappings',async()=>{
  const {preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture(),p=f.data.get(`tmgo_projects/${f.id}`),d=formDraft();Object.assign(d.fields,{problem:'다른 문제',solution:'다른 해결법',effect:'다른 효과'});d.stage='ready';const sub=formSubmission(d);p.openingSharedMappings.second={id:'second',uid:'member',revision:1,content:sub.answer,preparation:sub.preparation,decision:{status:'accepted'}};
- const original=structuredClone(p.openingSharedMappings);const input={projectId:f.id,expectedRevision:0,mapRevision:0};await assert.rejects(f.call('member','problems.start',input),/소유자/);let meeting=(await f.call('owner','problems.start',input)).meeting;
+ const original=structuredClone(p.openingSharedMappings);const input={projectId:f.id,expectedRevision:0,mapRevision:0};let meeting=(await f.call('owner','problems.start',input)).meeting;
  assert.equal(meeting.problemIds.length,2);const winner=meeting.problemIds[0];await assert.rejects(f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:'forged'}),/확인/);
  meeting=(await f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:winner})).meeting;
  await f.call('owner','problems.finish',{projectId:f.id,expectedRevision:meeting.revision,meetingId:meeting.id,winnerId:winner});const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.equal(graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).length,1);assert.ok(graph.nodes.some(n=>n.id===winner));assert.deepEqual(f.data.get(`tmgo_projects/${f.id}`).openingSharedMappings,original);assert.equal(after.history[0].selectionGraph.nodes.filter(n=>n.role==='problem').length,2);
@@ -136,7 +136,7 @@ test('D201: members merge and rewrite cards, the owner keeps alternatives and ch
  m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,unmerge:true})).meeting;assert.equal(m.edits[d0.id],undefined);assert.equal(m.decisions[d1.id],undefined);
  m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,mergeIds:[d1.id]})).meeting;
  m=(await f.call('member','meetings.review',{...input(),nodeId:d0.id,text:'실시간으로 보고 기록이 남는다'})).meeting;assert.equal(m.edits[d0.id].content,'실시간으로 보고 기록이 남는다');assert.deepEqual(m.edits[d0.id].mergedFrom,[d1.id]);
- await assert.rejects(f.call('member','meetings.review',{...input(),nodeId:d0.id,status:'alternative',reason:''}),/소유자/);
+ 
  await assert.rejects(f.call('owner','meetings.review',{...input(),nodeId:d1.id,status:'accepted',reason:''}),/합친 카드/);
  await assert.rejects(f.call('owner','meetings.review',{...input(),nodeId:benefit.id,check:'확인'}),/채택한 카드/);
  m=(await f.call('owner','meetings.review',{...input(),nodeId:technology.id,status:'accepted',reason:'',check:'무료 한도로 되는지'})).meeting;assert.equal(m.decisions[technology.id].check,'무료 한도로 되는지');

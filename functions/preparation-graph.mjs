@@ -115,11 +115,11 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       if(prep.schema===AGENDA_SCHEMA){
         if((isProblemTopology(prep.topology)||isSolutionTopology(prep.topology)||prep.topology==='verification-v1')){
           const own=prep.spans.map((span,i)=>{const role=span.label,item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role),decision=mapping.nodeDecisions?.[i?`${id}:${role}:${i}`:id]||mapping.decision;return {id:i?`${id}:${role}:${i}`:id,kind:'element',role,label:item.label,span,content:mapping.content.slice(span.start,span.end),...(prep.originals?.[i]?{original:prep.originals[i]}:{}),...base,...(span.referenceId?{referenceId:span.referenceId}:{}),contextAgenda:mapping.agenda,scopeId:mapping.agenda?.targetId||id,...(materialOf(prep,i)?{material:materialOf(prep,i)}:{}),...(shared?{decision}:{})};});
-          if(prep.topology!=='verification-v1')for(const role of agendaRoles(mapping.agenda))if(!(prep.topology==='solution-details-v2'&&mapping.agenda?.modes?.[role]!=='required')&&!own.some(n=>n.role===role)){const item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role);own.push({id:`gap:${id}:${role}`,kind:'gap',temporary:true,role,label:item.label,question:item.question,content:'',...base,scopeId:mapping.agenda.targetId||id});}
+          if(prep.topology!=='verification-v1')for(const role of agendaRoles(mapping.agenda))if(!(prep.topology==='solution-details-v2'&&mapping.agenda?.modes?.[role]!=='required')&&!own.some(n=>n.role===role)){const item=preparationDefinition(AGENDA_SCHEMA).find(x=>x.id===role);if(item.since&&isProblemTopology(prep.topology))continue;own.push({id:`gap:${id}:${role}`,kind:'gap',temporary:true,role,label:item.label,question:item.question,content:'',...base,scopeId:mapping.agenda.targetId||id});}
           const problem=own.find(n=>n.role==='problem'),verification=own.find(n=>n.role==='verification'),technologies=own.filter(n=>n.role==='technology');nodes.push(...own);
           for(const n of own){let parent,direction='out';
             if(n.role==='evidence'){const at=n.material?.target;parent=own.filter(x=>x.role===(at?.role||'problem'))[at?.index||0];direction='in';}
-            else if(isProblemTopology(prep.topology)){if(n===problem)continue;parent=problem;direction=n.role==='importance'?'in':'out';}
+            else if(isProblemTopology(prep.topology)){if(n===problem)continue;parent=problem;direction=supporting(n.role)?'in':'out';}
             else if(isSolutionTopology(prep.topology)){if(n.role==='technologyReason'){parent=technologies[n.span?.parent||0];direction='out';}else parent={id:mapping.agenda.targetId};}
             else if(prep.topology==='verification-v1'){if(n===verification){parent={id:mapping.agenda.targetId};direction='in';}else parent=verification;}
             if(parent)edges.push({...(direction==='in'?{from:n.id,to:parent.id}:{from:parent.id,to:n.id}),relation:n.role==='evidence'?'supports':n.role==='importance'?'motivates':HISTRON.nodes[n.role]?.relation});
@@ -153,7 +153,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
       }
       // Missing links stay visible even when this preparation deliberately stopped before them.
       const modes=(form?formPreparationItems:preparationItems)(mapping.requirements||opening.requirements);
-      if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>(!form||item.id!=='evidence'||modes.evidence==='required')&&(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
+      if(purpose&&latest.get(key(mapping))===mapping)for(const {id:role,label,question,reason,hint,relation} of definition.filter(item=>!item.since&&(!form||item.id!=='evidence'||modes.evidence==='required')&&(opening.requirements||(form||['goal','importance'].includes(item.id)))&&(modes[item.id]!=='later'||form&&GRAPH.formAlwaysShown.includes(item.id))))if(!prep.spans.some(span=>span.label===role&&mapping.content.slice(span.start,span.end).trim()))
         children.push({order:ROLE_ORDER.indexOf(role),start:Infinity,node:{id:`gap:${id}:${role}`,kind:'gap',temporary:true,label,content:'',role,...(prep.topology?{topology:prep.topology}:{}),question,reason:reason||hint,anchor:id,meetingId:mapping.meetingId||null,ownerUid:mapping.uid,proposalId:mapping.proposalId,mode:modes[role]},relation,temporary:true});
       children.sort((x,y)=>x.order-y.order||x.start-y.start);nodes.push(...children.map(c=>c.node));
       if(form&&isProblemTopology(prep.topology)){
@@ -240,7 +240,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
 // Removed content stays in records; a removed node that was linked stays in the live graph as an empty slot.
 export function applyMeetingContent(model,edits={},memos={},removals={},{keepRemoved=false}={}){
   for(const node of model.nodes)if(edits[node.id]){
-    const edit=edits[node.id];node.edit=edit;if(edit.source){node.source=edit.source;node.meetingId=edit.source.meetingId;}
+    const edit=edits[node.id];node.edit=edit;if(edit.original)node.original=edit.original;if(edit.source){node.source=edit.source;node.meetingId=edit.source.meetingId;}
     if(edit.material)node.material=edit.material;
     if(edit.content!==undefined){node.originalContent=node.content;node.content=edit.content;
       if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}

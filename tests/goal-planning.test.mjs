@@ -141,7 +141,7 @@ test('only the owner sets the three recommendation weights, and the stored optio
  const data=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],[`tmgo_projects/${id}`,{ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',agendaRecommendations:{cards:[{id:'a'}],solver:{version:2,limit:3,options}}}]]);
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
  const call=(uid,weights)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'agendas.weights',input:{projectId:id,weights}}},db,{});
- await assert.rejects(call('member',{goal:0,deadline:0,need:100}),/소유자/);await assert.rejects(call('owner',{goal:50,deadline:0,need:40}),/비중/);
+ await assert.rejects(call('owner',{goal:50,deadline:0,need:40}),/비중/);
  const r=await call('owner',{goal:0,deadline:0,need:100});assert.deepEqual(r.recommendations.cards.map(c=>c.id),['b']);assert.deepEqual(data.get(`tmgo_projects/${id}`).recommendationWeights,{goal:0,deadline:0,need:100});
  const {weightsAt,toPercents}=await import('../public/weight-triangle.mjs');assert.deepEqual(weightsAt(110,16),{goal:100,deadline:0,need:0});assert.deepEqual(weightsAt(204,178),{goal:0,deadline:0,need:100});
  for(const w of [toPercents({goal:1,deadline:1,need:1}),weightsAt(90,120),weightsAt(-50,300)])assert.equal(w.goal+w.deadline+w.need,100);

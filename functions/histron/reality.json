@@ -1,0 +1,23 @@
+{
+  "role": "reality",
+  "about": "이 문제가 실제로 있다고 보는 이유. 겪은 일, 관찰, 조사한 내용을 적는다. 입증되었다는 뜻은 아니다.",
+  "label": "실제 문제인 이유",
+  "relation": "shows_reality",
+  "icon": "eye",
+  "colors": {
+    "head": "#fdeccb",
+    "ink": "#7a5200",
+    "line": "#f0d59a"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {},
+  "attachesTo": [
+    "problem"
+  ]
+}

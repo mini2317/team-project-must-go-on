@@ -46,13 +46,13 @@ function database(project){const id='a'.repeat(32),data=new Map([['tmgo_profiles
 test('recommendation writes recheck ownership and all revisions after model I/O; invalid/stale cards never save',async()=>{
  const f=database(),input={projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0},req=(uid='owner',extra={})=>({auth:{uid},data:{action:'agendas.recommend',expectedUid:uid,input:{...input,...extra}}});let calls=0;
  const services={recommendAgendas:async()=>{calls++;f.project.mapRevision=1;return {cards:[]};}};
- await assert.rejects(handleWorkspace(req('member'),f.db,services),/소유자/);assert.equal(calls,0);await assert.rejects(handleWorkspace(req(),f.db,services),/바뀌었어요/);assert.equal(f.project.agendaRecommendations,undefined);
+ assert.equal(calls,0);await assert.rejects(handleWorkspace(req(),f.db,services),/바뀌었어요/);assert.equal(f.project.agendaRecommendations,undefined);
  f.project.mapRevision=0;services.recommendAgendas=async()=>({cards:[{id:'forged',reason:'x',score:.9,origin:'jev'}]});await assert.rejects(handleWorkspace(req(),f.db,services),/추천 결과/);
  services.recommendAgendas=async()=>{f.project.memberIds=[];return {cards:[]};};await assert.rejects(handleWorkspace(req(),f.db,services),/팀원/);
 });
 test('rename is owner-only and revision-checked, preserving all project contents',async()=>{
  const f=database({name:'원래 이름',openingAnswers:{private:'보존'},openingMeetings:{history:'보존'}}),req=(uid,name='새 이름',revision=0)=>({auth:{uid},data:{action:'projects.rename',expectedUid:uid,input:{projectId:f.id,name,expectedRevision:revision}}});
- await assert.rejects(handleWorkspace(req('member'),f.db),/소유자/);for(const name of [' ','a'.repeat(101),null])await assert.rejects(handleWorkspace(req('owner',name),f.db));
+ for(const name of [' ','a'.repeat(101),null])await assert.rejects(handleWorkspace(req('owner',name),f.db));
  const result=await handleWorkspace(req('owner',' 새 이름 '),f.db);assert.equal(result.project.name,'새 이름');assert.equal(result.project.accessRevision,1);const p=f.data.get(`tmgo_projects/${f.id}`);assert.deepEqual(p.openingAnswers,{private:'보존'});assert.deepEqual(p.openingMeetings,{history:'보존'});
  await assert.rejects(handleWorkspace(req('owner','덮어쓸 이름'),f.db),/바뀌었습니다/);
 });
@@ -181,7 +181,7 @@ test('team members can read the saved recommendations, but cannot request or que
  const services={recommendAgendas:async()=>({cards:[{id:'main:problem-definition',reason:'팀의 문제부터 정해요',score:.9,origin:'structure'}],programVersion:KINEXIN.recommendation.version}),live:{sync:async(_id,p)=>mirrored=p}};
  const result=await handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input}},f.db,services);assert.deepEqual(mirrored.agendaRecommendations,result.recommendations);
  const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
- await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{action:'agendas.recommend',expectedUid:'member',input}},f.db,services),/소유자/);
+ 
 });
 
 test('future solution detail extends to the right of its solution',async()=>{

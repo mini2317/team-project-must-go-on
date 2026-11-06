@@ -18,7 +18,7 @@
       "id": "problem-solving",
       "label": "문제 해결",
       "description": "사용자가 겪는 불편을 해결해요.",
-      "question": "어떤 문제를 해결하고 싶나요? 이 문제로 어떤 불편이나 피해가 생기나요? 해결되면 누구에게 무엇이 달라지나요?"
+      "question": "어떤 문제를 해결하고 싶나요? 누구의 문제인가요? 이 문제가 실제로 있다는 걸 어떻게 알았나요? 이번 학기 안에 어디까지 만들 수 있나요? 기존 프로젝트와 무엇이 다른가요? 해결되면 누구에게 무엇이 달라지나요?"
     }
   ],
   "modes": [
@@ -93,6 +93,34 @@
         "locked": true
       },
       {
+        "id": "audience",
+        "question": "누구의 문제인가요?",
+        "hint": "누가 이 문제를 겪고, 왜 신경 쓰는지 적어 주세요.",
+        "defaultMode": "optional",
+        "since": "ot-v1"
+      },
+      {
+        "id": "reality",
+        "question": "이 문제가 실제로 있다는 걸 어떻게 알았나요?",
+        "hint": "직접 겪은 일, 주변에서 본 사례, 조사한 내용을 적어 주세요.",
+        "defaultMode": "optional",
+        "since": "ot-v1"
+      },
+      {
+        "id": "feasibility",
+        "question": "이번 학기 안에 어디까지 만들 수 있나요?",
+        "hint": "꼭 만들 핵심 기능과 이번에 뺄 기능을 적어 주세요.",
+        "defaultMode": "optional",
+        "since": "ot-v1"
+      },
+      {
+        "id": "difference",
+        "question": "기존 프로젝트와 무엇이 다른가요?",
+        "hint": "비슷한 프로젝트나 서비스를 찾아 보고, 무엇이 다른지 적어 주세요.",
+        "defaultMode": "optional",
+        "since": "ot-v1"
+      },
+      {
         "id": "importance",
         "question": "이 문제로 어떤 불편이나 피해가 생기나요?",
         "hint": "예: 같은 논의를 반복해 회의가 길어지고, 팀장이 결정 부담을 떠안아요.",
@@ -148,12 +176,6 @@
         "id": "technologyReason",
         "question": "이 기술을 쓰면 무엇을 얻나요?",
         "hint": "이 기술을 고른 이유이자, 기술로 생기는 효과예요.",
-        "defaultMode": "optional"
-      },
-      {
-        "id": "difference",
-        "question": "기존 방식과 어떤 점이 다른가요?",
-        "hint": "비교 대상과 사용자가 얻는 차이를 적어 주세요.",
         "defaultMode": "optional"
       },
       {

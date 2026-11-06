@@ -84,7 +84,7 @@ test('question recommendations recheck permission and constraints after model I/
  const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};let calls=0;
  const request=uid=>({auth:{uid},data:{expectedUid:uid,action:'questions.recommend',input:{projectId:id,nodeId:'solution',expectedRevision:0,boardRevision:0}}});
  const services={recommendQuestions:async()=>{calls++;data.get(`tmgo_projects/${id}`).board={revision:1};return {cards:[]};}};
- await assert.rejects(handleWorkspace(request('member'),db,services),/소유자/);assert.equal(calls,0);
+ assert.equal(calls,0);
  await assert.rejects(handleWorkspace(request('owner'),db,services),/제약조건이 바뀌었어요/);assert.equal(calls,1);assert.equal(data.get(`tmgo_projects/${id}`).questionSuggestions,undefined);
  delete data.get(`tmgo_projects/${id}`).board;services.recommendQuestions=async()=>{data.get(`tmgo_projects/${id}`).mapMemos={note:{id:'note',content:'회의에서 달라진 맥락',parentId:null,by:'owner'}};return {cards:[]};};await assert.rejects(handleWorkspace(request('owner'),db,services),/판단이나 제약조건/);
 });

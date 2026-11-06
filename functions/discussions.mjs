@@ -24,7 +24,6 @@ export async function discussionAction(action,input,{db,uid,suggest}){
   if(action==='discussions.finish'&&isDiscussion(old)&&old.phase==='completed'&&old.id===input.meetingId&&old.revision===input.expectedRevision+1)return {meeting:old,map:mapState(p)};
   if((old?.revision||0)!==input.expectedRevision)error('failed-precondition','팀의 논의가 바뀌었어요. 최신 내용을 확인해 주세요.');
   if(action==='discussions.start'){
-   if(p.ownerId!==uid)error('permission-denied','소유자만 논의를 시작할 수 있어요.');
    if(['active','preparing'].includes(old?.phase))error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
    if(input.mapRevision!==(p.mapRevision||0))error('failed-precondition','아이디어 맵이 바뀌었어요. 다시 확인해 주세요.');
    if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500||!Object.hasOwn(DISCUSSION_METHODS,input.method))error('invalid-argument','함께 다룰 질문과 진행 방식을 확인해 주세요.');
@@ -53,7 +52,6 @@ export async function discussionAction(action,input,{db,uid,suggest}){
    }
    meeting.results=results;const update={openingMeeting:meeting,updatedAt:now};meetingSize(p,update);tx.update(ref,update);return {meeting};
   }
-  if(p.ownerId!==uid)error('permission-denied','소유자만 확인한 결과를 적용할 수 있어요.');
   if(input.mapRevision!==(p.mapRevision||0)||input.notesRevision!==(p.meetingNotes?.revision||0))error('failed-precondition','맵이나 논의 문서가 바뀌었어요. 최신 내용을 확인한 뒤 마쳐 주세요.');
   if(input.closeQuestion!==undefined&&typeof input.closeQuestion!=='boolean')error('invalid-argument','질문 확인 상태를 확인해 주세요.');
   const nodes={...p.mapNodes},edits={...p.mapEdits},questions={...p.mapQuestions},changed=new Set();

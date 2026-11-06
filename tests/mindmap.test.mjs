@@ -19,13 +19,19 @@ test('a saved preparation keeps its mind map, and a bad one is refused',()=>{
  assert.throws(()=>preparationInput({...prep,method:{kind:'mindmap',nodes:'no'}},raw));
 });
 
-test('the system judges each target branch for each element; other branches are context and empty ones are left out',async()=>{
- let sent;const fetcher=async(_u,o)=>{sent=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:{problem__b:{type:'noul',noul:.8},effect__b:{type:'noul',noul:.2}}})};};
- const result=await detectElements({question:'팀플 회의',nodes,roles:['problem','effect'],targets:['b','c']},'key',fetcher);
- assert.deepEqual(result.scores,{b:{problem:.8,effect:.2}});
- assert.deepEqual(sent.state.nodes.map(n=>n.id),['center','a','b']);assert.deepEqual(sent.state.focusIds,['b'],'the empty branch is not judged');
- assert.deepEqual(Object.keys(sent.questions),['problem__b','effect__b']);
+test('the system reads an idea with everything connected to it, once per element',async()=>{
+ let sent;const fetcher=async(_u,o)=>{sent=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:{problem__a:{type:'noul',noul:.8},effect__a:{type:'noul',noul:.2}}})};};
+ const result=await detectElements({question:'무엇을 풀까요?',nodes,roles:['problem','effect'],targets:['a','b']},'key',fetcher);
+ assert.deepEqual(result.scores,{a:{problem:.8,effect:.2}},'a branch under an idea is not judged on its own');
+ assert.deepEqual(sent.state.nodes.map(n=>n.id),['center','a','b']);assert.deepEqual(sent.state.focusIds,['a']);
+ assert.deepEqual(Object.keys(sent.questions),['problem__a','effect__a']);
  assert.deepEqual((await detectElements({question:'',nodes,roles:['problem'],targets:[]},'key',fetcher)).scores,{});
+});
+
+test('the writer\'s words stay unless the system finds them in need of a summary',async()=>{
+ const {needsSummary}=await import('../functions/mindmap-judgment.mjs');
+ const fetcher=async()=>({ok:true,text:async()=>JSON.stringify({model:'jev-1.13.0',answers:{answer0:{type:'noul',noul:.9},answer1:{type:'noul',noul:.2}}})});
+ assert.deepEqual((await needsSummary([{key:'problem:0',role:'problem',text:'길고 반복되는 글'},{key:'effect:0',role:'effect',text:'시간이 줄어요.'}],'key',fetcher)).needs,{'problem:0':true,'effect:0':false});
 });
 
 test('a shared mind map merges branch by branch: each side keeps what it changed, deletes stick unless the other side edited',async()=>{
