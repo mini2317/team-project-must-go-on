@@ -262,5 +262,5 @@ test('recommendation context reads confirmed reasons and scope/comparison snapsh
  o.map.workbench={[solution.id]:{scope:{items:[{id:'small',text:'핵심 기능',side:'core'},{id:'later',text:'대규모 학습',side:'later'}]}}};
  const card=agendaCandidates(o,'problem-solving').find(c=>c.main&&c.targetId===solution.id);assert.ok(card);
  const context=agendaContext(o,[card],'problem-solving'),node=context.nodes.find(n=>n.role==='decisionContext');
- assert.match(node.content,/남은 기간에 맞춰 핵심부터 확인/);assert.match(node.content,/대규모 학습/);assert.match(node.content,/not proof/);assert.ok(!JSON.stringify(context).includes('private-storage-path'));
+ assert.match(node.content,/남은 기간에 맞춰 핵심부터 확인/);assert.match(node.content,/대규모 학습/);assert.match(node.content,/not consensus or proof/);assert.ok(!JSON.stringify(context).includes('private-storage-path'));
 });
