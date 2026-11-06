@@ -1,5 +1,6 @@
 import {HISTRON,nodeTitle} from '../functions/project-types.mjs';
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
+import {workbenchMarkdown} from '../functions/workbench-ops.mjs';
 // The idea map as one Markdown document: the team's current state written out so it can be read or pasted into a prompt.
 // Unlike the slide text it is not prose: every node keeps its type, materials and open questions, in map order (each node
 // under the node it first comes from). Nodes are numbered and each one names every node it comes from ("[1]의 해결법"), so a
@@ -41,6 +42,7 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
       for(const m of memosOf(n.id))facts.push(`- ${t('메모')}: ${text(m)}`);
       for(const [label,items] of [['반박 질문',rebuttalsOf(n.id)],['확인 중',checksOf(n.id)],['다시 볼 관계',relationsOf(n.id)]])for(const q of items){facts.push(`- ${t(label)}: ${q.question}`);open.push(`- ${t(label)}: ${titled(n)}. ${q.question}`);}
       if(facts.length)lines.push('',...facts);
+      const worked=workbenchMarkdown(n.workbench,t);if(worked.length)lines.push('',...worked);
     }
   }
   const loose=nodes.filter(n=>n.kind==='memo'&&!edges.some(e=>e.memo&&(e.from===n.id||e.to===n.id)));

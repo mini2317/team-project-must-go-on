@@ -1031,6 +1031,28 @@ test('a shared mind map: two members write it, each confirmed idea enters the me
  assert.equal(node.content,'회의 시간이 길어요.');assert.equal(node.original,'회의가 길다');
 });
 
+test('the meeting workbench: members split scope and compare, a rejected proposal leaves no trace on the map, and the rest reach the node',async()=>{
+ const owner=await savedUser('workowner'),member=await savedUser('workmember'),outsider=await savedUser('workoutsider'),projectId=(await call(owner,'projects.create',{name:'회의 작업대',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=currentFormDraft();Object.assign(d.fields,{problem:'회의가 길다',feasibility:'안건 카드\n회의 문서, 알림',effect:'시간이 준다'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const v=await call(owner,'projects.get',{projectId}),p=v.opening.preparations.find(x=>x.uid===owner.uid);
+ const meeting=(await call(member,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,skipUnprepared:true,answerRevisions:{[answerKey(p)]:p.revision}})).meeting,whole=`purpose:${meeting.candidates[0].id}`,graph=meetingGraph(meeting),scopeNode=graph.nodes.find(n=>n.role==='feasibility').id,root=graph.nodes.find(n=>n.role==='problem').id;
+ const send=(who,nodeId,kind,op)=>call(who,'meetings.workbench',{projectId,meetingId:meeting.id,nodeId,kind,op});
+ let w=(await send(member,scopeNode,'scope',{type:'start'})).workbench;assert.deepEqual(w.nodes[scopeNode].scope.items.map(i=>i.text),['안건 카드','회의 문서','알림'],'the written items are the starting list');
+ await rejects(send(outsider,scopeNode,'scope',{type:'start'}),'PERMISSION_DENIED');await rejects(send(member,scopeNode,'compare',{type:'start'}),'INVALID_ARGUMENT');
+ w=(await send(owner,scopeNode,'scope',{type:'side',id:w.nodes[scopeNode].scope.items[2].id,side:'later'})).workbench;
+ w=(await send(member,root,'compare',{type:'start'})).workbench;const c=w.nodes[root].compare;assert.deepEqual(c.criteria.map(x=>x.text),['대상 사용자','핵심 기능','한계','오픈소스 활용']);
+ await send(member,root,'compare',{type:'row-add',id:'notion',name:'노션'});await send(owner,root,'compare',{type:'cell',id:'notion',criterion:c.criteria[0].id,text:'누구나'});
+ const m=(await call(owner,'meetings.review',{projectId,roundId:v.opening.roundId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:whole,status:'accepted',reason:''})).meeting;
+ await call(member,'meetings.finish',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision});
+ const after=await call(owner,'projects.get',{projectId}),nodes=preparationGraph({...after.opening,answers:[],mappings:[]},'problem-solving').nodes;
+ assert.deepEqual(nodes.find(n=>n.id===scopeNode).workbench.scope.items.filter(i=>i.side==='later').map(i=>i.text),['알림']);
+ assert.equal(nodes.find(n=>n.id===root).workbench.compare.rows[1].cells[c.criteria[0].id],'누구나');
+ assert.ok(after.opening.history[0].workbench[root],'the record keeps it too');
+ await rejects(send(member,scopeNode,'scope',{type:'start'}),'FAILED_PRECONDITION');
+});
+
+
 
 test('capacity checks share a short answer without changing the map or forcing a meeting',async()=>{
  const owner=await savedUser('capacityowner'),member=await savedUser('capacitymember'),outside=await savedUser('capacityoutside'),projectId=(await call(owner,'projects.create',{name:'기간 인원 확인',projectType:'problem-solving',requestId:randomUUID()})).project.id;

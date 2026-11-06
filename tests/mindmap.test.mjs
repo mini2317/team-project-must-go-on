@@ -103,3 +103,16 @@ test('the summary service keeps to the items it was given',async()=>{
  const fetcher=async()=>({ok:true,text:async()=>JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({summaries:[{key:'problem:0',text:'짧은 글'}]})}]}}]})});
  assert.deepEqual((await summarizeAnswers(items,'p','t',fetcher)).summaries,{'problem:0':'짧은 글'});
 });
+
+test('workbench changes keep a scope split and a comparison table, and refuse what does not fit',async()=>{
+ const {applyOp,startEntry,workbenchKinds,workbenchMarkdown}=await import('../functions/workbench-ops.mjs');
+ assert.deepEqual(workbenchKinds('feasibility'),['scope']);assert.deepEqual(workbenchKinds('difference'),['compare']);assert.deepEqual(workbenchKinds('effect'),[]);
+ assert.deepEqual(workbenchKinds('problem',{root:true,roles:['problem','feasibility']}),['compare'],'a proposal that wrote its scope uses that node');
+ let s=startEntry('scope','- 안건 카드\n회의 문서, 알림');assert.deepEqual(s.items.map(i=>i.text),['안건 카드','회의 문서','알림']);
+ s=applyOp('scope',s,{type:'side',id:s.items[2].id,side:'later'});
+ let c=startEntry('compare');c=applyOp('compare',c,{type:'row-add',id:'n',name:'노션'});c=applyOp('compare',c,{type:'cell',id:'n',criterion:c.criteria[0].id,text:'누구나'});
+ assert.throws(()=>applyOp('compare',c,{type:'row-remove',id:'ours'}),'our own row stays');assert.throws(()=>applyOp('compare',c,{type:'cell',id:'n',criterion:'zz',text:'x'}));assert.throws(()=>applyOp('scope',s,{type:'add',id:'bad id',text:'',side:'core'}));
+ const md=workbenchMarkdown({scope:s,compare:c}).join('\n');assert.match(md,/이번 학기에 만들 것: 안건 카드, 회의 문서/);assert.match(md,/뒤로 미룬 것: 알림/);assert.match(md,/\| 노션 \| 누구나 \| - \| - \| - \|/);
+ const dropped=applyOp('compare',c,{type:'criterion-remove',id:c.criteria[0].id});assert.equal(dropped.rows[1].cells[c.criteria[0].id],undefined);
+});
+
