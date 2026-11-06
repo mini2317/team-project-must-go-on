@@ -7,7 +7,7 @@ export function mountMeetingNotes(host,{value,meetingId,save,t,esc,icon}){
  function render(){
   const area=host.querySelector('textarea[data-meeting-notes]'),at=area?.documentWriter?.dom.contains(host.ownerDocument?.activeElement)?area.documentWriter.selection():null;
   writers?.dispose();
-  host.innerHTML=`<details class="meeting-notes" open><summary><span>${icon('edit')} ${t('회의 문서')}</span><small>${t('팀원 모두 함께 적어요. 자동으로 저장되고 회의 기록에 남아요.')}</small></summary>${error?`<p role="alert">${esc(error)}</p>`:''}<textarea data-meeting-notes maxlength="20000" rows="6" aria-label="${t('회의 문서')}" placeholder="${t('논의한 내용, 정한 것, 남은 질문을 함께 적어 주세요.')}">${esc(text)}</textarea></details>`;
+  host.innerHTML=`<details class="meeting-notes" open><summary><span>${icon('edit')} ${t('회의 문서')}</span></summary>${error?`<p role="alert">${esc(error)}</p>`:''}<textarea data-meeting-notes maxlength="20000" rows="6" aria-label="${t('회의 문서')}" placeholder="${t('논의한 내용, 정한 것과 그 이유, 남은 질문을 함께 적어 주세요.')}">${esc(text)}</textarea></details>`;
   writers=mountDocumentWriters(host,{t,esc,icon,selector:'textarea[data-meeting-notes]'});
   if(at)focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);
  }
