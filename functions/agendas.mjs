@@ -38,6 +38,10 @@ export function compositionEligibility(opening,graph,goal=activeGoal(opening,'pr
  return soon?null:'timing';
 }
 
+function hasDifference(solution,graph){
+ const parents=new Set(graph.edges.filter(e=>e.to===solution.id&&graph.nodes.some(n=>n.id===e.from&&real(n)&&nodeRole(n)==='problem')).map(e=>e.from));
+ return descendants(graph,solution.id).some(n=>nodeRole(n)==='difference')||graph.edges.some(e=>parents.has(e.from)&&graph.nodes.some(n=>n.id===e.to&&real(n)&&nodeRole(n)==='difference'));
+}
 // These are invitations to review an unrecorded plan, not claims that the team has never checked it.
 function reviewPrompt(card,graph,opening){
  const target=graph.nodes.find(n=>n.id===card.targetId&&real(n));if(!target)return null;
@@ -45,9 +49,9 @@ function reviewPrompt(card,graph,opening){
  const planned=nearby.filter(n=>nodeRole(n)==='verification').some(n=>graph.edges.some(e=>e.from===n.id&&graph.nodes.some(x=>x.id===e.to&&real(x)&&nodeRole(x)==='criterion')));
  if(card.id.startsWith('verify:')&&planned)return null;
  const early=!graph.nodes.some(n=>real(n)&&nodeRole(n)==='technology'),proposal=scheduleOf(opening.board).events.some(e=>e.date>=opening.today&&/제안|기획|proposal|企划|提案/i.test(e.title));
- if(card.id.startsWith('verify:')&&nodeRole(target)==='problem'&&(early||proposal))return 'field';
+ if(card.id.startsWith('verify:')&&nodeRole(target)==='problem'&&!nearby.some(n=>nodeRole(n)==='reality')&&(early||proposal))return 'field';
  if(card.id.startsWith('verify:')&&['effect','benefit'].includes(nodeRole(target)))return 'evaluation';
- if(card.id.startsWith('difference:')&&!descendants(graph,target.id).some(n=>nodeRole(n)==='difference'))return 'difference';
+ if(card.id.startsWith('difference:')&&!hasDifference(target,graph))return 'difference';
  return null;
 }
 export function capacityChecks(opening={},projectType){
@@ -148,7 +152,7 @@ export function agendaCards(opening,projectType){
   }
   cards.push(...others);
   if(projectType==='problem-solving')for(const solution of graph.nodes.filter(n=>real(n)&&nodeRole(n)==='solution')){
-    if(descendants(graph,solution.id).some(n=>nodeRole(n)==='difference'))continue;
+    if(hasDifference(solution,graph))continue;
     cards.push({id:`difference:${solution.id}`,role:'difference',targetId:solution.id,domain:'solution-detail',topology:'single-slot-v2',title:'기존 방식과 다른 점',question:'기존 방식과 무엇이 다른가요?',source:solution.content,recommended:false});
   }
   const anchors=graph.nodes.filter(n=>!n.temporary&&n.content&&(CARDS.explore.anchorRoles.includes(n.span?.label)||n.kind==='purpose'));

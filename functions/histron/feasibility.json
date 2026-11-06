@@ -1,0 +1,23 @@
+{
+  "role": "feasibility",
+  "about": "이번 학기 안에 만들 수 있는 범위. 핵심 기능과 뺄 기능을 적는다.",
+  "label": "이번 학기 범위",
+  "relation": "bounds_scope",
+  "icon": "calendar",
+  "colors": {
+    "head": "#d9f2ef",
+    "ink": "#0f5f57",
+    "line": "#a9e0d9"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {},
+  "attachesTo": [
+    "problem"
+  ]
+}

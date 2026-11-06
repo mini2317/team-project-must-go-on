@@ -16,7 +16,6 @@ export async function meetingAction(action,input,{db,uid}){
    const project=(await tx.get(ref)).data();joined(project,uid);
    if(project.openingMeeting?.schema==='collaboration-v1'&&project.openingMeeting.phase==='active')error('failed-precondition','공동 논의의 결과 확인에서 마쳐 주세요.');
    roundInput(project,input);const previous=project.openingMeeting,now=Date.now();
-   if(!reviewing&&project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 회의를 시작하거나 마칠 수 있습니다.');
    if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의 내용이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
    if(starting){
      if(previous?.phase==='active'||openingPhase(project)!=='active')error('failed-precondition','준비 상태와 진행 중인 회의를 확인해 주세요.');
@@ -41,7 +40,6 @@ export async function meetingAction(action,input,{db,uid}){
      const update={openingMeeting:meeting,agendaPlan:nextPlan,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,plan:nextPlan};
    }
    if(memoAction){
-     if(project.ownerId!==uid)error('permission-denied','진행자만 메모를 작성할 수 있습니다.');
      if(typeof input.content!=='string'||input.content.length>2000)error('invalid-argument','메모는 2,000자 이내로 적어 주세요.');
      let id=input.memoId,memo=id&&Object.hasOwn(previous.memos||{},id)?previous.memos[id]:null;
      if(id!==undefined&&(typeof id!=='string'||!/^memo:[a-f\d]{24}$/.test(id)||!memo))error('invalid-argument','메모를 확인해 주세요.');
@@ -69,7 +67,6 @@ export async function meetingAction(action,input,{db,uid}){
      if(previous.removals?.[input.nodeId])error('failed-precondition','이미 지운 노드예요.');
      // 관계 검토 (D214): the owner can mark that the node under review leaves the map when the meeting ends.
      if(input.drop!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
        const candidate=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`&&c.agenda?.reviewId);
        if(!candidate||typeof input.drop!=='boolean'||[input.status,input.text,input.note,input.links].some(v=>v!==undefined))error('invalid-argument','관계 검토의 판단을 확인해 주세요.');
        meeting.reviewDrops={...previous.reviewDrops,[candidate.agenda.reviewId]:input.drop};
@@ -77,7 +74,6 @@ export async function meetingAction(action,input,{db,uid}){
      }
      // The facilitator can point an agenda answer at other (or several) existing nodes; the answer itself is unchanged.
      if(input.links!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','진행자만 연결 대상을 바꿀 수 있습니다.');
        const candidate=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`),shared=projectGraph(project),role=candidate?.preparation.spans[0]?.label;
        if(!candidate?.agenda||[input.status,input.text,input.note,input.remove,input.misplaced].some(v=>v!==undefined))error('invalid-argument','안건 답변을 골라 연결 대상을 바꿔 주세요.');
        const allowed=new Set([...linkOptions(shared,role).filter(n=>!belongsTo(candidate,n.id)).map(n=>n.id),...suggestedLinks(shared,candidate.agenda)]);
@@ -86,11 +82,9 @@ export async function meetingAction(action,input,{db,uid}){
        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
      }
      if(input.misplaced!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','진행자만 함께 내린 판단을 기록할 수 있습니다.');
        error('failed-precondition','안 전체의 채택 또는 제외를 정해 주세요.');
      }
      if(input.remove!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','진행자만 회의를 관리할 수 있습니다.');
        error('failed-precondition','회의 중에는 노드를 지우지 않습니다. 안 전체의 채택 또는 제외를 정해 주세요.');
      }
      if(memo)error('invalid-argument','메모는 메모 기능으로 수정해 주세요.');
@@ -115,20 +109,18 @@ export async function meetingAction(action,input,{db,uid}){
        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
      }
      if(input.text!==undefined){
-       if(project.ownerId!==uid&&!cardOf(input.nodeId))error('permission-denied','진행자만 노드 내용을 수정할 수 있습니다.');
+       
        if(typeof input.text!=='string'||!input.text.trim()||input.text.length>4000)error('invalid-argument','노드 내용은 1~4,000자로 적어 주세요.');
        if(target&&!graph.nodes.some(n=>n.id===input.nodeId&&!n.temporary))error('invalid-argument','수정할 내용이 있는 노드를 선택해 주세요.');
        meeting.edits={...previous.edits,[input.nodeId]:{...previous.edits?.[input.nodeId],content:input.text,by:uid,updatedAt:now,...(slot?{filled:true}:{})}};
      }
      // 확인이 필요해요 (D201): an adopted card can carry what still has to be checked; it opens a verification card when the meeting ends.
      if(input.check!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
        if(!cardOf(input.nodeId)||typeof input.check!=='string'||input.check.length>300)error('invalid-argument','무엇을 확인할지 300자 이내로 적어 주세요.');
        if((input.status??previous.decisions?.[input.nodeId]?.status)!=='accepted')error('failed-precondition','채택한 카드에만 확인할 내용을 남길 수 있어요.');
      }
      if(slot&&!filled&&input.text===undefined)error('invalid-argument','빈 칸은 먼저 내용을 채워 주세요.');
      if(input.status!==undefined){
-       if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 함께 내린 판단을 기록할 수 있습니다.');
        const card=cardOf(input.nodeId);
        if(!['accepted','rejected',...(card?['alternative']:[])].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 판단 이유를 확인해 주세요.');
        if(card){

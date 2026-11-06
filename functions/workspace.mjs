@@ -32,7 +32,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -88,9 +88,11 @@ async function executeWorkspace(request,db,services={}) {
     const result=await services.classifyEvidence(material,input.targets||[]);joined((await ref.get()).data(),uid);return result;
   }
   // 요약 (D225): what a member wrote, rewritten as short node texts to confirm. Nothing is stored here.
-  if(action==='preparation.summarize'){
+  if(action==='preparation.summarize'||action==='preparation.needsSummary'){
     object(input,['projectId','items']);if(!Array.isArray(input.items)||!input.items.length||input.items.length>10||input.items.some(i=>{object(i,['key','role','text']);return typeof i.key!=='string'||i.key.length>80||typeof i.role!=='string'||i.role.length>40||typeof i.text!=='string'||!i.text.trim()||i.text.length>4000;}))error('invalid-argument','요약할 내용을 확인해 주세요.');
-    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);if(!services.summarizeAnswers)error('failed-precondition','요약을 연결하지 못했어요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);joined((await ref.get()).data(),uid);
+    if(action==='preparation.needsSummary'){if(!services.needsSummary)error('failed-precondition','요약을 연결하지 못했어요.');try{return await services.needsSummary(input.items);}catch{error('unavailable','요약이 필요한지 확인하지 못했어요.');}}
+    if(!services.summarizeAnswers)error('failed-precondition','요약을 연결하지 못했어요.');
     const size=input.items.reduce((n,x)=>n+x.text.length,0),month=scheduleDate().slice(0,7),budget=db.doc(`tmgo_limits/${hash('mindmap-month:'+month)}`);
     await db.runTransaction(async tx=>{const used=(await tx.get(budget)).data()?.characters||0;if(used+size>500000)error('resource-exhausted','이번 달 요약 사용량에 도달했어요. 글을 직접 다듬을 수 있어요.');const [year,m]=month.split('-').map(Number);tx.set(budget,{characters:used+size,cleanupAt:Timestamp.fromMillis(Date.UTC(year,m+1,1))});});
     try{return await services.summarizeAnswers(input.items);}catch{error('unavailable','요약하지 못했어요. 글을 직접 다듬을 수 있어요.');}
@@ -358,7 +360,7 @@ async function executeWorkspace(request,db,services={}) {
     object(input,['projectId','weights']);if(!validWeights(input.weights))error('invalid-argument','세 기준의 비중을 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`),weights=Object.fromEntries(WEIGHT_KEYS.map(k=>[k,input.weights[k]]));
     return db.runTransaction(async tx=>{
-      const project=(await tx.get(ref)).data();joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 추천 기준을 바꿀 수 있어요.');
+      const project=(await tx.get(ref)).data();joined(project,uid);
       const recommendations=reweighAgendas(project.agendaRecommendations,weights),update={recommendationWeights:weights,...(recommendations?{agendaRecommendations:recommendations}:{}),updatedAt:Date.now()};
       tx.update(ref,update);return {weights,recommendations:recommendations||project.agendaRecommendations||null};
     });
@@ -366,7 +368,7 @@ async function executeWorkspace(request,db,services={}) {
   if(action==='agendas.recommend'){
     object(input,['projectId','expectedRevision','boardRevision','meetingRevision','planRevision','force','offset']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     const snapshot=p=>({today:scheduleDate(),sharedRevision:p.openingSharedRevision||0,resources:resourceCatalog(p),outline:p.outline||null,schema:'purpose-v1',roundId:p.openingRoundId||null,requirementsRevision:p.openingRequirements?.revision||0,agendas:projectAgendas(p),sharedMappings:Object.values(p.openingSharedMappings||{}),answers:[],map:mapState(p),board:p.board||null,history:Object.values(p.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt).slice(0,3),meeting:p.openingMeeting||null,plan:p.agendaPlan||{revision:0,choices:{}}});
-    const check=p=>{joined(p,uid);if(p.ownerId!==uid)error('permission-denied','소유자만 안건을 추천받을 수 있어요.');if(p.openingMeeting?.phase==='active')error('failed-precondition','회의를 마친 뒤 다음 안건을 추천받을 수 있어요.');if([input.expectedRevision,input.boardRevision,input.meetingRevision,input.planRevision].some(v=>!Number.isSafeInteger(v)||v<0)||input.expectedRevision!==(p.mapRevision||0)||input.boardRevision!==(p.board?.revision||0)||input.meetingRevision!==(p.openingMeeting?.revision||0)||input.planRevision!==(p.agendaPlan?.revision||0))error('failed-precondition','맵이나 논의가 바뀌었어요. 다시 요청해 주세요.');};
+    const check=p=>{joined(p,uid);if(p.openingMeeting?.phase==='active')error('failed-precondition','회의를 마친 뒤 다음 안건을 추천받을 수 있어요.');if([input.expectedRevision,input.boardRevision,input.meetingRevision,input.planRevision].some(v=>!Number.isSafeInteger(v)||v<0)||input.expectedRevision!==(p.mapRevision||0)||input.boardRevision!==(p.board?.revision||0)||input.meetingRevision!==(p.openingMeeting?.revision||0)||input.planRevision!==(p.agendaPlan?.revision||0))error('failed-precondition','맵이나 논의가 바뀌었어요. 다시 요청해 주세요.');};
     if(input.offset!==undefined&&(!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>10000))error('invalid-argument','추천 범위를 확인해 주세요.');
     if(input.force!==undefined&&typeof input.force!=='boolean')error('invalid-argument','추천 요청을 확인해 주세요.');
     const project=(await ref.get()).data();check(project);const state=snapshot(project),fingerprint=hash(JSON.stringify(state));
@@ -381,15 +383,15 @@ async function executeWorkspace(request,db,services={}) {
   }
   if(action==='questions.recommend'){
     object(input,['projectId','nodeId','expectedRevision','boardRevision']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    const check=project=>{joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 다음 질문을 추천받을 수 있어요.');if(input.expectedRevision!==(project.mapRevision||0)||input.boardRevision!==(project.board?.revision||0))error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');};
+    const check=project=>{joined(project,uid);if(input.expectedRevision!==(project.mapRevision||0)||input.boardRevision!==(project.board?.revision||0))error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');};
     const project=(await ref.get()).data();check(project);if(!services.recommendQuestions)error('failed-precondition','질문 추천을 연결하지 못했어요.');
     const graph=projectGraph(project),graphHash=hash(JSON.stringify(graph)),result=await services.recommendQuestions(graph,input.nodeId,project.board);
     return db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();check(current);if(hash(JSON.stringify(projectGraph(current)))!==graphHash)error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');const questionSuggestions={model:result.model||null,programId:result.programId||null,programVersion:result.programVersion||null,graphHash,mapRevision:input.expectedRevision,boardRevision:input.boardRevision,cards:result.cards};const update={questionSuggestions};meetingSize(current,update);tx.update(ref,update);return {...result,questionSuggestions};});
   }
   if(['map.material','map.image','map.edit','map.remove','map.memo','map.add','map.link','memos.recommend'].includes(action)){
-    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:['nodeId'])]);
+    object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text','original']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:['nodeId'])]);
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
-    const check=project=>{joined(project,uid);if(action==='memos.recommend'&&project.ownerId!==uid)error('permission-denied','소유자만 안건을 추천받을 수 있습니다.');if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
+    const check=project=>{joined(project,uid);if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0)||!Number.isSafeInteger(input.expectedMeetingRevision)||input.expectedMeetingRevision!==(project.openingMeeting?.revision||0))error('failed-precondition','맵이나 회의가 바뀌었습니다. 새로고침해 주세요.');};
     if(action==='memos.recommend'){
       const project=(await ref.get()).data();check(project);const graph=editGraph(project,input.nodeId),memo=graph.nodes.find(n=>n.id===input.nodeId&&n.kind==='memo'&&n.content.trim());
       if(!memo)error('invalid-argument','내용이 있는 메모를 선택해 주세요.');
@@ -397,7 +399,7 @@ async function executeWorkspace(request,db,services={}) {
       const result=await services.recommendMemo(graph,memo);check((await ref.get()).data());return result;
     }
     return db.runTransaction(async tx=>{
-      const project=(await tx.get(ref)).data();check(project);const pending=activeTarget(project,input.nodeId||input.memoId);if(pending&&project.ownerId!==uid)error('permission-denied','진행 중 회의는 소유자만 수정할 수 있습니다.');const graph=editGraph(project,input.nodeId||input.memoId),now=Date.now(),next=(project.mapRevision||0)+1;
+      const project=(await tx.get(ref)).data();check(project);const pending=activeTarget(project,input.nodeId||input.memoId);const graph=editGraph(project,input.nodeId||input.memoId),now=Date.now(),next=(project.mapRevision||0)+1;
       let update;
       if(action==='map.material'){
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));
@@ -451,7 +453,8 @@ async function executeWorkspace(request,db,services={}) {
         if(action==='map.remove')update={mapRemovals:{...project.mapRemovals,[node.id]:{label:node.label||'',content:node.content,by:uid,updatedAt:now}},...logged(project,uid,now,{type:'node.remove',before:snapshot(node)})};
         else{
           if(typeof input.text!=='string'||!input.text.trim()||input.text.length>4000||node.kind==='memo'&&input.text.length>2000)error('invalid-argument','수정할 노드와 내용을 확인해 주세요.');
-          const edit={content:input.text,by:uid,updatedAt:now};
+          if(input.original!==undefined&&(typeof input.original!=='string'||!input.original.trim()||input.original.length>4000||!node.original))error('invalid-argument','원문을 확인해 주세요.');
+          const edit={content:input.text,...(input.original!==undefined?{original:input.original}:{}),by:uid,updatedAt:now};
           update=project.mapMemos?.[node.id]?{mapMemos:{...project.mapMemos,[node.id]:{...project.mapMemos[node.id],...edit}}}:{mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],...edit}}};
           // Filling the slot a map removal left brings the node back with the new text; the removal stays in the change log.
           if(node.deleted&&project.mapRemovals?.[node.id]){const removals={...project.mapRemovals};delete removals[node.id];update.mapRemovals=removals;}
@@ -516,7 +519,7 @@ async function executeWorkspace(request,db,services={}) {
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);roundInput(project,input);
-      if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 안건을 뺄 수 있습니다.');
+
       const agendas=projectAgendas(project),rest=agendas.filter(a=>a.id!==input.agendaId);
       if(project.openingMeeting?.phase==='active'||openingPhase(project)!=='active')error('failed-precondition','준비 중인 안건만 뺄 수 있습니다.');
       if(rest.length===agendas.length)error('invalid-argument','뺄 안건을 확인해 주세요.');
@@ -529,7 +532,7 @@ async function executeWorkspace(request,db,services={}) {
   }
   if(['problems.start','problems.choose','problems.finish'].includes(action)){
     object(input,['projectId','expectedRevision','mapRevision',...(action==='problems.start'?[]:['meetingId','winnerId'])]);if(!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','회의 버전을 확인해 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 문제 선택을 기록할 수 있어요.');const previous=project.openingMeeting,now=Date.now();if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의가 바뀌었어요. 다시 확인해 주세요.');
+    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);const previous=project.openingMeeting,now=Date.now();if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의가 바뀌었어요. 다시 확인해 주세요.');
       if(action==='problems.start'){
         if(previous&&['active','preparing'].includes(previous.phase)&&previous.schema!=='problem-selection-v1'||input.mapRevision!==(project.mapRevision||0))error('failed-precondition','진행 중인 논의나 맵을 확인해 주세요.');const graph=projectGraph(project),ids=graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).map(n=>n.id);if(ids.length<2)error('failed-precondition','비교할 문제가 두 개 이상 있어야 해요.');
         const meeting={schema:'problem-selection-v1',id:randomBytes(12).toString('hex'),revision:1,phase:'active',startedAt:now,startedBy:uid,question:'어떤 문제에 집중할까요?',problemIds:ids,selectionGraph:graph,mapRevision:project.mapRevision||0,sharedRevision:project.openingSharedRevision||0,candidates:[],decisions:{},winnerId:null};const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,phase:'active'};
@@ -550,7 +553,6 @@ async function executeWorkspace(request,db,services={}) {
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
-      if(project.ownerId!==uid)error('permission-denied','소유자만 팀의 확인 내용을 바꿀 수 있어요.');
       const plan=project.agendaPlan||{revision:0,choices:{}};
       if(plan.revision!==input.expectedRevision||(project.mapRevision||0)!==input.mapRevision||(project.board?.revision||0)!==input.boardRevision||project.openingMeeting?.phase==='active')error('failed-precondition','맵이나 일정이 바뀌었어요. 다시 확인해 주세요.');
       const check=capacityChecks({sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project),board:project.board},project.projectType).find(c=>c.id===input.nodeId);
@@ -562,7 +564,7 @@ async function executeWorkspace(request,db,services={}) {
   if(action==='agendas.scope'){
     object(input,['projectId','cardId','expectedRevision','modes','method']);if(typeof input.cardId!=='string'||input.cardId.length>300||!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','준비 범위를 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);if(project.ownerId!==uid)error('permission-denied','소유자만 준비 범위를 정할 수 있어요.');
+    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);
       const plan=project.agendaPlan||{revision:0,choices:{}};if(plan.revision!==input.expectedRevision||project.openingMeeting?.phase==='active')error('failed-precondition','논의가 바뀌었어요. 다시 확인해 주세요.');
       const card=preparationCards({schema:'purpose-v1',answers:[],agendas:projectAgendas(project),meeting:project.openingMeeting,sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project)},project.projectType).find(c=>c.id===input.cardId)||projectAgendas(project).find(c=>c.id===input.cardId);
       if(!card||agendaRoles(card).length<2)error('invalid-argument','준비 범위가 있는 논의를 골라 주세요.');const roles=agendaRoles(card);object(input.modes,roles);
@@ -581,7 +583,7 @@ async function executeWorkspace(request,db,services={}) {
     if(choosing&&!['queued','deferred'].includes(input.choice))error('invalid-argument','안건의 준비 또는 보류를 선택해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
-      const project=(await tx.get(ref)).data();joined(project,uid);if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 다음 안건을 정할 수 있습니다.');
+      const project=(await tx.get(ref)).data();joined(project,uid);
       const meeting=project.openingMeeting,plan=project.agendaPlan||{revision:0,choices:{}};
       if(input.mapRevision!==undefined&&(!Number.isSafeInteger(input.mapRevision)||input.mapRevision!==(project.mapRevision||0)))error('failed-precondition','맵이 바뀌었습니다. 안건을 다시 선택해 주세요.');
       if((meeting?.id||null)!==(input.meetingId||null)||!choosing&&meeting?.phase==='active'||plan.revision!==input.expectedRevision)error('failed-precondition','회의나 안건 목록이 바뀌었습니다. 새로고침해 주세요.');
@@ -607,7 +609,7 @@ async function executeWorkspace(request,db,services={}) {
     object(input,['projectId','items','expectedRevision','roundId','method']);
     const form=!!input.items?.problem,topology=form&&!Object.hasOwn(input.items,'importance')?FORM_TOPOLOGY:undefined,definition=form?formItems(topology):PREPARATION_ITEMS;
     object(input.items,definition.map(item=>item.id));
-    if(definition.some(item=>(item.id!=='evidence'||input.items.evidence!==undefined)&&!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수/권장/요청하지 않음을 지정해 주세요.');
+    if(definition.some(item=>(item.id!=='evidence'||input.items.evidence!==undefined)&&(!item.since||input.items[item.id]!==undefined)&&!PREPARATION_MODES.some(mode=>mode.id===input.items[item.id])))error('invalid-argument','각 준비 항목의 필수/권장/요청하지 않음을 지정해 주세요.');
     if(definition.some(item=>item.locked&&input.items[item.id]!=='required'))error('invalid-argument','해결/달성하려는 것은 항상 필수입니다.');
     if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','준비 범위 버전을 확인해 주세요.');
     // 준비 방식 (D221): the first preparation of a problem-solving project can be a survey (form) or a mind map.
@@ -616,7 +618,7 @@ async function executeWorkspace(request,db,services={}) {
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
       roundInput(project,input);if(project.openingAgenda||openingPhase(project)==='planning')error('failed-precondition','다음 안건을 선택해 주세요.');
-      if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자만 준비 범위를 변경할 수 있습니다.');
+
       if(!projectKind(project.projectType))error('failed-precondition','이 프로젝트에는 SW 종류가 지정되지 않았습니다.');
       if((project.openingRequirements?.revision||0)!==input.expectedRevision)error('failed-precondition','다른 화면에서 준비 범위가 바뀌었습니다. 새로고침한 뒤 다시 확인해 주세요.');
       if(action==='projects.start'&&openingPhase(project)==='active')error('failed-precondition','이미 시작한 세션입니다. 새로고침해 주세요.');

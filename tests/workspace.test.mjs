@@ -169,7 +169,7 @@ test('the invitation step issues a real callable request for the just-created pr
 });
 test('software kind previews match the problem form while retaining the game question',()=>{
   assert.deepEqual(PROJECT_TYPES.map(type=>type.id),['game','problem-solving']);
-  assert.equal(projectKind('problem-solving').question,openingQuestion(formPreparationItems()));assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
+  assert.equal(projectKind('problem-solving').question,openingQuestion(formPreparationItems(undefined,'problem-branches-v3')));assert.match(projectKind('game').question,/현재 프로젝트에서 해결하거나 달성하려는 것은 무엇이며, 왜 그것이 중요하다고 생각하나요/);
   for(const value of ['',undefined,'constructor','web',{},[]])assert.equal(projectKind(value),null);
 });
 test('closing the creation screen retains the draft, switching accounts discards it',async()=>{
@@ -543,7 +543,7 @@ test('preparation, member waiting and active answering are separate screens with
  const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
  assert.match(owner.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
- assert.match(member.app.innerHTML,/함께 다룰 내용을 정하고 있어요/);assert.doesNotMatch(member.app.innerHTML,/data-preparation-item|data-first-session|준비 시작하기/);
+ assert.match(member.app.innerHTML,/준비 시작하기/,'any member can set up the preparation');
  await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
  assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|준비 시작하기/);
  await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
@@ -753,7 +753,7 @@ test('goal-only preparation hides the empty scope card and retains scope editing
 
 test('new problem preparations use explicit fields; legacy source selections and stale caches stay isolated',()=>{
  const draft=firstSessionDraft(undefined,undefined,true);assert.equal(draft.schema,FORM_SCHEMA);
- draft.fields={problem:'  결정이 어렵다\n다음 줄 ',effect:'결정 시간을 줄인다',solution:'',evidence:''};
+ draft.fields={problem:'  결정이 어렵다\n다음 줄 ',audience:'',reality:'',feasibility:'',difference:'',effect:'결정 시간을 줄인다',solution:'',evidence:''};
  const input=formSubmission(draft);assert.deepEqual(preparationInput(input.preparation,input.answer),input.preparation);
  const saved=formDraft({content:input.answer,revision:3,preparation:input.preparation});assert.deepEqual(saved.fields,draft.fields);
  assert.equal(input.answer.slice(input.preparation.spans[0].start,input.preparation.spans[0].end),draft.fields.problem);
@@ -856,7 +856,7 @@ test('meeting edits and memos are separate from the frozen source and have a lin
 test('a first click selects a node and the facilitator edits its selected text while members stay read-only',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'변화'});d.stage='ready';const saved=formSubmission(d),meeting={id:'m',phase:'active',candidates:[{id:'c',uid:'owner',content:saved.answer,revision:1,preparation:saved.preparation}],requirements:{items:formPreparationItems()},decisions:{},notes:{}},opening={schema:'purpose-v1',phase:'active',meeting,answers:[],mappings:[]},f=await projectFixture(opening);
  await f.click('project-tab','sessions');await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/meeting-memo-add/);assert.doesNotMatch(f.app.innerHTML,/data-meeting-editor/);await f.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(f.app.innerHTML,/class="meeting-inline-editor" data-meeting-editor="purpose:c:problem:0"/);assert.doesNotMatch(f.app.innerHTML,/바깥을 누르면 저장돼요|더블클릭하여 수정/);
- const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');await member.click('meeting-node',undefined,'purpose:c:problem:0');assert.doesNotMatch(member.app.innerHTML,/meeting-memo-add|data-meeting-editor/);
+ const member=await projectFixture(opening,'member');await member.click('project-tab','sessions');await member.click('meeting-node',undefined,'purpose:c:problem:0');assert.match(member.app.innerHTML,/meeting-memo-add/,'any member runs the meeting');
 });
 
 test('node text stays read-only while saving, and a failed save retains the draft for retry',async()=>{
@@ -937,7 +937,7 @@ test('the session definition file is consistent: unique items, known modes, and 
  const {HISTRON}=await import('../functions/project-types.mjs'),formIds=form.map(i=>i.id);for(const role of [...HISTRON.order,...def.graph.formAlwaysShown])assert.ok(formIds.includes(role),role);
  // A HISTRON node file owns its name, role and relation; the session item keeps only how it is asked.
  for(const [role,node] of Object.entries(HISTRON.nodes)){const item=agenda.find(i=>i.id===role);assert.deepEqual([item.label,item.relation],[node.label,node.relation],role);for(const id of [...(node.next||[]),...(node.attachesTo||[]).filter(r=>r!=='goal')])assert.ok(HISTRON.nodes[id],`${role} → ${id}`);assert.ok(node.icon&&node.colors&&node.panel.length,role);}
- assert.deepEqual(form[3],{...purpose.find(i=>i.id==='solution')},'extends copies the purpose item, then takes the HISTRON node');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
+ assert.deepEqual(form.find(i=>i.id==='solution'),{...purpose.find(i=>i.id==='solution')},'extends copies the purpose item, then takes the HISTRON node');assert.deepEqual(agenda.slice(0,form.length),form,'include reuses the whole form list');
  for(const id of def.projectTypes.map(p=>p.id))assert.ok(['game','problem-solving'].includes(id));for(const id of [...def.agendaCards.explore.skipItems,def.agendaCards.review.defaultRole])assert.ok(agenda.some(i=>i.id===id),id);
 });
 test('the browser build can inline the session definition and the HISTRON node files in place of their JSON imports',async()=>{

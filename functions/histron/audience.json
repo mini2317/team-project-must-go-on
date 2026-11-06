@@ -1,0 +1,23 @@
+{
+  "role": "audience",
+  "about": "이 문제를 겪는 사람. 누가 쓰고 왜 신경 쓰는지 적는다.",
+  "label": "누구의 문제",
+  "relation": "concerns_whom",
+  "icon": "subject",
+  "colors": {
+    "head": "#dbeafe",
+    "ink": "#1e4f8f",
+    "line": "#b3d0f5"
+  },
+  "panel": [
+    "content",
+    "status",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {},
+  "attachesTo": [
+    "problem"
+  ]
+}

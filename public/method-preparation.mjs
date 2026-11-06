@@ -4,10 +4,10 @@ import {formSubmission,formDraft} from './preparation-form.mjs';
 
 // 준비 방법 (D219, D221, D222, D225): the owner sets, before the meeting, whether the 문제정의 is answered like a survey or written
 // as a mind map. The map is one map the whole team writes at once around the discussion's question. Each first branch is one
-// idea, which goes to the meeting as its own proposal. A second after typing stops the system (Jev) reads each changed branch
-// and tags the element it states; beside each idea a checklist shows which elements it has. For an element an idea has, the
-// AI (Gemini) writes a node text from that idea's branches, and a member confirms or rewrites it. Those branches stay as the
-// node's original. The result is the same preparation a survey gives, so meetings and the map stay as they are.
+// idea with everything connected under it, and goes to the meeting as its own proposal. A second after typing stops the
+// system (Jev) reads each changed idea as a whole; beside it a checklist shows which elements it has. For an element an idea
+// has, the AI (Gemini) picks the branches that state it. If Jev finds them clear they are used as written; otherwise the AI's
+// text is shown for a member to confirm or rewrite, and the branches stay as the node's original. The result is the same preparation a survey gives, so meetings and the map stay as they are.
 export const methodsFor=discussion=>Object.entries(KINEXIN.methods||{}).filter(([,m])=>m.for?.includes(discussion)).map(([id,m])=>({id,...m}));
 const uid=()=>'m'+Math.random().toString(36).slice(2,10);
 const filled=nodes=>nodes.filter(n=>n.text.trim());
@@ -39,7 +39,7 @@ export function ideaPreparation(d,idea,{roles,modes,present,originalOf,evidence=
 }
 
 export function mountMethodPreparation(root,d,options){
-  const {t,icon,esc,detect,extract,requirements,agenda,shared,addMaterial}=options,question=agenda?.question?t(agenda.question,agenda.questionValues||{}):options.question||'';
+  const {t,icon,esc,detect,extract,needsSummary,requirements,agenda,shared,addMaterial}=options,question=t(agenda?.question||KINEXIN.main[0].question,agenda?.questionValues||{});
   d.method??={kind:'mindmap',nodes:[{id:uid(),parent:null,text:''}]};d.method.marks??={};d.method.tags??={};d.method.summaries??={};if(!d.method.nodes.length)d.method.nodes.push({id:uid(),parent:null,text:''});
   const pages=answer=>Object.fromEntries((answer?.preparation?.ideas||[]).map(i=>[i.id,i.preparation.materials||[]]).filter(([,list])=>list.length));
   d.evidence=pages(shared.answer);d.extracted??={};
@@ -48,26 +48,27 @@ export function mountMethodPreparation(root,d,options){
   const m=()=>d.method,children=parent=>m().nodes.filter(n=>n.parent===parent),ideas=()=>children(null);
   const descendants=n=>{const out=[];const walk=id=>{for(const c of children(id)){out.push(c);walk(c.id);}};walk(n.id);return out;};
   const subtree=idea=>[idea,...descendants(idea)],topOf=n=>{let x=n;while(x.parent)x=m().nodes.find(y=>y.id===x.parent)||{parent:null};return x;};
-  const key=(idea,role)=>`${idea.id}:${role}`,found=(idea,role)=>subtree(idea).filter(n=>m().tags[n.id]?.r===role&&m().tags[n.id].h===n.text.trim());
-  const present=(idea,role)=>m().marks[key(idea,role)]==='manual'||m().marks[key(idea,role)]!=='none'&&found(idea,role).length>0;
-  const state=(idea,role)=>{const mark=m().marks[key(idea,role)];return mark==='manual'?'manual':mark==='none'?'none':found(idea,role).length?'system':detecting&&filled(subtree(idea)).length?'checking':'none';};
-  const pending=()=>filled(m().nodes).filter(n=>m().tags[n.id]?.h!==n.text.trim());
+  const key=(idea,role)=>`${idea.id}:${role}`,found=(idea,role)=>!!m().tags[idea.id]?.roles?.includes(role);
+  const present=(idea,role)=>m().marks[key(idea,role)]==='manual'||m().marks[key(idea,role)]!=='none'&&found(idea,role);
+  const state=(idea,role)=>{const mark=m().marks[key(idea,role)];return mark==='manual'?'manual':mark==='none'?'none':found(idea,role)?'system':detecting&&filled(subtree(idea)).length?'checking':'none';};
+  const textHash=text=>{let h=0x811c9dc5;for(const c of text){h^=c.codePointAt(0);h=Math.imul(h,16777619)>>>0;}return h.toString(16);};
+  const pending=()=>ideas().filter(i=>filled(subtree(i)).length&&m().tags[i.id]?.h!==textHash(ideaKey(i)));
   const summary=(idea,role)=>m().summaries[key(idea,role)];
-  const originalOf=(idea,role)=>(found(idea,role).length?found(idea,role):filled(subtree(idea))).map(n=>n.text.trim()).join('\n').slice(0,4000);
+  const branchesOf=(idea,role)=>{const ids=summary(idea,role)?.sources,list=subtree(idea).filter(n=>n.text.trim()&&(!ids?.length||ids.includes(n.id)));return list.length?list:filled(subtree(idea));};
+  const originalOf=(idea,role)=>branchesOf(idea,role).map(n=>n.text.trim()).join('\n').slice(0,4000);
   const ideaKey=idea=>JSON.stringify(filled(subtree(idea)).map(n=>[n.id,n.text.trim()]));
   const preparationOf=idea=>ideaPreparation(d,idea,{roles,modes,present:r=>present(idea,r),originalOf:r=>originalOf(idea,r),evidence:d.evidence[idea.id]||[]});
   const ideaReady=idea=>preparationOf(idea).preparation.stage==='ready';
   // Each first branch has its own color; its checklist sits beside it.
   const PALETTE=['#e8590c','#1971c2','#2f9e44','#9c36b5','#c2255c','#0c8599','#5f3dc4','#b08900'];
   const colorOf=n=>PALETTE[ideas().indexOf(topOf(n))%PALETTE.length]||PALETTE[0];
-  const statusTitle={system:'시스템이 가지에서 찾았어요. 누르면 없다고 표시해요.',manual:'직접 있다고 표시했어요. 누르면 취소해요.',none:'아직 찾지 못했어요. 있다면 눌러서 표시해요.',checking:'확인하는 중이에요.'};
+  const statusTitle={system:'시스템이 이 아이디어에서 찾았어요. 누르면 없다고 표시해요.',manual:'직접 있다고 표시했어요. 누르면 취소해요.',none:'아직 찾지 못했어요. 있다면 눌러서 표시해요.',checking:'확인하는 중이에요.'};
   const mark=(idea,role)=>{const s=state(idea,role),on=present(idea,role);return `<button type="button" class="element-status is-${s}" data-mm-mark="${role}" data-idea="${esc(idea.id)}" aria-pressed="${on}" title="${t(statusTitle[s])}" aria-label="${t(HISTRON.nodes[role].label)}: ${t(statusTitle[s])}">${s==='checking'?'<span class="spinner" aria-hidden="true"></span>':on?icon('check'):'<span class="element-ring" aria-hidden="true"></span>'}</button>`;};
   const checks=idea=>`<div class="mindmap-checks" data-mm-checks="${esc(idea.id)}">${roles.map(r=>`<div class="mindmap-check">${mark(idea,r)}<span>${t(HISTRON.nodes[r].label)}</span>${modes[r]==='required'?`<small>${t('필수')}</small>`:''}</div>`).join('')}</div>`;
-  const tagOf=n=>{const g=m().tags[n.id];if(!g?.r||g.h!==n.text.trim())return '';const node=HISTRON.nodes[g.r];return `<span class="mindmap-tag" style="--tag-ink:${node.colors.ink};--tag-bg:${node.colors.head}" title="${t('시스템이 이 가지에서 찾은 요소')}">${icon(node.icon)}${t(node.label)}</span>`;};
-  const branch=n=>`<div class="mindmap-node" data-mm-id="${esc(n.id)}" style="--branch:${colorOf(n)}">${tagOf(n)}<textarea data-mm-text rows="1" maxlength="${MINDMAP_LIMITS.text}" placeholder="${t(n.parent?'생각을 적어 주세요':'아이디어를 적어 주세요')}" aria-label="${t(n.parent?'가지':'아이디어')}">${esc(n.text)}</textarea><span class="mindmap-tools"><button type="button" class="icon-button" data-mm-child title="${t('아래 가지 추가 (Tab)')}" aria-label="${t('아래 가지 추가')}">${icon('plus')}</button><button type="button" class="icon-button" data-mm-remove title="${t('가지 지우기')}" aria-label="${t('가지 지우기')}">${icon('close')}</button></span>${n.parent?'':checks(n)}</div>`;
+  const branch=n=>`<div class="mindmap-node" data-mm-id="${esc(n.id)}" style="--branch:${colorOf(n)}"><textarea data-mm-text rows="1" maxlength="${MINDMAP_LIMITS.text}" placeholder="${t(n.parent?'생각을 적어 주세요':'아이디어를 적어 주세요')}" aria-label="${t(n.parent?'가지':'아이디어')}">${esc(n.text)}</textarea><span class="mindmap-tools"><button type="button" class="icon-button" data-mm-child title="${t('아래 가지 추가 (Tab)')}" aria-label="${t('아래 가지 추가')}">${icon('plus')}</button><button type="button" class="icon-button" data-mm-remove title="${t('가지 지우기')}" aria-label="${t('가지 지우기')}">${icon('close')}</button></span>${n.parent?'':checks(n)}</div>`;
   // Each card asks the same question as the survey, so either method asks for the same nodes.
   const card=(idea,role)=>{const node=HISTRON.nodes[role],item=items.find(i=>i.id===role),on=present(idea,role),mode=PREPARATION_MODES.find(x=>x.id===modes[role]),s=summary(idea,role),text=s?.text||'',busy=on&&extracting.has(idea.id)&&!text.trim();
-    return `<article class="element-card${on?' is-present':''}" style="--head:${node.colors.head};--ink:${node.colors.ink};--line:${node.colors.line}"><header><i>${icon(node.icon)}</i><strong>${t(node.label)}</strong><small>${t(mode.label)}</small>${mark(idea,role)}</header>${item?.question?`<p class="element-question">${esc(t(item.question))}</p>`:''}${on?busy?`<p class="element-busy"><span class="spinner" aria-hidden="true"></span>${t('노드 글로 정리하는 중이에요.')}</p>`:`<textarea data-mm-summary="${role}" data-idea="${esc(idea.id)}" rows="1" maxlength="1000" placeholder="${t('노드 글을 직접 적을 수도 있어요.')}" aria-label="${t('{label} 노드 글',{label:t(node.label)})}">${esc(text)}</textarea>${text.trim()?`<div class="element-confirm"><details class="summary-original"><summary>${t('원문')}</summary><p data-content-text>${esc(originalOf(idea,role))}</p></details><button type="button" class="text${s?.confirmed?' is-confirmed':''}" data-mm-confirm="${role}" data-idea="${esc(idea.id)}" aria-pressed="${!!s?.confirmed}">${icon('check')} ${t(s?.confirmed?'확인했어요':'맞아요')}</button></div>`:''}`:`<p class="element-empty">${t('이 아이디어에 이 내용이 생기면 노드가 돼요.')}</p>`}</article>`;};
+    return `<article class="element-card${on?' is-present':''}" style="--head:${node.colors.head};--ink:${node.colors.ink};--line:${node.colors.line}"><header><i>${icon(node.icon)}</i><strong>${t(node.label)}</strong><small>${t(mode.label)}</small>${mark(idea,role)}</header>${item?.question?`<p class="element-question">${esc(t(item.question))}</p>`:''}${on?busy?`<p class="element-busy"><span class="spinner" aria-hidden="true"></span>${t('노드 글로 정리하는 중이에요.')}</p>`:`<textarea data-mm-summary="${role}" data-idea="${esc(idea.id)}" rows="1" maxlength="4000" placeholder="${t('노드 글을 직접 적을 수도 있어요.')}" aria-label="${t('{label} 노드 글',{label:t(node.label)})}">${esc(text)}</textarea>${text.trim()?`<div class="element-confirm"><details class="summary-original"><summary>${t('원문')}</summary><p data-content-text>${esc(originalOf(idea,role))}</p></details><button type="button" class="text${s?.confirmed?' is-confirmed':''}" data-mm-confirm="${role}" data-idea="${esc(idea.id)}" aria-pressed="${!!s?.confirmed}">${icon('check')} ${t(s?.confirmed?'확인했어요':'맞아요')}</button></div>`:''}`:`<p class="element-empty">${t('이 아이디어에 이 내용이 생기면 노드가 돼요.')}</p>`}</article>`;};
   const stale=idea=>d.extracted[idea.id]&&d.extracted[idea.id]!==ideaKey(idea)&&roles.some(r=>present(idea,r)&&summary(idea,r)?.text&&!summary(idea,r).edited);
   const materialsOf=idea=>(d.evidence[idea.id]||[]).map((page,i)=>`<li><span data-content-text>${esc(page.usage||page.text||page.blocks?.map(b=>b.preview?.title||b.name||b.file?.name||b.url||b.quote).find(Boolean)||t('자료'))}</span><button type="button" class="icon-button" data-mm-material-remove="${i}" data-idea="${esc(idea.id)}" aria-label="${t('자료 빼기')}">${icon('close')}</button></li>`).join('');
   const ideaBlock=(idea,i)=>`<section class="idea-block" style="--branch:${colorOf(idea)}"><header><h4><span>${t('아이디어 {n}',{n:i+1})}</span><strong data-content-text>${esc(idea.text.trim()||t('아직 비어 있어요'))}</strong></h4>${stale(idea)?`<button type="button" class="text" data-mm-refresh="${esc(idea.id)}" ${extracting.has(idea.id)?'disabled':''}>${icon('refresh')} ${t('다시 정리')}</button>`:''}</header>${roles.map(r=>card(idea,r)).join('')}<div class="idea-materials"><h5>${t('관련 자료')}</h5>${(d.evidence[idea.id]||[]).length?`<ul>${materialsOf(idea)}</ul>`:''}<button type="button" class="text" data-mm-material="${esc(idea.id)}">${icon('plus')} ${t('관련 자료 추가')}</button></div><p class="element-ready${ideaReady(idea)?' is-ready':''}">${icon(ideaReady(idea)?'check':'info')}<span>${t(ideaReady(idea)?'이 아이디어는 회의에 올릴 준비가 됐어요.':'필수 요소가 모두 있고 노드 글을 확인하면 회의에 올라가요.')}</span></p></section>`;
@@ -77,7 +78,7 @@ export function mountMethodPreparation(root,d,options){
   function restore(f){if(!f)return;const el=f.node?root.querySelector(`[data-mm-id="${CSS.escape(f.node)}"] textarea`):f.summary?root.querySelector(`[data-mm-summary="${f.summary}"][data-idea="${CSS.escape(f.idea)}"]`):null;if(!el)return;el.focus({preventScroll:true});el.setSelectionRange?.(Math.min(f.from,el.value.length),Math.min(f.to,el.value.length));}
   function render(center=true){
     if(disposed)return;const f=focusState();
-    root.innerHTML=`<section class="method-preparation"><div class="shared-heading">${icon('team')}<span>${t('팀이 함께 마인드맵을 써요')}</span></div><div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><span class="mindmap-question" tabindex="0" data-mm-center>${esc(question)}</span><button type="button" class="icon-button" data-mm-top title="${t('아이디어 추가')}" aria-label="${t('아이디어 추가')}">${icon('plus')}</button></div>${m().nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div></section>`;
+    root.innerHTML=`<section class="method-preparation"><div class="shared-heading">${icon('team')}<span>${t('팀이 함께 마인드맵을 써요')}</span></div><div class="mindmap-layout"><section class="mindmap-canvas" aria-label="${t('마인드맵')}" data-mm-canvas><div class="mindmap-sizer" data-mm-sizer><div class="mindmap-stage" data-mm-stage><svg class="mindmap-lines" data-mm-lines aria-hidden="true"></svg><div class="mindmap-root" data-mm-root><span class="mindmap-root-mark" aria-hidden="true">${icon('question')}</span><span class="mindmap-question" tabindex="0" data-mm-center>${esc(question)}</span><button type="button" class="icon-button" data-mm-top title="${t('아이디어 추가')}" aria-label="${t('아이디어 추가')}">${icon('plus')}</button></div>${m().nodes.map(branch).join('')}</div></div></section><p class="mindmap-keys">${t('Enter 옆 가지, Tab 아래 가지, Shift+Tab 위로')}</p><aside class="mindmap-elements" data-mm-panel>${panel()}</aside></div></section>`;
     for(const area of root.querySelectorAll('textarea'))fit(area);
     layout(center&&!f);restore(f);
   }
@@ -94,8 +95,8 @@ export function mountMethodPreparation(root,d,options){
       const kids=children(n.id),k=kids.reduce((a,c)=>a+span.get(c.id),0)+GY*Math.max(0,kids.length-1);let cy=y+(sp-k)/2;for(const c of kids){place(c,depth+1,cy,side);cy+=span.get(c.id)+GY;}};
     for(const side of ['right','left']){const list=tops.filter((_,i)=>i%2===(side==='right'?0:1)),sum=list.reduce((a,n)=>a+span.get(n.id),0)+GY*Math.max(0,list.length-1);let y=-sum/2;for(const n of list){place(n,1,y,side);y+=span.get(n.id)+GY;}}
     let minX=-rw/2,maxX=rw/2,minY=-rh/2,maxY=rh/2;for(const [id,p] of pos){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x+W+(p.top&&p.side==='right'?CHECK:0));minX=Math.min(minX,p.top&&p.side==='left'?p.x-CHECK:minX);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y+height.get(id));}
-    // A wide map shrinks to fit the canvas (down to 72%), and a small one sits in its middle.
-    const canvas=root.querySelector('[data-mm-canvas]'),cw=canvas?.clientWidth||0,ch=canvas?.clientHeight||0,pad=28,content=maxX-minX+2*pad,scale=Math.max(.72,Math.min(1,cw?cw/content:1));
+    // A wide map shrinks to fit the canvas (72%, or 45% on a phone), and a small one sits in its middle.
+    const canvas=root.querySelector('[data-mm-canvas]'),cw=canvas?.clientWidth||0,ch=canvas?.clientHeight||0,pad=28,content=maxX-minX+2*pad,scale=Math.max(cw&&cw<640?.45:.72,Math.min(1,cw?cw/content:1));
     const width=Math.max(content,cw/scale),tall=Math.max(maxY-minY+2*pad,ch/scale),ox=(width-(maxX-minX))/2-minX,oy=(tall-(maxY-minY))/2-minY;
     stage.style.width=width+'px';stage.style.height=tall+'px';stage.style.transform=scale<1?`scale(${scale})`:'';
     const sizer=root.querySelector('[data-mm-sizer]');sizer.style.width=width*scale+'px';sizer.style.height=tall*scale+'px';rootEl.style.left=(ox-rw/2)+'px';rootEl.style.top=(oy-rh/2)+'px';
@@ -107,27 +108,32 @@ export function mountMethodPreparation(root,d,options){
   }
   const paintPanel=()=>{const el=root.querySelector('[data-mm-panel]');if(!el)return;const f=focusState();el.innerHTML=panel();for(const area of el.querySelectorAll('textarea'))fit(area);if(f?.summary)restore(f);};
   const paintChecks=()=>{for(const idea of ideas()){const host=root.querySelector(`[data-mm-checks="${CSS.escape(idea.id)}"]`);if(host)host.outerHTML=checks(idea);}};
-  const paintTags=()=>{for(const n of m().nodes){const host=root.querySelector(`[data-mm-id="${CSS.escape(n.id)}"]`);if(!host)continue;host.querySelector('.mindmap-tag')?.remove();const tag=tagOf(n);if(tag)host.insertAdjacentHTML('afterbegin',tag);}paintChecks();layout();paintPanel();};
+  const paintTags=()=>{paintChecks();layout();paintPanel();};
   const fit=area=>{area.style.height='auto';area.style.height=area.scrollHeight+'px';};
   const changed=()=>{clearTimeout(timer);timer=setTimeout(check,1000);saveSoon();};
-  // The changed branches go to the system ten at a time; typing meanwhile asks again with the latest text.
+  // Each changed idea goes to the system as a whole, five at a time; typing meanwhile asks again with the latest text.
   async function check(){
     if(disposed)return;if(detecting){again=true;return;}
-    const batch=pending().slice(0,10);if(!batch.length){findNodes();return;}
-    detecting=true;paintChecks();paintPanel();const sent=new Map(batch.map(n=>[n.id,n.text.trim()]));
-    try{const result=await detect({question,method:methodPayload(d),roles,targets:batch.map(n=>n.id)});
-      for(const [id,h] of sent){const scores=result.scores?.[id]||{},best=roles.map(r=>[r,scores[r]??0]).sort((a,b)=>b[1]-a[1])[0]||[null,0];m().tags[id]={h,r:best[1]>.5?best[0]:null,s:best[1]};}error='';}
+    const batch=pending().slice(0,5);if(!batch.length){findNodes();return;}
+    detecting=true;paintChecks();paintPanel();const sent=new Map(batch.map(i=>[i.id,textHash(ideaKey(i))]));
+    try{const result=await detect({question,method:methodPayload(d),roles,targets:batch.map(i=>i.id)});
+      for(const [id,h] of sent)m().tags[id]={h,roles:roles.filter(r=>(result.scores?.[id]?.[r]??0)>.5)};error='';}
     catch(err){error=err.message;detecting=false;paintChecks();paintPanel();return;}
     detecting=false;paintTags();saveSoon();
     if(again||pending().length){again=false;check();}else findNodes();
   }
-  // Elements an idea has without a node text yet are written by the AI from that idea's branches only.
+  // For elements an idea has, the AI finds the branches that state them. Clear branches go in as written (nothing to confirm);
+  // only text the system finds long or fragmentary is replaced by the AI's version for a member to check.
   async function findNodes(force=null){
     for(const idea of ideas()){
       const wanted=roles.filter(r=>present(idea,r)&&!summary(idea,r)?.edited&&(force===idea.id||!summary(idea,r)?.text?.trim()));if(!wanted.length||extracting.has(idea.id)||disposed)continue;
       extracting.add(idea.id);paintPanel();const hash=ideaKey(idea),nodes=subtree(idea);
-      try{const tags=Object.fromEntries(nodes.filter(n=>m().tags[n.id]).map(n=>[n.id,m().tags[n.id]])),result=await extract({question,method:{kind:'mindmap',nodes:nodes.map(({id,parent,text})=>({id,parent,text})),tags},roles:wanted});
-        for(const r of wanted){const e=result.elements?.[r];if(e&&!summary(idea,r)?.edited)m().summaries[key(idea,r)]={text:e.text,confirmed:false};}d.extracted[idea.id]=hash;error='';}catch(err){error=err.message;}
+      try{const result=await extract({question,method:{kind:'mindmap',nodes:nodes.map(({id,parent,text})=>({id,parent,text}))},roles:wanted}),written=new Map();
+        for(const r of wanted){const e=result.elements?.[r];if(e)written.set(r,{e,original:nodes.filter(n=>e.sources?.includes(n.id)&&n.text.trim()).map(n=>n.text.trim()).join('\n')});}
+        const items=[...written].filter(([,w])=>w.original).map(([r,w])=>({key:r,role:r,text:w.original.slice(0,4000)}));let needs={};
+        if(items.length)try{needs=(await needsSummary(items)).needs||{};}catch{needs={};}
+        for(const [r,w] of written)if(!summary(idea,r)?.edited)m().summaries[key(idea,r)]=w.original&&!needs[r]?{text:w.original,confirmed:true,sources:w.e.sources}:{text:w.e.text,confirmed:false,sources:w.e.sources};
+        d.extracted[idea.id]=hash;error='';}catch(err){error=err.message;}
       extracting.delete(idea.id);paintPanel();saveSoon();
     }
   }

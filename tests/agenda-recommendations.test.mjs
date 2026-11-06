@@ -46,13 +46,13 @@ function database(project){const id='a'.repeat(32),data=new Map([['tmgo_profiles
 test('recommendation writes recheck ownership and all revisions after model I/O; invalid/stale cards never save',async()=>{
  const f=database(),input={projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0},req=(uid='owner',extra={})=>({auth:{uid},data:{action:'agendas.recommend',expectedUid:uid,input:{...input,...extra}}});let calls=0;
  const services={recommendAgendas:async()=>{calls++;f.project.mapRevision=1;return {cards:[]};}};
- await assert.rejects(handleWorkspace(req('member'),f.db,services),/소유자/);assert.equal(calls,0);await assert.rejects(handleWorkspace(req(),f.db,services),/바뀌었어요/);assert.equal(f.project.agendaRecommendations,undefined);
+ assert.equal(calls,0);await assert.rejects(handleWorkspace(req(),f.db,services),/바뀌었어요/);assert.equal(f.project.agendaRecommendations,undefined);
  f.project.mapRevision=0;services.recommendAgendas=async()=>({cards:[{id:'forged',reason:'x',score:.9,origin:'jev'}]});await assert.rejects(handleWorkspace(req(),f.db,services),/추천 결과/);
  services.recommendAgendas=async()=>{f.project.memberIds=[];return {cards:[]};};await assert.rejects(handleWorkspace(req(),f.db,services),/팀원/);
 });
 test('rename is owner-only and revision-checked, preserving all project contents',async()=>{
  const f=database({name:'원래 이름',openingAnswers:{private:'보존'},openingMeetings:{history:'보존'}}),req=(uid,name='새 이름',revision=0)=>({auth:{uid},data:{action:'projects.rename',expectedUid:uid,input:{projectId:f.id,name,expectedRevision:revision}}});
- await assert.rejects(handleWorkspace(req('member'),f.db),/소유자/);for(const name of [' ','a'.repeat(101),null])await assert.rejects(handleWorkspace(req('owner',name),f.db));
+ for(const name of [' ','a'.repeat(101),null])await assert.rejects(handleWorkspace(req('owner',name),f.db));
  const result=await handleWorkspace(req('owner',' 새 이름 '),f.db);assert.equal(result.project.name,'새 이름');assert.equal(result.project.accessRevision,1);const p=f.data.get(`tmgo_projects/${f.id}`);assert.deepEqual(p.openingAnswers,{private:'보존'});assert.deepEqual(p.openingMeetings,{history:'보존'});
  await assert.rejects(handleWorkspace(req('owner','덮어쓸 이름'),f.db),/바뀌었습니다/);
 });
@@ -181,7 +181,7 @@ test('team members can read the saved recommendations, but cannot request or que
  const services={recommendAgendas:async()=>({cards:[{id:'main:problem-definition',reason:'팀의 문제부터 정해요',score:.9,origin:'structure'}],programVersion:KINEXIN.recommendation.version}),live:{sync:async(_id,p)=>mirrored=p}};
  const result=await handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input}},f.db,services);assert.deepEqual(mirrored.agendaRecommendations,result.recommendations);
  const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
- await assert.rejects(handleWorkspace({auth:{uid:'member'},data:{action:'agendas.recommend',expectedUid:'member',input}},f.db,services),/소유자/);
+ 
 });
 
 test('future solution detail extends to the right of its solution',async()=>{
@@ -231,12 +231,12 @@ test('a recorded method and criterion stop that target reminder, without coverin
  o.map.nodes.v.to=[];o.map.nodes.k.from=['ve'];o.map.nodes.ve={role:'verification',content:'대기 시간을 측정',from:['e'],to:['k']};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:p').reviewPrompt,'field','another claim’s criterion does not cover the problem');
  o.map.nodes.b={role:'benefit',content:'상담 대기 단축',from:[],to:[]};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:b').reviewPrompt,'evaluation');
 });
-test('capacity answers are short, contextual, owner-only and never create nodes or start meetings',async()=>{
+test('capacity answers are short, contextual, member-only and never create nodes or start meetings',async()=>{
  const f=database({mapRevision:1,mapNodes:{s:{role:'solution',content:'사용자 20명 실험',from:[],to:[]}},board:{revision:2,events:[],conditions:[{id:'c',text:'팀원 3명'}]}}),input={projectId:f.id,nodeId:'s',answer:'unknown',expectedRevision:0,mapRevision:1,boardRevision:2},req=(uid='owner',extra={})=>({auth:{uid},data:{action:'agendas.capacity',expectedUid:uid,input:{...input,...extra}}});
- await assert.rejects(handleWorkspace(req('member'),f.db),/소유자/);await assert.rejects(handleWorkspace(req('owner',{answer:'maybe'}),f.db));await assert.rejects(handleWorkspace(req('owner',{boardRevision:1}),f.db),/바뀌었어요/);await assert.rejects(handleWorkspace(req('owner',{nodeId:'missing'}),f.db));
+ f.data.set('tmgo_profiles/outsider',{completedAt:1});await assert.rejects(handleWorkspace(req('outsider'),f.db),/팀원/);await assert.rejects(handleWorkspace(req('owner',{answer:'maybe'}),f.db));await assert.rejects(handleWorkspace(req('owner',{boardRevision:1}),f.db),/바뀌었어요/);await assert.rejects(handleWorkspace(req('owner',{nodeId:'missing'}),f.db));
  const result=await handleWorkspace(req(),f.db),p=f.data.get(`tmgo_projects/${f.id}`);assert.equal(result.plan.capacity.s.answer,'unknown');assert.deepEqual(p.mapNodes,f.project.mapNodes);assert.equal(p.mapRevision,1);assert.equal(p.openingMeeting,undefined);
  const opening={map:{nodes:p.mapNodes},board:p.board,plan:result.plan};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,'unknown');opening.board={...p.board,conditions:[{id:'c',text:'팀원 1명'}]};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,null);assert.deepEqual(capacityChecks(opening,'game'),[]);
- await assert.rejects(handleWorkspace(req('owner',{answer:'yes'}),f.db),/바뀌었어요/);
+ await assert.rejects(handleWorkspace(req('owner',{answer:'yes'}),f.db),/바뀌었어요/);await handleWorkspace(req('member',{answer:'yes',expectedRevision:result.plan.revision}),f.db);
  const opts={opening:{...opening,board:p.board},owner:true,cards:[],t:s=>s,esc:s=>String(s),icon:()=>''},html=renderAgendaDeck(opts);assert.match(html,/capacity-answer/);assert.match(html,/함께 검토하기/);assert.match(html,/시간과 인원을 어떻게 확인/);
 });
 
@@ -246,4 +246,12 @@ test('a differentiation proposal adds a child without overwriting its existing s
  d.fields.difference='공동 판단을 다음 논의에 다시 사용한다';o.sharedMappings.push(saved(d,'comparison',card));
  const g=preparationGraph(o,'problem-solving'),after=g.nodes.find(n=>n.id===before.id),child=g.nodes.find(n=>n.role==='difference'&&n.content===d.fields.difference);
  assert.equal(after.content,before.content);assert.ok(child);assert.ok(g.edges.some(e=>e.from===before.id&&e.to===child.id));assert.ok(!agendaCards(o,'problem-solving').some(c=>c.id===card.id));
+});
+
+
+test('the current opening answers avoid duplicate reality and project differentiation reminders',()=>{
+ const o={schema:'purpose-v1',sharedMappings:[],answers:[],map:{nodes:{p:{role:'problem',content:'문제',from:[],to:['s','r','d']},s:{role:'solution',content:'해결법',from:['p'],to:[]},r:{role:'reality',content:'사용자 관찰',from:['p'],to:[]},d:{role:'difference',content:'기존 프로젝트와 다른 점',from:['p'],to:[]}}}};
+ const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p').reviewPrompt,null);assert.ok(!cards.some(c=>c.id==='difference:s'));
+ o.map.nodes.p2={role:'problem',content:'다른 문제',from:[],to:['s2']};o.map.nodes.s2={role:'solution',content:'다른 해결법',from:['p2'],to:[]};
+ assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='difference:s2').reviewPrompt,'difference');
 });

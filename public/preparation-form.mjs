@@ -118,7 +118,7 @@ export function formSubmission(draft){
   return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,...(draft.topology?{topology:draft.topology}:{}),stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{}),...(originals.some(Boolean)?{originals}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
-export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,targets:fixedTargets,linkPreview,footer=true,rendered=()=>{},classify,categoryChange,summarize}){
+export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,targets:fixedTargets,linkPreview,footer=true,rendered=()=>{},classify,categoryChange,summarize,needsSummary}){
   const items=agenda?agendaItems(agenda):formItems(d.topology),modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements,d.topology),missing=()=>items.filter(item=>{if(modes[item.id]!=='required')return false;if(!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()))return true;
     // Same rule as the server: each answered parent (기술) needs its own required child (기술로 얻는 것).
     const parent=agenda&&itemParent(item.id,items.map(i=>i.id)),answered=parent?pagesOf(d,parent).map((text,i)=>text.trim()?i:-1).filter(i=>i>=0):[];
@@ -173,7 +173,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   // What they wrote stays as the original; 수정하기 brings it back to edit.
   let confirming=null;
   const setPage=(role,k,text)=>{if(k)d.extras[role][k-1]=text;else d.fields[role]=text;};
-  const summaryCards=()=>confirming.map((c,i)=>{const node=HISTRON.nodes[c.role];return `<article class="element-card is-present" style="--head:${node?.colors.head||'#eef0f3'};--ink:${node?.colors.ink||'#3d475b'}"><header><i>${icon(node?.icon||'info')}</i><strong>${t(node?.label||c.role)}</strong></header><textarea data-summary-text="${i}" rows="2" maxlength="1000" aria-label="${t('{label} 노드 글',{label:t(node?.label||c.role)})}">${esc(c.summary)}</textarea><details class="summary-original"><summary>${t('내가 쓴 원문')}</summary><p data-content-text>${esc(c.original)}</p></details></article>`;}).join('');
+  const summaryCards=()=>confirming.map((c,i)=>{const node=HISTRON.nodes[c.role];return `<article class="element-card is-present" style="--head:${node?.colors.head||'#eef0f3'};--ink:${node?.colors.ink||'#3d475b'}"><header><i>${icon(node?.icon||'info')}</i><strong>${t(node?.label||c.role)}</strong></header><textarea data-summary-text="${i}" rows="2" maxlength="1000" aria-label="${t('{label} 노드 글',{label:t(node?.label||c.role)})}">${esc(c.summary)}</textarea><details class="summary-original"><summary>${t('내가 쓴 원문')}</summary><textarea data-summary-original="${i}" rows="3" maxlength="4000" aria-label="${t('내가 쓴 원문')}">${esc(c.original)}</textarea><button type="button" class="text" data-summary="again" data-index="${i}">${icon('refresh')} ${t('다시 요약')}</button></details></article>`;}).join('');
   function renderConfirm(){root.innerHTML=`<section class="summary-confirm"><header><h2>${t('맵에 들어갈 노드를 확인해 주세요')}</h2><p>${t('쓴 글을 노드 글로 정리했어요. 맞으면 그대로 두고, 다르면 고쳐 주세요. 쓴 글은 원문으로 남아요.')}</p></header>${error?`<p class="form-error" role="alert">${esc(error)}</p>`:''}<div class="summary-cards">${summaryCards()}</div><footer><button type="button" data-summary="back">${t('답 고치기')}</button><button type="button" class="primary" data-summary="confirm">${t('맞아요, 준비 마치기')} ${icon('check')}</button></footer></section>`;for(const a of root.querySelectorAll('textarea[data-summary-text]')){a.style.height='auto';a.style.height=a.scrollHeight+'px';}}
   function render(){
     writers?.dispose();if(confirming){renderConfirm();return;}
@@ -253,8 +253,11 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     if(d.materials.some(page=>page.blocks?.some(m=>m.uploading))){error=t('파일을 다 올린 뒤 준비를 마쳐 주세요.');render();return false;}
     if(summarize&&footer&&!rebutting&&!sourceMode){
       const list=items.filter(i=>i.id!=='evidence'&&modes[i.id]!=='later').flatMap(item=>pagesOf(d,item.id).map((text,k)=>({key:`${item.id}:${k}`,role:item.id,text})).filter(x=>x.text.trim()));
-      d.busy=true;error='';render();let summaries={};try{summaries=(await summarize(list)).summaries||{};}catch(err){error=err.message;}d.busy=false;
-      confirming=list.map(x=>({key:x.key,role:x.role,original:x.text,summary:summaries[x.key]||x.text}));render();return false;
+      // The writer's words stay unless the system finds them long or fragmentary; then only those are summarized and confirmed.
+      d.busy=true;error='';render();let chosen=[];try{const needs=(await needsSummary(list)).needs||{};chosen=list.filter(x=>needs[x.key]);}catch{chosen=[];}
+      if(!chosen.length){d.busy=false;d.originals={};return complete();}
+      let summaries={};try{summaries=(await summarize(chosen)).summaries||{};}catch(err){error=err.message;}d.busy=false;
+      confirming=chosen.map(x=>({key:x.key,role:x.role,original:x.text,summary:summaries[x.key]||x.text}));render();return false;
     }
     return complete();
   }
@@ -266,8 +269,10 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     d.originals={};for(const c of confirming){const [role,k]=c.key.split(':'),text=c.summary.trim()||c.original;setPage(role,+k,text);if(text!==c.original)d.originals[c.key]=c.original;}
     confirming=null;return complete();
   }
-  root.addEventListener('input',e=>{const i=e.target.dataset?.summaryText;if(i!==undefined&&confirming){confirming[+i].summary=e.target.value;e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px';}});
-  root.addEventListener('click',e=>{const b=e.target.closest?.('[data-summary]');if(!b||!confirming)return;if(b.dataset.summary==='back'){confirming=null;error='';render();}else void confirmSummaries();});
+  root.addEventListener('input',e=>{const i=e.target.dataset?.summaryText,o=e.target.dataset?.summaryOriginal;if(o!==undefined&&confirming)confirming[+o].original=e.target.value;if(i!==undefined&&confirming){confirming[+i].summary=e.target.value;e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px';}});
+  root.addEventListener('click',async e=>{const b=e.target.closest?.('[data-summary]');if(!b||!confirming)return;
+    if(b.dataset.summary==='again'){const c=confirming[+b.dataset.index];if(!c.original.trim())return;b.disabled=true;try{const r=await summarize([{key:c.key,role:c.role,text:c.original}]);c.summary=r.summaries?.[c.key]||c.original;error='';}catch(err){error=err.message;}render();return;}
+    if(b.dataset.summary==='back'){confirming=null;error='';render();}else void confirmSummaries();});
   async function edit(){if(d.busy)return;for(const [key,text] of Object.entries(d.originals||{})){const [role,k]=key.split(':');setPage(role,+k,text);}d.originals={};d.busy=true;d.stage='write';choosing=null;error='';render();try{await persist();}catch(err){d.stage='ready';error=err.message;}finally{d.busy=false;render();}}
   root.addEventListener('submit',async e=>{if(!e.target.matches('[data-preparation-form]'))return;e.preventDefault();await finish();});
   root.addEventListener('click',async e=>{

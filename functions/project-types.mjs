@@ -12,6 +12,9 @@ import BENEFIT from './histron/benefit.json' with {type:'json'};
 import EFFECT from './histron/effect.json' with {type:'json'};
 import EVIDENCE from './histron/evidence.json' with {type:'json'};
 import EMPTY from './histron/empty.json' with {type:'json'};
+import AUDIENCE from './histron/audience.json' with {type:'json'};
+import REALITY from './histron/reality.json' with {type:'json'};
+import FEASIBILITY from './histron/feasibility.json' with {type:'json'};
 import TECHNOLOGY from './histron/technology.json' with {type:'json'};
 import TECHNOLOGYREASON from './histron/technologyReason.json' with {type:'json'};
 import DIFFERENCE from './histron/difference.json' with {type:'json'};
@@ -34,7 +37,7 @@ export const DISCUSSION_LOOKS={...Object.fromEntries(KINEXIN.main.map(m=>[m.id,{
 export const discussionLook=card=>{const id=String(card?.id||'');return card?.action==='outline'?'composition':card?.main?card.definitionId:card?.definitionId==='verification'?'verification':id.startsWith('memo:')?'memo':id.startsWith('rebut:')?'rebut':id.startsWith('relation:')?'relation':id.startsWith('question:')?'suggestion':card?.subSession==='revisit'?'revisit':card?.fills?'fill':'explore';};
 export const agendaDomain=card=>card.action==='outline'?'composition':card.domain||(card.definitionId==='verification'||card.role==='verification'?'verification':card.main?card.definitionId:isSolutionTopology(card.topology)||['mechanism','benefit','technology','technologyReason','dataPlan','contribution','flow','difference'].includes(card.role)?'solution-detail':'problem-definition');
 export const discussionDefinition=card=>({composition:KINEXIN.composition,verification:KINEXIN.validation,...Object.fromEntries(KINEXIN.main.map(d=>[d.id,d]))})[agendaDomain(card)]||KINEXIN.main[0];
-const NODES=Object.fromEntries([PROBLEM,IMPORTANCE,SOLUTION,MECHANISM,BENEFIT,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
+const NODES=Object.fromEntries([PROBLEM,AUDIENCE,REALITY,FEASIBILITY,IMPORTANCE,SOLUTION,MECHANISM,BENEFIT,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
 // `order` is the main chain, read from each node's step.
 export const HISTRON={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
 export const SESSION_DEFINITION=SESSION;
@@ -83,7 +86,7 @@ export const agendaModes=agenda=>agenda?.modes||(agenda?.role?{[agenda.role]:'re
 export const agendaItems=agenda=>agendaRoles(agenda).map(role=>{const item=AGENDA_ITEMS.find(i=>i.id===role);return item&&{...item,...(agenda.prompts?.[role]?{prompt:agenda.prompts[role]}:{})};}).filter(Boolean);
 export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
 export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
-export const formPreparationItems=(value,topology=value?.topology)=>Object.fromEntries(formItems(topology).map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||item.defaultMode]));
+export const formPreparationItems=(value,topology=value?.topology)=>Object.fromEntries(formItems(topology).map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||(item.since&&value?.items?'later':item.defaultMode)]));
 // The one role among these whose HISTRON steps lead to this role (기술 → 기술로 얻는 것, 검증 → 판단 기준), if any.
 export const itemParent=(role,roles)=>{const from=roles.filter(p=>NODES[p]?.next?.includes(role));return from.length===1?from[0]:null;};
 export function missingPreparation(preparation,raw,requirements){
