@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {agendaCandidates,agendaContext,recommendAgendas,solveAgendaSelection} from '../functions/agenda-recommendations.mjs';
-import {agendaCards,currentRecommendations,agendaConstraints} from '../functions/agendas.mjs';
+import {agendaCards,currentRecommendations,agendaConstraints,capacityChecks} from '../functions/agendas.mjs';
 import {preparationGraph} from '../functions/preparation-graph.mjs';
 import {formDraft,formSubmission} from '../public/preparation-form.mjs';
 import {handleWorkspace} from '../functions/workspace.mjs';
@@ -20,13 +20,13 @@ test('CRISPER/Jev ranks actionable uncovered agendas and deduplicates each subje
  assert.ok(!JSON.stringify(seen).includes('private-storage-path'));assert.ok(!JSON.stringify(seen).includes('do-not-send-contact'));
  assert.ok(seen.some(s=>JSON.stringify(s.request.state).includes('support')));assert.ok(seen.some(s=>JSON.stringify(s.request.state).includes('개발 기간 3주')));
 });
-test('already covered, irrelevant and ambiguous scores never turn into recommendations',async()=>{
- for(const scores of [()=>.5,k=>k.startsWith('covered')?.95:.95,()=>.05]){const r=await recommendAgendas(fixture(),'problem-solving','test-only',model(scores));assert.deepEqual(r.cards,[]);assert.equal(r.fallback,false);}
+test('model ambiguity or coverage cannot create semantic recommendations; observed review invitations remain',async()=>{
+ for(const scores of [()=>.5,k=>k.startsWith('covered')?.95:.95,()=>.05]){const r=await recommendAgendas(fixture(),'problem-solving','test-only',model(scores));assert.ok(r.cards.every(c=>c.origin==='structure'&&c.checks.includes('review')));assert.equal(r.fallback,false);}
 });
-test('failed model I/O falls back only to explicit holes, and the fallback is marked honestly',async()=>{
+test('failed model I/O falls back only to observed holes and review invitations, and the fallback is marked honestly',async()=>{
  const opening=fixture(),g=preparationGraph(opening,'problem-solving'),s=g.nodes.find(n=>n.role==='solution');opening.map.removals={[s.id]:{by:'owner'}};
  opening.board=null;const result=await recommendAgendas(opening,'problem-solving',null,()=>{throw Error('must not send without a key');});
- assert.equal(result.fallback,true);assert.equal(result.model,null);assert.ok(result.cards.length);assert.ok(result.cards.every(c=>c.origin==='structure'&&c.id.startsWith('gap:')));
+ assert.equal(result.fallback,true);assert.equal(result.model,null);assert.ok(result.cards.length);assert.ok(result.cards.every(c=>c.origin==='structure'&&(c.id.startsWith('gap:')||c.checks.includes('review'))));
 });
 test('an optional missing solution has one supported gap discussion instead of duplicating it for every neighbor',()=>{
  const opening=fixture();const d=formDraft();d.fields.problem='자료를 찾기 어렵다';d.fields.effect='자료 접근 시간 감소';opening.sharedMappings=[saved(d)];
@@ -214,4 +214,44 @@ test('recommendation explanations discuss the unresolved question instead of a m
  const d=formDraft(null,null,card);d.fields.mechanism='결정을 한곳에 모아 누락을 줄인다';d.fields.technology='Firestore';o.sharedMappings.push(saved(d,'details',card));
  const after=agendaReason(card,o,{t});assert.match(after,/사용자가 어떤 순서로 이용할지/);assert.doesNotMatch(after,/기술 이름만으로는|문제의 어떤 부분을 어떻게 해결할지/);
  const html=renderAgendaDeck({cards:[card],opening:o,browsing:true,owner:true,t,esc:String,icon:()=>''});assert.match(html,/agenda-direct-entry discussion-look-solution-detail/);
+});
+
+
+test('early field checks, evaluation criteria and differentiation remain available even with an unrelated dated goal',async()=>{
+ const o=fixture();o.today='2026-11-07';o.board.events=[{id:'event:proposal',title:'제안서 발표',date:'2026-11-20'}];o.board.goals=[{id:'plan:a',kind:'custom',title:'팀 소개',eventId:'event:proposal',checks:[{type:'custom',text:'팀 소개 준비',required:true,scope:'all'}]}];
+ const before=structuredClone(o),cards=agendaCards(o,'problem-solving'),invites=cards.filter(c=>c.reviewPrompt);
+ assert.deepEqual(new Set(invites.map(c=>c.reviewPrompt)),new Set(['field','evaluation','difference']));assert.ok(invites.every(c=>c.recommended&&!c.directOnly));
+ const r=await recommendAgendas(o,'problem-solving',null);assert.ok(r.cards.some(c=>c.checks.includes('review')));assert.deepEqual(o,before);
+ const ignored=invites[0];o.plan.choices[ignored.id]='deferred';assert.ok(!agendaCandidates(o,'problem-solving').some(c=>c.id===ignored.id));assert.equal(agendaCards(o,'problem-solving').find(c=>c.id===ignored.id).recommended,false);
+ assert.ok(agendaCards(o,'problem-solving').some(c=>c.id===ignored.id),'manual choice remains possible');
+});
+test('a recorded method and criterion stop that target reminder, without covering another claim',()=>{
+ const o={today:'2026-11-07',map:{nodes:{p:{role:'problem',content:'현장 대기 문제',from:[],to:[]},e:{role:'effect',content:'대기 시간 감소',from:[],to:[]},v:{role:'verification',content:'현장 관찰',from:['p'],to:['k']},k:{role:'criterion',content:'관찰한 대기 사례',from:['v'],to:[]}}}};
+ const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p').reviewPrompt,null);assert.equal(cards.find(c=>c.id==='verify:e').reviewPrompt,'evaluation');
+ o.map.nodes.v.to=[];o.map.nodes.k.from=['ve'];o.map.nodes.ve={role:'verification',content:'대기 시간을 측정',from:['e'],to:['k']};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:p').reviewPrompt,'field','another claim’s criterion does not cover the problem');
+ o.map.nodes.b={role:'benefit',content:'상담 대기 단축',from:[],to:[]};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:b').reviewPrompt,'evaluation');
+});
+test('capacity answers are short, contextual, member-only and never create nodes or start meetings',async()=>{
+ const f=database({mapRevision:1,mapNodes:{s:{role:'solution',content:'사용자 20명 실험',from:[],to:[]}},board:{revision:2,events:[],conditions:[{id:'c',text:'팀원 3명'}]}}),input={projectId:f.id,nodeId:'s',answer:'unknown',expectedRevision:0,mapRevision:1,boardRevision:2},req=(uid='owner',extra={})=>({auth:{uid},data:{action:'agendas.capacity',expectedUid:uid,input:{...input,...extra}}});
+ f.data.set('tmgo_profiles/outsider',{completedAt:1});await assert.rejects(handleWorkspace(req('outsider'),f.db),/팀원/);await assert.rejects(handleWorkspace(req('owner',{answer:'maybe'}),f.db));await assert.rejects(handleWorkspace(req('owner',{boardRevision:1}),f.db),/바뀌었어요/);await assert.rejects(handleWorkspace(req('owner',{nodeId:'missing'}),f.db));
+ const result=await handleWorkspace(req(),f.db),p=f.data.get(`tmgo_projects/${f.id}`);assert.equal(result.plan.capacity.s.answer,'unknown');assert.deepEqual(p.mapNodes,f.project.mapNodes);assert.equal(p.mapRevision,1);assert.equal(p.openingMeeting,undefined);
+ const opening={map:{nodes:p.mapNodes},board:p.board,plan:result.plan};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,'unknown');opening.board={...p.board,conditions:[{id:'c',text:'팀원 1명'}]};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,null);assert.deepEqual(capacityChecks(opening,'game'),[]);
+ await assert.rejects(handleWorkspace(req('owner',{answer:'yes'}),f.db),/바뀌었어요/);await handleWorkspace(req('member',{answer:'yes',expectedRevision:result.plan.revision}),f.db);
+ const opts={opening:{...opening,board:p.board},owner:true,cards:[],t:s=>s,esc:s=>String(s),icon:()=>''},html=renderAgendaDeck(opts);assert.match(html,/capacity-answer/);assert.match(html,/함께 검토하기/);assert.match(html,/시간과 인원을 어떻게 확인/);
+});
+
+
+test('a differentiation proposal adds a child without overwriting its existing solution',()=>{
+ const o=fixture(),card=agendaCards(o,'problem-solving').find(c=>c.reviewPrompt==='difference'),before=preparationGraph(o,'problem-solving').nodes.find(n=>n.id===card.targetId),d=formDraft(null,null,card);
+ d.fields.difference='공동 판단을 다음 논의에 다시 사용한다';o.sharedMappings.push(saved(d,'comparison',card));
+ const g=preparationGraph(o,'problem-solving'),after=g.nodes.find(n=>n.id===before.id),child=g.nodes.find(n=>n.role==='difference'&&n.content===d.fields.difference);
+ assert.equal(after.content,before.content);assert.ok(child);assert.ok(g.edges.some(e=>e.from===before.id&&e.to===child.id));assert.ok(!agendaCards(o,'problem-solving').some(c=>c.id===card.id));
+});
+
+
+test('the current opening answers avoid duplicate reality and project differentiation reminders',()=>{
+ const o={schema:'purpose-v1',sharedMappings:[],answers:[],map:{nodes:{p:{role:'problem',content:'문제',from:[],to:['s','r','d']},s:{role:'solution',content:'해결법',from:['p'],to:[]},r:{role:'reality',content:'사용자 관찰',from:['p'],to:[]},d:{role:'difference',content:'기존 프로젝트와 다른 점',from:['p'],to:[]}}}};
+ const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p').reviewPrompt,null);assert.ok(!cards.some(c=>c.id==='difference:s'));
+ o.map.nodes.p2={role:'problem',content:'다른 문제',from:[],to:['s2']};o.map.nodes.s2={role:'solution',content:'다른 해결법',from:['p2'],to:[]};
+ assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='difference:s2').reviewPrompt,'difference');
 });

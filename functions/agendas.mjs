@@ -1,4 +1,4 @@
-import {activeGoal,goalRelevance,descendants} from './goal-planning.mjs';
+import {activeGoal,goalRelevance,descendants,real} from './goal-planning.mjs';
 import {preparationGraph} from './preparation-graph.mjs';
 import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
 import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain,nodeTitle} from './project-types.mjs';
@@ -38,9 +38,35 @@ export function compositionEligibility(opening,graph,goal=activeGoal(opening,'pr
  return soon?null:'timing';
 }
 
+function hasDifference(solution,graph){
+ const parents=new Set(graph.edges.filter(e=>e.to===solution.id&&graph.nodes.some(n=>n.id===e.from&&real(n)&&nodeRole(n)==='problem')).map(e=>e.from));
+ return descendants(graph,solution.id).some(n=>nodeRole(n)==='difference')||graph.edges.some(e=>parents.has(e.from)&&graph.nodes.some(n=>n.id===e.to&&real(n)&&nodeRole(n)==='difference'));
+}
+// These are invitations to review an unrecorded plan, not claims that the team has never checked it.
+function reviewPrompt(card,graph,opening){
+ const target=graph.nodes.find(n=>n.id===card.targetId&&real(n));if(!target)return null;
+ const nearby=graph.edges.filter(e=>!e.memo&&(e.from===target.id||e.to===target.id)).map(e=>graph.nodes.find(n=>n.id===(e.from===target.id?e.to:e.from))).filter(n=>n&&real(n));
+ const planned=nearby.filter(n=>nodeRole(n)==='verification').some(n=>graph.edges.some(e=>e.from===n.id&&graph.nodes.some(x=>x.id===e.to&&real(x)&&nodeRole(x)==='criterion')));
+ if(card.id.startsWith('verify:')&&planned)return null;
+ const early=!graph.nodes.some(n=>real(n)&&nodeRole(n)==='technology'),proposal=scheduleOf(opening.board).events.some(e=>e.date>=opening.today&&/제안|기획|proposal|企划|提案/i.test(e.title));
+ if(card.id.startsWith('verify:')&&nodeRole(target)==='problem'&&!nearby.some(n=>nodeRole(n)==='reality')&&(early||proposal))return 'field';
+ if(card.id.startsWith('verify:')&&['effect','benefit'].includes(nodeRole(target)))return 'evaluation';
+ if(card.id.startsWith('difference:')&&!hasDifference(target,graph))return 'difference';
+ return null;
+}
+export function capacityChecks(opening={},projectType){
+ if(projectType!=='problem-solving')return [];
+ const graph=preparationGraph({...opening,answers:[],mappings:[]},projectType),{events,conditions}=scheduleOf(opening.board);
+ return graph.nodes.filter(n=>real(n)&&['solution','verification'].includes(nodeRole(n))).map(n=>{
+  const basis=JSON.stringify([n.content,events,conditions]),saved=opening.plan?.capacity?.[n.id];
+  return {id:n.id,content:n.content,basis,answer:saved?.basis===basis?saved.answer:null};
+ });
+}
+
 // Observable missing steps do not need a model to confirm that they are absent.
 export function structuralAgenda(card,graph,opening){
  if(card.action==='outline'&&compositionEligibility(opening,graph))return null;
+ if(card.reviewPrompt)return 'review';
  if(card.fills)return 'gap';
  if(card.scheduleTrigger)return 'deliverable';
  if(card.id==='main:problem-definition'&&!graph.nodes.some(n=>nodeRole(n)==='problem'))return 'prerequisite';
@@ -125,6 +151,10 @@ export function agendaCards(opening,projectType){
     cards.push({id:`gap:${node.id}`,role:node.role,targetId:node.id,fills:true,title:node.label,question:node.question,reason:node.role==='solution'&&next?.content?CARDS.solutionGapReason:node.reason,source:parent?.content||'',sourceLabel:parent?.label||'관련 판단',...(next?.content?{next:{label:next.label,content:next.content}}:{}),recommended:true});
   }
   cards.push(...others);
+  if(projectType==='problem-solving')for(const solution of graph.nodes.filter(n=>real(n)&&nodeRole(n)==='solution')){
+    if(hasDifference(solution,graph))continue;
+    cards.push({id:`difference:${solution.id}`,role:'difference',targetId:solution.id,domain:'solution-detail',topology:'single-slot-v2',title:'기존 방식과 다른 점',question:'기존 방식과 무엇이 다른가요?',source:solution.content,recommended:false});
+  }
   const anchors=graph.nodes.filter(n=>!n.temporary&&n.content&&(CARDS.explore.anchorRoles.includes(n.span?.label)||n.kind==='purpose'));
   // Existing (including deferred) content is not missing. Ask once per connected group, never once per neighbor.
   const explored=new Set();
@@ -138,7 +168,7 @@ export function agendaCards(opening,projectType){
   }
   if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length&&!compositionEligibility(opening,graph)?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&(Date.parse(e.date)-Date.parse(opening.today||scheduleDate()))/86400000<=7&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
   const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(KINEXIN.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(KINEXIN.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
-  const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,...(opening.plan?.scopes?.[c.id]?{modes:opening.plan.scopes[c.id]}:{}),...(opening.plan?.methods?.[c.id]?{method:opening.plan.methods[c.id]}:{}),domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()].map(c=>({...c,recommended:c.recommended||(!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length)&&!!structuralAgenda(c,graph,opening)}));
+  const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,...(opening.plan?.scopes?.[c.id]?{modes:opening.plan.scopes[c.id]}:{}),...(opening.plan?.methods?.[c.id]?{method:opening.plan.methods[c.id]}:{}),domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};value.reviewPrompt=reviewPrompt(value,graph,opening);return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()].map(c=>({...c,...(c.reviewPrompt?{directOnly:false}:{}),recommended:c.reviewPrompt?opening.plan?.choices?.[c.id]!=='deferred':c.recommended||(!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length)&&!!structuralAgenda(c,graph,opening)}));
   if(currentRecommendations(opening)){
     const ranked=new Map(opening.agendaRecommendations.cards.map((r,i)=>[r.id,{...r,rank:i}]));
     return unique.map(c=>ranked.has(c.id)?{...c,...ranked.get(c.id),directOnly:false,recommended:true}:{...c,recommended:false}).sort((a,b)=>(a.rank??999)-(b.rank??999));
