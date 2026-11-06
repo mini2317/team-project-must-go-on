@@ -97,7 +97,8 @@ export function missingPreparation(preparation,raw,requirements){
   const form=preparation.schema===FORM_SCHEMA||requirements?.items?.problem,items=form?formItems(preparation.topology):PREPARATION_ITEMS,modes=form?formPreparationItems(requirements,preparation.topology):preparationItems(requirements);
   return items.filter(item=>modes[item.id]==='required'&&!preparation.spans.some(span=>(span.label===item.id||preparation.schema==='purpose-v1'&&item.id==='problem'&&span.label==='goal')&&raw.slice(span.start,span.end).trim()));
 }
-export const sharedPreparationReady=(answer,agenda,requirements)=>!!answer?.content?.trim()&&isPreparationSchema(answer?.preparation?.schema)&&!missingPreparation(answer.preparation,answer.content,agenda?{items:agendaModes(agenda)}:requirements).length;
+// A shared mind map is ready when at least one of its ideas is (D225).
+export const sharedPreparationReady=(answer,agenda,requirements)=>answer?.preparation?.ideas?answer.preparation.ideas.some(i=>i.preparation.stage==='ready'&&sharedPreparationReady({content:i.content,preparation:i.preparation},agenda,requirements)):!!answer?.content?.trim()&&isPreparationSchema(answer?.preparation?.schema)&&!missingPreparation(answer.preparation,answer.content,agenda?{items:agendaModes(agenda)}:requirements).length;
 // One preparation the whole team writes together (D167, D222): 해결법 구체화, and a 문제정의 prepared as a mind map. With no agenda
 // (the first preparation), the requirements' method decides.
 export const sharedPreparation=(agenda,requirements)=>agenda?isSolutionTopology(agenda.topology)||agenda.method==='mindmap'&&isProblemTopology(agenda.topology)&&!agenda.rebuts:requirements?.method==='mindmap';

@@ -5,7 +5,7 @@ import {suggestGoalChecks} from './goal-suggestions.mjs';
 import {recommendAgendas} from './agenda-recommendations.mjs';
 import {classifyEvidence} from './evidence-classification.mjs';
 import {judgeRelation} from './relation-judgment.mjs';
-import {detectElements,extractElements} from './mindmap-judgment.mjs';
+import {detectElements,extractElements,summarizeAnswers} from './mindmap-judgment.mjs';
 import {classifySlide} from './slide-classification.mjs';
 import {translateTexts} from './text-translation.mjs';
 import {initializeApp,applicationDefault} from 'firebase-admin/app';
@@ -24,7 +24,7 @@ initializeApp();
 const emulatedDatabase=process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const live=liveMirror(()=>emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase());
 // Display generation uses runtime credentials and never becomes a team decision.
-export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore(),{live,suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)}));
+export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore(),{live,suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)}));
 
 const jevKey=defineSecret('TYPESAFE_API_KEY');
 export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{

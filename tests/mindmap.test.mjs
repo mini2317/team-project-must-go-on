@@ -7,8 +7,8 @@ import {preparationInput} from '../functions/workspace-common.mjs';
 const nodes=[{id:'a',parent:null,text:'팀플 회의'},{id:'b',parent:'a',text:'결정이 늦어져 시간이 길어짐'},{id:'c',parent:'a',text:''}];
 
 test('a mind map is a tree of short texts with optional marks; anything else is refused',()=>{
- assert.deepEqual(mindmapInput({kind:'mindmap',nodes,marks:{effect:'manual'}}),{kind:'mindmap',nodes,marks:{effect:'manual'}});
- for(const bad of [{kind:'tree',nodes},{kind:'mindmap',nodes:[{id:'x',parent:'missing',text:''}]},{kind:'mindmap',nodes:[nodes[0],nodes[0]]},{kind:'mindmap',nodes,marks:{goal:'manual'}},{kind:'mindmap',nodes:[{id:'a',parent:null,text:'x'.repeat(501)}]},{kind:'mindmap',nodes,extra:1}])
+ assert.deepEqual(mindmapInput({kind:'mindmap',nodes,marks:{'a:effect':'manual'}}),{kind:'mindmap',nodes,marks:{'a:effect':'manual'}});
+ for(const bad of [{kind:'tree',nodes},{kind:'mindmap',nodes:[{id:'x',parent:'missing',text:''}]},{kind:'mindmap',nodes:[nodes[0],nodes[0]]},{kind:'mindmap',nodes,marks:{'a:goal':'manual'}},{kind:'mindmap',nodes,marks:{'zz:effect':'manual'}},{kind:'mindmap',nodes,summaries:{'a:effect':{text:1,confirmed:true}}},{kind:'mindmap',nodes:[{id:'a',parent:null,text:'x'.repeat(501)}]},{kind:'mindmap',nodes,extra:1}])
   assert.throws(()=>mindmapInput(bad));
 });
 
@@ -30,13 +30,12 @@ test('the system judges each target branch for each element; other branches are 
 
 test('a shared mind map merges branch by branch: each side keeps what it changed, deletes stick unless the other side edited',async()=>{
  const {mergeMindmap}=await import('../public/method-preparation.mjs');
- const base={center:'C',nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B'},{id:'x',parent:null,text:'X'}],marks:{},tags:{}};
- const mine={center:'C',nodes:[{id:'a',parent:null,text:'A2'},{id:'b',parent:'a',text:'B'},{id:'m',parent:'a',text:'mine'}],marks:{effect:'manual'},tags:{a:{h:'A2',r:'problem',s:.9}}};
- const theirs={center:'C!',nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B2'},{id:'x',parent:null,text:'X'},{id:'t',parent:null,text:'theirs'}],marks:{},tags:{}};
+ const base={nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B'},{id:'x',parent:null,text:'X'}],marks:{},tags:{}};
+ const mine={nodes:[{id:'a',parent:null,text:'A2'},{id:'b',parent:'a',text:'B'},{id:'m',parent:'a',text:'mine'}],marks:{'a:effect':'manual'},tags:{a:{h:'A2',r:'problem',s:.9}},summaries:{'a:problem':{text:'요약',confirmed:true}}};
+ const theirs={nodes:[{id:'a',parent:null,text:'A'},{id:'b',parent:'a',text:'B2'},{id:'x',parent:null,text:'X'},{id:'t',parent:null,text:'theirs'}],marks:{},tags:{}};
  const merged=mergeMindmap(base,mine,theirs);
- assert.equal(merged.center,'C!');
  assert.deepEqual(merged.nodes,[{id:'a',parent:null,text:'A2'},{id:'b',parent:'a',text:'B2'},{id:'m',parent:'a',text:'mine'},{id:'t',parent:null,text:'theirs'}],'my delete of x holds, both new branches stay');
- assert.deepEqual(merged.marks,{effect:'manual'});assert.deepEqual(merged.tags,{a:{h:'A2',r:'problem',s:.9}});
+ assert.deepEqual(merged.marks,{'a:effect':'manual'});assert.deepEqual(merged.summaries,{'a:problem':{text:'요약',confirmed:true}});assert.deepEqual(merged.tags,{a:{h:'A2',r:'problem',s:.9}});
  const edited=mergeMindmap(base,mine,{...theirs,nodes:[...theirs.nodes.filter(n=>n.id!=='x'),{id:'x',parent:null,text:'X edited'}]});
  assert.ok(edited.nodes.some(n=>n.id==='x'&&n.text==='X edited'),'a branch the other side edited survives my delete');
 });
@@ -52,12 +51,49 @@ test('the AI writes one node text per found element from named branches, and not
  assert.deepEqual(body.generationConfig.responseSchema.properties.elements.items.properties.role.enum,['problem']);
 });
 
-test('the center is free text, and the owner’s method choice reaches the card the members prepare',async()=>{
- assert.deepEqual(mindmapInput({kind:'mindmap',center:'팀플 회의',nodes}).center,'팀플 회의');
- assert.throws(()=>mindmapInput({kind:'mindmap',center:'x'.repeat(501),nodes}));
+test('the owner’s method choice reaches the card the members prepare',async()=>{
  const {preparationCards}=await import('../functions/agendas.mjs');
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[],plan:{revision:1,choices:{},methods:{}}};
  const card=preparationCards(opening,'problem-solving').find(c=>c.main&&c.topology==='problem-branches-v3');
  assert.ok(card&&!card.method);opening.plan.methods[card.id]='mindmap';
  assert.equal(preparationCards(opening,'problem-solving').find(c=>c.id===card.id).method,'mindmap');
+});
+
+test('each first branch of a shared mind map is one proposal in the meeting, ready only when confirmed',async()=>{
+ const {ideaPreparation,methodPayload}=await import('../public/method-preparation.mjs');
+ const {formDraft}=await import('../public/preparation-form.mjs');
+ const {preparationInput:check,projectAnswers,meetingAnswers}=await import('../functions/workspace-common.mjs');
+ const d=formDraft(null,null);d.method={kind:'mindmap',nodes:[{id:'i1',parent:null,text:'회의가 길다'},{id:'b',parent:'i1',text:'시간이 준다'},{id:'i2',parent:null,text:'다른 안'}],summaries:{'i1:problem':{text:'회의가 길어요.',confirmed:true},'i1:effect':{text:'시간이 줄어요.',confirmed:false}}};
+ const roles=['problem','effect'],modes={problem:'required',effect:'required'},make=()=>ideaPreparation(d,d.method.nodes[0],{roles,modes,present:()=>true,originalOf:r=>r==='problem'?'회의가 길다':'시간이 준다'});
+ assert.equal(make().preparation.stage,'write','an unconfirmed summary keeps the idea from being ready');
+ d.method.summaries['i1:effect'].confirmed=true;const idea=make();
+ assert.equal(idea.preparation.stage,'ready');assert.deepEqual(idea.preparation.originals,['회의가 길다','시간이 준다']);
+ assert.equal(idea.content.slice(idea.preparation.spans[0].start,idea.preparation.spans[0].end),'회의가 길어요.','the node text is the summary');
+ const preparation=check({schema:d.schema,topology:d.topology,stage:'write',statement:'',reason:'',spans:[],method:methodPayload(d),ideas:[idea]},'');
+ assert.deepEqual(preparation.ideas[0].preparation.originals,['회의가 길다','시간이 준다']);
+ assert.throws(()=>check({schema:d.schema,topology:d.topology,stage:'write',statement:'',reason:'',spans:[],method:methodPayload(d),ideas:[{...idea,id:'b'}]},''),'an idea is a first branch');
+ const project={openingRoundId:'r',openingRequirements:{method:'mindmap',items:{}},openingCollaborations:{opening:{proposalId:'p',roundId:'r',content:'',preparation:{...preparation,stage:'ready'},revision:1}}};
+ const {readyAnswers}=await import('../functions/workspace-common.mjs'),full={...project,memberIds:['u'],openingRequirements:{method:'mindmap',items:modes}};
+ assert.deepEqual(readyAnswers(full).map(a=>a.ideaId),['i1']);
+ const unconfirmed=structuredClone(full);unconfirmed.openingCollaborations.opening.preparation.ideas[0].preparation.stage='write';assert.deepEqual(readyAnswers(unconfirmed),[],'an unconfirmed idea does not enter the meeting');
+ const answers=meetingAnswers(project);assert.deepEqual(answers.map(a=>[a.proposalId,a.ideaId,a.content]),[['p-i1','i1',idea.content]]);assert.equal(projectAnswers(project)[0].shared,true);
+});
+
+test('a survey answer is summarized for confirmation, and its original stays with the node',async()=>{
+ const {formDraft,formSubmission}=await import('../public/preparation-form.mjs');
+ const {preparationGraph}=await import('../functions/preparation-graph.mjs');
+ const d=formDraft(null,null);d.fields.problem='회의가 길어요.';d.fields.effect='시간이 줄어요.';d.originals={'problem:0':'우리 회의는 매번 너무너무 길어요 정말로요'};d.stage='ready';
+ const {answer,preparation}=formSubmission(d);assert.deepEqual(preparation.originals,['우리 회의는 매번 너무너무 길어요 정말로요',null]);
+ assert.deepEqual(formDraft({content:answer,preparation,revision:1},null).originals,{'problem:0':'우리 회의는 매번 너무너무 길어요 정말로요'},'수정하기 can bring the original back');
+ const graph=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[{id:'x',content:answer,preparation,decision:{status:'accepted'}}]},'problem-solving');
+ const node=graph.nodes.find(n=>n.role==='problem');assert.equal(node.content,'회의가 길어요.');assert.equal(node.original,'우리 회의는 매번 너무너무 길어요 정말로요');
+});
+
+test('the summary service keeps to the items it was given',async()=>{
+ const {summaryResult,summarizeAnswers}=await import('../functions/mindmap-judgment.mjs');
+ const items=[{key:'problem:0',role:'problem',text:'길게 쓴 답'}];
+ assert.deepEqual(summaryResult({summaries:[{key:'problem:0',text:' 짧은 글 '}]},items),{'problem:0':'짧은 글'});
+ assert.throws(()=>summaryResult({summaries:[{key:'other',text:'x'}]},items));
+ const fetcher=async()=>({ok:true,text:async()=>JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({summaries:[{key:'problem:0',text:'짧은 글'}]})}]}}]})});
+ assert.deepEqual((await summarizeAnswers(items,'p','t',fetcher)).summaries,{'problem:0':'짧은 글'});
 });

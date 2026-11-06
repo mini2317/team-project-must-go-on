@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
+import {ideaPreparation,methodPayload} from '../public/method-preparation.mjs';
 import {FORM_SCHEMA,FORM_TOPOLOGY,formPreparationItems,isSolutionTopology,answerKey} from '../functions/project-types.mjs';
 import {selectSpan} from '../public/spans.mjs';
 
@@ -1011,4 +1012,24 @@ test('free collaboration shares outcomes, protects old map decisions and publish
  m=(await call(owner,'discussions.start',{projectId,expectedRevision:done.meeting.revision,mapRevision:1,question:q.question,questionId:q.id,targetId:q.targetId,method:'revisit'})).meeting;
  const closed=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0,closeQuestion:true});assert.equal(closed.map.questions[q.id].status,'resolved');assert.equal(closed.map.revision,2);
  v=await call(member,'projects.get',{projectId});assert.equal(v.opening.history.length,2);assert.equal(v.opening.history[1].results[one.id].text,one.text);
+});
+
+test('a shared mind map: two members write it, each confirmed idea enters the meeting as its own proposal, originals reach the map',async()=>{
+ const owner=await savedUser('mapowner'),member=await savedUser('mapmember'),outsider=await savedUser('mapoutsider'),projectId=(await call(owner,'projects.create',{name:'공동 마인드맵',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ const items=formPreparationItems(),started=await call(owner,'projects.start',{projectId,items,method:'mindmap',expectedRevision:0});assert.equal(started.requirements.method,'mindmap');
+ const d=currentFormDraft();d.method={kind:'mindmap',nodes:[{id:'i1',parent:null,text:'회의가 길다'},{id:'b1',parent:'i1',text:'결정 시간이 줄면 좋겠다'},{id:'i2',parent:null,text:'기록이 흩어진다'}],summaries:{'i1:problem':{text:'회의 시간이 길어요.',confirmed:true},'i1:effect':{text:'결정 시간이 줄어요.',confirmed:true},'i2:problem':{text:'기록이 흩어져요.',confirmed:false}}};
+ const roles=['problem','effect'],modes={problem:'required',effect:'required'},idea=node=>ideaPreparation(d,node,{roles,modes,present:r=>!!d.method.summaries[`${node.id}:${r}`],originalOf:()=>node.text});
+ const input=revision=>{const top=formSubmission({...d,fields:{},extras:{},parents:{},nodeRefs:{},materials:[],originals:{},stage:'write'});top.preparation.method=methodPayload(d);top.preparation.ideas=[idea(d.method.nodes[0]),idea(d.method.nodes[2])];return {...top,expectedRevision:revision};};
+ await rejects(call(outsider,'elaborations.save',{projectId,...input(0)}),'PERMISSION_DENIED');
+ const saved=(await call(member,'elaborations.save',{projectId,...input(0)})).answer;assert.equal(saved.preparation.stage,'ready');
+ assert.deepEqual(saved.preparation.ideas.map(i=>i.preparation.stage),['ready','write'],'an idea with an unconfirmed text or a missing element waits');
+ await rejects(call(owner,'elaborations.save',{projectId,...input(0)}),'FAILED_PRECONDITION');
+ const v=await call(owner,'projects.get',{projectId}),teamEntries=v.opening.preparations.filter(p=>p.shared);assert.deepEqual(teamEntries.map(p=>p.stage),['ready','write']);
+ const meeting=(await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,skipUnprepared:true,answerRevisions:Object.fromEntries(teamEntries.filter(p=>p.stage==='ready').map(p=>[answerKey(p),p.revision]))})).meeting;
+ assert.equal(meeting.candidates.length,1);assert.equal(meeting.candidates[0].preparation.originals[0],'회의가 길다');assert.equal(meeting.candidates[0].preparation.method,undefined,'the map itself stays out of the proposal');
+ let m=(await call(owner,'meetings.review',{projectId,roundId:v.opening.roundId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:`purpose:${meeting.candidates[0].id}`,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision});
+ const after=await call(owner,'projects.get',{projectId}),node=preparationGraph({...after.opening,answers:[],mappings:[]},'problem-solving').nodes.find(n=>n.role==='problem');
+ assert.equal(node.content,'회의 시간이 길어요.');assert.equal(node.original,'회의가 길다');
 });

@@ -1,5 +1,4 @@
 import {FORM_SCHEMA,AGENDA_SCHEMA,isProblemTopology} from '../functions/project-types.mjs';
-import {mountMethodPreparation} from './method-preparation.mjs';
 import {formDraft,mountPreparationForm} from './preparation-form.mjs';
 import {PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,questionMarkup} from '../functions/project-types.mjs';
 import {selectSpan,fieldsFromSpans,normalizeSpans} from './spans.mjs';
@@ -55,11 +54,9 @@ function glyphs(editor,raw){
   }
   return result;
 }
-export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,detect,extract,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes,classify,categoryChange,linkPreview}){
+export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,summarize,remember=()=>{},question='',requirements,canEditScope=false,addAnother,offerForm=false,agenda,links,upload,imageUrl,preview,footer=true,rendered,resources,reusableNodes,classify,categoryChange,linkPreview}){
   if(!root?.addEventListener)return;
-  // The first discussion (문제정의, as the opening form or its agenda card) can also be prepared as a mind map (D219).
-  if((agenda?draft.schema===AGENDA_SCHEMA&&agenda.method==='mindmap'&&!agenda.rebuts&&isProblemTopology(agenda.topology):draft.schema===FORM_SCHEMA&&requirements?.method==='mindmap'&&isProblemTopology(draft.topology))&&detect&&extract)return mountMethodPreparation(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview,question,detect,extract});
-  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview});
+  if([FORM_SCHEMA,AGENDA_SCHEMA].includes(draft.schema))return mountPreparationForm(root,draft,{summarize:isProblemTopology(agenda?.topology||draft.topology)?summarize:undefined,t,icon,esc,save,remember,requirements,canEditScope,addAnother,agenda,links,upload,imageUrl,preview,footer,rendered,resources,reusableNodes,classify,categoryChange,linkPreview});
   const d=draft,modes=preparationItems(requirements);
   d.spans=normalizeSpans(d.raw,d.spans,labelKeys).map(({label,start,end})=>({label,start,end}));
   const visible=()=>Object.entries(labels).filter(([key])=>modes[key]!=='later'||d.pen===key||d.spans.some(span=>span.label===key));

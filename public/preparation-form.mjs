@@ -86,6 +86,8 @@ function pageParent(d,role,k){
 }
 function syncEvidence(d){if(d.fields&&Object.hasOwn(d.fields,'evidence')&&d.materials?.length)d.fields.evidence=d.materials.map(materialText).filter(Boolean).join('\n\n');}
 
+// What the member wrote behind a confirmed summary, by answer (role:page) (D225).
+const originalsOf=prep=>{const seen={},out={};prep.spans.forEach((span,i)=>{const k=seen[span.label]=(seen[span.label]??-1)+1;if(prep.originals[i])out[`${span.label}:${k}`]=prep.originals[i];});return out;};
 export function formDraft(answer,cached,agenda){
   const schema=agenda?AGENDA_SCHEMA:FORM_SCHEMA,topology=answer?.preparation?.topology||(!answer?.preparation?(agenda?.topology||(!agenda?FORM_TOPOLOGY:undefined)):undefined),items=agenda?agendaItems(agenda):formItems(topology);
   const prep=answer?.preparation,texts=id=>prep?.spans?.filter(span=>span.label===id).map(span=>answer.content.slice(span.start,span.end))||[];
@@ -94,7 +96,7 @@ export function formDraft(answer,cached,agenda){
   const parents=Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(span=>span.label===item.id).map(span=>span.parent)||[]]).filter(([,list])=>list.some(p=>p!==undefined)));
   // Evidence written before pages existed becomes 메모 pages; nothing is dropped.
   const materials=prep?.materials?prep.materials.map(entry=>{const page=materialPage(entry);return {...page,text:page.text||'',blocks:page.blocks.map(m=>({...m,...(m.file?{file:{...m.file}}:{})}))};}):texts('evidence').map(text=>({text,blocks:[]}));
-  const base={schema,...(prep?.topology?{topology:prep.topology}:!prep&&agenda?.topology?{topology:agenda.topology}:!prep&&!agenda?{topology:FORM_TOPOLOGY}:{}),raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,nodeRefs:Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(s=>s.label===item.id).map(s=>s.referenceId)||[]])),materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{}),...(prep?.method?{method:structuredClone(prep.method),methodChoice:'mindmap'}:{})};
+  const base={schema,...(prep?.topology?{topology:prep.topology}:!prep&&agenda?.topology?{topology:agenda.topology}:!prep&&!agenda?{topology:FORM_TOPOLOGY}:{}),raw:answer?.content||'',revision:answer?.revision||0,stage:prep?.stage==='ready'?'ready':'write',fields,extras,parents,nodeRefs:Object.fromEntries(items.map(item=>[item.id,prep?.spans?.filter(s=>s.label===item.id).map(s=>s.referenceId)||[]])),materials,busy:false,...(agenda?{roles:agendaRoles(agenda)}:{}),...(prep?.links?{links:[...prep.links]}:{}),...(prep?.method?{method:structuredClone(prep.method),methodChoice:'mindmap'}:{}),...(prep?.originals?{originals:originalsOf(prep)}:{})};
   // A rebuttal answer starts from the node's current text, so keeping it is no work and a revision is an edit (D213).
   const rebutRole=agenda?.rebuts&&agendaRoles(agenda).find(r=>r!=='evidence');if(!answer&&rebutRole&&agenda.source&&!base.fields[rebutRole]?.trim())base.fields[rebutRole]=agenda.source;
   syncEvidence(base);
@@ -106,17 +108,17 @@ export function formDraft(answer,cached,agenda){
 }
 export function formSubmission(draft){
   if(draft.topology)for(const page of draft.materials||[])if(!page.id&&!page.sourceId)page.id='source:'+crypto.randomUUID();
-  let raw='';const spans=[],materials=[];
+  let raw='';const spans=[],materials=[],originals=[];
   const order=draft.schema===AGENDA_SCHEMA?(draft.roles?.length?[...new Set([...draft.roles,'evidence'])].map(role=>AGENDA_ITEMS.find(item=>item.id===role)).filter(Boolean):AGENDA_ITEMS):formItems(draft.topology);
   for(const item of order){
     const pages=item.id==='evidence'&&draft.materials?.some(page=>materialText(page))?draft.materials.map(page=>({...page,blocks:(page.blocks||[]).filter(b=>!b.uploading)})).map(page=>[materialText(page),page]):[draft.fields[item.id]||'',...(draft.extras?.[item.id]||[])].map(text=>[text]);
-    for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(draft.nodeRefs?.[item.id]?.[k]?{referenceId:draft.nodeRefs[item.id][k]}:{}),...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),...(page.category?{category:{...page.category}}:{}),blocks:page.sourceId?structuredClone(page.blocks):page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
+    for(const [k,[text,page]] of pages.entries()){if(!text.trim())continue;raw+=(raw?'\n\n':'')+item.label+'\n';const start=raw.length;raw+=text;originals.push(page?null:draft.originals?.[`${item.id}:${k}`]??null);const parent=page?undefined:pageParent(draft,item.id,k),answered=parent===undefined?[]:pagesOf(draft,parentRole(item.id)).map((t,i)=>t.trim()?i:-1).filter(i=>i>=0);spans.push({label:item.id,start,end:raw.length,...(draft.nodeRefs?.[item.id]?.[k]?{referenceId:draft.nodeRefs[item.id][k]}:{}),...(parent===undefined?{}:{parent:answered.indexOf(parent)})});if(page)materials.push({...(page.target?{target:{role:page.target.role,index:pagesOf(draft,page.target.role).slice(0,page.target.index).filter(text=>text.trim()).length}}:{}),...(page.text?.trim()?{text:page.text.trim()}:{}),...(page.usage!==undefined?{usage:page.usage.trim()}:{}),...(page.category?{category:{...page.category}}:{}),blocks:page.sourceId?structuredClone(page.blocks):page.blocks.filter(b=>blockText(b)).map(blockMeta)});}
   }
   const nonempty=(draft.materials||[]).filter(materialText);materials.forEach((m,i)=>{for(const k of ['id','sourceId'])if(nonempty[i]?.[k])m[k]=nonempty[i][k];});
-  return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,...(draft.topology?{topology:draft.topology}:{}),stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{})}};
+  return {answer:raw,expectedRevision:draft.revision,preparation:{schema:draft.schema,...(draft.topology?{topology:draft.topology}:{}),stage:draft.stage,statement:draft.fields.problem||Object.values(draft.fields).find(text=>text.trim())||'',reason:'',spans,...(materials.length?{materials}:{}),...(draft.schema===AGENDA_SCHEMA&&draft.links?.length?{links:draft.links}:{}),...(originals.some(Boolean)?{originals}:{})}};
 }
 // footer:false hides this form's own buttons when several agenda forms share one 준비 마치기; the returned controller drives them.
-export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,targets:fixedTargets,linkPreview,footer=true,rendered=()=>{},classify,categoryChange}){
+export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember=()=>{},requirements,canEditScope,agenda,links,preview,upload,imageUrl,resources=[],reusableNodes=[],sourceMode=false,targets:fixedTargets,linkPreview,footer=true,rendered=()=>{},classify,categoryChange,summarize}){
   const items=agenda?agendaItems(agenda):formItems(d.topology),modes=agenda?{...agendaModes(agenda),evidence:agendaRoles(agenda).includes('evidence')?'required':'optional'}:formPreparationItems(requirements,d.topology),missing=()=>items.filter(item=>{if(modes[item.id]!=='required')return false;if(!pagesOf(d,item.id).some(page=>item.id==='evidence'?materialText(page):page?.trim()))return true;
     // Same rule as the server: each answered parent (기술) needs its own required child (기술로 얻는 것).
     const parent=agenda&&itemParent(item.id,items.map(i=>i.id)),answered=parent?pagesOf(d,parent).map((text,i)=>text.trim()?i:-1).filter(i=>i>=0):[];
@@ -167,8 +169,14 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     return `<div class="answer-parent" role="radiogroup" aria-label="${t('이어지는 {label}',{label:t(beforeItem.label)})}"><span class="answer-parent-label">${icon(HISTRON.nodes[before]?.icon||'problem')} ${t(beforeItem.label)}</span>${answered.map((p,n)=>`<button type="button" role="radio" aria-checked="${p.i===picked}" data-preparation-action="page-parent" data-role="${item.id}" data-parent="${p.i}"><b>${n+1}</b><span>${esc(p.text.replace(/\s+/g,' ').trim().slice(0,24))}</span></button>`).join('')}</div>`;
   };
   let writers=null;
+  // 요약 확인 (D225): before an answer becomes a node, the member sees it as a short node text and confirms or rewrites it.
+  // What they wrote stays as the original; 수정하기 brings it back to edit.
+  let confirming=null;
+  const setPage=(role,k,text)=>{if(k)d.extras[role][k-1]=text;else d.fields[role]=text;};
+  const summaryCards=()=>confirming.map((c,i)=>{const node=HISTRON.nodes[c.role];return `<article class="element-card is-present" style="--head:${node?.colors.head||'#eef0f3'};--ink:${node?.colors.ink||'#3d475b'}"><header><i>${icon(node?.icon||'info')}</i><strong>${t(node?.label||c.role)}</strong></header><textarea data-summary-text="${i}" rows="2" maxlength="1000" aria-label="${t('{label} 노드 글',{label:t(node?.label||c.role)})}">${esc(c.summary)}</textarea><details class="summary-original"><summary>${t('내가 쓴 원문')}</summary><p data-content-text>${esc(c.original)}</p></details></article>`;}).join('');
+  function renderConfirm(){root.innerHTML=`<section class="summary-confirm"><header><h2>${t('맵에 들어갈 노드를 확인해 주세요')}</h2><p>${t('쓴 글을 노드 글로 정리했어요. 맞으면 그대로 두고, 다르면 고쳐 주세요. 쓴 글은 원문으로 남아요.')}</p></header>${error?`<p class="form-error" role="alert">${esc(error)}</p>`:''}<div class="summary-cards">${summaryCards()}</div><footer><button type="button" data-summary="back">${t('답 고치기')}</button><button type="button" class="primary" data-summary="confirm">${t('맞아요, 준비 마치기')} ${icon('check')}</button></footer></section>`;for(const a of root.querySelectorAll('textarea[data-summary-text]')){a.style.height='auto';a.style.height=a.scrollHeight+'px';}}
   function render(){
-    writers?.dispose();
+    writers?.dispose();if(confirming){renderConfirm();return;}
     const ready=d.stage==='ready';
 
     const editor=(item,bad)=>{
@@ -243,10 +251,24 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
     if(d.materials.some(m=>materialText(m)&&m.target&&!pagesOf(d,m.target.role)?.[m.target.index]?.trim())){error=t('자료를 붙일 답변을 먼저 적어 주세요.');render();return false;}
     if(badLink()){error=t('링크 주소는 http:// 또는 https://로 시작해야 해요.');render();return false;}
     if(d.materials.some(page=>page.blocks?.some(m=>m.uploading))){error=t('파일을 다 올린 뒤 준비를 마쳐 주세요.');render();return false;}
+    if(summarize&&footer&&!rebutting&&!sourceMode){
+      const list=items.filter(i=>i.id!=='evidence'&&modes[i.id]!=='later').flatMap(item=>pagesOf(d,item.id).map((text,k)=>({key:`${item.id}:${k}`,role:item.id,text})).filter(x=>x.text.trim()));
+      d.busy=true;error='';render();let summaries={};try{summaries=(await summarize(list)).summaries||{};}catch(err){error=err.message;}d.busy=false;
+      confirming=list.map(x=>({key:x.key,role:x.role,original:x.text,summary:summaries[x.key]||x.text}));render();return false;
+    }
+    return complete();
+  }
+  async function complete(){
     d.busy=true;d.stage='ready';error='';render();
     try{await persist();invalid=false;return true;}catch(err){d.stage='write';error=err.message;return false;}finally{d.busy=false;render();}
   }
-  async function edit(){if(d.busy)return;d.busy=true;d.stage='write';choosing=null;error='';render();try{await persist();}catch(err){d.stage='ready';error=err.message;}finally{d.busy=false;render();}}
+  async function confirmSummaries(){
+    d.originals={};for(const c of confirming){const [role,k]=c.key.split(':'),text=c.summary.trim()||c.original;setPage(role,+k,text);if(text!==c.original)d.originals[c.key]=c.original;}
+    confirming=null;return complete();
+  }
+  root.addEventListener('input',e=>{const i=e.target.dataset?.summaryText;if(i!==undefined&&confirming){confirming[+i].summary=e.target.value;e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px';}});
+  root.addEventListener('click',e=>{const b=e.target.closest?.('[data-summary]');if(!b||!confirming)return;if(b.dataset.summary==='back'){confirming=null;error='';render();}else void confirmSummaries();});
+  async function edit(){if(d.busy)return;for(const [key,text] of Object.entries(d.originals||{})){const [role,k]=key.split(':');setPage(role,+k,text);}d.originals={};d.busy=true;d.stage='write';choosing=null;error='';render();try{await persist();}catch(err){d.stage='ready';error=err.message;}finally{d.busy=false;render();}}
   root.addEventListener('submit',async e=>{if(!e.target.matches('[data-preparation-form]'))return;e.preventDefault();await finish();});
   root.addEventListener('click',async e=>{
     locate(e);

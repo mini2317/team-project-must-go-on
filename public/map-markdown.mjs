@@ -35,7 +35,7 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
     else{
       const body=text(n),first=nodeTitle(body);lines.push('',`${head} ${name(n)}: ${first||t('제목 없음')}`);
       const rest=body.replace(/^#{1,6}\s+(.*)\n*/,(line,h)=>h.trim()===first?'':line).trim();if(rest&&rest!==first)lines.push('',demote(rest,level));
-      const facts=[...link];
+      const facts=[...link];if(n.original&&n.original.trim()!==body)facts.push(`- ${t('작성한 원문')}: ${n.original.trim().replace(/\s*\n\s*/g,' / ')}`);
       if(STATUS[n.decision?.status])facts.push(`- ${t('판단')}: ${t(STATUS[n.decision.status])}${n.decision.reason?` (${n.decision.reason.trim()})`:''}`);
       for(const e of n.evidence||[])facts.push(material(e));
       for(const m of memosOf(n.id))facts.push(`- ${t('메모')}: ${text(m)}`);

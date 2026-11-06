@@ -39,7 +39,7 @@ export function profileInput(value) {
 }
 export function preparationInput(value,raw) {
   const purpose=isPreparationSchema(value?.schema),contentKey=purpose?'statement':'problem';
-  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials','method']:[])]);
+  object(value,['stage','spans',contentKey,'reason',...(purpose?['schema','topology']:[]),...(value?.schema===AGENDA_SCHEMA?['links']:[]),...([FORM_SCHEMA,AGENDA_SCHEMA].includes(value?.schema)?['materials','method','originals','ideas']:[])]);
   if(value.topology!==undefined&&(![FORM_SCHEMA,AGENDA_SCHEMA].includes(value.schema)||!['problem-branches-v2',FORM_TOPOLOGY,'solution-details-v1','solution-details-v2','verification-v1','single-slot-v2'].includes(value.topology)))error('invalid-argument','준비 구조를 확인해 주세요.');
   if(value.links!==undefined&&(!Array.isArray(value.links)||!value.links.length||value.links.length>5||value.links.some(id=>typeof id!=='string'||!id||id.length>300)||new Set(value.links).size!==value.links.length))error('invalid-argument','연결할 노드를 확인해 주세요.');
   if(!['write','elements','review','ready','paused'].includes(value.stage)||!Array.isArray(value.spans)||value.spans.length>100)error('invalid-argument','정리 단계를 확인해 주세요.');
@@ -62,7 +62,14 @@ export function preparationInput(value,raw) {
   }).sort((a,b)=>a.start-b.start);
   if(spans.some((span,i)=>i&&spans[i-1].end>span.start))error('invalid-argument','원문 구간이 서로 겹칩니다.');
   for(const key of [contentKey,'reason'])if(typeof value[key]!=='string'||value[key].length>(key===contentKey?4000:2000))error('invalid-argument','입력 내용의 길이를 확인해 주세요.');
-  return {...(purpose?{schema:value.schema}:{}),...(value.topology?{topology:value.topology}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{}),...(method?{method}:{})};
+  // 요약 (D225): a node's text may be a confirmed summary; what the member wrote is kept beside its span.
+  if(value.originals!==undefined&&(!Array.isArray(value.originals)||value.originals.length!==value.spans.length||value.originals.some(o=>o!==null&&(typeof o!=='string'||o.length>4000))))error('invalid-argument','원문을 확인해 주세요.');
+  // A mind map holds several ideas (each first branch); each idea is its own small preparation over its own text.
+  let ideas;if(value.ideas!==undefined){if(method?.kind!=='mindmap'||!Array.isArray(value.ideas)||value.ideas.length>10)error('invalid-argument','아이디어를 확인해 주세요.');
+    ideas=value.ideas.map(idea=>{object(idea,['id','content','preparation']);if(typeof idea.id!=='string'||!method.nodes.some(n=>n.id===idea.id&&n.parent===null)||typeof idea.content!=='string'||idea.content.length>4000)error('invalid-argument','아이디어를 확인해 주세요.');
+      if(idea.preparation?.ideas!==undefined||idea.preparation?.method!==undefined||idea.preparation?.schema!==value.schema||idea.preparation?.topology!==value.topology)error('invalid-argument','아이디어를 확인해 주세요.');return {id:idea.id,content:idea.content,preparation:preparationInput(idea.preparation,idea.content)};});
+    if(new Set(ideas.map(i=>i.id)).size!==ideas.length)error('invalid-argument','아이디어를 확인해 주세요.');}
+  return {...(purpose?{schema:value.schema}:{}),...(value.topology?{topology:value.topology}:{}),stage:value.stage,spans,[contentKey]:value[contentKey],reason:value.reason,...(materials?{materials}:{}),...(value.links?{links:[...value.links]}:{}),...(method?{method}:{}),...(value.originals?{originals:[...value.originals]}:{}),...(ideas?{ideas}:{})};
 }
 // Evidence pages beside the evidence spans, in the same order. Each page is blocks: text, an http(s) link, a quote with its source, or an uploaded file's reference.
 export function materialsInput(value,count){
@@ -113,13 +120,15 @@ export const projectAgendas=project=>project.openingAgendas?.length?project.open
 export const queuedPlan=project=>{const plan=project.agendaPlan||{revision:0,choices:{}};return {...plan,revision:plan.revision+1,choices:{...plan.choices,...Object.fromEntries(projectAgendas(project).map(a=>[a.id,'queued']))}};};
 export const answerAgenda=(project,answer)=>{const agendas=projectAgendas(project);return answer.agendaId?agendas.find(a=>a.id===answer.agendaId):agendas.length===1?agendas[0]:null;};
 export const answerRequirements=(project,answer)=>{const agenda=answerAgenda(project,answer);return agenda?{items:agendaModes(agenda)}:project.openingRequirements;};
-export const projectAnswers=project=>[...Object.entries(project.openingAnswers||{}).map(([uid,a])=>({uid,...a})),...Object.entries(project.openingProposals||{}).map(([proposalId,a])=>({...a,proposalId})),...Object.values(project.openingCollaborations||{}).filter(a=>a.roundId===project.openingRoundId&&(a.agendaId?sharedPreparation(answerAgenda(project,a)):!projectAgendas(project).length&&sharedPreparation(null,project.openingRequirements))).map(a=>({...a,uid:'team',shared:true}))].map(a=>{const agenda=answerAgenda(project,a);return {...a,...(agenda?{agendaId:agenda.id,agenda}:{})};});
+// Each idea of a shared mind map is its own proposal in the meeting (D225); other shared preparations stay one answer.
+export const ideaAnswers=a=>a.preparation?.ideas?a.preparation.ideas.map(idea=>({...a,proposalId:`${a.proposalId}-${idea.id}`,ideaId:idea.id,content:idea.content,preparation:{...idea.preparation}})):[a];
+export const projectAnswers=project=>[...Object.entries(project.openingAnswers||{}).map(([uid,a])=>({uid,...a})),...Object.entries(project.openingProposals||{}).map(([proposalId,a])=>({...a,proposalId})),...Object.values(project.openingCollaborations||{}).filter(a=>a.roundId===project.openingRoundId&&(a.agendaId?sharedPreparation(answerAgenda(project,a)):!projectAgendas(project).length&&sharedPreparation(null,project.openingRequirements))).flatMap(ideaAnswers).map(a=>({...a,uid:'team',shared:true}))].map(a=>{const agenda=answerAgenda(project,a);return {...a,...(agenda?{agendaId:agenda.id,agenda}:{})};});
 export const meetingAnswers=project=>{const answers=projectAnswers(project),shared=new Set(answers.filter(a=>a.shared).map(a=>a.agendaId));return answers.filter(a=>a.shared||!shared.has(a.agendaId));};
 export const projectScope=project=>project.openingAgenda?project.openingRequirements.items:(project.openingRequirements?.items?.goal||project.projectType==='game'&&!project.openingRequirements?.items?.problem?preparationItems:formPreparationItems)(project.openingRequirements,project.openingRequirements?.items?undefined:FORM_TOPOLOGY);
 export const roundInput=(project,input)=>{if(input.roundId!==undefined&&input.roundId!==null&&(typeof input.roundId!=='string'||!/^[a-f\d]{24}$/.test(input.roundId)))error('invalid-argument','안건을 확인해 주세요.');if((input.roundId||null)!==(project.openingRoundId||null))error('failed-precondition','진행하는 안건이 바뀌었습니다. 새로고침해 주세요.');};
 export const currentQuestion=project=>projectAgendas(project).map(agendaQuestion).join('\n\n')||openingQuestion(projectScope(project));
 // An answer to an agenda taken out of the round stays stored but no longer joins its meeting.
-export const readyAnswers=project=>meetingAnswers(project).filter(a=>(a.shared||project.memberIds.includes(a.uid))&&(!projectAgendas(project).length||answerAgenda(project,a))&&isPreparationSchema(a.preparation?.schema)&&(a.shared||a.preparation.stage==='ready')&&a.content?.trim()&&!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length);
+export const readyAnswers=project=>meetingAnswers(project).filter(a=>(a.shared||project.memberIds.includes(a.uid))&&(!projectAgendas(project).length||answerAgenda(project,a))&&isPreparationSchema(a.preparation?.schema)&&(a.shared&&!a.ideaId||a.preparation.stage==='ready')&&a.content?.trim()&&!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length);
 export const belongsTo=(candidate,id)=>id===`purpose:${candidate.id}`||id.startsWith(`purpose:${candidate.id}:`)||id.startsWith(`gap:purpose:${candidate.id}:`);
 export const meetingTargets=candidate=>{
   const root=`purpose:${candidate.id}`;
@@ -140,7 +149,7 @@ export const editGraph=(project,id)=>activeTarget(project,id)?meetingGraph(proje
 export function meetingSize(project,update){if(Buffer.byteLength(JSON.stringify({...project,...update}),'utf8')>786432)error('resource-exhausted','이 프로젝트의 기록이 가득 찼습니다.');}
 export async function limit(db,uid,action) {
   const ref=db.doc(`tmgo_limits/${hash(`${uid}:${action}`)}`),now=Date.now();
-  const max=action==='text.structure'?15:action==='text.translate'?10:['discussions.suggest','memos.recommend','questions.recommend','agendas.recommend','goals.suggest','schedule.review'].includes(action)?5:['evidence.classify','slides.classify','links.preview','relations.check'].includes(action)?20:action==='preparation.detect'?40:action==='preparation.extract'?10:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
+  const max=action==='text.structure'?15:action==='text.translate'?10:['discussions.suggest','memos.recommend','questions.recommend','agendas.recommend','goals.suggest','schedule.review'].includes(action)?5:['evidence.classify','slides.classify','links.preview','relations.check'].includes(action)?20:action==='preparation.detect'?40:['preparation.extract','preparation.summarize'].includes(action)?10:['invites.create','projects.create'].includes(action)?10:action.startsWith('invites.')?20:60;
   await db.runTransaction(async tx=>{
     const data=(await tx.get(ref)).data(),same=data&&now-data.start<60000;
     if(same&&data.count>=max)error('resource-exhausted','요청이 많습니다. 잠시 후 다시 시도해 주세요.');
