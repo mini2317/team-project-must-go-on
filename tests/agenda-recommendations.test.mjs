@@ -255,3 +255,12 @@ test('the current opening answers avoid duplicate reality and project differenti
  o.map.nodes.p2={role:'problem',content:'다른 문제',from:[],to:['s2']};o.map.nodes.s2={role:'solution',content:'다른 해결법',from:['p2'],to:[]};
  assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='difference:s2').reviewPrompt,'difference');
 });
+
+test('recommendation context reads confirmed reasons and scope/comparison snapshots as team context, not proof',()=>{
+ const o=fixture(),g=preparationGraph(o,'problem-solving'),solution=g.nodes.find(n=>n.role==='solution');
+ o.map.edits={[solution.id]:{content:solution.content,source:{question:'이번에 어디까지 만들까요?',reason:{text:'남은 기간에 맞춰 핵심부터 확인한다.',source:{label:'조건'}}}}};
+ o.map.workbench={[solution.id]:{scope:{items:[{id:'small',text:'핵심 기능',side:'core'},{id:'later',text:'대규모 학습',side:'later'}]}}};
+ const card=agendaCandidates(o,'problem-solving').find(c=>c.main&&c.targetId===solution.id);assert.ok(card);
+ const context=agendaContext(o,[card],'problem-solving'),node=context.nodes.find(n=>n.role==='decisionContext');
+ assert.match(node.content,/남은 기간에 맞춰 핵심부터 확인/);assert.match(node.content,/대규모 학습/);assert.match(node.content,/not consensus or proof/);assert.ok(!JSON.stringify(context).includes('private-storage-path'));
+});

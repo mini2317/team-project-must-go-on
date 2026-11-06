@@ -228,7 +228,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     if(shared)for(const n of [...nodes])if(n.decision?.status==='rejected'){nodes.splice(nodes.indexOf(n),1);for(let i=edges.length-1;i>=0;i--)if(edges[i].from===n.id||edges[i].to===n.id)edges.splice(i,1);}
   for(const n of nodes)if(opening.map?.workbench?.[n.id])n.workbench=opening.map.workbench[n.id];
   for(const [id,q] of Object.entries(opening.map?.questions||{}))if(q.status==='open'){
-    nodes.push({id,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:q.question,meetingId:q.meetingId,memo:{parentId:q.targetId||null},questionId:id});
+    nodes.push({id,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:q.question,meetingId:q.meetingId,...(q.source?{source:q.source}:{}),memo:{parentId:q.targetId||null},questionId:id});
     if(q.targetId&&nodes.some(n=>n.id===q.targetId))edges.push({from:q.targetId,to:id,memo:true});
   }
     return focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null);

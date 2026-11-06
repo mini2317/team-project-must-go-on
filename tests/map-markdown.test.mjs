@@ -25,3 +25,9 @@ test('a node with two parents is written once and names both, and a loop still g
   edges:[{from:'a',to:'s'},{from:'b',to:'s'},{from:'c1',to:'c2'},{from:'c2',to:'c1'}]});
  assert.equal(md.match(/해결법: S/g).length,1);assert.match(md,/해결법: S\n\n- 이어짐: \[1\]의 해결법, \[3\]의 해결법/);assert.match(md,/C1/);assert.match(md,/C2/);
 });
+
+test('current map and slide exports keep the selected reason without turning it into another graph claim',async()=>{
+ const {outlineMarkdown}=await import('../public/outline-markdown.mjs');
+ const reason={text:'시간이 부족해 기본 기능만 검토했다.',source:{label:'회의 문서'}},graph={nodes:[{id:'n',kind:'element',role:'solution',label:'해결법',content:'API를 연결한다',source:{reason}}],edges:[]};
+ const before=structuredClone(graph);assert.match(mapMarkdown(graph),/시간이 부족해 기본 기능만 검토했다/);assert.match(outlineMarkdown({sections:[{id:'s',title:'방향',nodeIds:['n']}]},graph),/선택 당시 내용/);assert.deepEqual(graph,before);
+});

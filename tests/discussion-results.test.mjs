@@ -42,3 +42,27 @@ test('model suggestions are only grounded excerpts with valid references and may
  assert.equal(checkedSuggestions([{kind:'question',role:null,targetId:'node:a',text:'B 성능을 확인하자'}],context)[0].quote,'B 성능을 확인하자');
  for(const r of [{kind:'add',role:'technology',targetId:null,text:'B를 확정했다'},{kind:'question',role:null,targetId:'outsider',text:'B 성능을 확인하자'}])assert.deepEqual(checkedSuggestions([r],context),[]);
 });
+
+test('a member selects an existing reason, keeps its snapshot through later source edits, and may remove it without making reasons required',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('남은 시간이 짧다.\n\n다음에는 성능을 확인한다.');
+ const result={...add('r','update','기본 API만 연결한다','node:s'),reason:{key:'notes:0',text:'남은 시간이 짧다.'}};
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result},'member')).meeting;
+ const reason=structuredClone(m.results.r.reason);assert.equal(reason.source.kind,'notes');assert.equal(reason.source.revision,1);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'기존 API를 사용한다');
+ f.notes('공동 문서를 나중에 고쳤다.');
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...result,text:'기본 API 하나만 연결한다'}},'member')).meeting;assert.deepEqual(m.results.r.reason,reason,'the confirmed snapshot is not silently replaced by current text');
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('r','update','기본 API 하나만 연결한다','node:s')},'member')).meeting;assert.deepEqual(m.results.r.reason,reason,'older clients do not erase the reason');
+ const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:2});
+ assert.deepEqual(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').source.reason,reason);assert.match(meetingMarkdown(done.meeting,[],{t:x=>x}),/남은 시간이 짧다/);
+ const old=structuredClone(done.meeting);m=(await f.call('discussions.start',{expectedRevision:done.meeting.revision,mapRevision:2,question:'다시 확인할까요?',method:'revisit'})).meeting;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('new','question','다른 방법도 가능한가?','node:s'),reason:{key:null,text:'성능은 아직 비교하지 않았다.'}}})).meeting;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('new','question','다른 방법도 가능한가?','node:s'),reason:null}})).meeting;assert.equal(m.results.new.reason,undefined);assert.deepEqual(f.read().openingMeetings[old.id],old);
+});
+
+test('reason sources are resolved in the member’s current project, reject forged/stale text and retain explicit unknowns',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('이번 주에는 작은 범위로 만든다.');
+ const send=reason=>f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('r','add','API 하나를 쓴다','node:s'),reason}});
+ for(const reason of [{key:'notes:0',text:'조작한 이유'},{key:'node:other-project-node',text:'비공개 정보'},{key:'notes:100',text:'없는 문서'},{key:null,text:' '},{key:null,text:'a'.repeat(4001)},{key:{},text:'x'},{key:null,text:'x',source:{kind:'notes'}}])await assert.rejects(send(reason));
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('r','add','x','node:s'),reason:{key:'notes:0',text:'이번 주에는 작은 범위로 만든다.'}}},'outsider'),/팀원/);
+ m=(await send({key:'notes:0',text:'이번 주에는 작은 범위로 만든다.'})).meeting;
+ assert.equal(m.results.r.reason.text,'이번 주에는 작은 범위로 만든다.');assert.equal(m.results.r.quote,'','a reason is not automatically the source of the result text');
+});

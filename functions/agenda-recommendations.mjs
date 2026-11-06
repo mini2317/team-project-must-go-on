@@ -5,6 +5,7 @@ import {runProgram} from './crisper-program.mjs';
 import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
 import {evidenceContent} from './evidence-types.mjs';
 import {KINEXIN,agendaDomain} from './project-types.mjs';
+import {workbenchMarkdown} from './workbench-ops.mjs';
 
 const shorten=(text,max=800)=>{text=String(text||'');return text.length>max?text.slice(0,max-24)+' [excerpt truncated]':text;};
 const subject=card=>agendaDomain(card)+':'+(card.scopeId?card.scopeId+':'+card.targetId:card.targetId||'project');
@@ -30,6 +31,11 @@ export function agendaContext(opening,cards,projectType){
   const ref=id=>branch.findIndex(n=>n.id===id),facts=branch.map((n,j)=>`${j}${n.id===card.targetId?' TARGET':n.id===scopeId?' SCOPE':''} [${nodeRole(n)}${n.temporary?', empty':''}]: ${shorten(n.content,180)}`),relations=graph.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>`${ref(e.from)} -> ${ref(e.to)} (${e.relation||'connected'})`);
   nodes.push({id,role:'agendaOption',content:shorten(`Discussion option: ${card.title}\nQuestion: ${card.question}\nTarget: ${card.targetId||'new problem definition'}\nScope: ${card.scopeId||''}\nDomain: ${agendaDomain(card)} - ${KINEXIN.recommendation.domains[agendaDomain(card)]}\n${card.semanticCheck==='training'?'Only applicable when this technology explicitly needs model training/fine-tuning.':card.semanticCheck==='reuse'?'Only applicable when this technology reuses an existing model, dataset or architecture.':''}`)});
   nodes.push({id:`state:${i}`,role:'branchContext',content:shorten([...facts,...relations].join('\n'))});edges.push({from:id,to:`state:${i}`,relation:'context'});
+  const reasoning=branch.flatMap(n=>{
+   const source=n.source,reason=source?.reason,worked=workbenchMarkdown(n.workbench);
+   return source?.question||reason?.text||worked.length?[`[${nodeRole(n)}] ${shorten(n.content,120)}\n${source?.question?'Discussed question: '+shorten(source.question,200)+'\n':''}${reason?.text?'Member-selected reason (snapshot at selection, not consensus or proof): '+shorten(reason.text,500)+'\n':''}${worked.length?'Team scope/comparison:\n'+worked.join('\n'):''}`]:[];
+  });
+  if(reasoning.length){nodes.push({id:`reasoning:${i}`,role:'decisionContext',content:shorten(reasoning.join('\n'),1600)});edges.push({from:id,to:`reasoning:${i}`,relation:'context'});}
   const sources=branch.flatMap(n=>(n.evidence||[]).map(e=>`Attached to ${ref(n.id)} [${e.material?.category?.kind||'unclassified'}]: ${evidenceContent(e.material||{})}${e.usage?'\nAuthor note: '+e.usage:''}`));
   if(sources.length){nodes.push({id:`materials:${i}`,role:'relatedMaterials',content:shorten(sources.join('\n'))});edges.push({from:id,to:`materials:${i}`,relation:'context'});}
  }
