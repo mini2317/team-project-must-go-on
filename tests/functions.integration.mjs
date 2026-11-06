@@ -571,7 +571,7 @@ test('a solution-and-effect sub-session runs as one agenda; judgment stays at pr
  const begin=async()=>{const v=await call(owner,'projects.get',{projectId});return (await call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))})).meeting;};
  let meeting=await begin();meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+meeting.candidates[0].id,status:'accepted',reason:''})).meeting;
  await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
- const view=await call(owner,'projects.get',{projectId}),cards=agendaCards(view.opening,'problem-solving').filter(c=>c.recommended);assert.equal(cards.length,1);const card=cards[0];assert.equal(card.subSession,'bridge-forward');
+ const view=await call(owner,'projects.get',{projectId}),cards=agendaCards(view.opening,'problem-solving').filter(c=>c.recommended&&c.fills);assert.equal(cards.length,1);const card=cards[0];assert.equal(card.subSession,'bridge-forward');
  const plan=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:view.opening.plan.revision,cardId:card.id,choice:'queued'})).plan;
  const {roundId}=await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:plan.revision,cardIds:[card.id]});
  const pair=formDraft(null,null,card);Object.assign(pair.fields,{solution:'회의 끝에 카드로 고른다',effect:'다음 회의 준비 시간이 준다'});pair.stage='ready';
@@ -1032,4 +1032,21 @@ test('a shared mind map: two members write it, each confirmed idea enters the me
  await call(owner,'meetings.finish',{projectId,roundId:v.opening.roundId,meetingId:m.id,expectedRevision:m.revision});
  const after=await call(owner,'projects.get',{projectId}),node=preparationGraph({...after.opening,answers:[],mappings:[]},'problem-solving').nodes.find(n=>n.role==='problem');
  assert.equal(node.content,'회의 시간이 길어요.');assert.equal(node.original,'회의가 길다');
+});
+
+
+test('capacity checks share a short answer without changing the map or forcing a meeting',async()=>{
+ const owner=await savedUser('capacityowner'),member=await savedUser('capacitymember'),outside=await savedUser('capacityoutside'),projectId=(await call(owner,'projects.create',{name:'기간 인원 확인',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ let m=(await call(owner,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'해결 방향 정하기',method:'compare'})).meeting;
+ m=(await call(owner,'discussions.result',{projectId,meetingId:m.id,expectedRevision:m.revision,result:{id:'plan',kind:'add',role:'solution',text:'참여자 20명 실험',quote:'',targetId:null}})).meeting;
+ await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:0});
+ const before=await call(owner,'projects.get',{projectId}),nodeId=m.results.plan.nodeId,input={projectId,nodeId,answer:'unknown',expectedRevision:before.opening.plan.revision,mapRevision:before.opening.map.revision,boardRevision:0};
+ await rejects(call(null,'agendas.capacity',input),'UNAUTHENTICATED');await rejects(call(member,'agendas.capacity',input),'PERMISSION_DENIED');await rejects(call(outside,'agendas.capacity',input),'PERMISSION_DENIED');await rejects(call(owner,'agendas.capacity',{...input,answer:'maybe'}),'INVALID_ARGUMENT');await rejects(call(owner,'agendas.capacity',{...input,mapRevision:0}),'FAILED_PRECONDITION');
+ const result=await call(owner,'agendas.capacity',input),after=await call(member,'projects.get',{projectId});
+ assert.equal(after.opening.plan.capacity[nodeId].answer,'unknown');assert.deepEqual(after.opening.map,before.opening.map);assert.deepEqual(after.opening.history,before.opening.history);assert.equal(after.opening.meeting.phase,'completed');
+ assert.equal((await (await live(member,`${projectId}/activity`)).json()).planRevision,result.plan.revision);
+ await rejects(call(owner,'agendas.capacity',{...input,answer:'yes'}),'FAILED_PRECONDITION');
+ await call(owner,'agendas.capacity',{...input,answer:'yes',expectedRevision:result.plan.revision});
+ assert.equal((await call(member,'projects.get',{projectId})).opening.plan.capacity[nodeId].answer,'yes');
 });

@@ -15,7 +15,7 @@ import {Timestamp} from 'firebase-admin/firestore';
 import {mergeOutline} from './outline-merge.mjs';
 import {mergeText} from './text-merge.mjs';
 import {sharedPreparation,FORM_SCHEMA,agendaRoles,agendaModes,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,FORM_TOPOLOGY,formItems,isProblemTopology,AGENDA_SCHEMA,isPreparationSchema,formPreparationItems,missingPreparation,sharedPreparationReady,isSolutionTopology} from './project-types.mjs';
-import {preparationCards} from './agendas.mjs';
+import {preparationCards,capacityChecks} from './agendas.mjs';
 import {reviewRelations,decidedAt} from './relation-reviews.mjs';
 import {mindmapInput,MINDMAP_ROLES} from './mindmap-method.mjs';
 import {preparationGraph} from './preparation-graph.mjs';
@@ -32,7 +32,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','slides.classify','links.preview','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -544,6 +544,21 @@ async function executeWorkspace(request,db,services={}) {
       meetingSize(project,update);tx.update(ref,update);return {meeting,phase:meeting.phase==='completed'?'planning':'active',...(action==='problems.finish'?{map:mapState({...project,...update}),sharedRevision:update.openingSharedRevision}:{})};
     });
   }
+  if(action==='agendas.capacity'){
+    object(input,['projectId','nodeId','answer','expectedRevision','mapRevision','boardRevision']);
+    if(!['yes','no','unknown'].includes(input.answer)||typeof input.nodeId!=='string'||input.nodeId.length>300||[input.expectedRevision,input.mapRevision,input.boardRevision].some(v=>!Number.isSafeInteger(v)||v<0))error('invalid-argument','기간과 인원 확인 내용을 골라 주세요.');
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      if(project.ownerId!==uid)error('permission-denied','소유자만 팀의 확인 내용을 바꿀 수 있어요.');
+      const plan=project.agendaPlan||{revision:0,choices:{}};
+      if(plan.revision!==input.expectedRevision||(project.mapRevision||0)!==input.mapRevision||(project.board?.revision||0)!==input.boardRevision||project.openingMeeting?.phase==='active')error('failed-precondition','맵이나 일정이 바뀌었어요. 다시 확인해 주세요.');
+      const check=capacityChecks({sharedMappings:Object.values(project.openingSharedMappings||{}),map:mapState(project),board:project.board},project.projectType).find(c=>c.id===input.nodeId);
+      if(!check)error('invalid-argument','확인할 해결법이나 검증 방법을 골라 주세요.');
+      const now=Date.now(),nextPlan={...plan,revision:plan.revision+1,capacity:{...plan.capacity,[check.id]:{basis:check.basis,answer:input.answer,by:uid,updatedAt:now}}},update={agendaPlan:nextPlan,agendaRecommendations:null,updatedAt:now};
+      meetingSize(project,update);tx.update(ref,update);return {plan:nextPlan};
+    });
+  }
   if(action==='agendas.scope'){
     object(input,['projectId','cardId','expectedRevision','modes','method']);if(typeof input.cardId!=='string'||input.cardId.length>300||!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','준비 범위를 확인해 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
@@ -735,7 +750,7 @@ async function executeWorkspace(request,db,services={}) {
 // Only shared preparation and meeting/map outcomes enter the live copy; personal answers never do.
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
- if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','problems.start','problems.choose','problems.finish','agendas.scope'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
+ if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','problems.start','problems.choose','problems.finish','agendas.scope','agendas.capacity'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
 

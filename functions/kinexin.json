@@ -98,6 +98,10 @@
       "technology": {
         "title": "기술 가능성 확인",
         "question": "주어진 조건에서 이 기술을 구현할 수 있는지 어떻게 확인할까요?"
+      },
+      "benefit": {
+        "title": "제공하는 변화 확인하기",
+        "question": "사용자에게 제공하는 변화를 무엇으로 확인하고 비교할까요?"
       }
     },
     "icon": "check",
@@ -381,9 +385,13 @@
       "prerequisite": {
         "label": "목표를 준비할 선행 판단이 비어 있음",
         "source": "structure"
+      },
+      "review": {
+        "label": "현재 판단에서 확인 방법이나 비교할 내용이 아직 정리되지 않음",
+        "source": "structure"
       }
     },
-    "version": 7
+    "version": 8
   },
   "claims": [
     {

@@ -11,7 +11,7 @@ const subject=card=>agendaDomain(card)+':'+(card.scopeId?card.scopeId+':'+card.t
 const priority=(card,technologyParents)=>card.fills?0:card.main&&card.targetId&&!technologyParents.has(card.targetId)?1:card.semanticCheck?2:card.id.startsWith('verify:')?3:card.main?5:4;
 export function agendaCandidates(opening,projectType){
  const graph=preparationGraph(opening,projectType),roles=new Map(graph.nodes.map(n=>[n.id,nodeRole(n)])),technologyParents=new Set(graph.edges.filter(e=>roles.get(e.to)==='technology').map(e=>e.from));
- const cards=agendaCards({...opening,agendaRecommendations:null},projectType).filter(c=>!c.id.startsWith('memo:')&&opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id)));
+ const cards=agendaCards({...opening,agendaRecommendations:null},projectType).filter(c=>!c.id.startsWith('memo:')&&opening.plan?.choices?.[c.id]!=='queued'&&!(c.reviewPrompt&&opening.plan?.choices?.[c.id]==='deferred')&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id)));
  return cards.sort((a,b)=>(b.goal?.rank||0)-(a.goal?.rank||0)||priority(a,technologyParents)-priority(b,technologyParents)||a.id.localeCompare(b.id));
 }
 // Each option gets its own branch context. Shared technologies never import another solution's reasons.
@@ -61,7 +61,7 @@ export function agendaProgram(cards){
   })
  ]};
 }
-const reason=c=>c.scheduleTrigger?'다가오는 발표나 제출을 준비할 문서 구성이 아직 없어요.':c.fills?'아직 정리하지 않은 내용이 있어, 이어서 함께 이야기할 수 있어요.':c.action==='outline'?'채택한 내용을 발표와 보고서의 주장과 근거 순서로 정리할 수 있어요.':c.semanticCheck==='training'?'학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.':c.semanticCheck==='reuse'?'기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.':c.id.startsWith('verify:')?'이 판단을 확인할 방법이 아직 정리되지 않았어요.':c.main&&c.targetId?'해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.':'현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.';
+const reason=c=>c.reviewPrompt==='field'?'문제를 정한 뒤, 실제 사용자나 현장에서 확인할 방법을 함께 정해 보세요.':c.reviewPrompt==='evaluation'?'실험에 시간을 쓰기 전에 무엇을 측정하고 무엇과 비교할지 정해 보세요.':c.reviewPrompt==='difference'?'구현을 구체화하기 전에 기존 방식과 다른 부분을 비교해 보세요.':c.scheduleTrigger?'다가오는 발표나 제출을 준비할 문서 구성이 아직 없어요.':c.fills?'아직 정리하지 않은 내용이 있어, 이어서 함께 이야기할 수 있어요.':c.action==='outline'?'채택한 내용을 발표와 보고서의 주장과 근거 순서로 정리할 수 있어요.':c.semanticCheck==='training'?'학습에 필요한 데이터 확보 계획을 확인할 필요가 있어요.':c.semanticCheck==='reuse'?'기존 기술을 활용해 더하는 가치를 구분할 필요가 있어요.':c.id.startsWith('verify:')?'이 판단을 확인할 방법이 아직 정리되지 않았어요.':c.main&&c.targetId?'해결법의 구현과 사용 흐름을 더 구체화할 수 있어요.':'현재 방향에서 아직 다루지 않은 내용을 검토할 수 있어요.';
 // Three criteria, each 0–1, weighted by the team on the triangle (percent, summing to 100). No hidden bonuses:
 // 목표 = share of the active goal's unmet conditions this discussion fills or unblocks; 마감 = how close that goal's date is
 // (28 days or more = 0, the day itself = 1), only for discussions tied to the goal; 필요 = Jev's need × not yet covered (empty slots 1).
@@ -96,7 +96,7 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
  while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
  const window=selected.slice(offset,offset+16),basis=c=>structuralAgenda(c,graph,opening),goal=activeGoal(opening,projectType),options=[],batches=[];
- const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
+ const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!!c.reviewPrompt||!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
  const blockedComposition=c=>c.action==='outline'?compositionEligibility(opening,graph,goal):null;
  const evaluate=(c,facts,origin,score)=>{const blocked=blockedComposition(c),checks={...observed(c),...facts,...(blocked?{[blocked]:false}:{})};return {...c,origin,reason:reason(c),score,parts:recommendationParts(c,score),group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
  for(const c of window.filter(c=>basis(c)||!observed(c).goal||blockedComposition(c)))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));

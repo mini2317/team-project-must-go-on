@@ -914,7 +914,7 @@ test('several agendas show one preparation at a time and the owner can start onc
 });
 test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',phase:'planning',answers:[],sharedMappings:[candidate],meeting:{id:'m',phase:'completed'},plan:{revision:2,choices:{}}},cards=agendaCards(opening,'problem-solving').filter(c=>!c.main&&!c.directOnly).slice(0,2);opening.plan.choices=Object.fromEntries(cards.map(c=>[c.id,'queued']));
- const f=await projectFixture(opening,'owner',{call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀원들과 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀원들과 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
 });
 
 test('legacy deferred content is retained in the live map without creating deferred review agendas',()=>{
@@ -955,7 +955,7 @@ test('meetings allow filling but hide deletion, while historical removals still 
  assert.ok(graph.nodes.find(n=>n.id===importance)?.temporary,'a removed middle node becomes a gap');assert.ok(graph.edges.some(e=>e.from===problem&&e.to===importance));assert.ok(graph.edges.some(e=>e.from===importance&&e.to===slot));
  const kept=meetingGraph(meeting,{keepRemoved:true}).nodes.find(n=>n.id===importance);assert.equal(kept.removed.content,'피해','records keep the removed node, marked');
  const shared={schema:'purpose-v1',answers:[],sharedMappings:[{...c,decision:{status:'accepted'},edits:meeting.edits,removals:meeting.removals,requirements:meeting.requirements}]},map=openingGraph(shared,'problem-solving');
- assert.equal(map.nodes.find(n=>n.id===slot).decision.status,'accepted','a filled slot follows the proposal decision');assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(!agendaCards(shared,'problem-solving').some(card=>!card.main&&!card.directOnly&&card.targetId===slot),'a filled slot is no longer an agenda');
+ assert.equal(map.nodes.find(n=>n.id===slot).decision.status,'accepted','a filled slot follows the proposal decision');assert.ok(map.nodes.find(n=>n.id===importance)?.temporary);assert.ok(!agendaCards(shared,'problem-solving').some(card=>card.fills&&card.targetId===slot),'a filled slot is no longer an agenda');
  const t=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,base={members:[{uid:'one',name:'작성자'}],uid:'one',drafts:{},t,esc:String,icon:x=>x};
  assert.match(renderMeeting({...base,meeting:{...meeting,edits:{},removals:{}},owner:true,selected:slot}),/data-workspace-action="meeting-fill" data-id="gap:purpose:c:solution"/);
  assert.doesNotMatch(renderMeeting({...base,meeting,owner:true,selected:effect}),/meeting-remove/);
@@ -1068,13 +1068,13 @@ test('copy buttons keep their label and briefly switch the icon and color after 
 
 test('sub-sessions are chosen by the shape of the hole and read their neighbors into the question',()=>{
  const mk=fields=>{const d=formDraft();Object.assign(d.fields,fields);d.stage='ready';const s=formSubmission(d);return {schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation,requirements:{items:{...formPreparationItems(),importance:'optional',effect:'optional'}},decision:{status:'accepted'}}]};};
- const asked=fields=>agendaCards(mk(fields),'problem-solving').filter(c=>c.recommended),fill=c=>c.question.replace(/\{(\w+)\}/g,(_,k)=>c.questionValues[k]);
+ const asked=fields=>agendaCards(mk(fields),'problem-solving').filter(c=>c.recommended&&c.fills),fill=c=>c.question.replace(/\{(\w+)\}/g,(_,k)=>c.questionValues[k]);
  const pair=asked({problem:'안건을 정하기 어렵다',importance:'같은 얘기를 반복한다'});assert.equal(pair.length,1,'solution and effect are one sub-session, not two cards');
  assert.equal(pair[0].subSession,'bridge-forward');assert.deepEqual(pair[0].roles,['solution','effect']);assert.deepEqual(pair[0].targetIds,['gap:purpose:a:solution','gap:purpose:a:effect']);assert.deepEqual(pair[0].modes,{solution:'required',effect:'optional'});assert.match(fill(pair[0]),/‘안건을 정하기 어렵다’라는 문제/);
  const effect=asked({problem:'P',importance:'반복',solution:'카드로 고른다'});assert.equal(effect[0].subSession,'effect-check');assert.equal(effect[0].id,'gap:gap:purpose:a:effect','single-slot shapes keep their card id');assert.match(fill(effect[0]),/‘카드로 고른다’라는 방법으로 ‘P’라는 문제/);
  assert.equal(asked({problem:'P',importance:'반복',effect:'시간 절약'})[0].subSession,'bridge');assert.equal(asked({problem:'문제',solution:'S',effect:'E'})[0].subSession,'need-check');
  const deferred=mk({problem:'P',importance:'I',solution:'S',effect:'E'});deferred.sharedMappings[0].nodeDecisions={'purpose:a:effect:2':{status:'deferred',reason:'수치 없음'}};
- const revisit=agendaCards(deferred,'problem-solving').filter(c=>c.recommended);assert.equal(revisit.length,0);
+ const revisit=agendaCards(deferred,'problem-solving').filter(c=>c.recommended&&c.fills);assert.equal(revisit.length,0);
 });
 
 test('a pair answer fills both slots as one path; leaving the effect empty hands over to the effect check',()=>{

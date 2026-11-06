@@ -23,11 +23,13 @@
   "placement": {
     "problem": "up",
     "effect": "up",
-    "technology": "up"
+    "technology": "up",
+    "benefit": "up"
   },
   "attachesTo": [
     "problem",
     "effect",
-    "technology"
+    "technology",
+    "benefit"
   ]
 }
