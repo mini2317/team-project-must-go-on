@@ -33,7 +33,7 @@ export function agendaContext(opening,cards,projectType){
   nodes.push({id:`state:${i}`,role:'branchContext',content:shorten([...facts,...relations].join('\n'))});edges.push({from:id,to:`state:${i}`,relation:'context'});
   const reasoning=branch.flatMap(n=>{
    const source=n.source,reason=source?.reason,worked=workbenchMarkdown(n.workbench);
-   return source?.question||reason?.text||worked.length?[`[${nodeRole(n)}] ${shorten(n.content,120)}\n${source?.question?'Discussed question: '+shorten(source.question,200)+'\n':''}${reason?.text?'Team-confirmed reason (snapshot at selection, not proof): '+shorten(reason.text,500)+'\n':''}${worked.length?'Team scope/comparison:\n'+worked.join('\n'):''}`]:[];
+   return source?.question||reason?.text||worked.length?[`[${nodeRole(n)}] ${shorten(n.content,120)}\n${source?.question?'Discussed question: '+shorten(source.question,200)+'\n':''}${reason?.text?'Member-selected reason (snapshot at selection, not consensus or proof): '+shorten(reason.text,500)+'\n':''}${worked.length?'Team scope/comparison:\n'+worked.join('\n'):''}`]:[];
   });
   if(reasoning.length){nodes.push({id:`reasoning:${i}`,role:'decisionContext',content:shorten(reasoning.join('\n'),1600)});edges.push({from:id,to:`reasoning:${i}`,relation:'context'});}
   const sources=branch.flatMap(n=>(n.evidence||[]).map(e=>`Attached to ${ref(n.id)} [${e.material?.category?.kind||'unclassified'}]: ${evidenceContent(e.material||{})}${e.usage?'\nAuthor note: '+e.usage:''}`));
