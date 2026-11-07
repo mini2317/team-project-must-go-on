@@ -149,7 +149,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
   const node=model.nodes.find(n=>n.id===selected),decision=node?.record?.decision;
   const candidate=node&&history.flatMap(m=>m.candidates).find(c=>c.id===node.candidateId),ordinal=candidate?meeting.candidates.findIndex(c=>c.id===candidate.id):-1;
   const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
-  const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=Object.entries(statuses).map(([status,label])=>`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${judged.filter(n=>n.decision.status===status).length}</strong></li>`).join('');
+  const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=Object.entries(statuses).filter(([status])=>status!=='alternative').map(([status,label])=>`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${judged.filter(n=>n.decision.status===status).length}</strong></li>`).join('');
   const reasons=[...new Set(meeting.candidates.map(c=>meeting.decisions['purpose:'+c.id]?.reason).filter(Boolean))];
   const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['graph','노드로 보기'],['minutes','회의록'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   let body;

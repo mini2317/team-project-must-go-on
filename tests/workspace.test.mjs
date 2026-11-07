@@ -1711,3 +1711,8 @@ test('preparation toolbar groups agenda and scope actions, and a member sees a n
  const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
  const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start" >회의 시작/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
 });
+
+test('empty difference slots disappear while written difference claims and other slots stay',()=>{
+ const model={nodes:[{id:'p',role:'solution',content:'방법'},{id:'empty',role:'difference',temporary:true},{id:'written',role:'difference',content:'기존과 다른 점'},{id:'effect',role:'effect',temporary:true}],edges:[{from:'p',to:'empty'},{from:'p',to:'written'},{from:'p',to:'effect'}]};
+ dedupeGaps(model);assert.deepEqual(model.nodes.map(n=>n.id),['p','written','effect']);assert.ok(model.edges.every(e=>e.to!=='empty'));
+});

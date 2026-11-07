@@ -53,8 +53,8 @@ export function dedupeGaps(model){
   const place=id=>`${model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from).sort()}>${model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to).sort()}`;
   const filling=new Set(model.nodes.map(n=>n.fillTarget??n.agenda?.targetId).filter(Boolean)),taken=new Set(model.nodes.filter(n=>!n.temporary&&n.kind!=='memo').map(n=>`${nodeRole(n)}|${place(n.id)}`));
   for(const node of model.nodes.filter(n=>n.temporary)){
-    const at=place(node.id),key=`${nodeRole(node)}|${at}`;if(at==='>'||filling.has(node.id))continue;
-    if(!taken.has(key)){taken.add(key);continue;}
+    const at=place(node.id),key=`${nodeRole(node)}|${at}`;
+    if(nodeRole(node)!=='difference'){if(at==='>'||filling.has(node.id))continue;if(!taken.has(key)){taken.add(key);continue;}}
     for(let i=model.edges.length-1;i>=0;i--)if(model.edges[i].from===node.id||model.edges[i].to===node.id)model.edges.splice(i,1);
     for(const memo of model.nodes.filter(n=>n.kind==='memo'&&n.memo?.parentId===node.id))memo.memo={...memo.memo,parentId:null};
     model.nodes.splice(model.nodes.indexOf(node),1);
