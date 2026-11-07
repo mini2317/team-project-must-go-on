@@ -1315,11 +1315,11 @@ test('the delete dialog keeps its node card while connections use compact labele
  await f.click('links-toggle');assert.match(f.app.innerHTML,/aria-expanded="false"/);assert.doesNotMatch(f.app.innerHTML,/class="link-row"/);
  await f.click('map-remove',undefined,solution);assert.match(f.app.innerHTML,/<dialog class="remove-dialog"[\s\S]*<div class="cloud-map-node element role-solution static-node">[\s\S]*<p>방법<\/p>/);assert.doesNotMatch(f.app.innerHTML,/빈칸으로 남아요/);
 });
-test('agenda tabs close with a small ×: at once when nothing is written, after one question otherwise',async()=>{
+test('preparation rail cards close with a small ×: at once when nothing is written, after one question otherwise',async()=>{
  const agendas=[{id:'one',role:'solution',title:'첫 안건',question:'첫 질문',source:'첫 문제'},{id:'two',role:'solution',title:'둘째 안건',question:'둘째 질문',source:'둘째 문제'}],sent=[];
  const opening={schema:'purpose-v1',phase:'active',roundId:'a'.repeat(24),agendas,agenda:agendas[0],requirements:{items:{solution:'required'}},answers:[],mappings:[],preparations:[{uid:'member',proposalId:'p',agendaId:'one',stage:'write',revision:1}]};
  const f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent.push(JSON.parse(JSON.stringify({action,input})));return {agenda:agendas[0],agendas:[agendas[0]],requirements:{items:{solution:'required'},revision:2},plan:{revision:1,choices:{two:'deferred'}}};}});
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/class="agenda-strip"[\s\S]*첫 안건[\s\S]*data-workspace-action="agenda-drop" data-id="one"[\s\S]*data-workspace-action="agenda-drop" data-id="two"/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/class="preparation-agendas agenda-rail"[\s\S]*첫 안건[\s\S]*data-workspace-action="agenda-drop" data-id="one"[\s\S]*data-workspace-action="agenda-drop" data-id="two"/);
  await f.click('agenda-drop',undefined,'one');assert.match(f.app.innerHTML,/이 안건을 뺄까요\?/);assert.equal(sent.length,0,'someone wrote for it: asks first');await f.click('agenda-drop-cancel');assert.doesNotMatch(f.app.innerHTML,/이 안건을 뺄까요/);
  await f.click('agenda-drop',undefined,'two');assert.deepEqual(sent[0],{action:'agendas.drop',input:{projectId:'project',roundId:'a'.repeat(24),agendaId:'two'}});assert.doesNotMatch(f.app.innerHTML,/class="agenda-strip"/,'one agenda left: no tabs to close');
 });
@@ -1715,4 +1715,11 @@ test('preparation toolbar groups agenda and scope actions, and a member sees a n
 test('empty difference slots disappear while written difference claims and other slots stay',()=>{
  const model={nodes:[{id:'p',role:'solution',content:'방법'},{id:'empty',role:'difference',temporary:true},{id:'written',role:'difference',content:'기존과 다른 점'},{id:'effect',role:'effect',temporary:true}],edges:[{from:'p',to:'empty'},{from:'p',to:'written'},{from:'p',to:'effect'}]};
  dedupeGaps(model);assert.deepEqual(model.nodes.map(n=>n.id),['p','written','effect']);assert.ok(model.edges.every(e=>e.to!=='empty'));
+});
+
+test('preparation topics live in the left flow and no mind-map choice is offered',async()=>{
+ const agendas=[{id:'a',title:'문제정의',role:'problem',source:'첫 문제'},{id:'b',title:'효과 검증',role:'verification',source:'기대 변화'}],opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],agendas,agenda:agendas[0],requirements:{items:{problem:'required'}}};
+ const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/discussion-flow[\s\S]*agenda-rail[\s\S]*<\/aside><div class="discussion-content">/);assert.doesNotMatch(f.app.innerHTML,/class="agenda-strip"/);await f.click('preparation-agenda',undefined,'b');assert.match(f.app.innerHTML,/aria-current="page" data-workspace-action="preparation-agenda" data-id="b"/);
+ for(const method of ['form','mindmap']){const initial=await projectFixture({schema:'purpose-v1',phase:'preparing',answers:[],mappings:[],requirements:{items:formPreparationItems(),method}},'member',{projectType:'problem-solving'});await initial.click('project-tab','sessions');assert.doesNotMatch(initial.app.innerHTML,/마인드맵으로 적기|method-option|scope-method/);assert.match(initial.app.innerHTML,new RegExp('type="hidden" name="prep-method" value="'+method+'"'));}
 });
