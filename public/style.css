@@ -2257,3 +2257,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .workspace-project:has(.meeting-workspace) .workspace-page-content{max-width:none;width:100%;padding:16px}.meeting-entry{margin:0 0 20px}.meeting-workspace .meeting-fixed-actions .primary{min-height:46px}
 
 .document-writer .ProseMirror .is-empty-block::before{content:attr(data-hint);position:absolute;color:#929db2;pointer-events:none;font-size:inherit;font-weight:inherit;line-height:inherit}
+/* Reading a saved node still works after its old inspector became the meeting document. */
+.meeting-workspace .cloud-map-node.is-context[aria-pressed="true"] .node-prose>[data-node-preview-source]{display:block;max-height:240px;overflow:auto}
