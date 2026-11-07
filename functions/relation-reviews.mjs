@@ -21,6 +21,8 @@ const changedAt=(node,opening)=>opening.map?.edits?.[node.id]?.content!==undefin
 const day=ms=>{const d=new Date(ms);return `${d.getMonth()+1}/${d.getDate()}`;};
 
 export const JUDGED=['changed','parallel'];
+// D225: off in the MVP (no agenda cards, no Jev checks). Turn on only with a basis for the rules.
+export const RELATION_REVIEWS=false;
 export function reviewRelations(opening,graph,{pending=false}={}){
   const nodes=graph.nodes.filter(real),byId=new Map(nodes.map(n=>[n.id,n])),edges=graph.edges.filter(e=>!e.memo&&!e.temporary&&byId.has(e.from)&&byId.has(e.to));
   const kept=opening.map?.reviews||{},judged=opening.map?.reviewChecks||{},found=[];

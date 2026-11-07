@@ -2,7 +2,6 @@ import {isDiscussion} from '../functions/discussion-results.mjs';
 import {discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
 import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {mapMarkdown} from './map-markdown.mjs';
-import {reviewRelations} from '../functions/relation-reviews.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {presentationQuestions,unansweredQuestions} from './presentation-questions.mjs';
@@ -332,14 +331,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const ready=plan.drafts.every((d,i)=>adding.texts[i]?.trim());
     return `<aside class="cloud-map-inspector add-panel">${head}<p>${t(adding.mode==='link'?'맵의 반투명 노드에 사이에 들어갈 내용을 적어 주세요.':adding.mode==='sibling'?'같은 연결로 하나 더 만들어요. 반투명 노드에 내용을 적어 주세요.':'반투명 노드에 내용을 적어 주세요.')}</p><footer class="add-actions"><button type="button" data-workspace-action="node-add-cancel">${t('취소')}</button><button type="button" class="primary" data-workspace-action="node-add-save" ${ready?'':'disabled'}>${t('추가하기')}</button></footer></aside>`;
   }
-  // 관계 검토 (D216): rule candidates no one has judged yet go to Jev once per set; the map shows the ones Jev judged worth
-  // another look when the answer arrives. A failed or empty answer is not retried for the same set.
-  let relationsAsked='';
-  function checkRelations(){
-    if(!opening?.map||!state?.user||!project)return;const pending=reviewRelations(opening,sharedGraph(opening,project.projectType),{pending:true}),key=pending.map(r=>r.id+':'+r.fingerprint).join('|');
-    if(!pending.length||key===relationsAsked)return;relationsAsked=key;const version=epoch;
-    call('relations.check',{projectId:project.id}).then(result=>{if(version!==epoch||!result?.map)return;opening.map=result.map;if(result.remaining&&result.remaining<pending.length)relationsAsked='';if(projectTab==='ideas'&&!adding&&!mapEditing&&!rebutting&&!memoLinking)renderProject();}).catch(()=>{});
-  }
   // The idea map written out as Markdown (read only), for reading the team's state or pasting it into a prompt.
   function mapDocument(){
     const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open')),graph=sharedGraph(opening,project.projectType),relations=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[];
@@ -353,7 +344,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const viewSwitch=documentView?`<div class="map-view-switch${switched?` is-switching to-${mapView}`:''}" data-view="${mapView}" role="tablist" aria-label="${t('맵 보기 방식')}">${[['nodes','map','노드'],['markdown','file','Markdown']].map(([id,symbol,label])=>`<button type="button" role="tab" aria-selected="${mapView===id}" data-workspace-action="map-view" data-id="${id}">${icon(symbol)} ${t(label)}</button>`).join('')}</div>`:'';
     if(documentView&&mapView==='markdown')return `<section class="cloud-ideas figma-canvas map-markdown-view"><div class="cloud-map-layout"><section class="cloud-map-frame">${viewSwitch}<div class="map-markdown${switched?' is-entering':''}"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></div></section></div></section>`;
     // Relations between past decisions that need another look (D214), computed once per map render.
-    const relationCards=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[],relationsOf=id=>relationCards.filter(c=>c.targetId===id);if(shared)setTimeout(checkRelations);
+    const relationCards=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[],relationsOf=id=>relationCards.filter(c=>c.targetId===id);
     const plain=graph.base||graph,pickable=memoLinking?new Set(memoParents(plain,memoLinking).map(n=>n.id)):adding?.mode==='retarget'?new Set(plain.nodes.filter(n=>retargetable(plain,adding.edge,adding.keep,n.id)).map(n=>n.id)):adding?.mode==='pick'||adding?.mode==='link'?new Set(plain.nodes.filter(n=>linkPlan(plain,adding.from,n.id)).map(n=>n.id)):null;
     const cards=graph.nodes.map(n=>{
       if(n.rejectedPreview)return `<button type="button" class="cloud-map-node rejected-preview role-${esc(n.role||'')}" data-cloud-node="${esc(n.id)}" data-workspace-action="rejected-node" data-id="${esc(n.id)}" aria-pressed="${n.id===graphSelection}"><span>${icon(nodeIcon(n))} ${t(n.label||'제안')} / ${t('제외')}</span><strong>${esc(nodeDescription(n))}</strong></button>`;
