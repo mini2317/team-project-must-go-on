@@ -1,10 +1,10 @@
-import {HISTRON,AGENDA_ITEMS,KINEXIN} from './project-types.mjs';
-import {linkPlan,nodeRole} from './crisper.mjs';
+import {NODE_TYPES,AGENDA_ITEMS,DISCUSSION_CATALOG} from './project-types.mjs';
+import {linkPlan,nodeRole} from './graph-rules.mjs';
 import {workbenchMarkdown} from './workbench-ops.mjs';
 import {evidenceContent} from './evidence-types.mjs';
-export const DISCUSSION_SCHEMA=KINEXIN.collaboration.schema;
-export const DISCUSSION_METHODS=KINEXIN.collaboration.methods;
-export const OUTCOME_ROLES=AGENDA_ITEMS.filter(x=>x.id!=='evidence'&&HISTRON.nodes[x.id]).map(x=>({id:x.id,label:HISTRON.nodes[x.id]?.label||x.label}));
+export const DISCUSSION_SCHEMA=DISCUSSION_CATALOG.collaboration.schema;
+export const DISCUSSION_METHODS=DISCUSSION_CATALOG.collaboration.methods;
+export const OUTCOME_ROLES=AGENDA_ITEMS.filter(x=>x.id!=='evidence'&&NODE_TYPES.nodes[x.id]).map(x=>({id:x.id,label:NODE_TYPES.nodes[x.id]?.label||x.label}));
 export const isDiscussion=m=>m?.schema===DISCUSSION_SCHEMA;
 // Only published project context and the current shared document are selectable; choosing a source never proves it true.
 export function discussionSources(graph,{notes='',notesRevision=0,board={},mapRevision=0}={}){
@@ -33,7 +33,7 @@ export function discussionGraph(meeting,graph){
  for(const r of Object.values(meeting.results||{})){
   const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{})};
   if(r.kind==='update'){const n=model.nodes.find(n=>n.id===r.targetId);if(n){n.content=r.text;n.source=source;n.outcome=r.id;n.uid=r.by;n.context=false;}}
-  if(r.kind==='add'){model.nodes.push({id:r.nodeId,kind:'element',role:r.role,label:HISTRON.nodes[r.role]?.label||r.role,content:r.text,meetingId:meeting.id,uid:r.by,source,outcome:r.id,added:true});if(r.connection)model.edges.push({...r.connection});}
+  if(r.kind==='add'){model.nodes.push({id:r.nodeId,kind:'element',role:r.role,label:NODE_TYPES.nodes[r.role]?.label||r.role,content:r.text,meetingId:meeting.id,uid:r.by,source,outcome:r.id,added:true});if(r.connection)model.edges.push({...r.connection});}
   if(r.kind==='question') {model.nodes.push({id:r.nodeId,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:r.text,memo:{parentId:r.targetId||null},meetingId:meeting.id,uid:r.by,source,outcome:r.id});if(r.targetId)model.edges.push({from:r.targetId,to:r.nodeId,memo:true});}
  }
  return model;
@@ -42,6 +42,6 @@ export function discussionMarkdown(m,t=x=>x){
  const kind={add:'새 판단',update:'기존 판단 수정',question:'다음에 확인할 질문'};
  return ['# '+m.question,'',...Object.values(m.results||{}).flatMap(r=>{
   const target=m.resultGraph?.nodes.find(n=>n.id===r.targetId);
-  return ['## '+t(kind[r.kind])+(r.kind==='add'?' / '+t(HISTRON.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 판단')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
+  return ['## '+t(kind[r.kind])+(r.kind==='add'?' / '+t(NODE_TYPES.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 판단')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
  }),...(m.document?.trim()?['## '+t('회의 문서'),'',m.document]:[])].join('\n');
 }

@@ -1,10 +1,10 @@
 import {activeGoal} from './goal-planning.mjs';
 import {agendaCards,structuralAgenda,compositionEligibility} from './agendas.mjs';
 import {preparationGraph,nodeRole} from './preparation-graph.mjs';
-import {runProgram} from './crisper-program.mjs';
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {runProgram} from './graph-programs.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 import {evidenceContent} from './evidence-types.mjs';
-import {KINEXIN,agendaDomain} from './project-types.mjs';
+import {DISCUSSION_CATALOG,agendaDomain} from './project-types.mjs';
 import {workbenchMarkdown} from './workbench-ops.mjs';
 
 const shorten=(text,max=800)=>{text=String(text||'');return text.length>max?text.slice(0,max-24)+' [excerpt truncated]':text;};
@@ -29,7 +29,7 @@ export function agendaContext(opening,cards,projectType){
   const answerRoles=card.role==='contribution'?['contribution','difference']:card.role==='verification'?['verification','criterion','result']:card.main&&card.targetId?['mechanism','technology','technologyReason','difference','flow','benefit','effect']:[card.role];
   const order=n=>n.id===card.targetId?0:answerRoles.includes(nodeRole(n))&&!n.temporary?1:n.id===scopeId?2:3;branch.sort((a,b)=>order(a)-order(b));
   const ref=id=>branch.findIndex(n=>n.id===id),facts=branch.map((n,j)=>`${j}${n.id===card.targetId?' TARGET':n.id===scopeId?' SCOPE':''} [${nodeRole(n)}${n.temporary?', empty':''}]: ${shorten(n.content,180)}`),relations=graph.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>`${ref(e.from)} -> ${ref(e.to)} (${e.relation||'connected'})`);
-  nodes.push({id,role:'agendaOption',content:shorten(`Discussion option: ${card.title}\nQuestion: ${card.question}\nTarget: ${card.targetId||'new problem definition'}\nScope: ${card.scopeId||''}\nDomain: ${agendaDomain(card)} - ${KINEXIN.recommendation.domains[agendaDomain(card)]}\n${card.semanticCheck==='training'?'Only applicable when this technology explicitly needs model training/fine-tuning.':card.semanticCheck==='reuse'?'Only applicable when this technology reuses an existing model, dataset or architecture.':''}`)});
+  nodes.push({id,role:'agendaOption',content:shorten(`Discussion option: ${card.title}\nQuestion: ${card.question}\nTarget: ${card.targetId||'new problem definition'}\nScope: ${card.scopeId||''}\nDomain: ${agendaDomain(card)} - ${DISCUSSION_CATALOG.recommendation.domains[agendaDomain(card)]}\n${card.semanticCheck==='training'?'Only applicable when this technology explicitly needs model training/fine-tuning.':card.semanticCheck==='reuse'?'Only applicable when this technology reuses an existing model, dataset or architecture.':''}`)});
   nodes.push({id:`state:${i}`,role:'branchContext',content:shorten([...facts,...relations].join('\n'))});edges.push({from:id,to:`state:${i}`,relation:'context'});
   const reasoning=branch.flatMap(n=>{
    const source=n.source,reason=source?.reason,worked=workbenchMarkdown(n.workbench);
@@ -58,7 +58,7 @@ export function agendaProgram(cards){
   questions[`needed${i}`]={ask:`Does option:${i} address a concrete unresolved need in its declared domain? Do not decide deadline feasibility or estimate resource costs; the application handles dates and confirmed constraints. Use ONLY its own branch, shared decisions, document structure, the stated preparation goal, recent completed discussions and already planned topics. Interpret a custom goal for subject relevance only, never as a duration or deadline feasibility judgment. Observe the applicability condition. Reopening a generic discussion requires a concrete new need. Do not treat materials or a team choice as proof of correctness. Use uncertainty when context is insufficient.`,yes:'A specific relevant issue remains in this domain.',no:'The option is unrelated, redundant or semantically inapplicable.'};
   questions[`covered${i}`]={ask:`Has the specific question in option:${i} been substantively answered in its branch, latest completed discussion, or existing document structure? The target claim itself is not its elaboration or verification. For solution-detail, check the requested parts separately: how the method addresses the specific problem (mechanism), how it is implemented, and what changes for users. A technology name or an edge to a problem does not answer the mechanism question. Do not require every optional field when the option has a narrower stated scope. More specific linked answers can resolve older statements. A document title or a list of nodes alone is not a coherent argument; inspect slide claims and order. Materials count only for what their text says, not their category or filename.`,yes:'A concrete answer to this exact question and target is present.',no:'The answer is absent, merely promised, or a different topic was addressed.'};
  }
- return {version:1,id:'agenda-priority',why:'CRISPER asks only semantic need and coverage. Goal, date and dependency constraints are evaluated deterministically outside the model.',steps:[
+ return {version:1,id:'agenda-priority',why:'The graph program asks only semantic need and coverage. Goal, date and dependency constraints are evaluated deterministically outside the model.',steps:[
   {let:'context',select:{limit:32}},{let:'checks',judge:{context:['$context'],threshold:{yes:.7,no:.3},questions}},
   ...cards.flatMap((c,i)=>{
    const knownNeed=c.fills||!!c.scheduleTrigger;
@@ -102,7 +102,7 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  const ordered=[...domains.values()].map(buckets=>{const list=[];while([...buckets.values()].some(a=>a.length))for(const a of buckets.values())if(a.length)list.push(a.shift());return list;});
  while(ordered.some(a=>a.length)&&selected.length<offset+16)for(const list of ordered)if(list.length&&selected.length<offset+16)selected.push(list.shift());
  const window=selected.slice(offset,offset+16),basis=c=>structuralAgenda(c,graph,opening),goal=activeGoal(opening,projectType),options=[],batches=[];
- const observed=c=>({domain:Object.hasOwn(KINEXIN.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!!c.reviewPrompt||!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
+ const observed=c=>({domain:Object.hasOwn(DISCUSSION_CATALOG.recommendation.domains,agendaDomain(c)),target:!c.targetId||targetIds.has(c.targetId),goal:!!c.reviewPrompt||!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length,available:opening.plan?.choices?.[c.id]!=='queued'&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))});
  const blockedComposition=c=>c.action==='outline'?compositionEligibility(opening,graph,goal):null;
  const evaluate=(c,facts,origin,score)=>{const blocked=blockedComposition(c),checks={...observed(c),...facts,...(blocked?{[blocked]:false}:{})};return {...c,origin,reason:reason(c),score,parts:recommendationParts(c,score),group:subject(c),checks:Object.keys(checks).filter(k=>checks[k]===true),blocked:Object.keys(checks).filter(k=>checks[k]!==true).map(k=>checks[k]===null?k+'-unknown':k)};};
  for(const c of window.filter(c=>basis(c)||!observed(c).goal||blockedComposition(c)))options.push(evaluate(c,basis(c)?{[basis(c)]:true}:{},'structure',1));
@@ -126,7 +126,7 @@ export async function recommendAgendas(opening,projectType,key,fetcher=fetch,off
  }}
  const limit=goal?3:5,solution=solveAgendaSelection(options,limit,weights),cards=pickedCards(solution);
  // The evaluated options are kept so a weight change re-ranks them without asking Jev again.
- return {cards,solver:{version:2,limit,variables:options.length,objective:solution.objective,decisions:solution.decisions,options:options.map(({id,reason,score,parts,origin,group,blocked,checks})=>({id,reason,score,parts,origin,group,blocked,checks}))},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:KINEXIN.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
+ return {cards,solver:{version:2,limit,variables:options.length,objective:solution.objective,decisions:solution.decisions,options:options.map(({id,reason,score,parts,origin,group,blocked,checks})=>({id,reason,score,parts,origin,group,blocked,checks}))},model:modelUsed?JEV_MODEL:null,programId:'agenda-priority',programVersion:DISCUSSION_CATALOG.recommendation.version,fallback:failed,evaluated:window.length,available:candidates.length,candidateOffset:offset,nextOffset:offset+window.length<candidates.length?offset+window.length:null,trace};
 }
 const pickedCards=solution=>solution.selected.map(({id,reason,score,parts,origin,checks})=>({id,reason,score,parts,origin,checks:[...checks,'unique','capacity']}));
 // Same options, new weights: only the ranking changes.

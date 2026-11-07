@@ -1,5 +1,5 @@
 import {SLIDE_KINDS} from './slide-kinds.mjs';
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 // Jev reads one slide (its title, its position and the nodes on it) and says which purpose it clearly serves.
 // Nothing above 0.7 is 기타 (other); the person can always change it.
 export async function classifySlide(slide,key,fetcher=fetch){

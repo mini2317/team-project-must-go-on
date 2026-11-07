@@ -3,13 +3,13 @@
 // raised again until one of its facts changes (its fingerprint). Nothing here changes the map.
 // A rule only finds a candidate. 'changed' and 'parallel' are shown only after Jev read the texts and judged that the team
 // should look again (map.reviewChecks, same fingerprint); an unjudged candidate stays hidden (pending) until it is judged.
-import {HISTRON,nodeTitle} from './project-types.mjs';
+import {NODE_TYPES,nodeTitle} from './project-types.mjs';
 import {nodeRole} from './preparation-graph.mjs';
 
 const real=n=>n&&!n.temporary&&!['memo','question','memo-add'].includes(n.kind)&&!n.removed&&!n.deleted;
 // A short stable id for map keys, the same in the browser and on the server (FNV-1a, not a security hash).
 export function relationKey(text){let h=0x811c9dc5;for(const c of String(text)){h^=c.codePointAt(0);h=Math.imul(h,16777619)>>>0;}return h.toString(16).padStart(8,'0');}
-const supporting=role=>!!HISTRON.nodes[role]?.attachesTo?.length;
+const supporting=role=>!!NODE_TYPES.nodes[role]?.attachesTo?.length;
 
 // When a node was last decided: its meeting decision, or when it was added or filled on the map.
 export function decidedAt(node,opening){

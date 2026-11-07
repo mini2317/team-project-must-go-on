@@ -3,7 +3,7 @@ import {evidenceType,kindClass,mountEvidenceTypes} from './evidence.mjs';
 import {mountSlideComposer} from './slide-composer.mjs';
 import {formDraft,mountPreparationForm,renderMaterials,materialText,sourceTitle,sourceSearchText} from './preparation-form.mjs';
 import {materialUrl} from '../functions/preparation-graph.mjs';
-import {HISTRON} from '../functions/project-types.mjs';
+import {NODE_TYPES} from '../functions/project-types.mjs';
 import {scheduleOf,daysUntil,validDate,addEvents} from '../functions/schedule.mjs';
 import {mountScheduleImport} from './schedule-import.mjs';
 import {pickNotionPage} from './notion.mjs';
@@ -14,7 +14,7 @@ export function mountProjectData(root,{projectName='',kind,integrated=false,owne
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
  let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=sources[0]?.id,query='',filter='all',scheduleEditor=null,disposed=false;
  const node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary),message=()=>error?`<p role="alert">${esc(error)}</p>`:'';
- const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
+ const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(NODE_TYPES.nodes[n.role]?.icon||'map')}</span>`;
  let categoryController,editorController;
  function render(){
   categoryController?.dispose();editorController?.dispose();

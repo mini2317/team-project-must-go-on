@@ -1,10 +1,10 @@
-// CRISPER structural primitives shared by agenda recommendation, preparation and direct map editing.
-// Steps and semantic conditions live in crisper-program.mjs; only crisper-jev.mjs performs model I/O.
-// These primitives read a snapshot and return plans, never writes. HISTRON constrains node roles and links;
+// Graph rule primitives shared by agenda recommendation, preparation and direct map editing.
+// Steps and semantic conditions live in graph-programs.mjs; only jev.mjs performs model I/O.
+// These primitives read a snapshot and return plans, never writes. NODE_TYPES constrains node roles and links;
 // existing shape patterns remain JSON rules in session-definition.json.
-import {SESSION_DEFINITION,SUB_SESSIONS,HISTRON,FORM_TOPOLOGY,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
+import {SESSION_DEFINITION,SUB_SESSIONS,NODE_TYPES,FORM_TOPOLOGY,preparationDefinition,AGENDA_SCHEMA} from './project-types.mjs';
 
-const RULES=SESSION_DEFINITION.crisper.rules,CHAIN=HISTRON.order,NODES=HISTRON.nodes;
+const RULES=SESSION_DEFINITION.graphRules.rules,CHAIN=NODE_TYPES.order,NODES=NODE_TYPES.nodes;
 const NOT_CONTENT=['memo','question','draft','memo-add'];
 
 // ---- Reading ----
@@ -33,7 +33,7 @@ export function match(model,rule,focus){
 export const rule=name=>RULES[name];
 
 // ---- Type constraints ----
-// A direct link joins a role to one HISTRON lists after it (next), or a supporting role (자료) to what it attaches to.
+// A direct link joins a role to one NODE_TYPES lists after it (next), or a supporting role (자료) to what it attaches to.
 export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRole)||NODES[fromRole]?.attachesTo?.includes(toRole));
 // linksTo: a link a person may draw by hand, kept out of forms and build-on menus (새롭게 제공하는 가치 ↔ 차별점).
 const joined=(a,b)=>!!(NODES[a]?.linksTo?.includes(b)||NODES[b]?.linksTo?.includes(a));
@@ -45,7 +45,7 @@ export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attach
 // A role off the main chain with exactly one role leading to it (기술 → 기술로 얻는 것) takes that one as its earlier answer.
 export const parentRole=role=>{const n=NODES[role];if(!n)return null;const at=CHAIN.indexOf(role);if(at>0)return CHAIN[at-1];if(n.attachesTo?.length===1)return n.attachesTo[0];if(at===0)return null;const from=Object.keys(NODES).filter(r=>!CHAIN.includes(r)&&NODES[r].next?.includes(role));return from.length===1?from[0]:null;};
 const contentNode=node=>!!node&&!node.temporary&&!NOT_CONTENT.includes(node.kind);
-// Only roles HISTRON declares can be built on from the map.
+// Only roles NODE_TYPES declares can be built on from the map.
 export const addable=node=>contentNode(node)&&Object.hasOwn(NODES,nodeRole(node));
 
 // ---- Plans ----
@@ -55,7 +55,7 @@ export function reaches(model,from,to){
   while(queue.length){const id=queue.shift();if(id===to)return true;for(const e of model.edges)if(!e.memo&&e.from===id&&!seen.has(e.to)){seen.add(e.to);queue.push(e.to);}}
   return false;
 }
-// Linking two nodes: a direct link in the clicked direction when HISTRON allows it (a 해결법 may lead to a new 문제),
+// Linking two nodes: a direct link in the clicked direction when NODE_TYPES allows it (a 해결법 may lead to a new 문제),
 // else a link along the main order with its earlier role first; roles between them are written as new nodes. Never a loop.
 export function linkPlan(model,fromId,toId){
   const a=find(model,fromId),b=find(model,toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;

@@ -1,8 +1,8 @@
-// CRISPER v1: bounded JSON programs. Graph input is data; no JavaScript, network URL or write operation is executable here.
-import {nodeRole,nodeState,additionPlan,checkPlan} from './crisper.mjs';
+// Graph programs v1: bounded JSON programs. Graph input is data; no JavaScript, network URL or write operation is executable here.
+import {nodeRole,nodeState,additionPlan,checkPlan} from './graph-rules.mjs';
 
 const name=/^[a-zA-Z][\w-]{0,47}$/;
-const bad=message=>{throw Error(`CRISPER: ${message}`);};
+const bad=message=>{throw Error(`Graph program: ${message}`);};
 const keys=(value,allowed)=>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!allowed.includes(k)))bad('unknown or invalid fields');};
 const text=(value,max=2000)=>{if(typeof value!=='string'||!value.trim()||value.length>max)bad('invalid text');};
 const list=(value,max=32)=>{if(!Array.isArray(value)||value.length>max)bad('invalid list');};

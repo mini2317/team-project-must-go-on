@@ -1,4 +1,4 @@
-import {HISTRON,nodeTitle} from '../functions/project-types.mjs';
+import {NODE_TYPES,nodeTitle} from '../functions/project-types.mjs';
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {workbenchMarkdown} from '../functions/workbench-ops.mjs';
 import {reasonMarkdown} from '../functions/discussion-results.mjs';
@@ -14,11 +14,11 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
   const nodes=graph.nodes.filter(shown),byId=new Map(nodes.map(n=>[n.id,n])),role=n=>n?.span?.label||n?.role;
   const edges=graph.edges.filter(e=>!e.temporary&&byId.has(e.from)&&byId.has(e.to)),links=edges.filter(e=>!e.memo);
   // A supporting node (reason, material, verification) points at what it backs; in the text it sits under that node.
-  const supports=(a,b)=>!!HISTRON.nodes[role(a)]?.attachesTo?.includes(role(b));
+  const supports=(a,b)=>!!NODE_TYPES.nodes[role(a)]?.attachesTo?.includes(role(b));
   const children=new Map(nodes.map(n=>[n.id,[]])),parented=new Set();
   for(const e of links){const [p,c]=supports(byId.get(e.from),byId.get(e.to))?[e.to,e.from]:[e.from,e.to];children.get(p).push(c);parented.add(c);}
   const memosOf=id=>edges.filter(e=>e.memo&&(e.from===id||e.to===id)).map(e=>byId.get(e.from===id?e.to:e.from)).filter(m=>m?.kind==='memo');
-  const name=n=>t(n.label||HISTRON.nodes[role(n)]?.label||'제안'),text=n=>String(n.content??n.material?.text??'').trim();
+  const name=n=>t(n.label||NODE_TYPES.nodes[role(n)]?.label||'제안'),text=n=>String(n.content??n.material?.text??'').trim();
   const material=e=>{const m=e.material||{},kind=EVIDENCE_TYPES.find(k=>k.id===m.category?.kind),said=String(e.usage||m.text||'').trim(),
     where=(m.blocks||[]).map(b=>b.url?`[${b.preview?.title||b.name||b.url}](${b.url})`:b.file?.name||(b.quote?`“${b.quote}”`:'')).filter(Boolean).join(', ');
     return `- ${t('관련 자료')}${kind?` (${t(kind.label)})`:''}: ${[said,where].filter(Boolean).join(' / ')||t('자료')}`;};

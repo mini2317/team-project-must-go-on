@@ -247,8 +247,8 @@
       "evidence": "has_material"
     }
   },
-  "crisper": {
-    "description": "CRISPER: named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from the HISTRON node files (functions/histron/).",
+  "graphRules": {
+    "description": "Named graph rules that agenda recommendation, sessions and direct map editing read. Rules match a focus node and the shape on either side (prev/next, nested to walk further); `as` binds a neighbor for prompts, `slot` fills it together with the focus. Roles, states (filled, empty) and links only, never meaning. Which links exist comes from the NODE_TYPES node files (functions/node-types/).",
     "rules": {
       "bridge-forward": {
         "focus": {

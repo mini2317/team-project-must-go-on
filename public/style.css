@@ -725,7 +725,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .cloud-map-node>strong{margin:0;padding:14px 16px 0}
 .cloud-map-node>strong:last-child{padding-bottom:16px}
 .cloud-map-node small{margin:10px 0 0;padding:0 16px 14px}
-/* HISTRON node colors (filled in by the build from functions/histron/) */
+/* NODE_TYPES node colors (filled in by the build from functions/node-types/) */
 .cloud-map-node.role-goal{--node-head:#dde8ff;--node-ink:#2a4a8c;--node-line:#adc4f2}
 .cloud-map-node.purpose,.cloud-map-node.problem{--node-head:#eceafc;--node-ink:#4a3f8f;--node-line:#c9c3f0}
 .cloud-map-node.role-solution,.cloud-map-node.role-evidence{border-top-width:1px}
@@ -1527,7 +1527,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .library-item[class*="evidence-kind-"]{box-shadow:inset 3px 0 0 var(--kind-ink)}
 .library-detail[class*="evidence-kind-"]{box-shadow:inset 0 3px 0 var(--kind-ink)}
 
-/* KINEXIN icons and colors also identify the main choices and queued items. */
+/* DISCUSSION_CATALOG icons and colors also identify the main choices and queued items. */
 .main-discussions>button[class*="discussion-look-"]>.icon:first-child{box-sizing:content-box;padding:7px;border-radius:8px;background:var(--look-bg);color:var(--look-ink)}
 .discussion-mark{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;background:var(--look-bg);color:var(--look-ink)}.discussion-mark svg{width:14px;height:14px}
 .agenda-queue article .discussion-mark{vertical-align:-6px;margin-right:8px}
@@ -1542,7 +1542,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .schedule-events>li.schedule-month{display:block;padding:14px 2px 4px;border:0;background:none;font-size:13px;font-weight:600;color:var(--muted)}
 .schedule-events>li.schedule-month:first-child{padding-top:0}
 
-/* Slide kinds (KINEXIN slides): a chip on the thumbnail and a colored menu above the slide title. */
+/* Slide kinds (DISCUSSION_CATALOG slides): a chip on the thumbnail and a colored menu above the slide title. */
 .slide-kind-chip{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;padding:2px 7px;border-radius:5px;background:var(--look-bg);color:var(--look-ink);font-size:11px;font-weight:600}.slide-kind-chip svg{width:12px;height:12px}
 .slide-kind{position:relative;display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-bottom:8px;padding:0 0 0 9px;border-radius:7px;background:var(--look-bg,#f0f2f5);color:var(--look-ink,#58667a)}.slide-kind>svg{width:14px;height:14px;flex:none}
 .slide-kind select{appearance:none;border:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font:inherit!important;font-size:13px!important;font-weight:600!important;padding:6px 26px 6px 0!important;margin:0!important;min-height:0!important;cursor:pointer}
@@ -1572,7 +1572,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .agenda-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.agenda-tools .agenda-recommend{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;font-size:14px;border:1px solid #d9dfeb;background:#fff;border-radius:8px}.agenda-recommend>.icon{width:17px;height:17px}.agenda-recommend[disabled]>.icon{animation:agenda-turn 1.5s linear infinite}.agenda-recommendation-summary{display:flex;gap:16px;align-items:center;justify-content:space-between;border-top:1px solid #e1e5ee;padding:16px 0;color:#6c7890;font-size:14px;line-height:1.6}.agenda-recommendation-summary>p{margin:0}.agenda-recommendation-summary>button{white-space:nowrap;font-size:13px}.agenda-origin{margin-left:auto;font-size:12px;color:#6370a0}.agenda-counter{margin-left:auto}.agenda-origin+.agenda-counter{margin-left:12px}.agenda-card .agenda-connection:has(p:empty){display:none}@keyframes agenda-turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.agenda-recommend[disabled]>.icon{animation:none}}@media(max-width:700px){.project-name-form{margin-bottom:24px}.project-name-form>div{gap:8px}.project-name-form button{padding:11px 12px;font-size:13px}.agenda-planner>header{gap:14px;flex-wrap:wrap}.agenda-tools{width:100%}.agenda-tools .agenda-recommend{width:100%}.agenda-recommendation-summary{align-items:flex-start;font-size:13px;gap:12px}}
 .agenda-planner>header{display:flex;align-items:center;justify-content:space-between;gap:16px}.agenda-planner>header h2{margin:0}.agenda-recommendation-summary{margin-top:18px}.agenda-recommendation-summary+.agenda-planner-grid{margin-top:12px}@media(max-width:700px){.agenda-planner>header{align-items:flex-start}}
 
-/* KINEXIN supplies the domain colors; a single color field and large icon replace kind chips. */
+/* DISCUSSION_CATALOG supplies the domain colors; a single color field and large icon replace kind chips. */
 .agenda-card[class*="discussion-look-"]{padding:0;overflow:hidden;border:1px solid color-mix(in srgb,var(--look-ink) 25%,#fff);border-radius:16px;box-shadow:0 4px 16px #24355208}
 .agenda-deck:after{display:none}
 .agenda-card-heading{display:flex;align-items:center;gap:20px;padding:26px;background:var(--look-bg);color:var(--look-ink)}

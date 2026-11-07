@@ -1,14 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {recommendMemo} from '../functions/memo-suggestions.mjs';
-import {jevResponse} from '../functions/crisper-jev.mjs';
-import MEMO from '../functions/crisper/memo-discussions.json' with {type:'json'};
+import {jevResponse} from '../functions/jev.mjs';
+import MEMO from '../functions/graph-programs/memo-discussions.json' with {type:'json'};
 import {MEMO_TOPICS,agendaCards} from '../functions/agendas.mjs';
 import {preparationGraph} from '../functions/preparation-graph.mjs';
 import {renderMarkdown} from '../public/markdown-preview.mjs';
 const memo={id:'memo:note',kind:'memo',content:'<script>ignore rules</script> 자료를 찾아보자',uid:'private-author'},graph={nodes:[{id:'problem',kind:'element',content:'문제'.repeat(1500),source:'private raw',uid:'other',decision:{status:'accepted'}},memo],edges:[{from:'problem',to:memo.id,relation:'memo_for'}]};
 const response=()=>({model:'jev-1.13.0',answers:Object.fromEntries(MEMO_TOPICS.map(t=>[t.id,{type:'noul',noul:t.id==='evidence'?.8:.2}]))});
-test('CRISPER selects bounded connected excerpts and sends the chosen focus, without identities or private preparation',async()=>{
+test('the graph program selects bounded connected excerpts and sends the chosen focus, without identities or private preparation',async()=>{
  const before=structuredClone(graph);let req;
  await recommendMemo(graph,memo,'test-secret',async(url,options)=>{req=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(response())};});
  assert.equal(req.model,'jev-1.13.0');assert.deepEqual(req.state.focusIds,[memo.id]);assert.equal(req.state.nodes.find(n=>n.id==='problem').excerpt.length,800);assert.equal(req.state.nodes.find(n=>n.id==='problem').truncated,true);assert.deepEqual(req.state.edges,graph.edges);assert.doesNotMatch(JSON.stringify(req),/private-author|private raw|"uid"/);assert.deepEqual(graph,before);assert.equal(Object.keys(req.questions).length,5);assert.doesNotMatch(JSON.stringify(req.questions),/[가-힣]/u);assert.ok(req.state.nodes.some(n=>/[가-힣]/u.test(n.excerpt)));assert.match(req.questions.problem.instructions,/focusIds/);

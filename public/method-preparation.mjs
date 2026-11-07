@@ -1,4 +1,4 @@
-import {KINEXIN,HISTRON,formItems,formPreparationItems,agendaItems,agendaModes,PREPARATION_MODES} from '../functions/project-types.mjs';
+import {DISCUSSION_CATALOG,NODE_TYPES,formItems,formPreparationItems,agendaItems,agendaModes,PREPARATION_MODES} from '../functions/project-types.mjs';
 import {MINDMAP_ROLES,MINDMAP_LIMITS} from '../functions/mindmap-method.mjs';
 import {formSubmission,formDraft} from './preparation-form.mjs';
 
@@ -8,7 +8,7 @@ import {formSubmission,formDraft} from './preparation-form.mjs';
 // system (Jev) reads each changed idea as a whole; beside it a checklist shows which elements it has. For an element an idea
 // has, the AI (Gemini) picks the branches that state it. If Jev finds them clear they are used as written; otherwise the AI's
 // text is shown for a member to confirm or rewrite, and the branches stay as the node's original. The result is the same preparation a survey gives, so meetings and the map stay as they are.
-export const methodsFor=discussion=>Object.entries(KINEXIN.methods||{}).filter(([,m])=>m.for?.includes(discussion)).map(([id,m])=>({id,...m}));
+export const methodsFor=discussion=>Object.entries(DISCUSSION_CATALOG.methods||{}).filter(([,m])=>m.for?.includes(discussion)).map(([id,m])=>({id,...m}));
 const uid=()=>'m'+Math.random().toString(36).slice(2,10);
 const filled=nodes=>nodes.filter(n=>n.text.trim());
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -39,7 +39,7 @@ export function ideaPreparation(d,idea,{roles,modes,present,originalOf,evidence=
 }
 
 export function mountMethodPreparation(root,d,options){
-  const {t,icon,esc,detect,extract,needsSummary,requirements,agenda,shared,addMaterial}=options,question=t(agenda?.question||KINEXIN.main[0].question,agenda?.questionValues||{});
+  const {t,icon,esc,detect,extract,needsSummary,requirements,agenda,shared,addMaterial}=options,question=t(agenda?.question||DISCUSSION_CATALOG.main[0].question,agenda?.questionValues||{});
   d.method??={kind:'mindmap',nodes:[{id:uid(),parent:null,text:''}]};d.method.marks??={};d.method.tags??={};d.method.summaries??={};if(!d.method.nodes.length)d.method.nodes.push({id:uid(),parent:null,text:''});
   const pages=answer=>Object.fromEntries((answer?.preparation?.ideas||[]).map(i=>[i.id,i.preparation.materials||[]]).filter(([,list])=>list.length));
   d.evidence=pages(shared.answer);d.extracted??={};
@@ -63,11 +63,11 @@ export function mountMethodPreparation(root,d,options){
   const PALETTE=['#e8590c','#1971c2','#2f9e44','#9c36b5','#c2255c','#0c8599','#5f3dc4','#b08900'];
   const colorOf=n=>PALETTE[ideas().indexOf(topOf(n))%PALETTE.length]||PALETTE[0];
   const statusTitle={system:'시스템이 이 아이디어에서 찾았어요. 누르면 없다고 표시해요.',manual:'직접 있다고 표시했어요. 누르면 취소해요.',none:'아직 찾지 못했어요. 있다면 눌러서 표시해요.',checking:'확인하는 중이에요.'};
-  const mark=(idea,role)=>{const s=state(idea,role),on=present(idea,role);return `<button type="button" class="element-status is-${s}" data-mm-mark="${role}" data-idea="${esc(idea.id)}" aria-pressed="${on}" title="${t(statusTitle[s])}" aria-label="${t(HISTRON.nodes[role].label)}: ${t(statusTitle[s])}">${s==='checking'?'<span class="spinner" aria-hidden="true"></span>':on?icon('check'):'<span class="element-ring" aria-hidden="true"></span>'}</button>`;};
-  const checks=idea=>`<div class="mindmap-checks" data-mm-checks="${esc(idea.id)}">${roles.map(r=>`<div class="mindmap-check">${mark(idea,r)}<span>${t(HISTRON.nodes[r].label)}</span>${modes[r]==='required'?`<small>${t('필수')}</small>`:''}</div>`).join('')}</div>`;
+  const mark=(idea,role)=>{const s=state(idea,role),on=present(idea,role);return `<button type="button" class="element-status is-${s}" data-mm-mark="${role}" data-idea="${esc(idea.id)}" aria-pressed="${on}" title="${t(statusTitle[s])}" aria-label="${t(NODE_TYPES.nodes[role].label)}: ${t(statusTitle[s])}">${s==='checking'?'<span class="spinner" aria-hidden="true"></span>':on?icon('check'):'<span class="element-ring" aria-hidden="true"></span>'}</button>`;};
+  const checks=idea=>`<div class="mindmap-checks" data-mm-checks="${esc(idea.id)}">${roles.map(r=>`<div class="mindmap-check">${mark(idea,r)}<span>${t(NODE_TYPES.nodes[r].label)}</span>${modes[r]==='required'?`<small>${t('필수')}</small>`:''}</div>`).join('')}</div>`;
   const branch=n=>`<div class="mindmap-node" data-mm-id="${esc(n.id)}" style="--branch:${colorOf(n)}"><textarea data-mm-text rows="1" maxlength="${MINDMAP_LIMITS.text}" placeholder="${t(n.parent?'생각을 적어 주세요':'아이디어를 적어 주세요')}" aria-label="${t(n.parent?'가지':'아이디어')}">${esc(n.text)}</textarea><span class="mindmap-tools"><button type="button" class="icon-button" data-mm-child title="${t('아래 가지 추가 (Tab)')}" aria-label="${t('아래 가지 추가')}">${icon('plus')}</button><button type="button" class="icon-button" data-mm-remove title="${t('가지 지우기')}" aria-label="${t('가지 지우기')}">${icon('close')}</button></span>${n.parent?'':checks(n)}</div>`;
   // Each card asks the same question as the survey, so either method asks for the same nodes.
-  const card=(idea,role)=>{const node=HISTRON.nodes[role],item=items.find(i=>i.id===role),on=present(idea,role),mode=PREPARATION_MODES.find(x=>x.id===modes[role]),s=summary(idea,role),text=s?.text||'',busy=on&&extracting.has(idea.id)&&!text.trim();
+  const card=(idea,role)=>{const node=NODE_TYPES.nodes[role],item=items.find(i=>i.id===role),on=present(idea,role),mode=PREPARATION_MODES.find(x=>x.id===modes[role]),s=summary(idea,role),text=s?.text||'',busy=on&&extracting.has(idea.id)&&!text.trim();
     return `<article class="element-card${on?' is-present':''}" style="--head:${node.colors.head};--ink:${node.colors.ink};--line:${node.colors.line}"><header><i>${icon(node.icon)}</i><strong>${t(node.label)}</strong><small>${t(mode.label)}</small>${mark(idea,role)}</header>${item?.question?`<p class="element-question">${esc(t(item.question))}</p>`:''}${on?busy?`<p class="element-busy"><span class="spinner" aria-hidden="true"></span>${t('노드 글로 정리하는 중이에요.')}</p>`:`<textarea data-mm-summary="${role}" data-idea="${esc(idea.id)}" rows="1" maxlength="4000" placeholder="${t('노드 글을 직접 적을 수도 있어요.')}" aria-label="${t('{label} 노드 글',{label:t(node.label)})}">${esc(text)}</textarea>${text.trim()?`<div class="element-confirm"><details class="summary-original"><summary>${t('원문')}</summary><p data-content-text>${esc(originalOf(idea,role))}</p></details><button type="button" class="text${s?.confirmed?' is-confirmed':''}" data-mm-confirm="${role}" data-idea="${esc(idea.id)}" aria-pressed="${!!s?.confirmed}">${icon('check')} ${t(s?.confirmed?'확인했어요':'맞아요')}</button></div>`:''}`:`<p class="element-empty">${t('이 아이디어에 이 내용이 생기면 노드가 돼요.')}</p>`}</article>`;};
   const stale=idea=>d.extracted[idea.id]&&d.extracted[idea.id]!==ideaKey(idea)&&roles.some(r=>present(idea,r)&&summary(idea,r)?.text&&!summary(idea,r).edited);
   const materialsOf=idea=>(d.evidence[idea.id]||[]).map((page,i)=>`<li><span data-content-text>${esc(page.usage||page.text||page.blocks?.map(b=>b.preview?.title||b.name||b.file?.name||b.url||b.quote).find(Boolean)||t('자료'))}</span><button type="button" class="icon-button" data-mm-material-remove="${i}" data-idea="${esc(idea.id)}" aria-label="${t('자료 빼기')}">${icon('close')}</button></li>`).join('');

@@ -1,7 +1,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
-import MEMO from './crisper/memo-discussions.json' with {type:'json'};
-import {compileProgram,runProgram} from './crisper-program.mjs';
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import MEMO from './graph-programs/memo-discussions.json' with {type:'json'};
+import {compileProgram,runProgram} from './graph-programs.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 import {MEMO_TOPICS} from './agendas.mjs';
 
 const program=compileProgram(MEMO);

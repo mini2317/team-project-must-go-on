@@ -2,44 +2,44 @@
 // session-definition.json; this module resolves it and keeps the rules that read it. See wiki/graph-dsl.md.
 // The browser build inlines the JSON in place of this import.
 import SESSION from './session-definition.json' with {type:'json'};
-// HISTRON: one file per node type (functions/histron/). Each says what the node is, its name and relation,
-// how it links (read by CRISPER), and how its card and selection panel look. The browser build inlines these too.
-import PROBLEM from './histron/problem.json' with {type:'json'};
-import IMPORTANCE from './histron/importance.json' with {type:'json'};
-import SOLUTION from './histron/solution.json' with {type:'json'};
-import MECHANISM from './histron/mechanism.json' with {type:'json'};
-import BENEFIT from './histron/benefit.json' with {type:'json'};
-import EFFECT from './histron/effect.json' with {type:'json'};
-import EVIDENCE from './histron/evidence.json' with {type:'json'};
-import EMPTY from './histron/empty.json' with {type:'json'};
-import AUDIENCE from './histron/audience.json' with {type:'json'};
-import REALITY from './histron/reality.json' with {type:'json'};
-import FEASIBILITY from './histron/feasibility.json' with {type:'json'};
-import TECHNOLOGY from './histron/technology.json' with {type:'json'};
-import TECHNOLOGYREASON from './histron/technologyReason.json' with {type:'json'};
-import DIFFERENCE from './histron/difference.json' with {type:'json'};
-import FLOW from './histron/flow.json' with {type:'json'};
-import DATAPLAN from './histron/dataPlan.json' with {type:'json'};
-import CONTRIBUTION from './histron/contribution.json' with {type:'json'};
-import VERIFICATION from './histron/verification.json' with {type:'json'};
-import CRITERION from './histron/criterion.json' with {type:'json'};
-import RESULT from './histron/result.json' with {type:'json'};
-import KINEXIN from './kinexin.json' with {type:'json'};
-export {KINEXIN};
+// NODE_TYPES: one file per node type (functions/node-types/). Each says what the node is, its name and relation,
+// how it links (read by graph-rules.mjs), and how its card and selection panel look. The browser build inlines these too.
+import PROBLEM from './node-types/problem.json' with {type:'json'};
+import IMPORTANCE from './node-types/importance.json' with {type:'json'};
+import SOLUTION from './node-types/solution.json' with {type:'json'};
+import MECHANISM from './node-types/mechanism.json' with {type:'json'};
+import BENEFIT from './node-types/benefit.json' with {type:'json'};
+import EFFECT from './node-types/effect.json' with {type:'json'};
+import EVIDENCE from './node-types/evidence.json' with {type:'json'};
+import EMPTY from './node-types/empty.json' with {type:'json'};
+import AUDIENCE from './node-types/audience.json' with {type:'json'};
+import REALITY from './node-types/reality.json' with {type:'json'};
+import FEASIBILITY from './node-types/feasibility.json' with {type:'json'};
+import TECHNOLOGY from './node-types/technology.json' with {type:'json'};
+import TECHNOLOGYREASON from './node-types/technologyReason.json' with {type:'json'};
+import DIFFERENCE from './node-types/difference.json' with {type:'json'};
+import FLOW from './node-types/flow.json' with {type:'json'};
+import DATAPLAN from './node-types/dataPlan.json' with {type:'json'};
+import CONTRIBUTION from './node-types/contribution.json' with {type:'json'};
+import VERIFICATION from './node-types/verification.json' with {type:'json'};
+import CRITERION from './node-types/criterion.json' with {type:'json'};
+import RESULT from './node-types/result.json' with {type:'json'};
+import DISCUSSION_CATALOG from './discussion-catalog.json' with {type:'json'};
+export {DISCUSSION_CATALOG};
 // The five claims a project proposal has to explain (wiki/methodology-derivation.md); each node role serves one.
 // The colors a person can pick for their initial avatar and cursor; without a pick, one follows from the uid.
 // The first eight are the defaults handed out by account id (live-slides peerColor); the rest can only be picked.
 export const PROFILE_COLORS=['#d9480f','#2b8a3e','#1971c2','#ae3ec9','#0c8599','#c2255c','#5f3dc4','#e67700','#c92a2a','#5c940d','#087f5b','#364fc7','#862e9c','#a61e4d','#7a5230','#495057'];
-export const CLAIMS=KINEXIN.claims,claimOf=role=>CLAIMS.find(c=>c.roles.includes(role))||null;
-// Every discussion card takes its look from KINEXIN: its main session, the validation sub-session, or the kind of
+export const CLAIMS=DISCUSSION_CATALOG.claims,claimOf=role=>CLAIMS.find(c=>c.roles.includes(role))||null;
+// Every discussion card takes its look from DISCUSSION_CATALOG: its main session, the validation sub-session, or the kind of
 // discussion the map raised (an empty link, a deferred judgment, a memo, a recommended question, a further look).
-export const DISCUSSION_LOOKS={...Object.fromEntries(KINEXIN.main.map(m=>[m.id,{...m,label:m.title}])),verification:KINEXIN.validation,composition:{...KINEXIN.composition,label:KINEXIN.composition.title},...KINEXIN.discussions};
+export const DISCUSSION_LOOKS={...Object.fromEntries(DISCUSSION_CATALOG.main.map(m=>[m.id,{...m,label:m.title}])),verification:DISCUSSION_CATALOG.validation,composition:{...DISCUSSION_CATALOG.composition,label:DISCUSSION_CATALOG.composition.title},...DISCUSSION_CATALOG.discussions};
 export const discussionLook=card=>{const id=String(card?.id||'');return card?.action==='outline'?'composition':card?.main?card.definitionId:card?.definitionId==='verification'?'verification':id.startsWith('memo:')?'memo':id.startsWith('rebut:')?'rebut':id.startsWith('relation:')?'relation':id.startsWith('question:')?'suggestion':card?.subSession==='revisit'?'revisit':card?.fills?'fill':'explore';};
 export const agendaDomain=card=>card.action==='outline'?'composition':card.domain||(card.definitionId==='verification'||card.role==='verification'?'verification':card.main?card.definitionId:isSolutionTopology(card.topology)||['mechanism','benefit','technology','technologyReason','dataPlan','contribution','flow','difference'].includes(card.role)?'solution-detail':'problem-definition');
-export const discussionDefinition=card=>({composition:KINEXIN.composition,verification:KINEXIN.validation,...Object.fromEntries(KINEXIN.main.map(d=>[d.id,d]))})[agendaDomain(card)]||KINEXIN.main[0];
+export const discussionDefinition=card=>({composition:DISCUSSION_CATALOG.composition,verification:DISCUSSION_CATALOG.validation,...Object.fromEntries(DISCUSSION_CATALOG.main.map(d=>[d.id,d]))})[agendaDomain(card)]||DISCUSSION_CATALOG.main[0];
 const NODES=Object.fromEntries([PROBLEM,AUDIENCE,REALITY,FEASIBILITY,IMPORTANCE,SOLUTION,MECHANISM,BENEFIT,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT].map(node=>[node.role,node]));
 // `order` is the main chain, read from each node's step.
-export const HISTRON={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
+export const NODE_TYPES={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
 export const SESSION_DEFINITION=SESSION;
 export const OPENING_QUESTION=SESSION.questions.opening;
 export const PROJECT_TYPES=SESSION.projectTypes;
@@ -67,7 +67,7 @@ export const questionMarkup=(question,t,esc)=>{const [main,...more]=String(quest
 export const FORM_SCHEMA=SESSION.schemas.form;
 export const AGENDA_SCHEMA=SESSION.schemas.agenda;
 // Item lists may reuse another list ({include}) or a purpose item ({extends}, then overriding fields).
-// A form or agenda item whose id is a HISTRON node takes that node's name and relation; the item keeps only how it is asked.
+// A form or agenda item whose id is a NODE_TYPES node takes that node's name and relation; the item keeps only how it is asked.
 const named=item=>NODES[item.id]?{...item,label:NODES[item.id].label,relation:NODES[item.id].relation}:item;
 const resolveItems=(list,lists)=>list.flatMap(({include,extends:base,...item})=>include?lists[include]:(base?[{...PREPARATION_ITEMS.find(entry=>entry.id===base),...item}]:[item]).map(named));
 export const FORM_ITEMS=resolveItems(SESSION.items.form,{});
@@ -87,7 +87,7 @@ export const agendaItems=agenda=>agendaRoles(agenda).map(role=>{const item=AGEND
 export const isPreparationSchema=schema=>schema==='purpose-v1'||schema===FORM_SCHEMA||schema===AGENDA_SCHEMA;
 export const preparationDefinition=schema=>schema===AGENDA_SCHEMA?AGENDA_ITEMS:schema===FORM_SCHEMA?FORM_ITEMS:PREPARATION_ITEMS;
 export const formPreparationItems=(value,topology=value?.topology)=>Object.fromEntries(formItems(topology).map(item=>[item.id,item.id==='evidence'?'optional':item.locked?'required':value?.items?.[item.id]||(item.since&&value?.items?'later':item.defaultMode)]));
-// The one role among these whose HISTRON steps lead to this role (기술 → 기술로 얻는 것, 검증 → 판단 기준), if any.
+// The one role among these whose NODE_TYPES steps lead to this role (기술 → 기술로 얻는 것, 검증 → 판단 기준), if any.
 export const itemParent=(role,roles)=>{const from=roles.filter(p=>NODES[p]?.next?.includes(role));return from.length===1?from[0]:null;};
 export function missingPreparation(preparation,raw,requirements){
   if(!isPreparationSchema(preparation?.schema))return [];

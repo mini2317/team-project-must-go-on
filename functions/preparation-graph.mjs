@@ -1,13 +1,13 @@
 import {focusedProblems} from './problem-choice.mjs';
-import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,formItems,isProblemTopology,isSolutionTopology,SESSION_DEFINITION,HISTRON,agendaRoles} from './project-types.mjs';
+import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,formItems,isProblemTopology,isSolutionTopology,SESSION_DEFINITION,NODE_TYPES,agendaRoles} from './project-types.mjs';
 
-// Graph rules (type constraints, plans, prompts) live in CRISPER; they are re-exported here for existing callers.
-import {nodeRole,linked} from './crisper.mjs';
+// Graph rules (type constraints, plans, prompts) live in graph-rules.mjs; they are re-exported here for existing callers.
+import {nodeRole,linked} from './graph-rules.mjs';
 
 const GRAPH=SESSION_DEFINITION.graph;
-const supporting=role=>!!HISTRON.nodes[role]?.attachesTo?.length;
-const relationFor=(from,to)=>HISTRON.nodes[from]?.attachesTo?.includes(to)?from==='evidence'?'supports':HISTRON.nodes[from].relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===to)?.relation;
-export {nodeRole,parentRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './crisper.mjs';
+const supporting=role=>!!NODE_TYPES.nodes[role]?.attachesTo?.length;
+const relationFor=(from,to)=>NODE_TYPES.nodes[from]?.attachesTo?.includes(to)?from==='evidence'?'supports':NODE_TYPES.nodes[from].relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===to)?.relation;
+export {nodeRole,parentRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './graph-rules.mjs';
 // One 자료 page is one node: an optional description and its link, quote and file blocks.
 // Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
 export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+$/i.test(value))return null;try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&url.hostname?url:null;}catch{return null;}}
@@ -122,7 +122,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
             else if(isProblemTopology(prep.topology)){if(n===problem)continue;parent=problem;direction=supporting(n.role)?'in':'out';}
             else if(isSolutionTopology(prep.topology)){if(n.role==='technologyReason'){parent=technologies[n.span?.parent||0];direction='out';}else parent={id:mapping.agenda.targetId};}
             else if(prep.topology==='verification-v1'){if(n===verification){parent={id:mapping.agenda.targetId};direction='in';}else parent=verification;}
-            if(parent)edges.push({...(direction==='in'?{from:n.id,to:parent.id}:{from:parent.id,to:n.id}),relation:n.role==='evidence'?'supports':n.role==='importance'?'motivates':HISTRON.nodes[n.role]?.relation});
+            if(parent)edges.push({...(direction==='in'?{from:n.id,to:parent.id}:{from:parent.id,to:n.id}),relation:n.role==='evidence'?'supports':n.role==='importance'?'motivates':NODE_TYPES.nodes[n.role]?.relation});
           }
           continue;
         }
@@ -167,7 +167,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
         }
       }else if(form){
         let previous=[];
-        for(const role of opening.legacyTopology?['problem','importance','solution','effect']:HISTRON.order){
+        for(const role of opening.legacyTopology?['problem','importance','solution','effect']:NODE_TYPES.order){
           const layer=children.filter(c=>(c.node.span?.label||c.node.role)===role);
           // A page that named the earlier answer it continues follows only that one; older pages follow every answer before them.
           for(const child of layer)for(const parent of child.node.span?.parent!==undefined&&previous[child.node.span.parent]?[previous[child.node.span.parent]]:previous)edges.push({from:parent.id,to:child.node.id,relation:child.relation,...(child.temporary||parent.temporary?{temporary:true}:{})});

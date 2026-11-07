@@ -4,7 +4,7 @@ import {weightTriangle,WEIGHT_LABELS} from './weight-triangle.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
 import {currentRecommendations,agendaConstraints,capacityChecks} from '../functions/agendas.mjs';
 import {selected} from '../functions/goal-planning.mjs';
-import {isSolutionTopology,DISCUSSION_LOOKS,discussionLook,discussionDefinition,KINEXIN,HISTRON} from '../functions/project-types.mjs';
+import {isSolutionTopology,DISCUSSION_LOOKS,discussionLook,discussionDefinition,DISCUSSION_CATALOG,NODE_TYPES} from '../functions/project-types.mjs';
 const look=card=>DISCUSSION_LOOKS[discussionLook(card)];
 // Keep the question visible and the full source available without putting either into the input label.
 export function renderAgendaContext(card,{t,esc,icon},number){
@@ -27,7 +27,7 @@ export function agendaReason(card,opening,{t,content=value=>value}){
  else if(card.main&&card.targetId){
   const graph=preparationGraph(opening||{},'problem-solving'),related=graph.nodes.filter(n=>!n.temporary&&(n.scopeId===card.targetId||graph.edges.some(e=>e.from===card.targetId&&e.to===n.id))),roles=new Set(related.map(nodeRole)),checks=card.goal?.checks||[],wanted=checks.some(c=>c.type==='implementation')?['mechanism','technology','flow']:checks.some(c=>c.type==='feasibility')?['mechanism','technology']:(card.roles||[]).filter(role=>card.modes?.[role]!=='later'),missing=wanted.filter(role=>!roles.has(role));
   const topics={mechanism:'문제의 어떤 부분을 어떻게 해결할지',technology:'어떤 기술로 구현할지',technologyReason:'그 기술을 써서 무엇을 얻을지',flow:'사용자가 어떤 순서로 이용할지',difference:'기존 방식과 무엇이 다를지',benefit:'사용자에게 어떤 변화를 줄지',effect:'누구의 어떤 불편이 줄어들지'};
-  state=missing.length?t('이 방법을 구체화하면서 {items} 함께 이야기해 보세요.',{items:missing.slice(0,3).map(role=>t(topics[role]||HISTRON.nodes[role]?.label||role)).join(', ')}):t('공유한 구현 설명을 함께 검토하고, 이번에 사용할 방향을 맞춰 볼 수 있어요.');
+  state=missing.length?t('이 방법을 구체화하면서 {items} 함께 이야기해 보세요.',{items:missing.slice(0,3).map(role=>t(topics[role]||NODE_TYPES.nodes[role]?.label||role)).join(', ')}):t('공유한 구현 설명을 함께 검토하고, 이번에 사용할 방향을 맞춰 볼 수 있어요.');
   action=missing.includes('mechanism')?t('기술 이름만으로는 문제가 해결되는 과정을 설명하기 어려워요. 해결 원리를 먼저 풀어보세요.'):missing.includes('flow')?t('같은 기능을 떠올리고 있는지, 사용자가 시작해서 결과를 얻기까지의 흐름을 비교해 보세요.'):missing.includes('benefit')||missing.includes('effect')?t('구현할 기능과 사용자가 얻는 변화를 구분해 보세요. 기대하는 변화는 이후에 검증할 수 있어요.'):t('각자 생각한 구현 방향을 비교하고, 함께 사용할 내용을 고르세요.');
  }else if(card.id==='main:problem-definition'){
   // Say what the map is missing, not what a problem definition is.

@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {compileProgram,runProgram} from '../functions/crisper-program.mjs';
-import TRAINING from '../functions/crisper/training-data.json' with {type:'json'};
-import {HISTRON,formPreparationItems,missingPreparation,FORM_SCHEMA} from '../functions/project-types.mjs';
+import {compileProgram,runProgram} from '../functions/graph-programs.mjs';
+import TRAINING from '../functions/graph-programs/training-data.json' with {type:'json'};
+import {NODE_TYPES,formPreparationItems,missingPreparation,FORM_SCHEMA} from '../functions/project-types.mjs';
 
 const graph={nodes:[{id:'s',role:'solution',content:'모델을 미세 조정한다.'},{id:'e',role:'evidence',content:'데이터 확보 자료'},{id:'unrelated',role:'solution',content:'다른 안건'}],edges:[{from:'e',to:'s',relation:'supports'}]};
 const focus=graph.nodes[0];
@@ -27,13 +27,13 @@ test('walk direction and relation filters are deterministic and count/union cond
  const a=await runProgram(p,{graph,focus}),b=await runProgram(p,{graph:{nodes:[...graph.nodes].reverse(),edges:[...graph.edges].reverse()},focus});assert.deepEqual(a,b);assert.equal(a.outputs.length,1);
  p.steps[0].walk.direction='out';assert.equal((await runProgram(p,{graph,focus})).outputs.length,0);
 });
-test('plan output uses the existing HISTRON constraints and never changes the graph',async()=>{
+test('plan output uses the existing NODE_TYPES constraints and never changes the graph',async()=>{
  const p={version:1,id:'plan',why:'새 판단은 저장하지 않은 계획으로 제안한다.',steps:[{let:'proposal',plan:{mode:'append',from:'$focus',role:'effect'}},{emit:{plan:'$proposal'}}]},before=structuredClone(graph),result=await runProgram(p,{graph,focus});
  assert.equal(result.outputs[0].kind,'plan');assert.deepEqual(result.outputs[0].plan.drafts,[{role:'effect',from:['s'],to:[]}]);assert.deepEqual(graph,before);
  p.steps[0].plan.role='evidence';assert.equal((await runProgram(p,{graph,focus})).outputs.length,0);
 });
 test('node classification is role only, and first-discussion evidence cannot become a required preparation item',()=>{
- for(const spec of Object.values(HISTRON.nodes)){assert.ok(spec.role);assert.equal(Object.hasOwn(spec,'type'),false);}
+ for(const spec of Object.values(NODE_TYPES.nodes)){assert.ok(spec.role);assert.equal(Object.hasOwn(spec,'type'),false);}
  const modes=formPreparationItems({items:{evidence:'required'}});assert.equal(modes.evidence,'optional');
  const text='문제 피해 효과',prep={schema:FORM_SCHEMA,spans:[{label:'problem',start:0,end:2},{label:'importance',start:3,end:5},{label:'effect',start:6,end:8}]};assert.deepEqual(missingPreparation(prep,text,{items:{evidence:'required'}}),[]);
 });

@@ -1,4 +1,4 @@
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 // 관계 검토 (D216): Jev reads the texts behind a rule candidate and answers one yes/no question. Only a candidate Jev leans
 // toward (score above one half, i.e. yes is likelier than no) is shown to the team. The score is not a calibrated
 // probability; one half is the model's own midpoint, not a tuned threshold.

@@ -9,9 +9,9 @@ import {missingPreparation,DISCUSSION_LOOKS,discussionLook,AGENDA_SCHEMA} from '
 import {nodeTitle} from '../public/node-preview.mjs';
 import {renderAgendaDeck} from '../public/agenda-deck.mjs';
 import {readFileSync} from 'node:fs';
-import {additionPlan} from '../functions/crisper.mjs';
+import {additionPlan} from '../functions/graph-rules.mjs';
 import {layoutOpeningGraph} from '../public/workspace-graph.mjs';
-import {JEV_MODEL} from '../functions/crisper-jev.mjs';
+import {JEV_MODEL} from '../functions/jev.mjs';
 
 function prepared(legacy=false){
   const d=formDraft(legacy?{preparation:{schema:'problem-form-v1',topology:'problem-branches-v2',spans:[]}}:null);Object.assign(d.fields,{problem:'준비한 의견을 비교하기 어렵다',importance:'결정이 늦어진다',solution:'의견을 모아서 비교한다',effect:'결정 시간을 줄인다'});
@@ -66,7 +66,7 @@ test('a shared technology remains one node and each solution keeps its own selec
   assert.ok(context.nodes.some(n=>n.content==='작은 데이터로 조정'));assert.ok(!context.nodes.some(n=>n.content==='서버 비용 절감'));assert.ok(context.nodes.some(n=>n.role==='constraint'));
   let state;await recommendQuestions(combined,solutions[0].id,{conditions:'GPU 없음'},'test-only',async(_,init)=>{state=JSON.parse(init.body).state;return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:Object.fromEntries(['training','dataReady','reuse','valueReady'].map(id=>[id,{type:'noul',noul:.5}]))})};});assert.ok(state.nodes.some(n=>n.excerpt==='준비한 의견을 비교하기 어렵다'));assert.ok(state.nodes.some(n=>n.excerpt==='작은 데이터로 조정'));assert.ok(!state.nodes.some(n=>n.excerpt==='서버 비용 절감'));
 });
-test('technical questions use bounded CRISPER/Jev checks; uncertainty does not become an agenda',async()=>{
+test('technical questions use bounded graph-program and Jev checks; uncertainty does not become an agenda',async()=>{
   const model={nodes:[{id:'s',role:'solution',content:'의견 비교'},{id:'t',role:'technology',content:'기존 BERT를 미세조정',scopeId:'s'}],edges:[{from:'s',to:'t',relation:'uses_technology'}]};let request;
   const fetcher=async(_,init)=>{request=JSON.parse(init.body);return {ok:true,text:async()=>JSON.stringify({model:JEV_MODEL,answers:{training:{type:'noul',noul:.95},dataReady:{type:'noul',noul:.05},reuse:{type:'noul',noul:.5},valueReady:{type:'noul',noul:.1}}})};};
   const result=await recommendQuestions(model,'s',{deadline:'2026-11-30',conditions:'GPU 없음'},'test-only',fetcher);
@@ -176,7 +176,7 @@ test('a reused source has an independent statement at each use and preserves leg
  d.materials.push({...source,sourceId:'second',usage:'다른 근거',target:{role:'problem',index:0}});const ordered=preparationGraph({...opening,sharedMappings:[mapping(d)],map:{resources:{...opening.map.resources,second:{material:source,revision:1}},resourceUses:{edit:{sourceId:'survey',nodeId:p.id,state:'attached',usage:'수정한 쓰임'}}}},'problem-solving');assert.deepEqual(ordered.nodes.find(n=>n.id===p.id).evidence.map(e=>e.id),['survey','second'],'editing a use keeps its place');
 });
 
-test('every discussion card takes a KINEXIN look with its own icon and color, and the deck draws it',()=>{
+test('every discussion card takes a DISCUSSION_CATALOG look with its own icon and color, and the deck draws it',()=>{
  const looks=Object.values(DISCUSSION_LOOKS),icons=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.ok(looks.every(l=>l.label&&l.colors?.bg&&l.colors?.ink&&new RegExp(`[\\s,{]${l.icon}:`).test(icons)));assert.equal(new Set(looks.map(l=>l.colors.bg)).size,looks.length);
  const cards=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},'problem-solving'),kinds=new Set(cards.map(discussionLook));

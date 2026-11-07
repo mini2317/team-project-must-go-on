@@ -1,5 +1,5 @@
 import {evidenceContent,metadataOnly} from './evidence-types.mjs';
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 // One question: does the material argue against the node it is attached to? A material a member attaches is offered
 // as backing, so anything that does not clearly rebut or limit the node is 뒷받침.
 const meaning='Limitations, constraints (legal, policy, cost, schedule), failures, counterexamples, or content that argues against the claim node it is attached to.';

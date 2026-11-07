@@ -1,7 +1,7 @@
 import {activeGoal,goalRelevance,descendants,real} from './goal-planning.mjs';
 import {preparationGraph} from './preparation-graph.mjs';
-import {match,rule,ruleValues,step,component,nodeRole} from './crisper.mjs';
-import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,HISTRON,KINEXIN,isProblemTopology,isSolutionTopology,agendaDomain,nodeTitle} from './project-types.mjs';
+import {match,rule,ruleValues,step,component,nodeRole} from './graph-rules.mjs';
+import {AGENDA_ITEMS,SESSION_DEFINITION,SUB_SESSIONS,NODE_TYPES,DISCUSSION_CATALOG,isProblemTopology,isSolutionTopology,agendaDomain,nodeTitle} from './project-types.mjs';
 import {scheduleOf,scheduleDate} from './schedule.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {reviewRelations,RELATION_REVIEWS} from './relation-reviews.mjs';
@@ -9,7 +9,7 @@ import {reviewRelations,RELATION_REVIEWS} from './relation-reviews.mjs';
 const CARDS=SESSION_DEFINITION.agendaCards,TEMPLATES=Object.fromEntries(SUB_SESSIONS.map(t=>[t.id,t]));
 const short=value=>{const text=String(value||'').replace(/\s+/g,' ').trim();return text.length>40?text.slice(0,40)+'…':text;};
 
-// Sub-sessions are picked by the shape of the hole: each template names a CRISPER rule matched on the empty slot.
+// Sub-sessions are picked by the shape of the hole: each template names a graph rule matched on the empty slot.
 // The card reads the neighbors that rule binds into its prompts and fills the slot plus any the rule marks. Rules only, no model.
 function subSession(graph,gap,handled){
   for(const t of SUB_SESSIONS.filter(t=>t.rule)){
@@ -34,7 +34,7 @@ export function compositionEligibility(opening,graph,goal=activeGoal(opening,'pr
  if(!selected.some(n=>nodeRole(n)==='solution'))return 'prerequisite';
  if(goal?.checks.some(c=>c.required&&c.type!=='slides'&&!c.ready))return 'prerequisite';
  if(goal?.checks.some(c=>c.type==='slides'&&c.status!=='met'))return null;
- const today=opening.today||scheduleDate(),soon=scheduleOf(opening.board).events.some(e=>new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title)&&e.date>=today&&(Date.parse(e.date)-Date.parse(today))/86400000<=7);
+ const today=opening.today||scheduleDate(),soon=scheduleOf(opening.board).events.some(e=>new RegExp(DISCUSSION_CATALOG.composition.deliverableWords,'i').test(e.title)&&e.date>=today&&(Date.parse(e.date)-Date.parse(today))/86400000<=7);
  return soon?null:'timing';
 }
 
@@ -92,27 +92,27 @@ export function agendaCards(opening,projectType){
   const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[];
   if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
   if(projectType==='problem-solving'){
-    for(const definition of KINEXIN.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:KINEXIN.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
-    for(const node of graph.nodes.filter(n=>!n.temporary&&KINEXIN.validation.targets[nodeRole(n)])){const target=KINEXIN.validation.targets[nodeRole(node)];cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
+    for(const definition of DISCUSSION_CATALOG.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:DISCUSSION_CATALOG.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
+    for(const node of graph.nodes.filter(n=>!n.temporary&&DISCUSSION_CATALOG.validation.targets[nodeRole(n)])){const target=DISCUSSION_CATALOG.validation.targets[nodeRole(node)];cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
   }
   // A rebuttal raised on the map: the member's own question, asked about one node. Each member prepares how the node should
   // read in answer; adopting one revises the node, adopting none keeps it (functions/meetings.mjs).
   if(projectType==='problem-solving')for(const r of openRebuttals(opening.map?.rebuttals)){
     const node=graph.nodes.find(n=>n.id===r.nodeId&&!n.temporary);if(!node)continue;
-    const role=nodeRole(node),label=HISTRON.nodes[role]?.label||node.label||'';
+    const role=nodeRole(node),label=NODE_TYPES.nodes[role]?.label||node.label||'';
     cards.push({id:`rebut:${r.id}`,rebuttalId:r.id,role,targetId:node.id,rebuts:true,domain:agendaDomain({role})||'problem-definition',topology:'single-slot-v2',title:'반박 대응',question:r.question,reason:'팀원이 맵에서 이 내용에 반박 질문을 올렸어요.',source:node.content,sourceLabel:label,modes:{[role]:'required'},prompts:{[role]:{text:'이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.',values:{node:nodeTitle(node.content)},hint:'회의에서 채택한 글로 이 노드의 글이 바뀌어요.'}},recommended:false});
   }
   // 확인이 필요해요 (D201): a meeting adopted this card but left a question to check; it is prepared like any verification,
   // with the team's own question, and adopting a proposal for it closes the check (functions/meetings.mjs).
   if(projectType==='problem-solving')for(const [id,c] of Object.entries(opening.map?.checks||{})){
     if(c.outcome!=='open')continue;const node=graph.nodes.find(n=>n.id===c.nodeId&&!n.temporary);if(!node)continue;
-    cards.push({...KINEXIN.validation,definitionId:'verification',definitionVersion:KINEXIN.version,title:'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
+    cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,title:'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
   }
   // 관계 검토 (D214): a relation between past decisions that needs another look. Prepared like a rebuttal (a rewrite of the node
   // below, starting from its current text); the meeting keeps, revises or drops that node (functions/meetings.mjs).
   // D225: 관계 검토 is out of the MVP until its rules have a basis; the module, data and meeting handling stay.
   if(RELATION_REVIEWS&&projectType==='problem-solving')for(const r of reviewRelations(opening,graph)){
-    const node=graph.nodes.find(n=>n.id===r.targetId),label=HISTRON.nodes[r.targetRole]?.label||node?.label||'';if(!node)continue;
+    const node=graph.nodes.find(n=>n.id===r.targetId),label=NODE_TYPES.nodes[r.targetRole]?.label||node?.label||'';if(!node)continue;
     cards.push({id:`relation:${r.id}`,reviewId:r.id,reviewKind:r.kind,reviewFingerprint:r.fingerprint,reviewValues:r.values,...(r.upperId?{upperId:r.upperId}:{}),role:r.targetRole,targetId:node.id,rebuts:true,domain:agendaDomain({role:r.targetRole})||'problem-definition',topology:'single-slot-v2',title:'관계 검토',question:r.reason.replace(/\{(\w+)\}/g,(_,k)=>r.values[k]??''),reason:'팀이 내린 판단 사이에서 다시 볼 관계를 찾았어요.',source:node.content,sourceLabel:label,modes:{[r.targetRole]:'required'},prompts:{[r.targetRole]:{text:'이 관계를 보고 ‘{node}’를 어떻게 할까요?',values:{node:nodeTitle(node.content)},hint:'그대로 두려면 지금 글을 그대로 두고, 고치려면 고친 글을 적어 주세요. 맵에서 뺄지는 회의에서 정해요.'}},recommended:false});
   }
   if(projectType==='problem-solving')for(const technology of graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='technology')){
@@ -132,7 +132,7 @@ export function agendaCards(opening,projectType){
 
   }
   // Empty slots go in chain order, so a solution claims the effect after it before that effect is asked alone.
-  const order=HISTRON.order,others=cards.splice(0);
+  const order=NODE_TYPES.order,others=cards.splice(0);
   for(const node of gaps.sort((a,b)=>(order.indexOf(a.role)+1||9)-(order.indexOf(b.role)+1||9))){
     if(handled.has(node.id))continue;
     if((isProblemTopology(node.topology)||isSolutionTopology(node.topology))){
@@ -142,7 +142,7 @@ export function agendaCards(opening,projectType){
     }
     // Ask the first unresolved main step, not every empty descendant of a deleted chain.
     const before=new Set(),pending=[node.id];
-    while(pending.length){const id=pending.pop();for(const edge of graph.edges.filter(e=>!e.memo&&e.to===id)){const parent=graph.nodes.find(n=>n.id===edge.from);if(parent&&HISTRON.order.includes(nodeRole(parent))&&!before.has(parent.id)){before.add(parent.id);pending.push(parent.id);}}}
+    while(pending.length){const id=pending.pop();for(const edge of graph.edges.filter(e=>!e.memo&&e.to===id)){const parent=graph.nodes.find(n=>n.id===edge.from);if(parent&&NODE_TYPES.order.includes(nodeRole(parent))&&!before.has(parent.id)){before.add(parent.id);pending.push(parent.id);}}}
     if([...before].some(id=>graph.nodes.find(n=>n.id===id)?.temporary))continue;
     if(node.role==='importance'&&graph.edges.some(e=>e.from===node.id&&graph.nodes.find(n=>n.id===e.to)?.temporary))continue;
     const shaped=subSession(graph,node,handled);if(shaped){cards.push(shaped);continue;}
@@ -167,8 +167,8 @@ export function agendaCards(opening,projectType){
       cards.push({id:`explore:${anchor.id}:${item.id}`,role:item.id,targetId:anchor.id,title:item.label,question:item.question,reason:CARDS.explore.reason,source:anchor.content,recommended:false});
     }
   }
-  if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...KINEXIN.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length&&!compositionEligibility(opening,graph)?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&(Date.parse(e.date)-Date.parse(opening.today||scheduleDate()))/86400000<=7&&new RegExp(KINEXIN.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
-  const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(KINEXIN.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(KINEXIN.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
+  if(projectType==='problem-solving'&&graph.nodes.some(n=>!n.temporary&&nodeRole(n)==='problem'))cards.push({...DISCUSSION_CATALOG.composition,id:'compose:outline',role:'document',scheduleTrigger:!opening.outline?.sections?.length&&!compositionEligibility(opening,graph)?scheduleOf(opening.board).events.find(e=>e.date>=(opening.today||scheduleDate())&&(Date.parse(e.date)-Date.parse(opening.today||scheduleDate()))/86400000<=7&&new RegExp(DISCUSSION_CATALOG.composition.deliverableWords,'i').test(e.title))||null:null,source:graph.nodes.filter(n=>!n.temporary&&nodeRole(n)==='problem').map(n=>n.content).slice(0,3).join(' / '),recommended:false});
+  const reviewRole=id=>{const pending=[id],seen=new Set();while(pending.length){const at=pending.shift();if(seen.has(at))continue;seen.add(at);const n=graph.nodes.find(n=>n.id===at),role=nodeRole(n||{});if(Object.hasOwn(DISCUSSION_CATALOG.validation.targets,role))return role;if(['verification','criterion','result'].includes(role))pending.push(...graph.edges.filter(e=>!e.memo&&(e.to===at||role==='verification'&&e.from===at&&Object.hasOwn(DISCUSSION_CATALOG.validation.targets,nodeRole(graph.nodes.find(n=>n.id===e.to)||{})))).map(e=>e.to===at?e.from:e.to));}return null;};
   const goal=activeGoal(opening,projectType),unique=[...new Map(cards.map(c=>{const value={...c,...(opening.plan?.scopes?.[c.id]?{modes:opening.plan.scopes[c.id]}:{}),...(opening.plan?.methods?.[c.id]?{method:opening.plan.methods[c.id]}:{}),domain:agendaDomain(c),reviewRole:reviewRole(c.targetId)};value.reviewPrompt=reviewPrompt(value,graph,opening);return [c.id,{...value,...(goal?{goal:goalRelevance(value,opening,projectType,goal)}:{})}];})).values()].map(c=>({...c,...(c.reviewPrompt?{directOnly:false}:{}),recommended:c.reviewPrompt?opening.plan?.choices?.[c.id]!=='deferred':c.recommended||(!goal?.checks.some(c=>c.type!=='custom')||!!c.goal?.checks.length)&&!!structuralAgenda(c,graph,opening)}));
   if(currentRecommendations(opening)){
     const ranked=new Map(opening.agendaRecommendations.cards.map((r,i)=>[r.id,{...r,rank:i}]));
@@ -176,7 +176,7 @@ export function agendaCards(opening,projectType){
   }
   return unique;
 }
-export const currentRecommendations=opening=>!!opening?.agendaRecommendations&&(!opening.agendaRecommendations.today||opening.agendaRecommendations.today===scheduleDate())&&opening.agendaRecommendations.programVersion===KINEXIN.recommendation.version&&(opening.agendaRecommendations.sharedRevision||0)===(opening.sharedRevision||0)&&opening.agendaRecommendations.outlineRevision===(opening.outline?.revision||0)&&opening.agendaRecommendations.mapRevision===(opening.map?.revision||0)&&opening.agendaRecommendations.boardRevision===(opening.board?.revision||0)&&opening.agendaRecommendations.meetingRevision===(opening.meeting?.revision||0)&&(opening.agendaRecommendations.roundId||null)===(opening.roundId||null)&&(opening.agendaRecommendations.requirementsRevision||0)===(opening.requirements?.revision||0)&&opening.agendaRecommendations.meetingId===(opening.meeting?.id||null);
+export const currentRecommendations=opening=>!!opening?.agendaRecommendations&&(!opening.agendaRecommendations.today||opening.agendaRecommendations.today===scheduleDate())&&opening.agendaRecommendations.programVersion===DISCUSSION_CATALOG.recommendation.version&&(opening.agendaRecommendations.sharedRevision||0)===(opening.sharedRevision||0)&&opening.agendaRecommendations.outlineRevision===(opening.outline?.revision||0)&&opening.agendaRecommendations.mapRevision===(opening.map?.revision||0)&&opening.agendaRecommendations.boardRevision===(opening.board?.revision||0)&&opening.agendaRecommendations.meetingRevision===(opening.meeting?.revision||0)&&(opening.agendaRecommendations.roundId||null)===(opening.roundId||null)&&(opening.agendaRecommendations.requirementsRevision||0)===(opening.requirements?.revision||0)&&opening.agendaRecommendations.meetingId===(opening.meeting?.id||null);
 
 
 // A paused meeting keeps its current agendas available even if their original gap has changed.
@@ -188,5 +188,5 @@ export function preparationCards(opening,projectType){
 }
 
 export const agendaConstraints=opening=>{const {events,conditions}=scheduleOf(opening?.board),today=opening?.today||scheduleDate();return [...events.filter(e=>e.date>=today).map(e=>({id:e.id,text:e.date+' '+e.title})),...conditions];};
-// KINEXIN's supported options are projected only; a future discussion is never a saved claim.
+// DISCUSSION_CATALOG's supported options are projected only; a future discussion is never a saved claim.
 export function futureAgendas(opening,projectType){return agendaCards(opening,projectType).filter(c=>!c.id.startsWith('memo:')&&!(opening.meeting?.phase==='preparing'&&opening.agendas?.some(a=>a.id===c.id))).map(c=>({...c,evaluation:currentRecommendations(opening)?opening.agendaRecommendations.solver?.decisions.find(d=>d.id===c.id):undefined}));}

@@ -1,6 +1,6 @@
-import {KINEXIN} from './project-types.mjs';
+import {DISCUSSION_CATALOG} from './project-types.mjs';
 // What a slide is for (제목, 문제정의, …, 마무리). The rules decide first; only a slide they cannot place goes to Jev.
-export const SLIDE_KINDS=KINEXIN.slides,OTHER_SLIDE={id:'other',label:'기타',icon:'tag',colors:{bg:'#f3f4f6',ink:'#5b6473'}};
+export const SLIDE_KINDS=DISCUSSION_CATALOG.slides,OTHER_SLIDE={id:'other',label:'기타',icon:'tag',colors:{bg:'#f3f4f6',ink:'#5b6473'}};
 export const slideKind=id=>SLIDE_KINDS.find(k=>k.id===id)||(id==='other'?OTHER_SLIDE:null);
 export const validSlideKind=v=>v===undefined||v&&typeof v==='object'&&Object.keys(v).every(k=>['id','manual','key'].includes(k))&&!!slideKind(v.id)&&typeof v.manual==='boolean'&&(v.key===undefined||typeof v.key==='string'&&v.key.length<=200);
 // The nodes' roles decide when most of them agree; else the title's words; else the slide's place (an empty first

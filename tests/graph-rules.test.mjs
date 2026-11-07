@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {match,rule,component,checkPlan,additionPlan,nodeState,linkPlan,retargetable,draftPrompt,nextRoles,reaches} from '../functions/crisper.mjs';
+import {match,rule,component,checkPlan,additionPlan,nodeState,linkPlan,retargetable,draftPrompt,nextRoles,reaches} from '../functions/graph-rules.mjs';
 
 const node=(id,role,content='')=>({id,kind:content?'element':'gap',role,content,...(content?{}:{temporary:true})});
 const model={nodes:[node('p','problem','문제'),node('i','importance','불편'),node('s','solution'),node('e','effect','변화'),node('m','memo','메모')],
@@ -42,7 +42,7 @@ test('a 해결법 can lead to a new 문제 that grows its own chain, without loo
   assert.ok(!retargetable(linked,{from:'p',to:'s'},'to','q'),'moving a link must not close a loop');
 });
 
-test('agenda recommendation actually evaluates CRISPER rules instead of only exporting their helpers',async()=>{
+test('agenda recommendation actually evaluates graph rules instead of only exporting their helpers',async()=>{
  const {agendaCards}=await import('../functions/agendas.mjs'),{formDraft,formSubmission}=await import('../public/preparation-form.mjs');
  const d=formDraft();delete d.topology;Object.assign(d.fields,{problem:'문제',importance:'불편',effect:'변화'});d.stage='ready';const prepared=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'a',uid:'u',content:prepared.answer,preparation:prepared.preparation,decision:{status:'accepted'}}]};
  assert.ok(agendaCards(opening,'problem-solving').some(c=>c.subSession==='bridge'));
@@ -55,7 +55,7 @@ test('shape rules ignore unrelated branches and refuse ambiguous matching neighb
  graph.nodes.push(node('p2','problem','다른 문제'));graph.edges.push({from:'p2',to:'s'});assert.equal(match(graph,rule('bridge'),graph.nodes[3]),null);
 });
 test('새롭게 제공하는 가치 and 차별점 can be linked by hand in either direction, but never grow from each other in forms',async()=>{
- const {linkPlan,nextRoles}=await import('../functions/crisper.mjs'),{claimOf,CLAIMS}=await import('../functions/project-types.mjs');
+ const {linkPlan,nextRoles}=await import('../functions/graph-rules.mjs'),{claimOf,CLAIMS}=await import('../functions/project-types.mjs');
  const model={nodes:[node('c','contribution','a'),node('d','difference','b')],edges:[]};
  assert.ok(linkPlan(model,'c','d'));assert.ok(linkPlan(model,'d','c'));assert.ok(!nextRoles('contribution').includes('difference'));
  assert.deepEqual(CLAIMS.map(c=>c.id),['problem','mechanism','difference','feasibility','evaluation']);assert.equal(claimOf('contribution').id,'difference');assert.equal(claimOf('flow'),null);

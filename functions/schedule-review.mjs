@@ -1,4 +1,4 @@
-import {jevJudge} from './crisper-jev.mjs';
+import {jevJudge} from './jev.mjs';
 // PDF import (D206): Jev first sets aside dates that are not the team project's own milestones, then reads, for each kept
 // date, which kinds of team judgment the state wanted by then needs. Both are suggestions the person can change before adding.
 const DOMAINS={

@@ -3,7 +3,7 @@ import {mergeDraft,sameDraft} from './draft-merge.mjs';
 import {documentPrompt} from './document-prompt.mjs';
 import {outlineMarkdown} from './outline-markdown.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
-import {HISTRON,CLAIMS,claimOf} from '../functions/project-types.mjs';
+import {NODE_TYPES,CLAIMS,claimOf} from '../functions/project-types.mjs';
 import {renderNodeAssets,renderMaterials,sourceTitle,sourcePreview} from './preparation-form.mjs';
 import {evidenceType} from './evidence.mjs';
 import {SLIDE_KINDS,OTHER_SLIDE,slideKind,ruleSlideKind,slideKey} from '../functions/slide-kinds.mjs';
@@ -30,7 +30,7 @@ export function mountSlideComposer(root,{questions=[],value,cached,graph,sources
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
  let others=[],tell=()=>{},pointer={},queuedRemote=null,writers=null;
  const alive=()=>!disposed&&root.isConnected!==false,node=id=>graph.nodes.find(n=>n.id===id&&!n.temporary&&!n.removed);
- const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(HISTRON.nodes[n.role]?.icon||'map')}</span>`;
+ const symbol=n=>`<span class="neighbor-symbol role-${esc(n.role||'')}">${icon(NODE_TYPES.nodes[n.role]?.icon||'map')}</span>`;
  const context=n=>{if(n.role==='problem')return '';const seen=new Set([n.id]);let layer=[n.id];for(let depth=0;depth<3;depth++){layer=[...new Set(graph.edges.filter(e=>!e.memo).flatMap(e=>layer.includes(e.from)?[e.to]:layer.includes(e.to)?[e.from]:[]))].filter(id=>!seen.has(id));layer.forEach(id=>seen.add(id));const problems=layer.map(node).filter(n=>n?.role==='problem');if(problems.length)return problems.map(n=>n.content).join(' / ');}return '';};
  const candidates=()=>graph.nodes.filter(n=>!n.temporary&&!n.removed&&!['question','memo-add'].includes(n.kind)).map(n=>({node:n,context:context(n)}));
  // Which claim a node serves: its own role, or for 자료 the node it is attached to.

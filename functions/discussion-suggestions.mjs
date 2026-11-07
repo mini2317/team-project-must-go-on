@@ -1,7 +1,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
-import PROGRAM from './crisper/technology-questions.json' with {type:'json'};
-import {runProgram} from './crisper-program.mjs';
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import PROGRAM from './graph-programs/technology-questions.json' with {type:'json'};
+import {runProgram} from './graph-programs.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 import {scheduleLines} from './schedule.mjs';
 
 // Sharing a technology does not bring another solution's reasons into this solution's context.

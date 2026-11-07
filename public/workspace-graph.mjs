@@ -1,7 +1,7 @@
 import {nodeProse} from './node-preview.mjs';
 import {futureAgendas} from '../functions/agendas.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
-import {HISTRON,discussionDefinition} from '../functions/project-types.mjs';
+import {NODE_TYPES,discussionDefinition} from '../functions/project-types.mjs';
 import {nodeText,nodeDescription,renderNodeAssets} from './preparation-form.mjs';
 import dagre from '../node_modules/@dagrejs/dagre/dist/dagre.esm.js';
 
@@ -18,7 +18,7 @@ export function dragPosition(start,dx,dy,zoom) {
 export const openingGraph=preparationGraph;
 // The shared canvas never falls back to a member’s unreviewed preparation.
 export const sharedGraph=(opening,projectType)=>openingGraph(opening&&{...opening,answers:[],mappings:[]},projectType);
-// View-only KINEXIN options; replacing a displayed gap never changes the underlying graph or its saved positions.
+// View-only DISCUSSION_CATALOG options; replacing a displayed gap never changes the underlying graph or its saved positions.
 export function futureDiscussionGraph(graph,opening,projectType){
  const cards=futureAgendas(opening,projectType),replaced=new Map(),nodes=[];
  for(const card of cards){
@@ -40,7 +40,7 @@ export const edgeDirection=(model,edge)=>{
   const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
   if(edge.future)return edge.direction;
   if(edge.memo)return 'down';
-  return (from?.topology?HISTRON.nodes[nodeRole(from)]?.placement:HISTRON.nodes[nodeRole(from)]?.legacyPlacement||HISTRON.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
+  return (from?.topology?NODE_TYPES.nodes[nodeRole(from)]?.placement:NODE_TYPES.nodes[nodeRole(from)]?.legacyPlacement||NODE_TYPES.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
@@ -117,8 +117,8 @@ export function fixedRoute(a,b,direction='right'){
   return vertical?`M ${start.x} ${start.y} C ${start.x} ${start.y+sign*bend}, ${end.x} ${end.y-sign*bend}, ${end.x} ${end.y}`:`M ${start.x} ${start.y} C ${start.x+sign*bend} ${start.y}, ${end.x-sign*bend} ${end.y}, ${end.x} ${end.y}`;
 }
 // A node in the delete dialog keeps its canvas header, content and images.
-// Card icons come from HISTRON (an empty slot has its own); older nodes without a declared role keep the problem/solution mark of their type.
-export const nodeIcon=n=>n.temporary?HISTRON.empty.icon:n.kind==='question'?'session':HISTRON.nodes[nodeRole(n)]?.icon||'problem';
+// Card icons come from NODE_TYPES (an empty slot has its own); older nodes without a declared role keep the problem/solution mark of their type.
+export const nodeIcon=n=>n.temporary?NODE_TYPES.empty.icon:n.kind==='question'?'session':NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem';
 export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`${nodeProse(nodeDescription(n),nodeRole(n),{esc})}${renderNodeAssets(n,{t,esc,icon,compact:true})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
@@ -139,7 +139,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const card of cards){const p=layout.positions.get(card.dataset.cloudNode);card.style.left=`${p.x}px`;card.style.top=`${p.y}px`;}
     for(const tools of stage.querySelectorAll('[data-meeting-tools]')){const p=layout.positions.get(tools.dataset.meetingTools);if(p){tools.style.left=p.x+'px';tools.style.top=(p.y+p.height+8)+'px';tools.style.width=p.width+'px';}}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
-    // HISTRON picks matching ports too, so dragging never flips an arrow to another side.
+    // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
     svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };

@@ -1,4 +1,4 @@
-import {jevJudge,JEV_MODEL} from './crisper-jev.mjs';
+import {jevJudge,JEV_MODEL} from './jev.mjs';
 import {MINDMAP_ROLES} from './mindmap-method.mjs';
 // Server side of 준비 방법 마인드맵 (D219): the system's element check (Jev) and the AI's node texts (Gemini).
 const ELEMENTS={

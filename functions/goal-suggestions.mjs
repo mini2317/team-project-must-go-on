@@ -1,4 +1,4 @@
-import {jevJudge} from './crisper-jev.mjs';
+import {jevJudge} from './jev.mjs';
 import {GOAL_CHECKS} from './goal-planning.mjs';
 export async function suggestGoalChecks(title,key,fetcher=fetch){
  const meanings={
