@@ -10,7 +10,7 @@ test('members can start and finish an empty meeting without changing existing ma
  const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
  const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
  await assert.rejects(meetingAction('meetings.start',input,{db,uid:'outsider'}),/팀원/);
- const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});assert.equal(m.phase,'active');assert.deepEqual(m.candidates,[]);
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});assert.equal(m.phase,'active');assert.deepEqual(m.candidates,[]);assert.equal(m.question,'');
  assert.doesNotThrow(()=>meetingFocus(m,null));
  const html=renderMeeting({...ui,meeting:m,members:[],owner:true,selected:null,drafts:{}});assert.match(html,/meeting-notes-host/);assert.doesNotMatch(html,/meeting-setup|함께 검토하기|새로고침/);
  const before=structuredClone(p.mapNodes);await meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision},{db,uid:'member'});assert.equal(p.openingMeeting.phase,'completed');assert.deepEqual(p.mapNodes,before);
