@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {meetingAction} from '../functions/meetings.mjs';
 import {meetingFocus,renderMeeting} from '../public/meeting.mjs';
+import {mountMeetingNotes} from '../public/meeting-notes.mjs';
 import {mountQaDocument} from '../public/qa-document.mjs';
 import {EditorState,parseDocument,writerPlugins,DecorationSet} from '../public/editor-kit.mjs';
 const ui={t:s=>s,esc:s=>String(s??''),icon:()=>''};
@@ -31,4 +32,17 @@ test('questions that start discussions follow answerable questions with one divi
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  const c=mountQaDocument(root,{...ui,suggestions:[{id:'s1',cardId:'card1',question:'논의 질문 1'},{id:'q1',question:'바로 답할 질문'},{id:'s2',cardId:'card2',question:'논의 질문 2'}],startSession:async()=>{},save:async()=>{}});
  assert.ok(root.innerHTML.indexOf('바로 답할 질문')<root.innerHTML.indexOf('qa-session-divider'));assert.ok(root.innerHTML.indexOf('qa-session-divider')<root.innerHTML.indexOf('논의 질문 1'));assert.equal(root.innerHTML.match(/qa-session-divider/g).length,1);c.dispose();
+});
+
+test('the meeting proposal list is vertical and finishing stays inside the shared document panel',()=>{
+ const meeting={id:'m',phase:'active',candidates:[{id:'a',uid:'member',content:'첫 제안',preparation:{schema:'purpose-v1',statement:'첫 제안',spans:[]}}],decisions:{},requirements:{items:{}}};
+ const html=renderMeeting({...ui,meeting,members:[{uid:'member',name:'팀원'}],owner:true,selected:null,drafts:{}});
+ assert.match(html,/<nav class="proposal-list meeting-tabs"[^>]*aria-orientation="vertical"/);
+ assert.match(html,/<aside class="meeting-document-panel"><div data-meeting-notes-host><\/div><footer[^>]*meeting-document-actions[^>]*>.*meeting-wrap.*<\/footer><\/aside>/);
+ assert.doesNotMatch(html,/meeting-fixed-actions/);
+});
+test('the shared meeting document has a permanent heading instead of a collapse control',()=>{
+ const host={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const notes=mountMeetingNotes(host,{...ui,meetingId:'m',value:{meetingId:'m',revision:2,text:'보존할 회의 내용'},save:async()=>{throw Error('not expected');}});
+ assert.match(host.innerHTML,/<h3>.*회의 문서<\/h3>/);assert.match(host.innerHTML,/보존할 회의 내용/);assert.doesNotMatch(host.innerHTML,/<details|<summary/);notes.dispose();
 });
