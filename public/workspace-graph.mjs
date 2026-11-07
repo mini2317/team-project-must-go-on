@@ -146,6 +146,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   // A meeting map opens zoomed out just enough to fit its width (not below 60%) so one option reads on one screen.
   if(firstView&&(root.dataset?.meetingMap!==undefined||root.dataset?.historyMap!==undefined||root.dataset?.wrapMap!==undefined)&&root.clientWidth){const fit=(root.clientWidth-24)/parseFloat(stage.style.width);if(fit<1){zoom=Math.max(.6,fit);scale();}}
   root.scrollLeft=view.left||0;root.scrollTop=view.top||0;
+  // The meeting opens on the proposal under discussion, wherever it sits on the whole map.
+  if(view.center&&layout.positions.has(view.center)){const p=layout.positions.get(view.center);root.scrollLeft=Math.max(0,p.x*zoom-root.clientWidth/4);root.scrollTop=Math.max(0,(p.y+p.height/2)*zoom-root.clientHeight/2);view.left=root.scrollLeft;view.top=root.scrollTop;}delete view.center;
   const zoomTo=value=>{const x=(root.scrollLeft+root.clientWidth/2)/zoom,y=(root.scrollTop+root.clientHeight/2)/zoom;zoom=Math.max(.001,Math.min(2,value));scale();root.scrollLeft=Math.max(0,x*zoom-root.clientWidth/2);root.scrollTop=Math.max(0,y*zoom-root.clientHeight/2);};
   // Fit frames the cards themselves (not the whole stage), so no empty strip is shown on any side.
   const fit=()=>{const boxes=[...layout.positions.values()];if(!boxes.length)return;const left=Math.min(...boxes.map(p=>p.x)),top=Math.min(...boxes.map(p=>p.y)),right=Math.max(...boxes.map(p=>p.x+p.width)),bottom=Math.max(...boxes.map(p=>p.y+p.height)),pad=24;

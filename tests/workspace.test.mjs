@@ -1486,6 +1486,18 @@ test('evidence and attachment order survive a preparation round trip without cha
  assert.deepEqual(back.materials,d.materials);assert.deepEqual(back.materials[1].blocks.map(b=>b.kind),['quote','link','image']);assert.equal(back.materials[1].blocks[2].file.path,file.path);
 });
 
+test('the meeting board is the whole map with the proposal on it, and a map node is read-only there',()=>{
+ const meeting={id:'m',phase:'active',revision:1,question:'q',requirements:{items:{problem:'required'}},decisions:{},notes:{},candidates:[{id:'a',uid:'u',revision:1,content:'새 안',preparation:{schema:'problem-form-v1',spans:[{label:'problem',start:0,end:2}]},agenda:{targetId:'map-1',source:'미국'}},{id:'b',uid:'u',revision:1,content:'다른 안',preparation:{schema:'problem-form-v1',spans:[{label:'problem',start:0,end:2}]}}]};
+ const board={nodes:[{id:'map-1',kind:'element',role:'problem',label:'문제',content:'미국'},{id:'map-2',kind:'element',role:'solution',label:'해결법',content:'웹 지도'},{id:'old',kind:'question',content:'x'}],edges:[{from:'map-1',to:'map-2'}]};
+ const bare=meetingFocus(meeting,null);assert.ok(bare.model.nodes.every(n=>!n.board),'without a board nothing changes');
+ const {model}=meetingFocus(meeting,null,false,{board});const ids=model.nodes.map(n=>n.id);
+ assert.ok(ids.includes('map-1')&&ids.includes('map-2')&&!ids.includes('old'));assert.ok(model.nodes.find(n=>n.id==='map-1').agenda);assert.ok(model.nodes.find(n=>n.id==='map-2').context);
+ assert.ok(model.edges.some(e=>e.from==='map-1'&&e.to==='map-2'&&e.context));assert.ok(model.edges.some(e=>e.from==='map-1'&&e.temporary),'the proposal hangs from the node it revisits');
+ const second=meetingFocus(meeting,'map-2',true,{board,proposal:'purpose:b'});assert.equal(second.candidate.id,'b','reading a map node keeps the proposal in view');assert.ok(!second.model.nodes.some(n=>n.kind==='memo-add'));
+ const view=renderMeeting({meeting,members:[],uid:'o',owner:true,selected:'map-2',board,proposal:'purpose:a',editing:'map-2',drafts:{},t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
+ assert.match(view,/is-context/);assert.doesNotMatch(view,/data-meeting-editor="map-2"/);assert.doesNotMatch(view,/data-workspace-form="meeting-review"/,'a map node offers no judgment');
+});
+
 test('reorder handles follow the pointer, settle on release, use local arrow keys, and cancel without moving data',async()=>{
  const events={},calls=[],classes=()=>({add(){},remove(){}}),list={dataset:{orderList:'blocks:2'},querySelectorAll:()=>rows};
  const rows=[0,1,2].map(i=>({dataset:{orderItem:String(i)},style:{},classList:classes(),closest:()=>list,getBoundingClientRect:()=>({top:i*50,height:40,bottom:i*50+40})}));
