@@ -2247,9 +2247,9 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .meeting-selection-tools .decision-toggle label{flex:1;min-width:0;margin:0;padding:6px;text-align:center;font-size:14px;white-space:nowrap}
 .meeting-selection-tools .decision-toggle input{position:absolute;opacity:0;width:1px;height:1px}
 .meeting-selection-tools label:has(input:checked){background:#4357ce;color:white;border-radius:5px}.meeting-selection-tools .decision-toggle span{padding:4px 0}
-.meeting-entry{width:100%;display:flex;gap:16px;align-items:center}
-.meeting-entry-actions{flex:1;display:flex}
-.meeting-entry-actions>.primary{width:100%;min-height:52px;font-size:17px}
+.meeting-entry{display:flex;justify-content:flex-end;gap:14px;align-items:center;background:none;border:0;padding:0}
+.meeting-entry-actions{flex:none;display:flex}
+.meeting-entry-actions>.primary{flex:none;width:auto;min-height:42px;padding:10px 20px;font-size:15px}
 .qa-session-divider{list-style:none;border-top:1px solid var(--line);margin:28px 0 12px}
 .document-writer .ProseMirror:focus .is-empty-block::before{font-size:inherit;font-weight:inherit;line-height:inherit}
 @media(max-width:800px){.meeting-workspace .meeting-board{grid-template-columns:minmax(0,1fr)}.meeting-workspace .cloud-map{height:55dvh;min-height:300px}.meeting-document-panel{height:40dvh}.meeting-fixed-actions{min-width:0;width:100%;padding:10px 16px}.meeting-fixed-actions button{width:100%}}
@@ -2259,3 +2259,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .document-writer .ProseMirror .is-empty-block::before{content:attr(data-hint);position:absolute;color:#929db2;pointer-events:none;font-size:inherit;font-weight:inherit;line-height:inherit}
 /* Reading a saved node still works after its old inspector became the meeting document. */
 .meeting-workspace .cloud-map-node.is-context[aria-pressed="true"] .node-prose>[data-node-preview-source]{display:block;max-height:240px;overflow:auto}
+
+.preparation-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 20px}.preparation-toolbar>strong{font-size:15px;font-weight:600;white-space:nowrap}.preparation-toolbar>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.preparation-toolbar button{margin:0;white-space:nowrap}.preparation-toolbar~[data-shared-preparation] .shared-heading{display:none}@media(max-width:600px){.preparation-toolbar{gap:10px;flex-wrap:wrap}.preparation-toolbar>div{margin-left:auto}.preparation-toolbar button{padding:8px 10px;font-size:13px}}
