@@ -490,6 +490,25 @@ test('a batch prepares same-role agendas separately and carries every target int
  const history=(await call(owner,'projects.get',{projectId})).opening.history;assert.equal(history.length,2);assert.equal(history[0].candidates.length,2);
 });
 
+test('the team starts a meeting right away on chosen agendas before anyone prepares (D232)',async()=>{
+ const owner=await savedUser('batchowner'),member=await savedUser('batchmember'),projectId=(await call(owner,'projects.create',{name:'여러 안건 함께',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
+ const d=formDraft();Object.assign(d.fields,{problem:'첫 문제',importance:'첫 피해',effect:'첫 변화'});d.stage='ready';await call(owner,'projects.answer',{projectId,...formSubmission(d)});
+ const initialProposal=randomUUID();d.fields.problem='다른 문제';await call(owner,'projects.answer',{projectId,proposalId:initialProposal,...formSubmission(d)});
+ const begin=async()=>{const v=await call(owner,'projects.get',{projectId});return call(owner,'meetings.start',{projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements.revision,accessRevision:v.project.accessRevision,answerRevisions:Object.fromEntries(v.opening.preparations.filter(p=>p.stage==='ready'&&!p.missingRequired).map(p=>[p.uid+(p.proposalId?'/'+p.proposalId:''),p.revision]))});};
+ let {meeting}=await begin();for(const c of meeting.candidates)meeting=(await call(owner,'meetings.review',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision,nodeId:'purpose:'+c.id,status:'accepted',reason:''})).meeting;
+ await call(owner,'meetings.finish',{projectId,meetingId:meeting.id,expectedRevision:meeting.revision});
+ const view=await call(owner,'projects.get',{projectId}),cards=agendaCards(view.opening,'problem-solving').filter(c=>c.fills&&c.role==='solution');assert.equal(cards.length,2);let revision=0;
+ for(const card of cards)revision=(await call(owner,'agendas.choose',{projectId,meetingId:meeting.id,expectedRevision:revision,cardId:card.id,choice:'queued'})).plan.revision;
+ await call(owner,'agendas.start',{projectId,meetingId:meeting.id,expectedRevision:revision,cardIds:cards.map(c=>c.id)});
+ const v=await call(member,'projects.get',{projectId}),input={projectId,roundId:v.opening.roundId,expectedRevision:v.opening.meeting?.revision||0,scopeRevision:v.opening.requirements?.revision||0,accessRevision:v.project.accessRevision,answerRevisions:{}};
+ await rejects(call(member,'meetings.start',input),'FAILED_PRECONDITION');
+ const direct=(await call(member,'meetings.start',{...input,skipUnprepared:true})).meeting;assert.equal(direct.phase,'active');assert.deepEqual(direct.candidates,[]);
+ await call(member,'meetings.finish',{projectId,roundId:input.roundId,meetingId:direct.id,expectedRevision:direct.revision});
+ assert.equal((await call(owner,'projects.get',{projectId})).opening.meeting.phase,'completed');
+});
+
+
 test('the facilitator fills a slot while meeting deletion is rejected and original nodes remain in the map and record',async()=>{
  const owner=await savedUser('fillowner'),member=await savedUser('fillmember'),projectId=(await call(owner,'projects.create',{name:'채우기와 지우기',projectType:'problem-solving',requestId:randomUUID()})).project.id;
  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});await call(owner,'projects.start',{projectId,items:formPreparationItems(),expectedRevision:0});
