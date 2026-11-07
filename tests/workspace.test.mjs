@@ -1704,3 +1704,15 @@ test('future discussion cards drag independently and retain their position when 
  mountOpeningGraph(root,model,positions);const original={...positions.a},future={...positions.f};handlers.pointerdown({preventDefault(){},button:0,clientX:0,clientY:0,pointerId:1,target:{closest:q=>q==='[data-cloud-node]'?cards[1]:null}});handlers.pointermove({buttons:1,clientX:90,clientY:60});handlers.pointerup({type:'pointerup'});
  assert.deepEqual(positions.a,original);assert.equal(positions.f.x,future.x+90);assert.equal(positions.f.y,future.y+60);const translated=mountOpeningGraph(root,model,positions,{shared:true});assert.equal(parseFloat(cards[1].style.left),future.x+90);translated.remeasure(true);handlers.pointerdown({preventDefault(){},button:0,clientX:0,clientY:0,pointerId:2,target:{closest:q=>q==='[data-cloud-node]'?cards[1]:null}});handlers.pointermove({buttons:1,clientX:20,clientY:0});handlers.pointerup({type:'pointerup'});assert.equal(positions.f.x,future.x+110,'translated shared maps publish an explicit manual move too');
 });
+
+test('preparation toolbar groups agenda and scope actions, and a member sees a normal start label',async()=>{
+ const agenda={id:'detail:s',title:'해결법 구체화',role:'technology',topology:'solution-details-v2',targetId:'s',source:'팀의 공동 작업 공간',modes:{technology:'required',mechanism:'optional'}};
+ const opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],sharedMappings:[],agendas:[agenda],agenda,requirements:{revision:1,items:agenda.modes},preparations:[{uid:'member',stage:'ready',revision:1,agendaId:agenda.id}],meeting:{id:'m',phase:'preparing',revision:2,candidates:[],decisions:{}}};
+ const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
+ const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start" >회의 시작/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
+});
+
+test('empty difference slots disappear while written difference claims and other slots stay',()=>{
+ const model={nodes:[{id:'p',role:'solution',content:'방법'},{id:'empty',role:'difference',temporary:true},{id:'written',role:'difference',content:'기존과 다른 점'},{id:'effect',role:'effect',temporary:true}],edges:[{from:'p',to:'empty'},{from:'p',to:'written'},{from:'p',to:'effect'}]};
+ dedupeGaps(model);assert.deepEqual(model.nodes.map(n=>n.id),['p','written','effect']);assert.ok(model.edges.every(e=>e.to!=='empty'));
+});

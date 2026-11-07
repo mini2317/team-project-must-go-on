@@ -267,3 +267,12 @@ test('rebuttal preparation stays concise for saved prompts, starts from the curr
  assert.equal(await cleared.finish(),true);assert.equal(saved.answer,expected);assert.equal(draft.fields.solution,'## 고친 글\n\n> 원문 인용\n\n- 근거');assert.equal(agenda.source,'## 원래 글\n\n> 설명');assert.match(root.innerHTML,/<h2>고친 글<\/h2>/);assert.doesNotMatch(root.innerHTML,/맵에 이렇게 들어가요|다른 노드로 바꾸기/);cleared.dispose();
  const old=formDraft({content:'저장된 답',revision:1,preparation:{schema:'agenda-v1',stage:'write',spans:[]}},null,agenda);assert.notEqual(old.fields.solution,agenda.source,'a saved answer is never replaced by the node text');
 });
+
+test('slide markdown groups preview export and copy in a separate action row',async()=>{
+ const {mountSlideComposer}=await import('../public/slide-composer.mjs'),handlers={};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const value={revision:1,sections:[{id:'a',title:'프로젝트 제안',memo:'문제와 해결 방향을 설명합니다.',nodeIds:[]}]};
+ const c=mountSlideComposer(root,{...ui,value,graph:{nodes:[],edges:[]},save:async()=>{throw Error('view changes must not save');}});
+ for(const fn of handlers.click||[])await fn({target:{closest:s=>s==='button'?{dataset:{composerMode:'markdown'},hasAttribute:()=>false}:null}});
+ assert.match(root.innerHTML,/class="prompt-actions"[\s\S]*data-outline-preview-toggle[\s\S]*data-slide-notion[\s\S]*data-prompt-copy/);assert.equal(value.sections[0].memo,'문제와 해결 방향을 설명합니다.');c.dispose();
+});
