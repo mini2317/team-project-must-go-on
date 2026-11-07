@@ -2228,3 +2228,32 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* A reason stays with its result; choosing existing context is optional. */
 .outcome-reason{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.outcome-reason>small{display:block;font-weight:600}.outcome-reason .markdown-body{font-size:15px;line-height:1.65}.outcome-reason-editor{grid-column:1/-1;min-width:0}.outcome-reason-editor>.text{margin-right:16px}.context-picker{width:min(650px,calc(100vw - 24px));max-height:85dvh;padding:24px;overflow:auto}.context-picker>header{display:flex;align-items:center;justify-content:space-between;gap:16px}.context-picker h3{margin:0;font-size:20px}.context-picker>input{width:100%;margin:20px 0 12px}.context-picker [data-options]{display:grid;gap:8px;max-height:42dvh;overflow:auto}.context-picker [data-choice]{display:grid;gap:6px;text-align:left;min-width:0;width:100%;padding:14px}.context-picker [data-choice] small{font-weight:600}.context-picker [data-choice] span{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;max-height:160px;overflow:auto}.context-picker form{border-top:1px solid var(--line);padding-top:16px;margin-top:20px;display:grid;gap:12px}.context-picker form label{display:grid;gap:8px;font-weight:600}.context-picker textarea{width:100%;min-height:80px}.context-picker form button{justify-self:end}@media(max-width:650px){.context-picker{padding:18px}.context-picker>header h3{font-size:18px}}
 [data-meeting-map] .cloud-map-node.is-context{opacity:.6}[data-meeting-map] .cloud-map-node.is-context.is-agenda,[data-meeting-map] .cloud-map-node.is-context[aria-pressed="true"]{opacity:1}
+
+/* Meeting: the map and the shared document stay in place while a node is selected. */
+.project-session-view:has(.meeting-workspace) .discussion-layout{display:block}
+.project-session-view:has(.meeting-workspace) .discussion-flow{display:none}
+.workspace-project:has(.meeting-workspace) .content{max-width:none;width:100%;padding:20px}
+.meeting-workspace{padding-bottom:84px}
+.meeting-workspace .meeting-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:20px;align-items:start}
+.meeting-workspace .cloud-map{height:calc(100dvh - 230px);min-height:420px}
+.meeting-document-panel{height:calc(100dvh - 230px);overflow:auto;min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px}
+.meeting-document-panel .meeting-notes{margin:0;border:0}
+.meeting-document-panel .writing-page{padding:16px 16px 40px 48px}
+.meeting-fixed-actions{position:fixed;bottom:0;right:0;z-index:55;background:#fff;border-top:1px solid var(--line);padding:12px 24px;margin:0;min-width:300px}
+.meeting-selection-tools{position:absolute;z-index:8;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 4px 14px #26314920}
+.meeting-selection-tools .decision-toggle{padding:0;margin:0;border:0}
+.meeting-selection-tools legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.meeting-selection-tools .decision-toggle>div{display:flex;gap:4px}
+.meeting-selection-tools .decision-toggle label{flex:1;min-width:0;margin:0;padding:6px;text-align:center;font-size:14px;white-space:nowrap}
+.meeting-selection-tools .decision-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+.meeting-selection-tools label:has(input:checked){background:#4357ce;color:white;border-radius:5px}.meeting-selection-tools .decision-toggle span{padding:4px 0}
+.meeting-entry{width:100%;display:flex;gap:16px;align-items:center}
+.meeting-entry-actions{flex:1;display:flex}
+.meeting-entry-actions>.primary{width:100%;min-height:52px;font-size:17px}
+.qa-session-divider{list-style:none;border-top:1px solid var(--line);margin:28px 0 12px}
+.document-writer .ProseMirror:focus .is-empty-block::before{font-size:inherit;font-weight:inherit;line-height:inherit}
+@media(max-width:800px){.meeting-workspace .meeting-board{grid-template-columns:minmax(0,1fr)}.meeting-workspace .cloud-map{height:55dvh;min-height:300px}.meeting-document-panel{height:40dvh}.meeting-fixed-actions{min-width:0;width:100%;padding:10px 16px}.meeting-fixed-actions button{width:100%}}
+
+.workspace-project:has(.meeting-workspace) .workspace-page-content{max-width:none;width:100%;padding:16px}.meeting-entry{margin:0 0 20px}.meeting-workspace .meeting-fixed-actions .primary{min-height:46px}
+
+.document-writer .ProseMirror .is-empty-block::before{content:attr(data-hint);position:absolute;color:#929db2;pointer-events:none;font-size:inherit;font-weight:inherit;line-height:inherit}

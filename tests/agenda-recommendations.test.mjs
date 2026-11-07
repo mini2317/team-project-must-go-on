@@ -237,7 +237,7 @@ test('capacity answers are short, contextual, member-only and never create nodes
  const result=await handleWorkspace(req(),f.db),p=f.data.get(`tmgo_projects/${f.id}`);assert.equal(result.plan.capacity.s.answer,'unknown');assert.deepEqual(p.mapNodes,f.project.mapNodes);assert.equal(p.mapRevision,1);assert.equal(p.openingMeeting,undefined);
  const opening={map:{nodes:p.mapNodes},board:p.board,plan:result.plan};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,'unknown');opening.board={...p.board,conditions:[{id:'c',text:'팀원 1명'}]};assert.equal(capacityChecks(opening,'problem-solving')[0].answer,null);assert.deepEqual(capacityChecks(opening,'game'),[]);
  await assert.rejects(handleWorkspace(req('owner',{answer:'yes'}),f.db),/바뀌었어요/);await handleWorkspace(req('member',{answer:'yes',expectedRevision:result.plan.revision}),f.db);
- const opts={opening:{...opening,board:p.board},owner:true,cards:[],t:s=>s,esc:s=>String(s),icon:()=>''},html=renderAgendaDeck(opts);assert.match(html,/capacity-answer/);assert.match(html,/함께 검토하기/);assert.match(html,/시간과 인원을 어떻게 확인/);
+ const opts={opening:{...opening,board:p.board},owner:true,cards:[],t:s=>s,esc:s=>String(s),icon:()=>''},html=(await import('../public/agenda-deck.mjs')).capacityReview(opts.opening,true,'problem-solving',opts);assert.match(html,/capacity-answer/);assert.match(html,/함께 검토하기/);assert.match(html,/시간과 인원을 어떻게 확인/);
 });
 
 

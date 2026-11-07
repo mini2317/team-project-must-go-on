@@ -31,6 +31,19 @@ async function call(who,action,input={}) {
 async function savedUser(label) {const who=await user(label);await call(who,'profile.save',{name:label,email:`${label}@example.test`,github:`team-${label}`,phone:'',visibility:{name:true,email:true,github:true,phone:true}});return who;}
 const rejects=(promise,status)=>assert.rejects(promise,error=>error.status===status);
 
+test('a member starts an empty meeting and saves the shared document without publishing nodes',async()=>{
+ const owner=await savedUser('emptyowner'),member=await savedUser('emptymember'),outsider=await savedUser('emptyoutsider');
+ const projectId=(await call(owner,'projects.create',{name:'안건 없는 회의',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ let v=await call(member,'projects.get',{projectId});const input={projectId,roundId:v.opening.roundId||null,expectedRevision:0,scopeRevision:v.opening.requirements?.revision||0,accessRevision:v.project.accessRevision,answerRevisions:{}};
+ await rejects(call(outsider,'meetings.start',input),'PERMISSION_DENIED');
+ await rejects(call(member,'meetings.start',{...input,accessRevision:99}),'FAILED_PRECONDITION');
+ const m=(await call(member,'meetings.start',input)).meeting;assert.deepEqual(m.candidates,[]);assert.equal(m.phase,'active');
+ await call(member,'meetings.notes',{projectId,meetingId:m.id,expectedRevision:0,base:'',text:'자유 회의에서 정리한 내용'});
+ await call(member,'meetings.finish',{projectId,roundId:input.roundId,meetingId:m.id,expectedRevision:m.revision});
+ v=await call(owner,'projects.get',{projectId});assert.equal(v.opening.meeting.phase,'completed');assert.equal(v.opening.history[0].document,'자유 회의에서 정리한 내용');assert.equal(v.opening.sharedMappings.length,0);
+});
+
 test('creation saves the chosen preparation goal with the project and protects its retry',async()=>{
  const owner=await savedUser('creationgoal'),other=await savedUser('creationgoalother'),goal=newGoal('proposal','plan:'+randomUUID()),input={name:'생성 목표',projectType:'problem-solving',requestId:randomUUID(),preparationGoal:goal};
  const [a,b]=await Promise.all([call(owner,'projects.create',input),call(owner,'projects.create',input)]);assert.equal(a.project.id,b.project.id);
@@ -363,7 +376,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const items={goal:'required',importance:'required',solution:'optional',evidence:'later'};
     await call(facilitator,'projects.start',{projectId,expectedRevision:0,items});
     const startInput=async()=>{const view=await call(facilitator,'projects.get',{projectId});return {projectId,expectedRevision:view.opening.meeting?.revision||0,scopeRevision:view.opening.requirements.revision,accessRevision:view.project.accessRevision,answerRevisions:Object.fromEntries(view.opening.preparations.filter(p=>p.stage==='ready').map(p=>[p.uid,p.revision]))};};
-    await rejects(call(facilitator,'meetings.start',await startInput()),'FAILED_PRECONDITION');
+    await rejects(call(facilitator,'meetings.start',{...await startInput(),accessRevision:99}),'FAILED_PRECONDITION');
     const raw='  팀 회의를 돕고 싶다.\n진행 부담이 크기 때문이다.',prep={schema:'purpose-v1',stage:'ready',statement:'팀 회의 돕기',reason:'각자의 준비',spans:[{label:'goal',start:2,end:14},{label:'importance',start:15,end:raw.length}]};
     await call(facilitator,'projects.answer',{projectId,answer:raw,preparation:prep,expectedRevision:0});await call(guest,'projects.answer',{projectId,answer:raw+' 다른 의견',preparation:prep,expectedRevision:0});
     const privateView=await call(guest,'projects.get',{projectId});assert.equal(privateView.opening.answers.length,1);assert.equal(privateView.opening.answers[0].uid,guest.uid);assert.equal(privateView.opening.meeting,null);assert.equal(privateView.opening.preparations.filter(p=>p.stage==='ready').length,2);
@@ -382,7 +395,7 @@ test('callable authentication, onboarding, project ownership, invitation and con
     const result=await call(facilitator,'meetings.finish',finish);assert.equal(result.meeting.phase,'completed');assert.equal(result.sharedMappings.length,2);
     const shared=await call(guest,'projects.get',{projectId});assert.deepEqual(shared.opening.sharedMappings,result.sharedMappings);assert.deepEqual(shared.opening.meeting.candidates,frozen);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).content,raw);assert.equal(shared.opening.sharedMappings.find(m=>m.uid===facilitator.uid).nodeDecisions[childId].reason,'목표에 맞음');assert.equal(shared.opening.sharedMappings.find(m=>m.uid===guest.uid).decision.status,'rejected');
     await rejects(call(facilitator,'meetings.review',{...review,expectedRevision:result.meeting.revision}),'FAILED_PRECONDITION');
-    assert.equal(shared.opening.phase,'planning');await rejects(call(facilitator,'meetings.start',await startInput()),'FAILED_PRECONDITION');
+    assert.equal(shared.opening.phase,'planning');await rejects(call(facilitator,'meetings.start',{...await startInput(),accessRevision:99}),'FAILED_PRECONDITION');
   });
   await t.test('repainted source ranges save and finish without blank fragments or changed source text',async()=>{
     const painter=await savedUser('painter');
