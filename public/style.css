@@ -2297,3 +2297,24 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .agenda-rail.preparation-agendas .agenda-rail-remove{min-width:0;max-width:none;display:grid;place-items:center;padding:4px;background:none}
 
 .agenda-rail.preparation-agendas .agenda-rail-item{justify-content:flex-start}
+
+/* Whole-proposal decisions stay with the proposal; card decisions stay beside the card. */
+.meeting-proposal{flex:none;min-width:0;border:1px solid transparent;border-radius:9px}
+.meeting-proposal:has(.proposal-tab[aria-selected=true]){background:#eef0fc;border-color:#c9ceed}
+.meeting-proposal .proposal-tab[aria-selected=true]{border-color:transparent;background:transparent}
+.meeting-proposal>form{padding:0 10px 10px}
+.meeting-proposal .decision-toggle{margin:0;padding:0;border:0}
+.meeting-proposal .decision-toggle legend{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle>div{display:flex;gap:6px;min-width:0}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label{flex:1;min-width:0;margin:0;padding:8px 6px;border:1px solid currentColor;border-radius:6px;text-align:center;font-size:13px;white-space:nowrap;background:#fff}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle span{display:flex;align-items:center;justify-content:center;gap:5px;padding:0}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle .icon{width:16px;height:16px;margin:0;stroke-width:2.4}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle input{position:absolute;opacity:0;width:1px;height:1px}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-accepted{color:#178044}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-rejected{color:#bd3434}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-accepted:has(input:checked){background:#178044;border-color:#178044;color:#fff}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-rejected:has(input:checked){background:#bd3434;border-color:#bd3434;color:#fff}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label:has(input:focus-visible){outline:2px solid #263149;outline-offset:2px}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label{min-height:38px}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label span{color:inherit}
+@media(max-width:800px){.meeting-proposal .decision-toggle label{min-height:42px}}

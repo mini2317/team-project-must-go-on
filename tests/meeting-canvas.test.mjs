@@ -46,3 +46,13 @@ test('the shared meeting document has a permanent heading instead of a collapse 
  const notes=mountMeetingNotes(host,{...ui,meetingId:'m',value:{meetingId:'m',revision:2,text:'보존할 회의 내용'},save:async()=>{throw Error('not expected');}});
  assert.match(host.innerHTML,/<h3>.*회의 문서<\/h3>/);assert.match(host.innerHTML,/보존할 회의 내용/);assert.doesNotMatch(host.innerHTML,/<details|<summary/);notes.dispose();
 });
+
+
+test('whole-proposal decisions sit under the proposal and card decisions keep their own check and cross',()=>{
+ const candidate={id:'p',uid:'u',content:'문제',preparation:{schema:'problem-form-v1',topology:'problem-branches-v3',statement:'문제',spans:[{label:'problem',start:0,end:2}]}};
+ const m={id:'m',phase:'active',revision:1,candidates:[candidate],decisions:{},requirements:{items:{}}};
+ const html=renderMeeting({...ui,icon:n=>`<svg data-icon="${n}"></svg>`,meeting:m,members:[],owner:true,selected:'purpose:p:problem:0',drafts:{}}),rail=html.slice(0,html.indexOf('meeting-board'));
+ assert.match(rail,/<button class="proposal-tab"[\s\S]*?<\/button><form data-workspace-form="meeting-review"/);assert.match(rail,/data-icon="check"/);assert.match(rail,/data-icon="close"/);assert.doesNotMatch(html.slice(html.indexOf('meeting-board')),/proposal-decision/);
+ const shared={...candidate,shared:true,agenda:{targetId:'solution'},preparation:{schema:'agenda-form-v1',topology:'solution-details-v2',statement:'기술',spans:[{label:'technology',start:0,end:2}]}},cards=renderMeeting({...ui,meeting:{...m,candidates:[shared],cardDecisions:true},members:[],owner:true,selected:'purpose:p',drafts:{}});
+ assert.doesNotMatch(cards.slice(0,cards.indexOf('meeting-board')),/meeting-review/);assert.match(cards.slice(cards.indexOf('meeting-board')),/meeting-selection-tools[\s\S]*card-decision/);
+});
