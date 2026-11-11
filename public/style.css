@@ -2543,3 +2543,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .discussion-flow .meeting-entry{display:grid;justify-items:start;gap:2px;margin:0;padding:0;border:0;background:none}
 .discussion-flow .meeting-entry .meeting-ready-count{font-size:12px;line-height:1.5;color:var(--muted)}
 .discussion-flow .meeting-entry button.text{border:0;background:none;box-shadow:none;display:inline-flex;align-items:center;gap:4px;min-height:0;padding:2px 0;font-size:13px;font-weight:650;color:var(--accent)}.discussion-flow .meeting-entry .icon{width:14px;height:14px;margin:0}
+.preparation-intro,.preparation-intro-note{word-break:keep-all;text-wrap:pretty}.preparation-intro:has(+.preparation-intro-note){margin-bottom:4px}.preparation-intro-note{margin:0 0 24px;font-size:13px;color:var(--muted)}
