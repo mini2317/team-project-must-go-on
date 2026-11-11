@@ -1,6 +1,7 @@
 // Coach marks for people new to the service: one short tour per screen, skippable (Esc too). Each step is shown once in
 // this browser; a step whose target is not on screen yet (an empty meeting has no decision buttons) waits for a later visit.
-// The page re-renders often, so each step finds its target again.
+// A step may list several things at once (items: [[name, one line], ...]). The page re-renders often, so each step finds
+// its target again.
 const KEY='tmgo.coach.';
 // Blocked storage counts as all seen, so a private window is not shown the same tour on every render.
 const seenSteps=id=>{try{const v=JSON.parse(localStorage.getItem(KEY+id)||'[]');return Array.isArray(v)?v:[];}catch{return null;}};
@@ -26,7 +27,7 @@ export function coachTour(id,steps,{root=document,t=x=>x,esc=String,force=false}
   let frame=0;const later=()=>{if(!frame)frame=win.requestAnimationFrame(()=>{frame=0;place();});};
   const close=()=>{remember(id,list.map(s=>s.target));ring.remove();box.remove();doc.removeEventListener('keydown',key);win.removeEventListener('resize',later);win.removeEventListener('scroll',later,true);clearInterval(follow);if(frame)win.cancelAnimationFrame(frame);current=null;};
   const show=()=>{const s=list[i];find(s)?.scrollIntoView({block:'nearest'});
-    box.innerHTML=`<p class="coach-step">${i+1} / ${list.length}</p><h3 id="coach-title">${esc(t(s.title))}</h3><p id="coach-body">${esc(t(s.body))}</p><footer><button type="button" class="text" data-coach="skip">${esc(t('건너뛰기'))}</button><button type="button" class="primary" data-coach="next">${esc(t(i+1<list.length?'다음':'알겠어요'))}</button></footer>`;
+    box.innerHTML=`${list.length>1?`<p class="coach-step">${i+1} / ${list.length}</p>`:''}<h3 id="coach-title">${esc(t(s.title))}</h3>${String(s.body||'').trim()?`<p id="coach-body">${esc(t(s.body))}</p>`:''}${s.items?`<dl class="coach-list">${s.items.map(([k,v])=>`<div><dt>${esc(t(k))}</dt><dd>${esc(t(v))}</dd></div>`).join('')}</dl>`:''}<footer><button type="button" class="text" data-coach="skip">${esc(t('건너뛰기'))}</button><button type="button" class="primary" data-coach="next">${esc(t(i+1<list.length?'다음':'알겠어요'))}</button></footer>`;
     place();};
   const key=e=>{if(e.key==='Escape')close();};
   box.addEventListener('click',e=>{const a=e.target.closest('[data-coach]')?.dataset.coach;if(a==='skip')close();else if(a==='next'){if(++i<list.length)show();else close();}});
