@@ -2290,5 +2290,7 @@
   "묻는 질문이 없어요.": "No questions are asked.",
   "다음 회의 전에 아래 질문에 답해 주세요. 팀원들의 답을 회의에서 함께 비교해요. 완성된 기획이 아니어도 괜찮아요.": "Answer the questions below before the next meeting. The meeting compares everyone’s answers. It need not be a finished plan.",
   "질문이 팀에 맞지 않으면 ‘준비할 내용 바꾸기’에서 바꿀 수 있어요.": "If the questions do not fit your team, change them in ‘Change what to prepare’.",
-  "회의 시작하기": "Start the meeting"
+  "회의 시작하기": "Start the meeting",
+  "붙을 곳": "Where it attaches",
+  "새로 붙일 것": "New items"
 }

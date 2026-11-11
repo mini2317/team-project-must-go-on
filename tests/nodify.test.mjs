@@ -142,3 +142,13 @@ test('issue spans Jev judges as user-side become 불편; others and failed batch
   const down = await recheckIssues(spans, async () => { throw Error('down'); });
   assert.deepEqual(down.spans.map(x => x.label), ['만들다 생긴 문제', '만들다 생긴 문제', '기능']);assert.equal(down.failed, 2);
 });
+test('found groups are tabbed by the idea-map root they hang under; unattached groups share one tab', async () => {
+  const {rootGroups} = await import('../public/nodify-view.mjs');
+  const base = {nodes: [{id: 's1'}, {id: 'f1'}, {id: 's2'}], edges: [{from: 's1', to: 'f1'}]};
+  const groups = [{id: 'c1'}, {id: 'c2'}, {id: 'c3'}, {id: 'c4'}];
+  const {rootKey, roots} = rootGroups(groups, {c1: 's1', c2: 'f1', c3: null, c4: 'gone'}, base);
+  assert.equal(rootKey(groups[1]), 's1', 'a child of a root shares its tab');assert.equal(rootKey(groups[0]), 's1');
+  assert.ok(rootGroups([{id: 'c'}], {c: 'a'}, {nodes: [{id: 'a'}, {id: 'b'}], edges: [{from: 'a', to: 'b'}, {from: 'b', to: 'a'}]}).roots.length, 'a cycle ends');
+  assert.equal(rootKey(groups[2]), '');assert.equal(rootKey(groups[3]), '', 'an anchor no longer on the map counts as unattached');
+  assert.equal(roots.length, 2);assert.equal(roots.at(-1), '');
+});
