@@ -219,7 +219,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Signed out: no workspace navigation, just the product intro and sign-in.
     currentRender=renderWelcome;accountRoot?.remove();
     const start=state.emulators?`<button class="primary welcome-test-login" data-workspace-action="login" ${state.configured?'':'disabled'}>${t('테스트 계정으로 시작하기')} ${icon('next')}</button>`:`<button class="google-signin" data-workspace-action="login" ${state.configured?'':'disabled'}>${GOOGLE_G}<span>${t('Google 계정으로 로그인')}</span></button>`;
-    app.innerHTML=`<div class="welcome-page"><header class="welcome-brand"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></header><main class="home-welcome"><h1>${t('팀의 다음 질문을 함께 찾아보세요.')}</h1><p>${t('함께 생각할 질문에 각자 답하고, 그 생각을 아이디어 맵으로 이어 두세요.')}</p>${start}${state.configured===false?`<p class="welcome-note">${t('Firebase 웹 설정 후 로그인할 수 있습니다.')}</p>`:''}</main><div class="welcome-account"></div></div>`;
+    app.innerHTML=`<div class="welcome-page"><header class="welcome-brand"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></header><main class="home-welcome"><h1>${t('처음부터 끝까지, 팀플의 앞길을 밝혀 드릴게요.')}</h1><p>${t('주제를 고를 때부터 발표 날까지, 지금 무엇을 이야기할지 알려 드려요.')}</p>${start}${state.configured===false?`<p class="welcome-note">${t('Firebase 웹 설정 후 로그인할 수 있습니다.')}</p>`:''}</main><div class="welcome-account"></div></div>`;
     if(accountRoot)app.querySelector('.welcome-account').append(accountRoot);
     if(globalThis.document){document.documentElement.lang=language();document.title=t('팀플은 계속되어야 한다');}
   }
