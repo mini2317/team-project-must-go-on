@@ -1,7 +1,7 @@
 {
   "role": "issue",
   "about": "만들다가 막힌 일과 그 원인이다.",
-  "label": "만들다 생긴 문제",
+  "label": "개발 중 이슈",
   "relation": "raises_issue",
   "next": [
     "mechanism",

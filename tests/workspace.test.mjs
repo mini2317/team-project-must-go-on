@@ -830,15 +830,15 @@ test('history retains dropped connected nodes and complete text, and never edits
  const kept={...meeting,decisions:{'purpose:past':{status:'accepted',reason:'함께 진행',by:'one'},'purpose:past:effect:2':{status:'deferred',reason:'근거 필요',by:'one'}},memos:{'memo:a':{candidateId:'past',parentId:'purpose:past:effect:2',content:'다음에 재 보기',createdBy:'one'}}};
  const minutes=renderHistory({history:[kept],view:'minutes',members:[{uid:'one',name:'작성자'}],t:(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x,icon:()=>'',esc:String,dateLabel:String});
  assert.doesNotMatch(minutes,/data-history-map/);assert.match(minutes,/작성자님의 A안/);assert.match(minutes,/함께 진행/);assert.match(minutes,/minutes-memo">다음에 재 보기/);assert.match(minutes,/minutes-followup/);
- const order=[...minutes.matchAll(/<li class="minutes-[a-z]+"><span>([^<]+?)\s*</g)].map(m=>m[1]);assert.deepEqual(order,['불편','해결이 필요한 이유','만들 것','좋아지는 것'],'minutes follow the link order with empty slots in place');
+ const order=[...minutes.matchAll(/<li class="minutes-[a-z]+"><span>([^<]+?)\s*</g)].map(m=>m[1]);assert.deepEqual(order,['해결할 문제','해결이 필요한 이유','해결법','기대효과'],'minutes follow the link order with empty slots in place');
  const tt=(x,args)=>args?x.replace('{name}',args.name||'').replace('{n}',args.n||'').replace('{letter}',args.letter||''):x;
  const next={...kept,id:'next',completedAt:300,decisions:{'purpose:past':{status:'accepted',reason:'',by:'one'},'purpose:past:effect:2':{status:'accepted',reason:'근거 확인',by:'one'}},memos:{},edits:{'purpose:past:importance:1':{content:'바뀐 피해',by:'one'}}};
- const current={nodes:[{id:'a',kind:'element',label:'좋아지는 것',content:'예상 변화',decision:{status:'accepted'}},{id:'g',kind:'gap',temporary:true,label:'만들 것'}]};
+ const current={nodes:[{id:'a',kind:'element',label:'기대효과',content:'예상 변화',decision:{status:'accepted'}},{id:'g',kind:'gap',temporary:true,label:'해결법'}]};
  const md=meetingMarkdown(next,[next,kept],{members:[{uid:'one',name:'작성자'}],t:tt,dateLabel:String,current});
- assert.match(md,/^# 2번째 회의 \/ 300\n/);assert.match(md,/### 작성자님의 A안 — 채택\n/);assert.match(md,/- 좋아지는 것: 예상 변화 → 채택/);assert.match(md,/- 만들 것: \(비어 있음\)/);
- assert.match(md,/## 이번 회의에서 바뀐 것\n- 좋아지는 것: 미결정 → 채택\n- 해결이 필요한 이유 문구 수정: "반복되는 피해" → "바뀐 피해"/);
- assert.match(md,/## 현재 아이디어 맵\n- 채택 1 \/ 제외 0\n\n### 채택된 내용\n- 좋아지는 것: 예상 변화\n\n### 비어 있는 칸\n- 만들 것\n$/);
- assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[좋아지는 것\] 다음에 재 보기/);
+ assert.match(md,/^# 2번째 회의 \/ 300\n/);assert.match(md,/### 작성자님의 A안 — 채택\n/);assert.match(md,/- 기대효과: 예상 변화 → 채택/);assert.match(md,/- 해결법: \(비어 있음\)/);
+ assert.match(md,/## 이번 회의에서 바뀐 것\n- 기대효과: 미결정 → 채택\n- 해결이 필요한 이유 문구 수정: "반복되는 피해" → "바뀐 피해"/);
+ assert.match(md,/## 현재 아이디어 맵\n- 채택 1 \/ 제외 0\n\n### 채택된 내용\n- 기대효과: 예상 변화\n\n### 비어 있는 칸\n- 해결법\n$/);
+ assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[기대효과\] 다음에 재 보기/);
  const timed={...next,startedAt:Date.UTC(2026,9,21,5,2),completedAt:Date.UTC(2026,9,21,6,10)},clock=v=>new Date(v).toISOString().slice(11,16);
  assert.match(meetingMarkdown(timed,[timed,kept],{members:[],t:tt,dateLabel:()=>'10월 21일',timeLabel:clock}),/\n- 시간: 10월 21일 \/ 05:02–06:10 \(68분\)\n/,'the report says when the meeting ran');
  assert.match(renderHistory({history:[timed,kept],members:[],t:tt,icon:()=>'',esc:String,dateLabel:()=>'10월 21일',timeLabel:clock}),/<span>10월 21일 \/ 05:02–06:10 \(68분\)<\/span>/);
@@ -962,7 +962,7 @@ test('meetings allow filling but hide deletion, while historical removals still 
  assert.doesNotMatch(renderMeeting({...base,meeting,owner:true,selected:effect}),/data-workspace-action="meeting-setup"/);assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-setup/);
  assert.doesNotMatch(renderMeeting({...base,meeting,owner:false,selected:effect}),/meeting-remove|meeting-fill/,'members cannot remove or fill');
  const done={...meeting,phase:'completed',completedAt:2},md=meetingMarkdown(done,[done],{members:base.members,t,dateLabel:String});
- assert.match(md,/- 만들 것 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
+ assert.match(md,/- 해결법 빈 칸 채움: "카드로 다음 안건 고르기"/);assert.match(md,/- 해결이 필요한 이유 지움: "피해"/);
  assert.match(renderHistory({history:[done],view:'minutes',members:base.members,t,icon:()=>'',esc:String,dateLabel:String}),/minutes-removed[\s\S]*<s>피해<\/s>/);
 });
 
@@ -1188,7 +1188,7 @@ test('a click that lands after an editor blur re-rendered the panel is replayed 
 test('the map change log reads who changed what, newest first',()=>{
  const log=[{id:'1',at:1,by:'a',type:'node.add',after:[{id:'added:x',label:'solution',content:'카드로 고른다'}]},{id:'2',at:2,by:'b',type:'link.retarget',before:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'카드'}},after:{from:{label:'해결이 필요한 이유',content:'반복'},to:{label:'해결법',content:'기록'}}}];
  const html=renderHistory({history:[],mapLog:log,members:[{uid:'a',name:'김기획'},{uid:'b',name:'이정민'}],t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:()=>'',dateLabel:String});
- assert.match(html,/맵 변경 기록/);assert.match(html,/해결이 필요한 이유를 다른 해결법에 이었어요[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*이정민[\s\S]*만들 것을 새로 적었어요[\s\S]*‘카드로 고른다’[\s\S]*김기획/,'particles follow the last syllable');
+ assert.match(html,/맵 변경 기록/);assert.match(html,/해결이 필요한 이유를 다른 해결법에 이었어요[\s\S]*‘카드’[\s\S]*‘기록’[\s\S]*이정민[\s\S]*해결법을 새로 적었어요[\s\S]*‘카드로 고른다’[\s\S]*김기획/,'particles follow the last syllable');
 });
 test('map changes sit in the record timeline where they happened, with timeline and Markdown tabs',()=>{
  const t=(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,base={members:[{uid:'a',name:'김기획'}],t,esc:String,icon:()=>'',dateLabel:at=>'d'+at,timeLabel:at=>'h'+at};
@@ -1207,7 +1207,7 @@ test('node icons come from NODE_TYPES, in records as on the map',()=>{
  const fields={...formDraft().fields,problem:'문제',importance:'불편',solution:'방법',effect:'효과'},sub=formSubmission(Object.assign(formDraft(),{stage:'ready',fields}));
  const meeting={id:'m',completedAt:1,question:'q',requirements:{items:FORM_ITEMS.map(i=>({id:i.id,mode:'required'}))},decisions:{},candidates:[{id:'a',uid:'u',revision:1,content:sub.answer,preparation:sub.preparation}]};
  const html=renderHistory({history:[meeting],meetingId:'m',members:[],t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,esc:String,icon:x=>`[${x}]`,dateLabel:String});
- assert.match(html,/role-effect[^>]*>\s*<span>\[check\] 좋아지는 것/,'a record shows the 좋아지는 것 mark, not the 불편 one');
+ assert.match(html,/role-effect[^>]*>\s*<span>\[check\] 기대효과/,'a record shows the 기대효과 mark, not the 불편 one');
 });
 test('a finished meeting record reads the map as it stood then: map edits and map-added nodes around its inputs',()=>{
  const prior={id:'m1',completedAt:10,question:'q',requirements:{items:FORM_ITEMS.map(i=>({id:i.id,mode:'required'}))},decisions:{},candidates:[(s=>({id:'a',uid:'u',revision:1,content:s.answer,preparation:s.preparation}))(formSubmission(Object.assign(formDraft(),{stage:'ready',fields:{...formDraft().fields,problem:'문제',importance:'불편',solution:'카드',effect:'효과'}})))]};
@@ -1290,7 +1290,7 @@ test('with two or more answers before it, each page continues one of them: the s
  mountPreparationForm(root,w,{t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]):x,icon:()=>'',esc:String,requirements:{items:formPreparationItems()},save:async()=>({answer:{revision:1}})});
  const picker=()=>root.innerHTML.match(/<div class="answer-parent"[\s\S]*?<\/div>/g)||[];assert.equal(picker().length,0,'one 해결법: no pick');
  w.extras.solution=['앱'];handlers.click({target:{closest:()=>({dataset:{preparationAction:'page-next',role:'problem'}})}});
- assert.equal(picker().length,1);assert.match(picker()[0],/aria-label="이어지는 만들 것"[\s\S]*aria-checked="true"[^>]*data-parent="0"[\s\S]*<b>2<\/b><span>앱/);
+ assert.equal(picker().length,1);assert.match(picker()[0],/aria-label="이어지는 해결법"[\s\S]*aria-checked="true"[^>]*data-parent="0"[\s\S]*<b>2<\/b><span>앱/);
  handlers.click({target:{closest:()=>({dataset:{preparationAction:'page-parent',role:'effect',parent:'1'}})}});assert.deepEqual(w.parents.effect,[1]);assert.match(picker()[0],/aria-checked="true"[^>]*data-parent="1"/);
 });
 test('an empty slot is drawn once per place, and a deleted node keeps no author',()=>{
