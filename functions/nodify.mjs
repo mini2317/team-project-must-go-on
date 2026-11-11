@@ -103,12 +103,22 @@ async function score(judge,items,stats){
   return out;
 }
 const jevNode=n=>({id:n.id,role:n.type||n.label,content:n.text});
+// The passage a span sits in, for Jev to read as context (cfg.context): a few lines around it and the nearest heading above.
+export function excerpt(text,start,end,max=800){
+  const lineStart=i=>text.lastIndexOf('\n',i-1)+1,lineEnd=i=>{const j=text.indexOf('\n',i);return j<0?text.length:j;};
+  let a=lineStart(Math.max(0,start-300)),b=lineEnd(Math.min(text.length,end+200));
+  if(b-a>max){a=Math.max(a,start-Math.floor((max-(end-start))/2));b=Math.min(b,a+max);}
+  const head=text.slice(Math.max(0,a-1500),a).match(/(^|\n)(#{1,6} [^\n]*)(?![\s\S]*\n#{1,6} )/)?.[2];
+  return {id:`x${a}`,role:'원문',content:(head&&!text.slice(a,b).startsWith(head)?head+'\n…\n':'')+text.slice(a,b)};
+}
+const withContext=(q,text,spans)=>{if(!text)return q;const ctx=[...new Map(spans.map(x=>excerpt(text,x.start,x.end)).map(c=>[c.id,c])).values()];
+  return {...q,nodes:[...q.nodes,...ctx],ask:`${q.ask} 판단이 나온 원문(${ctx.map(c=>c.id).join(', ')})을 함께 읽고 정한다.`};};
 // Stopgap until the v8 labels and retraining: the extractor learned 불편 from 11 examples and 만들다 생긴 문제 from 72, so text
 // like "문제: …" comes back as an issue. Jev is asked once per issue span whether users or the field suffer it; above 0.5 it
 // becomes 불편. A failed batch keeps the extractor's label.
-export async function recheckIssues(spans,judge){
+export async function recheckIssues(spans,judge,{text='',context=false}={}){
   const items=spans.map((x,i)=>[x,`i${i}`]).filter(([x])=>x.label==='만들다 생긴 문제').map(([x,id])=>({id:`q${id}`,span:x,nodes:[{id,role:'판단',content:x.text}],focus:[id],
-    ask:`${id}는 사용자나 현장이 겪는 불편이다. 팀이 만들고 있는 물건(코드, 화면, 서버)에서 생긴 문제가 아니다.`,yes:'사용자나 현장이 겪는 불편이다',no:'팀이 만드는 물건에서 생긴 문제다'}));
+    ask:`${id}는 사용자나 현장이 겪는 불편이다. 팀이 만들고 있는 물건(코드, 화면, 서버)에서 생긴 문제가 아니다.`,yes:'사용자나 현장이 겪는 불편이다',no:'팀이 만드는 물건에서 생긴 문제다'})).map(q=>context?withContext(q,text,[q.span]):q);
   if(!items.length)return {spans,changed:0,failed:0};
   const stats={failed:0},sc=await score(judge,items,stats),user=new Set(items.filter(q=>(sc[q.id]??0)>0.5).map(q=>q.span));
   return {spans:spans.map(x=>user.has(x)?{...x,label:'불편'}:x),changed:user.size,failed:stats.failed};
@@ -136,7 +146,9 @@ export const TEMPLATES={
     ko:(n,m)=>({ask:`회의에서 나온 판단 ${n.id}는 맵의 판단 ${m.id}와 같은 내용이다(표현이 다르거나 고쳐졌을 수 있다).`,yes:'같은 판단이다',no:'다른 판단이다'}),
   },
 };
-export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true};
+// context: link questions also give Jev the passage the two judgments sit in (2026-11-12, output/nodify/results/compare-context.json:
+// dev link F1 0.457 -> 0.533 at 0.4). The 불편 recheck stays without it (0.906 -> 0.872 with it).
+export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true,context:true};
 
 // Document structure (Markdown headings and indented lists). A line's parent is the nearest non-empty line above it that
 // it sits under: a heading of a higher level, or (for body lines) a less indented body line or any heading. Lines with no
@@ -172,7 +184,7 @@ export async function relate(spans,judge,cfg=CONFIG,text=''){
   const outlined=text?structureLinks(nodes,text):{links:[],section:{}},has=new Set(outlined.links.map(l=>l.to));
   for(const a of nodes)for(const b of nodes){
     if(a===b||!near(a,b)||!meaning(a.type,b.type)||has.has(b.id)||(text&&outlined.section[a.id]!==outlined.section[b.id]))continue;
-    qs.push({id:`l:${a.id}:${b.id}`,nodes:[a,b].map(jevNode),focus:[a.id,b.id],...T('link')(a,b,meaning(a.type,b.type))});
+    const q={id:`l:${a.id}:${b.id}`,nodes:[a,b].map(jevNode),focus:[a.id,b.id],...T('link')(a,b,meaning(a.type,b.type))};qs.push(cfg.context?withContext(q,text,[a,b]):q);
   }
   for(const d of th.target>1?[]:acts)for(const n of nodes){
     if(!(n.start<=d.end+300&&n.start>=d.start-2500))continue;
