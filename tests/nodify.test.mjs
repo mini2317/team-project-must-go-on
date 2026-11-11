@@ -133,3 +133,12 @@ test('a picked group top hangs under the map node chosen for it, recommended or 
   assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 'elsewhere'}).nodes['new-n1'].from, ['elsewhere'], 'a node picked on the map (meetings.finish checks it)');
   assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id).nodes['new-n2'].from, ['new-n1']);
 });
+test('issue spans Jev judges as user-side become 불편; others and failed batches keep the extractor label', async () => {
+  const {recheckIssues} = await import('../functions/nodify.mjs');
+  const spans = [{label: '만들다 생긴 문제', text: '잠버릇을 확인할 방도가 없음'}, {label: '만들다 생긴 문제', text: '녹음 취소 후 대기를 보장하지 않음'}, {label: '기능', text: '알림'}];
+  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(id => [id, questions[id].ask.startsWith('i0') ? .9 : .2]))});
+  const r = await recheckIssues(spans, judge);
+  assert.deepEqual(r.spans.map(x => x.label), ['불편', '만들다 생긴 문제', '기능']);assert.equal(r.changed, 1);
+  const down = await recheckIssues(spans, async () => { throw Error('down'); });
+  assert.deepEqual(down.spans.map(x => x.label), ['만들다 생긴 문제', '만들다 생긴 문제', '기능']);assert.equal(down.failed, 2);
+});

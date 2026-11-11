@@ -3,7 +3,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
-import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge} from './nodify.mjs';
+import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues} from './nodify.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
@@ -49,12 +49,13 @@ export async function handleNodify(request,db,deps){
   const t0=Date.now();
   const ex=await extract(text,engine,progress);if(pending)flush();await writing;
   if(ex.failedChunks===ex.chunks){await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');}
+  const issues=await recheckIssues(ex.spans,judge);ex.spans=issues.spans;
   const rel=await relate(ex.spans,judge,undefined,text);
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
   const grouped=await clusterAnchors(rel,mapNodes,judge,linkable);
   const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,
-    stats:{chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
+    stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
   const run={...base,status:'done',result};
   await runRef.set(run);
   return {run:{id:runId,...run}};
