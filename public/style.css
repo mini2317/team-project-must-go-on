@@ -2505,3 +2505,15 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-status-line{margin:8px 0 0;font-size:13px;color:var(--muted)}.nodify-status-line b{color:#15834d;font-weight:650}
 .nodify-graph-map+.nodify-progress,.nodify-progress{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .nodify>.nodify-again{margin:0 0 6px -6px}
+
+/* Agenda rail (2026-11-11): the discussion's own icon and color, a Linear-style status circle with my count; no side bar, no tint. */
+.agenda-rail.preparation-agendas .agenda-rail-item{align-items:center;max-width:none;border-left:1px solid var(--line)}
+.agenda-rail-item[aria-current=page]{border-color:var(--accent)!important;border-left-color:var(--accent)!important;box-shadow:0 0 0 1px var(--accent)}
+.agenda-rail-glyph{flex:none;display:grid;place-items:center;color:var(--look-ink)}.agenda-rail-glyph .icon{width:24px;height:24px;margin:0}
+.agenda-rail-body{flex:1}
+.agenda-rail-status{flex:none;display:flex;align-items:center;gap:5px;font-size:12px;color:#5b6478}.agenda-rail-status b{font-weight:650}
+.agenda-rail-status i{display:grid;place-items:center;width:14px;height:14px;border:2px solid #9aa3b5;border-radius:50%;box-sizing:border-box}
+.agenda-rail-status.is-started i{border-color:#e08a1e;background:conic-gradient(#e08a1e 0 50%,transparent 50% 100%)}
+.agenda-rail-status.is-ready i{border-color:#1f9d55;background:#1f9d55;color:#fff}.agenda-rail-status.is-ready .icon{width:9px;height:9px;margin:0;stroke-width:3.5}
+.agenda-rail-row:has(.agenda-rail-remove) .agenda-rail-status{margin-right:28px}
+@media(max-width:760px){.agenda-rail.preparation-agendas{grid-template-columns:minmax(0,1fr)}}
