@@ -500,7 +500,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   // Coach marks (first visit per browser): the tour of the screen now showing, after the page settles.
   let coachTimer=null;
-  function coachLater(){clearTimeout(coachTimer);coachTimer=setTimeout(()=>{if(!state?.user||!app.isConnected)return;
+  // Not reset by later renders: live updates re-render the 논의 tab often, and a debounce never fired there.
+  function coachLater(){if(coachTimer)return;coachTimer=setTimeout(()=>{coachTimer=null;if(!state?.user||!app.isConnected)return;
     // The tabs come first, then the discussion flow, then the screen's own tour, one at a time.
     const screen=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.preparation-field')?'prepare':null;
     for(const tour of ['project','sessions',screen].filter(Boolean))if(coachTour(tour,COACH_TOURS[tour],{root:app,t,esc}))break;},600);}
