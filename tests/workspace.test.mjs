@@ -154,14 +154,14 @@ test('creation replaces the software kind with a preparation goal and preserves 
   f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
   await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
   await f.saveGoal(goal);assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'problem-solving',requestId:f.requestId,initialBoard:{events:[],goals:[goal],focusGoalId:goal.id,purpose:null}}});
-  assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=board']);
+  assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('a failed creation retries the same goal request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
   await f.click('create');await f.submit({name:'재시도'});await f.submit({});assert.equal(attempts,0);
   await assert.rejects(f.saveGoal(),/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);await f.saveGoal();
   const writes=f.calls.filter(c=>c.action==='projects.create');assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
-  assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=board']);
+  assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('the invitation step issues a real callable request for the just-created project',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.saveGoal();
@@ -315,7 +315,7 @@ test('an automatic invitation failure preserves the created project and allows s
  await f.click('create');await f.submit({name:'초대 실패'});await f.saveGoal();
  assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/프로젝트 열기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
- await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=board']);
+ await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('opening graph preserves exact source text and revisions as unconfirmed individual proposals',()=>{
  const raw='  원문\n줄바꿈 <script> ';const data={question:'함께 생각할 질문',answers:[{uid:'a',content:raw,revision:3,updatedAt:1},{uid:'b',content:'같은 제안',revision:1},{uid:'c',content:'같은 제안',revision:2},{uid:'blank',content:'  '} ]};
