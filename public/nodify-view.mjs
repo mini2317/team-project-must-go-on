@@ -25,6 +25,10 @@ export const nodifyPicks=projectId=>{const s=store.get(projectId);if(!s?.run||!s
   return {runId:s.run.id,picks:s.picks,edits,anchors,followUps:(s.follows||[]).filter(id=>s.picks.includes(id)),result:{...s.run.result,nodes:s.run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id]}:n)}};};
 export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s){s.picks=[];s.follows=[];}};
 
+// Waking the GPU server ahead of a run: one knock when the record step opens and when someone works on the record (typing,
+// a file, the meeting document), at most once every 90 s per project; nothing on a timer, so an idle page wakes nothing.
+const lastWake=new Map();
+const wakeServer=(call,projectId,engine)=>{if(engine!=='qwen'||Date.now()-(lastWake.get(projectId)||0)<90000)return;lastWake.set(projectId,Date.now());call('nodify.wake',{projectId}).catch(()=>{});};
 export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record'}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
@@ -58,14 +62,14 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
   host.addEventListener('dragover',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(!box||![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();box.classList.add('is-dropping');},true);
   host.addEventListener('dragleave',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(box&&!box.contains(e.relatedTarget))box.classList.remove('is-dropping');});
   host.addEventListener('drop',e=>{const box=e.target.closest?.('[data-nodify-drop]'),f=e.dataTransfer?.files?.[0];if(!box||!f)return;e.preventDefault();e.stopPropagation();box.classList.remove('is-dropping');void readFile(f);},true);
-  host.addEventListener('input',e=>{if(e.target.name==='nodify-text'){s.text=e.target.value;const c=host.querySelector('[data-nodify-count]');if(c)c.textContent=`${s.text.length.toLocaleString()} / 30,000`;}if(e.target.name==='nodify-title')s.title=e.target.value;const go=host.querySelector('[data-nodify="run"]');if(go)go.disabled=s.busy||!s.text.trim();});
+  host.addEventListener('input',e=>{if(e.target.name==='nodify-text'){s.text=e.target.value;busyWith();const c=host.querySelector('[data-nodify-count]');if(c)c.textContent=`${s.text.length.toLocaleString()} / 30,000`;}if(e.target.name==='nodify-title')s.title=e.target.value;const go=host.querySelector('[data-nodify="run"]');if(go)go.disabled=s.busy||!s.text.trim();});
   host.addEventListener('change',async e=>{
     if(e.target.name==='nodify-kind')s.kind=e.target.value;
-    if(e.target.name==='nodify-engine')s.engine=e.target.value;
+    if(e.target.name==='nodify-engine'){s.engine=e.target.value;busyWith();}
     if(e.target.dataset.nodifyPick){const id=e.target.dataset.nodifyPick;s.picks=e.target.checked?[...new Set([...(s.picks||[]),id])]:(s.picks||[]).filter(x=>x!==id);if(!e.target.checked)s.follows=(s.follows||[]).filter(x=>x!==id);keepScroll();render();picked();return;}
     // 후속 논의로 담기: the judgment also goes on the map (a follow-up needs a node), and the meeting opens a follow-up on it.
     if(e.target.dataset.nodifyFollow){const id=e.target.dataset.nodifyFollow;s.follows=e.target.checked?[...new Set([...(s.follows||[]),id])]:(s.follows||[]).filter(x=>x!==id);if(e.target.checked)s.picks=[...new Set([...(s.picks||[]),id])];keepScroll();render();picked();return;}
-    if(e.target.name==='nodify-file'&&e.target.files?.[0])await readFile(e.target.files[0]);
+    if(e.target.name==='nodify-file'&&e.target.files?.[0]){busyWith();await readFile(e.target.files[0]);}
   });
   // The map captures the pointer on a card (to drag it), so the click lands on the card itself: remember what was pressed.
   host.addEventListener('pointerdown',e=>{s.down={el:e.target,at:Date.now()};},true);
@@ -88,8 +92,8 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
       s.edits={};s.anchors={};s.cluster=null;s.run={id:runId,pending:true,title:s.title,kind:s.kind,engine:s.engine,text:s.text,result:{nodes:[],links:[],discussion:[],materials:[],followUps:[],proposals:[],stats:{seconds:0,mapNodes:0}}};s.shown=new Set();render();
       const poll=async()=>{if(s.run?.id!==runId||!s.run.pending)return;try{const got=(await call('nodify.get',{projectId,runId})).run;const nodes=got.partial?.nodes||[];
           if(s.run?.id===runId&&s.run.pending&&nodes.length>s.run.result.nodes.length){s.run.result.nodes=nodes.map(n=>({...n,state:'제안'}));render();}}catch{}
-        if(s.run?.id===runId&&s.run.pending)setTimeout(poll,3000);};
-      setTimeout(poll,3000);
+        if(s.run?.id===runId&&s.run.pending)setTimeout(poll,1000);};
+      setTimeout(poll,1500);
       try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;if(s.run?.id===runId){s.run=done;s.shown=new Set(done.result.nodes.map(n=>n.id));}}
       catch(err){if(s.run?.id===runId){s.run=null;s.error=err?.message||t('찾지 못했어요.');}}
       s.busy=false;render();return;}
@@ -97,15 +101,17 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(a==='new'){s.run=null;const had=s.picks?.length;s.picks=[];render();if(had)picked();return;}
     if(a==='tab'){if(s.tab===b.dataset.id)return;s.tab=b.dataset.id;b.parentElement.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);setTimeout(render,240);return;}
     // 회의 문서 가져오기: the text the team wrote in this meeting's document, added after what is already in the box.
-    if(a==='notes'){const text=String(s.notes?.()||'').trim();if(!text){toast(host.ownerDocument,t('회의 문서에 적은 글이 없어요.'),'empty',icon('info'));return;}s.text=(s.text.trim()?s.text.trim()+'\n\n':'')+text;if(!s.title)s.title=t('회의 문서');s.kind='minutes';render();toast(host.ownerDocument,t('회의 문서를 가져왔어요.'),'done',icon('check'));return;}
+    if(a==='notes'){busyWith();const text=String(s.notes?.()||'').trim();if(!text){toast(host.ownerDocument,t('회의 문서에 적은 글이 없어요.'),'empty',icon('info'));return;}s.text=(s.text.trim()?s.text.trim()+'\n\n':'')+text;if(!s.title)s.title=t('회의 문서');s.kind='minutes';render();toast(host.ownerDocument,t('회의 문서를 가져왔어요.'),'done',icon('check'));return;}
     if(a==='more'){s.more=!s.more;render();return;}
-    if(a==='notion'){s.more=false;render();if(!notionAvailable()){toast(host.ownerDocument,t('설정에서 노션을 먼저 연결해 주세요.'),'empty',icon('info'));return;}
+    if(a==='notion'){busyWith();s.more=false;render();if(!notionAvailable()){toast(host.ownerDocument,t('설정에서 노션을 먼저 연결해 주세요.'),'empty',icon('info'));return;}
       const page=await pickNotionPage({t,esc,icon});if(!page?.markdown?.trim())return;addText(page.markdown.replace(/\n{3,}/g,'\n\n').trim(),page.title);render();toast(host.ownerDocument,t('노션 글을 가져왔어요.'),'done',icon('check'));return;}
     if(a==='kind'||a==='engine'){s[a]=b.dataset.id;b.parentElement.querySelectorAll('[role=radio]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);
       return;}
     if(a==='focus'){s.host.querySelector(`[data-cloud-node="${CSS.escape(b.dataset.id)}"]`)?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}
   });
-  render();
+  render();if(!s.run&&s.stage==='record')wakeServer(call,projectId,s.engine);
+  const busyWith=()=>{if(!s.run)wakeServer(call,projectId,s.engine);};
+  host.addEventListener('focusin',e=>{if(e.target.closest?.('[data-nodify-drop]'))busyWith();});
 }
 
 // A short note at the bottom of the screen that leaves on its own (import done, nothing to import).

@@ -26,6 +26,9 @@ export async function handleNodify(request,db,deps){
     const d=await runs.doc(input.runId).get();if(!d.exists)fail('not-found','기록이 없어요.');
     return {run:{id:d.id,...d.data()}};
   }
+  // One knock on the GPU server so it starts booting before the record is run; the browser decides when (record step,
+  // typing), at most every 90 s, never on a timer. A request Modal receives starts a container even if we stop waiting.
+  if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
   if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
@@ -62,6 +65,7 @@ export async function handleNodify(request,db,deps){
 
 export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   judge:()=>jevKey()?jevJudge(jevKey()):null,
+  wake:async()=>{if(!qwenUrl||!qwenKey())return;try{await fetch(`${qwenUrl}/health`,{signal:AbortSignal.timeout(1500),redirect:'error'});}catch{}},
   qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
 });
