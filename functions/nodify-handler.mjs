@@ -3,7 +3,8 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
-import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues} from './nodify.mjs';
+import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
+import {NODE_TYPES} from './project-types.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
@@ -53,7 +54,7 @@ export async function handleNodify(request,db,deps){
   const rel=await relate(ex.spans,judge,undefined,text);
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
-  const grouped=await clusterAnchors(rel,mapNodes,judge,linkable);
+  const graph=projectGraph(project),grouped=await clusterAnchors(rel,mapNodes,judge,linkable,undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role));
   const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,
     stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
   const run={...base,status:'done',result};

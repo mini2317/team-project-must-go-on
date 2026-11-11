@@ -2301,5 +2301,13 @@
   "기대효과가 이뤄졌는지 어떻게 확인할까요?": "How will you check the expected change happened?",
   "어떤 문제를 해결하고 싶나요? 이번에 어디까지 하나요? 누구에게 무엇이 좋아지나요?": "What problem do you want to solve? How far will you go this time? Who benefits, and how?",
   "다음 회의 전까지 아래 질문에 답해 주세요. 정리되지 않은 생각이어도 괜찮아요.": "Answer the questions below before the next meeting. Rough thoughts are fine.",
-  "질문을 바꾸려면 오른쪽 위 ‘준비할 내용 바꾸기’를 눌러요.": "To change the questions, press ‘Change the preparation plan’ at the top right."
+  "질문을 바꾸려면 오른쪽 위 ‘준비할 내용 바꾸기’를 눌러요.": "To change the questions, press ‘Change the preparation plan’ at the top right.",
+  "회의 기록 받기": "Take in the record",
+  "맵에 반영": "Onto the map",
+  "회의 문서나 회의록을 넣으면 정한 것과 남은 것을 찾아요. 넣지 않고 넘어가도 돼요.": "Add the meeting document or minutes to find what was decided and what is left. You can skip this.",
+  "반대나 질문이 남은 채 끝난 내용이에요.": "These ended with an objection or question still open.",
+  "고른 내용은 맵에 넣고, 다음에 준비할 주제로 올려요.": "What you choose goes onto the map and into the topics to prepare next.",
+  "반대나 질문이 남은 채 끝난 내용이 없어요.": "Nothing ended with an open objection or question.",
+  "회의 기록을 정리하지 않았어요. 앞 단계에서 기록을 넣으면 여기서 남은 것을 골라요.": "The record was not added. Add it in the previous step to choose what is left here.",
+  "회의 기록을 정리하는 중이에요.": "Organizing the meeting record."
 }

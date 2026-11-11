@@ -147,8 +147,9 @@ export const TEMPLATES={
   },
 };
 // context: link questions also give Jev the passage the two judgments sit in (2026-11-12, output/nodify/results/compare-context.json:
-// dev link F1 0.457 -> 0.533 at 0.4). The 불편 recheck stays without it (0.906 -> 0.872 with it).
-export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true,context:true};
+// dev link F1 0.457 -> 0.533 at 0.4). The 불편 recheck stays without it (0.906 -> 0.872 with it). mapContext: anchor questions
+// also give the map node's place in the idea map (2026-11-12, user's idea; no gold for anchors, so not measured).
+export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true,context:true,mapContext:true};
 
 // Document structure (Markdown headings and indented lists). A line's parent is the nearest non-empty line above it that
 // it sits under: a heading of a higher level, or (for body lines) a less indented body line or any heading. Lines with no
@@ -221,7 +222,16 @@ export async function relate(spans,judge,cfg=CONFIG,text=''){
 // Groups of found judgments that the links join (connected parts), each with its top judgment and up to three places on
 // the current idea map it could hang under: map nodes whose role may lead to the top judgment's role (linkable), ranked by
 // the same Jev link question as stage 2. Scores are not calibrated probabilities.
-export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG){
+// Where a map node sits, written like the map's Markdown view: its line of parents from the root, then a few nodes under it.
+// Jev reads it as context when it chooses where a found group hangs (cfg.mapContext).
+export function mapPassage(graph,id,labelOf=role=>role){
+  const nodes=new Map(graph.nodes.map(n=>[n.id,n])),line=n=>`${labelOf(n.role)}: ${String(n.content||'').replace(/\s+/g,' ').slice(0,80)}`;
+  const chain=[];let cur=id;const seen=new Set();
+  while(cur&&nodes.has(cur)&&!seen.has(cur)){seen.add(cur);chain.unshift(cur);cur=graph.edges.find(e=>e.to===cur&&nodes.has(e.from))?.from;}
+  const kids=graph.edges.filter(e=>e.from===id&&nodes.has(e.to)).slice(0,5).map(e=>e.to);
+  return [...chain.map((x,i)=>`${'  '.repeat(i)}- ${x===id?'(이 노드) ':''}${line(nodes.get(x))}`),...kids.map(k=>`${'  '.repeat(chain.length)}- ${line(nodes.get(k))}`)].join('\n');
+}
+export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null){
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
@@ -230,7 +240,9 @@ export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG){
   const N=Object.fromEntries(rel.nodes.map(n=>[n.id,n])),qs=[],stats={failed:0,questions:0};
   for(const c of clusters){const top=N[c.top],role=ROLE_OF[top.type]?.[0];if(!role)continue;
     for(const m of mapNodes.filter(m=>linkable(m.role,role)).slice(0,30)){const a={id:m.id,type:typeOf[m.role]||m.role};
-      qs.push({id:`a:${c.id}:${m.id}`,nodes:[{id:m.id,role:a.type,content:String(m.content).slice(0,800)},jevNode(top)],focus:[m.id,top.id],...TEMPLATES.link[cfg.templates.link](a,top,meaning(a.type,top.type)||'A를 바탕으로 정한 것')});}}
+      const q={id:`a:${c.id}:${m.id}`,nodes:[{id:m.id,role:a.type,content:String(m.content).slice(0,800)},jevNode(top)],focus:[m.id,top.id],...TEMPLATES.link[cfg.templates.link](a,top,meaning(a.type,top.type)||'A를 바탕으로 정한 것')};
+      const where=cfg.mapContext&&passage?passage(m.id):'';
+      qs.push(where?{...q,nodes:[...q.nodes,{id:`ctx_${m.id}`,role:'아이디어 맵',content:where}],ask:`${q.ask} 아이디어 맵에서 ${m.id}가 있는 자리(ctx_${m.id})를 함께 보고 정한다.`}:q);}}
   stats.questions=qs.length;
   const sc=await score(judge,qs.slice(0,400),stats);
   for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>({mapId:q.id.slice(`a:${c.id}:`.length),score:sc[q.id]??0})).sort((x,y)=>y.score-x.score).slice(0,3);
