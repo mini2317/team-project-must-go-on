@@ -2229,5 +2229,7 @@
   "고르기": "Pick",
   "눌러서 고치기": "Click to edit",
   "아이디어 맵의 어느 노드 아래에 붙일까요": "Which idea-map node should it go under?",
-  "어디에도 붙이지 않기": "Don't attach anywhere"
+  "어디에도 붙이지 않기": "Don't attach anywhere",
+  "준비 완료 {ready}개, 작성 {count}개": "{ready} ready, {count} written",
+  "아직 작성하지 않았어요": "Nothing written yet"
 }
