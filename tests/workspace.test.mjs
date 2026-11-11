@@ -1707,7 +1707,7 @@ test('preparation toolbar groups agenda and scope actions, and a member sees a n
  const agenda={id:'detail:s',title:'해결법 구체화',role:'technology',topology:'solution-details-v2',targetId:'s',source:'팀의 공동 작업 공간',modes:{technology:'required',mechanism:'optional'}};
  const opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],sharedMappings:[],agendas:[agenda],agenda,requirements:{revision:1,items:agenda.modes},preparations:[{uid:'member',stage:'ready',revision:1,agendaId:agenda.id}],meeting:{id:'m',phase:'preparing',revision:2,candidates:[],decisions:{}}};
  const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
- const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start">지금 모여서 회의하기/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
+ const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start">회의 시작하기/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
 });
 
 test('empty difference slots disappear while written difference claims and other slots stay',()=>{
