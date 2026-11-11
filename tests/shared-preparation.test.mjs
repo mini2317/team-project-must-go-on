@@ -87,6 +87,17 @@ test('technical cards are judged independently, rejected technology is absent wh
  m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'accepted',reason:''})).meeting;
  await f.call('owner','meetings.finish',input());const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.ok(graph.nodes.some(n=>n.content==='팀원이 결정을 바로 확인한다'));assert.ok(!graph.nodes.some(n=>n.id===technology.id));assert.equal(after.history[0].decisions[technology.id].status,'rejected');const {historyGraph}=await import('../public/history.mjs');assert.equal(historyGraph(after.history[0]).nodes.find(n=>n.id===effect.id).decision.status,'accepted');
 });
+test('a card left for later (다음에 정하기) stays on the map and opens a 후속 논의 card on it',async()=>{
+ const {cardTargets,preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture();f.draft.fields.benefit='팀원이 결정을 바로 확인한다';f.draft.stage='ready';const saved=await f.call('member','elaborations.save',f.input()),start=await f.call('owner','meetings.start',{projectId:f.id,roundId:f.roundId,expectedRevision:0,scopeRevision:1,accessRevision:0,answerRevisions:{[answerKey(saved.answer)]:1}});let m=start.meeting;
+ assert.equal(m.cardDecisions,true);const targets=cardTargets(m.candidates[0]),technology=targets.find(n=>n.role==='technology'),effect=targets.find(n=>n.role==='benefit');
+ const input=()=>({projectId:f.id,roundId:f.roundId,meetingId:m.id,expectedRevision:m.revision});
+ for(const n of targets.filter(n=>n.id!==effect.id))m=(await f.call('owner','meetings.review',{...input(),nodeId:n.id,status:'accepted',reason:''})).meeting;
+ m=(await f.call('owner','meetings.review',{...input(),nodeId:effect.id,status:'deferred',reason:''})).meeting;assert.equal(m.decisions[effect.id].status,'deferred');
+ await f.call('owner','meetings.finish',input());const after=(await f.call('owner','projects.get',{projectId:f.id})).opening;
+ const follow=Object.entries(after.map.rebuttals||{}).find(([,r])=>r.kind==='followup'&&r.nodeId===effect.id);assert.ok(follow,'the deferred card opens a follow-up');
+ assert.ok(preparationGraph(after,'problem-solving').nodes.some(n=>n.id===effect.id),'the deferred card stays on the map');
+ const card=agendaCards(after,'problem-solving').find(c=>c.id===`rebut:${follow[0]}`);assert.ok(card);assert.equal(card.title,'후속 논의');assert.equal(after.plan.choices[card.id],'queued');
+});
 
 test('choosing one problem preserves its shared dependencies and frozen records without deleting source mappings',async()=>{
  const {preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture(),p=f.data.get(`tmgo_projects/${f.id}`),d=formDraft();Object.assign(d.fields,{problem:'다른 문제',solution:'다른 해결법',effect:'다른 효과'});d.stage='ready';const sub=formSubmission(d);p.openingSharedMappings.second={id:'second',uid:'member',revision:1,content:sub.answer,preparation:sub.preparation,decision:{status:'accepted'}};

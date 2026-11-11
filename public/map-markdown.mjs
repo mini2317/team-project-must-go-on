@@ -42,7 +42,7 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
       if(STATUS[n.decision?.status])facts.push(`- ${t('판단')}: ${t(STATUS[n.decision.status])}${n.decision.reason?` (${n.decision.reason.trim()})`:''}`);
       for(const e of n.evidence||[])facts.push(material(e));
       for(const m of memosOf(n.id)){facts.push(`- ${t('메모')}: ${text(m)}`);facts.push(...reasonMarkdown(m.source?.reason,t).map(s=>'  - '+s));}
-      for(const [label,items] of [['반박 질문',rebuttalsOf(n.id)],['확인 중',checksOf(n.id)],['다시 볼 관계',relationsOf(n.id)]])for(const q of items){facts.push(`- ${t(label)}: ${q.question}`);open.push(`- ${t(label)}: ${titled(n)}. ${q.question}`);}
+      for(const [label,items] of [['반박 질문',rebuttalsOf(n.id).filter(r=>r.kind!=='followup')],['후속 논의',rebuttalsOf(n.id).filter(r=>r.kind==='followup')],['확인 중',checksOf(n.id)],['다시 볼 관계',relationsOf(n.id)]])for(const q of items){facts.push(`- ${t(label)}: ${q.question}`);open.push(`- ${t(label)}: ${titled(n)}. ${q.question}`);}
       if(facts.length)lines.push('',...facts);
       const worked=workbenchMarkdown(n.workbench,t);if(worked.length)lines.push('',...worked);
     }
