@@ -2538,3 +2538,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .scope-preview-card header{margin:0;min-height:0;align-items:center}
 @media(max-width:1100px){.scope-overview .scope-preview,.scope-overview .scope-preview-later{grid-column:1/-1}.scope-overview .scope-preview{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .scope-planner[data-start="false"] .scope-submit{grid-template-columns:repeat(2,minmax(0,180px));justify-content:end}.scope-planner[data-start="false"] .scope-submit>button:not(.primary){grid-column:1;grid-row:1}.scope-planner[data-start="false"] .scope-submit .primary{grid-column:2;grid-row:1;min-width:0}.scope-planner[data-start="false"] .scope-submit p{grid-column:1/-1;grid-row:2;text-align:right}}
+/* Meeting start lives under the 회의하기 step: the ready count and a text button, no separate box (2026-11-11). */
+.discussion-flow-text{display:grid;gap:2px;min-width:0}
+.discussion-flow .meeting-entry{display:grid;justify-items:start;gap:2px;margin:0;padding:0;border:0;background:none}
+.discussion-flow .meeting-entry .meeting-ready-count{font-size:12px;line-height:1.5;color:var(--muted)}
+.discussion-flow .meeting-entry button.text{border:0;background:none;box-shadow:none;display:inline-flex;align-items:center;gap:4px;min-height:0;padding:2px 0;font-size:13px;font-weight:650;color:var(--accent)}.discussion-flow .meeting-entry .icon{width:14px;height:14px;margin:0}

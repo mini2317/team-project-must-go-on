@@ -74,7 +74,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // The choices the first field feedback found unclear (2026-11-11): what 필수/권장/제외 do, whether 권장 is enough, and
     // which start button fits.
     scope:[['.scope-mode-guide','필수, 권장, 제외','',[['필수','팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.'],['권장','비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.'],['제외','이번에는 묻지 않아요.']]]],
-    prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','지금 모여서 회의하기','팀이 모이면 눌러요.']],
+    prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','회의 시작하기','팀이 모이면 눌러요.']],
     meeting:[['.meeting-tabs','검토할 안','팀원들이 준비한 안이에요.'],['.decision-toggle','판단','채택, 다음에 정하기, 제외 중에 골라요.'],['.meeting-document-panel','회의 문서','이유와 나눈 이야기를 함께 적어요.'],['[data-workspace-action="meeting-wrap"]','회의 마무리','판단을 마치면 눌러 회의를 끝내요.']],
   }).map(([id,steps])=>[id,steps.map(([target,title,body,items])=>({target,title,body,items}))]));
   const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['board','일정','calendar'],['outline','슬라이드','slides'],['questions','예상 질문','question'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
@@ -704,7 +704,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function discussionFlow(){
     const current=discussionStage(),steps=[['session','안건 정하기'],['edit','준비하기'],['subject','회의하기'],['map','마무리']].filter((_,i)=>i<3||opening?.phase!=='preparing');
-    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><strong>${t(label)}</strong></li>`).join('')}</ol>${current===1&&!editingRequirements?renderMeetingEntry()+renderAgendaTabs():''}`;
+    return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><span class="discussion-flow-text"><strong>${t(label)}</strong>${i===2&&current===1&&!editingRequirements?renderMeetingEntry():''}</span></li>`).join('')}</ol>${current===1&&!editingRequirements?renderAgendaTabs():''}`;
   }
   function renderDiscussion(){
     if(isDiscussion(opening?.meeting)&&opening.meeting.phase==='active')return renderDiscussionWorkspace(opening.meeting,{owner:!!state.user,t,esc,icon});
@@ -739,7 +739,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     for(const [id,draft] of Object.entries(proposalDrafts)){const own=people.find(p=>p.uid===state.user.uid&&(p.proposalId||'')===id);if(own&&draft.stage!=='ready')own.stage=draft.stage;}
     for(const id of Object.keys(proposalDrafts))if(!people.some(p=>p.uid===state.user.uid&&(p.proposalId||'')===id))people.push({uid:state.user.uid,...(id?{proposalId:id}:{}),stage:'write',revision:0});
     const ready=people.filter(p=>p.stage==='ready'&&!p.missingRequired),agendas=activeAgendas(),covered=agendas.filter(a=>ready.some(p=>(p.agendaId|| (agendas.length===1?a.id:null))===a.id)).length;
-    return `<section class="meeting-entry" data-meeting-entry aria-label="${t('회의 시작')}"><span class="meeting-ready-count">${agendas.length===0&&!ready.length?'':agendas.length>1?t('{ready}/{total}개 안건 준비 완료',{ready:covered,total:agendas.length}):t('{ready}개 안 준비 완료',{ready:ready.length})}</span><div class="meeting-entry-actions">${opening.meeting?.phase==='active'?`<button class="primary" data-workspace-action="meeting-open">${t('회의 계속하기')} ${icon('next')}</button>`:!!state.user?`<button data-workspace-action="meeting-start">${t('지금 모여서 회의하기')} ${icon('next')}</button>`:`<span>${t('소유자가 회의를 시작할 수 있어요.')}</span>`}</div></section>`;
+    // Shown under the 회의하기 step of the flow: how many are ready, and starting the meeting as a quiet text button.
+    return `<span class="meeting-entry" data-meeting-entry><span class="meeting-ready-count">${agendas.length===0&&!ready.length?'':agendas.length>1?t('{ready}/{total}개 안건 준비 완료',{ready:covered,total:agendas.length}):t('{ready}개 안 준비 완료',{ready:ready.length})}</span>${opening.meeting?.phase==='active'?`<button type="button" class="text" data-workspace-action="meeting-open">${t('회의 계속하기')} ${icon('next')}</button>`:!!state.user?`<button type="button" class="text" data-workspace-action="meeting-start">${t('회의 시작하기')} ${icon('next')}</button>`:''}</span>`;
   }
   const scopeItem=item=>{
     const copy={problem:['해결할 문제','누가 어떤 상황에서 겪는 문제인지 적어요.'],goal:['만들고 싶은 것','만들고 싶은 게임과 핵심 재미를 적어요.'],importance:['현재 불편과 피해','그 문제로 어떤 어려움이 생기는지 살펴봐요.'],effect:['기대하는 변화','해결된 뒤 달라질 모습을 생각해요.'],solution:['해결 아이디어','문제를 풀 방법이나 만들고 싶은 기능을 적어요.']};
