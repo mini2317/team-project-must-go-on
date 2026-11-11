@@ -26,8 +26,6 @@ export async function handleNodify(request,db,deps){
     const d=await runs.doc(input.runId).get();if(!d.exists)fail('not-found','기록이 없어요.');
     return {run:{id:d.id,...d.data()}};
   }
-  // Asking wakes the GPU server (it scales to zero); 'starting' until it answers its health check.
-  if(input.action==='nodify.status')return {qwen:await deps.qwenStatus()};
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
   if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
@@ -64,7 +62,6 @@ export async function handleNodify(request,db,deps){
 
 export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   judge:()=>jevKey()?jevJudge(jevKey()):null,
-  qwenStatus:async()=>{if(!qwenUrl||!qwenKey())return 'missing';try{const res=await fetch(`${qwenUrl}/health`,{headers:{authorization:`Bearer ${qwenKey()}`},signal:AbortSignal.timeout(8000),redirect:'error'});return res.ok?'ready':'starting';}catch{return 'starting';}},
   qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
 });
