@@ -22,15 +22,17 @@ export function coachTour(id,steps,{root=document,t=x=>x,esc=String,force=false}
     if(r.width<120&&r.right+12+w<=vw){Object.assign(box.style,{top:`${Math.min(Math.max(12,r.top),vh-h-12)}px`,left:`${r.right+12}px`});return;}
     const below=r.bottom+12+h<=vh,top=below?r.bottom+12:Math.max(12,r.top-12-h),left=Math.min(Math.max(12,r.left),vw-w-12);
     Object.assign(box.style,{top:`${top}px`,left:`${Math.max(12,left)}px`});};
-  const close=()=>{remember(id,list.map(s=>s.target));ring.remove();box.remove();doc.removeEventListener('keydown',key);win.removeEventListener('resize',place);win.removeEventListener('scroll',place,true);clearInterval(follow);current=null;};
+  // One placement per frame: scroll events come faster than frames, and placing on each one made the ring shake.
+  let frame=0;const later=()=>{if(!frame)frame=win.requestAnimationFrame(()=>{frame=0;place();});};
+  const close=()=>{remember(id,list.map(s=>s.target));ring.remove();box.remove();doc.removeEventListener('keydown',key);win.removeEventListener('resize',later);win.removeEventListener('scroll',later,true);clearInterval(follow);if(frame)win.cancelAnimationFrame(frame);current=null;};
   const show=()=>{const s=list[i];find(s)?.scrollIntoView({block:'nearest'});
     box.innerHTML=`<p class="coach-step">${i+1} / ${list.length}</p><h3 id="coach-title">${esc(t(s.title))}</h3><p id="coach-body">${esc(t(s.body))}</p><footer><button type="button" class="text" data-coach="skip">${esc(t('건너뛰기'))}</button><button type="button" class="primary" data-coach="next">${esc(t(i+1<list.length?'다음':'알겠어요'))}</button></footer>`;
-    place();box.querySelector('[data-coach="next"]').focus({preventScroll:true});};
+    place();};
   const key=e=>{if(e.key==='Escape')close();};
   box.addEventListener('click',e=>{const a=e.target.closest('[data-coach]')?.dataset.coach;if(a==='skip')close();else if(a==='next'){if(++i<list.length)show();else close();}});
-  doc.body.append(ring,box);doc.addEventListener('keydown',key);win.addEventListener('resize',place);win.addEventListener('scroll',place,true);
+  doc.body.append(ring,box);doc.addEventListener('keydown',key);win.addEventListener('resize',later);win.addEventListener('scroll',later,true);
   // Re-renders and animations move the target without a resize or scroll.
-  const follow=setInterval(place,400);
+  const follow=setInterval(later,400);
   current={close};show();return true;
 }
 export const closeCoach=()=>current?.close();
