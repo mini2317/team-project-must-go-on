@@ -163,3 +163,10 @@ test('link questions carry the passage the two judgments sit in; without the tex
   assert.ok(link, 'a link question is asked');assert.match(link[1].ask, /원문\(x\d+/);assert.ok(asked.some(q => q.nodes.some(n => n.role === '원문')));
   assert.equal(excerpt(text, at('푸시로').start, at('푸시로').end).role, '원문');
 });
+test('a map node is described by its line of parents and a few nodes under it, like the map Markdown', async () => {
+  const {mapPassage} = await import('../functions/nodify.mjs');
+  const graph = {nodes: [{id: 'p', role: 'problem', content: '일정 맞추기가 어렵다'}, {id: 's', role: 'solution', content: '단체 일정 앱'}, {id: 'f', role: 'feature', content: '투표'}, {id: 'x', role: 'feature', content: '알림'}], edges: [{from: 'p', to: 's'}, {from: 's', to: 'f'}, {from: 's', to: 'x'}]};
+  const text = mapPassage(graph, 's', r => ({problem: '해결할 문제', solution: '해결법', feature: '기능'})[r]);
+  assert.equal(text, '- 해결할 문제: 일정 맞추기가 어렵다\n  - (이 노드) 해결법: 단체 일정 앱\n    - 기능: 투표\n    - 기능: 알림');
+  assert.equal(mapPassage({nodes: [{id: 'a', role: 'r', content: 'A'}], edges: [{from: 'a', to: 'a'}]}, 'a'), '- (이 노드) r: A\n  - r: A', 'a loop ends');
+});

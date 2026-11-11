@@ -92,7 +92,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
-  let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,mapPreview=false,memoLinking=null;
+  let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
   let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView='graph',recordPositions={},recordViews={};
   let rebutting=null,agendaIndex=0,agendaBrowseAll=false,weightsOpen=false,meetingNotes=null,meetingWorkbench=null,discussionResults=null,agendaRecommending=null,agendaDropping=null,materialEditing=null,adding=null,addMenu=false,pressed=null,clicked=false,mapEditing=null,mapDrafts={},dataDrafts={},mapRemoving=null,memoPlanning=null,planningAgenda=false,removeMember='';
   let projectSort='updated';try{const saved=globalThis.localStorage?.getItem('tmgo.projectSort');if(['updated','name','created'].includes(saved))projectSort=saved;}catch{}
@@ -519,7 +519,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(meetingNotes&&(!notesHost||meetingNotes.meetingId!==meetingId)){meetingNotes.dispose();meetingNotes=null;}
     if(notesHost&&meetingId){if(meetingNotes){notesHost.replaceWith(meetingNotes.host);meetingNotes.refocus(notesAt);}else meetingNotes=mountMeetingNotes(notesHost,{value:opening.meetingNotes,meetingId,save:input=>call('meetings.notes',{projectId:project.id,...input}),t,esc,icon});}
     mountMeetingTools();
-    const nodifyHost=app.querySelector('[data-nodify-host]');if(nodifyHost)mountNodify(nodifyHost,{call,projectId:project.id,t,esc,icon,pick:meetingConfirming,baseMap:()=>{const g=sharedGraph({...opening,sharedMappings:[...(opening.sharedMappings||[]),...(opening.meeting?meetingMappings(opening.meeting):[])]},project.projectType);const keep=g.nodes.filter(n=>!['memo','memo-add','question'].includes(n.kind)),ids=new Set(keep.map(n=>n.id));return {nodes:keep,edges:g.edges.filter(e=>ids.has(e.from)&&ids.has(e.to))};},notes:()=>opening?.meetingNotes?.meetingId===opening?.meeting?.id?opening.meetingNotes.text:''});
+    const nodifyHost=app.querySelector('[data-nodify-host]');if(nodifyHost)mountNodify(nodifyHost,{call,projectId:project.id,t,esc,icon,pick:meetingConfirming,stage:nodifyHost.dataset.nodifyStage||'record',baseMap:()=>{const g=sharedGraph({...opening,sharedMappings:[...(opening.sharedMappings||[]),...(opening.meeting?meetingMappings(opening.meeting):[])]},project.projectType);const keep=g.nodes.filter(n=>!['memo','memo-add','question'].includes(n.kind)),ids=new Set(keep.map(n=>n.id));return {nodes:keep,edges:g.edges.filter(e=>ids.has(e.from)&&ids.has(e.to))};},notes:()=>opening?.meetingNotes?.meetingId===opening?.meeting?.id?opening.meetingNotes.text:''});
     const resultsHost=app.querySelector('[data-discussion-results]');
     if(discussionResults&&(!isDiscussion(opening?.meeting)||discussionResults.meetingId!==opening.meeting.id||opening.meeting.phase!=='active')){discussionResults.dispose();discussionResults=null;}
     if(resultsHost){
@@ -721,7 +721,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // changed later from the preparation (준비할 내용 바꾸기).
     if(opening.phase==='preparing')return (!!state.user?(Promise.resolve().then(startWithDefaults),`<section class="session-waiting"><h3>${t('준비할 질문을 여는 중이에요')}</h3></section>`):`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`);
     if(editingRequirements)return renderRequirements();
-    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),map:meetingConfirming?renderIdeas():'',t,esc,icon});}
+    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,wrapStep,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),map:meetingConfirming&&wrapStep===2?renderIdeas():'',t,esc,icon});}
     // The first-session navigator already lists the scope and holds the edit button.
     if((project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&(activeAgendas().length>1||sharedPreparation(activeAgenda())))return renderAgendaForms();
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderAgendaContext(activeAgenda(),{t,esc,icon})+constraintContext(activeAgenda())+agendaScopeButton(activeAgenda())+renderProposals()+renderOpening();
@@ -919,13 +919,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         if(action==='agenda-outline'){projectTab='outline';graphSelection=null;globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=outline`);renderProject();globalThis.scrollTo?.({top:0,left:0});return;}
     if(action==='agenda-prev'||action==='agenda-next'){agendaIndex=Math.max(0,agendaIndex+(action==='agenda-next'?1:-1));renderProject();return;}
         if(action==='meeting-open'){meetingPreparing=false;renderProject();return;}
+    if(action==='meeting-wrap-step'){wrapStep=Number(button.dataset.id)||0;renderProject();app.querySelector('.meeting-wrap-step')?.scrollIntoView({block:'start'});return;}
     if(action==='meeting-wrap'||action==='meeting-wrap-cancel'){
       memoLinking=null;
       if(action==='meeting-wrap'){
         const meeting=opening.meeting,candidate=meeting.candidates.find(c=>meeting.cardDecisions&&isSolutionTopology(c.preparation?.topology)?cardTargets(c).some(n=>!['accepted','rejected','alternative','merged','deferred'].includes(meeting.decisions[n.id]?.status)):!['accepted','rejected','deferred'].includes(meeting.decisions[`purpose:${c.id}`]?.status));
         if(candidate){const card=meeting.cardDecisions&&isSolutionTopology(candidate.preparation?.topology)?cardTargets(candidate).find(n=>!['accepted','rejected','alternative','merged','deferred'].includes(meeting.decisions[n.id]?.status)):null;const model=meetingGraph(meeting),node=card&&model.nodes.find(n=>n.id===card.id)||model.nodes.find(n=>n.candidateId===candidate.id&&!n.temporary);meetingSelection=node?.id||`purpose:${candidate.id}`;meetingView.revealId=meetingSelection;meetingView.revealZoom=true;renderProject();const target=[...(app.querySelectorAll?.('[data-meeting-map] [data-cloud-node]')||[])].find(n=>n.dataset.cloudNode===meetingSelection);target?.classList.add('needs-review');target?.focus({preventScroll:true});message(t('이 내용을 먼저 채택하거나 제외해 주세요.'));return;}
       }
-      meetingConfirming=action==='meeting-wrap';if(meetingConfirming){mapPreview=false;graphSelection=null;}renderProject();if(meetingConfirming)app.querySelector('.meeting-wrap-step')?.scrollIntoView({block:'center'});return;
+      meetingConfirming=action==='meeting-wrap';if(meetingConfirming){mapPreview=false;graphSelection=null;wrapStep=0;}renderProject();if(meetingConfirming)app.querySelector('.meeting-wrap-step')?.scrollIntoView({block:'center'});return;
     }
     if(action==='agenda-view'||action==='agenda-browse-all'){
       const before=agendaBrowseAll;agendaBrowseAll=action==='agenda-view'?button.dataset.view==='all':!agendaBrowseAll;agendaIndex=0;renderProject();

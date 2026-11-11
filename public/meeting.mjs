@@ -42,7 +42,7 @@ export function meetingFocus(meeting,selected,canAddMemo=false,{board=null,propo
   return {candidate,group,model:{nodes,edges}};
 }
 export function proposalDecision(meeting,c){if(meeting.cardDecisions&&elaborating(c)){const targets=cardTargets(c);return {status:targets.every(n=>meeting.decisions[n.id])?(targets.some(n=>meeting.decisions[n.id].status==='accepted')?'accepted':'rejected'):null,reason:''};}return meeting.decisions['purpose:'+c.id]||{};}
-export function renderMeeting({meeting,members,uid,owner,selected,board=null,proposal=null,drafts,confirming,editing,memoLinking=null,memoPickNotice='',map='',memoActions='',gapAction='',t,esc,icon}){
+export function renderMeeting({meeting,members,uid,owner,selected,board=null,proposal=null,drafts,confirming,wrapStep=0,editing,memoLinking=null,memoPickNotice='',map='',memoActions='',gapAction='',t,esc,icon}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),full=meetingGraph(meeting);
   const proposalName=c=>proposalLabel(meeting,c,name,t);
   const mark=status=>decisionMark(status,t,icon);
@@ -50,7 +50,19 @@ export function renderMeeting({meeting,members,uid,owner,selected,board=null,pro
   const recordedNotes=Object.entries(meeting.notes||{}).flatMap(([author,notes])=>Object.entries(notes).filter(([,note])=>note.text).map(([nodeId,note])=>({author,nodeId,...note})));
   if(meeting.phase==='completed')return `<section class="meeting-completed"><h3>${t('회의를 마쳤어요.')}</h3><p>${t('채택한 안을 아이디어 맵에 반영했어요.')}</p><ul>${results.map(({candidate:c,decision:d})=>`<li><span class="meeting-status ${d.status}">${t(statuses[d.status])}</span><strong>${esc(proposalName(c))}</strong>${d.reason?`<p>${esc(d.reason)}</p>`:''}</li>`).join('')}</ul>${recordedNotes.length?`<section class="meeting-record"><h4>${t('남긴 의견')}</h4>${recordedNotes.map(note=>`<article><strong>${esc(name(note.author))} / ${esc(full.nodes.find(n=>n.id===note.nodeId)?.label||t('제안'))}</strong><p>${esc(full.nodes.find(n=>n.id===note.nodeId)?.content||'')}</p><p>${esc(note.text)}</p></article>`).join('')}</section>`:''}<div class="meeting-actions"><button class="primary" data-workspace-action="project-tab" data-tab="ideas">${t('아이디어 맵 보기')} ${icon('next')}</button><button data-workspace-action="meeting-prepare">${t('다음 안건 고르기')}</button></div></section>`;
   // The wrap-up previews the public map; finishing publishes it.
-  if(confirming&&owner)return `<section class="meeting-wrap-step"><header><h3>${t('회의 마무리')}</h3><p>${t('회의를 마치면 아래 내용이 아이디어 맵에 반영돼요.')}</p></header>${map}<section class="meeting-records"><h3>${t('회의 기록')}</h3><div class="nodify-host" data-nodify-host></div></section><form data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions"><button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button><button type="submit" class="primary">${t('마치고 다음 안건 고르기')} ${icon('next')}</button></footer></form></section>`;
+  // The wrap-up in three steps (2026-11-12): take in the meeting record, choose what to talk about again, then see the map
+  // this meeting leaves and finish. The record's picks carry across the steps.
+  if(confirming&&owner){
+    const steps=['회의 기록 받기','다시 이야기할 것','맵에 반영'],step=Math.min(Math.max(wrapStep,0),2);
+    const nav=`<ol class="wrap-steps">${steps.map((label,i)=>`<li ${i===step?'aria-current="step"':''} class="${i<step?'is-past':''}"><span>${i+1}</span>${t(label)}</li>`).join('')}</ol>`;
+    const back=step?`<button type="button" data-workspace-action="meeting-wrap-step" data-id="${step-1}">← ${t('이전')}</button>`:`<button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button>`;
+    const body=step===0?`<p class="wrap-step-note">${t('회의 문서나 회의록을 넣으면 정한 것과 남은 것을 찾아요. 넣지 않고 넘어가도 돼요.')}</p><div class="nodify-host" data-nodify-host data-nodify-stage="record"></div>`
+      :step===1?`<p class="wrap-step-note">${t('반대나 질문이 남은 채 끝난 내용이에요.')}</p><div class="nodify-host" data-nodify-host data-nodify-stage="follow"></div>`
+      :`<p class="wrap-step-note">${t('회의를 마치면 아래 내용이 아이디어 맵에 반영돼요.')}</p>${map}`;
+    const footer=step<2?`<footer class="meeting-actions">${back}<button type="button" class="primary" data-workspace-action="meeting-wrap-step" data-id="${step+1}">${t('다음')} ${icon('next')}</button></footer>`
+      :`<form data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions">${back}<button type="submit" class="primary">${t('마치고 다음 안건 고르기')} ${icon('next')}</button></footer></form>`;
+    return `<section class="meeting-wrap-step"><header><h3>${t('회의 마무리')}</h3>${nav}</header>${body}${footer}</section>`;
+  }
   const {candidate,group,model}=meetingFocus(meeting,selected,owner&&!memoLinking,{board,proposal}),shared=elaborating(candidate);let found=model.nodes.find(n=>n.id===selected)||null;if(shared&&meeting.cardDecisions&&(!found||found.context&&!found.board||found.agenda&&found.id===candidate?.agenda?.targetId)){const ids=group.flatMap(c=>cardTargets(c));found=model.nodes.find(n=>ids.some(k=>k.id===n.id)&&!meeting.decisions[n.id])||model.nodes.find(n=>ids.some(k=>k.id===n.id))||null;}const context=found?.context?found:null,node=context?null:found;
   // Technical elaboration judges each card; other discussions judge a whole proposal.
   const cardMode=shared&&meeting.cardDecisions,options=cardMode?group.flatMap(c=>cardTargets(c)):[],target=cardMode?(options.find(n=>n.id===node?.id)||options.find(n=>!meeting.decisions[n.id])||options[0])?.id:candidate&&`purpose:${group[0].id}`,decision=meeting.decisions[target];

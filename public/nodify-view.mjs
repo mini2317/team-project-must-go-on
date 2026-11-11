@@ -28,12 +28,13 @@ export const nodifyPicks=projectId=>{const s=store.get(projectId);if(!s?.run||!s
   return {runId:s.run.id,picks:s.picks,edits,anchors,followUps:(s.follows||[]).filter(id=>s.picks.includes(id)),result:{...s.run.result,nodes:s.run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id]}:n)}};};
 export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s){s.picks=[];s.follows=[];}};
 
-export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null}){
+export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record'}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
   const s=store.get(projectId)||{kind:'minutes',engine:'qwen',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;
   // A re-render remounts into a new host; a run that finishes afterwards paints the newest one.
-  s.pick=pick;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
+  // stage: the meeting wrap-up shows the record (record) and the 다시 이야기할 것 (follow) as separate steps.
+  s.pick=pick;s.stage=stage;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
   // Picking a judgment also picks the ones that hang under it (its links, all the way down); unpicking drops them too.
   const below=id=>{const out=new Set(),todo=[id];while(todo.length){const x=todo.pop();for(const l of s.run.result.links)if(l.from===x&&!out.has(l.to)&&l.to!==id){out.add(l.to);todo.push(l.to);}}return [...out];};
   const toggle=id=>{const on=!s.picks?.includes(id),ids=[id,...below(id)].filter(x=>pickable(s.run.result,x));
@@ -133,9 +134,18 @@ function view(s,{t,esc,icon}){
     <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button></div>
     ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
   </form>`;
+  if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc})}</div>`;
   return `<div class="nodify">${s.run?result(s,{t,esc,icon}):`<div class="nodify-start">${form}</div>`}</div>`;
 }
 
+// 다시 이야기할 것 as its own wrap-up step: one row per judgment left open, a checkbox in front when it can go on the map.
+function followStep(s,{t,esc}){
+  const r=s.run?.result,N=Object.fromEntries((r?.nodes||[]).map(n=>[n.id,n])),list=s.run&&!s.run.pending?r.followUps||[]:[];
+  if(!list.length)return `<p class="nodify-follow-empty">${t(s.run?.pending?'회의 기록을 정리하는 중이에요.':s.run?'반대나 질문이 남은 채 끝난 내용이 없어요.':'회의 기록을 정리하지 않았어요. 앞 단계에서 기록을 넣으면 여기서 남은 것을 골라요.')}</p>`;
+  return `<p class="nodify-note">${t('고른 내용은 맵에 넣고, 다음에 준비할 주제로 올려요.')}</p><ul class="nodify-follow-list">${list.map(f=>{const n=N[f.node],d=r.discussion.find(x=>x.id===f.from),can=s.pick&&pickable(r,f.node)&&ROLE_OF[n.type]?.[0];
+    const body=`<span class="nodify-follow-body"><span class="nodify-follow-judgment"><span class="nodify-type"><i style="background:${COLOR[n.type]}"></i>${t(typeName(n.type))}</span> ${esc(n.text)}</span>${d?`<span class="nodify-follow-talk"><b style="color:${COLOR[d.action]}">${t(d.action)}</b> ${esc(d.text)}</span>`:''}</span>`;
+    return `<li>${can?`<label class="nodify-follow-row"><input type="checkbox" data-nodify-follow="${esc(f.node)}" ${s.follows?.includes(f.node)?'checked':''}>${body}</label>`:`<div class="nodify-follow-row">${body}</div>`}</li>`;}).join('')}</ul>`;
+}
 function result(s,{t,esc,icon}){
   const r=s.run.result,nodes=r.nodes,N=Object.fromEntries(nodes.map(n=>[n.id,n]));
   // Header: what was read and how long it took; 노드/원문 as a sliding toggle; starting over is a small text button.
@@ -180,7 +190,7 @@ function result(s,{t,esc,icon}){
   const picked=(s.picks||[]).length,status=s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`
     :'';
   const graph=`${tabs}${anchorBar}<div class="cloud-map preview-map nodify-graph-map${s.run.pending?' is-loading':''}" data-nodify-map tabindex="0" aria-label="${t('찾은 것')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${base.nodes.map(n=>nodeCard(n,{t,esc,icon}).replace('class="cloud-map-node ','class="cloud-map-node nodify-base ').replace(' static-node"',`${picking?canHang(n)?' anchor-pickable':' anchor-dimmed':''}" data-cloud-node="${esc(n.id)}"${picking&&canHang(n)?` data-nodify="anchor-node" data-id="${esc(n.id)}" role="button" tabindex="0"`:''}`)).join('')}${shown.map(card).join('')}</div></div></div>${status}<section class="nodify-talk-panel" data-nodify-talk-panel ${s.talk?'':'hidden'}>${talkPanel(s,{t,esc})}</section>
-    ${(r.followUps||[]).length?`<section class="nodify-loose nodify-follow"><h4>${t('다시 이야기할 것')}</h4><p class="nodify-note">${t(s.pick?'반대나 질문이 남은 채 끝났어요. 담으면 맵에 넣고 다음에 준비할 주제로 올려요.':'반대나 질문이 남은 채 끝났어요. 다음 회의에서 이어서 정해 보세요.')}</p><ul>${r.followUps.map(f=>{const n=N[f.node],d=r.discussion.find(x=>x.id===f.from);const can=!s.run.pending&&s.pick&&pickable(r,f.node)&&ROLE_OF[n.type]?.[0];return `<li><span class="nodify-type"><i style="background:${COLOR[n.type]}"></i>${t(typeName(n.type))}</span> ${esc(n.text)}${d?`<p><b style="color:${COLOR[d.action]}">${t(d.action)}</b> ${esc(d.text)}</p>`:''}${can?`<label class="nodify-follow-pick"><input type="checkbox" data-nodify-follow="${esc(f.node)}" ${s.follows?.includes(f.node)?'checked':''}><span>${t('후속 논의로 담기')}</span></label>`:''}</li>`;}).join('')}</ul></section>`:''}`;
+`;
   return head+graph;
 }
 // Groups for runs saved before the server grouped them: the parts the links join, no places on the map.
