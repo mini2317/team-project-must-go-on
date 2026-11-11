@@ -1,12 +1,10 @@
 {
   "role": "technology",
-  "about": "해결법을 구현할 기술이나 도구를 적어 주세요.",
-  "label": "사용 기술",
+  "about": "만들 때 쓰는 기술과 고른 이유다.",
+  "label": "기술",
   "relation": "uses_technology",
   "next": [
-    "technologyReason",
-    "dataPlan",
-    "contribution"
+    "issue"
   ],
   "icon": "settings",
   "colors": {
@@ -24,5 +22,10 @@
   ],
   "placement": {
     "technologyReason": "right"
-  }
+  },
+  "legacyNext": [
+    "technologyReason",
+    "dataPlan",
+    "contribution"
+  ]
 }

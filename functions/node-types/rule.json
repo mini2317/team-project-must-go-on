@@ -1,0 +1,24 @@
+{
+  "role": "rule",
+  "about": "꼭 지킬 것이나 하지 않기로 한 것이다.",
+  "label": "규칙",
+  "relation": "sets_rule",
+  "next": [
+    "feature",
+    "mechanism",
+    "verification"
+  ],
+  "icon": "info",
+  "colors": {
+    "head": "#f6e3d3",
+    "ink": "#7a3f12",
+    "line": "#e6c3a5"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

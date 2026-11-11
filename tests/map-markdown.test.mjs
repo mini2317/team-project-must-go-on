@@ -23,7 +23,7 @@ test('the map reads as one numbered Markdown outline that keeps types, links, ma
 test('a node with two parents is written once and names both, and a loop still gets written',()=>{
  const md=mapMarkdown({nodes:[{id:'a',role:'problem',content:'A'},{id:'b',role:'problem',content:'B'},{id:'s',role:'solution',content:'S'},{id:'c1',role:'solution',content:'C1'},{id:'c2',role:'mechanism',content:'C2'}],
   edges:[{from:'a',to:'s'},{from:'b',to:'s'},{from:'c1',to:'c2'},{from:'c2',to:'c1'}]});
- assert.equal(md.match(/해결법: S/g).length,1);assert.match(md,/해결법: S\n\n- 이어짐: \[1\]의 해결법, \[3\]의 해결법/);assert.match(md,/C1/);assert.match(md,/C2/);
+ assert.equal(md.match(/만들 것: S/g).length,1);assert.match(md,/만들 것: S\n\n- 이어짐: \[1\]의 만들 것, \[3\]의 만들 것/);assert.match(md,/C1/);assert.match(md,/C2/);
 });
 
 test('current map and slide exports keep the selected reason without turning it into another graph claim',async()=>{

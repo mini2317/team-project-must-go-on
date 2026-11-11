@@ -7,7 +7,7 @@ import {historyGraph,meetingMarkdown,renderHistory,mapLogGroups} from '../public
 const id='c'.repeat(32);
 function fixture(){let p={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:1,mapNodes:{'node:p':{role:'problem',content:'비용이 많이 든다',from:[],to:[]},'node:s':{role:'solution',content:'기존 API를 사용한다',from:['node:p'],to:[]}}};const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:async fn=>fn({get:ref=>ref.get(),update:(_ref,value)=>{p={...p,...structuredClone(value)};}})};return {read:()=>structuredClone(p),call:(action,input,uid='owner')=>discussionAction(action,{projectId:id,...input},{db,uid}),notes:text=>{p.meetingNotes={meetingId:p.openingMeeting.id,revision:(p.meetingNotes?.revision||0)+1,text};},edit:text=>{p.mapRevision++;p.mapEdits={'node:s':{content:text}};}};}
 const start=f=>f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'어떤 방식으로 구현할까요?',targetId:'node:s',method:'compare'});
-const add=(id,kind,text,targetId=null,role='technology',quote='')=>({id,kind,text,targetId,role,quote});
+const add=(id,kind,text,targetId=null,role='feature',quote='')=>({id,kind,text,targetId,role,quote});
 test('a free collaboration needs no fixed output, keeps drafts off the map, and commits only its explicit relationships',async()=>{
  const f=fixture();let {meeting:m}=await start(f);f.notes('B를 비교하고 성능을 확인하자.');
  assert.equal(Object.keys(m.results).length,0);assert.equal(projectGraph(f.read()).nodes.length,2);

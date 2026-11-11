@@ -1,0 +1,68 @@
+// Callable handler for nodification (test MVP). Any project member may run it; results are saved as a run record
+// under the project and never change the idea map. Engines: fine-tuned Qwen on Cloud Run, or Gemini with the long prompt.
+import {HttpsError} from 'firebase-functions/v2/https';
+import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
+import {linkable} from './graph-rules.mjs';
+import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge} from './nodify.mjs';
+
+const fail=(code,message)=>{throw new HttpsError(code,message);};
+const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
+
+export async function handleNodify(request,db,deps){
+  const uid=request.auth?.uid;if(!uid)fail('unauthenticated','로그인이 필요합니다.');
+  // Same envelope as the workspace callable: {action, input, expectedUid}.
+  const {action,input:raw,expectedUid}=request.data||{},input={...(raw||{}),action};
+  if(expectedUid!==uid)fail('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
+  const id=checkedId(input.projectId),ref=db.collection('tmgo_projects').doc(id);
+  const snap=await ref.get();const project=snap.exists?snap.data():null;joined(project,uid);
+  const runs=ref.collection('nodifyRuns');
+  if(input.action==='nodify.list'){
+    const q=await runs.orderBy('at','desc').limit(20).get();
+    return {runs:q.docs.map(d=>runSummary(d.id,d.data()))};
+  }
+  if(input.action==='nodify.get'){
+    if(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId))fail('invalid-argument','기록을 확인해 주세요.');
+    const d=await runs.doc(input.runId).get();if(!d.exists)fail('not-found','기록이 없어요.');
+    return {run:{id:d.id,...d.data()}};
+  }
+  // Asking wakes the GPU server (it scales to zero); 'starting' until it answers its health check.
+  if(input.action==='nodify.status')return {qwen:await deps.qwenStatus()};
+  if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
+  const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
+  if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
+  if(text.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
+  if(!Object.hasOwn(KINDS,input.kind))fail('invalid-argument','글의 종류를 골라 주세요.');
+  if(!['qwen','gemini'].includes(input.engine))fail('invalid-argument','추출 모델을 골라 주세요.');
+  const title=typeof input.title==='string'?input.title.trim().slice(0,80):'';
+  const engine=input.engine==='qwen'?deps.qwen():await deps.gemini();
+  if(!engine)fail('failed-precondition','이 추출 모델은 아직 준비되지 않았어요.');
+  const judge=deps.judge();if(!judge)fail('failed-precondition','관계 판단 서버 키가 설정되지 않았어요.');
+  // The browser names the run (runId) so it can read the judgments found so far while this call is still working.
+  if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
+  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=input.engine==='qwen'?'Qwen3.5-4B + LoRA':GEMINI_MODEL;
+  const base={by:uid,at:Date.now(),kind:input.kind,engine:input.engine,model,title,text,textHash:textHash(text)};
+  try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
+  // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
+  let last=0,writing=Promise.resolve(),pending=null;
+  const flush=()=>{const nodes=pending;pending=null;last=Date.now();writing=writing.then(()=>runRef.update({partial:{nodes}})).catch(()=>{});};
+  const progress=spans=>{pending=spans.filter(x=>TYPES.includes(x.label)).map((x,i)=>({id:`p${i}`,type:x.label,text:x.text,start:x.start,end:x.end}));if(Date.now()-last>=1000)flush();};
+  const t0=Date.now();
+  const ex=await extract(text,engine,progress);if(pending)flush();await writing;
+  if(ex.failedChunks===ex.chunks){await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');}
+  const rel=await relate(ex.spans,judge,undefined,text);
+  const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
+  const map=await mapProposals(rel,mapNodes,judge);
+  const grouped=await clusterAnchors(rel,mapNodes,judge,linkable);
+  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,
+    stats:{chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
+  const run={...base,status:'done',result};
+  await runRef.set(run);
+  return {run:{id:runId,...run}};
+}
+
+export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
+  judge:()=>jevKey()?jevJudge(jevKey()):null,
+  qwenStatus:async()=>{if(!qwenUrl||!qwenKey())return 'missing';try{const res=await fetch(`${qwenUrl}/health`,{headers:{authorization:`Bearer ${qwenKey()}`},signal:AbortSignal.timeout(8000),redirect:'error'});return res.ok?'ready':'starting';}catch{return 'starting';}},
+  qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
+  gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
+});

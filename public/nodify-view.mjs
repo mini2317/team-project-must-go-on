@@ -1,0 +1,173 @@
+// "기록에서 노드" view of the idea map (test MVP, wiki/nodification-pipeline.md): paste or upload minutes, a chat log or an
+// AI summary, run the nodification function, and look at the proposed judgments, their links, the discussion that changed
+// them, the materials and what they would mean for the current map. Nothing here edits the map.
+const TYPES=['누구','불편','만들 것','기존과 다른 점','기능','작동 방식','기술','규칙','좋아지는 것','범위','확인 방법','확인 결과','만들다 생긴 문제'];
+const COLOR={'누구':'#2f6fdd','불편':'#d64545','만들 것':'#1d8a55','기존과 다른 점':'#8a4fd6','기능':'#0f8b8d','작동 방식':'#5b6b7d','기술':'#b7791f','규칙':'#c2410c','좋아지는 것':'#16a34a','범위':'#7c3aed','확인 방법':'#0369a1','확인 결과':'#0e7490','만들다 생긴 문제':'#be123c','자료':'#64748b','고침':'#ca8a04','버림':'#6b7280','확정':'#15803d','찬성':'#15803d','반대':'#b91c1c','질문':'#2563eb'};
+const KINDS=[['minutes','회의록'],['chat','채팅 기록'],['summary','AI 요약본']];
+// Gemini first and default: the fine-tuned Qwen still returns empty lists (wiki/nodification-pipeline.md).
+// Qwen3.5-4B with the run-3 LoRA adapter (D235); the GPU server takes minutes to wake from zero.
+const ENGINES=[['qwen','직접 가르친 모델'],['gemini','Gemini']];
+const STATE_LABEL={'제안':'제안','열림':'다시 이야기할 것','확정':'확정','바뀜':'바뀜','버림':'버림'};
+const PROPOSAL={same:'맵에 같은 내용이 있어요',update:'맵의 내용을 고칠 수도 있어요',drop:'맵에서 뺄 수도 있어요',replace:'맵의 내용을 바꿀 수도 있어요',add:'맵에 새로 넣을 수 있어요','new-type':'맵에 맞는 칸이 아직 없어요'};
+import {pickable,ROLE_OF} from '../functions/nodify-map.mjs';
+import {NODE_TYPES} from '../functions/project-types.mjs';
+import {mountOpeningGraph,nodeCard} from './workspace-graph.mjs';
+import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
+import {pickNotionPage,notionAvailable} from './notion.mjs';
+// Qwen server state from nodify.status (asking also wakes it): checking → starting (polled every 15s) → ready.
+const QWEN_STATE={checking:'서버가 켜져 있는지 보고 있어요.',starting:'서버를 켜는 중이에요. 몇 분 걸릴 수 있어요.',ready:'서버가 켜져 있어요.',missing:'서버가 설정되지 않았어요.'};
+const qwenStatus=(s,t)=>s.engine==='qwen'&&s.qwen!=='ready'?`<p class="nodify-status is-${s.qwen||'checking'}" data-nodify-status role="status"><i></i>${t(QWEN_STATE[s.qwen||'checking'])}</p>`:'';
+const store=new Map();
+// In the meeting wrap-up (pick:true), checked judgments are previewed on the map and saved when the meeting finishes (D234).
+// Edited texts (s.edits) replace what was found, in the preview and in what the meeting saves.
+export const nodifyPicks=projectId=>{const s=store.get(projectId);if(!s?.run||!s.picks?.length)return null;const edits=Object.fromEntries(Object.entries(s.edits||{}).filter(([id])=>s.picks.includes(id)));
+  const anchors=Object.fromEntries(Object.entries(s.anchors||{}).filter(([c])=>(s.run.result.clusters||[]).some(x=>x.id===c)));
+  return {runId:s.run.id,picks:s.picks,edits,anchors,result:{...s.run.result,nodes:s.run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id]}:n)}};};
+export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s)s.picks=[];};
+
+export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null}){
+  // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
+  if(host.nodifyMounted)return;host.nodifyMounted=true;
+  const s=store.get(projectId)||{kind:'minutes',engine:'qwen',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;
+  // A re-render remounts into a new host; a run that finishes afterwards paints the newest one.
+  s.pick=pick;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
+  // Picking a judgment also picks the ones that hang under it (its links, all the way down); unpicking drops them too.
+  const below=id=>{const out=new Set(),todo=[id];while(todo.length){const x=todo.pop();for(const l of s.run.result.links)if(l.from===x&&!out.has(l.to)&&l.to!==id){out.add(l.to);todo.push(l.to);}}return [...out];};
+  const toggle=id=>{const on=!s.picks?.includes(id),ids=[id,...below(id)].filter(x=>pickable(s.run.result,x));
+    s.picks=on?[...new Set([...(s.picks||[]),...ids])]:(s.picks||[]).filter(x=>!ids.includes(x));
+    for(const el of s.host.querySelectorAll('[data-nodify-node]')){const p=s.picks.includes(el.dataset.nodifyNode);el.classList.toggle('is-picked',p);el.setAttribute('aria-checked',String(p));}
+    // the map renderer restores its scroll from view.left/top on the redraw this pick causes
+    keepScroll();render();picked();};
+  const keepScroll=()=>{const map=s.host.querySelector('[data-nodify-map]');if(map&&s.view){s.view.left=map.scrollLeft;s.view.top=map.scrollTop;}};
+  // Editing a found judgment: its text turns into the block editor in place; leaving the card saves, Esc puts it back.
+  const startEdit=p=>{const id=p.dataset.nodifyText,card=p.closest('.cloud-map-node'),before=s.edits?.[id]??s.run.result.nodes.find(n=>n.id===id)?.text??'';card.classList.add('is-editing-card');
+    const area=document.createElement('textarea');area.dataset.nodifyEditArea=id;area.maxLength=4000;area.setAttribute('aria-label',t('글 고치기'));area.value=before;p.replaceWith(area);const writer=mountDocumentWriters(card,{t,esc,icon,selector:'textarea[data-nodify-edit-area]'});if(area.documentWriter?.focusText)area.documentWriter.focusText(Number.MAX_SAFE_INTEGER);else focusWriting(area);
+    let ended=false;const end=keep=>{if(ended)return;ended=true;const text=area.value.trim();writer?.dispose();card.removeEventListener('focusout',out);
+      if(keep&&text&&text!==before){s.edits={...s.edits,[id]:text.slice(0,4000)};}keepScroll();render();if(keep&&text!==before&&s.picks?.includes(id))picked();};
+    const out=e=>{if(!card.contains(e.relatedTarget))setTimeout(()=>{if(!card.contains(card.ownerDocument.activeElement))end(true);},0);};
+    card.addEventListener('focusout',out);card.addEventListener('keydown',k=>{if(k.key==='Escape'){k.preventDefault();end(false);}});};
+  host.addEventListener('keydown',e=>{const n=e.target.closest?.('.nodify-card-head')?.closest('[data-nodify-node]');if(n&&!e.target.isContentEditable&&(e.key===' '||e.key==='Enter')){e.preventDefault();toggle(n.dataset.nodifyNode);}});
+  const render=()=>{const h=s.host;s.writers?.dispose();h.innerHTML=view(s,{t,esc,icon});s.writers=h.querySelector('textarea[name=nodify-text]')?mountDocumentWriters(h,{t,esc,icon,selector:'textarea[name=nodify-text]'}):null;const root=s.run&&s.tab==='graph'&&h.querySelector('[data-nodify-map]');if(root){if(s.layoutFor!==s.run.id){s.layoutFor=s.run.id;s.positions={};s.view={};}
+      // Redraws (a pick also redraws the wrap-up map above) keep the cards where they were: same layout, zoom and scroll,
+      // and no jump to the card that was just clicked.
+      delete s.view.focusId;delete s.view.revealId;mountOpeningGraph(root,s.model,s.positions,s.view);
+}placePills(h,true);h.ownerDocument?.fonts?.ready.then(()=>placePills(h,true));};
+  const checkStatus=async()=>{if(s.engine!=='qwen'||s.checking)return;s.checking=true;try{s.qwen=(await call('nodify.status',{projectId})).qwen;}catch{s.qwen='starting';}s.checking=false;
+    const el=s.host.querySelector('[data-nodify-status]');if(el)el.outerHTML=qwenStatus(s,t)||'';if(s.qwen==='starting'&&s.engine==='qwen'&&s.host.isConnected)setTimeout(checkStatus,15000);};
+  const addText=(text,title)=>{s.text=((s.text.trim()?s.text.trim()+'\n\n':'')+text).slice(0,30000);if(!s.title&&title)s.title=title;};
+  const readFile=async f=>{addText(await f.text());if(!s.title)s.title=f.name.replace(/\.[^.]+$/,'');render();toast(host.ownerDocument,t('{name} 파일을 가져왔어요.',{name:f.name}),'done',icon('check'));};
+  host.addEventListener('dragover',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(!box||![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();box.classList.add('is-dropping');},true);
+  host.addEventListener('dragleave',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(box&&!box.contains(e.relatedTarget))box.classList.remove('is-dropping');});
+  host.addEventListener('drop',e=>{const box=e.target.closest?.('[data-nodify-drop]'),f=e.dataTransfer?.files?.[0];if(!box||!f)return;e.preventDefault();e.stopPropagation();box.classList.remove('is-dropping');void readFile(f);},true);
+  host.addEventListener('input',e=>{if(e.target.name==='nodify-text'){s.text=e.target.value;const c=host.querySelector('[data-nodify-count]');if(c)c.textContent=`${s.text.length.toLocaleString()} / 30,000`;}if(e.target.name==='nodify-title')s.title=e.target.value;const go=host.querySelector('[data-nodify="run"]');if(go)go.disabled=s.busy||!s.text.trim();});
+  host.addEventListener('change',async e=>{
+    if(e.target.name==='nodify-kind')s.kind=e.target.value;
+    if(e.target.name==='nodify-engine')s.engine=e.target.value;
+    if(e.target.dataset.nodifyPick){const id=e.target.dataset.nodifyPick;s.picks=e.target.checked?[...new Set([...(s.picks||[]),id])]:(s.picks||[]).filter(x=>x!==id);picked();return;}
+    if(e.target.name==='nodify-file'&&e.target.files?.[0])await readFile(e.target.files[0]);
+  });
+  // The map captures the pointer on a card (to drag it), so the click lands on the card itself: remember what was pressed.
+  host.addEventListener('pointerdown',e=>{s.down={el:e.target,at:Date.now()};},true);
+  host.addEventListener('click',async e=>{
+    const card=e.target.closest?.('[data-cloud-node]'),hit=card===e.target&&s.down&&Date.now()-s.down.at<1500&&card.contains(s.down.el)?s.down.el:e.target;
+    if(s.more&&!e.target.closest('.nodify-split')){s.more=false;render();}
+    if(hit.closest('.is-editing-card'))return;
+    const body=hit.closest('[data-nodify-text]');if(body&&body.closest('[data-nodify-node]')){startEdit(body);return;}
+    const g=e.target.closest('[data-nodify="group"]');if(g){keepScroll();s.cluster=g.dataset.id;s.talk=null;render();return;}
+    const an=e.target.closest('[data-nodify="anchor"]');if(an){keepScroll();s.anchors={...s.anchors,[s.cluster]:an.dataset.id||null};render();if(s.picks?.length)picked();return;}
+    const talk=e.target.closest('[data-nodify="talk"]');
+    if(talk){s.talk=s.talk===talk.dataset.id?null:talk.dataset.id;const panel=s.host.querySelector('[data-nodify-talk-panel]');if(panel){panel.innerHTML=talkPanel(s,{t,esc});panel.hidden=!s.talk;if(s.talk)panel.scrollIntoView({block:'nearest',behavior:'smooth'});}
+      s.host.querySelectorAll('[data-nodify="talk"]').forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.id===s.talk)));return;}
+    const pickNode=hit.closest('.nodify-card-head')?.closest('[data-nodify-node]');const inner=e.target.closest('details');if(pickNode&&!(inner&&pickNode.contains(inner))){toggle(pickNode.dataset.nodifyNode);return;}
+    const b=e.target.closest('[data-nodify]');if(!b)return;const a=b.dataset.nodify;
+    // 정리하기: switch to the result at once (a grey, loading map) and show judgments as the server finds them.
+    if(a==='run'){if(s.busy||!s.text.trim())return;s.busy=true;s.error='';s.picks=[];s.tab='graph';
+      const runId=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
+      s.edits={};s.anchors={};s.cluster=null;s.run={id:runId,pending:true,title:s.title,kind:s.kind,engine:s.engine,text:s.text,result:{nodes:[],links:[],discussion:[],materials:[],followUps:[],proposals:[],stats:{seconds:0,mapNodes:0}}};s.shown=new Set();render();
+      const poll=async()=>{if(s.run?.id!==runId||!s.run.pending)return;try{const got=(await call('nodify.get',{projectId,runId})).run;const nodes=got.partial?.nodes||[];
+          if(s.run?.id===runId&&s.run.pending&&nodes.length>s.run.result.nodes.length){s.run.result.nodes=nodes.map(n=>({...n,state:'제안'}));render();}}catch{}
+        if(s.run?.id===runId&&s.run.pending)setTimeout(poll,1000);};
+      setTimeout(poll,1500);
+      try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;if(s.run?.id===runId){s.run=done;s.shown=new Set(done.result.nodes.map(n=>n.id));}}
+      catch(err){if(s.run?.id===runId){s.run=null;s.error=err?.message||t('찾지 못했어요.');}}
+      s.busy=false;render();return;}
+    if(a==='open'){s.busy=true;render();try{s.run=(await call('nodify.get',{projectId,runId:b.dataset.id})).run;s.tab='graph';s.picks=[];}catch(err){s.error=err?.message||'';}s.busy=false;render();return;}
+    if(a==='new'){s.run=null;const had=s.picks?.length;s.picks=[];render();if(had)picked();return;}
+    if(a==='tab'){if(s.tab===b.dataset.id)return;s.tab=b.dataset.id;b.parentElement.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);setTimeout(render,240);return;}
+    // 회의 문서 가져오기: the text the team wrote in this meeting's document, added after what is already in the box.
+    if(a==='notes'){const text=String(s.notes?.()||'').trim();if(!text){toast(host.ownerDocument,t('회의 문서에 적은 글이 없어요.'),'empty',icon('info'));return;}s.text=(s.text.trim()?s.text.trim()+'\n\n':'')+text;if(!s.title)s.title=t('회의 문서');s.kind='minutes';render();toast(host.ownerDocument,t('회의 문서를 가져왔어요.'),'done',icon('check'));return;}
+    if(a==='more'){s.more=!s.more;render();return;}
+    if(a==='notion'){s.more=false;render();if(!notionAvailable()){toast(host.ownerDocument,t('설정에서 노션을 먼저 연결해 주세요.'),'empty',icon('info'));return;}
+      const page=await pickNotionPage({t,esc,icon});if(!page?.markdown?.trim())return;addText(page.markdown.replace(/\n{3,}/g,'\n\n').trim(),page.title);render();toast(host.ownerDocument,t('노션 글을 가져왔어요.'),'done',icon('check'));return;}
+    if(a==='kind'||a==='engine'){s[a]=b.dataset.id;b.parentElement.querySelectorAll('[role=radio]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);
+      if(a==='engine'){const el=s.host.querySelector('[data-nodify-status]'),html=qwenStatus(s,t);if(el)el.outerHTML=html||'';else if(html)b.closest('.nodify-row').insertAdjacentHTML('afterend',html);checkStatus();}return;}
+    if(a==='focus'){s.host.querySelector(`[data-cloud-node="${CSS.escape(b.dataset.id)}"]`)?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}
+  });
+  render();checkStatus();
+}
+
+// A short note at the bottom of the screen that leaves on its own (import done, nothing to import).
+function toast(doc,text,kind='done',mark=''){doc.querySelector('.nodify-toast')?.remove();const el=doc.createElement('div');el.className=`nodify-toast is-${kind}`;el.setAttribute('role','status');el.innerHTML=mark;el.append(doc.createTextNode(text));doc.body.append(el);setTimeout(()=>{el.classList.add('is-leaving');setTimeout(()=>el.remove(),250);},2400);}
+
+// The discussion rows (and materials) attached to one found judgment, shown under the map.
+function talkPanel(s,{t,esc}){const r=s.run?.result,n=r?.nodes.find(x=>x.id===s.talk);if(!n)return '';
+  const rows=r.discussion.filter(d=>d.targets.includes(n.id)),mats=r.materials.filter(m=>m.node===n.id);
+  return `<h4>${esc(t(n.type))} · ${esc(n.text)}</h4><ul>${rows.map(d=>`<li><b>${esc(t(d.action))}</b> ${esc(d.text)}</li>`).join('')}${mats.map(m=>`<li><b>${t('자료')}</b> ${esc(m.text)}</li>`).join('')}</ul>`;}
+
+function placePills(root,instant=false){for(const g of root.querySelectorAll('.nodify-toggle')){const on=g.querySelector('[aria-checked="true"]'),pill=g.querySelector('.nodify-toggle-pill');if(!on||!pill)continue;if(instant)pill.style.transition='none';pill.style.width=on.offsetWidth+'px';pill.style.transform=`translateX(${on.offsetLeft}px)`;if(instant){void pill.offsetWidth;pill.style.transition='';}}}
+
+function view(s,{t,esc,icon}){
+  // A sliding pill marks the chosen option; switching moves it instead of redrawing the form (placePills).
+  const toggle=(label,action,items,current)=>`<div class="nodify-row"><span class="nodify-label" id="nodify-${action}">${t(label)}</span><div class="nodify-toggle" role="radiogroup" aria-labelledby="nodify-${action}"><span class="nodify-toggle-pill" aria-hidden="true"></span>${items.map(([id,l])=>`<button type="button" role="radio" aria-checked="${current===id}" data-nodify="${action}" data-id="${id}">${t(l)}</button>`).join('')}</div></div>`;
+  const form=`<form class="nodify-form" onsubmit="return false">
+    <label class="nodify-field"><span class="nodify-label">${t('제목 (선택)')}</span><input name="nodify-title" maxlength="80" value="${esc(s.title)}" placeholder="${t('예: 10월 11일 주제 회의')}"></label>
+    ${toggle('어떤 글인가요','kind',KINDS,s.kind)}
+    ${toggle('누가 찾을까요','engine',ENGINES,s.engine)}${qwenStatus(s,t)}
+    <div class="nodify-text" data-nodify-drop><div class="nodify-text-head"><span class="nodify-label">${t('글')}</span><div class="nodify-sources">${s.notes?`<button type="button" class="nodify-source" data-nodify="notes">${icon('edit')} ${t('회의 문서 가져오기')}</button>`:''}<div class="nodify-split"><label class="nodify-source">${icon('file')} ${t('파일 올리기')}<input type="file" name="nodify-file" accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label><button type="button" class="nodify-source nodify-caret" data-nodify="more" aria-haspopup="menu" aria-expanded="${!!s.more}" aria-label="${t('다른 곳에서 가져오기')}">${icon('down')}</button>${s.more?`<div class="nodify-menu" role="menu"><button type="button" role="menuitem" data-nodify="notion">${icon('notion')} ${t('노션에서 가져오기')}</button></div>`:''}</div></div></div><textarea name="nodify-text" rows="12" maxlength="30000" aria-label="${t('글')}" placeholder="${t('회의록, 채팅, AI 요약을 붙여 넣어 주세요.')}">${esc(s.text)}</textarea></div>
+    <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button></div>
+    ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
+  </form>`;
+  return `<div class="nodify">${s.run?result(s,{t,esc,icon}):`<div class="nodify-start">${form}</div>`}</div>`;
+}
+
+function result(s,{t,esc,icon}){
+  const r=s.run.result,nodes=r.nodes,N=Object.fromEntries(nodes.map(n=>[n.id,n]));
+  // Header: what was read and how long it took; 노드/원문 as a sliding toggle; starting over is a small text button.
+  const head=`<button type="button" class="nodify-again" data-nodify="new">${icon('back')} ${t('다른 글로 찾기')}</button><header class="nodify-head"><div class="nodify-head-title"><h3>${esc(s.run.title||t(KINDS.find(k=>k[0]===s.run.kind)?.[1]||''))}</h3><p>${s.run.pending?t('생각하는 중…'):t('{count}초간 생각함',{count:r.stats.seconds})}</p></div>
+    <div class="nodify-head-side"><div class="nodify-toggle" role="tablist" aria-label="${t('보기')}"><span class="nodify-toggle-pill" aria-hidden="true"></span>${[['graph','노드'],['source','원문']].map(([id,l])=>`<button type="button" role="tab" aria-checked="${s.tab===id}" aria-selected="${s.tab===id}" data-nodify="tab" data-id="${id}">${t(l)}</button>`).join('')}</div></div></header>`;
+  const spans=[...nodes.map(n=>({...n,label:n.type})),...r.discussion.map(d=>({...d,label:d.action})),...r.materials.map(m=>({...m,label:'자료'}))].sort((a,b)=>a.start-b.start);
+  let at=0,src='';for(const sp of spans){if(sp.start<at)continue;src+=esc(s.run.text.slice(at,sp.start))+`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(sp.label))}"><sup>${esc(t(sp.label))}</sup>${esc(s.run.text.slice(sp.start,sp.end))}</mark>`;at=sp.end;}src+=esc(s.run.text.slice(at));
+  const source=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><pre>${src}</pre></div>`;
+  if(s.tab==='source')return head+source;
+  const disc=id=>r.discussion.filter(d=>d.targets.includes(id)),mats=id=>r.materials.filter(m=>m.node===id);
+  const openIds=new Set((r.followUps||[]).map(f=>f.node)),st=n=>openIds.has(n.id)?'열림':n.state;
+  const prop=Object.fromEntries((r.proposals||[]).map(p=>[p.node,p])),role=n=>ROLE_OF[n.type]?.[0],gone=n=>n.state==='버림'||n.state==='바뀜';
+  const note=n=>gone(n)?'회의에서 뺐어요':['same','update'].includes(prop[n.id]?.kind)?'맵에 이미 있어요':st(n)==='열림'?'다시 이야기할 것':n.state==='확정'?'확정':'';
+  const fresh=s.run.pending?nodes.filter(n=>!s.shown?.has(n.id)).map(n=>n.id):[];for(const id of fresh)s.shown?.add(id);
+  const groups=s.run.pending?[]:clustersOf(r);
+  if(groups.length&&!groups.some(c=>c.id===s.cluster))s.cluster=groups[0].id;
+  for(const c of groups)if(!(c.id in (s.anchors||={})))s.anchors[c.id]=c.anchors?.[0]?.mapId??null;
+  const current=groups.find(c=>c.id===s.cluster);
+  // The canvas: the idea map as it stands, picked judgments from every group (translucent, blue), and the open group in full.
+  const base=!s.run.pending&&s.baseMap?s.baseMap():{nodes:[],edges:[]},baseIds=new Set(base.nodes.map(n=>n.id));
+  const shown=s.run.pending?nodes:nodes.filter(n=>current?.nodes.includes(n.id)||s.picks?.includes(n.id));
+  const fid=id=>'f:'+id,inShown=new Set(shown.map(n=>n.id));
+  const card=n=>{const r0=role(n),canPick=!s.run.pending&&s.pick&&pickable(r,n.id)&&!gone(n),on=!!s.picks?.includes(n.id),d=disc(n.id),m=mats(n.id),why=note(n),elsewhere=current&&!current.nodes.includes(n.id);
+    return `<div class="cloud-map-node ${r0?'element role-'+r0:'memo'} preview-new nodify-found${fresh.includes(n.id)?' is-arriving':''}${canPick?' preview-pick':''}${on?' is-picked':''}${elsewhere?' is-elsewhere':''}${gone(n)?' record-removed':''}" data-cloud-node="${fid(n.id)}" ${fresh.includes(n.id)?`style="animation-delay:${fresh.indexOf(n.id)*140}ms"`:''} ${canPick?`data-nodify-node="${n.id}" aria-checked="${on}"`:''}><span class="nodify-card-head" ${canPick?`role="checkbox" tabindex="0" aria-checked="${on}" aria-label="${esc(t('고르기'))}"`:''}>${r0?icon(NODE_TYPES.nodes[r0].icon):''} ${esc(t(r0?NODE_TYPES.nodes[r0].label:n.type))}${canPick?`<i class="nodify-check" aria-hidden="true">${icon('check')}</i>`:''}</span><p data-nodify-text="${n.id}" ${canPick?`title="${esc(t('눌러서 고치기'))}"`:''}>${esc(s.edits?.[n.id]??n.text)}</p>${why?`<small class="nodify-card-note">${t(why)}</small>`:''}${d.length||m.length?`<button type="button" class="nodify-talk" data-nodify="talk" data-id="${n.id}" aria-expanded="${s.talk===n.id}">${t('논의')} ${d.length}${m.length?` · ${t('자료')} ${m.length}`:''} ${icon('next')}</button>`:''}</div>`;};
+  const anchorEdges=groups.filter(c=>inShown.has(c.top)&&s.anchors[c.id]&&baseIds.has(s.anchors[c.id])).map(c=>({from:s.anchors[c.id],to:fid(c.top)}));
+  s.model={nodes:[...base.nodes,...shown.map(n=>({id:fid(n.id),kind:'element',role:role(n),label:n.type,content:s.edits?.[n.id]??n.text}))],
+    edges:[...base.edges,...r.links.filter(l=>inShown.has(l.from)&&inShown.has(l.to)).map(l=>({from:fid(l.from),to:fid(l.to)})),...anchorEdges]};
+  const label=c=>{const top=N[c.top];return esc(String(s.edits?.[top.id]??top.text).slice(0,18));};
+  const tabs=groups.length>1||current?`<div class="nodify-groups" role="tablist" aria-label="${t('묶음')}">${groups.map((c,i)=>{const k=c.nodes.filter(id=>s.picks?.includes(id)).length;return `<button type="button" role="tab" aria-selected="${c.id===s.cluster}" data-nodify="group" data-id="${c.id}"><b>${t('묶음 {n}',{n:i+1})}</b> ${label(c)}${k?`<span class="nodify-group-count">${k}</span>`:''}</button>`;}).join('')}</div>`:'';
+  const mapText=id=>{const m=base.nodes.find(n=>n.id===id);return m?esc(String(m.content||m.label||'').slice(0,24)):'';};
+  const anchorBar=current&&base.nodes.length?`<div class="nodify-anchor" role="radiogroup" aria-label="${t('어디에 이어 붙일까요')}"><span>${t('아이디어 맵의 어느 노드 아래에 붙일까요')}</span>${(current.anchors||[]).filter(a=>baseIds.has(a.mapId)).map(a=>`<button type="button" role="radio" aria-checked="${s.anchors[current.id]===a.mapId}" data-nodify="anchor" data-id="${a.mapId}">${mapText(a.mapId)}</button>`).join('')}<button type="button" role="radio" aria-checked="${!s.anchors[current.id]}" data-nodify="anchor" data-id="">${t('어디에도 붙이지 않기')}</button></div>`:'';
+  const picked=(s.picks||[]).length,status=s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`
+    :'';
+  const graph=`${tabs}${anchorBar}<div class="cloud-map preview-map nodify-graph-map${s.run.pending?' is-loading':''}" data-nodify-map tabindex="0" aria-label="${t('찾은 것')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${base.nodes.map(n=>nodeCard(n,{t,esc,icon}).replace('class="cloud-map-node ','class="cloud-map-node nodify-base ').replace('static-node"',`static-node" data-cloud-node="${esc(n.id)}"`)).join('')}${shown.map(card).join('')}</div></div></div>${status}<section class="nodify-talk-panel" data-nodify-talk-panel ${s.talk?'':'hidden'}>${talkPanel(s,{t,esc})}</section>
+    ${(r.followUps||[]).length?`<section class="nodify-loose nodify-follow"><h4>${t('다시 이야기할 것')}</h4><p class="nodify-note">${t('반대나 질문이 남은 채 끝났어요. 다음 회의에서 이어서 정해 보세요.')}</p><ul>${r.followUps.map(f=>{const n=N[f.node],d=r.discussion.find(x=>x.id===f.from);return `<li><span class="nodify-type"><i style="background:${COLOR[n.type]}"></i>${t(n.type)}</span> ${esc(n.text)}${d?`<p><b style="color:${COLOR[d.action]}">${t(d.action)}</b> ${esc(d.text)}</p>`:''}</li>`;}).join('')}</ul></section>`:''}`;
+  return head+graph;
+}
+// Groups for runs saved before the server grouped them: the parts the links join, no places on the map.
+function clustersOf(r){if(r.clusters?.length)return r.clusters;const g=Object.fromEntries(r.nodes.map(n=>[n.id,n.id])),f=x=>g[x]===x?x:(g[x]=f(g[x]));for(const l of r.links)g[f(l.from)]=f(l.to);
+  const by={};for(const n of r.nodes)(by[f(n.id)]??=[]).push(n.id);return Object.values(by).map((ids,i)=>({id:`c${i+1}`,top:ids.find(id=>!r.links.some(l=>l.to===id&&ids.includes(l.from)))||ids[0],nodes:ids,anchors:[]}));}
+

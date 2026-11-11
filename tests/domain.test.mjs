@@ -52,7 +52,7 @@ test('main discussions can be repeated and verification reads the chosen target 
   assert.equal(cards.filter(c=>c.main&&c.topology==='solution-details-v2').length,2);
   const effect=preparationGraph(opening,'problem-solving').nodes.find(n=>n.role==='effect'),verify=cards.find(c=>c.id==='verify:'+effect.id);
   // An older board (one deadline, free text) reads as one dated event and one condition per line.
-  assert.deepEqual(verify.constraints,{events:[{id:'event:deadline',title:'마감',date:'2026-11-30'}],conditions:[{id:'condition:legacy-0',text:'팀원 4명'}]});assert.deepEqual(verify.roles,['verification','criterion','result']);
+  assert.deepEqual(verify.constraints,{events:[{id:'event:deadline',title:'마감',date:'2026-11-30'}],conditions:[{id:'condition:legacy-0',text:'팀원 4명'}]});assert.deepEqual(verify.roles,['verification','result']);
 });
 test('a shared technology remains one node and each solution keeps its own selection reasons',async()=>{
   const base=mapping(prepared()),initial=graph(prepared()),solutions=initial.nodes.filter(n=>n.role==='solution');
@@ -116,10 +116,14 @@ test('multiple solutions under a problem stay within a fresh canvas without chan
  const problem=model.nodes.find(n=>n.role==='problem'),saved={[problem.id]:{x:600,y:120}},again=layoutOpeningGraph(model,saved);assert.equal(again.positions.get(problem.id).x,600);assert.equal(again.positions.get(problem.id).y,120);
 });
 
-test('elaboration asks only the technology, and what a technology brings hangs off that technology',()=>{
+// Elaboration agendas stored before the v6 node types (2026-11-10) keep their roles; new cards ask the v6 roles.
+const LEGACY_ELABORATION={roles:['mechanism','technology','technologyReason','difference','benefit'],modes:{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',benefit:'optional'}};
+const legacy=card=>({...card,...structuredClone(LEGACY_ELABORATION)});
+test('new elaboration asks the v6 roles; a stored elaboration keeps what a technology brings hanging off that technology',()=>{
  const base=mapping(prepared()),solution=graph(prepared()).nodes.find(n=>n.role==='solution');
- const agenda=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
- assert.deepEqual(agenda.modes,{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',benefit:'optional'});
+ const fresh=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ assert.deepEqual(fresh.modes,{feature:'required',mechanism:'optional',technology:'optional',rule:'optional',difference:'optional'});
+ const agenda=legacy(fresh);
  const d=formDraft(null,null,agenda);d.fields.technology='Firebase';d.extras.technology=['BERT'];d.fields.technologyReason='빠른 배포';d.extras.technologyReason=['문장 분류'];d.parents={technologyReason:[0,1]};d.stage='ready';
  const input=formSubmission(d);assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
  const model=preparationGraph({schema:'purpose-v1',answers:[],sharedMappings:[base,{...mapping(d,'detail'),agenda}]},'problem-solving'),id=content=>model.nodes.find(n=>n.content===content).id;
@@ -130,7 +134,7 @@ test('elaboration asks only the technology, and what a technology brings hangs o
 test('solution effects are optional, scoped to the selected method, and can explicitly reuse a problem effect',()=>{
  const base=mapping(prepared()),initial=graph(prepared()),solution=initial.nodes.find(n=>n.role==='solution'),goal=initial.nodes.find(n=>n.role==='effect');
  // Elaborations saved before D186 asked an effect; their stored agenda keeps doing so.
- const fresh=agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id);
+ const fresh=legacy(agendaCards({schema:'purpose-v1',answers:[],sharedMappings:[base]},'problem-solving').find(c=>c.main&&c.targetId===solution.id));
  assert.ok(!fresh.roles.includes('effect'));assert.equal(fresh.modes.benefit,'optional');
  const agenda={...fresh,roles:fresh.roles.map(r=>r==='benefit'?'effect':r),modes:Object.fromEntries(Object.entries(fresh.modes).map(([r,v])=>[r==='benefit'?'effect':r,v])),prompts:{...fresh.prompts,effect:{text:'이 해결법으로 누구에게 어떤 변화가 생기나요?',values:{}}}};
  assert.equal(agenda.topology,'solution-details-v2');assert.equal(agenda.modes.effect,'optional');assert.match(agenda.prompts.effect.text,/이 해결법/);
@@ -201,7 +205,7 @@ test('the outline reads as connected prose: details stay with their solution, on
 
 test('solution mechanisms explain their own method, remain optional, and preserve earlier elaborations',async()=>{
  const {outlineMarkdown}=await import('../public/outline-markdown.mjs');
- const base=mapping(prepared()),opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},initial=preparationGraph(opening,'problem-solving'),solutions=initial.nodes.filter(n=>n.role==='solution'),agenda=agendaCards(opening,'problem-solving').find(c=>c.main&&c.targetId===solutions[0].id);
+ const base=mapping(prepared()),opening={schema:'purpose-v1',answers:[],sharedMappings:[base]},initial=preparationGraph(opening,'problem-solving'),solutions=initial.nodes.filter(n=>n.role==='solution'),agenda=legacy(agendaCards(opening,'problem-solving').find(c=>c.main&&c.targetId===solutions[0].id));
  assert.equal(agenda.roles[0],'mechanism');assert.equal(agenda.modes.mechanism,'optional');
  const d=formDraft(null,null,agenda);d.fields.mechanism='意見を一か所に並べて、同じ基準で比較する';d.fields.technology='Firestore';d.fields.benefit='팀원의 중복 질문이 줄어든다';d.materials=[{text:'비교 화면 설계',target:{role:'mechanism',index:0},blocks:[]}];
  const input=formSubmission(d);assert.doesNotThrow(()=>preparationInput(input.preparation,input.answer));assert.deepEqual(missingPreparation(input.preparation,input.answer,{items:agenda.modes}),[]);
@@ -226,7 +230,6 @@ test('a required child is needed under every answered parent, and mentions use t
 test('expected questions are asked as an audience would, and the team document merges question by question',async()=>{
  const {presentationQuestions}=await import('../public/presentation-questions.mjs'),t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[mapping(prepared())]},list=presentationQuestions(opening,'problem-solving',{t});
- assert.ok(list.some(q=>q.id.startsWith('verify:')&&/‘준비한 의견을 비교하기 어렵다’라는 문제가 실제로 있다는 근거/.test(q.question)));
  assert.ok(list.some(q=>/‘결정 시간을 줄인다’라는 변화가 생겼는지 어떻게 측정하나요/.test(q.question)));
  assert.deepEqual(list[0],{id:'extra:summary',question:'이 서비스를 한 문장으로 요약해 주세요.',nodeId:null,claim:null,label:'서비스 요약'},'the one-sentence summary comes first');
  assert.equal(list.filter(q=>q.id.startsWith('extra:burden:')).length,2);assert.equal(list.filter(q=>q.id.startsWith('extra:difference:')).length,2);

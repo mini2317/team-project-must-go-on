@@ -18,7 +18,7 @@
       "id": "problem-solving",
       "label": "문제 해결",
       "description": "사용자가 겪는 불편을 해결해요.",
-      "question": "어떤 문제를 해결하고 싶나요? 누구의 문제인가요? 이 문제가 실제로 있다는 걸 어떻게 알았나요? 이번 학기 안에 어디까지 만들 수 있나요? 기존 프로젝트와 무엇이 다른가요? 해결되면 누구에게 무엇이 달라지나요?"
+      "question": "지금 무엇이 불편한가요? 누가 쓰고, 누가 겪나요? 이번에 어디까지 하나요? 이미 있는 것과 무엇이 다른가요? 누구에게 무엇이 좋아지나요?"
     }
   ],
   "modes": [
@@ -87,14 +87,14 @@
     "form": [
       {
         "id": "problem",
-        "question": "어떤 문제를 해결하고 싶나요?",
+        "question": "지금 무엇이 불편한가요?",
         "hint": "언제, 어디서, 누가 겪는 문제인지 적어 주세요.",
         "defaultMode": "required",
         "locked": true
       },
       {
         "id": "audience",
-        "question": "누구의 문제인가요?",
+        "question": "누가 쓰고, 누가 겪나요?",
         "hint": "누가 이 문제를 겪고, 왜 신경 쓰는지 적어 주세요.",
         "defaultMode": "optional",
         "since": "ot-v1"
@@ -104,18 +104,19 @@
         "question": "이 문제가 실제로 있다는 걸 어떻게 알았나요?",
         "hint": "직접 겪은 일, 주변에서 본 사례, 조사한 내용을 적어 주세요.",
         "defaultMode": "optional",
-        "since": "ot-v1"
+        "since": "ot-v1",
+        "retired": true
       },
       {
         "id": "feasibility",
-        "question": "이번 학기 안에 어디까지 만들 수 있나요?",
+        "question": "이번에 어디까지 하나요?",
         "hint": "꼭 만들 핵심 기능과 이번에 뺄 기능을 적어 주세요.",
         "defaultMode": "optional",
         "since": "ot-v1"
       },
       {
         "id": "difference",
-        "question": "기존 프로젝트와 무엇이 다른가요?",
+        "question": "이미 있는 것과 무엇이 다른가요?",
         "hint": "비슷한 프로젝트나 서비스를 찾아 보고, 무엇이 다른지 적어 주세요.",
         "defaultMode": "optional",
         "since": "ot-v1"
@@ -124,16 +125,18 @@
         "id": "importance",
         "question": "이 문제로 어떤 불편이나 피해가 생기나요?",
         "hint": "예: 같은 논의를 반복해 회의가 길어지고, 팀장이 결정 부담을 떠안아요.",
-        "defaultMode": "required"
+        "defaultMode": "required",
+        "retired": true
       },
       {
         "id": "effect",
-        "question": "해결되면 누구에게 무엇이 달라지나요?",
+        "question": "누구에게 무엇이 좋아지나요?",
         "hint": "예: 팀원 모두가 빠진 논의를 확인하고, 결정에 걸리는 시간을 줄일 수 있어요.",
         "defaultMode": "required"
       },
       {
-        "extends": "solution"
+        "extends": "solution",
+        "question": "한 줄로 무엇을 만드나요?"
       },
       {
         "extends": "evidence",
@@ -156,7 +159,7 @@
       },
       {
         "id": "mechanism",
-        "question": "이 해결법은 문제의 어떤 부분을, 어떤 방식으로 해결하나요?",
+        "question": "안에서 어떻게 돌아가나요?",
         "hint": "문제의 어느 부분에 작용하는지, 그 과정에서 무엇이 달라지는지 적어 주세요.",
         "defaultMode": "optional"
       },
@@ -164,11 +167,12 @@
         "id": "benefit",
         "question": "우리가 선택한 이 해결법은 사용자에게 구체적으로 어떤 변화를 제공하나요?",
         "hint": "누가, 이 방법을 쓰기 전과 비교해 무엇이 달라지는지 적어 주세요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "technology",
-        "question": "어떤 기술을 사용하나요?",
+        "question": "무엇으로 만들고, 왜 그것인가요?",
         "hint": "해결법을 구현할 기술이나 도구를 적어 주세요.",
         "defaultMode": "optional"
       },
@@ -176,29 +180,33 @@
         "id": "technologyReason",
         "question": "이 기술을 쓰면 무엇을 얻나요?",
         "hint": "이 기술을 고른 이유이자, 기술로 생기는 효과예요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "flow",
         "question": "사용자는 어떤 순서로 이용하나요?",
         "hint": "시작부터 결과까지 사용자의 행동을 순서대로 적어 주세요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "dataPlan",
         "question": "필요한 데이터를 어디서 어떻게 확보하나요?",
         "hint": "출처, 수집 방법, 사용할 수 있는 범위를 적어 주세요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "contribution",
         "question": "기존 기술을 활용해 무엇을 새롭게 제공하나요?",
         "hint": "기존 서비스와 비교할 수 있는 차이를 적어 주세요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "verification",
-        "question": "어떻게 확인할 수 있나요?",
+        "question": "잘 됐는지 어떻게 확인하나요?",
         "hint": "조사, 비교 실험, 기술 실험 등 확인할 방법을 적어 주세요.",
         "defaultMode": "optional"
       },
@@ -206,12 +214,31 @@
         "id": "criterion",
         "question": "무엇을 확인하면 판단할 수 있나요?",
         "hint": "측정 항목과 판단 기준을 적어 주세요.",
-        "defaultMode": "optional"
+        "defaultMode": "optional",
+        "retired": true
       },
       {
         "id": "result",
-        "question": "확인한 결과는 무엇인가요?",
+        "question": "확인해 보니 어땠나요?",
         "hint": "실제로 확인한 내용만 적어 주세요. 아직 실행하지 않았다면 비워 두세요.",
+        "defaultMode": "optional"
+      },
+      {
+        "id": "feature",
+        "question": "사용자가 무엇을 할 수 있나요?",
+        "hint": "",
+        "defaultMode": "optional"
+      },
+      {
+        "id": "rule",
+        "question": "꼭 지킬 것, 하지 않을 것은 무엇인가요?",
+        "hint": "",
+        "defaultMode": "optional"
+      },
+      {
+        "id": "issue",
+        "question": "무엇이 막혔고, 원인은 무엇인가요?",
+        "hint": "",
         "defaultMode": "optional"
       }
     ]

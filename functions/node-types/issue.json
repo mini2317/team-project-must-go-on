@@ -1,0 +1,24 @@
+{
+  "role": "issue",
+  "about": "만들다가 막힌 일과 그 원인이다.",
+  "label": "만들다 생긴 문제",
+  "relation": "raises_issue",
+  "next": [
+    "mechanism",
+    "technology",
+    "verification"
+  ],
+  "icon": "close",
+  "colors": {
+    "head": "#f7dede",
+    "ink": "#7f1d1d",
+    "line": "#e8b9b9"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

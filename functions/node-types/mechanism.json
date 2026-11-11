@@ -1,9 +1,13 @@
 {
   "role": "mechanism",
-  "about": "해결법이 연결된 문제의 어떤 부분을 어떤 방식으로 줄이는지 설명한다. 효과가 실제로 입증되었다는 뜻은 아니다.",
-  "label": "해결 원리",
+  "about": "화면, 구조, 데이터를 포함해 안에서 어떻게 돌아가는지다.",
+  "label": "작동 방식",
   "relation": "explained_by",
-  "next": [],
+  "next": [
+    "technology",
+    "issue",
+    "verification"
+  ],
   "icon": "link",
   "colors": {
     "head": "#e7e1f7",

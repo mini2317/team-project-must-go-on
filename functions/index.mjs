@@ -18,19 +18,25 @@ import {recommendMemo} from './memo-suggestions.mjs';
 import {onCall,onRequest,HttpsError} from 'firebase-functions/v2/https';
 import {handleNotion,handleNotionCallback} from './notion.mjs';
 import {handleWorkspace} from './workspace.mjs';
+import {handleNodify,nodifyDeps} from './nodify-handler.mjs';
 
 initializeApp();
 // The emulator keeps rules on the <project>-default-rtdb namespace, the same name the deployed default instance has.
 const emulatedDatabase=process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const live=liveMirror(()=>emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase());
 // Display generation uses runtime credentials and never becomes a team decision.
-export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},request=>handleWorkspace(request,getFirestore(),{live,suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)}));
+const workspaceHandler=request=>handleWorkspace(request,getFirestore(),{live,suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)});
+export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},workspaceHandler);
+// Preview only (2026-11-10): the preview build calls these, so the v6 node types run without changing production.
+export const workspacePreview=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},workspaceHandler);
 
 const jevKey=defineSecret('TYPESAFE_API_KEY');
-export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},request=>{
+const memoHandler=request=>{
   if(!['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
   return handleWorkspace(request,getFirestore(),{live,suggestGoalChecks:title=>suggestGoalChecks(title,jevKey.value()),reviewSchedule:events=>reviewSchedule(events,jevKey.value()),recommendAgendas:(opening,type,offset,weights)=>recommendAgendas(opening,type,jevKey.value(),fetch,offset,weights),classifySlide:slide=>classifySlide(slide,jevKey.value()),detectElements:task=>detectElements(task,jevKey.value()),needsSummary:items=>needsSummary(items,jevKey.value()),judgeRelation:(candidate,texts)=>judgeRelation(candidate,texts,jevKey.value()),classifyEvidence:(material,targets)=>classifyEvidence(material,jevKey.value(),fetch,targets),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
-});
+};
+export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},memoHandler);
+export const memoSuggestionsPreview=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},memoHandler);
 
 // Notion (D208): separate functions so the workspace function never holds Notion credentials. Both secrets must be set
 // (firebase functions:secrets:set NOTION_CLIENT_ID / NOTION_CLIENT_SECRET) before these deploy.
@@ -44,3 +50,7 @@ export const notionOAuth=onRequest({region:'asia-northeast3',maxInstances:2,minI
   res.set('Cache-Control','no-store').redirect(302,await handleNotionCallback(req.query||{},getFirestore(),{credentials:notionCredentials(),redirectUri:notionRedirect,appOrigin:APP_ORIGIN}));
 });
 
+// Nodification test MVP (wiki/nodification-pipeline.md): uploaded minutes/chats/summaries -> proposed nodes. Never writes the map.
+// Qwen runs on Cloud Run (NODIFY_QWEN_URL) behind an API key; Gemini uses runtime credentials; links use Jev.
+const nodifyQwenKey=defineSecret('NODIFY_QWEN_KEY');
+export const nodify=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'512MiB',timeoutSeconds:1200,secrets:[jevKey,nodifyQwenKey]},request=>handleNodify(request,getFirestore(),nodifyDeps({jevKey:()=>jevKey.value(),qwenUrl:process.env.NODIFY_QWEN_URL,qwenKey:()=>nodifyQwenKey.value(),projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,accessToken:async()=>(await applicationDefault().getAccessToken()).access_token})));

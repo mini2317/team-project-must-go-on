@@ -1,7 +1,7 @@
 {
   "role": "audience",
-  "about": "이 문제를 겪는 사람. 누가 쓰고 왜 신경 쓰는지 적는다.",
-  "label": "누구의 문제",
+  "about": "이 프로젝트를 쓰거나 이 일을 겪는 사람이다.",
+  "label": "누구",
   "relation": "concerns_whom",
   "icon": "subject",
   "colors": {
@@ -19,5 +19,8 @@
   "placement": {},
   "attachesTo": [
     "problem"
+  ],
+  "next": [
+    "feature"
   ]
 }

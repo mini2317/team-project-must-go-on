@@ -25,5 +25,6 @@
   ],
   "legacyPlacement": {
     "problem": "up"
-  }
+  },
+  "retired": true
 }
