@@ -1654,7 +1654,7 @@ test('solution elaboration keeps old snapshots and offers whole-solution judgmen
  const nodes=meetingGraph(meeting).nodes.filter(n=>n.id!=='purpose:e');assert.ok(nodes.length>=3);assert.ok(nodes.every(n=>!n.decision),'the first node does not decide the others');
  const focus=meetingFocus(meeting,'s',true);assert.ok(focus.model.nodes.some(n=>n.id==='s'&&n.context));
  const view=renderMeeting({meeting,members:[{uid:'member',name:'작성자'}],uid:'owner',owner:true,selected:'s',drafts:{},t:(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>''});
- assert.match(view,/meeting-document-panel/);assert.match(view,/해결법: 투표로/);assert.doesNotMatch(view,/value="alternative"|meeting-check/);assert.doesNotMatch(view,/A안|value="deferred"/);
+ assert.match(view,/meeting-document-panel/);assert.match(view,/해결법: 투표로/);assert.doesNotMatch(view,/value="alternative"|meeting-check/);assert.doesNotMatch(view,/A안/);assert.match(view,/value="deferred"[^>]*><span>다음에 정하기/,'a card can be left for a follow-up');
 });
 
 test('saving private own contacts never copies them into the team directory',async()=>{

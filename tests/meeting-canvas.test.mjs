@@ -83,3 +83,19 @@ test('a judgment the team corrected before adding is saved with the corrected te
  await finish({runId,picks:['n1'],edits:{n1:'회의록에서 할 일 목록 만들기'}});
  assert.equal(Object.values(p.mapNodes)[0].content,'회의록에서 할 일 목록 만들기');
 });
+test('다시 이야기할 것 picked at wrap-up opens a follow-up on its new map node and queues it as 후속 논의',async()=>{
+ const {agendaCards}=await import('../functions/agendas.mjs'),{mapState}=await import('../functions/workspace-common.mjs');
+ const runId='e'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'},{id:'n2',type:'기능',text:'알림'}],links:[],proposals:[{node:'n1',kind:'add'},{node:'n2',kind:'add'}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{},mapRevision:1};
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ const finish=nodify=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify},{db,uid:'member'});
+ await assert.rejects(finish({runId,picks:['n1'],followUps:['n2']}),/다시 이야기할 것/);
+ await finish({runId,picks:['n1','n2'],followUps:['n1']});
+ const added=Object.entries(p.mapNodes).find(([,n])=>n.content==='할 일 목록')[0],[[fid,f]]=Object.entries(p.mapRebuttals);
+ assert.equal(f.kind,'followup');assert.equal(f.nodeId,added);assert.equal(f.outcome,'discuss');assert.equal(p.agendaPlan.choices[`rebut:${fid}`],'queued');
+ const card=agendaCards({map:mapState(p),plan:p.agendaPlan,answers:[],mappings:[],sharedMappings:[]},'problem-solving').find(c=>c.id===`rebut:${fid}`);
+ assert.ok(card,'the follow-up is a card to prepare');assert.equal(card.title,'후속 논의');assert.equal(card.followUp,true);assert.equal(card.targetId,added);
+});

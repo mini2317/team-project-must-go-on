@@ -2516,3 +2516,9 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .agenda-rail-status .icon{width:18px;height:18px;margin:0;stroke-width:2.6;color:#b3bac8}.agenda-rail-status.is-ready .icon{color:#1f9d55}.agenda-rail-status.is-ready b{color:#1f9d55}
 .agenda-rail-row:has(.agenda-rail-remove) .agenda-rail-status{margin-right:28px}
 @media(max-width:760px){.agenda-rail.preparation-agendas{grid-template-columns:minmax(0,1fr)}}
+
+/* 다음에 정하기 (deferred) between 채택 and 제외, and the follow-up badge on map nodes. */
+:is(.meeting-proposal,.meeting-selection-tools) .decision-deferred{color:#9a5b00}
+:is(.meeting-proposal,.meeting-selection-tools) .decision-deferred:has(input:checked){background:#b86b00;border-color:#b86b00;color:#fff}
+.node-followup{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:11px;font-weight:650;color:#8a5212}.node-followup .icon{width:13px;height:13px;margin:0}
+.nodify-follow-pick{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:#8a5212;cursor:pointer}

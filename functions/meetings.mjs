@@ -1,12 +1,14 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
 import {nodifyAdditions} from './nodify-map.mjs';
+import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
 import {preparationGraph,cardTargets,meetingMappings,memoParents,linkOptions,suggestedLinks} from './preparation-graph.mjs';
 import {error,hash,object,projectId,openingPhase,joined,projectAgendas,queuedPlan,meetingAnswers,projectScope,roundInput,currentQuestion,readyAnswers,belongsTo,meetingTargets,resourceCatalog,projectGraph,meetingSize,mapState} from './workspace-common.mjs';
 
-// A card is settled once adopted, kept as an alternative, rejected, or merged into another card (D201).
-export const CARD_DONE=['accepted','alternative','rejected','merged'];
+// A card is settled once adopted, kept as an alternative, rejected, merged into another card (D201), or left for a later
+// discussion (deferred: 다음에 정하기, opens a follow-up on the map when the meeting ends).
+export const CARD_DONE=['accepted','alternative','rejected','merged','deferred'];
 export const MEETING_ACTIONS=['meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo'];
 export async function meetingAction(action,input,{db,uid}){
  const starting=action==='meetings.start',preparing=action==='meetings.prepare',reviewing=action==='meetings.review',memoAction=action==='meetings.memo';
@@ -22,13 +24,16 @@ export async function meetingAction(action,input,{db,uid}){
    // finishes. The run record is read here (reads come before writes); the client only names the run and the picks.
    let nodified=null,nodifiedRun=null;
    if(input.nodify!==undefined){
-     object(input.nodify,['runId','picks','edits','anchors']);const {runId,picks,edits={},anchors={}}=input.nodify;
+     object(input.nodify,['runId','picks','edits','anchors','followUps']);const {runId,picks,edits={},anchors={},followUps=[]}=input.nodify;
+     // 다시 이야기할 것: picked judgments the team chose to talk about again (each opens a follow-up on its new map node).
+     if(!Array.isArray(followUps)||followUps.length>20||followUps.some(id=>!picks.includes(id))||new Set(followUps).size!==followUps.length)error('invalid-argument','다시 이야기할 것을 확인해 주세요.');
      if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 판단을 확인해 주세요.');
      // Texts the team corrected before adding (only for picked judgments, plain text, at most 4,000 characters).
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const run=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!run)error('not-found','노드화 기록이 없어요.');nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
      if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>m!==null&&!(run.result.clusters||[]).find(x=>x.id===c)?.anchors?.some(a=>a.mapId===m)))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
-     nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,kind=>(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors);
+     const runIds={};nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors);
+     nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
      if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
      if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
      if(Object.keys(project.mapMemos||{}).length+Object.keys(nodified.memos).length>100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
@@ -143,7 +148,7 @@ export async function meetingAction(action,input,{db,uid}){
      if(slot&&!filled&&input.text===undefined)error('invalid-argument','빈 칸은 먼저 내용을 채워 주세요.');
      if(input.status!==undefined){
        const card=cardOf(input.nodeId);
-       if(!['accepted','rejected',...(card?['alternative']:[])].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 판단 이유를 확인해 주세요.');
+       if(!['accepted','rejected','deferred',...(card?['alternative']:[])].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 판단 이유를 확인해 주세요.');
        if(card){
          const targets=cardTargets(card),selected=targets.find(n=>n.id===input.nodeId),techs=targets.filter(n=>n.role==='technology'),tech=selected.role==='technologyReason'?techs[selected.parent||0]:null;
          if(input.status==='accepted'&&tech&&previous.decisions[tech.id]?.status==='rejected')error('failed-precondition','사용 기술을 먼저 채택해 주세요.');
@@ -165,15 +170,16 @@ export async function meetingAction(action,input,{db,uid}){
      const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
    }
    const decisions={...meeting.decisions};
-   for(const candidate of meeting.candidates){if(meeting.cardDecisions&&isSolutionTopology(candidate.preparation.topology)){if(cardTargets(candidate).some(n=>!CARD_DONE.includes(decisions[n.id]?.status)))error('failed-precondition','각 카드의 채택 또는 제외를 먼저 정해 주세요.');continue;}const root=`purpose:${candidate.id}`,decision=decisions[root];if(!['accepted','rejected'].includes(decision?.status))error('failed-precondition','각 안의 채택 또는 제외를 먼저 정해 주세요.');for(const id of meetingTargets(candidate))decisions[id]={...decision};}
+   for(const candidate of meeting.candidates){if(meeting.cardDecisions&&isSolutionTopology(candidate.preparation.topology)){if(cardTargets(candidate).some(n=>!CARD_DONE.includes(decisions[n.id]?.status)))error('failed-precondition','각 카드의 채택 또는 제외를 먼저 정해 주세요.');continue;}const root=`purpose:${candidate.id}`,decision=decisions[root];if(!['accepted','rejected','deferred'].includes(decision?.status))error('failed-precondition','각 안의 채택 또는 제외를 먼저 정해 주세요.');for(const id of meetingTargets(candidate))decisions[id]={...decision};}
    Object.assign(meeting,{phase:'completed',decisions,completedAt:now,completedBy:uid});
    // Rebuttal sessions: an adopted rewrite becomes the node's text, adopting none keeps it; either way the rebuttal is answered.
-   const rebuttalChanges={},rebuttals={...project.mapRebuttals},edits={...project.mapEdits};
+   const rebuttalChanges={},rebuttals={...project.mapRebuttals},edits={...project.mapEdits},requeue=[];
    const answerText=c=>{const span=c.preparation.spans.find(s=>s.label===c.agenda.role),edited=Object.entries(meeting.edits||{}).find(([id,e])=>(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`))&&e.content!==undefined)?.[1].content;return (edited??(span?c.content.slice(span.start,span.end):'')).trim();};
    for(const c of meeting.candidates.filter(c=>c.agenda?.rebuts&&!c.agenda.reviewId)){
      const target=c.agenda.targetId,rid=c.agenda.rebuttalId??target,accepted=decisions[`purpose:${c.id}`]?.status==='accepted',open=rebuttals[rid];if(!open)continue;
      if(accepted&&rebuttalChanges[target])error('failed-precondition','반박 대응에서는 고친 안을 하나만 채택해 주세요.');
      const text=answerText(c);
+     if(decisions[`purpose:${c.id}`]?.status==='deferred'){rebuttals[rid]={...open,updatedAt:now};requeue.push(`rebut:${rid}`);continue;}
      if(accepted&&text){rebuttalChanges[target]=true;edits[target]={...edits[target],content:text,by:uid,updatedAt:now};}
      rebuttals[rid]={...open,outcome:accepted&&text?'revise':'keep',reason:decisions[`purpose:${c.id}`]?.reason||'',meetingId:meeting.id,by:uid,updatedAt:now};
    }
@@ -200,6 +206,17 @@ export async function meetingAction(action,input,{db,uid}){
      const id='ck'+hash(`${meeting.id}:${nodeId}`).slice(0,16);checks[id]={nodeId,question:d.check,outcome:'open',meetingId:meeting.id,by:d.by||uid,createdAt:now,updatedAt:now};
      if(Object.values(choices).filter(v=>v==='queued').length<20)choices[`check:${id}`]='queued';checked=true;
    }
+   // 다음에 정하기: a card or proposal left for later stays on the map (as before for 보류) and opens a follow-up, prepared and
+   // closed like a rebuttal (outcome 'discuss' → revise/keep). So do the judgments picked as 다시 이야기할 것 from the record.
+   const FOLLOW_UP='지난 회의에서 정하지 못했어요. 어떻게 정할까요?';let followed=false;
+   const follow=(nodeId,question=FOLLOW_UP)=>{const id='fu'+hash(`${meeting.id}:${nodeId}`).slice(0,16);if(rebuttals[id]||openRebuttals(rebuttals).length>=50)return;
+     rebuttals[id]={nodeId,question,outcome:'discuss',kind:'followup',meetingId:meeting.id,sources:[],by:uid,createdAt:now,updatedAt:now};
+     if(Object.values(choices).filter(v=>v==='queued').length<20)choices[`rebut:${id}`]='queued';followed=true;};
+   for(const id of requeue)if(Object.values(choices).filter(v=>v==='queued').length<20){choices[id]='queued';followed=true;}
+   for(const c of meeting.candidates){if(c.agenda?.rebuts)continue;
+     if(meeting.cardDecisions&&isSolutionTopology(c.preparation.topology)){for(const n of cardTargets(c))if(decisions[n.id]?.status==='deferred')follow(n.id);}
+     else if(decisions[`purpose:${c.id}`]?.status==='deferred')follow(`purpose:${c.id}`);}
+   for(const id of nodified?.followUps||[])follow(id,'회의에서 반대나 질문이 남은 채 끝났어요. 어떻게 정할까요?');
    // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
    // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
    // changes then no longer alter how this record reads, and the rest of the map is not copied into it.
@@ -225,9 +242,9 @@ export async function meetingAction(action,input,{db,uid}){
    // 회의 작업대 (D227): the scope and comparison stay with the record, and with the node on the map unless the proposal was left out.
    const worked=project.meetingWorkbench?.meetingId===meeting.id?project.meetingWorkbench.nodes:{};if(Object.keys(worked).length)meeting.workbench=worked;
    const workedNodes=Object.entries(worked).filter(([id])=>decisions[id]?.status!=='rejected');
-   const rebutted=meeting.candidates.some(c=>c.agenda?.rebuts&&!c.agenda.reviewId&&project.mapRebuttals?.[c.agenda.rebuttalId??c.agenda.targetId]);
-   const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted||reviewed?{mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),...(rebutted?{mapRebuttals:rebuttals}:{}),...(reviewed?{mapReviews:reviews,mapRemovals:removals}:{}),...(workedNodes.length?{mapWorkbench:{...project.mapWorkbench,...Object.fromEntries(workedNodes)}}:{}),...(checked?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
+   const rebutted=followed||meeting.candidates.some(c=>c.agenda?.rebuts&&!c.agenda.reviewId&&project.mapRebuttals?.[c.agenda.rebuttalId??c.agenda.targetId]);
+   const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted||reviewed?{mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),...(rebutted?{mapRebuttals:rebuttals}:{}),...(reviewed?{mapReviews:reviews,mapRemovals:removals}:{}),...(workedNodes.length?{mapWorkbench:{...project.mapWorkbench,...Object.fromEntries(workedNodes)}}:{}),...(checked?{mapChecks:checks}:{}),...(checked||followed?{agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
    if(nodified)Object.assign(update,{mapNodes:{...project.mapNodes,...Object.fromEntries(Object.entries(nodified.nodes).map(([id,n])=>[id,{...n,meetingId:meeting.id}]))},mapMemos:{...project.mapMemos,...nodified.memos},mapRevision:(project.mapRevision||0)+1});
-   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked||reviewed||workedNodes.length||nodified?{map:mapState({...project,...update})}:{}),...(checked?{plan:update.agendaPlan}:{})};
+   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked||followed||reviewed||workedNodes.length||nodified?{map:mapState({...project,...update})}:{}),...(checked||followed?{plan:update.agendaPlan}:{})};
  });
 }
