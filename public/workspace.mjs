@@ -3,6 +3,7 @@ import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} fr
 import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {mapMarkdown} from './map-markdown.mjs';
 import {mountNodify,nodifyPicks,clearNodifyPicks} from './nodify-view.mjs';
+import {coachTour} from './coach-marks.mjs';
 import {nodifyAdditions} from '../functions/nodify-map.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
@@ -67,6 +68,13 @@ const GITHUB_MARK='<svg class="github-mark" viewBox="0 0 16 16" width="16" heigh
 export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite');
   const workspaceId=params.get('workspace');
+  // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
+  const COACH_TOURS=Object.fromEntries(Object.entries({
+    project:[['[data-tab="sessions"]','논의','회의를 준비하고 진행하는 곳이에요. 처음에는 여기서 시작해요.'],['[data-tab="ideas"]','아이디어 맵','회의에서 정한 내용이 노드로 쌓여요. 팀이 지금까지 정한 것을 한눈에 봐요.'],['[data-tab="board"]','일정','마감과 날짜별 목표를 넣으면 지금 이야기할 논의를 추천해요.'],['[data-tab="versions"]','기록','지난 회의에서 무엇을 정했는지 다시 볼 수 있어요.']],
+    scope:[['.scope-mode-guide','필수, 권장, 제외','필수는 팀원이 꼭 써야 준비를 마칠 수 있고, 권장은 비워 둬도 돼요. 제외한 항목은 묻지 않아요.'],['.scope-list .requirement-segment','항목마다 고르기','처음이라면 그대로 두어도 괜찮아요. 팀 프로젝트에서 자주 쓰는 항목만 묻도록 정해 두었어요.'],['[data-scope-summary]','팀원이 받을 질문','여기 적힌 대로 팀원들이 질문을 받아요.'],['.scope-submit button[type="submit"]','준비 시작하기','회의 전에 팀원이 각자 답을 써요. 회의에서 모인 답을 함께 비교해요.'],['.scope-submit [data-workspace-action="meeting-start"]','바로 회의 시작하기','준비 없이 지금 모여 이야기할 때 눌러요. 이야기는 회의 문서에 적어요.']],
+    prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 완성된 기획이 아니어도 괜찮아요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 준비를 마친 안이 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','회의 시작','팀이 모이면 눌러요. 준비를 마친 안을 함께 보며 정해요.']],
+    meeting:[['.meeting-tabs','검토할 안','팀원들이 준비한 안이에요. 하나씩 열어 함께 봐요.'],['.decision-toggle','판단','안마다 채택, 다음에 정하기, 제외 중 하나를 골라요. 다음에 정하기를 고르면 후속 논의로 넘어가요.'],['.meeting-document-panel','회의 문서','팀원 모두 함께 쓰는 문서예요. 판단 이유와 나눈 이야기를 여기에 적어요.'],['[data-workspace-action="meeting-wrap"]','회의 마무리','판단을 마치면 눌러요. 맵에 반영할 내용을 확인하고 회의를 끝내요.']],
+  }).map(([id,steps])=>[id,steps.map(([target,title,body])=>({target,title,body}))]));
   const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['board','일정','calendar'],['outline','슬라이드','slides'],['questions','예상 질문','question'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
   const scopeModes=PREPARATION_MODES.filter(m=>m.id!=='later');
   const scopeItems=items=>({...items});
@@ -489,6 +497,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(meetingWorkbench&&meetingWorkbench.key!==workKey){meetingWorkbench.dispose();meetingWorkbench=null;}
     if(workHost&&workKey){if(meetingWorkbench)workHost.replaceWith(meetingWorkbench.host);else meetingWorkbench=mountMeetingWorkbench(workHost,{value:opening.meetingWorkbench,meetingId,nodeId:workNode.id,kinds:workKinds,send:input=>call('meetings.workbench',{projectId:project.id,...input}),t,esc,icon});}
   }
+  // Coach marks (first visit per browser): the tour of the screen now showing, after the page settles.
+  let coachTimer=null;
+  function coachLater(){clearTimeout(coachTimer);coachTimer=setTimeout(()=>{if(!state?.user||!app.isConnected)return;
+    const tour=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.scope-planner[data-start="true"]')?'scope':app.querySelector('.preparation-field')?'prepare':'project';
+    coachTour(tour,COACH_TOURS[tour],{root:app,t,esc});},600);}
   function renderProject() {
     graphControllers=[];goalController?.dispose();goalController=null;projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
@@ -536,6 +549,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];
     contentTranslations.refresh();
     syncLiveProject();
+    coachLater();
   }
   async function createWithGoal(input){
     const draft=creation,version=epoch,uid=state.user?.uid;
@@ -727,7 +741,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return copy[item.id]||[item.label,item.hint||item.reason];
   };
   function renderScopeSummary(definition,items){
-    const shown=definition.filter(item=>item.id!=='evidence'),counts=firstModes.map(mode=>shown.filter(item=>items[item.id]===mode.id).length);
+    const shown=definition.filter(item=>item.id!=='evidence'&&!item.retired),counts=firstModes.map(mode=>shown.filter(item=>items[item.id]===mode.id).length);
     return `<h4>${t('팀원들이 준비할 내용')}</h4><p class="scope-count" role="status">${t('필수 {required}개 / 권장 {optional}개',{required:counts[0],optional:counts[1]})}${counts[2]?` / ${t('제외 {count}개',{count:counts[2]})}`:''}</p>${firstModes.map(mode=>{const group=shown.filter(item=>items[item.id]===mode.id);return group.length?`<section class="scope-summary-group mode-${mode.id}"><strong>${icon(mode.icon)} ${t(mode.label)}</strong><ul>${group.map(item=>`<li>${esc(t(scopeItem(item)[0]))}</li>`).join('')}</ul></section>`:'';}).join('')}`;
   }
   function renderRequirements(){
@@ -735,7 +749,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const modeHints={required:'입력해야 준비를 마칠 수 있어요.',optional:'비워 두어도 준비를 마칠 수 있어요.',later:'이번 준비에서는 묻지 않아요.'},base=definition[0];
     const rows=definition.filter(item=>!item.locked&&!item.retired&&item.id!=='evidence').sort((a,b)=>scopeRank(a.id)-scopeRank(b.id)).map(item=>{const [label,description]=scopeItem(item);return `<li class="scope-row"><div class="scope-item"><strong id="scope-${item.id}">${t(label)}</strong><p>${t(description)}</p></div><div class="requirement-segment" role="radiogroup" aria-labelledby="scope-${item.id}" aria-describedby="scope-mode-help"><span class="requirement-pill" aria-hidden="true"></span>${firstModes.map(mode=>`<label class="requirement-choice mode-${mode.id}"><input type="radio" name="${item.id}" value="${mode.id}" data-preparation-item aria-label="${t(label)} / ${t(mode.label)}" ${items[item.id]===mode.id?'checked':''}><span>${icon(mode.icon)}<b>${t(mode.label)}</b></span></label>`).join('')}</div></li>`;});
     const choices=`<ul class="scope-list">${rows.slice(0,SCOPE_SHOWN).join('')}</ul>`+(rows.length>SCOPE_SHOWN?`<details class="scope-more"><summary>${t('다른 항목 {count}개',{count:rows.length-SCOPE_SHOWN})}</summary><ul class="scope-list">${rows.slice(SCOPE_SHOWN).join('')}</ul></details>`:'');
-    return `<form class="session-requirements scope-planner" data-workspace-form="requirements" data-start="${starting}" data-revision="${opening.requirements?.revision||0}"><header class="scope-heading"><h3>${t(starting?'회의 전에, 무엇을 준비할까요?':'준비할 내용 바꾸기')}</h3><p>${t(starting?'팀원들이 각자 제안을 작성하고, 회의에서 함께 비교해요. 먼저 준비할 내용을 정해 주세요.':'팀원들에게 필요한 준비만 남겨 보세요. 작성 중인 내용은 그대로 보관돼요.')}</p></header><div class="scope-layout"><section class="scope-options"><input type="hidden" name="${base.id}" value="required"><h4 class="scope-options-title">${t('함께 준비할 항목')}</h4><div class="scope-mode-guide" id="scope-mode-help">${firstModes.map(mode=>`<div><strong>${icon(mode.icon)} ${t(mode.label)}</strong><p>${t(modeHints[mode.id])}</p></div>`).join('')}</div>${choices}${project.projectType==='problem-solving'?methodChoice({topology:FORM_TOPOLOGY,method:opening.requirements?.method}):''}</section><aside class="scope-overview"><div data-scope-summary>${renderScopeSummary(definition,items)}</div><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="scope-submit">${!starting?`<button type="button" data-workspace-action="requirements-cancel">${t('취소')}</button>`:''}<button type="submit" class="primary">${t(starting?'준비 시작하기':'변경 저장')} ${icon('next')}</button>${starting?`<button type="button" data-workspace-action="meeting-start">${t('바로 회의 시작하기')}</button>`:''}<p>${t(starting?'다음에는 각자 생각을 적어요.':'새 준비 기준이 팀원들에게 적용돼요.')}</p></footer></aside></div></form>`;
+    return `<form class="session-requirements scope-planner" data-workspace-form="requirements" data-start="${starting}" data-revision="${opening.requirements?.revision||0}"><header class="scope-heading"><h3>${t(starting?'회의 전에, 무엇을 준비할까요?':'준비할 내용 바꾸기')}</h3><p>${t(starting?'팀원들이 각자 제안을 작성하고, 회의에서 함께 비교해요. 먼저 준비할 내용을 정해 주세요.':'팀원들에게 필요한 준비만 남겨 보세요. 작성 중인 내용은 그대로 보관돼요.')}</p></header><div class="scope-layout"><section class="scope-options"><input type="hidden" name="${base.id}" value="required"><h4 class="scope-options-title">${t('함께 준비할 항목')}</h4><div class="scope-mode-guide" id="scope-mode-help">${firstModes.map(mode=>`<div><strong>${icon(mode.icon)} ${t(mode.label)}</strong><p>${t(modeHints[mode.id])}</p></div>`).join('')}</div>${choices}${project.projectType==='problem-solving'?methodChoice({topology:FORM_TOPOLOGY,method:opening.requirements?.method}):''}</section><aside class="scope-overview"><div data-scope-summary>${renderScopeSummary(definition,items)}</div><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="scope-submit">${!starting?`<button type="button" data-workspace-action="requirements-cancel">${t('취소')}</button>`:''}<button type="submit" class="primary">${t(starting?'준비 시작하기':'변경 저장')} ${icon('next')}</button>${starting?`<p class="scope-choice-note">${t('회의 전에 팀원이 각자 위 질문에 답해요. 답이 모이면 회의에서 함께 비교해요.')}</p><button type="button" data-workspace-action="meeting-start">${t('바로 회의 시작하기')}</button><p class="scope-choice-note">${t('준비 없이 지금 모여 이야기할 때 써요. 이야기는 회의 문서에 적어요.')}</p>`:`<p>${t('새 준비 기준이 팀원들에게 적용돼요.')}</p>`}</footer></aside></div></form>`;
   }
   function renderOpening(){
     if(!opening)return '';
@@ -1141,7 +1155,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const kind=form.dataset.workspaceForm,data=Object.fromEntries(new FormData(form));
     if(kind==='create'){
       if(!creation||form.dataset.requestId!==creation.requestId)return;
-      if(creation.step===2){location.assign(`?workspace=${creation.project.id}&tab=board`);return;}
+      if(creation.step===2){location.assign(`?workspace=${creation.project.id}&tab=sessions`);return;}
       if(creation.step!==0)return;creation.name=data.name||'';
       if(!creation.name.trim()){const status=form.querySelector('[data-workspace-status]');status.hidden=false;status.textContent=t('프로젝트 이름을 입력해 주세요.');return;}
       if(creation.step===0){creation.step=1;renderCreation();return;}
