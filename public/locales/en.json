@@ -2282,5 +2282,12 @@
   "비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.": "Preparing can finish with it empty. At first, leaving most items recommended is fine.",
   "이번에는 묻지 않아요.": "Not asked this time.",
   "회의 전에 각자 생각을 적어 올 때 눌러요.": "Press when everyone writes their thoughts before the meeting.",
-  "지금 모여 있을 때 눌러요. 준비 없이 회의 문서에 적으며 이야기해요.": "Press when the team is together now. Talk while writing in the meeting document, without preparing."
+  "지금 모여 있을 때 눌러요. 준비 없이 회의 문서에 적으며 이야기해요.": "Press when the team is together now. Talk while writing in the meeting document, without preparing.",
+  "준비할 질문을 여는 중이에요": "Opening the preparation questions",
+  "회의 전에 각자 준비하기": "Prepare before the meeting",
+  "지금 모여서 회의하기": "Meet now",
+  "팀원들에게 필요한 질문만 남겨 보세요. 오른쪽에서 팀원이 받을 질문을 바로 볼 수 있어요. 작성 중인 내용은 그대로 보관돼요.": "Keep only the questions your team needs. The right side shows what members will be asked. Drafts are kept.",
+  "묻는 질문이 없어요.": "No questions are asked.",
+  "다음 회의 전에 아래 질문에 답해 주세요. 팀원들의 답을 회의에서 함께 비교해요. 완성된 기획이 아니어도 괜찮아요.": "Answer the questions below before the next meeting. The meeting compares everyone’s answers. It need not be a finished plan.",
+  "질문이 팀에 맞지 않으면 ‘준비할 내용 바꾸기’에서 바꿀 수 있어요.": "If the questions do not fit your team, change them in ‘Change what to prepare’."
 }

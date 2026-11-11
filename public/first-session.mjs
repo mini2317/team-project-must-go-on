@@ -69,7 +69,7 @@ export function mountFirstSession(root,draft,{t,icon,esc,save,goMap,summarize,ne
   // Highlight cards keep only the highlighter color; the scope is noted only when it is not required.
   const tag=key=>modes[key]==='required'?'':` <small class="first-mode-tag">${modeLabel(key)}</small>`;
   // The edit action is handled by the workspace (data-workspace-action), which owns the scope form.
-  const editScope=()=>canEditScope?`<button class="text prep-scope-edit" type="button" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비 범위 수정')}</button>`:'';
+  const editScope=()=>canEditScope?`<button class="text prep-scope-edit" type="button" data-workspace-action="requirements-edit">${icon('edit')} ${t('준비할 내용 바꾸기')}</button>`:'';
   function scopeCard(){
     // Excluded items are not shown; recommended items sit below required ones after a thin divider.
     const row=item=>`<li class="mode-${modes[item.id]}"><span class="prep-mode" aria-hidden="true">${icon(mode(item.id).icon)}</span><div><strong>${t(item.label)}<span class="sr-only"> / ${modeLabel(item.id)}</span></strong><p>${t(item.question)}</p></div>${modes[item.id]==='optional'?`<small>${t('권장')}</small>`:''}</li>`;

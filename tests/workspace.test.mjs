@@ -248,9 +248,9 @@ test('project navigation opens separate views and preserves an unsaved first ans
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
   await f.click('project-tab','invalid');assert.match(f.app.innerHTML,/<textarea/);assert.deepEqual(f.calls,['account','projects.get']);
 });
-test('discussions guide missing goals to the schedule instead of mounting a second goal editor',async()=>{
- const f=await projectFixture();await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-workspace-action="goal-setup"/);assert.doesNotMatch(f.app.innerHTML,/data-goal-planner/);
- await f.click('goal-setup');assert.match(f.app.innerHTML,/data-goal-planner/);await f.click('project-tab','board');assert.match(f.app.innerHTML,/data-goal-planner/);await f.click('project-tab','ideas');assert.match(f.app.innerHTML,/cloud-ideas-empty/);
+test('discussions no longer ask for goals; the schedule keeps its goal editor',async()=>{
+ const f=await projectFixture();await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="goal-setup"|data-goal-planner|discussion-goal-guide/);
+ await f.click('project-tab','board');assert.match(f.app.innerHTML,/data-goal-planner/);await f.click('project-tab','ideas');assert.match(f.app.innerHTML,/cloud-ideas-empty/);
  const planned=await projectFixture({question:'질문',answers:[],board:{revision:1,events:[],conditions:[],goals:[newGoal('proposal','plan:'+randomUUID())]}});
  await planned.click('project-tab','sessions');assert.doesNotMatch(planned.app.innerHTML,/data-workspace-action="goal-setup"|data-goal-planner/);
 });
@@ -490,13 +490,13 @@ test('purpose drafts never reinterpret legacy selections, and purpose preparatio
 });
 
 test('preparation scope keeps the goal always required and offers required, optional and exclude for the other items',async()=>{
- const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
- const f=await projectFixture(opening);await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="true" data-revision="2"/);
+ const opening={phase:'active',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional',evidence:'later'}},answers:[],mappings:[]};
+ const f=await projectFixture(opening);await f.click('project-tab','sessions');await f.click('requirements-edit');
+ assert.match(f.app.innerHTML,/data-workspace-form="requirements" data-start="false" data-revision="2"/);
  assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 권장" checked/);assert.doesNotMatch(f.app.innerHTML,/name="evidence"/);
  assert.equal((f.app.innerHTML.match(/data-preparation-item/g)||[]).length,6);assert.match(f.app.innerHTML,/<input type="hidden" name="goal" value="required">/);assert.doesNotMatch(f.app.innerHTML,/항상 필수|scope-locked-note|is-locked|<span class="scope-item">해결\/달성하려는 것/);
- assert.match(f.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
- f.locale.setLanguage('en');assert.match(f.app.innerHTML,/What should everyone prepare before the meeting/);
+ assert.match(f.app.innerHTML,/변경 저장/);assert.match(f.app.innerHTML,/팀원이 받을 질문/);assert.doesNotMatch(f.app.innerHTML,/data-first-session|data-workspace-form="opening"/);assert.equal(opening.question,projectKind('game').question);
+ f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Change the preparation plan/);
 });
 
 test('required preparation gaps block repeated attempts; optional items remain available and excluded spans are preserved',async()=>{
@@ -539,14 +539,12 @@ test('scope saving sends the selected values and revision through Functions; mem
 });
 
 
-test('preparation, member waiting and active answering are separate screens with one explicit start',async()=>{
+test('a new round starts with the default scope without asking, and the scope can be changed afterwards',async()=>{
  const opening={phase:'preparing',schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:[],mappings:[]};
- const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');
- assert.match(owner.app.innerHTML,/준비 시작하기/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
- const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');
- assert.match(member.app.innerHTML,/준비 시작하기/,'any member can set up the preparation');
- await owner.submit(preparationItems(),true);assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);
- assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item|준비 시작하기/);
+ const owner=await projectFixture(structuredClone(opening));await owner.click('project-tab','sessions');assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/,'no scope choices first');
+ await new Promise(r=>setImmediate(r));assert.equal(owner.inputs.at(-1).action,'projects.start');assert.equal(owner.inputs.at(-1).input.expectedRevision,2);assert.equal(owner.inputs.at(-1).input.items.goal,'required');
+ const member=await projectFixture(structuredClone(opening),'member');await member.click('project-tab','sessions');await new Promise(r=>setImmediate(r));assert.equal(member.inputs.at(-1).action,'projects.start','any member opens it');
+ assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
  await owner.click('requirements-edit');assert.match(owner.app.innerHTML,/변경 저장/);assert.doesNotMatch(owner.app.innerHTML,/data-first-session/);
  await owner.click('requirements-cancel');assert.match(owner.app.innerHTML,/data-first-session/);assert.doesNotMatch(owner.app.innerHTML,/data-preparation-item/);
 });
@@ -616,7 +614,7 @@ test('legacy invite recovery preserves code, expiration and usage; invalid invit
 
 
 test('the discussion rail follows saved preparation and source stages without inventing shared decisions',async()=>{
- for(const [phase,stage,index,steps] of [['preparing','write',0,3],['active','write',1,4],['active','elements',1,4],['active','review',1,4]]){
+ for(const [phase,stage,index,steps] of [['active','write',1,4],['active','elements',1,4],['active','review',1,4]]){
   const opening={phase,schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:phase==='preparing'?[]:[{uid:'owner',content:'원문 보존',revision:1,preparation:{schema:'purpose-v1',stage,spans:[],statement:'',reason:''}}],mappings:[]},before=structuredClone(opening);
   const f=await projectFixture(opening);await f.click('project-tab','sessions');
   assert.match(f.app.innerHTML,new RegExp(`data-discussion-flow data-stage="${index}"`));assert.match(f.app.innerHTML,/aria-label="논의 흐름"/);
@@ -1597,7 +1595,7 @@ test('a solution side-problem grows below its source while both horizontal chain
 });
 
 test('preparation choices explain every mode without a disclosure and update the summary without losing focus',async()=>{
- const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional'}},answers:[],mappings:[]},f=await projectFixture(opening);await f.click('project-tab','sessions');
+ const opening={phase:'active',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'required',solution:'optional'}},answers:[],mappings:[]},f=await projectFixture(opening);await f.click('project-tab','sessions');await f.click('requirements-edit');
  const before=f.app.innerHTML;assert.doesNotMatch(before,/scope-help|opening-guide|scope-required|scope-base|<details/,'two game items need no fold');for(const text of ['입력해야 준비를 마칠 수 있어요.','비워 두어도 준비를 마칠 수 있어요.','이번 준비에서는 묻지 않아요.'])assert.ok(before.includes(text));
  assert.ok(before.includes('이 게임을 만들고 싶은 이유'));assert.ok(!before.includes('현재 불편과 피해'));assert.match(before,/aria-describedby="scope-mode-help"/);assert.match(before,/<b>필수<\/b>/);assert.match(before,/<b>권장<\/b>/);assert.match(before,/<b>제외<\/b>/);
  f.handlers.change({target:{name:'solution',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.equal(f.app.innerHTML,before,'the form is not replaced while choosing');assert.match(f.scopeSummary.innerHTML,/필수 3개 \/ 권장 0개/);assert.match(f.scopeSummary.innerHTML,/mode-required[\s\S]*게임을 만들 방법/);
@@ -1635,8 +1633,8 @@ test('a rationale agenda attaches toward its problem even with an explicit chose
 });
 
 test('editing excluded preparation items shows them as excluded and keeps the saved values untouched',async()=>{
- const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'later',solution:'later'}},answers:[],mappings:[]},before=structuredClone(opening),f=await projectFixture(opening);
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 제외" checked/);
+ const opening={phase:'active',schema:'purpose-v1',requirements:{revision:2,items:{goal:'required',importance:'later',solution:'later'}},answers:[],mappings:[]},before=structuredClone(opening),f=await projectFixture(opening);
+ await f.click('project-tab','sessions');await f.click('requirements-edit');assert.match(f.app.innerHTML,/aria-label="게임을 만들 방법 \/ 제외" checked/);
  f.handlers.change({target:{name:'importance',value:'required',closest:()=>null,matches:selector=>selector==='[data-preparation-item]'}});assert.match(f.scopeSummary.innerHTML,/필수 2개 \/ 권장 0개 \/ 제외 1개/);assert.match(f.scopeSummary.innerHTML,/mode-later[\s\S]*게임을 만들 방법/);assert.deepEqual(opening,before);
 });
 test('solution elaboration keeps old snapshots and offers whole-solution judgment in the meeting',async()=>{
@@ -1681,11 +1679,11 @@ test('cancelling a node editor ignores focusout caused by replacing the page',as
  assert.equal(renders,1);assert.doesNotMatch(f.app.innerHTML,/data-map-editor=/);assert.ok(!f.calls.includes('map.edit'));
 });
 
-test('first problem discussions restore scope selection, and the schedule offers no discussion to start',async()=>{
+test('first problem discussions open with the default scope, and the schedule offers no discussion to start',async()=>{
  const items=formPreparationItems(null,FORM_TOPOLOGY),goal=newGoal('proposal','plan:'+randomUUID()),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],mappings:[],board:{revision:1,events:[],conditions:[],goals:[goal],focusGoalId:goal.id}};let goals;
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',onGoals:props=>goals=props});await f.click('project-tab','board');assert.equal(goals.prepare,undefined,'discussions are recommended in 논의, not started from 일정');assert.doesNotMatch(f.app.innerHTML,/다음 할 일|data-route-begin/);await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/data-workspace-form="requirements"/);assert.match(f.app.innerHTML,/data-preparation-item/);assert.doesNotMatch(f.app.innerHTML,/start-first-discussion/);assert.deepEqual(f.calls,['account','projects.get']);
- const selected={...items,effect:'optional',solution:'required'};await f.submit(selected,true);assert.equal(f.inputs.at(-1).action,'projects.start');assert.deepEqual(structuredClone(f.inputs.at(-1).input.items),selected);assert.equal(f.inputs.at(-1).input.expectedRevision,2);assert.ok(!f.calls.some(a=>a==='agendas.start'));assert.match(f.app.innerHTML,/data-first-session/);
+ assert.doesNotMatch(f.app.innerHTML,/data-preparation-item|start-first-discussion/);await new Promise(r=>setImmediate(r));
+ const sent=f.inputs.at(-1);assert.equal(sent.action,'projects.start');assert.equal(sent.input.expectedRevision,2);assert.equal(sent.input.method,'form');for(const [id,mode] of Object.entries(sent.input.items))assert.equal(mode,items[id],id);assert.ok(!f.calls.some(a=>a==='agendas.start'));assert.match(f.app.innerHTML,/data-first-session/);
 });
 
 test('future discussions are optional map projections again and toggling them does not write data',async()=>{
@@ -1709,7 +1707,7 @@ test('preparation toolbar groups agenda and scope actions, and a member sees a n
  const agenda={id:'detail:s',title:'해결법 구체화',role:'technology',topology:'solution-details-v2',targetId:'s',source:'팀의 공동 작업 공간',modes:{technology:'required',mechanism:'optional'}};
  const opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],sharedMappings:[],agendas:[agenda],agenda,requirements:{revision:1,items:agenda.modes},preparations:[{uid:'member',stage:'ready',revision:1,agendaId:agenda.id}],meeting:{id:'m',phase:'preparing',revision:2,candidates:[],decisions:{}}};
  const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
- const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start">회의 시작/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
+ const toolbar=f.app.innerHTML.match(/<header class="preparation-toolbar">[\s\S]*?<\/header>/)?.[0];assert.ok(toolbar);assert.match(toolbar,/팀이 함께 준비해요[\s\S]*meeting-agendas[\s\S]*agenda-scope/);assert.match(f.app.innerHTML,/data-workspace-action="meeting-start">지금 모여서 회의하기/);assert.doesNotMatch(f.app.innerHTML,/회의 다시 시작|data-meeting-notice/);
 });
 
 test('empty difference slots disappear while written difference claims and other slots stay',()=>{
@@ -1721,12 +1719,12 @@ test('preparation topics live in the left flow and no mind-map choice is offered
  const agendas=[{id:'a',title:'문제정의',role:'problem',source:'첫 문제'},{id:'b',title:'효과 검증',role:'verification',source:'기대 변화'}],opening={schema:'purpose-v1',phase:'active',answers:[],mappings:[],agendas,agenda:agendas[0],requirements:{items:{problem:'required'}}};
  const f=await projectFixture(opening,'member',{projectType:'problem-solving'});await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/discussion-flow[\s\S]*agenda-rail[\s\S]*<\/aside><div class="discussion-content">/);assert.doesNotMatch(f.app.innerHTML,/class="agenda-strip"/);await f.click('preparation-agenda',undefined,'b');assert.match(f.app.innerHTML,/aria-current="page" data-workspace-action="preparation-agenda" data-id="b"/);
- for(const method of ['form','mindmap']){const initial=await projectFixture({schema:'purpose-v1',phase:'preparing',answers:[],mappings:[],requirements:{items:formPreparationItems(),method}},'member',{projectType:'problem-solving'});await initial.click('project-tab','sessions');assert.doesNotMatch(initial.app.innerHTML,/마인드맵으로 적기|method-option|scope-method/);assert.match(initial.app.innerHTML,new RegExp('type="hidden" name="prep-method" value="'+method+'"'));}
+ for(const method of ['form','mindmap']){const initial=await projectFixture({schema:'purpose-v1',phase:'preparing',answers:[],mappings:[],requirements:{items:formPreparationItems(),method}},'member',{projectType:'problem-solving'});await initial.click('project-tab','sessions');assert.doesNotMatch(initial.app.innerHTML,/마인드맵으로 적기|method-option|scope-method/);await new Promise(r=>setImmediate(r));assert.equal(initial.inputs.at(-1).input.method,method,'the saved method is kept');}
 });
 
 test('first problem-solving scope lists items by how often READMEs carry them, folds all but three and offers exclude',async()=>{
- const opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:1,items:{problem:'required',importance:'required',effect:'required',solution:'optional',difference:'later'}},answers:[],mappings:[]};
- const f=await projectFixture(opening,'owner',{projectType:'problem-solving'});await f.click('project-tab','sessions');
+ const opening={phase:'active',schema:'purpose-v1',requirements:{revision:1,items:{problem:'required',importance:'required',effect:'required',solution:'optional',difference:'later'}},answers:[],mappings:[]};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving'});await f.click('project-tab','sessions');await f.click('requirements-edit');
  const html=f.app.innerHTML,at=id=>html.indexOf(`id="scope-${id}"`),fold=html.indexOf('<details class="scope-more">');
  assert.ok(['solution','effect','feasibility'].every(id=>at(id)>0&&at(id)<fold),'top three stay open');
  assert.ok(at('solution')<at('effect')&&at('effect')<at('feasibility'));
