@@ -2501,7 +2501,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-graph-map .cloud-map-node.preview-pick.is-picked{outline:2px solid #0d99ff;outline-offset:1px}
 .nodify-graph-map .cloud-map-node.is-elsewhere{opacity:.55}
 .nodify-graph-map .nodify-base{opacity:.9}
-.nodify-graph-map .is-editing-card .document-writer{margin:6px 10px 10px;border:1px solid #0d99ff;border-radius:8px}.nodify-graph-map .is-editing-card .writing-page{padding:8px 10px 10px 40px;min-height:0}
+.nodify-graph-map .is-editing-card .document-writer{margin:6px 10px 10px;border:0;border-radius:0;box-shadow:none;outline:none}.nodify-graph-map .is-editing-card .writing-page{padding:8px 10px 10px 40px;min-height:0}
 .nodify-status-line{margin:8px 0 0;font-size:13px;color:var(--muted)}.nodify-status-line b{color:#15834d;font-weight:650}
 .nodify-graph-map+.nodify-progress,.nodify-progress{margin:8px 0 0;font-size:13px;color:var(--muted)}
 .nodify>.nodify-again{margin:0 0 6px -6px}
@@ -2522,3 +2522,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 :is(.meeting-proposal,.meeting-selection-tools) .decision-deferred:has(input:checked){background:#b86b00;border-color:#b86b00;color:#fff}
 .node-followup{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:11px;font-weight:650;color:#8a5212}.node-followup .icon{width:13px;height:13px;margin:0}
 .nodify-follow-pick{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:#8a5212;cursor:pointer}
+.nodify-anchor-hint{color:#5b6478;font-size:13px}
+.nodify-graph-map .anchor-pickable{cursor:pointer;outline:2px dashed var(--accent);outline-offset:3px}.nodify-graph-map .anchor-dimmed{opacity:.35}

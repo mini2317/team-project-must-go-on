@@ -1,6 +1,7 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
-import {nodifyAdditions} from './nodify-map.mjs';
+import {nodifyAdditions,ROLE_OF} from './nodify-map.mjs';
+import {linkable} from './graph-rules.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
 import {preparationGraph,cardTargets,meetingMappings,memoParents,linkOptions,suggestedLinks} from './preparation-graph.mjs';
@@ -31,7 +32,9 @@ export async function meetingAction(action,input,{db,uid}){
      // Texts the team corrected before adding (only for picked judgments, plain text, at most 4,000 characters).
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const run=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!run)error('not-found','노드화 기록이 없어요.');nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
-     if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>m!==null&&!(run.result.clusters||[]).find(x=>x.id===c)?.anchors?.some(a=>a.mapId===m)))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
+     // An anchor is one the system recommended for that group, or any map node the group's top judgment may hang under (직접 고르기).
+     const mapGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!n.temporary&&!['memo','question'].includes(n.kind));return !!(role&&node&&linkable(node.span?.label||node.role,role));};
+     if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>{const cl=(run.result.clusters||[]).find(x=>x.id===c);return !cl||m!==null&&(typeof m!=='string'||!cl.anchors?.some(a=>a.mapId===m)&&!hangs(cl,m));}))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
      const runIds={};nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors);
      nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
      if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');

@@ -124,12 +124,12 @@ test('found judgments are grouped by their links; each group gets up to three ma
   assert.deepEqual(clusters[1].anchors, [], 'nothing on this map may lead to a 규칙');
 });
 
-test('a picked group top hangs under the map node chosen for it, only from that group\'s candidates', async () => {
+test('a picked group top hangs under the map node chosen for it, recommended or picked on the map', async () => {
   const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
   const result = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별'}], links: [{from: 'n1', to: 'n2'}],
     proposals: [{node: 'n1', kind: 'add'}, {node: 'n2', kind: 'add'}], clusters: [{id: 'c1', top: 'n1', nodes: ['n1', 'n2'], anchors: [{mapId: 's1', score: .8}]}]};
   const id = (k, x) => `new-${x}`;
   assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 's1'}).nodes['new-n1'].from, ['s1']);
-  assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 'elsewhere'}).nodes['new-n1'].from, [], 'a place that was not a candidate is ignored');
+  assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 'elsewhere'}).nodes['new-n1'].from, ['elsewhere'], 'a node picked on the map (meetings.finish checks it)');
   assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id).nodes['new-n2'].from, ['new-n1']);
 });
