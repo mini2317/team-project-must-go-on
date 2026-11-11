@@ -2276,5 +2276,11 @@
   "이번에 이야기할 주제와 질문을 정해요.": "Choose the topics and questions to talk about this time.",
   "회의 전에 각자 생각을 적어요.": "Each writes their thoughts before the meeting.",
   "모여서 안을 보며 정해요.": "Meet and decide while looking at the proposals.",
-  "정한 것을 아이디어 맵에 반영해요.": "Put what you decided onto the idea map."
+  "정한 것을 아이디어 맵에 반영해요.": "Put what you decided onto the idea map.",
+  "처음 정할 것": "What to choose first",
+  "팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.": "Members must fill it in to finish preparing. Keep only what the meeting must compare.",
+  "비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.": "Preparing can finish with it empty. At first, leaving most items recommended is fine.",
+  "이번에는 묻지 않아요.": "Not asked this time.",
+  "회의 전에 각자 생각을 적어 올 때 눌러요.": "Press when everyone writes their thoughts before the meeting.",
+  "지금 모여 있을 때 눌러요. 준비 없이 회의 문서에 적으며 이야기해요.": "Press when the team is together now. Talk while writing in the meeting document, without preparing."
 }

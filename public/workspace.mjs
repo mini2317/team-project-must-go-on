@@ -71,7 +71,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
   const COACH_TOURS=Object.fromEntries(Object.entries({
     project:[['nav:has(> .nav-primary)','왼쪽 탭','',[['논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['일정','마감과 목표를 넣으면 다음 논의를 추천해요.'],['슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['자료실','팀이 모은 자료를 한곳에 둬요.'],['기록','지난 회의에서 정한 것을 다시 봐요.'],['설정','팀원을 초대하고 프로젝트를 관리해요.']]]],
-    sessions:[['ol:has(> .discussion-flow-node)','논의 흐름','논의 하나는 이 순서로 진행돼요.',[['안건 정하기','이번에 이야기할 주제와 질문을 정해요.'],['준비하기','회의 전에 각자 생각을 적어요.'],['회의하기','모여서 안을 보며 정해요.'],['마무리','정한 것을 아이디어 맵에 반영해요.']]]],
+    // The choices the first field feedback found unclear (2026-11-11): what 필수/권장/제외 do, whether 권장 is enough, and
+    // which start button fits.
+    scope:[['.scope-mode-guide','처음 정할 것','',[['필수','팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.'],['권장','비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.'],['제외','이번에는 묻지 않아요.'],['준비 시작하기','회의 전에 각자 생각을 적어 올 때 눌러요.'],['바로 회의 시작하기','지금 모여 있을 때 눌러요. 준비 없이 회의 문서에 적으며 이야기해요.']]]],
     prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','회의 시작','팀이 모이면 눌러요.']],
     meeting:[['.meeting-tabs','검토할 안','팀원들이 준비한 안이에요.'],['.decision-toggle','판단','채택, 다음에 정하기, 제외 중에 골라요.'],['.meeting-document-panel','회의 문서','이유와 나눈 이야기를 함께 적어요.'],['[data-workspace-action="meeting-wrap"]','회의 마무리','판단을 마치면 눌러 회의를 끝내요.']],
   }).map(([id,steps])=>[id,steps.map(([target,title,body,items])=>({target,title,body,items}))]));
@@ -502,9 +504,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let coachTimer=null;
   // Not reset by later renders: live updates re-render the 논의 tab often, and a debounce never fired there.
   function coachLater(){if(coachTimer)return;coachTimer=setTimeout(()=>{coachTimer=null;if(!state?.user||!app.isConnected)return;
-    // The tabs come first, then the discussion flow, then the screen's own tour, one at a time.
-    const screen=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.preparation-field')?'prepare':null;
-    for(const tour of ['project','sessions',screen].filter(Boolean))if(coachTour(tour,COACH_TOURS[tour],{root:app,t,esc}))break;},600);}
+    // The tabs come first, then the screen's own tour, one at a time.
+    const screen=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.scope-planner[data-start="true"]')?'scope':app.querySelector('.preparation-field')?'prepare':null;
+    for(const tour of ['project',screen].filter(Boolean))if(coachTour(tour,COACH_TOURS[tour],{root:app,t,esc}))break;},600);}
   function renderProject() {
     graphControllers=[];goalController?.dispose();goalController=null;projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
