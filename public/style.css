@@ -2527,8 +2527,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 
 .scope-submit .scope-choice-note{margin:-2px 0 6px;font-size:12px;line-height:1.5;color:#5b6478}
 /* Coach marks (first visit): a ring around the target and a small card beside it. */
-.coach-ring{position:fixed;z-index:1000;border:2px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px rgba(15,23,42,.28);pointer-events:none;transition:top .2s,left .2s,width .2s,height .2s}
+.coach-ring{position:fixed;z-index:1000;border-radius:10px;box-shadow:0 0 0 9999px rgba(15,23,42,.28);pointer-events:none}
 .coach-mark{position:fixed;z-index:1001;width:300px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:16px 18px 14px;border-radius:12px;background:#fff;color:#1f2940;box-shadow:0 12px 32px rgba(15,23,42,.22)}
-.coach-mark .coach-step{margin:0 0 4px;font-size:12px;color:#7a8499}.coach-mark h3{margin:0 0 6px;font-size:16px}.coach-mark p{margin:0;font-size:14px;line-height:1.6}
+.coach-mark{word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}.coach-mark .coach-step{margin:0 0 4px;font-size:12px;color:#7a8499}.coach-mark h3{margin:0 0 6px;font-size:16px}.coach-mark p{margin:0;font-size:14px;line-height:1.6}
 .coach-mark footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.coach-mark footer button{min-height:34px}
-@media(prefers-reduced-motion:reduce){.coach-ring{transition:none}}

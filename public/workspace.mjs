@@ -70,10 +70,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const workspaceId=params.get('workspace');
   // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
   const COACH_TOURS=Object.fromEntries(Object.entries({
-    project:[['[data-tab="sessions"]','논의','회의를 준비하고 진행하는 곳이에요. 처음에는 여기서 시작해요.'],['[data-tab="ideas"]','아이디어 맵','회의에서 정한 내용이 노드로 쌓여요. 팀이 지금까지 정한 것을 한눈에 봐요.'],['[data-tab="board"]','일정','마감과 날짜별 목표를 넣으면 지금 이야기할 논의를 추천해요.'],['[data-tab="versions"]','기록','지난 회의에서 무엇을 정했는지 다시 볼 수 있어요.']],
-    scope:[['.scope-mode-guide','필수, 권장, 제외','필수는 팀원이 꼭 써야 준비를 마칠 수 있고, 권장은 비워 둬도 돼요. 제외한 항목은 묻지 않아요.'],['.scope-list .requirement-segment','항목마다 고르기','처음이라면 그대로 두어도 괜찮아요. 팀 프로젝트에서 자주 쓰는 항목만 묻도록 정해 두었어요.'],['[data-scope-summary]','팀원이 받을 질문','여기 적힌 대로 팀원들이 질문을 받아요.'],['.scope-submit button[type="submit"]','준비 시작하기','회의 전에 팀원이 각자 답을 써요. 회의에서 모인 답을 함께 비교해요.'],['.scope-submit [data-workspace-action="meeting-start"]','바로 회의 시작하기','준비 없이 지금 모여 이야기할 때 눌러요. 이야기는 회의 문서에 적어요.']],
-    prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 완성된 기획이 아니어도 괜찮아요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 준비를 마친 안이 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','회의 시작','팀이 모이면 눌러요. 준비를 마친 안을 함께 보며 정해요.']],
-    meeting:[['.meeting-tabs','검토할 안','팀원들이 준비한 안이에요. 하나씩 열어 함께 봐요.'],['.decision-toggle','판단','안마다 채택, 다음에 정하기, 제외 중 하나를 골라요. 다음에 정하기를 고르면 후속 논의로 넘어가요.'],['.meeting-document-panel','회의 문서','팀원 모두 함께 쓰는 문서예요. 판단 이유와 나눈 이야기를 여기에 적어요.'],['[data-workspace-action="meeting-wrap"]','회의 마무리','판단을 마치면 눌러요. 맵에 반영할 내용을 확인하고 회의를 끝내요.']],
+    project:[['[data-tab="sessions"]','논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['[data-tab="ideas"]','아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['[data-tab="board"]','일정','마감과 목표를 넣으면 다음 논의를 추천해요.'],['[data-tab="outline"]','슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['[data-tab="questions"]','예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['[data-tab="materials"]','자료실','팀이 모은 자료를 한곳에 둬요.'],['[data-tab="versions"]','기록','지난 회의에서 정한 것을 다시 봐요.'],['[data-tab="settings"]','설정','팀원을 초대하고 프로젝트를 관리해요.']],
+    prepare:[['.preparation-field','질문에 답하기','질문마다 생각을 적어요. 초록은 필수, 노랑은 권장이에요.'],['form footer button.primary[type="submit"]','준비 마치기','다 쓰면 눌러요. 회의에서 함께 볼 안이 돼요.'],['[data-workspace-action="meeting-start"]','회의 시작','팀이 모이면 눌러요.']],
+    meeting:[['.meeting-tabs','검토할 안','팀원들이 준비한 안이에요.'],['.decision-toggle','판단','채택, 다음에 정하기, 제외 중에 골라요.'],['.meeting-document-panel','회의 문서','이유와 나눈 이야기를 함께 적어요.'],['[data-workspace-action="meeting-wrap"]','회의 마무리','판단을 마치면 눌러 회의를 끝내요.']],
   }).map(([id,steps])=>[id,steps.map(([target,title,body])=>({target,title,body}))]));
   const projectTabs=[['sessions','논의','session'],['ideas','아이디어','solution'],['board','일정','calendar'],['outline','슬라이드','slides'],['questions','예상 질문','question'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
   const scopeModes=PREPARATION_MODES.filter(m=>m.id!=='later');
@@ -501,8 +500,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Coach marks (first visit per browser): the tour of the screen now showing, after the page settles.
   let coachTimer=null;
   function coachLater(){clearTimeout(coachTimer);coachTimer=setTimeout(()=>{if(!state?.user||!app.isConnected)return;
-    const tour=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.scope-planner[data-start="true"]')?'scope':app.querySelector('.preparation-field')?'prepare':'project';
-    coachTour(tour,COACH_TOURS[tour],{root:app,t,esc});},600);}
+    // The tabs come first; a screen's own tour waits until they have been shown.
+    const screen=app.querySelector('.meeting-workspace')?'meeting':app.querySelector('.preparation-field')?'prepare':null;
+    if(!coachTour('project',COACH_TOURS.project,{root:app,t,esc})&&screen)coachTour(screen,COACH_TOURS[screen],{root:app,t,esc});},600);}
   function renderProject() {
     graphControllers=[];goalController?.dispose();goalController=null;projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];
     const [,label,symbol]=projectTabs.find(([id])=>id===projectTab);
