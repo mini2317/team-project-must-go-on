@@ -1,7 +1,7 @@
 {
   "role": "effect",
-  "about": "만든 것으로 누구에게 무엇이 좋아지는지다. 목표를 포함한다.",
-  "label": "좋아지는 것",
+  "about": "프로젝트로 누구에게 무엇이 좋아지는지다. 목표를 포함한다.",
+  "label": "기대효과",
   "relation": "expects_effect",
   "step": 3,
   "next": [

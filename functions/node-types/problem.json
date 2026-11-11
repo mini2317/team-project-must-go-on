@@ -1,7 +1,7 @@
 {
   "role": "problem",
-  "about": "지금 누군가 겪는 불편이다. 해결법보다 먼저 정한다.",
-  "label": "불편",
+  "about": "사용자나 현장에서 무엇이 불편하거나 무엇을 더 낫게 할 수 있는지다. 해결법보다 먼저 정한다.",
+  "label": "해결할 문제",
   "relation": "identifies_problem",
   "step": 1,
   "next": [
