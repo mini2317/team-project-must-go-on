@@ -35,7 +35,7 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
   // Picking a judgment also picks the ones that hang under it (its links, all the way down); unpicking drops them too.
   const below=id=>{const out=new Set(),todo=[id];while(todo.length){const x=todo.pop();for(const l of s.run.result.links)if(l.from===x&&!out.has(l.to)&&l.to!==id){out.add(l.to);todo.push(l.to);}}return [...out];};
   const toggle=id=>{const on=!s.picks?.includes(id),ids=[id,...below(id)].filter(x=>pickable(s.run.result,x));
-    s.picks=on?[...new Set([...(s.picks||[]),...ids])]:(s.picks||[]).filter(x=>!ids.includes(x));if(!on)s.follows=(s.follows||[]).filter(x=>!ids.includes(x));
+    s.picks=on?[...new Set([...(s.picks||[]),...ids])]:(s.picks||[]).filter(x=>!ids.includes(x));const own=clustersOf(s.run.result).find(c=>c.nodes.includes(id));if(own)s.cluster=own.id;if(!on)s.follows=(s.follows||[]).filter(x=>!ids.includes(x));
     for(const el of s.host.querySelectorAll('[data-nodify-node]')){const p=s.picks.includes(el.dataset.nodifyNode);el.classList.toggle('is-picked',p);el.setAttribute('aria-checked',String(p));}
     // the map renderer restores its scroll from view.left/top on the redraw this pick causes
     keepScroll();render();picked();};
@@ -76,8 +76,8 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(s.more&&!e.target.closest('.nodify-split')){s.more=false;render();}
     if(hit.closest('.is-editing-card'))return;
     const body=hit.closest('[data-nodify-text]');if(body&&body.closest('[data-nodify-node]')){startEdit(body);return;}
-    const g=e.target.closest('[data-nodify="group"]');if(g){keepScroll();s.cluster=g.dataset.id;s.talk=null;render();return;}
-    const an=e.target.closest('[data-nodify="anchor"],[data-nodify="anchor-node"]');if(an){keepScroll();s.picking=null;s.anchors={...s.anchors,[s.cluster]:an.dataset.id||null};render();if(s.picks?.length)picked();return;}
+    const g=e.target.closest('[data-nodify="group"]');if(g){keepScroll();s.root=g.dataset.root;s.cluster=null;s.picking=null;s.talk=null;s.positions={};render();return;}
+    const an=e.target.closest('[data-nodify="anchor"],[data-nodify="anchor-node"]');if(an){keepScroll();s.picking=null;s.anchors={...s.anchors,[s.cluster]:an.dataset.id||null};s.follow=s.cluster;s.positions={};render();if(s.picks?.length)picked();return;}
     if(e.target.closest('[data-nodify="anchor-pick"]')){keepScroll();s.picking=s.picking===s.cluster?null:s.cluster;render();return;}
     const talk=e.target.closest('[data-nodify="talk"]');
     if(talk){s.talk=s.talk===talk.dataset.id?null:talk.dataset.id;const panel=s.host.querySelector('[data-nodify-talk-panel]');if(panel){panel.innerHTML=talkPanel(s,{t,esc});panel.hidden=!s.talk;if(s.talk)panel.scrollIntoView({block:'nearest',behavior:'smooth'});}
@@ -149,25 +149,32 @@ function result(s,{t,esc,icon}){
   const note=n=>gone(n)?'회의에서 뺐어요':['same','update'].includes(prop[n.id]?.kind)?'맵에 이미 있어요':st(n)==='열림'?'다시 이야기할 것':n.state==='확정'?'확정':'';
   const fresh=s.run.pending?nodes.filter(n=>!s.shown?.has(n.id)).map(n=>n.id):[];for(const id of fresh)s.shown?.add(id);
   const groups=s.run.pending?[]:clustersOf(r);
-  if(groups.length&&!groups.some(c=>c.id===s.cluster))s.cluster=groups[0].id;
   for(const c of groups)if(!(c.id in (s.anchors||={})))s.anchors[c.id]=c.anchors?.[0]?.mapId??null;
-  const current=groups.find(c=>c.id===s.cluster);
-  // The canvas: the idea map as it stands (nodeCard's static-node class is dropped: it would lay the cards out in flow), picked judgments from every group (translucent, blue), and the open group in full.
+  // The canvas: the idea map as it stands (nodeCard's static-node class is dropped: it would lay the cards out in flow) and the
+  // judgments that hang under one root of it. Tabs are the map's roots (2026-11-11: one tab per connected group was too many),
+  // found from where each group attaches; groups attached nowhere share one tab. Only the open root's judgments are drawn.
   const base=!s.run.pending&&s.baseMap?s.baseMap():{nodes:[],edges:[]},baseIds=new Set(base.nodes.map(n=>n.id));
-  const shown=s.run.pending?nodes:nodes.filter(n=>current?.nodes.includes(n.id)||s.picks?.includes(n.id));
+  const {rootKey,roots}=rootGroups(groups,s.anchors,base);
+  // A group whose anchor just changed is followed to its new root.
+  if(s.follow){const c=groups.find(x=>x.id===s.follow);if(c)s.root=rootKey(c);s.follow=null;}
+  if(roots.length&&!roots.includes(s.root))s.root=roots[0];
+  const inRoot=groups.filter(c=>rootKey(c)===s.root);
+  if(inRoot.length&&!inRoot.some(c=>c.id===s.cluster))s.cluster=inRoot[0].id;
+  const current=groups.find(c=>c.id===s.cluster);
+  const shown=s.run.pending?nodes:nodes.filter(n=>inRoot.some(c=>c.nodes.includes(n.id)));
   const fid=id=>'f:'+id,inShown=new Set(shown.map(n=>n.id));
-  const card=n=>{const r0=role(n),canPick=!s.run.pending&&s.pick&&pickable(r,n.id)&&!gone(n),on=!!s.picks?.includes(n.id),d=disc(n.id),m=mats(n.id),why=note(n),elsewhere=current&&!current.nodes.includes(n.id);
+  const card=n=>{const r0=role(n),canPick=!s.run.pending&&s.pick&&pickable(r,n.id)&&!gone(n),on=!!s.picks?.includes(n.id),d=disc(n.id),m=mats(n.id),why=note(n),elsewhere=false;
     return `<div class="cloud-map-node ${r0?'element role-'+r0:'memo'} preview-new nodify-found${fresh.includes(n.id)?' is-arriving':''}${canPick?' preview-pick':''}${on?' is-picked':''}${elsewhere?' is-elsewhere':''}${gone(n)?' record-removed':''}" data-cloud-node="${fid(n.id)}" ${fresh.includes(n.id)?`style="animation-delay:${fresh.indexOf(n.id)*140}ms"`:''} ${canPick?`data-nodify-node="${n.id}" aria-checked="${on}"`:''}><span class="nodify-card-head" ${canPick?`role="checkbox" tabindex="0" aria-checked="${on}" aria-label="${esc(t('고르기'))}"`:''}>${r0?icon(NODE_TYPES.nodes[r0].icon):''} ${esc(t(r0?NODE_TYPES.nodes[r0].label:n.type))}${canPick?`<i class="nodify-check" aria-hidden="true">${icon('check')}</i>`:''}</span><p data-nodify-text="${n.id}" ${canPick?`title="${esc(t('눌러서 고치기'))}"`:''}>${esc(s.edits?.[n.id]??n.text)}</p>${why?`<small class="nodify-card-note">${t(why)}</small>`:''}${d.length||m.length?`<button type="button" class="nodify-talk" data-nodify="talk" data-id="${n.id}" aria-expanded="${s.talk===n.id}">${t('논의')} ${d.length}${m.length?` · ${t('자료')} ${m.length}`:''} ${icon('next')}</button>`:''}</div>`;};
   const anchorEdges=groups.filter(c=>inShown.has(c.top)&&s.anchors[c.id]&&baseIds.has(s.anchors[c.id])).map(c=>({from:s.anchors[c.id],to:fid(c.top)}));
   s.model={nodes:[...base.nodes,...shown.map(n=>({id:fid(n.id),kind:'element',role:role(n),label:n.type,content:s.edits?.[n.id]??n.text}))],
     edges:[...base.edges,...r.links.filter(l=>inShown.has(l.from)&&inShown.has(l.to)).map(l=>({from:fid(l.from),to:fid(l.to)})),...anchorEdges]};
   const label=c=>{const top=N[c.top];return esc(String(s.edits?.[top.id]??top.text).slice(0,18));};
-  const tabs=groups.length>1||current?`<div class="nodify-groups" role="tablist" aria-label="${t('묶음')}">${groups.map((c,i)=>{const k=c.nodes.filter(id=>s.picks?.includes(id)).length;return `<button type="button" role="tab" aria-selected="${c.id===s.cluster}" data-nodify="group" data-id="${c.id}"><b>${t('묶음 {n}',{n:i+1})}</b> ${label(c)}${k?`<span class="nodify-group-count">${k}</span>`:''}</button>`;}).join('')}</div>`:'';
   const mapText=id=>{const m=base.nodes.find(n=>n.id===id);return m?esc(String(m.content||m.label||'').slice(0,24)):'';};
+  const tabs=roots.length?`<div class="nodify-groups" role="tablist" aria-label="${t('붙을 곳')}">${roots.map(key=>{const k=groups.filter(c=>rootKey(c)===key).flatMap(c=>c.nodes).filter(id=>s.picks?.includes(id)).length;return `<button type="button" role="tab" aria-selected="${key===s.root}" data-nodify="group" data-root="${esc(key)}">${key?mapText(key):t('새로 붙일 것')}${k?`<span class="nodify-group-count">${k}</span>`:''}</button>`;}).join('')}</div>`:'';
   // Where the open group hangs on the idea map: the system's recommendation, a node the team picks on the map, or nowhere.
   const topRole=current&&role(N[current.top]),rec=current&&(current.anchors||[]).find(a=>baseIds.has(a.mapId))?.mapId,chosen=current&&s.anchors[current.id],picking=current&&s.picking===current.id;
   const canHang=n=>!!topRole&&linkable(n.span?.label||n.role,topRole);
-  const anchorBar=current&&base.nodes.length&&topRole?`<div class="nodify-anchor" role="radiogroup" aria-label="${t('붙일 곳')}"><span>${t('붙일 곳')}</span>${rec?`<button type="button" role="radio" aria-checked="${!picking&&chosen===rec}" data-nodify="anchor" data-id="${esc(rec)}">${t('추천')}: ${mapText(rec)}</button>`:''}<button type="button" role="radio" aria-checked="${picking||!!chosen&&chosen!==rec}" data-nodify="anchor-pick">${t('직접 고르기')}${!picking&&chosen&&chosen!==rec?`: ${mapText(chosen)}`:''}</button><button type="button" role="radio" aria-checked="${!picking&&!chosen}" data-nodify="anchor" data-id="">${t('붙이지 않기')}</button>${picking?`<small class="nodify-anchor-hint">${t('맵에서 붙일 노드를 눌러 주세요.')}</small>`:''}</div>`:'';
+  const anchorBar=current&&base.nodes.length&&topRole?`<div class="nodify-anchor" role="radiogroup" aria-label="${t('붙일 곳')}"><span>${inRoot.length>1?`‘${label(current)}’ `:''}${t('붙일 곳')}</span>${rec?`<button type="button" role="radio" aria-checked="${!picking&&chosen===rec}" data-nodify="anchor" data-id="${esc(rec)}">${t('추천')}: ${mapText(rec)}</button>`:''}<button type="button" role="radio" aria-checked="${picking||!!chosen&&chosen!==rec}" data-nodify="anchor-pick">${t('직접 고르기')}${!picking&&chosen&&chosen!==rec?`: ${mapText(chosen)}`:''}</button><button type="button" role="radio" aria-checked="${!picking&&!chosen}" data-nodify="anchor" data-id="">${t('붙이지 않기')}</button>${picking?`<small class="nodify-anchor-hint">${t('맵에서 붙일 노드를 눌러 주세요.')}</small>`:''}</div>`:'';
   const picked=(s.picks||[]).length,status=s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`
     :'';
   const graph=`${tabs}${anchorBar}<div class="cloud-map preview-map nodify-graph-map${s.run.pending?' is-loading':''}" data-nodify-map tabindex="0" aria-label="${t('찾은 것')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${base.nodes.map(n=>nodeCard(n,{t,esc,icon}).replace('class="cloud-map-node ','class="cloud-map-node nodify-base ').replace(' static-node"',`${picking?canHang(n)?' anchor-pickable':' anchor-dimmed':''}" data-cloud-node="${esc(n.id)}"${picking&&canHang(n)?` data-nodify="anchor-node" data-id="${esc(n.id)}" role="button" tabindex="0"`:''}`)).join('')}${shown.map(card).join('')}</div></div></div>${status}<section class="nodify-talk-panel" data-nodify-talk-panel ${s.talk?'':'hidden'}>${talkPanel(s,{t,esc})}</section>
@@ -175,6 +182,14 @@ function result(s,{t,esc,icon}){
   return head+graph;
 }
 // Groups for runs saved before the server grouped them: the parts the links join, no places on the map.
+// Which idea-map root each found group hangs under (its anchor, then up the map's links), and the roots in map order with ''
+// (attached nowhere) last.
+export function rootGroups(groups,anchors,base){
+  const ids=new Set(base.nodes.map(n=>n.id));
+  const rootOf=id=>{const seen=new Set();while(!seen.has(id)){seen.add(id);const up=base.edges.find(e=>e.to===id&&ids.has(e.from));if(!up)break;id=up.from;}return id;};
+  const rootKey=c=>anchors[c.id]&&ids.has(anchors[c.id])?rootOf(anchors[c.id]):'';
+  return {rootKey,roots:[...new Set([...base.nodes.map(n=>n.id).filter(id=>groups.some(c=>rootKey(c)===id)),...(groups.some(c=>!rootKey(c))?['']:[])])]};
+}
 function clustersOf(r){if(r.clusters?.length)return r.clusters;const g=Object.fromEntries(r.nodes.map(n=>[n.id,n.id])),f=x=>g[x]===x?x:(g[x]=f(g[x]));for(const l of r.links)g[f(l.from)]=f(l.to);
   const by={};for(const n of r.nodes)(by[f(n.id)]??=[]).push(n.id);return Object.values(by).map((ids,i)=>({id:`c${i+1}`,top:ids.find(id=>!r.links.some(l=>l.to===id&&ids.includes(l.from)))||ids[0],nodes:ids,anchors:[]}));}
 
