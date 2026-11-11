@@ -1,10 +1,9 @@
 {
   "role": "verification",
-  "about": "조사, 비교 실험, 기술 실험 등 확인할 방법을 적어 주세요.",
-  "label": "검증 방법",
+  "about": "잘 됐는지 확인하는 방법이다.",
+  "label": "확인 방법",
   "relation": "verifies",
   "next": [
-    "criterion",
     "result"
   ],
   "icon": "check",
@@ -28,8 +27,15 @@
   },
   "attachesTo": [
     "problem",
+    "feature",
+    "mechanism",
     "effect",
-    "technology",
-    "benefit"
+    "rule",
+    "issue",
+    "technology"
+  ],
+  "legacyNext": [
+    "benefit",
+    "criterion"
   ]
 }

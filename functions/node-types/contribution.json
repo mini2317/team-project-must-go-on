@@ -18,7 +18,5 @@
     "edit"
   ],
   "placement": {},
-  "linksTo": [
-    "difference"
-  ]
+  "retired": true
 }

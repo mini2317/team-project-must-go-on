@@ -1277,7 +1277,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .scope-planner>.scope-heading{display:block;margin:0 0 30px}.scope-planner .scope-heading h3{font-size:28px;line-height:1.35;letter-spacing:-.7px;margin:0 0 12px}.scope-planner .scope-heading p{font-size:15px;max-width:64ch;line-height:1.7}
 .scope-layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:28px;align-items:start}.scope-options{min-width:0}
 .scope-base{display:flex;justify-content:space-between;gap:20px;padding:22px 24px;background:#fff;border:1px solid var(--line);border-radius:16px;margin-bottom:28px}.scope-base .icon{width:16px;height:16px;stroke-width:2.2}.scope-base h4{margin:0 0 7px;font-size:19px}.scope-base p{font-size:14px;color:var(--muted);line-height:1.6}.scope-base-label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:#3c6f4f;white-space:nowrap;align-self:center}
-.scope-options-title{font-size:17px;margin:0 0 14px}.scope-mode-guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:2px}.scope-mode-guide strong{display:flex;align-items:center;gap:5px;font-size:14px}.scope-mode-guide .icon{width:15px;height:15px}.scope-mode-guide p{font-size:14px;line-height:1.6;color:var(--muted);margin-top:6px}
+.scope-options-title{font-size:17px;margin:0 0 14px}.scope-mode-guide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:2px}.scope-mode-guide strong{display:flex;align-items:center;gap:5px;font-size:14px}.scope-mode-guide .icon{width:15px;height:15px}.scope-mode-guide p{font-size:14px;line-height:1.6;color:var(--muted);margin-top:6px}
 .scope-list{list-style:none;margin:0;padding:0}.scope-row{padding:22px 0;border-bottom:1px solid var(--line)}.scope-item strong{display:block;font-size:17px;margin-bottom:6px}.scope-item p{font-size:14px;line-height:1.6;color:var(--muted);margin:0 0 14px}
 .requirement-segment{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;max-width:390px;border-radius:12px;background:#e9ecf1;--mode-index:0}.requirement-segment:has(.mode-optional input:checked){--mode-index:1}.requirement-segment:has(.mode-later input:checked){--mode-index:2}
 .requirement-pill{position:absolute;left:4px;top:4px;width:calc((100% - 8px)/3);height:calc(100% - 8px);border-radius:9px;background:#263149;pointer-events:none;transform:translateX(calc(var(--mode-index)*100%));transition:transform .28s cubic-bezier(.22,.68,0,1)}
@@ -1326,7 +1326,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 .project-team-settings{margin:28px 0 40px}.project-team-settings>h3{font-size:18px;margin-bottom:16px}.project-team-settings .team-actions{margin-bottom:20px}.project-team-settings .team-grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
 .idea-view-switch{display:flex;gap:4px;align-items:center}.idea-view-switch button{display:inline-flex;gap:7px;align-items:center;border:0;border-radius:6px;padding:8px 12px;background:transparent;font-size:14px;color:#6b768c}.idea-view-switch button[aria-pressed=true]{background:#edf0f7;color:#28354d;font-weight:650}.idea-view-switch .icon{width:18px;height:18px}
 .main-discussions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:16px;margin:24px 0}.main-discussions>button{display:flex;align-items:center;gap:12px;min-height:62px;padding:18px 20px;flex:0 0 auto;background:#fff}.main-discussions strong{font-size:17px}.main-discussions>button>.icon:last-child{margin-left:24px}.main-solution-choices{flex:1;min-width:260px;max-width:620px;padding:18px 20px}.main-solution-choices summary{font-size:17px;min-height:24px}.main-solution-choices button{gap:20px;padding:14px;text-align:left;align-items:center;background:#fafbfe}.main-solution-copy{display:grid;gap:6px;min-width:0}.main-solution-copy strong{font-size:15px;font-weight:600;overflow-wrap:anywhere}.main-solution-copy small{font-size:12px;color:#737f94;line-height:1.5;overflow-wrap:anywhere}.main-solution-choices button>.icon{flex:none;width:18px;height:18px}
-.requirement-segment{grid-template-columns:repeat(2,minmax(0,1fr))}.requirement-pill{width:calc((100% - 8px)/2)}
+.scope-dialog .requirement-segment{grid-template-columns:repeat(2,minmax(0,1fr))}.scope-dialog .requirement-pill{width:calc((100% - 8px)/2)}
 .cloud-map-node .node-supports{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #dce1eb;text-align:left;white-space:normal}.cloud-map-node .node-supports-label{font-size:11px;font-weight:650;color:#6b7587}.cloud-map-node .node-support-item{display:grid;gap:6px}.cloud-map-node .node-support-title{font-size:12px;font-weight:550;color:#4d586d;line-height:1.55}.cloud-map-node .node-supports .node-assets{margin-top:0}.cloud-map-node .node-supports .node-asset-quote{font-size:12px}
 /* Sources have a real preview and labeled uses; selection uses the same information. */
 .source-library{max-width:1120px;margin:0 auto}.source-library>header{display:flex;justify-content:space-between;align-items:center;gap:16px}.source-library h2{font-size:24px}.source-library>header>button{display:inline-flex;align-items:center;gap:7px;padding:11px 16px;font-size:14px}.source-search{width:min(100%,440px);margin:24px 0}.source-library-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}.source-library-item{padding:20px;background:#fff;border:1px solid #dde2ec;border-radius:12px;min-width:0}.source-library-item[hidden]{display:none}.source-library-item>header{display:flex;align-items:flex-start;gap:10px}.source-type-icon{width:32px;height:32px;display:grid;place-items:center;background:#f0f3f8;color:#62728d;border-radius:6px;flex:none}.source-type-icon>.icon{width:18px;height:18px}.source-library-item h3{font-size:16px;line-height:1.5;flex:1;overflow-wrap:anywhere;margin:3px 0 0}.source-library-item>header button.text{display:inline-flex;gap:4px;align-items:center;padding:5px 0 5px 8px;font-size:12px;color:#66758e;white-space:nowrap;border:0;background:transparent}.source-library-item>header button .icon{width:15px;height:15px}.source-library-content{margin-top:18px}.source-library-content .material-stack{gap:10px}.source-library-content .material-image img{height:180px;object-fit:contain}.source-library-content .material-view blockquote{padding:10px 14px;background:#f7f8fc;font-size:14px}.source-library-content .material-view p{font-size:14px}.source-library-item>footer{margin-top:18px;padding-top:14px;border-top:1px solid #e7eaf0}.source-library-item h4{font-size:12px;color:#7a8599;font-weight:550;margin-bottom:8px}.source-uses{display:grid;gap:6px;margin:0}.source-uses button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px;border:0;background:#f8f9fc;border-radius:6px;color:#34415a}.source-uses button>span:not(.neighbor-symbol){flex:1;min-width:0;display:grid;gap:3px;font-size:13px;overflow-wrap:anywhere}.source-uses small{font-size:11px;color:#7c879a}.source-uses button>.icon{width:15px;height:15px;flex:none}.source-unused{font-size:12px;color:#8b94a4}.source-library-empty{grid-column:1/-1;text-align:center;padding:70px 20px;color:#8791a5}.source-library-empty>.icon{width:32px;height:32px;margin-bottom:12px}
@@ -2253,7 +2253,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .meeting-workspace .cloud-map{flex:1;height:auto;min-height:0;border:0;border-radius:0}
 .meeting-workspace [data-meeting-workbench-host]:not(:empty){flex:none;max-height:32dvh;overflow:auto}
 .meeting-document-panel{display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff;border-left:1px solid var(--line)}
-.meeting-document-panel [data-meeting-notes-host]{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.meeting-document-panel [data-meeting-notes-host]{flex:1;min-height:0;overflow:auto}
 .meeting-document-panel .meeting-notes{margin:0;border:0;border-radius:0}
 .meeting-document-panel .writing-page{padding:16px 16px 40px 48px}
 .meeting-document-actions{flex:none;display:flex;justify-content:flex-end;margin:0;padding:12px 16px;border-top:1px solid var(--line);background:#fff}
@@ -2318,3 +2318,190 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 :is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label{min-height:38px}
 :is(.meeting-proposal,.meeting-selection-tools) .decision-toggle label span{color:inherit}
 @media(max-width:800px){.meeting-proposal .decision-toggle label{min-height:42px}}
+
+/* 기록에서 노드 (nodify test MVP) */
+.nodify-host{flex:1;min-height:0;overflow:auto;padding:56px 20px 24px}
+.nodify-start{display:grid;grid-template-columns:minmax(0,640px) minmax(220px,300px);gap:24px;align-items:start;max-width:1000px;margin:0 auto}
+.nodify-form{display:grid;gap:14px}
+.nodify-field{display:grid;gap:6px;font-weight:600}
+.nodify-field input,.nodify-field textarea{font:inherit;font-weight:400;padding:10px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;background:#fff}
+.nodify-field textarea{min-height:280px;resize:vertical;line-height:1.55}
+.nodify-choice{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:0}
+.nodify-choice legend{font-weight:600;margin-bottom:6px;width:100%}
+.nodify-choice label{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;cursor:pointer;background:#fff}
+.nodify-choice label:has(input:checked){border-color:#2f6fdd;color:#1f4fb0;font-weight:600}
+.nodify-choice input{margin:0;width:auto;flex:none}.nodify-choice label span{white-space:nowrap}
+.nodify-form-actions{display:flex;align-items:center;gap:12px}
+.nodify-form-actions>span{color:#6b7280;font-size:13px;margin-left:auto}
+.nodify-file{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;cursor:pointer;background:#fff}
+.nodify-file input{display:none}
+.nodify-note{color:#6b7280;font-size:13px;margin:0}
+.nodify-error{color:#b91c1c;margin:0}
+.nodify-empty{color:#6b7280}
+.nodify-runs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.nodify-runs button{width:100%;text-align:left;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;background:#fff;cursor:pointer}
+.nodify-runs span{color:#6b7280;font-size:12px}
+.nodify-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:16px}
+.nodify-head h3{margin:0}
+.nodify-head p{margin:2px 0 0;color:#6b7280;font-size:13px}
+.nodify-head>button{padding:7px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;background:#fff;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.nodify-tabs{display:flex;gap:4px;margin-left:auto}
+.nodify-tabs button{padding:7px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;background:#fff;cursor:pointer}
+.nodify-tabs button[aria-selected="true"]{border-color:#111827;font-weight:700}
+.nodify-graph{position:relative;display:flex;gap:28px;align-items:flex-start;overflow:auto;padding:8px 4px 24px}
+.nodify-graph>svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.nodify-graph path{fill:none;stroke:#9aa4b2;stroke-width:1.5}
+.nodify-graph path.is-focus{stroke:#111827;stroke-width:2.2}
+.nodify-graph path.is-dim{opacity:.15}
+#nodify-arrow path{fill:#9aa4b2}
+.nodify-col{display:grid;gap:10px;width:230px;flex:0 0 230px;position:relative}
+.nodify-col h4,.nodify-loose h4{margin:0 0 2px;display:flex;align-items:center;gap:6px;font-size:13px}
+.nodify-col h4 i,.nodify-type i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.nodify-node{background:#fff;border:1px solid var(--line,#d5d9e0);border-radius:10px;position:relative}
+.nodify-node.is-focus{border-color:#111827;box-shadow:0 0 0 2px #11182722}
+.nodify-node>button{all:unset;display:grid;gap:6px;padding:10px 12px;cursor:pointer;width:calc(100% - 24px)}
+.nodify-node p{margin:0;line-height:1.45;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.nodify-node.state-버림 p,.nodify-node.state-바뀜 p{text-decoration:line-through;color:#6b7280}
+.nodify-type{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#374151}
+.nodify-state{position:absolute;right:10px;top:10px;display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#6b7280}
+.nodify-state i{width:10px;height:10px;border-radius:50%;border:1.5px solid currentColor;box-sizing:border-box}
+.nodify-state.s-확정{color:#15803d}.nodify-state.s-확정 i{background:currentColor}
+.nodify-state.s-바뀜{color:#ca8a04}.nodify-state.s-바뀜 i{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.nodify-state.s-버림{color:#6b7280}.nodify-state.s-버림 i{border-style:dashed}
+.nodify-node details{border-top:1px solid #eef0f3;padding:6px 12px 8px;font-size:13px}
+.nodify-node summary{cursor:pointer;color:#374151}
+.nodify-node ul,.nodify-loose ul{margin:6px 0 0;padding-left:16px;display:grid;gap:4px}
+.nodify-loose{margin-top:16px;max-width:900px;font-size:14px}
+.nodify-text-view pre{white-space:pre-wrap;word-break:break-word;font:inherit;line-height:1.9;background:#fff;border:1px solid var(--line,#d5d9e0);border-radius:10px;padding:16px;max-width:900px}
+.nodify-text-view mark{background:none;border-bottom:2.5px solid var(--c);padding:0 1px}
+.nodify-text-view mark sup{color:var(--c);font-size:10px;font-weight:700;margin-right:2px}
+.nodify-legend{color:#6b7280;font-size:13px}
+.nodify-map ul{list-style:none;padding:0;margin:0;display:grid;gap:8px;max-width:900px}
+.nodify-map li{background:#fff;border:1px solid var(--line,#d5d9e0);border-radius:10px;padding:10px 12px;display:grid;gap:4px}
+.nodify-map li p{margin:0}
+.nodify-map li b{font-size:13px}
+.nodify-map li.p-drop b,.nodify-map li.p-replace b{color:#b91c1c}
+.nodify-map li.p-update b{color:#ca8a04}
+.nodify-map li.p-same b{color:#15803d}
+.nodify-map blockquote{margin:0;padding-left:10px;border-left:2px solid #d5d9e0;color:#4b5563;font-size:13px}
+@media (max-width:760px){.nodify-start{grid-template-columns:1fr}.nodify-host{padding:56px 12px 16px}}
+.nodify-state.s-열림{color:#c2410c}.nodify-state.s-열림 i{border-width:2px}
+.nodify-follow li button{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:center;font-weight:600}
+.nodify-follow li p{margin:2px 0 0}
+.scope-more>summary{cursor:pointer;padding:16px 0;font-size:14px;font-weight:600;color:#3d4a63;border-bottom:1px solid var(--line)}
+.meeting-nodify{margin:16px 0;border:1px solid var(--line);border-radius:12px;background:#fff}.meeting-nodify>summary{cursor:pointer;display:flex;align-items:center;gap:8px;padding:14px 16px;font-weight:650}.meeting-nodify>p{margin:0 16px 8px;font-size:13px;color:var(--muted)}.meeting-nodify>.nodify-host{padding:0 16px 16px}
+.nodify-pick{display:flex;align-items:center;gap:6px;padding:8px 12px;border-top:1px solid #eef0f3;font-size:13px;font-weight:600;cursor:pointer}.nodify-pick input{margin:0;width:auto}
+.nodify-graph-map{height:440px;min-height:0;cursor:grab;border:1px solid var(--line);border-radius:12px}
+.nodify-graph-map .cloud-map-node>p{margin:8px 14px 10px;font-size:14px;line-height:1.5}
+.nodify-card-note{display:block;margin:0 14px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+.nodify-graph-map .cloud-map-node details{margin:0 14px 10px;font-size:12px}
+/* 기록에서 판단 찾기: the same controls as the rest of the app (D234 follow-up). */
+.nodify-form{gap:18px}
+.nodify-label{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.nodify-row{display:grid;gap:6px;justify-items:start}
+.nodify-toggle{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#eef0f4}
+.nodify-toggle button{margin:0;min-height:0;padding:7px 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:14px;font-weight:600;box-shadow:none;white-space:nowrap}
+.nodify-toggle button[aria-checked="true"]{background:#fff;color:var(--text,#1f2937);box-shadow:0 1px 2px rgba(15,23,42,.12)}
+.nodify-status{display:flex;align-items:center;gap:8px;margin:-8px 0 0;font-size:13px;color:var(--muted)}
+.nodify-status i{flex:none;width:10px;height:10px;border-radius:50%;border:2px solid #9aa3b2;box-sizing:border-box}
+.nodify-status.is-ready i{border-color:#16a34a;background:#16a34a}
+.nodify-status.is-starting i{border-color:#d97706;background:linear-gradient(90deg,#d97706 50%,transparent 50%)}
+.nodify-status.is-missing i{border-style:dashed}
+.nodify-form .document-writer{border:1px solid var(--line);border-radius:10px;background:#fff;min-height:240px}
+.nodify-form .document-writer .writing-page{padding:14px 16px 24px 56px}
+.nodify-runs button{justify-items:start;justify-content:start;align-content:start;text-align:left}
+.nodify-runs b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.nodify-start aside h3{margin:0 0 4px;font-size:15px}.nodify-start aside .nodify-note{margin:0 0 10px}
+.nodify-toggle-note{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.nodify-file:disabled{opacity:.5;cursor:default}
+.minutes-nodified ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}.minutes-nodified b{font-weight:600;margin-right:4px}
+/* 회의 문서: the writer fills the panel, so a press anywhere under the text opens a new block (not only inside the text's own height). */
+.meeting-document-panel .meeting-notes{min-height:100%;display:flex;flex-direction:column}
+.meeting-document-panel .meeting-notes>.document-writer{flex:1;display:flex;flex-direction:column}
+.meeting-document-panel .meeting-notes .writing-page{flex:1}
+/* 회의 기록 (wrap-up): a section at the 회의 마무리 level, not a fold. */
+.meeting-records{margin:28px 0 8px;padding-top:24px;border-top:1px solid var(--line)}.meeting-records>h3{font-size:22px;margin:0 0 16px}
+.meeting-records>.nodify-host{padding:0}
+.nodify-text{display:grid;gap:6px;border-radius:12px}.nodify-text .document-writer{font-weight:400}
+.nodify-text.is-dropping .document-writer{outline:2px dashed #2f6fdd;outline-offset:2px}
+.nodify-form-actions{flex-wrap:wrap}.nodify-form-actions>*{white-space:nowrap}
+.nodify-toggle{position:relative}.nodify-toggle button[aria-checked="true"]{background:transparent;box-shadow:none}
+.nodify-toggle button{position:relative;z-index:1;transition:color .2s}
+.nodify-toggle-pill{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.12);transition:transform .28s cubic-bezier(.22,.68,0,1),width .28s cubic-bezier(.22,.68,0,1)}
+@media(prefers-reduced-motion:reduce){.nodify-toggle-pill{transition:none}}
+.nodify-form-actions>button.nodify-file{margin:0;font:inherit;min-height:0}
+/* 글: where the text comes from sits above the box, the count and the run button below it on the right. */
+.nodify-text-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.nodify-sources{display:flex;gap:6px;flex-wrap:wrap}
+.nodify-source{display:inline-flex;align-items:center;gap:5px;margin:0;min-height:0;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text,#25304a);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;box-shadow:none}
+.nodify-source .icon{width:15px;height:15px}.nodify-source input{display:none}.nodify-source:hover{background:#f5f7fa}
+.nodify-form .nodify-form-actions{justify-content:flex-end;flex-wrap:nowrap;margin-top:-6px}.nodify-form .nodify-form-actions>span{margin-left:0}
+.nodify-form .nodify-sources .nodify-source{min-height:0;height:30px;padding:0 10px}
+.nodify-sources{align-items:center}.nodify-text-head .nodify-label{margin:0;line-height:30px}.nodify-sources .nodify-source{vertical-align:middle;line-height:1;box-sizing:border-box}.nodify-text .document-writer{margin-top:0}
+.nodify-form .nodify-sources label.nodify-source{display:inline-flex;margin:0}
+.nodify-toast{position:fixed;left:50%;bottom:28px;z-index:1000;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);padding:11px 16px;border-radius:10px;background:#1f2937;color:#fff;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(15,23,42,.22);animation:nodify-toast-in .22s ease-out}
+.nodify-toast::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#4ade80}.nodify-toast.is-empty::before{background:#fbbf24}
+.nodify-toast.is-leaving{opacity:0;transform:translate(-50%,6px);transition:opacity .25s,transform .25s}
+@keyframes nodify-toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.nodify-toast{animation:none}.nodify-toast.is-leaving{transition:none}}
+.nodify-toast{width:max-content}
+@keyframes nodify-toast-in{from{transform:translate(-50%,10px)}to{transform:translateX(-50%)}}
+/* Toast as an app card: white, line border, the app's icon, not a dark pill with a dot. */
+.nodify-toast{background:#fff;color:var(--text,#25304a);border:1px solid var(--line);box-shadow:0 10px 30px rgba(15,23,42,.14);font-weight:500}
+.nodify-toast::before{content:none}.nodify-toast .icon{flex:none;width:18px;height:18px}
+.nodify-toast.is-done .icon{color:#15834d}.nodify-toast.is-empty .icon{color:#b45309}
+/* 파일 올리기 with a caret for other sources (노션). */
+.nodify-split{position:relative;display:inline-flex}
+.nodify-form .nodify-split>.nodify-source:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.nodify-form .nodify-sources .nodify-caret{width:28px;padding:0;justify-content:center;border-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
+.nodify-caret .icon{width:14px;height:14px}.nodify-caret[aria-expanded="true"] .icon{transform:rotate(180deg)}
+.nodify-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:180px;padding:4px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.14)}
+.nodify-menu button{display:flex;align-items:center;gap:8px;width:100%;margin:0;min-height:0;padding:8px 10px;border:0;border-radius:7px;background:transparent;font:inherit;font-size:13px;text-align:left;box-shadow:none}
+.nodify-menu button:hover{background:#f3f5f9}.nodify-menu .icon,.nodify-menu svg{width:16px;height:16px}
+/* 정리하는 중: a grey canvas; each judgment fades in as the server finds it. */
+.nodify-graph-map.is-loading{background:#eceef2;background-image:radial-gradient(#d5d9e1 1px,transparent 1px);background-size:20px 20px}
+.nodify-graph-map .cloud-map-node.is-arriving{animation:nodify-arrive .45s cubic-bezier(.22,.68,0,1) both}
+@keyframes nodify-arrive{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.nodify-progress{display:flex;align-items:center;gap:8px}.nodify-progress i{flex:none;width:14px;height:14px;border:2px solid #c7cdd8;border-top-color:#4f5fd6;border-radius:50%;animation:nodify-spin .8s linear infinite}
+@keyframes nodify-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.nodify-graph-map .cloud-map-node.is-arriving{animation:none}.nodify-progress i{animation:none}}
+/* A picked judgment keeps its type icon; the check sits on the right of the card. */
+.nodify-check{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:22px;height:22px;border:1.5px solid #c7cdd8;border-radius:50%;background:#fff;color:transparent}
+.nodify-check .icon{width:14px;height:14px}
+.nodify-graph-map .cloud-map-node.is-picked .nodify-check{border-color:#0d99ff;background:#0d99ff;color:#fff}
+.nodify-graph-map .cloud-map-node.preview-pick.is-picked{outline:2px solid #0d99ff;outline-offset:1px}
+/* 논의 n ›: opens the rows under the map, the map itself does not move. */
+.nodify-talk{display:inline-flex;align-items:center;gap:4px;margin:0 14px 10px;min-height:0;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--muted);font:inherit;font-size:12px;box-shadow:none}
+.nodify-talk .icon{width:12px;height:12px;transition:transform .2s}.nodify-talk[aria-expanded="true"]{color:var(--text,#25304a);border-color:#9aa3b2}.nodify-talk[aria-expanded="true"] .icon{transform:rotate(90deg)}
+.nodify-talk-panel{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.nodify-talk-panel h4{margin:0 0 8px;font-size:14px}.nodify-talk-panel ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}.nodify-talk-panel b{margin-right:6px}
+.nodify-text-view{display:block}.nodify-text-view .nodify-legend{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.nodify-graph-map .cloud-map-node>p.is-editing{outline:2px solid #0d99ff;outline-offset:2px;border-radius:4px;background:#fff;cursor:text}
+/* 회의 기록 result: header, 노드/원문 toggle, groups over the idea map. */
+.nodify .nodify-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 14px}
+.nodify-head-title h3{margin:0;font-size:17px}.nodify-head-title p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.nodify-head-side{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nodify-again{display:inline-flex;align-items:center;gap:4px;margin:0;min-height:0;padding:4px 6px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;box-shadow:none}
+.nodify-again:hover{color:var(--text,#25304a)}.nodify-again .icon{width:14px;height:14px}
+.nodify-groups{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:thin}
+.nodify-groups button{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:260px;margin:0;min-height:0;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--muted);font:inherit;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
+.nodify-groups button b{font-weight:650;color:var(--text,#25304a)}.nodify-groups button[aria-selected="true"]{border-color:#25304a;color:var(--text,#25304a)}
+.nodify-group-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#16a34a;color:#fff;font-size:11px;font-weight:700}
+.nodify-anchor{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}.nodify-anchor>span{color:var(--muted);margin-right:2px}
+.nodify-anchor button{margin:0;min-height:0;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text,#25304a);font:inherit;font-size:13px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
+.nodify-anchor button[aria-checked="true"]{border-color:#0d99ff;background:#eaf5ff;color:#0b5cad;font-weight:600}
+/* A found card: its top picks it (hover shows that), its text opens the editor. */
+.nodify-graph-map .nodify-found .nodify-card-head{cursor:pointer;transition:filter .15s}
+.nodify-graph-map .nodify-found.preview-pick .nodify-card-head:hover{filter:brightness(.95)}
+.nodify-graph-map .nodify-found.preview-pick{opacity:1}
+.nodify-graph-map .nodify-found.preview-pick>p{cursor:text}
+.nodify-check{border:1.5px solid #c3c9d4;background:#fff;color:#c3c9d4;transition:background .15s,border-color .15s,color .15s}
+.nodify-graph-map .nodify-found.preview-pick .nodify-card-head:hover .nodify-check{border-color:#16a34a;color:#16a34a}
+.nodify-graph-map .cloud-map-node.is-picked .nodify-check{border-color:#16a34a;background:#16a34a;color:#fff}
+.nodify-graph-map .cloud-map-node.preview-pick.is-picked{outline:2px solid #0d99ff;outline-offset:1px}
+.nodify-graph-map .cloud-map-node.is-elsewhere{opacity:.55}
+.nodify-graph-map .nodify-base{opacity:.9}
+.nodify-graph-map .is-editing-card .document-writer{margin:6px 10px 10px;border:1px solid #0d99ff;border-radius:8px}.nodify-graph-map .is-editing-card .writing-page{padding:8px 10px 10px 40px;min-height:0}
+.nodify-status-line{margin:8px 0 0;font-size:13px;color:var(--muted)}.nodify-status-line b{color:#15834d;font-weight:650}
+.nodify-graph-map+.nodify-progress,.nodify-progress{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.nodify>.nodify-again{margin:0 0 6px -6px}

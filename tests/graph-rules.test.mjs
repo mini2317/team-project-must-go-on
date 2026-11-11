@@ -26,20 +26,15 @@ test('the server check refuses plans that break the type order or fill a slot th
   assert.ok(!checkPlan(model,null));
 });
 
-test('a 해결법 can lead to a new 문제 that grows its own chain, without loops',()=>{
-  const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('i','importance','결정이 늦어진다'),node('s','solution','투표로 정한다'),node('e','effect','결정이 빨라진다'),node('q','problem','투표를 안 하는 사람이 생긴다')],
-    edges:[{from:'i',to:'p'},{from:'p',to:'s'},{from:'s',to:'e'}]};
-  assert.deepEqual(nextRoles('solution'),['problem','mechanism','technology','difference','effect','benefit']);
-  const plan=additionPlan(two,{mode:'append',from:'s',role:'problem'});
-  assert.deepEqual(plan,{drafts:[{role:'problem',from:['s'],to:[]}],gap:{role:'solution',from:['draft:0'],to:[]}},'the new problem leaves its solution slot');
-  assert.ok(checkPlan(two,plan));
-  assert.equal(draftPrompt(two,plan,0).text,'‘{solution}’라는 방법을 쓰면 새로 생기는 문제는 무엇인가요?');assert.equal(draftPrompt(two,plan,0).values.solution,'투표로 정한다');
-  const direct=linkPlan(two,'s','q');assert.deepEqual([direct.start.id,direct.end.id,direct.roles],['s','q',[]],'from a 해결법, an unlinked 문제 is linked directly');
-  const chain=linkPlan(two,'q','s');assert.deepEqual([chain.start.id,chain.end.id,chain.roles],['q','s',[]],'from a 문제, a 해결법 is still reached through its 불편');
-  assert.equal(linkPlan(two,'s','p'),null,'a 해결법 never links back to the 문제 it came from');
-  const linked={...two,edges:[...two.edges,{from:'s',to:'q'}]};assert.ok(reaches(linked,'p','q'));
-  assert.equal(linkPlan(linked,'q','p')?.roles.length,undefined,'no link from the new 문제 back up its source chain');
-  assert.ok(!retargetable(linked,{from:'p',to:'s'},'to','q'),'moving a link must not close a loop');
+test('v6 links: 만들 것 grows 기능 and 작동 방식, a problem found while building is 만들다 생긴 문제, never a loop',()=>{
+  const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('s','solution','투표 앱'),node('f','feature','투표를 연다'),node('m','mechanism','마감 시간에 자동으로 닫는다'),node('x','issue','알림이 늦게 간다')],
+    edges:[{from:'p',to:'s'},{from:'s',to:'f'},{from:'f',to:'m'}]};
+  assert.deepEqual(nextRoles('solution'),['feature','difference','effect','feasibility','mechanism']);
+  assert.ok(!nextRoles('solution').includes('problem'),'a 만들 것 no longer leads to a new 불편 (v6 uses 만들다 생긴 문제)');
+  const plan=additionPlan(two,{mode:'append',from:'m',role:'issue'});
+  assert.ok(checkPlan(two,plan));assert.equal(plan.drafts[0].role,'issue');assert.deepEqual(plan.drafts[0].from,['m']);
+  const direct=linkPlan(two,'m','x');assert.deepEqual([direct.start.id,direct.end.id,direct.roles],['m','x',[]],'작동 방식 → 만들다 생긴 문제 links directly');
+  assert.equal(linkPlan(two,'f','s'),null,'a 기능 never links back to the 만들 것 it came from');
 });
 
 test('agenda recommendation actually evaluates graph rules instead of only exporting their helpers',async()=>{
@@ -54,9 +49,10 @@ test('shape rules ignore unrelated branches and refuse ambiguous matching neighb
  assert.equal(match(graph,rule('bridge'),graph.nodes[3]).bound.problem.id,'p');
  graph.nodes.push(node('p2','problem','다른 문제'));graph.edges.push({from:'p2',to:'s'});assert.equal(match(graph,rule('bridge'),graph.nodes[3]),null);
 });
-test('새롭게 제공하는 가치 and 차별점 can be linked by hand in either direction, but never grow from each other in forms',async()=>{
- const {linkPlan,nextRoles}=await import('../functions/graph-rules.mjs'),{claimOf,CLAIMS}=await import('../functions/project-types.mjs');
- const model={nodes:[node('c','contribution','a'),node('d','difference','b')],edges:[]};
- assert.ok(linkPlan(model,'c','d'));assert.ok(linkPlan(model,'d','c'));assert.ok(!nextRoles('contribution').includes('difference'));
- assert.deepEqual(CLAIMS.map(c=>c.id),['problem','mechanism','difference','feasibility','evaluation']);assert.equal(claimOf('contribution').id,'difference');assert.equal(claimOf('flow'),null);
+test('retired roles stay readable but are never offered to grow; every v6 type belongs to a claim',async()=>{
+ const {NODE_TYPES,claimOf}=await import('../functions/project-types.mjs');
+ for(const r of ['importance','reality','benefit','technologyReason','flow','dataPlan','contribution','criterion']){assert.ok(NODE_TYPES.nodes[r]?.retired,r);assert.deepEqual(NODE_TYPES.nodes[r].next,[]);}
+ for(const n of Object.values(NODE_TYPES.nodes))for(const r of n.next||[])assert.ok(!NODE_TYPES.nodes[r].retired,`${n.role} → ${r}`);
+ assert.deepEqual(['feature','rule','issue'].map(r=>NODE_TYPES.nodes[r].label),['기능','규칙','만들다 생긴 문제']);
+ for(const r of ['audience','problem','difference','solution','feature','mechanism','technology','rule','effect','feasibility','verification','result','issue'])assert.ok(claimOf(r),r);
 });

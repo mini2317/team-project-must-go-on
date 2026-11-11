@@ -19,5 +19,7 @@
   "placement": {},
   "attachesTo": [
     "problem"
-  ]
+  ],
+  "next": [],
+  "retired": true
 }

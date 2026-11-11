@@ -1,10 +1,12 @@
 {
   "role": "effect",
-  "about": "문제가 해결되었을 때 원하는 변화. 해결법이 사용자에게 주는 변화는 제공하는 변화(benefit)로 따로 적는다. 기대하는 변화와 실제 검증 결과는 구분한다.",
-  "label": "기대효과",
+  "about": "만든 것으로 누구에게 무엇이 좋아지는지다. 목표를 포함한다.",
+  "label": "좋아지는 것",
   "relation": "expects_effect",
   "step": 3,
-  "next": [],
+  "next": [
+    "verification"
+  ],
   "icon": "check",
   "colors": {
     "head": "#dde8ff",

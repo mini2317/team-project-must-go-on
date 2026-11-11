@@ -44,22 +44,22 @@
     },
     {
       "id": "solution-detail",
-      "title": "해결법 구체화",
+      "title": "만들 것 구체화",
       "topology": "solution-details-v2",
       "anchorRole": "solution",
       "roles": [
+        "feature",
         "mechanism",
         "technology",
-        "technologyReason",
-        "difference",
-        "benefit"
+        "rule",
+        "difference"
       ],
       "modes": {
+        "feature": "required",
         "mechanism": "optional",
-        "technology": "required",
-        "technologyReason": "optional",
-        "difference": "optional",
-        "benefit": "optional"
+        "technology": "optional",
+        "rule": "optional",
+        "difference": "optional"
       },
       "prompts": {},
       "icon": "solution",
@@ -78,20 +78,18 @@
           "constraints"
         ]
       },
-      "outcome": "해결 원리와 구현 방식",
-      "question": "이 해결법은 문제를 어떻게 해결하고, 어떻게 구현할까요?"
+      "outcome": "기능과 작동 방식",
+      "question": "만들 것은 어떤 기능을 주고, 안에서 어떻게 돌아갈까요?"
     }
   ],
   "validation": {
     "topology": "verification-v1",
     "roles": [
       "verification",
-      "criterion",
       "result"
     ],
     "modes": {
       "verification": "required",
-      "criterion": "required",
       "result": "optional"
     },
     "targets": {
@@ -99,17 +97,29 @@
         "title": "문제의 실재성 확인",
         "question": "이 문제가 실제로 있는지 어떻게 확인할까요?"
       },
+      "feature": {
+        "title": "기능 확인하기",
+        "question": "이 기능이 되는지 어떻게 확인할까요?"
+      },
+      "mechanism": {
+        "title": "작동 방식 확인하기",
+        "question": "이렇게 돌아가는지 어떻게 확인할까요?"
+      },
       "effect": {
-        "title": "효과 검증 방법 정하기",
-        "question": "기대하는 변화를 어떻게 측정할까요?"
+        "title": "좋아지는 것 확인하기",
+        "question": "좋아지는 것이 이뤄졌는지 어떻게 확인할까요?"
+      },
+      "rule": {
+        "title": "규칙 지켰는지 확인하기",
+        "question": "이 규칙을 지켰는지 어떻게 확인할까요?"
+      },
+      "issue": {
+        "title": "문제가 풀렸는지 확인하기",
+        "question": "이 문제가 풀렸는지 어떻게 확인할까요?"
       },
       "technology": {
         "title": "기술 가능성 확인",
         "question": "주어진 조건에서 이 기술을 구현할 수 있는지 어떻게 확인할까요?"
-      },
-      "benefit": {
-        "title": "제공하는 변화 확인하기",
-        "question": "사용자에게 제공하는 변화를 무엇으로 확인하고 비교할까요?"
       }
     },
     "icon": "check",
@@ -246,7 +256,10 @@
         "difference",
         "flow",
         "dataPlan",
-        "contribution"
+        "contribution",
+        "feature",
+        "rule",
+        "issue"
       ],
       "words": "기술|구현|구조|아키텍처|흐름|기능|차별",
       "meaning": "how it is built: technology, features, or how it differs"
@@ -430,7 +443,9 @@
         "solution",
         "mechanism",
         "benefit",
-        "effect"
+        "effect",
+        "feature",
+        "rule"
       ],
       "sessions": [
         "문제정의",
@@ -486,7 +501,8 @@
       "roles": [
         "verification",
         "criterion",
-        "result"
+        "result",
+        "issue"
       ],
       "sessions": [
         "검증"

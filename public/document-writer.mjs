@@ -43,7 +43,12 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
    if(tr.docChanged&&max>=0&&value.length>max&&value.length>=serializeDocument(view.state.doc).length&&!view.composing){status.textContent=t('{n}자 이내로 적어 주세요.',{n:max});status.hidden=false;view.updateState(view.state);return;}
    view.updateState(next);if(value.length<=max||max<0){if(!view.composing)validState=next;status.hidden=true;if(tr.docChanged)save();}update();
   }
-  view=new EditorView(host,{state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'),t('제목'))}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),...Object.fromEntries([...area.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value])),'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
+  // Pasted plain text that reads as Markdown (headings, lists, quotes, bold, code fences) becomes those blocks, as when it is typed.
+  // Rich HTML from another page keeps the browser's own paste.
+  const pasteMarkdown=(v,event)=>{const data=event.clipboardData;if(!data||data.types.includes('text/html')||!editable())return false;const text=data.getData('text/plain');
+   if(!/(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*\n]+\*\*/.test(text))return false;
+   const doc=parseDocument(text);v.dispatch(v.state.tr.replaceSelection(doc.slice(0,doc.content.size)).scrollIntoView());return true;};
+  view=new EditorView(host,{handlePaste:pasteMarkdown,state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'),t('제목'))}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),...Object.fromEntries([...area.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value])),'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
    if(menu.hidden||view.composing)return false;
    if(e.key==='Escape'){e.preventDefault();close();return true;}
    if(e.key==='ArrowDown'){e.preventDefault();menu.querySelector('button:not(:disabled)')?.focus();return true;}

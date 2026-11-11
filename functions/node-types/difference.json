@@ -1,7 +1,7 @@
 {
   "role": "difference",
-  "about": "비교 대상과 사용자가 얻는 차이를 적어 주세요.",
-  "label": "차별점",
+  "about": "이미 있는 서비스나 방식과 다른 점이다.",
+  "label": "기존과 다른 점",
   "relation": "differentiates",
   "next": [],
   "icon": "branch",

@@ -17,5 +17,6 @@
     "source",
     "edit"
   ],
-  "placement": {}
+  "placement": {},
+  "retired": true
 }

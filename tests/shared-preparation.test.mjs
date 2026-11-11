@@ -14,8 +14,10 @@ test('shared drafts merge disjoint fields but overlapping text and ordered lists
  assert.deepEqual(mergeDraft(base,mine,theirs,'local').value,{fields:{technology:'새 기술',effect:'새 효과'},materials:[]});assert.equal(mergeDraft(base,mine,theirs,'remote').value.fields.technology,'다른 기술');
  assert.equal(mergeDraft({ids:['a']},{ids:['a','b']},{ids:['c','a']}).conflict,true);assert.deepEqual(base.fields,{technology:'기술',effect:'효과'});
 });
+// An elaboration card stored before the v6 node types (2026-11-10): these tests cover how a shared preparation saves and starts.
+const legacyElaboration=card=>({...card,roles:['mechanism','technology','technologyReason','difference','benefit'],modes:{mechanism:'optional',technology:'required',technologyReason:'optional',difference:'optional',benefit:'optional'}});
 function fixture(){
- const d=formDraft();Object.assign(d.fields,{problem:'결정을 놓친다',solution:'결정을 공유한다',effect:'놓치는 내용이 줄어든다'});d.stage='ready';const f=formSubmission(d),mapping={id:'original',uid:'owner',revision:1,content:f.answer,preparation:f.preparation,decision:{status:'accepted'}},agenda=agendaCards({schema:'purpose-v1',sharedMappings:[mapping],answers:[]},'problem-solving').find(c=>c.definitionId==='solution-detail'),id='a'.repeat(32),roundId='b'.repeat(24);
+ const d=formDraft();Object.assign(d.fields,{problem:'결정을 놓친다',solution:'결정을 공유한다',effect:'놓치는 내용이 줄어든다'});d.stage='ready';const f=formSubmission(d),mapping={id:'original',uid:'owner',revision:1,content:f.answer,preparation:f.preparation,decision:{status:'accepted'}},agenda=legacyElaboration(agendaCards({schema:'purpose-v1',sharedMappings:[mapping],answers:[]},'problem-solving').find(c=>c.definitionId==='solution-detail')),id='a'.repeat(32),roundId='b'.repeat(24);
  const project={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',openingSharedMappings:{original:mapping},openingRoundId:roundId,openingAgenda:agenda,openingAgendas:[agenda],openingRequirements:{items:agendaModes(agenda),revision:1,startedAt:1},openingAnswers:{owner:{agendaId:'old-private',content:'공유하지 않은 원문',revision:1}},accessRevision:0};
  const data=new Map([[`tmgo_projects/${id}`,project],...['owner','member','outsider'].map(uid=>['tmgo_profiles/'+uid,{name:uid,email:uid+'@example.test',completedAt:1,visibility:{name:true,email:false,github:false,phone:false}}])]);
  const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))})}),db={doc,getAll:async(...refs)=>Promise.all(refs.map(r=>r.get())),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
@@ -69,7 +71,7 @@ test('a disposed shared editor does not erase the next editor cache when its in-
 });
 
 test('verification scope is owner/revision checked, survives queueing and drives required preparation',async()=>{
- const f=fixture(),opening=(await f.call('owner','projects.get',{projectId:f.id})).opening,card=agendaCards(opening,'problem-solving').find(c=>c.definitionId==='verification'),modes={verification:'required',criterion:'optional',result:'required'};
+ const f=fixture(),opening=(await f.call('owner','projects.get',{projectId:f.id})).opening,card=agendaCards(opening,'problem-solving').find(c=>c.definitionId==='verification'),modes={verification:'required',result:'required'};
  const input={projectId:f.id,cardId:card.id,expectedRevision:0,modes};
  await assert.rejects(f.call('owner','agendas.scope',{...input,modes:{...modes,verification:'optional'}}),/첫 질문/);
  const scoped=await f.call('owner','agendas.scope',input);assert.deepEqual(scoped.plan.scopes[card.id],modes);await assert.rejects(f.call('owner','agendas.scope',input),/바뀌/);

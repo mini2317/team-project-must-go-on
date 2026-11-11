@@ -1,6 +1,6 @@
 import {isDiscussion,discussionMarkdown} from '../functions/discussion-results.mjs';
 import {nodeProse,nodeTitle} from './node-preview.mjs';
-import {isSolutionTopology} from '../functions/project-types.mjs';
+import {isSolutionTopology,NODE_TYPES} from '../functions/project-types.mjs';
 import {EVIDENCE_TYPES} from '../functions/evidence-types.mjs';
 import {nodeText,nodeDescription,renderNodeAssets,renderNodeContent,renderNodeDocument} from './preparation-form.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
@@ -65,6 +65,7 @@ export function meetingMarkdown(meeting,history,{members=[],t,dateLabel,timeLabe
     const gaps=nodes.filter(n=>n.temporary);if(gaps.length)out.push('',`### ${t('비어 있는 칸')}`,...gaps.map(n=>`- ${label(n)}`));
   }
   if(meeting.document?.trim())out.push('',`## ${t('회의 문서')}`,'',meeting.document.trim());
+  if(meeting.nodified?.nodes?.length)out.push('',`## ${t('회의 기록에서 찾아 넣은 것')}`,...meeting.nodified.nodes.map(n=>`- ${t(roleLabel(n.role))}: ${n.content}`));
   return out.join('\n')+'\n';
 }
 
@@ -95,7 +96,7 @@ export function historyGraph(meeting,history=[]){
 // A finished meeting is one sheet: a heading with the tally, then the same record as a node map or as minutes.
 // Changes made on the map outside meetings (nodes added, edited or removed, links added, cut or moved).
 // They are grouped by the meetings between them, so each group sits in the timeline where it happened.
-const roleLabel=role=>({problem:'해결하려는 문제',importance:'해결이 필요한 이유',solution:'해결법',effect:'기대효과',evidence:'자료'})[role]||role;
+const roleLabel=role=>NODE_TYPES.nodes[role]?.label||role;
 // Korean particle after a word: 을/를, 와/과 depend on whether the last syllable has a final consonant.
 const josa=(word,withFinal,without)=>{const c=String(word).trim().slice(-1).charCodeAt(0);return c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?withFinal:without;};
 // Two texts that keep most of their start and end: a touch-up, not a rewrite.
@@ -164,7 +165,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
       return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc((c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
     }).join('');
     const later=judged.filter(n=>n.decision.status==='deferred');
-    const sharedDoc=!isDiscussion(meeting)&&meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:'';
+    const sharedDoc=(!isDiscussion(meeting)&&meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:'')+(meeting.nodified?.nodes?.length?`<section class="minutes-document minutes-nodified"><h4>${t('회의 기록에서 찾아 넣은 것')}${meeting.nodified.title?` <small>${esc(meeting.nodified.title)}</small>`:''}</h4><ul>${meeting.nodified.nodes.map(n=>`<li><b>${esc(t(roleLabel(n.role)))}</b> ${esc(n.content)}</li>`).join('')}</ul></section>`:'');
     body=`<div class="history-minutes">${isDiscussion(meeting)?`<article class="markdown-body">${renderMarkdown(discussionMarkdown(meeting,t))}</article>`:''}${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
   }else{
     const cards=model.nodes.map(n=>`<button class="cloud-map-node ${n.kind}${n.span?' role-'+n.span.label:n.role?' role-'+n.role:''}${n.decision?' meeting-'+n.decision.status:''}${n.context?' record-context':''}${n.removed?' record-removed':''}" data-cloud-node="${esc(n.id)}" data-workspace-action="history-node" data-id="${esc(n.id)}" aria-pressed="${n.id===selected}"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}${isDiscussion(meeting)||n.temporary||n.kind==='memo'?'':decisionMark(n.decision?.status,t,icon)}</span>${n.temporary?'':`${nodeProse(nodeDescription(n),n.role||n.span?.label,{esc})}${renderNodeAssets(n,{t,esc,icon,compact:true})}`}${n.removed?`<small>${t('회의에서 지움')}</small>`:n.context?`<small>${t('이전 회의의 연결')}</small>`:''}</button>`).join('');

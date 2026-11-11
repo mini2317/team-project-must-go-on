@@ -1,0 +1,26 @@
+{
+  "role": "feature",
+  "about": "사용자가 할 수 있는 일이다.",
+  "label": "기능",
+  "relation": "has_feature",
+  "next": [
+    "mechanism",
+    "effect",
+    "feasibility",
+    "verification",
+    "technology"
+  ],
+  "icon": "checklist",
+  "colors": {
+    "head": "#dcefe9",
+    "ink": "#1f5c4c",
+    "line": "#b3d9cc"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

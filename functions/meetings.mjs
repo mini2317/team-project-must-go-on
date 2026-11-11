@@ -1,5 +1,6 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
+import {nodifyAdditions} from './nodify-map.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
 import {preparationGraph,cardTargets,meetingMappings,memoParents,linkOptions,suggestedLinks} from './preparation-graph.mjs';
 import {error,hash,object,projectId,openingPhase,joined,projectAgendas,queuedPlan,meetingAnswers,projectScope,roundInput,currentQuestion,readyAnswers,belongsTo,meetingTargets,resourceCatalog,projectGraph,meetingSize,mapState} from './workspace-common.mjs';
@@ -9,7 +10,7 @@ export const CARD_DONE=['accepted','alternative','rejected','merged'];
 export const MEETING_ACTIONS=['meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo'];
 export async function meetingAction(action,input,{db,uid}){
  const starting=action==='meetings.start',preparing=action==='meetings.prepare',reviewing=action==='meetings.review',memoAction=action==='meetings.memo';
- object(input,['projectId','expectedRevision','roundId',...(starting?['answerRevisions','scopeRevision','accessRevision','skipUnprepared']:['meetingId']),...(reviewing?['nodeId','status','reason','note','text','remove','misplaced','links','check','mergeIds','unmerge','drop']:memoAction?['parentId','memoId','content']:[])]);
+ object(input,['projectId','expectedRevision','roundId',...(starting?['answerRevisions','scopeRevision','accessRevision','skipUnprepared']:['meetingId']),...(reviewing?['nodeId','status','reason','note','text','remove','misplaced','links','check','mergeIds','unmerge','drop']:memoAction?['parentId','memoId','content']:action==='meetings.finish'?['nodify']:[])]);
  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','회의 버전을 확인해 주세요.');
  const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
  return db.runTransaction(async tx=>{
@@ -17,6 +18,24 @@ export async function meetingAction(action,input,{db,uid}){
    if(project.openingMeeting?.schema==='collaboration-v1'&&project.openingMeeting.phase==='active')error('failed-precondition','공동 논의의 결과 확인에서 마쳐 주세요.');
    roundInput(project,input);const previous=project.openingMeeting,now=Date.now();
    if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의 내용이 바뀌었습니다. 새로고침 후 다시 확인해 주세요.');
+   // 기록에서 찾은 판단 (D234): judgments picked from one nodification run of this project join the map when the meeting
+   // finishes. The run record is read here (reads come before writes); the client only names the run and the picks.
+   let nodified=null,nodifiedRun=null;
+   if(input.nodify!==undefined){
+     object(input.nodify,['runId','picks','edits','anchors']);const {runId,picks,edits={},anchors={}}=input.nodify;
+     if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 판단을 확인해 주세요.');
+     // Texts the team corrected before adding (only for picked judgments, plain text, at most 4,000 characters).
+     if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
+     const run=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!run)error('not-found','노드화 기록이 없어요.');nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
+     if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>m!==null&&!(run.result.clusters||[]).find(x=>x.id===c)?.anchors?.some(a=>a.mapId===m)))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
+     nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,kind=>(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors);
+     if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
+     if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
+     if(Object.keys(project.mapMemos||{}).length+Object.keys(nodified.memos).length>100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
+     const source={nodifyRun:runId};
+     for(const n of Object.values(nodified.nodes))Object.assign(n,{by:uid,createdAt:now,source});
+     for(const m of Object.values(nodified.memos))Object.assign(m,{createdBy:uid,by:uid,updatedAt:now,source});
+   }
    if(starting){
      const agendas=previous?.phase==='completed'?[]:projectAgendas(project);
      if(previous?.phase==='active')error('failed-precondition','준비 상태와 진행 중인 회의를 확인해 주세요.');
@@ -201,11 +220,14 @@ export async function meetingAction(action,input,{db,uid}){
    const usedSources=new Set(sources.filter(s=>s.uses.some(use=>kept(use.nodeId))).map(s=>s.id));meeting.map.resources=Object.fromEntries(Object.entries(resources).filter(([id])=>usedSources.has(id)));
    // The meeting's shared document is kept with its record.
    if(project.meetingNotes?.meetingId===meeting.id&&project.meetingNotes.text.trim())meeting.document=project.meetingNotes.text;
+   // What was picked from a record (D234) stays with the meeting so the 기록 tab can show it.
+   if(nodified)meeting.nodified={...nodifiedRun,nodes:Object.entries(nodified.nodes).map(([id,n])=>({id,role:n.role,content:n.content}))};
    // 회의 작업대 (D227): the scope and comparison stay with the record, and with the node on the map unless the proposal was left out.
    const worked=project.meetingWorkbench?.meetingId===meeting.id?project.meetingWorkbench.nodes:{};if(Object.keys(worked).length)meeting.workbench=worked;
    const workedNodes=Object.entries(worked).filter(([id])=>decisions[id]?.status!=='rejected');
    const rebutted=meeting.candidates.some(c=>c.agenda?.rebuts&&!c.agenda.reviewId&&project.mapRebuttals?.[c.agenda.rebuttalId??c.agenda.targetId]);
    const sharedRevision=(project.openingSharedRevision||0)+1,update={...(rebutted||reviewed?{mapEdits:edits,mapRevision:(project.mapRevision||0)+1}:{}),...(rebutted?{mapRebuttals:rebuttals}:{}),...(reviewed?{mapReviews:reviews,mapRemovals:removals}:{}),...(workedNodes.length?{mapWorkbench:{...project.mapWorkbench,...Object.fromEntries(workedNodes)}}:{}),...(checked?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),openingSharedRevision:sharedRevision,questionSuggestions:null,resources,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},openingSharedMappings:mappings,updatedAt:now};
-   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked||reviewed||workedNodes.length?{map:mapState({...project,...update})}:{}),...(checked?{plan:update.agendaPlan}:{})};
+   if(nodified)Object.assign(update,{mapNodes:{...project.mapNodes,...Object.fromEntries(Object.entries(nodified.nodes).map(([id,n])=>[id,{...n,meetingId:meeting.id}]))},mapMemos:{...project.mapMemos,...nodified.memos},mapRevision:(project.mapRevision||0)+1});
+   meetingSize(project,update);tx.update(ref,update);return {meeting,sharedRevision,resources:resourceCatalog({...published,resources}),sharedMappings:Object.values(mappings),...(rebutted||checked||reviewed||workedNodes.length||nodified?{map:mapState({...project,...update})}:{}),...(checked?{plan:update.agendaPlan}:{})};
  });
 }

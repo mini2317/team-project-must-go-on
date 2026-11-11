@@ -229,7 +229,7 @@ test('a recorded method and criterion stop that target reminder, without coverin
  const o={today:'2026-11-07',map:{nodes:{p:{role:'problem',content:'현장 대기 문제',from:[],to:[]},e:{role:'effect',content:'대기 시간 감소',from:[],to:[]},v:{role:'verification',content:'현장 관찰',from:['p'],to:['k']},k:{role:'criterion',content:'관찰한 대기 사례',from:['v'],to:[]}}}};
  const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p').reviewPrompt,null);assert.equal(cards.find(c=>c.id==='verify:e').reviewPrompt,'evaluation');
  o.map.nodes.v.to=[];o.map.nodes.k.from=['ve'];o.map.nodes.ve={role:'verification',content:'대기 시간을 측정',from:['e'],to:['k']};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:p').reviewPrompt,'field','another claim’s criterion does not cover the problem');
- o.map.nodes.b={role:'benefit',content:'상담 대기 단축',from:[],to:[]};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:b').reviewPrompt,'evaluation');
+ o.map.nodes.b={role:'benefit',content:'상담 대기 단축',from:[],to:[]};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:b'),undefined,'a retired 제공하는 변화 is no longer offered a verification');
 });
 test('capacity answers are short, contextual, member-only and never create nodes or start meetings',async()=>{
  const f=database({mapRevision:1,mapNodes:{s:{role:'solution',content:'사용자 20명 실험',from:[],to:[]}},board:{revision:2,events:[],conditions:[{id:'c',text:'팀원 3명'}]}}),input={projectId:f.id,nodeId:'s',answer:'unknown',expectedRevision:0,mapRevision:1,boardRevision:2},req=(uid='owner',extra={})=>({auth:{uid},data:{action:'agendas.capacity',expectedUid:uid,input:{...input,...extra}}});

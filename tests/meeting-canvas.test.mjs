@@ -56,3 +56,30 @@ test('whole-proposal decisions sit under the proposal and card decisions keep th
  const shared={...candidate,shared:true,agenda:{targetId:'solution'},preparation:{schema:'agenda-form-v1',topology:'solution-details-v2',statement:'기술',spans:[{label:'technology',start:0,end:2}]}},cards=renderMeeting({...ui,meeting:{...m,candidates:[shared],cardDecisions:true},members:[],owner:true,selected:'purpose:p',drafts:{}});
  assert.doesNotMatch(cards.slice(0,cards.indexOf('meeting-board')),/meeting-review/);assert.match(cards.slice(cards.indexOf('meeting-board')),/meeting-selection-tools[\s\S]*card-decision/);
 });
+test('finishing a meeting saves the judgments picked from a nodification run as map nodes and memos (D234)',async()=>{
+ const runId='b'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'},{id:'n2',type:'만들다 생긴 문제',text:'녹음이 길면 느림'}],links:[{from:'n1',to:'n2'}],proposals:[{node:'n1',kind:'add'},{node:'n2',kind:'new-type'}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{},mapRevision:1};
+ const runs={[runId]:run},ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:id=>({get:async()=>({data:()=>runs[id]})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ const finish=nodify=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify},{db,uid:'member'});
+ await assert.rejects(finish({runId:'c'.repeat(24),picks:['n1']}),/기록이 없어요/);
+ await assert.rejects(finish({runId,picks:['x']}),/판단을 확인/);
+ await finish({runId,picks:['n1','n2']});
+ const [[id,node],[,issue]]=Object.entries(p.mapNodes);
+ assert.match(id,/^added:/);assert.equal(node.role,'feature');assert.equal(node.content,'할 일 목록');assert.equal(node.meetingId,m.id);assert.deepEqual(node.source,{nodifyRun:runId});
+ assert.equal(issue.role,'issue');assert.deepEqual(issue.from,[id]);assert.equal(p.mapRevision,2);
+});
+test('a judgment the team corrected before adding is saved with the corrected text; edits only for picked ones (D234)',async()=>{
+ const runId='d'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{},mapRevision:1};
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ const finish=nodify=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify},{db,uid:'member'});
+ await assert.rejects(finish({runId,picks:['n1'],edits:{n2:'다른 것'}}),/고친 글/);
+ await finish({runId,picks:['n1'],edits:{n1:'회의록에서 할 일 목록 만들기'}});
+ assert.equal(Object.values(p.mapNodes)[0].content,'회의록에서 할 일 목록 만들기');
+});

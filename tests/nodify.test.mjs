@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {windows,checkedSpans,relate,mapProposals,meaning} from '../functions/nodify.mjs';
+
+test('windows cover the text on line boundaries', () => {
+  const text = ('가'.repeat(99) + '\n').repeat(80), w = windows(text);
+  assert.equal(w[0][0], 0); assert.equal(w.at(-1)[1], text.length);
+  for (let i = 1; i < w.length; i++) assert.equal(w[i][0], w[i - 1][1]);
+  assert.ok(w.slice(0, -1).every(([, e]) => text[e - 1] === '\n'));
+});
+
+test('only verbatim spans with a known label survive', () => {
+  const r = checkedSpans({spans: [{label: '기능', text: '투표', occurrence: 2}, {label: '기능', text: '없는 말'}, {label: '모름', text: '투표'}]}, '투표 기능, 투표', 100);
+  assert.deepEqual(r.spans, [{label: '기능', text: '투표', start: 107, end: 109}]); assert.equal(r.dropped, 2);
+});
+
+test('discussion rows set the current state and stage 3 turns a dropped judgment into a drop proposal', async () => {
+  const text = '아이디어 4: 게임 만들기\n4는 이제 바로 그냥 나가리고\n아이디어 2: 테스트 생성기\n2번으로 결정!';
+  const at = s => text.indexOf(s), sp = (label, s) => ({label, text: s, start: at(s), end: at(s) + s.length});
+  const spans = [sp('만들 것', '게임 만들기'), sp('버림', '4는 이제 바로 그냥 나가리고'), sp('만들 것', '테스트 생성기'), sp('확정', '2번으로 결정!')];
+  // fake judge: a row is about the idea it names; ideas are not linked to each other
+  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(id => {
+    const [kind, a, b] = id.split(':'); return [id, kind === 't' && ((a === 'd1' && b === 'n1') || (a === 'd2' && b === 'n2')) ? .9 : kind === 's' ? (a === 'n1' ? .9 : .1) : .1];
+  }))});
+  const rel = await relate(spans, judge);
+  assert.deepEqual(rel.nodes.map(n => n.state), ['버림', '확정']);
+  assert.deepEqual(rel.followUps, []);
+  const map = await mapProposals(rel, [{id: 'm1', role: 'solution', content: '게임 만들기'}], judge);
+  assert.deepEqual(map.proposals.map(p => [p.node, p.kind, p.mapId]), [['n1', 'drop', 'm1'], ['n2', 'add', undefined]]);
+});
+
+test('relation meaning comes from the two types and the direction', () => {
+  assert.equal(meaning('불편', '만들 것'), 'A를 풀려고 만드는 것');
+  assert.equal(meaning('만들 것', '불편'), null);
+  assert.equal(meaning('기능', '기능'), 'B는 A를 더 잘게 나눈 것');
+});
+
+test('a judgment left with an objection or question becomes a follow-up; a later 찬성 closes it', async () => {
+  const text = '로그인은 구글로 하자\n근데 학교 계정은 막혀 있지 않나?\n저장은 매일 밤에 하자\n그게 좋을 듯\n음 근데 그럼 늦지 않나요';
+  const at = s => text.indexOf(s), sp = (label, s) => ({label, text: s, start: at(s), end: at(s) + s.length});
+  const spans = [sp('작동 방식', '로그인은 구글로 하자'), sp('질문', '근데 학교 계정은 막혀 있지 않나?'), sp('작동 방식', '저장은 매일 밤에 하자'), sp('찬성', '그게 좋을 듯'), sp('반대', '음 근데 그럼 늦지 않나요')];
+  const rel = await relate(spans, async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(id => [id, .1]))}));
+  // nearest-node fallback: the question is about n1; the 찬성 then the 반대 are about n2, and the 반대 comes last
+  assert.deepEqual(rel.followUps.map(f => f.node), ['n1', 'n2']);
+  assert.ok(rel.nodes.every(n => n.state === '제안'));
+});
+
+test('the callable reads the app envelope {action, input, expectedUid}', async () => {
+  const {handleNodify} = await import('../functions/nodify-handler.mjs');
+  const pid = 'a'.repeat(32), runs = {orderBy: () => ({limit: () => ({get: async () => ({docs: []})})})};
+  const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => ({memberIds: ['u1']})}), collection: () => runs})})};
+  const call = (data, uid = 'u1') => handleNodify({auth: {uid}, data}, db, {});
+  assert.deepEqual(await call({action: 'nodify.list', input: {projectId: pid}, expectedUid: 'u1'}), {runs: []});
+  await assert.rejects(call({action: 'nodify.list', input: {projectId: pid}, expectedUid: 'u2'}), {code: 'permission-denied'});
+  await assert.rejects(call({action: 'nodify.list', input: {projectId: pid}, expectedUid: 'u2'}, 'u2'), {code: 'permission-denied'});
+});
+
+test('picked judgments become map nodes linked as in the record and to the map node their parent matched', async () => {
+  const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
+  const result = {
+    nodes: [{id: 'n1', type: '만들 것', text: '회의록 정리 앱'}, {id: 'n2', type: '기능', text: '할 일 목록'}, {id: 'n3', type: '만들다 생긴 문제', text: '녹음이 길면 느림'}, {id: 'n4', type: '작동 방식', text: '구글 로그인'}],
+    links: [{from: 'n1', to: 'n2'}, {from: 'n2', to: 'n3'}, {from: 'n1', to: 'n4'}],
+    proposals: [{node: 'n1', kind: 'same', mapId: 'purpose:x'}, {node: 'n2', kind: 'add'}, {node: 'n3', kind: 'new-type'}, {node: 'n4', kind: 'add'}],
+  };
+  const out = nodifyAdditions(result, ['n1', 'n2', 'n3'], (kind, id) => `${kind}-${id}`);
+  // n1 is already on the map (not pickable) but still anchors n2; n4 was not picked. Every v6 type is a map role.
+  assert.deepEqual(out.nodes, {'node-n2': {role: 'feature', content: '할 일 목록', from: ['purpose:x'], to: []}, 'node-n3': {role: 'issue', content: '녹음이 길면 느림', from: ['node-n2'], to: []}});
+  assert.deepEqual(out.memos, {});
+});
+
+test('a streamed answer hands over each span as soon as its object is complete', async () => {
+  const {qwenEngine, finishedSpans} = await import('../functions/nodify.mjs');
+  assert.deepEqual(finishedSpans('{"spans": [{"label": "기능", "text": "투표를 \\"연다\\"", "occurrence": 1}, {"label": "기'), [{label: '기능', text: '투표를 "연다"', occurrence: 1}]);
+  const pieces = ['{"spans": [{"label": "기능", "text": "투표', '를 연다", "occurrence": 1}, {"label": "규칙", ', '"text": "익명", "occurrence": 1}]}'];
+  const sse = pieces.map(c => `data: ${JSON.stringify({choices: [{delta: {content: c}}]})}\n\n`).join('') + 'data: [DONE]\n\n';
+  const body = new ReadableStream({start(c) { for (let i = 0; i < sse.length; i += 7) c.enqueue(new TextEncoder().encode(sse.slice(i, i + 7))); c.close(); }});
+  const seen = [];
+  const out = await qwenEngine({url: 'x', idToken: async () => 'k', format: 'json', fetcher: async () => ({ok: true, status: 200, body})})('투표를 연다 익명', p => seen.push(p.spans.length));
+  assert.deepEqual(seen, [1, 2]);
+  assert.equal(out.spans.length, 2);
+});
+
+test('compact answer rows point back to exact text: whole line, anchors, written out, several lines', async () => {
+  const {decodeRows, numberLines} = await import('../functions/nodify-compact.mjs');
+  const text = '# 회의\n- 로그인은 구글로 하자\n회의록을 올리면 할 일 목록을 만들어 주는 기능을 넣자. 좋아요.\n채팅기능은 나중에';
+  assert.equal(numberLines('a\nb'), '1| a\n2| b');
+  assert.deepEqual(decodeRows(text, '기술 2\n기능 3 회의록을 올…기능을 넣자.\n범위 4 =채팅기능\n없음\n만들 것 9'), [
+    {label: '기술', text: '로그인은 구글로 하자', occurrence: 1},
+    {label: '기능', text: '회의록을 올리면 할 일 목록을 만들어 주는 기능을 넣자.', occurrence: 1},
+    {label: '범위', text: '채팅기능', occurrence: 1}]);
+});
+
+test('with a compact adapter the engine numbers the lines and reads rows, streaming each finished row', async () => {
+  const {qwenEngine} = await import('../functions/nodify.mjs');
+  const chunk = '- 로그인은 구글로\n할 일 목록 기능을 넣자';let sent;
+  const sse = ['기술 1\n기', '능 2\n'].map(c => `data: ${JSON.stringify({choices: [{delta: {content: c}}]})}\n\n`).join('') + 'data: [DONE]\n\n';
+  const body = new ReadableStream({start(c) { c.enqueue(new TextEncoder().encode(sse)); c.close(); }});
+  const seen = [];
+  const out = await qwenEngine({url: 'x', idToken: async () => 'k', format: 'compact', fetcher: async (u, o) => { sent = JSON.parse(o.body); return {ok: true, status: 200, body}; }})(chunk, p => seen.push(p.spans.map(s => s.label)));
+  assert.match(sent.messages[1].content, /1\| - 로그인은 구글로\n2\| 할 일 목록/);
+  assert.deepEqual(out.spans.map(s => [s.label, s.text]), [['기술', '로그인은 구글로'], ['기능', '할 일 목록 기능을 넣자']]);
+  assert.deepEqual(seen.at(-1), ['기술', '기능']);
+});
+
+test('the text outline links a judgment to the one it is listed under; Jev pairs stay inside one heading', async () => {
+  const {structureLinks} = await import('../functions/nodify.mjs');
+  const text = '# 회의록\n\n## 1) 아이돌 앱\n\n### 기능\n\n- 명예의 전당\n  - 월별로 뽑는다.\n- 보상체계\n  - 영상을 찍어준다.\n\n### 왕국\n\n- 왕국을 만든다.';
+  const at = (type, t, i) => ({id: 'n' + i, type, text: t, start: text.indexOf(t), end: text.indexOf(t) + t.length});
+  const nodes = [at('만들 것', '아이돌 앱', 1), at('기능', '명예의 전당', 2), at('작동 방식', '월별로 뽑는다.', 3), at('기능', '보상체계', 4), at('기능', '영상을 찍어준다.', 5), at('기능', '왕국을 만든다.', 6)];
+  const {links, section} = structureLinks(nodes, text);
+  assert.deepEqual(links.map(l => l.from + '>' + l.to), ['n1>n2', 'n2>n3', 'n1>n4', 'n4>n5', 'n1>n6']);
+  assert.equal(section.n2, section.n5);assert.notEqual(section.n2, section.n6);
+});
+
+test('found judgments are grouped by their links; each group gets up to three map nodes it could hang under', async () => {
+  const {clusterAnchors} = await import('../functions/nodify.mjs');
+  const {linkable} = await import('../functions/graph-rules.mjs');
+  const rel = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별로 뽑는다'}, {id: 'n3', type: '규칙', text: '익명'}], links: [{from: 'n1', to: 'n2'}]};
+  const map = [{id: 's1', role: 'solution', content: '팬 앱'}, {id: 's2', role: 'solution', content: '다른 앱'}, {id: 'p1', role: 'problem', content: '팬 활동이 흩어진다'}];
+  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map((k, i) => [k, i === 0 ? .3 : .8]))});
+  const {clusters} = await clusterAnchors(rel, map, judge, linkable);
+  assert.deepEqual(clusters.map(c => [c.top, c.nodes]), [['n1', ['n1', 'n2']], ['n3', ['n3']]]);
+  assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['s2', 's1'], 'a 기능 hangs under a 만들 것 (solution), best score first; a 불편 is not offered');
+  assert.deepEqual(clusters[1].anchors, [], 'nothing on this map may lead to a 규칙');
+});
+
+test('a picked group top hangs under the map node chosen for it, only from that group\'s candidates', async () => {
+  const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
+  const result = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별'}], links: [{from: 'n1', to: 'n2'}],
+    proposals: [{node: 'n1', kind: 'add'}, {node: 'n2', kind: 'add'}], clusters: [{id: 'c1', top: 'n1', nodes: ['n1', 'n2'], anchors: [{mapId: 's1', score: .8}]}]};
+  const id = (k, x) => `new-${x}`;
+  assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 's1'}).nodes['new-n1'].from, ['s1']);
+  assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id, {c1: 'elsewhere'}).nodes['new-n1'].from, [], 'a place that was not a candidate is ignored');
+  assert.deepEqual(nodifyAdditions(result, ['n1', 'n2'], id).nodes['new-n2'].from, ['new-n1']);
+});

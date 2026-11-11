@@ -1,5 +1,7 @@
 import {firebaseConfig,firebaseRuntime} from './firebase-config.mjs';
 import {t,language,watchLanguage} from './locale.mjs';
+// The preview build sets this to 'Preview' (scripts/build.mjs FUNCTION_SUFFIX) so it calls the preview-only functions.
+const FUNCTION_SUFFIX='';
 
 async function loadFirebase() {
   const [app,auth]=await Promise.all([
@@ -57,9 +59,9 @@ export async function callWorkspace(action,input={}) {
   if(!functionsClient)functionsClient=import('./firebase-functions.js').then(sdk=>{
     const functions=sdk.getFunctions(client.app,'asia-northeast3');
     if(client.runtime.emulators)sdk.connectFunctionsEmulator(functions,'127.0.0.1',5001);
-    return {workspace:sdk.httpsCallable(functions,'workspace',{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions',{timeout:30000}),notion:sdk.httpsCallable(functions,'notion',{timeout:30000})};
+    return {workspace:sdk.httpsCallable(functions,'workspace'+FUNCTION_SUFFIX,{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions'+FUNCTION_SUFFIX,{timeout:30000}),notion:sdk.httpsCallable(functions,'notion',{timeout:30000}),nodify:sdk.httpsCallable(functions,'nodify',{timeout:1200000})};
   });
-  const callable=(await functionsClient)[action.startsWith('notion.')?'notion':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(action)?'memoSuggestions':'workspace'];
+  const callable=(await functionsClient)[action.startsWith('nodify.')?'nodify':action.startsWith('notion.')?'notion':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(action)?'memoSuggestions':'workspace'];
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
   const result=await callable({action,input,expectedUid:uid});
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
