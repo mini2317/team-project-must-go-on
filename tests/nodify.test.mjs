@@ -152,3 +152,14 @@ test('found groups are tabbed by the idea-map root they hang under; unattached g
   assert.equal(rootKey(groups[2]), '');assert.equal(rootKey(groups[3]), '', 'an anchor no longer on the map counts as unattached');
   assert.equal(roots.length, 2);assert.equal(roots.at(-1), '');
 });
+test('link questions carry the passage the two judgments sit in; without the text they stay as they were', async () => {
+  const {relate, excerpt} = await import('../functions/nodify.mjs');
+  const text = '# 회의\n일정 앱을 만든다. 알림 보내기도 된다.\n푸시로';
+  const at = s => ({start: text.indexOf(s), end: text.indexOf(s) + s.length});
+  const spans = [{label: '만들 것', text: '일정 앱을 만든다', ...at('일정 앱을 만든다')}, {label: '기능', text: '알림 보내기', ...at('알림 보내기')}];
+  const asked = [];
+  await relate(spans, async q => {asked.push(q);return {scores: {}};}, undefined, text);
+  const link = asked.flatMap(q => Object.entries(q.questions)).find(([id]) => id.startsWith('l:'));
+  assert.ok(link, 'a link question is asked');assert.match(link[1].ask, /원문\(x\d+/);assert.ok(asked.some(q => q.nodes.some(n => n.role === '원문')));
+  assert.equal(excerpt(text, at('푸시로').start, at('푸시로').end).role, '원문');
+});
