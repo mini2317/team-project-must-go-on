@@ -485,14 +485,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(focus.candidate?.id!==meetingCentered){meetingCentered=focus.candidate?.id;meetingView.center=focus.model.nodes.find(n=>!n.context)?.id;}
     graphControllers.push(mountOpeningGraph(root,focus.model,meetingPositions,meetingView,()=>{if(!busy&&meetingSaveTimer===null&&meetingSelection&&!meetingEditing){memoLinking=null;selectMeetingNode(null);}}));
   }
-  // The record-finding server sleeps after about 15 minutes without requests and takes minutes to start: while a meeting
-  // is open, ask for its status every 5 minutes (idle time is not guaranteed) so it is awake by the wrap-up (asking is what wakes it). At most 3 hours.
+  // The record-finding server (Modal) sleeps 2 minutes after its last request and takes minutes to start: while a meeting is
+  // open and this tab is in view, ask for its status every 90 seconds so it is awake by the wrap-up (asking is what wakes it).
+  // A hidden tab does not keep it awake; at most 3 hours per page.
   let keepAwake=null;
   function mountMeetingTools(){
     const meetingId=opening?.meeting?.phase==='active'?opening.meeting.id:null;
     const awakeKey=meetingId&&state?.user?`${project.id}:${meetingId}`:null;
     if(keepAwake!==awakeKey){keepAwake=awakeKey;
-      if(awakeKey){const projectId=project.id,until=Date.now()+3*3600e3,ping=()=>{if(keepAwake!==awakeKey||Date.now()>until)return;call('nodify.status',{projectId}).catch(()=>{});setTimeout(ping,300000)?.unref?.();};ping();}}
+      if(awakeKey){const projectId=project.id,until=Date.now()+3*3600e3,ping=()=>{if(keepAwake!==awakeKey||Date.now()>until)return;if(!globalThis.document?.hidden)call('nodify.status',{projectId}).catch(()=>{});setTimeout(ping,90000)?.unref?.();};ping();}}
     const workHost=app.querySelector('[data-meeting-workbench-host]'),workNode=workHost&&meetingId&&meetingSelection?meetingGraph(opening.meeting).nodes.find(n=>!n.temporary&&(n.id===meetingSelection||nodeRole(n)==='problem'&&n.id.startsWith(`${meetingSelection}:`))):null,workCandidate=workNode&&opening.meeting.candidates.find(c=>workNode.id===`purpose:${c.id}`||workNode.id.startsWith(`purpose:${c.id}:`)),workKinds=workCandidate?workbenchKinds(nodeRole(workNode),{root:true,roles:workCandidate.preparation.spans.map(s=>s.label)}):[],workKey=workKinds.length?`${meetingId}:${workNode.id}`:null;
     if(meetingWorkbench&&meetingWorkbench.key!==workKey){meetingWorkbench.dispose();meetingWorkbench=null;}
     if(workHost&&workKey){if(meetingWorkbench)workHost.replaceWith(meetingWorkbench.host);else meetingWorkbench=mountMeetingWorkbench(workHost,{value:opening.meetingWorkbench,meetingId,nodeId:workNode.id,kinds:workKinds,send:input=>call('meetings.workbench',{projectId:project.id,...input}),t,esc,icon});}

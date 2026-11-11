@@ -52,11 +52,12 @@ export const finishedSpans=text=>[...String(text).matchAll(SPAN_OBJECT)].flatMap
 // nodify-prompts.json says which answer the served adapter was trained for: JSON spans (run 3) or compact rows (run 4).
 export const qwenEngine=({url,idToken,fetcher=fetch,wait=720000,format=PROMPTS.qwenFormat||'json'})=>async(chunk,onPartial)=>{
   const compact=format==='compact',read=content=>compact?{spans:decodeRows(chunk,content)}:parseJson(content);
-  // The GPU server scales to zero; while it boots (minutes) Cloud Run answers 429/5xx, so keep asking for up to 12 minutes.
+  // The GPU server (Modal, 2026-11-11; Cloud Run before) scales to zero; while it boots (minutes) it may answer 429/5xx, so keep
+  // asking for up to 12 minutes. Modal answers a request still running after 150 s with a 303 to its result, which is followed.
   const body=JSON.stringify({model:'nodify',temperature:0,max_tokens:1536,...(onPartial?{stream:true}:{}),chat_template_kwargs:{enable_thinking:false},messages:[{role:'system',content:PROMPTS.qwen},{role:'user',content:'### 글\n'+(compact?numberLines(chunk):chunk)}]}),until=Date.now()+wait;
   let res;
   // A request that waits too long for an instance (or drops) is asked again too, until the deadline.
-  for(;;){try{res=await fetcher(`${url}/v1/chat/completions`,{method:'POST',headers:{authorization:`Bearer ${await idToken()}`,'content-type':'application/json'},body,signal:AbortSignal.timeout(300000),redirect:'error'});}catch(err){if(Date.now()>until)throw err;res=null;}
+  for(;;){try{res=await fetcher(`${url}/v1/chat/completions`,{method:'POST',headers:{authorization:`Bearer ${await idToken()}`,'content-type':'application/json'},body,signal:AbortSignal.timeout(300000),redirect:'follow'});}catch(err){if(Date.now()>until)throw err;res=null;}
     if(res&&(res.ok||![429,500,502,503,504].includes(res.status)||Date.now()>until))break;await new Promise(r=>setTimeout(r,15000));}
   if(!res.ok)throw Error('Qwen server unavailable');
   if(!onPartial||!res.body){const data=await res.json();return read(data.choices?.[0]?.message?.content);}
