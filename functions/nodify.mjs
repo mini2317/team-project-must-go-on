@@ -102,6 +102,16 @@ async function score(judge,items,stats){
   return out;
 }
 const jevNode=n=>({id:n.id,role:n.type||n.label,content:n.text});
+// Stopgap until the v8 labels and retraining: the extractor learned 불편 from 11 examples and 만들다 생긴 문제 from 72, so text
+// like "문제: …" comes back as an issue. Jev is asked once per issue span whether users or the field suffer it; above 0.5 it
+// becomes 불편. A failed batch keeps the extractor's label.
+export async function recheckIssues(spans,judge){
+  const items=spans.map((x,i)=>[x,`i${i}`]).filter(([x])=>x.label==='만들다 생긴 문제').map(([x,id])=>({id:`q${id}`,span:x,nodes:[{id,role:'판단',content:x.text}],focus:[id],
+    ask:`${id}는 사용자나 현장이 겪는 불편이다. 팀이 만들고 있는 물건(코드, 화면, 서버)에서 생긴 문제가 아니다.`,yes:'사용자나 현장이 겪는 불편이다',no:'팀이 만드는 물건에서 생긴 문제다'}));
+  if(!items.length)return {spans,changed:0,failed:0};
+  const stats={failed:0},sc=await score(judge,items,stats),user=new Set(items.filter(q=>(sc[q.id]??0)>0.5).map(q=>q.span));
+  return {spans:spans.map(x=>user.has(x)?{...x,label:'불편'}:x),changed:user.size,failed:stats.failed};
+}
 
 // Jev question wordings; the pipeline uses CONFIG.templates, chosen on the dev split (output/nodify/tune_relations.mjs).
 const ACT_EN={고침:'changes',버림:'drops',확정:'confirms',찬성:'supports',반대:'objects to',질문:'asks about'};

@@ -99,3 +99,14 @@ test('다시 이야기할 것 picked at wrap-up opens a follow-up on its new map
  const card=agendaCards({map:mapState(p),plan:p.agendaPlan,answers:[],mappings:[],sharedMappings:[]},'problem-solving').find(c=>c.id===`rebut:${fid}`);
  assert.ok(card,'the follow-up is a card to prepare');assert.equal(card.title,'후속 논의');assert.equal(card.followUp,true);assert.equal(card.targetId,added);
 });
+test('직접 고르기: a group may hang under any map node its top can follow, not under one it cannot or one that is gone',async()=>{
+ const runId='f'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}],clusters:[{id:'c1',top:'n1',nodes:['n1'],anchors:[]}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s1:{role:'solution',content:'일정 앱',from:[],to:[]},r1:{role:'result',content:'측정값',from:[],to:[]}},mapRevision:1};
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ const finish=anchors=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1'],anchors}},{db,uid:'member'});
+ await assert.rejects(finish({c1:'gone'}),/붙일 곳/);await assert.rejects(finish({c1:'r1'}),/붙일 곳/);
+ await finish({c1:'s1'});assert.deepEqual(Object.values(p.mapNodes).find(n=>n.content==='할 일 목록').from,['s1']);
+});
