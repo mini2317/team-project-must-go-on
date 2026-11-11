@@ -18,7 +18,7 @@
       "id": "problem-solving",
       "label": "문제 해결",
       "description": "사용자가 겪는 불편을 해결해요.",
-      "question": "지금 무엇이 불편한가요? 누가 쓰고, 누가 겪나요? 이번에 어디까지 하나요? 이미 있는 것과 무엇이 다른가요? 누구에게 무엇이 좋아지나요?"
+      "question": "지금 무엇이 불편한가요? 이번에 어디까지 하나요? 누구에게 무엇이 좋아지나요?"
     }
   ],
   "modes": [
@@ -96,7 +96,7 @@
         "id": "audience",
         "question": "누가 쓰고, 누가 겪나요?",
         "hint": "누가 이 문제를 겪고, 왜 신경 쓰는지 적어 주세요.",
-        "defaultMode": "optional",
+        "defaultMode": "later",
         "since": "ot-v1"
       },
       {
@@ -118,7 +118,7 @@
         "id": "difference",
         "question": "이미 있는 것과 무엇이 다른가요?",
         "hint": "비슷한 프로젝트나 서비스를 찾아 보고, 무엇이 다른지 적어 주세요.",
-        "defaultMode": "optional",
+        "defaultMode": "later",
         "since": "ot-v1"
       },
       {
