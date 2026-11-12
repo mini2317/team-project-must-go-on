@@ -17,6 +17,7 @@ import {NODE_TYPES} from '../functions/project-types.mjs';
 import {mountOpeningGraph,nodeCard} from './workspace-graph.mjs';
 import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
 import {pickNotionPage,notionAvailable} from './notion.mjs';
+import {renderMarkdown} from './markdown-preview.mjs';
 const store=new Map();
 // In the meeting wrap-up (pick:true), checked judgments are previewed on the map and saved when the meeting finishes (D234).
 // Edited texts (s.edits) replace what was found, in the preview and in what the meeting saves.
@@ -135,17 +136,31 @@ function view(s,{t,esc,icon}){
     <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button></div>
     ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
   </form>`;
-  if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc})}</div>`;
+  if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc,icon})}</div>`;
   return `<div class="nodify">${s.run?result(s,{t,esc,icon}):`<div class="nodify-start">${form}</div>`}</div>`;
 }
 
-// 다시 이야기할 것 as its own wrap-up step: one row per judgment left open, a checkbox in front when it can go on the map.
-function followStep(s,{t,esc}){
+// The record as Markdown with the found spans highlighted (2026-11-12): marks go in as private-use markers before the Markdown
+// is rendered (it escapes raw HTML) and become <mark> after. A span is cut at line ends so a mark never crosses a block, and
+// one that starts on a list, quote or heading marker starts after it.
+export function markedSource(text,spans,open,label){
+  const OPEN='\uE000',SHUT='\uE002',END='\uE001',ins=[];let at=0;
+  for(const [i,sp] of spans.entries()){if(sp.start<at)continue;at=sp.end;
+    let first=true;for(let a=sp.start;a<sp.end;){const nl=text.indexOf('\n',a),b=nl<0||nl>=sp.end?sp.end:nl;
+      const lineStart=text.lastIndexOf('\n',a-1)+1,marker=text.slice(lineStart).match(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/)?.[0].length||0,from=Math.max(a,lineStart+marker);
+      if(from<b){ins.push([from,`${OPEN}${i}${first?'L':''}${END}`],[b,SHUT]);first=false;}a=b+1;}}
+  ins.sort((x,y)=>x[0]-y[0]||(x[1]===SHUT?-1:1));let out='',pos=0;for(const [p,m] of ins){out+=text.slice(pos,p)+m;pos=p;}out+=text.slice(pos);
+  return renderMarkdown(out).replace(new RegExp(`${OPEN}(\\d+)(L?)${END}`,'g'),(_,i,l)=>open(spans[i])+(l?label(spans[i]):'')).replaceAll(SHUT,'</mark>');
+}
+// 다시 이야기할 것 as its own wrap-up step: each open judgment drawn as its map card (type color and icon) with the objection or
+// question still open on it beside it; checking the card puts it on the map with a 후속 논의 badge (preview in the next step).
+function followStep(s,{t,esc,icon}){
   const r=s.run?.result,N=Object.fromEntries((r?.nodes||[]).map(n=>[n.id,n])),list=s.run&&!s.run.pending?r.followUps||[]:[];
   if(!list.length)return `<p class="nodify-follow-empty">${t(s.run?.pending?'회의 기록을 정리하는 중이에요.':s.run?'반대나 질문이 남은 채 끝난 내용이 없어요.':'회의 기록을 정리하지 않았어요. 앞 단계에서 기록을 넣으면 여기서 남은 것을 골라요.')}</p>`;
-  return `<p class="nodify-note">${t('고른 내용은 맵에 넣고, 다음에 준비할 주제로 올려요.')}</p><ul class="nodify-follow-list">${list.map(f=>{const n=N[f.node],d=r.discussion.find(x=>x.id===f.from),can=s.pick&&pickable(r,f.node)&&ROLE_OF[n.type]?.[0];
-    const body=`<span class="nodify-follow-body"><span class="nodify-follow-judgment"><span class="nodify-type"><i style="background:${COLOR[n.type]}"></i>${t(typeName(n.type))}</span> ${esc(n.text)}</span>${d?`<span class="nodify-follow-talk"><b style="color:${COLOR[d.action]}">${t(d.action)}</b> ${esc(d.text)}</span>`:''}</span>`;
-    return `<li>${can?`<label class="nodify-follow-row"><input type="checkbox" data-nodify-follow="${esc(f.node)}" ${s.follows?.includes(f.node)?'checked':''}>${body}</label>`:`<div class="nodify-follow-row">${body}</div>`}</li>`;}).join('')}</ul>`;
+  return `<p class="nodify-note">${t('체크한 노드는 맵에 들어가고, 후속 논의로 다음에 준비할 주제가 돼요.')}</p><ul class="follow-pairs">${list.map(f=>{
+    const n=N[f.node],d=r.discussion.find(x=>x.id===f.from),role=ROLE_OF[n.type]?.[0],c=NODE_TYPES.nodes[role]?.colors||{},can=s.pick&&pickable(r,f.node)&&role,on=!!s.follows?.includes(f.node);
+    const card=`<span class="follow-node-head">${role?icon(NODE_TYPES.nodes[role].icon):''}<b>${esc(t(typeName(n.type)))}</b>${can?`<input type="checkbox" data-nodify-follow="${esc(f.node)}" ${on?'checked':''} aria-label="${esc(t('후속 논의로 담기'))}">`:''}</span><span class="follow-node-text">${esc(s.edits?.[n.id]??n.text)}</span>`;
+    return `<li class="follow-pair${on?' is-on':''}">${can?`<label class="follow-node" style="--node-head:${c.head||'#eef0f4'};--node-ink:${c.ink||'#1f2940'};--node-line:${c.line||'#d5d9e0'}">${card}</label>`:`<div class="follow-node" style="--node-head:${c.head||'#eef0f4'};--node-ink:${c.ink||'#1f2940'};--node-line:${c.line||'#d5d9e0'}">${card}</div>`}<span class="follow-link" aria-hidden="true"></span>${d?`<div class="follow-talk" style="--c:${COLOR[d.action]}"><b>${t(d.action)}</b><span>${esc(d.text)}</span></div>`:''}</li>`;}).join('')}</ul>`;
 }
 function result(s,{t,esc,icon}){
   const r=s.run.result,nodes=r.nodes,N=Object.fromEntries(nodes.map(n=>[n.id,n]));
@@ -153,8 +168,7 @@ function result(s,{t,esc,icon}){
   const head=`<button type="button" class="nodify-again" data-nodify="new">${icon('back')} ${t('다른 글로 찾기')}</button><header class="nodify-head"><div class="nodify-head-title"><h3>${esc(s.run.title||t(KINDS.find(k=>k[0]===s.run.kind)?.[1]||''))}</h3><p>${s.run.pending?t('생각하는 중…'):t('{count}초간 생각함',{count:r.stats.seconds})}</p></div>
     <div class="nodify-head-side"><div class="nodify-toggle" role="tablist" aria-label="${t('보기')}"><span class="nodify-toggle-pill" aria-hidden="true"></span>${[['graph','노드'],['source','원문']].map(([id,l])=>`<button type="button" role="tab" aria-checked="${s.tab===id}" aria-selected="${s.tab===id}" data-nodify="tab" data-id="${id}">${t(l)}</button>`).join('')}</div></div></header>`;
   const spans=[...nodes.map(n=>({...n,label:n.type})),...r.discussion.map(d=>({...d,label:d.action})),...r.materials.map(m=>({...m,label:'자료'}))].sort((a,b)=>a.start-b.start);
-  let at=0,src='';for(const sp of spans){if(sp.start<at)continue;src+=esc(s.run.text.slice(at,sp.start))+`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}"><sup>${esc(t(typeName(sp.label)))}</sup>${esc(s.run.text.slice(sp.start,sp.end))}</mark>`;at=sp.end;}src+=esc(s.run.text.slice(at));
-  const source=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><pre>${src}</pre></div>`;
+  const source=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><div class="markdown-body">${markedSource(s.run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
   if(s.tab==='source')return head+source;
   const disc=id=>r.discussion.filter(d=>d.targets.includes(id)),mats=id=>r.materials.filter(m=>m.node===id);
   const openIds=new Set((r.followUps||[]).map(f=>f.node)),st=n=>openIds.has(n.id)?'열림':n.state;

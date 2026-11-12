@@ -170,3 +170,12 @@ test('a map node is described by its line of parents and a few nodes under it, l
   assert.equal(text, '- 해결할 문제: 일정 맞추기가 어렵다\n  - (이 노드) 해결법: 단체 일정 앱\n    - 기능: 투표\n    - 기능: 알림');
   assert.equal(mapPassage({nodes: [{id: 'a', role: 'r', content: 'A'}], edges: [{from: 'a', to: 'a'}]}, 'a'), '- (이 노드) r: A\n  - r: A', 'a loop ends');
 });
+test('the record shows as Markdown with the found spans highlighted, a span split at line ends and kept off list markers', async () => {
+  const {markedSource} = await import('../public/nodify-view.mjs');
+  const text = '# 3차 회의\n\n- **알림** 보내기\n- 푸시로\n\n<script>x</script> 끝';
+  const at = s => ({start: text.indexOf(s), end: text.indexOf(s) + s.length});
+  const html = markedSource(text, [{label: '기능', ...at('- **알림** 보내기\n- 푸시로')}], () => '<mark>', () => '<sup>기능</sup>');
+  assert.match(html, /<h1>3차 회의<\/h1>/);assert.match(html, /<li><mark><sup>기능<\/sup><strong>알림<\/strong> 보내기<\/mark><\/li>/);
+  assert.match(html, /<li><mark>푸시로<\/mark><\/li>/, 'the second line gets its own mark without the label');
+  assert.doesNotMatch(html, /<script>/);assert.doesNotMatch(html, /[-]/);
+});

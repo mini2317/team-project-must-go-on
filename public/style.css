@@ -2552,3 +2552,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .wrap-steps{display:flex;gap:18px;list-style:none;margin:10px 0 0;padding:0;font-size:13px;color:var(--muted)}.wrap-steps li{display:flex;align-items:center;gap:6px}.wrap-steps span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid #b3bac8;font-size:11px;font-weight:700}
 .wrap-steps li[aria-current]{color:var(--accent);font-weight:650}.wrap-steps li[aria-current] span{background:var(--accent);border-color:var(--accent);color:#fff}.wrap-steps li.is-past span{border-color:var(--accent);color:var(--accent)}
 .wrap-step-note{margin:14px 0 10px;color:#4b5568}
+.nodify-text-view .markdown-body{background:#fff;border:1px solid var(--line,#d5d9e0);border-radius:10px;padding:16px 20px;max-width:900px;line-height:1.8;word-break:keep-all;overflow-wrap:anywhere}
+/* 다시 이야기할 것: the judgment as its map card, a line, then the objection or question still open on it. */
+.follow-pairs{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:14px;max-width:980px}
+.follow-pair{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);align-items:center}
+.follow-node{display:grid;border:1.5px solid var(--node-line);border-radius:10px;overflow:hidden;background:#fff;cursor:pointer}div.follow-node{cursor:default}
+.follow-node-head{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--node-head);color:var(--node-ink);font-size:13px}.follow-node-head .icon{width:16px;height:16px;margin:0}.follow-node-head input{margin:0 0 0 auto;width:18px;height:18px}
+.follow-node-text{padding:10px 12px;font-size:14px;line-height:1.55;color:#1f2940}
+.follow-pair.is-on .follow-node{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.follow-link{height:2px;background:#c4cad6;position:relative}.follow-link::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left-color:#c4cad6;border-right:0}
+.follow-talk{display:grid;gap:4px;padding:10px 12px;border:1.5px dashed var(--c);border-radius:10px;background:#fff;font-size:14px;line-height:1.55}.follow-talk b{color:var(--c);font-size:13px}
+@media(max-width:700px){.follow-pair{grid-template-columns:1fr}.follow-link{width:2px;height:16px;margin-left:24px}.follow-link::after{display:none}}
