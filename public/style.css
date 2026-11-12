@@ -2471,10 +2471,11 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-graph-map .cloud-map-node.is-picked .nodify-check{border-color:#0d99ff;background:#0d99ff;color:#fff}
 .nodify-graph-map .cloud-map-node.preview-pick.is-picked{outline:2px solid #0d99ff;outline-offset:1px}
 /* 논의 n ›: opens the rows under the map, the map itself does not move. */
-.nodify-talk{display:inline-flex;align-items:center;gap:4px;margin:0 14px 10px;min-height:0;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--muted);font:inherit;font-size:12px;box-shadow:none}
-.nodify-talk .icon{width:12px;height:12px;transition:transform .2s}.nodify-talk[aria-expanded="true"]{color:var(--text,#25304a);border-color:#9aa3b2}.nodify-talk[aria-expanded="true"] .icon{transform:rotate(90deg)}
-.nodify-talk-panel{margin-top:12px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
-.nodify-talk-panel h4{margin:0 0 8px;font-size:14px}.nodify-talk-panel ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}.nodify-talk-panel b{margin-right:6px}
+.nodify-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 14px;padding:8px 0;border-top:1px solid var(--line)}
+.nodify-card-foot button{margin:0;min-height:0;padding:2px 0;border:0;background:none;box-shadow:none;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.nodify-talk{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}.nodify-talk .icon{width:12px;height:12px;transition:transform .2s}.nodify-talk[aria-expanded="true"]{color:var(--text,#25304a)}.nodify-talk[aria-expanded="true"] .icon{transform:rotate(90deg)}
+.nodify-anchor-change{color:#0b5cad}.nodify-anchor-change[aria-pressed="true"]{text-decoration:underline}
+.nodify-card-talk{margin:0 14px 12px;padding:0;list-style:none;display:grid;gap:6px;font-size:13px;line-height:1.5}.nodify-card-talk b{margin-right:6px}
 .nodify-text-view{display:block}.nodify-text-view .nodify-legend{margin:0 0 10px;font-size:13px;color:var(--muted)}
 .nodify-graph-map .cloud-map-node>p.is-editing{outline:2px solid #0d99ff;outline-offset:2px;border-radius:4px;background:#fff;cursor:text}
 /* 회의 기록 result: header, 노드/원문 toggle, groups over the idea map. */
