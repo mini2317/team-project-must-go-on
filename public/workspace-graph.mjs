@@ -54,6 +54,12 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   dagre.layout(graph);
   const kept=id=>{const p=positions[id];return p&&Number.isFinite(p.x)&&p.x>=0&&Number.isFinite(p.y)&&p.y>=0;};
   const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:kept(node.id)?saved.x:p.x-p.width/2,y:kept(node.id)?saved.y:p.y-p.height/2}];}));
+  // In one dagre column, a card with something hanging above it goes to the top and one with something below it to the
+  // bottom, so a sibling never sits between a card and the card above it (2026-11-12, user report).
+  const above=new Set(vertical.map(e=>e.to)),below=new Set(vertical.map(e=>e.from)),columnOf=new Map();
+  for(const node of model.nodes)if(!kept(node.id)){const p=graph.node(node.id),k=Math.round(p.x);(columnOf.get(k)||columnOf.set(k,[]).get(k)).push(node.id);}
+  for(const ids of columnOf.values())if(ids.length>1){let y=Math.min(...ids.map(id=>placed.get(id).y));const rank=id=>above.has(id)&&!below.has(id)?0:below.has(id)&&!above.has(id)?2:1;
+    for(const id of [...ids].sort((a,b)=>rank(a)-rank(b)||placed.get(a).y-placed.get(b).y)){const p=placed.get(id);p.y=y;y+=p.height+44;}}
   // Horizontal chains move together when a branch or a piece of evidence belongs above/below them.
   const groups=[],groupOf=new Map();
   for(const node of model.nodes){
@@ -63,7 +69,7 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
   const bounds=group=>{const boxes=[...group.ids].map(id=>placed.get(id));return {x:Math.min(...boxes.map(p=>p.x)),y:Math.min(...boxes.map(p=>p.y)),width:Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),height:Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y))};};
   const shift=(group,dx,dy)=>{for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x+=dx;p.y+=dy;}};
   for(const group of groups){const saved=[...group.ids].find(kept);if(saved){const base=graph.node(saved),p=placed.get(saved);shift(group,p.x-(base.x-base.width/2),p.y-(base.y-base.height/2));}}
-  const occupied=new Map([...placed].filter(([id])=>kept(id))),done=new Set(),columns=new Map();let row=44;
+  const occupied=new Map([...placed].filter(([id])=>kept(id))),done=new Set(),columns=new Map(),lanes=new Map();let row=44;
   const incoming=group=>vertical.filter(e=>groupOf.get(e.to)===group&&groupOf.get(e.from)!==group);
   const overlaps=(a,b)=>a.x<b.x+b.width+24&&b.x<a.x+a.width+24&&a.y<b.y+b.height+24&&b.y<a.y+a.height+24;
   const avoid=(ids,move)=>{let hit;while((hit=[...ids].flatMap(id=>[...occupied].filter(([other,p])=>!ids.has(other)&&overlaps(placed.get(id),p)).map(([,p])=>p.y+p.height-placed.get(id).y+32)).sort((a,b)=>b-a)[0]))move(hit);};
@@ -74,7 +80,12 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
     if(!saved){
       if(links.length){const key=links.map(e=>e.from).sort().join('|'),column=columns.get(key)||0;columns.set(key,column+1);
         const siblings=groups.filter(g=>incoming(g).map(e=>e.from).sort().join('|')===key).length;const dx=links.reduce((sum,e)=>{const a=placed.get(e.from),b=placed.get(e.to);return sum+a.x+a.width/2-b.x-b.width/2;},0)/links.length+(links.every(e=>nodeRole(model.nodes.find(n=>n.id===e.from))==='problem'&&(nodeRole(model.nodes.find(n=>n.id===e.to))==='solution'||model.nodes.find(n=>n.id===e.from)?.topology&&nodeRole(model.nodes.find(n=>n.id===e.to))==='effect'))?column-(siblings-1)/2:column%2)*(box.width+32),dy=Math.max(...links.map(e=>{const a=placed.get(e.from),b=placed.get(e.to);return a.y+a.height+72-b.y;}));shift(group,dx,dy);
-      }else{shift(group,44-box.x,row-box.y);row+=box.height+44;}
+      }else{
+        // Cards that all sit above the same card (two mechanisms of one solution) share a row side by side; stacked in one column,
+        // the lower one's arrow would run behind the upper one and read as a chain (2026-11-12, user report).
+        const key=vertical.filter(e=>groupOf.get(e.from)===group&&groupOf.get(e.to)!==group).map(e=>groups.indexOf(groupOf.get(e.to))).sort().join('|'),lane=key&&lanes.get(key);
+        if(lane){shift(group,lane.right+32-box.x,lane.y-box.y);lane.right+=32+box.width;}
+        else{shift(group,44-box.x,row-box.y);if(key)lanes.set(key,{y:row,right:44+box.width});row+=box.height+44;}}
       avoid(group.ids,dy=>shift(group,0,dy));
     }else for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x=Math.max(44,p.x);p.y=Math.max(44,p.y);avoid(new Set([id]),dy=>{p.y+=dy;});occupied.set(id,p);}
     for(const id of group.ids)occupied.set(id,placed.get(id));done.add(group);
@@ -108,6 +119,26 @@ export function settleGraph(start,edges,fixedId,fixedPos,rest,{gap=32,iterations
   if(minX<0||minY<0)for(const v of p.values()){v.x-=minX;v.y-=minY;}
   return p;
 }
+// An arrow whose curve would cross another card goes around it instead: out of its port, along a lane just past the cards
+// it would hit, and into the target's port, with rounded corners (2026-11-12, user: long arrows ran behind cards).
+export function routeAround(a,b,direction='right',cards=[]){
+  // A card laid out beside its source (it also belongs to a horizontal chain) gets a side arrow, not one that leaves the
+  // bottom and has to turn back.
+  if(direction==='down'&&b.y<a.y+a.height||direction==='up'&&b.y+b.height>a.y)direction=b.x>=a.x+a.width?'right':b.x+b.width<=a.x?'left':direction;
+  else if(direction==='right'&&b.x<a.x+a.width||direction==='left'&&b.x+b.width>a.x)direction=b.y>=a.y+a.height?'down':b.y+b.height<=a.y?'up':direction;
+  const plain=fixedRoute(a,b,direction),vertical=direction==='up'||direction==='down',positive=direction==='right'||direction==='down',sign=positive?1:-1;
+  // u: the arrow's main axis, v: across it
+  const U=p=>vertical?{u:p.y,v:p.x,lu:p.height,lv:p.width}:{u:p.x,v:p.y,lu:p.width,lv:p.height};
+  const nums=plain.match(/-?[\d.]+/g).map(Number),[sx,sy,c1x,c1y,c2x,c2y,ex,ey]=nums,at=(t,a0,a1,a2,a3)=>(1-t)**3*a0+3*(1-t)**2*t*a1+3*(1-t)*t**2*a2+t**3*a3;
+  const inside=(x,y,p)=>x>p.x-6&&x<p.x+p.width+6&&y>p.y-6&&y<p.y+p.height+6;
+  const hit=cards.filter(p=>p!==a&&p!==b&&Array.from({length:19},(_,i)=>(i+1)/20).some(t=>inside(at(t,sx,c1x,c2x,ex),at(t,sy,c1y,c2y,ey),p)));
+  if(!hit.length)return plain;
+  const s=vertical?{u:sy,v:sx}:{u:sx,v:sy},e=vertical?{u:ey,v:ex}:{u:ex,v:ey},us=s.u+sign*24,ue=e.u-sign*24;
+  const lo=Math.min(...hit.map(p=>U(p).v))-28,hi=Math.max(...hit.map(p=>U(p).v+U(p).lv))+28;
+  const lane=Math.abs(lo-s.v)+Math.abs(lo-e.v)<=Math.abs(hi-s.v)+Math.abs(hi-e.v)?lo:hi,r=12,d1=lane>s.v?1:-1,d2=e.v>lane?1:-1;
+  const P=(u,v)=>vertical?`${v} ${u}`:`${u} ${v}`;
+  return `M ${P(s.u,s.v)} L ${P(us-sign*r,s.v)} Q ${P(us,s.v)} ${P(us,s.v+d1*r)} L ${P(us,lane-d1*r)} Q ${P(us,lane)} ${P(us+sign*r,lane)} L ${P(ue-sign*r,lane)} Q ${P(ue,lane)} ${P(ue,lane+d2*r)} L ${P(ue,e.v-d2*r)} Q ${P(ue,e.v)} ${P(ue+sign*r,e.v)} L ${P(e.u,e.v)}`;
+}
 export function fixedRoute(a,b,direction='right'){
   const vertical=direction==='up'||direction==='down',positive=direction==='right'||direction==='down',sign=positive?1:-1;
   const start=vertical?{x:a.x+a.width/2,y:positive?a.y+a.height:a.y}:{x:positive?a.x+a.width:a.x,y:a.y+a.height/2};
@@ -140,7 +171,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const tools of stage.querySelectorAll('[data-meeting-tools]')){const p=layout.positions.get(tools.dataset.meetingTools);if(p){tools.style.left=p.x+'px';tools.style.top=(p.y+p.height+8)+'px';tools.style.width=p.width+'px';}}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${fixedRoute(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e))}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('');
     scale();
   };
   draw();

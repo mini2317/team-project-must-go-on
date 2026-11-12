@@ -2316,5 +2316,11 @@
   "붙일 곳 바꾸기": "Change where it hangs",
   "맵에 붙이기": "Hang on the map",
   "추천으로 되돌리기": "Back to the suggestion",
-  "맵에서 붙일 노드를 눌러 주세요.": "Click the map node to hang it under."
+  "맵에서 붙일 노드를 눌러 주세요.": "Click the map node to hang it under.",
+  "아이디어 맵에 넣을 카드를 체크하세요. 체크한 카드는 회의를 마칠 때 맵에 들어가요.": "Check the cards to put on the idea map. Checked cards go on the map when the meeting ends.",
+  "{count}개 고름": "{count} picked",
+  "모두 고르기": "Pick all",
+  "모두 빼기": "Clear all",
+  "맵에서 이어지는 곳": "Where it joins the map",
+  "맵과 이어지지 않은 것": "Not joined to the map"
 }
