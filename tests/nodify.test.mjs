@@ -55,6 +55,16 @@ test('the callable reads the app envelope {action, input, expectedUid}', async (
   await assert.rejects(call({action: 'nodify.list', input: {projectId: pid}, expectedUid: 'u2'}, 'u2'), {code: 'permission-denied'});
 });
 
+test('only the person who started a running record can cancel it', async () => {
+  const {handleNodify} = await import('../functions/nodify-handler.mjs');
+  const pid = 'a'.repeat(32), rid = 'b'.repeat(24), doc = {by: 'u1', status: 'running'};
+  const runs = {doc: () => ({get: async () => ({exists: true, data: () => doc}), update: async x => Object.assign(doc, x)})};
+  const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => ({memberIds: ['u1', 'u2']})}), collection: () => runs})})};
+  const call = uid => handleNodify({auth: {uid}, data: {action: 'nodify.cancel', input: {projectId: pid, runId: rid}, expectedUid: uid}}, db, {});
+  await call('u2');assert.equal(doc.status, 'running');
+  await call('u1');assert.equal(doc.status, 'cancelled');
+});
+
 test('picked judgments become map nodes linked as in the record and to the map node their parent matched', async () => {
   const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
   const result = {

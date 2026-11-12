@@ -7,7 +7,7 @@ import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash
 import {NODE_TYPES} from './project-types.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
-const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0,status:r.status||'done'});
+const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
 
 export async function handleNodify(request,db,deps){
   const uid=request.auth?.uid;if(!uid)fail('unauthenticated','로그인이 필요합니다.');
@@ -28,6 +28,12 @@ export async function handleNodify(request,db,deps){
   }
   // One knock on the GPU server so it starts booting before the record is run; the browser decides when (record step,
   // typing), at most every 90 s, never on a timer. A request Modal receives starts a container even if we stop waiting.
+  // Cancel a run still working (the person went back): only the one who started it; the run checks this between steps.
+  if(input.action==='nodify.cancel'){
+    if(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId))fail('invalid-argument','기록을 확인해 주세요.');
+    const d=await runs.doc(input.runId).get();if(d.exists&&d.data().by===uid&&d.data().status==='running')await runs.doc(input.runId).update({status:'cancelled'});
+    return {ok:true};
+  }
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
@@ -50,9 +56,12 @@ export async function handleNodify(request,db,deps){
   const progress=spans=>{pending=spans.filter(x=>TYPES.includes(x.label)).map((x,i)=>({id:`p${i}`,type:x.label,text:x.text,start:x.start,end:x.end}));if(Date.now()-last>=1000)flush();};
   const t0=Date.now();
   const ex=await extract(text,engine,progress);if(pending)flush();await writing;
+  const cancelled=async()=>(await runRef.get()).data()?.status==='cancelled';
+  if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
   if(ex.failedChunks===ex.chunks){await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');}
   const issues=await recheckIssues(ex.spans,judge);ex.spans=issues.spans;
   const rel=await relate(ex.spans,judge,undefined,text);
+  if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
   const graph=projectGraph(project),grouped=await clusterAnchors(rel,mapNodes,judge,linkable,undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text);
