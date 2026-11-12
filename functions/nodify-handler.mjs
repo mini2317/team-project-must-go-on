@@ -7,7 +7,7 @@ import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash
 import {NODE_TYPES} from './project-types.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
-const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
+const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0,status:r.status||'done'});
 
 export async function handleNodify(request,db,deps){
   const uid=request.auth?.uid;if(!uid)fail('unauthenticated','로그인이 필요합니다.');

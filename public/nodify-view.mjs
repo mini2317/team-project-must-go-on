@@ -93,15 +93,13 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(a==='run'){if(s.busy||!s.text.trim())return;s.busy=true;s.error='';s.picks=[];s.tab='graph';
       const runId=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
       s.edits={};s.anchors={};s.cluster=null;s.run={id:runId,pending:true,title:s.title,kind:s.kind,engine:s.engine,text:s.text,result:{nodes:[],links:[],discussion:[],materials:[],followUps:[],proposals:[],stats:{seconds:0,mapNodes:0}}};s.shown=new Set();render();
-      const poll=async()=>{if(s.run?.id!==runId||!s.run.pending)return;try{const got=(await call('nodify.get',{projectId,runId})).run;const nodes=got.partial?.nodes||[];
-          if(s.run?.id===runId&&s.run.pending&&nodes.length>s.run.result.nodes.length){s.run.result.nodes=nodes.map(n=>({...n,state:'제안'}));render();}}catch{}
-        if(s.run?.id===runId&&s.run.pending)setTimeout(poll,1000);};
-      setTimeout(poll,1500);
-      try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;if(s.run?.id===runId){s.run=done;s.shown=new Set(done.result.nodes.map(n=>n.id));}}
-      catch(err){if(s.run?.id===runId){s.run=null;s.error=err?.message||t('찾지 못했어요.');}}
+      setTimeout(()=>follow(runId),1500);
+      try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;land(runId,done);}
+      catch(err){if(s.run?.id===runId){s.run=null;s.error=err?.message||t('찾지 못했어요.');}else if(s.parked?.id===runId)s.parked=null;}
       s.busy=false;render();return;}
+    if(a==='resume'){const p=s.parked;if(!p)return;s.parked=null;s.run=p;s.tab='graph';s.picks=[];s.shown=new Set(p.result.nodes.map(n=>n.id));render();if(p.pending)follow(p.id);return;}
     if(a==='open'){s.busy=true;render();try{s.run=(await call('nodify.get',{projectId,runId:b.dataset.id})).run;s.tab='graph';s.picks=[];}catch(err){s.error=err?.message||'';}s.busy=false;render();return;}
-    if(a==='new'){s.run=null;const had=s.picks?.length;s.picks=[];render();if(had)picked();return;}
+    if(a==='new'){if(s.run?.pending)s.parked=s.run;s.run=null;const had=s.picks?.length;s.picks=[];render();if(had)picked();return;}
     if(a==='tab'){if(s.tab===b.dataset.id)return;s.tab=b.dataset.id;b.parentElement.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);setTimeout(render,240);return;}
     // 회의 문서 가져오기: the text the team wrote in this meeting's document, added after what is already in the box.
     if(a==='notes'){busyWith();const text=String(s.notes?.()||'').trim();if(!text){toast(host.ownerDocument,t('회의 문서에 적은 글이 없어요.'),'empty',icon('info'));return;}s.text=(s.text.trim()?s.text.trim()+'\n\n':'')+text;if(!s.title)s.title=t('회의 문서');s.kind='minutes';render();toast(host.ownerDocument,t('회의 문서를 가져왔어요.'),'done',icon('check'));return;}
@@ -112,6 +110,18 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
       return;}
     if(a==='focus'){s.host.querySelector(`[data-cloud-node="${CSS.escape(b.dataset.id)}"]`)?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}
   });
+  // A run goes on in the server when the screen moves away (back, another step, a reload). The latest one from the last
+  // 30 minutes waits under the form to be opened again; a running one is followed until it is done (2026-11-12, user report).
+  const land=(runId,done)=>{if(s.run?.id===runId){s.run=done;s.shown=new Set(done.result.nodes.map(n=>n.id));}else if(s.parked?.id===runId)s.parked=done;};
+  const follow=async runId=>{const cur=()=>s.run?.id===runId?s.run:s.parked?.id===runId?s.parked:null;if(!cur()?.pending)return;
+    try{const got=(await call('nodify.get',{projectId,runId})).run;
+      if(got.status==='done'){land(runId,got);render();return;}
+      if(got.status==='failed'){if(s.run?.id===runId)s.run=null;if(s.parked?.id===runId)s.parked=null;render();return;}
+      const nodes=got.partial?.nodes||[],c=cur();if(c&&nodes.length>c.result.nodes.length){c.result.nodes=nodes.map(n=>({...n,state:'제안'}));if(c===s.run)render();}}catch{}
+    if(cur()?.pending)setTimeout(()=>follow(runId),1000);};
+  if(!s.run&&!s.parked&&s.stage==='record'&&!s.checked){s.checked=true;call('nodify.list',{projectId}).then(({runs})=>{const r=(runs||[]).find(x=>Date.now()-x.at<30*60000);if(!r||s.run||s.parked)return;
+    call('nodify.get',{projectId,runId:r.id}).then(({run})=>{if(s.run||s.parked)return;s.parked=run.status==='running'?{...run,pending:true,result:{nodes:(run.partial?.nodes||[]).map(n=>({...n,state:'제안'})),links:[],discussion:[],materials:[],followUps:[],proposals:[],stats:{seconds:0,mapNodes:0}}}:run.status==='done'?run:null;
+      if(s.parked){render();if(s.parked.pending)follow(s.parked.id);}}).catch(()=>{});}).catch(()=>{});}
   render();if(!s.run&&s.stage==='record')wakeServer(call,projectId,s.engine);
   const busyWith=()=>{if(!s.run)wakeServer(call,projectId,s.engine);};
   host.addEventListener('focusin',e=>{if(e.target.closest?.('[data-nodify-drop]'))busyWith();});
@@ -139,7 +149,8 @@ function view(s,{t,esc,icon}){
     ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
   </form>`;
   if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc,icon})}</div>`;
-  return `<div class="nodify">${s.run?result(s,{t,esc,icon}):`<div class="nodify-start">${form}</div>`}</div>`;
+  const parked=s.parked?`<div class="nodify-parked" role="status"><span>${s.parked.pending?`<i class="nodify-spin" aria-hidden="true"></i>${t('정리하던 기록이 아직 정리 중이에요.')}`:t('정리한 기록이 있어요.')} <b>${esc(s.parked.title||'')}</b></span><button type="button" data-nodify="resume">${t(s.parked.pending?'이어서 보기':'결과 보기')}</button></div>`:'';
+  return `<div class="nodify">${s.run?result(s,{t,esc,icon}):`<div class="nodify-start">${parked}${form}</div>`}</div>`;
 }
 
 // The record as Markdown with the found spans highlighted (2026-11-12): marks go in as private-use markers before the Markdown
