@@ -124,6 +124,18 @@ test('found judgments are grouped by their links; each group gets up to three ma
   assert.deepEqual(clusters[1].anchors, [], 'nothing on this map may lead to a 규칙');
 });
 
+test('anchor questions also show the passage the group top sits in', async () => {
+  const {clusterAnchors} = await import('../functions/nodify.mjs');
+  const {linkable} = await import('../functions/graph-rules.mjs');
+  const text = '## 명예의 전당\n그거 실시간으로 하자';
+  const rel = {nodes: [{id: 'n1', type: '기능', text: '그거 실시간으로', start: 10, end: 18}], links: []};
+  let seen;
+  const judge = async q => {seen = q; return {scores: Object.fromEntries(Object.keys(q.questions).map(k => [k, .8]))};};
+  await clusterAnchors(rel, [{id: 's1', role: 'solution', content: '팬 앱'}], judge, linkable, undefined, null, text);
+  assert.ok(seen.nodes.some(n => n.role === '원문' && n.content.includes('명예의 전당')));
+  assert.match(Object.values(seen.questions)[0].ask, /원문/);
+});
+
 test('a picked group top hangs under the map node chosen for it, recommended or picked on the map', async () => {
   const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
   const result = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별'}], links: [{from: 'n1', to: 'n2'}],

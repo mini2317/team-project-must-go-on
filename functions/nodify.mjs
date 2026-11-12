@@ -149,7 +149,9 @@ export const TEMPLATES={
 // context: link questions also give Jev the passage the two judgments sit in (2026-11-12, output/nodify/results/compare-context.json:
 // dev link F1 0.457 -> 0.533 at 0.4). The 불편 recheck stays without it (0.906 -> 0.872 with it). mapContext: anchor questions
 // also give the map node's place in the idea map (2026-11-12, user's idea; no gold for anchors, so not measured).
-export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true,context:true,mapContext:true};
+// anchorSource: anchor questions also give the passage the top judgment sits in (2026-11-12, output/nodify/results/compare-anchor.json:
+// reviewer graphs as simulated maps, 217 nodes, top-1 0.359 -> 0.677, top-3 0.608 -> 0.931; choosing the parent type first was worse).
+export const CONFIG={templates:{link:'ko2',target:'ko',material:'ko',same:'ko'},th:THRESHOLDS,fallback:true,context:true,mapContext:true,anchorSource:true};
 
 // Document structure (Markdown headings and indented lists). A line's parent is the nearest non-empty line above it that
 // it sits under: a heading of a higher level, or (for body lines) a less indented body line or any heading. Lines with no
@@ -231,7 +233,7 @@ export function mapPassage(graph,id,labelOf=role=>role){
   const kids=graph.edges.filter(e=>e.from===id&&nodes.has(e.to)).slice(0,5).map(e=>e.to);
   return [...chain.map((x,i)=>`${'  '.repeat(i)}- ${x===id?'(이 노드) ':''}${line(nodes.get(x))}`),...kids.map(k=>`${'  '.repeat(chain.length)}- ${line(nodes.get(k))}`)].join('\n');
 }
-export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null){
+export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null,text=''){
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
@@ -242,7 +244,8 @@ export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,pass
     for(const m of mapNodes.filter(m=>linkable(m.role,role)).slice(0,30)){const a={id:m.id,type:typeOf[m.role]||m.role};
       const q={id:`a:${c.id}:${m.id}`,nodes:[{id:m.id,role:a.type,content:String(m.content).slice(0,800)},jevNode(top)],focus:[m.id,top.id],...TEMPLATES.link[cfg.templates.link](a,top,meaning(a.type,top.type)||'A를 바탕으로 정한 것')};
       const where=cfg.mapContext&&passage?passage(m.id):'';
-      qs.push(where?{...q,nodes:[...q.nodes,{id:`ctx_${m.id}`,role:'아이디어 맵',content:where}],ask:`${q.ask} 아이디어 맵에서 ${m.id}가 있는 자리(ctx_${m.id})를 함께 보고 정한다.`}:q);}}
+      const mq=where?{...q,nodes:[...q.nodes,{id:`ctx_${m.id}`,role:'아이디어 맵',content:where}],ask:`${q.ask} 아이디어 맵에서 ${m.id}가 있는 자리(ctx_${m.id})를 함께 보고 정한다.`}:q;
+      qs.push(cfg.anchorSource?withContext(mq,text,[top]):mq);}}
   stats.questions=qs.length;
   const sc=await score(judge,qs.slice(0,400),stats);
   for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>({mapId:q.id.slice(`a:${c.id}:`.length),score:sc[q.id]??0})).sort((x,y)=>y.score-x.score).slice(0,3);
