@@ -169,3 +169,11 @@ test('D201: members merge and rewrite cards, the owner keeps alternatives and ch
  v=(await f.call('owner','meetings.review',{projectId:f.id,roundId:started.roundId,meetingId:v.id,expectedRevision:v.revision,nodeId:`purpose:${v.candidates[0].id}`,status:'accepted',reason:''})).meeting;
  const closed=await f.call('owner','meetings.finish',{projectId:f.id,roundId:started.roundId,meetingId:v.id,expectedRevision:v.revision});assert.equal(closed.map.checks[checkId].outcome,'done');
 });
+test('해결법 구체화 is queued and started like any other card, and opens the shared elaboration',async()=>{
+ const f=fixture(),p=f.data.get(`tmgo_projects/${f.id}`);delete p.openingAgenda;delete p.openingAgendas;delete p.openingRoundId;delete p.openingRequirements;
+ const opening=(await f.call('owner','projects.get',{projectId:f.id})).opening,card=agendaCards(opening,'problem-solving').find(c=>c.main&&c.definitionId==='solution-detail');
+ assert.ok(card,'a 해결법 구체화 card for the solution');
+ const queued=await f.call('owner','agendas.choose',{projectId:f.id,meetingId:null,cardId:card.id,choice:'queued',expectedRevision:opening.plan?.revision||0});
+ const started=await f.call('owner','agendas.start',{projectId:f.id,meetingId:null,cardIds:[card.id],mapRevision:opening.map?.revision||0,expectedRevision:queued.plan.revision});
+ assert.equal(started.agendas[0].topology,card.topology);assert.ok(started.roundId);
+});
