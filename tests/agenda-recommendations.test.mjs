@@ -171,9 +171,9 @@ test('recommendation notices distinguish unfinished analysis from an absence of 
  opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({withRecommendations:true,...ui,opening,cards:[]}),/추천을 끝내지 못/);
 });
 
-test('direct discussion choices show each solution without a separate checkbox dialog',()=>{
+test('direct discussion choices show each solution, queued like any other card',()=>{
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[]},cards=['A 해결법','B 해결법'].map((source,i)=>({id:'solution:'+i,definitionId:'solution-detail',main:true,topology:'solution-details-v2',title:'해결법 구체화',question:'어떻게 구현할까요?',modes:{technology:'required',effect:'optional'},source}));
- const html=renderAgendaDeck({withRecommendations:true,opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.equal((html.match(/data-workspace-action="discussion-open"/g)||[]).length,2);assert.doesNotMatch(html,/agenda-scope/);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
+ const html=renderAgendaDeck({withRecommendations:true,opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.equal((html.match(/data-workspace-action="agenda-queue" data-target-id/g)||[]).length,2,'queued like any card');assert.doesNotMatch(html,/data-workspace-action="discussion-open" data-target-id/);assert.doesNotMatch(html,/agenda-scope/);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
 });
 
 test('team members can read the saved recommendations, but cannot request or queue them',async()=>{
