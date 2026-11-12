@@ -58,7 +58,7 @@ test('rename is owner-only and revision-checked, preserving all project contents
 });
 test('recommendations expire when graph, schedule or meeting changes and the deck offers a manual path',()=>{
  const opening=fixture();opening.agendaRecommendations={programVersion:DISCUSSION_CATALOG.recommendation.version,outlineRevision:0,cards:[{id:'main:problem-definition',reason:'검토할 내용',score:.9,origin:'jev'}],mapRevision:2,boardRevision:3,meetingRevision:0,meetingId:null};assert.ok(currentRecommendations(opening));
- const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/채택한 문제|정한 문제가 없어요/);
+ const html=renderAgendaDeck({withRecommendations:true,opening,cards:agendaCards(opening,'problem-solving'),owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agendas-recommend/);assert.match(html,/직접 고르기/);assert.match(html,/채택한 문제|정한 문제가 없어요/);
  for(const key of ['map','board']){opening[key].revision++;assert.equal(currentRecommendations(opening),false);opening[key].revision--;}
  opening.meeting={id:'new',revision:0};assert.equal(currentRecommendations(opening),false);
 });
@@ -78,7 +78,7 @@ test('a source or completed discussion changed during Jev I/O invalidates the re
 test('agenda prose and reasons are rendered as text, while model instructions never interpolate project content',async()=>{
  const opening=fixture();opening.sharedMappings[0].preparation.statement='<img src=x onerror=alert(1)>';
  const seen=[];await recommendAgendas(opening,'problem-solving','test-only',model(()=>.5,seen));assert.ok(seen.every(s=>Object.values(s.request.questions).every(q=>q.instructions.includes('untrusted data')&&!q.instructions.includes('<img'))));
- const html=renderAgendaDeck({cards:[{id:'test',role:'solution',title:'논의',question:'<img src=x>',reason:'<script>x</script>',source:'본문',recommended:true}],owner:true,t:x=>x,esc:x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''});assert.doesNotMatch(html,/<script>|<img/);assert.match(html,/&lt;img/);
+ const html=renderAgendaDeck({withRecommendations:true,cards:[{id:'test',role:'solution',title:'논의',question:'<img src=x>',reason:'<script>x</script>',source:'본문',recommended:true}],owner:true,t:x=>x,esc:x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''});assert.doesNotMatch(html,/<script>|<img/);assert.match(html,/&lt;img/);
 });
 
 test('large maps can continue to the next bounded window instead of permanently ignoring later options',async()=>{
@@ -100,7 +100,7 @@ test('binary selection finds a feasible optimum and explains exclusivity, uncert
 test('document composition is its own domain, shares semantic claims and slide order, and opens slides rather than a meeting',async()=>{
  const o=fixture();o.outline={revision:2,sections:[{title:'문제',memo:'결정이 누락된다',nodeIds:[],sourceIds:[]}]};o.today='2026-10-26';o.board.events=[{id:'event:old',date:'2026-10-25',title:'지난 회의'},{id:'event:next',date:'2026-10-28',title:'발표'}];
  const c=agendaCandidates(o,'problem-solving').find(c=>c.action==='outline');assert.equal(c.domain,'composition');const state=agendaContext(o,[c],'problem-solving');assert.ok(!JSON.stringify(state).includes('Earlier dates are past events'));assert.match(JSON.stringify(state),/결정이 누락된다/);assert.ok(!agendaConstraints(o).some(c=>c.id==='event:old'));
- const html=renderAgendaDeck({cards:[{...c,recommended:true}],opening:o,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agenda-outline/);assert.doesNotMatch(html,/data-id="compose:outline"/);assert.match(html,/agenda-glyph/);assert.doesNotMatch(html,/discussion-kind/);
+ const html=renderAgendaDeck({withRecommendations:true,cards:[{...c,recommended:true}],opening:o,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/agenda-outline/);assert.doesNotMatch(html,/data-id="compose:outline"/);assert.match(html,/agenda-glyph/);assert.doesNotMatch(html,/discussion-kind/);
  const f=database({openingSharedMappings:Object.fromEntries(o.sharedMappings.map(m=>[m.id,m])),agendaPlan:{revision:0,choices:{}}});await assert.rejects(handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.choose',expectedUid:'owner',input:{projectId:f.id,cardId:'compose:outline',choice:'queued',expectedRevision:0}}},f.db),/안건을 다시/);
 });
 test('recommendations expire when slide structure or service calendar changes',()=>{
@@ -140,8 +140,8 @@ test('bounded selection agrees with independent exhaustive enumeration across ov
 
 test('recommendations and direct choices are distinct accessible tabs with one shared selection',()=>{
  const ui={owner:true,t:x=>x,esc:x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''},cards=[{id:'main',definitionId:'problem-definition',main:true,topology:'problem-branches-v3',title:'문제정의',question:'문제?'},{id:'verify:p',subSession:'verify-problem',role:'problem',title:'<script>검증</script>',question:'확인?',source:'우리 문제',recommended:true}];
- const recommended=renderAgendaDeck({...ui,cards});assert.match(recommended,/role="tab" id="agenda-view-recommended" aria-selected="true"/);assert.match(recommended,/role="tabpanel" aria-labelledby="agenda-view-recommended"/);assert.match(recommended,/agenda-card /);assert.doesNotMatch(recommended,/agenda-direct-list/);
- const direct=renderAgendaDeck({...ui,cards,browsing:true,choices:{'verify:p':'queued'}});assert.match(direct,/id="agenda-view-all" aria-selected="true"/);assert.match(direct,/agenda-direct-list/);assert.doesNotMatch(direct,/class="agenda-card /);assert.match(direct,/data-id="verify:p" disabled/);assert.match(direct,/고른 주제/);assert.match(direct,/<small data-content-text>우리 문제<\/small>/);assert.match(direct,/&lt;script&gt;/);assert.doesNotMatch(direct,/<script>/);for(const html of [recommended,direct])assert.ok(html.indexOf('data-workspace-action="agendas-recommend"')<html.indexOf('class="agenda-view-tabs"'));const empty=renderAgendaDeck({...ui,cards:[{...cards[1],recommended:false}]});assert.doesNotMatch(empty,/class="agenda-card /);assert.match(empty,/안건 추천을 누르면/);
+ const recommended=renderAgendaDeck({withRecommendations:true,...ui,cards});assert.match(recommended,/role="tab" id="agenda-view-recommended" aria-selected="true"/);assert.match(recommended,/role="tabpanel" aria-labelledby="agenda-view-recommended"/);assert.match(recommended,/agenda-card /);assert.doesNotMatch(recommended,/agenda-direct-list/);
+ const direct=renderAgendaDeck({withRecommendations:true,...ui,cards,browsing:true,choices:{'verify:p':'queued'}});assert.match(direct,/id="agenda-view-all" aria-selected="true"/);assert.match(direct,/agenda-direct-list/);assert.doesNotMatch(direct,/class="agenda-card /);assert.match(direct,/data-id="verify:p" disabled/);assert.match(direct,/고른 주제/);assert.match(direct,/<small data-content-text>우리 문제<\/small>/);assert.match(direct,/&lt;script&gt;/);assert.doesNotMatch(direct,/<script>/);for(const html of [recommended,direct])assert.ok(html.indexOf('data-workspace-action="agendas-recommend"')<html.indexOf('class="agenda-view-tabs"'));const empty=renderAgendaDeck({withRecommendations:true,...ui,cards:[{...cards[1],recommended:false}]});assert.doesNotMatch(empty,/class="agenda-card /);assert.match(empty,/안건 추천을 누르면/);
 });
 
 test('recommendations after a completed meeting remain current and a cache missing the published revision is regenerated',async()=>{
@@ -167,20 +167,20 @@ test('future view shows every supported candidate independently of goal relevanc
 
 test('recommendation notices distinguish unfinished analysis from an absence of useful discussions',()=>{
  const opening={agendaRecommendations:{programVersion:DISCUSSION_CATALOG.recommendation.version,mapRevision:0,boardRevision:0,meetingRevision:0,outlineRevision:0,meetingId:null,cards:[],solver:{decisions:[{id:'a',blockedBy:['need-unknown']}]}}},ui={owner:true,t:x=>x,esc:String,icon:()=>''};
- const unknown=renderAgendaDeck({...ui,opening,cards:[]});assert.match(unknown,/정보가 부족/);assert.doesNotMatch(unknown,/추가로 추천할 안건을 찾지/);
- opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({...ui,opening,cards:[]}),/추천을 끝내지 못/);
+ const unknown=renderAgendaDeck({withRecommendations:true,...ui,opening,cards:[]});assert.match(unknown,/정보가 부족/);assert.doesNotMatch(unknown,/추가로 추천할 안건을 찾지/);
+ opening.agendaRecommendations.fallback=true;assert.match(renderAgendaDeck({withRecommendations:true,...ui,opening,cards:[]}),/추천을 끝내지 못/);
 });
 
 test('direct discussion choices show each solution without a separate checkbox dialog',()=>{
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[]},cards=['A 해결법','B 해결법'].map((source,i)=>({id:'solution:'+i,definitionId:'solution-detail',main:true,topology:'solution-details-v2',title:'해결법 구체화',question:'어떻게 구현할까요?',modes:{technology:'required',effect:'optional'},source}));
- const html=renderAgendaDeck({opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.equal((html.match(/data-workspace-action="discussion-open"/g)||[]).length,2);assert.doesNotMatch(html,/agenda-scope/);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
+ const html=renderAgendaDeck({withRecommendations:true,opening,cards,browsing:true,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(html,/A 해결법/);assert.match(html,/B 해결법/);assert.match(html,/data-id="solution:0"/);assert.match(html,/data-id="solution:1"/);assert.equal((html.match(/data-workspace-action="discussion-open"/g)||[]).length,2);assert.doesNotMatch(html,/agenda-scope/);assert.doesNotMatch(html,/agenda-solutions|type="checkbox"/);
 });
 
 test('team members can read the saved recommendations, but cannot request or queue them',async()=>{
  const f=database(),input={projectId:f.id,expectedRevision:0,boardRevision:0,meetingRevision:0,planRevision:0};let mirrored;
  const services={recommendAgendas:async()=>({cards:[{id:'main:problem-definition',reason:'팀의 문제부터 정해요',score:.9,origin:'structure'}],programVersion:DISCUSSION_CATALOG.recommendation.version}),live:{sync:async(_id,p)=>mirrored=p}};
  const result=await handleWorkspace({auth:{uid:'owner'},data:{action:'agendas.recommend',expectedUid:'owner',input}},f.db,services);assert.deepEqual(mirrored.agendaRecommendations,result.recommendations);
- const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
+ const opening={agendaRecommendations:result.recommendations,sharedRevision:0,answers:[],sharedMappings:[],map:{revision:0},board:{revision:0},plan:{choices:{}}};const html=renderAgendaDeck({withRecommendations:true,opening,cards:agendaCards(opening,'problem-solving'),owner:false,t:x=>x,esc:String,icon:()=>''});assert.match(html,/data-agenda-card="main:problem-definition"/);assert.match(html,/추천 이유/);assert.doesNotMatch(html,/data-workspace-action="agendas-recommend"|data-workspace-action="agenda-queue"/);
  
 });
 
@@ -213,7 +213,7 @@ test('recommendation explanations discuss the unresolved question instead of a m
  card.goal={...card.goal,days:35,checks:[...card.goal.checks,{label:'발표 흐름',type:'slides',prerequisite:true}]};const now=agendaReason(card,o,{t});assert.match(now,/35일 남았고/);assert.match(now,/먼저 끝나야 발표 흐름 준비를/);card.goal={checks:[{label:'구현 방식',type:'implementation'}],event:{date:'2026-12-04',title:'최종 발표'}};assert.doesNotMatch(before,/연결되지|노드|논의한 적|회의를 하지/);
  const d=formDraft(null,null,card);d.fields.mechanism='결정을 한곳에 모아 누락을 줄인다';d.fields.technology='Firestore';o.sharedMappings.push(saved(d,'details',card));
  const after=agendaReason(card,o,{t});assert.match(after,/사용자가 어떤 순서로 이용할지/);assert.doesNotMatch(after,/기술 이름만으로는|문제의 어떤 부분을 어떻게 해결할지/);
- const html=renderAgendaDeck({cards:[card],opening:o,browsing:true,owner:true,t,esc:String,icon:()=>''});assert.match(html,/agenda-direct-entry discussion-look-solution-detail/);
+ const html=renderAgendaDeck({withRecommendations:true,cards:[card],opening:o,browsing:true,owner:true,t,esc:String,icon:()=>''});assert.match(html,/agenda-direct-entry discussion-look-solution-detail/);
 });
 
 
