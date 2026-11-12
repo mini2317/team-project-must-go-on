@@ -811,11 +811,11 @@ test('deep problem graph keeps missing intermediate links and fills only the acc
 test('the agenda deck is one list without filter tabs, and a queued agenda comes off with a red X',async()=>{
  const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
  const cards=[{id:'map',title:'채울 칸',recommended:true,source:'관련 자료',question:'질문',reason:'이유'},{id:'free',title:'직접 고른 안건',source:'s',question:'q',reason:'r'},{id:'held',title:'뺀 안건',recommended:true,source:'s',question:'q',reason:'r'},{id:'q',title:'담은 안건',source:'s',question:'q',reason:'r'}];
- const html=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
+ const html=renderAgendaDeck({withRecommendations:true,cards,choices:{held:'deferred',q:'queued'},owner:true,t:x=>x,esc:String,icon:x=>`[${x}]`});
  assert.doesNotMatch(html,/agenda-filters|맵에서 찾은 안건|직접 찾기|보류 \(/);assert.match(html,/1 \/ 2/,'only cards the map asks for');assert.doesNotMatch(html,/직접 고른 안건/);assert.match(html,/<h3>채울 칸<\/h3>/);
  assert.match(html,/class="agenda-remove" data-workspace-action="agenda-defer" data-id="q"[^>]*>\[close\]<\/button>/);
- const last=renderAgendaDeck({cards,choices:{held:'deferred',q:'queued'},index:1,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');assert.doesNotMatch(renderAgendaDeck({cards:[cards[1]],owner:true,t:x=>x,esc:String,icon:()=>''}),/<h3>직접 고른 안건<\/h3>/,'direct candidates never impersonate a recommendation');
- const noted=renderAgendaDeck({cards,choices:{},owner:true,memos:[{content:'다음에 시간 재보기'}],t:x=>x,esc:String,icon:()=>''});assert.match(noted,/class="agenda-memos"[\s\S]*<li>다음에 시간 재보기<\/li>/,'meeting memos are listed as notes beside the deck');
+ const last=renderAgendaDeck({withRecommendations:true,cards,choices:{held:'deferred',q:'queued'},index:1,owner:true,t:x=>x,esc:String,icon:()=>''});assert.match(last,/<h3>뺀 안건<\/h3>/,'agendas taken off the list return at the end of the deck');assert.doesNotMatch(renderAgendaDeck({withRecommendations:true,cards:[cards[1]],owner:true,t:x=>x,esc:String,icon:()=>''}),/<h3>직접 고른 안건<\/h3>/,'direct candidates never impersonate a recommendation');
+ const noted=renderAgendaDeck({withRecommendations:true,cards,choices:{},owner:true,memos:[{content:'다음에 시간 재보기'}],t:x=>x,esc:String,icon:()=>''});assert.match(noted,/class="agenda-memos"[\s\S]*<li>다음에 시간 재보기<\/li>/,'meeting memos are listed as notes beside the deck');
 });
 
 test('history retains dropped connected nodes and complete text, and never edits the frozen meeting',()=>{
@@ -1730,4 +1730,12 @@ test('first problem-solving scope lists items by how often READMEs carry them, f
  assert.ok(at('solution')<at('effect')&&at('effect')<at('feasibility'));
  assert.ok(['audience','difference'].every(id=>at(id)>fold),'the rest fold');assert.equal(at('reality'),-1,'a retired item is not offered');assert.equal(at('importance'),-1,'locked items are not choices');
  assert.match(html,/다른 항목 2개/);assert.match(html,/name="difference" value="later"[^>]*checked/);
+});
+test('the 논의 deck lists every candidate without a recommendation view and can start a meeting without an agenda',async()=>{
+ const {renderAgendaDeck}=await import('../public/agenda-deck.mjs');
+ const cards=[{id:'a',title:'추천된 안건',recommended:true,source:'s',question:'q'},{id:'b',title:'직접 고를 안건',source:'s',question:'q'}];
+ const html=renderAgendaDeck({cards,owner:true,opening:{},t:x=>x,esc:String,icon:()=>''});
+ assert.doesNotMatch(html,/agendas-recommend|agenda-view-recommended|weight-triangle|추천 이유/);assert.match(html,/직접 고를 안건/);assert.match(html,/추천된 안건/);
+ assert.match(html,/data-workspace-action="meeting-start">\s*안건 없이 회의 시작하기/);
+ assert.doesNotMatch(renderAgendaDeck({cards,owner:true,editing:true,opening:{},t:x=>x,esc:String,icon:()=>''}),/안건 없이 회의 시작하기/,'not while changing the agendas of a started meeting');
 });
