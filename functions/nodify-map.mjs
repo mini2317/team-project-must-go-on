@@ -6,6 +6,7 @@
 // v6 types are the service's node types (2026-11-10): one role each, ids kept from the earlier roles where they match.
 export const ROLE_OF={'누구':['audience'],'불편':['problem'],'기존과 다른 점':['difference'],'만들 것':['solution'],'기능':['feature'],'작동 방식':['mechanism'],'기술':['technology'],'규칙':['rule'],'좋아지는 것':['effect'],'범위':['feasibility'],'확인 방법':['verification'],'확인 결과':['result'],'만들다 생긴 문제':['issue']};
 export const pickable=(result,id)=>['add','new-type'].includes((result.proposals||[]).find(p=>p.node===id)?.kind);
+export const resolvable=(result,id)=>!!resolution(result,id);
 
 // The team's own changes to the links before adding (2026-11-13): links {add:[[from,to]],remove:[[from,to]]}. `to` is a found
 // judgment (a run id), `from` a found judgment or a map node (any other id); removals only take away links the run found.
@@ -16,8 +17,30 @@ export function editedLinks(result,links={}){
 }
 // anchors: {clusterId: mapId} — where a group's top judgment hangs on the idea map: a recommended one or one the team
 // picked (meetings.finish checks it is a map node the top may hang under).
+// A found judgment the system matched to a node already on the map or in this meeting (mapProposals) brings a fix, applied
+// when its card stays checked (2026-11-13, user: the team should only have to confirm): 'update' rewrites that node with
+// the found text, 'replace' with the text the meeting changed it to (that judgment is then not added again), 'drop' takes
+// the node off the map. 'same' needs nothing. Only the first fix per node counts.
+export function resolution(result,id){
+  const p=(result.proposals||[]).find(x=>x.node===id),N=x=>result.nodes.find(n=>n.id===x);if(!p?.mapId||!N(id))return null;
+  if(p.kind==='update')return {kind:'edit',target:p.mapId,text:N(id).text};
+  if(p.kind==='replace'){const w=(p.with||[]).map(N).find(Boolean);return w?{kind:'edit',target:p.mapId,text:w.text,via:w.id}:null;}
+  if(p.kind==='drop')return {kind:'remove',target:p.mapId};
+  return null;
+}
+export function resolutions(result,picks){
+  const out=[],seen=new Set();
+  for(const id of picks){const r=resolution(result,id);if(r&&!seen.has(r.target)){seen.add(r.target);out.push({node:id,...r});}}
+  return out;
+}
+// The wrap-up preview with the fixes applied: rewritten nodes carry the new text, removed ones leave with their links.
+export function applyResolutions(graph,list){
+  const edit=Object.fromEntries(list.filter(r=>r.kind==='edit').map(r=>[r.target,r.text])),gone=new Set(list.filter(r=>r.kind==='remove').map(r=>r.target));
+  return {...graph,nodes:graph.nodes.filter(n=>!gone.has(n.id)).map(n=>n.id in edit?{...n,content:edit[n.id]}:n),edges:graph.edges.filter(e=>!gone.has(e.from)&&!gone.has(e.to))};
+}
 export function nodifyAdditions(result,picks,newId,anchors={},links={}){
-  const prop=Object.fromEntries((result.proposals||[]).map(p=>[p.node,p])),chosen=result.nodes.filter(n=>picks.includes(n.id)&&pickable(result,n.id));
+  const absorbed=new Set(resolutions(result,picks).map(r=>r.via).filter(Boolean));
+  const prop=Object.fromEntries((result.proposals||[]).map(p=>[p.node,p])),chosen=result.nodes.filter(n=>picks.includes(n.id)&&pickable(result,n.id)&&!absorbed.has(n.id));
   const ids=Object.fromEntries(chosen.map(n=>[n.id,newId(ROLE_OF[n.type]?.[0]?'node':'memo',n.id)])),memo=new Set(chosen.filter(n=>!ROLE_OF[n.type]?.[0]).map(n=>ids[n.id]));
   const at=id=>ids[id]||(['same','update'].includes(prop[id]?.kind)?prop[id].mapId:null)||(RUN_ID.test(id)?null:id),nodes={},memos={},all=editedLinks(result,links);
   for(const n of chosen){

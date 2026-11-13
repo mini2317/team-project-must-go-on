@@ -99,6 +99,29 @@ test('다시 이야기할 것 picked at wrap-up opens a follow-up on its new map
  const card=agendaCards({map:mapState(p),plan:p.agendaPlan,answers:[],mappings:[],sharedMappings:[]},'problem-solving').find(c=>c.id===`rebut:${fid}`);
  assert.ok(card,'the follow-up is a card to prepare');assert.equal(card.title,'후속 논의');assert.equal(card.followUp,true);assert.equal(card.targetId,added);
 });
+test('a record fixes nodes already on the map when their cards stay checked, and the record keeps its nodes, links and fixes',async()=>{
+ const {historyGraph}=await import('../public/history.mjs');
+ const runId='b2'.repeat(12),run={result:{nodes:[{id:'n1',type:'만들 것',text:'새 해결법'},{id:'n2',type:'기능',text:'알림',state:'버림'},{id:'n3',type:'기능',text:'투표'}],links:[{from:'n1',to:'n3'}],
+  proposals:[{node:'n1',kind:'update',mapId:'s0',mapText:'기존 해결법'},{node:'n2',kind:'drop',mapId:'f0',mapText:'알림'},{node:'n3',kind:'add'}]}};
+ const fresh=()=>({name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s0:{role:'solution',content:'기존 해결법',from:[],to:[]},f0:{role:'feature',content:'알림',from:['s0'],to:[]}},mapRevision:1});
+ let p=fresh();
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ let {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ await meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1','n2','n3']}},{db,uid:'member'});
+ assert.equal(p.mapEdits.s0.content,'새 해결법');assert.equal(p.mapRemovals.f0.content,'알림');
+ const [id,vote]=Object.entries(p.mapNodes).find(([,n])=>n.content==='투표');assert.deepEqual(vote.from,['s0'],'the new card hangs under the node its parent matched');
+ const rec=p.openingMeetings[m.id].nodified;assert.equal(rec.runId,runId);assert.deepEqual(rec.parents.map(x=>x.id),['s0']);
+ assert.deepEqual(rec.changes.map(c=>[c.kind,c.target,c.before,c.after]),[['edit','s0','기존 해결법','새 해결법'],['remove','f0','알림',undefined]]);
+ const g=historyGraph(p.openingMeetings[m.id],[p.openingMeetings[m.id]]);
+ assert.ok(g.nodes.some(n=>n.id===id&&n.fromRecord),'the 기록 tab draws the found node');assert.ok(g.edges.some(e=>e.from==='s0'&&e.to===id),'with its link');
+ assert.equal(g.nodes.find(n=>n.id==='s0').content,'새 해결법');assert.ok(g.nodes.find(n=>n.id==='f0').removed);
+ // Unchecked fixes leave the map as it was.
+ p=fresh();({meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'}));
+ await meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n3']}},{db,uid:'member'});
+ assert.equal(p.mapEdits?.s0,undefined);assert.equal(p.mapRemovals?.f0,undefined);
+});
 test('직접 고르기: a group may hang under any map node its top can follow, not under one it cannot or one that is gone',async()=>{
  const runId='f'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}],clusters:[{id:'c1',top:'n1',nodes:['n1'],anchors:[]}]}};
  let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s1:{role:'solution',content:'일정 앱',from:[],to:[]},r1:{role:'result',content:'측정값',from:[],to:[]}},mapRevision:1};
