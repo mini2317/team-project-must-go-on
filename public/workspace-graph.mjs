@@ -39,6 +39,8 @@ export function trimGraphSpace(positions){
 export const edgeDirection=(model,edge)=>{
   const from=model.nodes.find(n=>n.id===edge.from),to=model.nodes.find(n=>n.id===edge.to);
   if(edge.future)return edge.direction;
+  // A plain model (the record's preview in the wrap-up) reads left to right only: a tidy tree instead of the map's placements.
+  if(model.plain)return 'right';
   if(edge.memo)return 'down';
   return (from?.topology?NODE_TYPES.nodes[nodeRole(from)]?.placement:NODE_TYPES.nodes[nodeRole(from)]?.legacyPlacement||NODE_TYPES.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
