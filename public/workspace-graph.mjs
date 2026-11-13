@@ -44,56 +44,57 @@ export const edgeDirection=(model,edge)=>{
   if(edge.memo)return 'down';
   return (from?.topology?NODE_TYPES.nodes[nodeRole(from)]?.placement:NODE_TYPES.nodes[nodeRole(from)]?.legacyPlacement||NODE_TYPES.nodes[nodeRole(from)]?.placement)?.[nodeRole(to)]||'right';
 };
+// Automatic layout as a tree of rows (2026-11-13, user: the map's layout was a mess). Cards joined left to right (problem →
+// solution, feature → verification) form a row, laid out by dagre. Rows that hang above or below a card (mechanisms above
+// a solution, memos below) sit centred over or under that card, side by side, each with its own rows around it; rows with
+// nothing above them stack down the page. A card the team moved keeps its place and its tree follows it.
 export function layoutOpeningGraph(model,positions={},sizes={}){
-  const graph=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:44,ranksep:110,marginx:44,marginy:44}).setDefaultEdgeLabel(()=>({}));
+  const GAP=32,VGAP=72,ids=model.nodes.map(n=>n.id),has=new Set(ids),size=id=>sizes[id]||{width:300,height:146};
   const horizontal=[],vertical=[];
-  for(const node of model.nodes)graph.setNode(node.id,sizes[node.id]||{width:300,height:146});
-  for(const [i,edge] of model.edges.entries()){
-    if(!graph.hasNode(edge.from)||!graph.hasNode(edge.to))continue;const direction=edgeDirection(model,edge);
-    if(['up','down'].includes(direction))vertical.push(direction==='down'?{from:edge.from,to:edge.to}:{from:edge.to,to:edge.from});
-    else{const from=direction==='left'?edge.to:edge.from,to=direction==='left'?edge.from:edge.to;horizontal.push({from,to});graph.setEdge(from,to,{},String(i));}
-  }
-  dagre.layout(graph);
+  for(const edge of model.edges){if(!has.has(edge.from)||!has.has(edge.to)||edge.from===edge.to)continue;const direction=edgeDirection(model,edge);
+    if(['up','down'].includes(direction))vertical.push(direction==='up'?{top:edge.to,bottom:edge.from,from:edge.from}:{top:edge.from,bottom:edge.to,from:edge.from});
+    else horizontal.push(direction==='left'?{from:edge.to,to:edge.from}:{from:edge.from,to:edge.to});}
+  // Rows: the parts the left-right links join.
+  const rowOf=new Map(),rows=[];
+  for(const id of ids){if(rowOf.has(id))continue;const row={ids:[id]};rows.push(row);rowOf.set(id,row);
+    for(let i=0;i<row.ids.length;i++)for(const e of horizontal){const near=e.from===row.ids[i]?e.to:e.to===row.ids[i]?e.from:null;if(near&&!rowOf.has(near)){rowOf.set(near,row);row.ids.push(near);}}}
+  for(const row of rows){const g=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:GAP+12,ranksep:110}).setDefaultEdgeLabel(()=>({}));
+    for(const id of row.ids)g.setNode(id,{...size(id)});
+    horizontal.forEach((e,i)=>{if(rowOf.get(e.from)===row)g.setEdge(e.from,e.to,{},String(i));});dagre.layout(g);
+    const at=row.ids.map(id=>{const p=g.node(id);return [id,{x:p.x-p.width/2,y:p.y-p.height/2,width:p.width,height:p.height}];}),x0=Math.min(...at.map(([,p])=>p.x)),y0=Math.min(...at.map(([,p])=>p.y));
+    row.at=new Map(at.map(([id,p])=>[id,{...p,x:p.x-x0,y:p.y-y0}]));row.width=Math.max(...[...row.at.values()].map(p=>p.x+p.width));row.height=Math.max(...[...row.at.values()].map(p=>p.y+p.height));}
+  // Which end of an up/down link the other hangs from: the end whose row is bigger and more linked (a solution, not its lone
+  // mechanism; a problem, not the lone evidence under it), the arrow's source when they weigh the same.
+  const weight=row=>row.ids.length+[...horizontal,...vertical].filter(e=>[e.from,e.to,e.top,e.bottom].some(id=>id&&rowOf.get(id)===row)).length;
+  for(const v of vertical){const t=weight(rowOf.get(v.top)),b=weight(rowOf.get(v.bottom)),topParent=t>b||t===b&&v.from===v.top;
+    Object.assign(v,topParent?{parent:v.top,child:v.bottom,side:'down'}:{parent:v.bottom,child:v.top,side:'up'});}
+  // Each row hangs from one card (the first link that reaches it from a row already in the tree); the rest are drawn only.
+  const parentOf=new Map(),hung=row=>vertical.some(v=>rowOf.get(v.child)===row&&rowOf.get(v.parent)!==row),roots=rows.filter(r=>!hung(r)),seen=new Set(),kids=new Map();
+  const grow=root=>{const queue=[root];seen.add(root);while(queue.length){const row=queue.shift();
+    for(const v of vertical){const child=rowOf.get(v.child);if(rowOf.get(v.parent)!==row||seen.has(child))continue;seen.add(child);parentOf.set(child,v);(kids.get(row)||kids.set(row,[]).get(row)).push({row:child,at:v.parent,side:v.side});queue.push(child);}}};
+  for(const root of roots)grow(root);
+  for(const row of rows)if(!seen.has(row)){roots.push(row);grow(row);}
+  // A subtree: its row at (0,0), children from their card's left edge in one line above or below, pushed apart where they meet.
+  const tree=row=>{const out=new Map([...row.at].map(([id,p])=>[id,{...p}]));
+    for(const side of ['up','down']){const list=(kids.get(row)||[]).filter(k=>k.side===side).map(k=>({...k,t:tree(k.row)}));if(!list.length)continue;
+      const anchors=[...new Set(list.map(k=>k.at))].sort((a,b)=>row.at.get(a).x-row.at.get(b).x);let right=-Infinity;
+      for(const a of anchors){const mine=list.filter(k=>k.at===a),p=row.at.get(a);
+        let x=Math.max(p.x,right+GAP);
+        for(const k of mine){
+          for(const [id,q] of k.t.at)out.set(id,{...q,x:q.x+x-k.t.minX,y:q.y+(side==='up'?-VGAP-k.t.height:row.height+VGAP)-k.t.minY});x+=k.t.width+GAP;right=x-GAP;}}}
+    const boxes=[...out.values()],minX=Math.min(...boxes.map(p=>p.x)),minY=Math.min(...boxes.map(p=>p.y));
+    return {at:out,minX,minY,width:Math.max(...boxes.map(p=>p.x+p.width))-minX,height:Math.max(...boxes.map(p=>p.y+p.height))-minY};};
   const kept=id=>{const p=positions[id];return p&&Number.isFinite(p.x)&&p.x>=0&&Number.isFinite(p.y)&&p.y>=0;};
-  const placed=new Map(model.nodes.map(node=>{const p=graph.node(node.id),saved=positions[node.id];return [node.id,{width:p.width,height:p.height,x:kept(node.id)?saved.x:p.x-p.width/2,y:kept(node.id)?saved.y:p.y-p.height/2}];}));
-  // In one dagre column, a card with something hanging above it goes to the top and one with something below it to the
-  // bottom, so a sibling never sits between a card and the card above it (2026-11-12, user report).
-  const above=new Set(vertical.map(e=>e.to)),below=new Set(vertical.map(e=>e.from)),columnOf=new Map();
-  for(const node of model.nodes)if(!kept(node.id)){const p=graph.node(node.id),k=Math.round(p.x);(columnOf.get(k)||columnOf.set(k,[]).get(k)).push(node.id);}
-  for(const ids of columnOf.values())if(ids.length>1){let y=Math.min(...ids.map(id=>placed.get(id).y));const rank=id=>above.has(id)&&!below.has(id)?0:below.has(id)&&!above.has(id)?2:1;
-    for(const id of [...ids].sort((a,b)=>rank(a)-rank(b)||placed.get(a).y-placed.get(b).y)){const p=placed.get(id);p.y=y;y+=p.height+44;}}
-  // Horizontal chains move together when a branch or a piece of evidence belongs above/below them.
-  const groups=[],groupOf=new Map();
-  for(const node of model.nodes){
-    if(groupOf.has(node.id))continue;const group={ids:new Set([node.id])};groups.push(group);const pending=[node.id];
-    while(pending.length){const id=pending.pop();groupOf.set(id,group);for(const edge of horizontal){const near=edge.from===id?edge.to:edge.to===id?edge.from:null;if(near&&!group.ids.has(near)){group.ids.add(near);pending.push(near);}}}
-  }
-  const bounds=group=>{const boxes=[...group.ids].map(id=>placed.get(id));return {x:Math.min(...boxes.map(p=>p.x)),y:Math.min(...boxes.map(p=>p.y)),width:Math.max(...boxes.map(p=>p.x+p.width))-Math.min(...boxes.map(p=>p.x)),height:Math.max(...boxes.map(p=>p.y+p.height))-Math.min(...boxes.map(p=>p.y))};};
-  const shift=(group,dx,dy)=>{for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x+=dx;p.y+=dy;}};
-  for(const group of groups){const saved=[...group.ids].find(kept);if(saved){const base=graph.node(saved),p=placed.get(saved);shift(group,p.x-(base.x-base.width/2),p.y-(base.y-base.height/2));}}
-  const occupied=new Map([...placed].filter(([id])=>kept(id))),done=new Set(),columns=new Map(),lanes=new Map();let row=44;
-  const incoming=group=>vertical.filter(e=>groupOf.get(e.to)===group&&groupOf.get(e.from)!==group);
+  const placed=new Map(),occupied=[];let top=44;
   const overlaps=(a,b)=>a.x<b.x+b.width+24&&b.x<a.x+a.width+24&&a.y<b.y+b.height+24&&b.y<a.y+a.height+24;
-  const avoid=(ids,move)=>{let hit;while((hit=[...ids].flatMap(id=>[...occupied].filter(([other,p])=>!ids.has(other)&&overlaps(placed.get(id),p)).map(([,p])=>p.y+p.height-placed.get(id).y+32)).sort((a,b)=>b-a)[0]))move(hit);};
-  // shortcut: conflicting placement cycles use best-effort layout; use a constraint solver if strict placement becomes necessary.
-  while(done.size<groups.length){
-    const group=groups.find(g=>!done.has(g)&&incoming(g).every(e=>done.has(groupOf.get(e.from))))||groups.find(g=>!done.has(g));
-    const saved=[...group.ids].some(kept),links=incoming(group).filter(e=>done.has(groupOf.get(e.from))),box=bounds(group);
-    if(!saved){
-      if(links.length){const key=links.map(e=>e.from).sort().join('|'),column=columns.get(key)||0;columns.set(key,column+1);
-        const siblings=groups.filter(g=>incoming(g).map(e=>e.from).sort().join('|')===key).length;const dx=links.reduce((sum,e)=>{const a=placed.get(e.from),b=placed.get(e.to);return sum+a.x+a.width/2-b.x-b.width/2;},0)/links.length+(links.every(e=>nodeRole(model.nodes.find(n=>n.id===e.from))==='problem'&&(nodeRole(model.nodes.find(n=>n.id===e.to))==='solution'||model.nodes.find(n=>n.id===e.from)?.topology&&nodeRole(model.nodes.find(n=>n.id===e.to))==='effect'))?column-(siblings-1)/2:column%2)*(box.width+32),dy=Math.max(...links.map(e=>{const a=placed.get(e.from),b=placed.get(e.to);return a.y+a.height+72-b.y;}));shift(group,dx,dy);
-      }else{
-        // Cards that all sit above the same card (two mechanisms of one solution) share a row side by side; stacked in one column,
-        // the lower one's arrow would run behind the upper one and read as a chain (2026-11-12, user report).
-        const key=vertical.filter(e=>groupOf.get(e.from)===group&&groupOf.get(e.to)!==group).map(e=>groups.indexOf(groupOf.get(e.to))).sort().join('|'),lane=key&&lanes.get(key);
-        if(lane){shift(group,lane.right+32-box.x,lane.y-box.y);lane.right+=32+box.width;}
-        else{shift(group,44-box.x,row-box.y);if(key)lanes.set(key,{y:row,right:44+box.width});row+=box.height+44;}}
-      avoid(group.ids,dy=>shift(group,0,dy));
-    }else for(const id of group.ids)if(!kept(id)){const p=placed.get(id);p.x=Math.max(44,p.x);p.y=Math.max(44,p.y);avoid(new Set([id]),dy=>{p.y+=dy;});occupied.set(id,p);}
-    for(const id of group.ids)occupied.set(id,placed.get(id));done.add(group);
-  }
-  // Centered branches can extend left of the canvas; normalize only a fresh automatic layout.
-  if(![...placed.keys()].some(kept)&&[...placed.values()].some(p=>p.x<0||p.y<0))trimGraphSpace(placed);
+  for(const root of roots){const t=tree(root),fixed=[...t.at.keys()].find(kept);
+    let dx=44-t.minX,dy=top-t.minY;if(fixed){const q=t.at.get(fixed);dx=positions[fixed].x-q.x;dy=positions[fixed].y-q.y;}
+    const mine=[...t.at].map(([id,q])=>[id,kept(id)?{...q,x:positions[id].x,y:positions[id].y}:{...q,x:q.x+dx,y:q.y+dy}]);
+    // A moved tree may land on cards already placed: the cards the team did not move step down until they are clear.
+    for(const [id,p] of mine){if(!kept(id))for(let hit;(hit=occupied.find(o=>overlaps(p,o)));)p.y=hit.y+hit.height+32;placed.set(id,p);occupied.push(p);}
+    if(!fixed)top=Math.max(top,...mine.map(([,p])=>p.y+p.height))+56;}
+  for(const id of ids)if(!placed.has(id))placed.set(id,{...size(id),x:44,y:top});
+  for(const p of placed.values()){p.x=Math.max(0,p.x);p.y=Math.max(0,p.y);}
   return resizeGraph({positions:placed});
 }
 const center=p=>({x:p.x+p.width/2,y:p.y+p.height/2});
