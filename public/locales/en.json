@@ -2322,5 +2322,9 @@
   "모두 고르기": "Pick all",
   "모두 빼기": "Clear all",
   "맵에서 이어지는 곳": "Where it joins the map",
-  "맵과 이어지지 않은 것": "Not joined to the map"
+  "맵과 이어지지 않은 것": "Not joined to the map",
+  "다른 노드와 연결하기": "Connect to another node",
+  "연결할 노드를 눌러 주세요.": "Click the node to connect to.",
+  "맵에 넣을 카드를 체크하세요.": "Check the cards to put on the map.",
+  "연결 없음": "Not connected"
 }
