@@ -2,9 +2,9 @@ import {isDiscussion} from '../functions/discussion-results.mjs';
 import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
 import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {mapMarkdown} from './map-markdown.mjs';
-import {mountNodify,nodifyPicks,clearNodifyPicks} from './nodify-view.mjs';
+import {mountNodify,nodifyPicks,clearNodifyPicks,sourceView} from './nodify-view.mjs';
 import {coachTour} from './coach-marks.mjs';
-import {nodifyAdditions} from '../functions/nodify-map.mjs';
+import {nodifyAdditions,resolutions,applyResolutions} from '../functions/nodify-map.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {presentationQuestions,unansweredQuestions} from './presentation-questions.mjs';
@@ -93,7 +93,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
-  let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView='graph',recordPositions={},recordViews={};
+  let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView='graph',recordPositions={},recordViews={},recordSource=null;
   let rebutting=null,agendaIndex=0,agendaBrowseAll=false,weightsOpen=false,meetingNotes=null,meetingWorkbench=null,discussionResults=null,agendaRecommending=null,agendaDropping=null,materialEditing=null,adding=null,addMenu=false,pressed=null,clicked=false,mapEditing=null,mapDrafts={},dataDrafts={},mapRemoving=null,memoPlanning=null,planningAgenda=false,removeMember='';
   let projectSort='updated';try{const saved=globalThis.localStorage?.getItem('tmgo.projectSort');if(['updated','name','created'].includes(saved))projectSort=saved;}catch{}
   let futureVisible=false,rejectedVisible=false,navOpen=false,mapView='nodes',mapViewSwitched=false,originalsVisible=false,originalEditing=null;
@@ -289,6 +289,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Judgments picked from a record (D234) show on the wrap-up map as dashed previews, built the way meetings.finish saves them.
     const picks=meetingConfirming&&nodifyPicks(project.id),added=picks&&nodifyAdditions(picks.result,picks.picks,(kind,id)=>(kind==='memo'?'memo:nodify-':'nodify:')+id,picks.anchors,picks.links);
     let graph=meetingConfirming?sharedGraph({...opening,...(added?{map:{...opening.map,nodes:{...opening.map?.nodes,...added.nodes},memos:{...opening.map?.memos,...added.memos}}}:{}),sharedMappings:[...(opening.sharedMappings||[]),...meetingMappings(opening.meeting)]},project.projectType):sharedGraph(opening,project.projectType);
+    if(picks)graph=applyResolutions(graph,resolutions(picks.result,picks.picks));
     if(rejectedVisible&&projectTab==='ideas'&&!meetingConfirming){const nodes=[...graph.nodes],edges=[...graph.edges],ids=new Set(nodes.map(n=>n.id));for(const meeting of opening.history||[]){const past=historyGraph(meeting,opening.history||[]);for(const n of past.nodes)if(['rejected','alternative'].includes(n.decision?.status)&&!n.context&&!n.temporary&&!ids.has(n.id)){nodes.push({...n,rejectedPreview:true,meetingId:meeting.id});ids.add(n.id);}for(const e of past.edges)if(ids.has(e.from)&&ids.has(e.to)&&nodes.some(n=>n.rejectedPreview&&(n.id===e.from||n.id===e.to))&&!edges.some(x=>x.from===e.from&&x.to===e.to))edges.push({...e,rejected:true});}graph={...graph,nodes,edges};}
     const plan=adding&&!['pick','retarget'].includes(adding.mode)&&additionPlan(graph,adding);if(!plan)return futureVisible&&projectTab==='ideas'&&!adding&&!memoLinking&&!mapEditing?futureDiscussionGraph(graph,opening,project.projectType):graph;
     // Plans are always worked out on the map as saved (base), never on these previews.
@@ -453,7 +454,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const classifyEvidence=(material,targets=[])=>call('evidence.classify',{projectId:project.id,material:{...material,category:undefined},...(targets.length?{targets:targets.map(c=>({label:String(c.label||'').slice(0,60),content:String(c.content||'').slice(0,2000)}))}:{})});
   const saveEvidenceCategory=async material=>{if(!material.sourceId)return;const source=opening?.resources?.find(s=>s.id===material.sourceId);if(!source)throw Error(t('자료를 찾지 못했어요.'));await saveProjectData('sources.save',{sourceId:source.id,expectedRevision:source.revision,material:{...source.material,category:material.category}});};
   async function saveProjectData(action,input){const version=epoch,id=project.id;let result;try{result=await call(action,{projectId:id,...input});}catch(error){throw Error(errorText(error));}if(version!==epoch||project?.id!==id)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));for(const key of ['board','outline','resources','map','dismissedQuestions','qa'])if(result[key]!==undefined)opening[key]=result[key];return result;}
-  function renderRecords(){return renderHistory({mapLog:opening?.map?.log||[],nodes:opening?sharedGraph(opening,project.projectType).nodes:[],history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,preview:recordPreview,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?sharedGraph(opening,project.projectType):null});}
+  function renderRecords(){return renderHistory({mapLog:opening?.map?.log||[],nodes:opening?sharedGraph(opening,project.projectType).nodes:[],history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,preview:recordPreview,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?sharedGraph(opening,project.projectType):null,recordSource});}
   function syncLiveProject(){
     if(!project||!state.user||!opening)return;const key=project.id+':'+state.user.uid;
     if(liveProjectKey!==key){liveProject?.dispose();liveProjectKey=key;const id=project.id,uid=state.user.uid,valid=()=>project?.id===id&&state.user?.uid===uid;let seenPrepared;
@@ -885,6 +886,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='save-language'){savePreferences();renderSettings();return;}
     if(action==='history-meeting'){if(!button.dataset.id.startsWith('map-log')&&!(opening?.history||[]).some(m=>m.id===button.dataset.id))return;recordMeeting=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-preview'){recordPreview=!recordPreview;renderProject();return;}
+    // The meeting record a meeting's judgments came from, read when someone opens it (empty id closes it).
+    if(action==='history-source'){const runId=button.dataset.id;if(!runId){recordSource=null;renderProject();return;}if(!/^[a-f\d]{24}$/.test(runId))return;
+      recordSource={runId,loading:true};renderProject();
+      try{const run=(await call('nodify.get',{projectId:project.id,runId})).run;if(recordSource?.runId===runId)recordSource={runId,html:sourceView(run,{t,esc})};}
+      catch(error){if(recordSource?.runId===runId)recordSource={runId,error:error?.message||t('불러오지 못했어요.')};}
+      renderProject();return;}
     if(action==='history-view'){if(!['graph','minutes','markdown','timeline'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-notion'){const area=app.querySelector('[data-history-markdown]');if(area)await exportToNotion({kind:'record:'+(recordMeeting||'latest'),markdown:area.value,title:t('회의 기록'),t,esc,icon});return;}
     if(action==='notion-connect'){button.disabled=true;try{await connectNotion();}catch(error){button.disabled=false;message(errorText(error));}return;}
