@@ -1,6 +1,6 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
-import {nodifyAdditions,ROLE_OF} from './nodify-map.mjs';
+import {nodifyAdditions,ROLE_OF,RUN_ID,editedLinks} from './nodify-map.mjs';
 import {linkable} from './graph-rules.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
@@ -25,7 +25,7 @@ export async function meetingAction(action,input,{db,uid}){
    // finishes. The run record is read here (reads come before writes); the client only names the run and the picks.
    let nodified=null,nodifiedRun=null;
    if(input.nodify!==undefined){
-     object(input.nodify,['runId','picks','edits','anchors','followUps']);const {runId,picks,edits={},anchors={},followUps=[]}=input.nodify;
+     object(input.nodify,['runId','picks','edits','anchors','followUps','links']);const {runId,picks,edits={},anchors={},followUps=[],links={}}=input.nodify;
      // 다시 이야기할 것: picked judgments the team chose to talk about again (each opens a follow-up on its new map node).
      if(!Array.isArray(followUps)||followUps.length>20||followUps.some(id=>!picks.includes(id))||new Set(followUps).size!==followUps.length)error('invalid-argument','다시 이야기할 것을 확인해 주세요.');
      if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 판단을 확인해 주세요.');
@@ -35,7 +35,16 @@ export async function meetingAction(action,input,{db,uid}){
      // An anchor is one the system recommended for that group, or any map node the group's top judgment may hang under (직접 고르기).
      const mapGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!n.temporary&&!['memo','question'].includes(n.kind));return !!(role&&node&&linkable(node.span?.label||node.role,role));};
      if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>{const cl=(run.result.clusters||[]).find(x=>x.id===c);return !cl||m!==null&&(typeof m!=='string'||!cl.anchors?.some(a=>a.mapId===m)&&!hangs(cl,m));}))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
-     const runIds={};nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors);
+     // Link edits: each end is a picked judgment or (for `from`) a node on the map; the pair must be one the node types allow,
+     // a removal must be a link the run found, and the judgments' links must not come round in a loop.
+     const pairs=x=>Array.isArray(x)&&x.length<=60&&x.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>typeof v==='string'&&v.length<=80)&&p[0]!==p[1]);
+     if(!links||typeof links!=='object'||Array.isArray(links)||Object.keys(links).some(k=>!['add','remove'].includes(k))||!pairs(links.add||[])||!pairs(links.remove||[]))error('invalid-argument','연결을 확인해 주세요.');
+     const runNode=id=>run.result.nodes.find(n=>n.id===id),roleOfEnd=id=>RUN_ID.test(id)?ROLE_OF[runNode(id)?.type]?.[0]:mapGraph.nodes.find(n=>n.id===id&&!n.temporary&&!['memo','question'].includes(n.kind))&&(mapGraph.nodes.find(n=>n.id===id).span?.label||mapGraph.nodes.find(n=>n.id===id).role);
+     for(const [from,to] of links.add||[])if(!picks.includes(to)||RUN_ID.test(from)&&!picks.includes(from)||!roleOfEnd(from)||!roleOfEnd(to)||!linkable(roleOfEnd(from),roleOfEnd(to)))error('invalid-argument','이을 수 없는 연결이 있어요.');
+     for(const [from,to] of links.remove||[])if(!run.result.links.some(l=>l.from===from&&l.to===to))error('invalid-argument','지울 연결을 확인해 주세요.');
+     {const all=editedLinks(run.result,links).filter(l=>RUN_ID.test(l.from)),seen=new Set(),on=new Set(),loop=id=>{if(on.has(id))return true;if(seen.has(id))return false;seen.add(id);on.add(id);const r=all.filter(l=>l.from===id).some(l=>loop(l.to));on.delete(id);return r;};
+      if(run.result.nodes.some(n=>loop(n.id)))error('invalid-argument','연결이 돌고 있어요. 하나를 지워 주세요.');}
+     const runIds={};nodified=nodifyAdditions({...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)},picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links);
      nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
      if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
      if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');

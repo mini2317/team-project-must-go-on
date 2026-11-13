@@ -110,3 +110,17 @@ test('직접 고르기: a group may hang under any map node its top can follow, 
  await assert.rejects(finish({c1:'gone'}),/붙일 곳/);await assert.rejects(finish({c1:'r1'}),/붙일 곳/);
  await finish({c1:'s1'});assert.deepEqual(Object.values(p.mapNodes).find(n=>n.content==='할 일 목록').from,['s1']);
 });
+test('the team can add and take away links before adding a record: types must allow it, removals only take found links, no loops',async()=>{
+ const runId='a1'.repeat(12),run={result:{nodes:[{id:'n1',type:'만들 것',text:'일정 앱'},{id:'n2',type:'기능',text:'투표'},{id:'n3',type:'기능',text:'알림'}],links:[{from:'n1',to:'n2'}],proposals:['n1','n2','n3'].map(node=>({node,kind:'add'})),clusters:[{id:'c1',top:'n1',nodes:['n1','n2'],anchors:[]},{id:'c2',top:'n3',nodes:['n3'],anchors:[]}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s0:{role:'solution',content:'기존 해결법',from:[],to:[]}},mapRevision:1};
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ const finish=links=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1','n2','n3'],links}},{db,uid:'member'});
+ await assert.rejects(finish({add:[['n2','n1']]}),/이을 수 없는/,'a feature cannot lead to a solution');
+ await assert.rejects(finish({remove:[['n1','n3']]}),/지울 연결/);
+ await finish({add:[['s0','n3']],remove:[['n1','n2']]});
+ const by=t=>Object.values(p.mapNodes).find(n=>n.content===t);
+ assert.deepEqual(by('알림').from,['s0'],'a found card hangs under a map node the team chose');assert.deepEqual(by('투표').from,[],'the removed found link is gone');
+});
