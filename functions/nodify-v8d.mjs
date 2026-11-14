@@ -44,14 +44,17 @@ export function locate(text,s,occ=1){
 // 없는 애들끼리 묶으라고"). A rule, no model: nodes that hang from the same one node and nothing else, are of the same kind,
 // lead nowhere (no link out) and have no part of their own in the discussion (not an option, a reason, a revised option, a
 // plan or a material's node) become one node of that kind whose blocks are their texts. Ideas group only with ideas. Two or more make a group.
+// A node no link reaches or leaves stands in for its section instead: the same kind under the same heading (#) groups the same
+// way (2026-11-15, user: the found cards all came out apart).
 // Returns [[nid, ...], ...], each group in record order.
-export function groupSiblings(raw,o){
+export function groupSiblings(raw,o,text=''){
+  const heads=[...String(text).matchAll(/^#{1,6}\s.*$/gm)].map(m=>m.index),section=i=>'#'+heads.filter(h=>h<=i).length;
   const own=new Set([...(o?.issues||[]).flatMap(q=>[...(q.positions||[]).map(p=>p.nid),q.from,q.planNode]),...(o?.arguments||[]).flatMap(g=>[g.target,g.node]),
     ...(o?.revisions||[]).flatMap(r=>[r.from,r.to]),...(o?.materials||[]).map(m=>m.node)].filter(Boolean)),idea=new Set(o?.ideas||[]);
   const links=(o?.links||[]).filter(l=>raw[l.from]&&raw[l.to]&&l.from!==l.to),ups={},outs=new Set(links.map(l=>l.from));
   for(const l of links)(ups[l.to]??=new Set()).add(l.from);
   const by={};
-  for(const n of Object.values(raw)){const up=ups[n.nid];if(!up||up.size!==1||outs.has(n.nid)||own.has(n.nid))continue;(by[[...up][0]+'\0'+n.type+'\0'+idea.has(n.nid)]??=[]).push(n);}
+  for(const n of Object.values(raw)){const up=ups[n.nid];if(outs.has(n.nid)||own.has(n.nid)||up&&up.size!==1)continue;(by[(up?[...up][0]:section(n.start))+'\0'+n.type+'\0'+idea.has(n.nid)]??=[]).push(n);}
   return Object.values(by).filter(g=>g.length>1).map(g=>g.sort((a,b)=>a.start-b.start).map(n=>n.nid));
 }
 // The model's answer, kept only where it holds: node text must be in the record, ids must exist, values must be known.
@@ -59,7 +62,7 @@ export function v8dResult(o,text){
   const ids={},nodes=[];let dropped=0;
   const raw={};
   for(const n of o?.nodes||[]){const f=locate(text,n.text,n.occurrence);if(!f||!V8D_TYPES.includes(n.type)||raw[n.nid]){dropped++;continue;}raw[n.nid]={nid:n.nid,type:n.type,...f};}
-  const into={};for(const g of groupSiblings(raw,o))for(const k of g.slice(1))into[k]=g[0];
+  const into={};for(const g of groupSiblings(raw,o,text))for(const k of g.slice(1))into[k]=g[0];
   // A group is one node: its blocks are the members' texts in record order, each with its own place in the record.
   for(const n of Object.values(raw)){if(into[n.nid])continue;
     const members=[n,...Object.keys(into).filter(k=>into[k]===n.nid).map(k=>raw[k])].sort((a,b)=>a.start-b.start);

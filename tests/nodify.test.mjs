@@ -238,3 +238,12 @@ test('siblings of one kind that hang from one node and lead nowhere become one n
   assert.equal(r.ideas.length, 1, 'a grouped idea is listed once');
   assert.equal(r.links.filter(l => l.from === r.nodes[0].id).length, 4, 'the parent keeps one link per node');
 });
+
+test('nodes no link reaches or leaves group by kind under the same heading; another heading stays apart', async () => {
+  const {v8dResult} = await import('../functions/nodify-v8d.mjs');
+  const text = '## 써 본 느낌\n- 음성 일기\n- 감정 통계\n- 거리보다 나이\n## 다음 주\n- 투표 기능';
+  const o = {nodes: [{nid: 'A', type: '기능', text: '음성 일기'}, {nid: 'B', type: '기능', text: '감정 통계'}, {nid: 'C', type: '기존과 다른 점', text: '거리보다 나이'},
+                     {nid: 'D', type: '기능', text: '투표 기능'}], links: [], issues: [], revisions: [], arguments: [], ideas: [], materials: []};
+  const texts = v8dResult(o, text).nodes.map(n => n.text);
+  assert.deepEqual(texts, ['음성 일기\n감정 통계', '거리보다 나이', '투표 기능']);
+});
