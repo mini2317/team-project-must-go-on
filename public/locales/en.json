@@ -2196,7 +2196,6 @@
   "구글 Gemini에 찾는 법을 자세히 알려 주고 찾게 해요. 금방 끝나요.": "Google Gemini finds them, following detailed instructions. It is quick.",
   "직접 가르친 모델": "Our trained model",
   "어떤 글인가요": "What kind of text",
-  "누가 찾을까요": "Who finds them",
   "서버가 켜져 있는지 보고 있어요.": "Checking whether the server is on.",
   "이어진 것 {count}개": "{count} links",
   "다시 이야기할 것 {count}개": "{count} to discuss again",
@@ -2332,5 +2331,6 @@
   "연결을 확인해 주세요.": "Check the links.",
   "이을 수 없는 연결이 있어요.": "Some links are not allowed.",
   "지울 연결을 확인해 주세요.": "Check the link to remove.",
-  "연결이 돌고 있어요. 하나를 지워 주세요.": "The links go round in a loop. Remove one."
+  "연결이 돌고 있어요. 하나를 지워 주세요.": "The links go round in a loop. Remove one.",
+  "모델": "Model"
 }
