@@ -6,7 +6,9 @@
   "next": [
     "mechanism",
     "technology",
-    "verification"
+    "verification",
+    "screen",
+    "data"
   ],
   "icon": "close",
   "colors": {

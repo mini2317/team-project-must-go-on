@@ -16,7 +16,9 @@ export const ACTIONS=['고침','버림','확정','찬성','반대','질문'];
 export const LABELS=[...TYPES,...ACTIONS,'자료'];
 // review-guideline-v6.md section 3: A -> B means B was decided on the basis of A. Same type = B splits A finer.
 export const MEANING={'누구>불편':'A가 겪는 불편','불편>만들 것':'A를 풀려고 만드는 것','불편>좋아지는 것':'A가 줄어든 상태','만들 것>기능':'A가 주는 기능','만들 것>기존과 다른 점':'A가 기존 것과 다른 점','만들 것>좋아지는 것':'A로 좋아지는 것','만들 것>범위':'A를 이번에 어디까지 할지','기능>작동 방식':'A가 돌아가는 방식','기능>좋아지는 것':'A로 좋아지는 것','기능>범위':'A를 이번에 할지','기능>확인 방법':'A가 되는지 확인하는 방법','기능>기술':'A를 구현할 기술','작동 방식>기술':'A를 구현할 기술','규칙>기능':'A를 지키도록 정한 것','규칙>작동 방식':'A를 지키도록 정한 것','좋아지는 것>확인 방법':'A가 이뤄졌는지 확인하는 방법','확인 방법>확인 결과':'A로 확인한 결과','작동 방식>만들다 생긴 문제':'A를 만들다 생긴 문제','기술>만들다 생긴 문제':'A를 만들다 생긴 문제','확인 결과>만들다 생긴 문제':'A에서 드러난 문제','만들다 생긴 문제>작동 방식':'A를 풀려고 정한 것','만들다 생긴 문제>기술':'A를 풀려고 정한 것','누구>기능':'A가 쓰는 기능','만들 것>작동 방식':'A가 돌아가는 방식','작동 방식>확인 방법':'A가 되는지 확인하는 방법','규칙>확인 방법':'A를 지켰는지 확인하는 방법','만들다 생긴 문제>확인 방법':'A가 풀렸는지 확인하는 방법'};
-export const meaning=(a,b)=>a===b?'B는 A를 더 잘게 나눈 것':MEANING[`${a}>${b}`]||null;
+// v8 names (Gemini v8d) read their meaning from the v6 pair; 화면과 흐름, 데이터 and 처리 방식 were 작동 방식.
+const V6_NAME={'대상 사용자':'누구','해결할 문제':'불편','해결법':'만들 것','기대효과':'좋아지는 것','화면과 흐름':'작동 방식','데이터':'작동 방식','처리 방식':'작동 방식','지킬 조건':'규칙','개발 중 이슈':'만들다 생긴 문제'};
+export const meaning=(a,b)=>a===b?'B는 A를 더 잘게 나눈 것':MEANING[`${V6_NAME[a]||a}>${V6_NAME[b]||b}`]||null;
 // Map roles a new judgment may correspond to (functions/node-types). Types without a map role stay proposals without a map target.
 // Chosen on the dev split (output/nodify/results/tune-relations.json, 2026-11-09): link F1 .44 with ko2 at .4; for discussion
 // targets and materials Jev said no to almost every pair, and the nearest-judgment rule alone scored higher (.30 / .08), so
@@ -237,7 +239,7 @@ export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,pass
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
-  const typeOf=Object.fromEntries(Object.entries(ROLE_OF).map(([type,roles])=>[roles[0],type]));
+  const typeOf=Object.fromEntries(Object.entries(ROLE_OF).reverse().map(([type,roles])=>[roles[0],type]));   // the first (v6) name wins
   const clusters=Object.values(byRoot).map((nodes,i)=>{const inside=new Set(nodes.map(n=>n.id)),top=nodes.find(n=>!rel.links.some(l=>l.to===n.id&&inside.has(l.from)))||nodes[0];return {id:`c${i+1}`,top:top.id,nodes:nodes.map(n=>n.id)};});
   const N=Object.fromEntries(rel.nodes.map(n=>[n.id,n])),qs=[],stats={failed:0,questions:0};
   for(const c of clusters){const top=N[c.top],role=ROLE_OF[top.type]?.[0];if(!role)continue;

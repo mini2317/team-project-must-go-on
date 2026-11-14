@@ -1,0 +1,24 @@
+{
+  "role": "data",
+  "about": "무엇을 어떤 모양으로 저장하고 다루는지다. 테이블, 필드, 변수, 분류 체계, 수집 대상과 출처.",
+  "label": "데이터",
+  "relation": "stores",
+  "next": [
+    "mechanism",
+    "technology",
+    "issue"
+  ],
+  "icon": "file",
+  "colors": {
+    "head": "#eee7da",
+    "ink": "#5e4a23",
+    "line": "#d8c9a8"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

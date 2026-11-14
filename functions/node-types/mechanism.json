@@ -1,12 +1,13 @@
 {
   "role": "mechanism",
-  "about": "화면, 구조, 데이터를 포함해 안에서 어떻게 돌아가는지다.",
-  "label": "작동 방식",
+  "about": "안에서 어떤 순서와 계산으로 처리하는지다. 알고리즘, 로직, 전처리, 분석 방법, 설정값.",
+  "label": "처리 방식",
   "relation": "explained_by",
   "next": [
     "technology",
     "issue",
-    "verification"
+    "verification",
+    "data"
   ],
   "icon": "link",
   "colors": {

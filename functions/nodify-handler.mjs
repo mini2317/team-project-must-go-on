@@ -3,6 +3,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
+import {v8dEngine,v8dResult,V8D_MODEL} from './nodify-v8d.mjs';
 import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 
@@ -39,33 +40,43 @@ export async function handleNodify(request,db,deps){
   const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
   if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
   if(text.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
-  if(!Object.hasOwn(KINDS,input.kind))fail('invalid-argument','글의 종류를 골라 주세요.');
+  // 회의록, 채팅, AI 요약 구분은 모델이 쓰지 않아 묻지 않는다(2026-11-14). 옛 클라이언트가 보내면 그대로 남긴다.
+  const kind=Object.hasOwn(KINDS,input.kind)?input.kind:'minutes';
   if(!['qwen','gemini'].includes(input.engine))fail('invalid-argument','추출 모델을 골라 주세요.');
   const title=typeof input.title==='string'?input.title.trim().slice(0,80):'';
-  const engine=input.engine==='qwen'?deps.qwen():await deps.gemini();
+  const engine=input.engine==='qwen'?deps.qwen():await deps.v8d();
   if(!engine)fail('failed-precondition','이 추출 모델은 아직 준비되지 않았어요.');
   const judge=deps.judge();if(!judge)fail('failed-precondition','관계 판단 서버 키가 설정되지 않았어요.');
   // The browser names the run (runId) so it can read the judgments found so far while this call is still working.
   if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
-  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=input.engine==='qwen'?'Qwen3.5-4B + LoRA':GEMINI_MODEL;
-  const base={by:uid,at:Date.now(),kind:input.kind,engine:input.engine,model,title,text,textHash:textHash(text)};
+  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=input.engine==='qwen'?'Qwen3.5-4B + LoRA':V8D_MODEL;
+  const base={by:uid,at:Date.now(),kind,engine:input.engine,model,title,text,textHash:textHash(text)};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
   let last=0,writing=Promise.resolve(),pending=null;
   const flush=()=>{const nodes=pending;pending=null;last=Date.now();writing=writing.then(()=>runRef.update({partial:{nodes}})).catch(()=>{});};
   const progress=spans=>{pending=spans.filter(x=>TYPES.includes(x.label)).map((x,i)=>({id:`p${i}`,type:x.label,text:x.text,start:x.start,end:x.end}));if(Date.now()-last>=1000)flush();};
   const t0=Date.now();
-  const ex=await extract(text,engine,progress);if(pending)flush();await writing;
   const cancelled=async()=>(await runRef.get()).data()?.status==='cancelled';
-  if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
-  if(ex.failedChunks===ex.chunks){await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');}
-  const issues=await recheckIssues(ex.spans,judge);ex.spans=issues.spans;
-  const rel=await relate(ex.spans,judge,undefined,text);
+  const unavailable=async()=>{await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');};
+  let ex,issues={changed:0},rel;
+  if(input.engine==='gemini'){
+    // v8d: one call over the whole record; nodes, links and the discussion come from the answer, no Jev link questions.
+    let answer;try{answer=await engine(text);}catch(err){console.warn('nodify v8d failed',err?.message);await unavailable();}
+    if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
+    rel=v8dResult(answer,text);ex={chunks:1,failedChunks:0,dropped:rel.stats.dropped};
+  }else{
+    ex=await extract(text,engine,progress);if(pending)flush();await writing;
+    if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
+    if(ex.failedChunks===ex.chunks)await unavailable();
+    issues=await recheckIssues(ex.spans,judge);ex.spans=issues.spans;
+    rel=await relate(ex.spans,judge,undefined,text);
+  }
   if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
   const graph=projectGraph(project),grouped=await clusterAnchors(rel,mapNodes,judge,linkable,undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text);
-  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,
+  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
     stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
   const run={...base,status:'done',result};
   await runRef.set(run);
@@ -77,4 +88,5 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   wake:async()=>{if(!qwenUrl||!qwenKey())return;try{await fetch(`${qwenUrl}/health`,{signal:AbortSignal.timeout(1500),redirect:'error'});}catch{}},
   qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
+  v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
 });

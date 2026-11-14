@@ -201,3 +201,22 @@ test('the record shows as Markdown with the found spans highlighted, a span spli
   assert.match(html, /<li><mark>푸시로<\/mark><\/li>/, 'the second line gets its own mark without the label');
   assert.doesNotMatch(html, /<script>/);assert.doesNotMatch(html, /[-]/);
 });
+
+test('a v8d answer becomes the wrap-up result: 채택 is settled, 제외 dropped, a revised side changed, 보류 opens a follow-up', async () => {
+  const {v8dResult} = await import('../functions/nodify-v8d.mjs');
+  const text = '주제 후보: 투표 앱, 일정 앱.\n투표 앱으로 하자. 일정 앱은 빼자.\n로그인은 다음에 정하자. 교수님 확인 후 결정.\n알림 탭은 생각만 해 봤다.';
+  const o = {nodes: [{nid: 'N1', type: '해결법', text: '투표 앱으로 하자'}, {nid: 'N2', type: '해결법', text: '일정 앱'}, {nid: 'N3', type: '기능', text: '로그인'},
+                     {nid: 'N4', type: '화면과 흐름', text: '알림 탭'}, {nid: 'N9', type: '기능', text: '원문에 없는 글'}],
+    links: [{from: 'N1', to: 'N3'}, {from: 'N1', to: 'N9'}],
+    issues: [{iid: 'Q1', question: '무엇을 만들까', positions: [{nid: 'N1', status: '채택'}, {nid: 'N2', status: '제외'}]},
+             {iid: 'Q2', question: '로그인을 넣을까', positions: [{nid: 'N3', status: '보류'}], plan: {text: '교수님 확인 후 결정'}}],
+    revisions: [], arguments: [{stance: '반대', target: 'N2', source: '팀', text: '일정 앱은 빼자'}], ideas: ['N4'], materials: []};
+  const r = v8dResult(o, text), st = Object.fromEntries(r.nodes.map(n => [n.text, n.state]));
+  assert.equal(r.stats.dropped, 1, 'a node not in the record is dropped, with its link');
+  assert.deepEqual(r.links, [{from: 'n1', to: 'n3'}]);
+  assert.deepEqual([st['투표 앱으로 하자'], st['일정 앱'], st['로그인'], st['알림 탭']], ['확정', '버림', '제안', '제안']);
+  assert.equal(r.followUps.length, 1); assert.equal(r.followUps[0].plan, '교수님 확인 후 결정');
+  assert.equal(r.discussion.find(d => d.id === r.followUps[0].from).text, '교수님 확인 후 결정');
+  assert.deepEqual(r.ideas, ['n4']);
+  assert.ok(r.discussion.some(d => d.action === '반대' && d.targets[0] === 'n2'));
+});

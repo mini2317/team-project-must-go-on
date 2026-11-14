@@ -29,7 +29,7 @@ test('the server check refuses plans that break the type order or fill a slot th
 test('v6 links: 만들 것 grows 기능 and 작동 방식, a problem found while building is 만들다 생긴 문제, never a loop',()=>{
   const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('s','solution','투표 앱'),node('f','feature','투표를 연다'),node('m','mechanism','마감 시간에 자동으로 닫는다'),node('x','issue','알림이 늦게 간다')],
     edges:[{from:'p',to:'s'},{from:'s',to:'f'},{from:'f',to:'m'}]};
-  assert.deepEqual(nextRoles('solution'),['feature','difference','effect','feasibility','mechanism']);
+  assert.deepEqual(nextRoles('solution'),['feature','difference','effect','feasibility','mechanism','screen','data']);
   assert.ok(!nextRoles('solution').includes('problem'),'a 만들 것 no longer leads to a new 불편 (v6 uses 만들다 생긴 문제)');
   const plan=additionPlan(two,{mode:'append',from:'m',role:'issue'});
   assert.ok(checkPlan(two,plan));assert.equal(plan.drafts[0].role,'issue');assert.deepEqual(plan.drafts[0].from,['m']);

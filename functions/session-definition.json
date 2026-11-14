@@ -164,6 +164,18 @@
         "defaultMode": "optional"
       },
       {
+        "id": "screen",
+        "question": "사용자가 무엇을 보고 어떤 순서로 겪나요?",
+        "hint": "화면, 버튼, 페이지 이동, 보여 줄 결과물을 적어 주세요.",
+        "defaultMode": "optional"
+      },
+      {
+        "id": "data",
+        "question": "무엇을 어떤 모양으로 저장하고 다루나요?",
+        "hint": "테이블, 필드, 분류 체계, 수집 대상과 출처를 적어 주세요.",
+        "defaultMode": "optional"
+      },
+      {
         "id": "benefit",
         "question": "우리가 선택한 이 해결법은 사용자에게 구체적으로 어떤 변화를 제공하나요?",
         "hint": "누가, 이 방법을 쓰기 전과 비교해 무엇이 달라지는지 적어 주세요.",

@@ -6,7 +6,9 @@
   "next": [
     "feature",
     "mechanism",
-    "verification"
+    "verification",
+    "screen",
+    "data"
   ],
   "icon": "info",
   "colors": {

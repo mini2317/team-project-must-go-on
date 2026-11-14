@@ -4,7 +4,9 @@
 // parent judgment was matched to ('same'/'update'). Only 'add' and 'new-type' proposals can be picked: the rest already sit
 // on the map or were dropped in the record.
 // v6 types are the service's node types (2026-11-10): one role each, ids kept from the earlier roles where they match.
-export const ROLE_OF={'누구':['audience'],'불편':['problem'],'기존과 다른 점':['difference'],'만들 것':['solution'],'기능':['feature'],'작동 방식':['mechanism'],'기술':['technology'],'규칙':['rule'],'좋아지는 것':['effect'],'범위':['feasibility'],'확인 방법':['verification'],'확인 결과':['result'],'만들다 생긴 문제':['issue']};
+export const ROLE_OF={'누구':['audience'],'불편':['problem'],'기존과 다른 점':['difference'],'만들 것':['solution'],'기능':['feature'],'작동 방식':['mechanism'],'기술':['technology'],'규칙':['rule'],'좋아지는 것':['effect'],'범위':['feasibility'],'확인 방법':['verification'],'확인 결과':['result'],'만들다 생긴 문제':['issue'],
+  // v8 names (Gemini v8d, 2026-11-14): 화면과 흐름 and 데이터 are new service types
+  '대상 사용자':['audience'],'해결할 문제':['problem'],'해결법':['solution'],'기대효과':['effect'],'화면과 흐름':['screen'],'데이터':['data'],'처리 방식':['mechanism'],'지킬 조건':['rule'],'개발 중 이슈':['issue']};
 export const pickable=(result,id)=>['add','new-type'].includes((result.proposals||[]).find(p=>p.node===id)?.kind);
 export const resolvable=(result,id)=>!!resolution(result,id);
 

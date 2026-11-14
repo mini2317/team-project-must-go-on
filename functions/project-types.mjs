@@ -27,6 +27,8 @@ import RESULT from './node-types/result.json' with {type:'json'};
 import FEATURE from './node-types/feature.json' with {type:'json'};
 import RULE from './node-types/rule.json' with {type:'json'};
 import ISSUE from './node-types/issue.json' with {type:'json'};
+import SCREEN from './node-types/screen.json' with {type:'json'};
+import DATA from './node-types/data.json' with {type:'json'};
 import DISCUSSION_CATALOG from './discussion-catalog.json' with {type:'json'};
 export {DISCUSSION_CATALOG};
 // The five claims a project proposal has to explain (wiki/methodology-derivation.md); each node role serves one.
@@ -40,7 +42,7 @@ export const DISCUSSION_LOOKS={...Object.fromEntries(DISCUSSION_CATALOG.main.map
 export const discussionLook=card=>{const id=String(card?.id||'');return card?.action==='outline'?'composition':card?.main?card.definitionId:card?.definitionId==='verification'?'verification':id.startsWith('memo:')?'memo':card?.followUp?'revisit':id.startsWith('rebut:')?'rebut':id.startsWith('relation:')?'relation':id.startsWith('question:')?'suggestion':card?.subSession==='revisit'?'revisit':card?.fills?'fill':'explore';};
 export const agendaDomain=card=>card.action==='outline'?'composition':card.domain||(card.definitionId==='verification'||card.role==='verification'?'verification':card.main?card.definitionId:isSolutionTopology(card.topology)||['mechanism','benefit','technology','technologyReason','dataPlan','contribution','flow','difference'].includes(card.role)?'solution-detail':'problem-definition');
 export const discussionDefinition=card=>({composition:DISCUSSION_CATALOG.composition,verification:DISCUSSION_CATALOG.validation,...Object.fromEntries(DISCUSSION_CATALOG.main.map(d=>[d.id,d]))})[agendaDomain(card)]||DISCUSSION_CATALOG.main[0];
-const NODES=Object.fromEntries([PROBLEM,AUDIENCE,REALITY,FEASIBILITY,IMPORTANCE,SOLUTION,MECHANISM,BENEFIT,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT,FEATURE,RULE,ISSUE].map(node=>[node.role,node]));
+const NODES=Object.fromEntries([PROBLEM,AUDIENCE,REALITY,FEASIBILITY,IMPORTANCE,SOLUTION,MECHANISM,BENEFIT,EFFECT,EVIDENCE,TECHNOLOGY,TECHNOLOGYREASON,DIFFERENCE,FLOW,DATAPLAN,CONTRIBUTION,VERIFICATION,CRITERION,RESULT,FEATURE,RULE,ISSUE,SCREEN,DATA].map(node=>[node.role,node]));
 // `order` is the main chain, read from each node's step.
 export const NODE_TYPES={nodes:NODES,empty:EMPTY,order:Object.values(NODES).filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>n.role)};
 export const SESSION_DEFINITION=SESSION;

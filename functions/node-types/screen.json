@@ -1,0 +1,24 @@
+{
+  "role": "screen",
+  "about": "사용자가 무엇을 보고 어떤 순서로 겪는지다. 화면, 탭, 버튼, 페이지 이동, 보여 줄 결과물, 절차.",
+  "label": "화면과 흐름",
+  "relation": "shown_as",
+  "next": [
+    "technology",
+    "verification",
+    "issue"
+  ],
+  "icon": "slides",
+  "colors": {
+    "head": "#e1ecf7",
+    "ink": "#24476b",
+    "line": "#b6cde4"
+  },
+  "panel": [
+    "content",
+    "links",
+    "source",
+    "edit"
+  ],
+  "placement": {}
+}

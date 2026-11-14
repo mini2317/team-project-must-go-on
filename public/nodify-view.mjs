@@ -4,11 +4,12 @@
 // The extractor answers with its trained label names; the screen shows the service's names (v8 draft, 2026-11-12).
 const SHOWN={'불편':'해결할 문제','만들 것':'해결법','좋아지는 것':'기대효과','만들다 생긴 문제':'개발 중 이슈'},typeName=x=>SHOWN[x]||x;
 const TYPES=['누구','불편','만들 것','기존과 다른 점','기능','작동 방식','기술','규칙','좋아지는 것','범위','확인 방법','확인 결과','만들다 생긴 문제'];
-const COLOR={'누구':'#2f6fdd','불편':'#d64545','만들 것':'#1d8a55','기존과 다른 점':'#8a4fd6','기능':'#0f8b8d','작동 방식':'#5b6b7d','기술':'#b7791f','규칙':'#c2410c','좋아지는 것':'#16a34a','범위':'#7c3aed','확인 방법':'#0369a1','확인 결과':'#0e7490','만들다 생긴 문제':'#be123c','자료':'#64748b','고침':'#ca8a04','버림':'#6b7280','확정':'#15803d','찬성':'#15803d','반대':'#b91c1c','질문':'#2563eb'};
+const COLOR={'누구':'#2f6fdd','불편':'#d64545','만들 것':'#1d8a55','기존과 다른 점':'#8a4fd6','기능':'#0f8b8d','작동 방식':'#5b6b7d','기술':'#b7791f','규칙':'#c2410c','좋아지는 것':'#16a34a','범위':'#7c3aed','확인 방법':'#0369a1','확인 결과':'#0e7490','만들다 생긴 문제':'#be123c','자료':'#64748b','고침':'#ca8a04','버림':'#6b7280','확정':'#15803d','찬성':'#15803d','반대':'#b91c1c','질문':'#2563eb','대상 사용자':'#2f6fdd','해결할 문제':'#d64545','해결법':'#1d8a55','기대효과':'#16a34a','화면과 흐름':'#24476b','데이터':'#7a5c22','처리 방식':'#5b6b7d','지킬 조건':'#c2410c','개발 중 이슈':'#be123c'};
 const KINDS=[['minutes','회의록'],['chat','채팅 기록'],['summary','AI 요약본']];
 // Gemini first and default: the fine-tuned Qwen still returns empty lists (wiki/nodification-pipeline.md).
 // Qwen3.5-4B with the run-3 LoRA adapter (D235); the GPU server takes minutes to wake from zero.
-const ENGINES=[['qwen','직접 가르친 모델'],['gemini','Gemini']];
+// Gemini reads the record with the v8d criteria (functions/nodify-v8d.mjs) and is the default since 2026-11-14.
+const ENGINES=[['gemini','Gemini'],['qwen','직접 가르친 모델']];
 const STATE_LABEL={'제안':'제안','열림':'다시 이야기할 것','확정':'확정','바뀜':'바뀜','버림':'버림'};
 const PROPOSAL={same:'맵에 같은 내용이 있어요',update:'맵의 내용을 고칠 수도 있어요',drop:'맵에서 뺄 수도 있어요',replace:'맵의 내용을 바꿀 수도 있어요',add:'맵에 새로 넣을 수 있어요','new-type':'맵에 맞는 칸이 아직 없어요'};
 import {pickable,resolvable,resolution,ROLE_OF,RUN_ID,editedLinks} from '../functions/nodify-map.mjs';
@@ -37,7 +38,7 @@ const wakeServer=(call,projectId,engine)=>{if(engine!=='qwen'||Date.now()-(lastW
 export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record'}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
-  const s=store.get(projectId)||{kind:'minutes',engine:'qwen',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;
+  const s=store.get(projectId)||{kind:'minutes',engine:'gemini',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;
   // A re-render remounts into a new host; a run that finishes afterwards paints the newest one.
   // stage: the meeting wrap-up shows the record (record) and the 다시 이야기할 것 (follow) as separate steps.
   s.pick=pick;s.stage=stage;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
@@ -149,7 +150,6 @@ function view(s,{t,esc,icon}){
   const toggle=(label,action,items,current)=>`<div class="nodify-row"><span class="nodify-label" id="nodify-${action}">${t(label)}</span><div class="nodify-toggle" role="radiogroup" aria-labelledby="nodify-${action}"><span class="nodify-toggle-pill" aria-hidden="true"></span>${items.map(([id,l])=>`<button type="button" role="radio" aria-checked="${current===id}" data-nodify="${action}" data-id="${id}">${t(l)}</button>`).join('')}</div></div>`;
   const form=`<form class="nodify-form" onsubmit="return false">
     <label class="nodify-field"><span class="nodify-label">${t('제목 (선택)')}</span><input name="nodify-title" maxlength="80" value="${esc(s.title)}" placeholder="${t('예: 10월 11일 주제 회의')}"></label>
-    ${toggle('어떤 글인가요','kind',KINDS,s.kind)}
     ${toggle('누가 찾을까요','engine',ENGINES,s.engine)}
     <div class="nodify-text" data-nodify-drop><div class="nodify-text-head"><span class="nodify-label">${t('글')}</span><div class="nodify-sources">${s.notes?`<button type="button" class="nodify-source" data-nodify="notes">${icon('edit')} ${t('회의 문서 가져오기')}</button>`:''}<div class="nodify-split"><label class="nodify-source">${icon('file')} ${t('파일 올리기')}<input type="file" name="nodify-file" accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label><button type="button" class="nodify-source nodify-caret" data-nodify="more" aria-haspopup="menu" aria-expanded="${!!s.more}" aria-label="${t('다른 곳에서 가져오기')}">${icon('down')}</button>${s.more?`<div class="nodify-menu" role="menu"><button type="button" role="menuitem" data-nodify="notion">${icon('notion')} ${t('노션에서 가져오기')}</button></div>`:''}</div></div></div><textarea name="nodify-text" rows="12" maxlength="30000" aria-label="${t('글')}" placeholder="${t('회의록, 채팅, AI 요약을 붙여 넣어 주세요.')}">${esc(s.text)}</textarea></div>
     <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button></div>
