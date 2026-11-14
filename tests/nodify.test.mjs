@@ -247,3 +247,19 @@ test('nodes no link reaches or leaves group by kind under the same heading; anot
   const texts = v8dResult(o, text).nodes.map(n => n.text);
   assert.deepEqual(texts, ['음성 일기\n감정 통계', '거리보다 나이', '투표 기능']);
 });
+
+test('with no 해결할 문제 anywhere, one problem gap goes on the map over the added 해결법 that hang from nothing', async () => {
+  const {problemGap} = await import('../functions/nodify-map.mjs');
+  const added = () => ({a: {role: 'solution', content: '매칭 서비스', from: [], to: []}, b: {role: 'feature', content: '공강 입력', from: ['a'], to: []},
+                        c: {role: 'solution', content: '앱', from: ['m1'], to: []}});
+  let nodes = added(), gap = problemGap(nodes, {nodes: [{id: 'm1', kind: 'element', role: 'solution'}]}, () => 'added:g');
+  assert.deepEqual(gap, {id: 'added:g', node: {role: 'problem', gap: true, content: '', from: [], to: []}});
+  assert.deepEqual([nodes.a.from, nodes.b.from, nodes.c.from], [['added:g'], ['a'], ['m1']]);
+  nodes = added();
+  assert.equal(problemGap(nodes, {nodes: [{id: 'p', kind: 'element', span: {label: 'problem'}}]}, () => 'x'), null, 'a problem on the map: no gap');
+  assert.deepEqual(nodes.a.from, []);
+  nodes = added();
+  assert.equal(problemGap(nodes, {nodes: [{id: 'added:old', kind: 'gap', temporary: true, added: true, role: 'problem'}]}, () => 'x'), null, 'a stored gap is reused');
+  assert.deepEqual(nodes.a.from, ['added:old']);
+  assert.equal(problemGap({p: {role: 'problem', from: [], to: []}}, {nodes: []}, () => 'x'), null, 'an added problem: no gap');
+});

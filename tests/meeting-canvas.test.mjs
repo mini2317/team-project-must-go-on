@@ -70,6 +70,9 @@ test('finishing a meeting saves the judgments picked from a nodification run as 
  const [[id,node],[,issue]]=Object.entries(p.mapNodes);
  assert.match(id,/^added:/);assert.equal(node.role,'feature');assert.equal(node.content,'할 일 목록');assert.equal(node.meetingId,m.id);assert.deepEqual(node.source,{nodifyRun:runId});
  assert.equal(issue.role,'issue');assert.deepEqual(issue.from,[id]);assert.equal(p.mapRevision,2);
+ // No 해결할 문제 anywhere: a problem gap is on the map and the next discussion asks for it (2026-11-15).
+ const gaps=Object.entries(p.mapNodes).filter(([,n])=>n.gap&&n.role==='problem');assert.equal(gaps.length,1);
+ assert.match(JSON.stringify(p),new RegExp(`"nodeId":"${gaps[0][0]}","question":"회의 기록에서 이 프로젝트가 풀려는 문제를 찾지 못했어요`));
 });
 test('a judgment the team corrected before adding is saved with the corrected text; edits only for picked ones (D234)',async()=>{
  const runId='d'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}]}};

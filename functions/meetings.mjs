@@ -1,6 +1,6 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
-import {nodifyAdditions,ROLE_OF,RUN_ID,editedLinks,resolutions} from './nodify-map.mjs';
+import {nodifyAdditions,problemGap,ROLE_OF,RUN_ID,editedLinks,resolutions} from './nodify-map.mjs';
 import {linkable} from './graph-rules.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
@@ -50,6 +50,7 @@ export async function meetingAction(action,input,{db,uid}){
      nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links);
      nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
      if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
+     {const gap=problemGap(nodified.nodes,mapGraph,()=>'added:'+randomBytes(12).toString('hex'));if(gap){nodified.nodes[gap.id]=gap.node;nodified.problemGap=gap.id;}}
      if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
      if(Object.keys(project.mapMemos||{}).length+Object.keys(nodified.memos).length>100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
      const source={nodifyRun:runId};
@@ -240,6 +241,7 @@ export async function meetingAction(action,input,{db,uid}){
      if(meeting.cardDecisions&&isSolutionTopology(c.preparation.topology)){for(const n of cardTargets(c))if(decisions[n.id]?.status==='deferred')follow(n.id);}
      else if(decisions[`purpose:${c.id}`]?.status==='deferred')follow(`purpose:${c.id}`);}
    for(const id of nodified?.followUps||[])follow(id,'회의에서 반대나 질문이 남은 채 끝났어요. 어떻게 정할까요?');
+   if(nodified?.problemGap)follow(nodified.problemGap,'회의 기록에서 이 프로젝트가 풀려는 문제를 찾지 못했어요. 어떤 문제를 풀려고 하나요?');
    // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
    // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
    // changes then no longer alter how this record reads, and the rest of the map is not copied into it.
