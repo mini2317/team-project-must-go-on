@@ -220,3 +220,21 @@ test('a v8d answer becomes the wrap-up result: 채택 is settled, 제외 dropped
   assert.deepEqual(r.ideas, ['n4']);
   assert.ok(r.discussion.some(d => d.action === '반대' && d.targets[0] === 'n2'));
 });
+
+test('siblings of one kind that hang from one node and lead nowhere become one node of blocks; options and ideas stay apart', async () => {
+  const {v8dResult} = await import('../functions/nodify-v8d.mjs');
+  const text = '- 아이돌\n- 영상을 찍어준다.\n- 목소리를 녹음해준다.\n- 포토북을 보낸다.\n  - 앨범 단위\n- 아이돌 퀴즈\n- 굿즈 사고팔기\n- 메인 피드';
+  const o = {nodes: [{nid: 'S', type: '해결법', text: '아이돌'}, {nid: 'A', type: '기능', text: '영상을 찍어준다.'}, {nid: 'B', type: '기능', text: '목소리를  녹음해준다.'},
+                     {nid: 'C', type: '기능', text: '포토북을 보낸다.'}, {nid: 'C1', type: '처리 방식', text: '앨범 단위'}, {nid: 'Q', type: '기능', text: '아이돌 퀴즈'},
+                     {nid: 'G', type: '기능', text: '굿즈 사고팔기'}, {nid: 'F', type: '화면과 흐름', text: '메인 피드'}],
+    links: ['A', 'B', 'C', 'Q', 'G', 'F'].map(to => ({from: 'S', to})).concat([{from: 'C', to: 'C1'}]),
+    issues: [{iid: 'Q1', question: '무엇을 만들까', positions: [{nid: 'S', status: '채택'}]}], revisions: [], arguments: [], ideas: ['Q', 'G'], materials: []};
+  const r = v8dResult(o, text), texts = r.nodes.map(n => n.text);
+  assert.ok(texts.includes('영상을 찍어준다.\n목소리를 녹음해준다.'), 'A and B group; B is found across a spacing slip');
+  assert.ok(texts.includes('포토북을 보낸다.'), 'C leads to a detail, so it stays a node of its own');
+  assert.ok(texts.includes('아이돌 퀴즈\n굿즈 사고팔기'), 'ideas group with ideas');
+  assert.ok(texts.includes('메인 피드'), 'a sibling of another kind stays');
+  assert.equal(r.nodes.find(n => n.text.startsWith('영상')).blocks.length, 2);
+  assert.equal(r.ideas.length, 1, 'a grouped idea is listed once');
+  assert.equal(r.links.filter(l => l.from === r.nodes[0].id).length, 4, 'the parent keeps one link per node');
+});

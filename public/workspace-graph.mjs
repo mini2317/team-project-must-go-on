@@ -167,6 +167,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   for(const [id,p] of layout.positions)positions[id]={...p};
   const firstView=view.zoom===undefined;let zoom=view.zoom||1;const surface=root.querySelector('[data-cloud-surface]'),controls=root.parentElement?.querySelector('.cloud-map-controls');
   function scale(){const changed=view.zoom!==zoom;if(surface){surface.style.width=`${parseFloat(stage.style.width)*zoom}px`;surface.style.height=`${parseFloat(stage.style.height)*zoom}px`;stage.style.transform=`scale(${zoom})`;}if(controls){controls.querySelector('[data-cloud-percent]').textContent=`${Math.round(zoom*1000)/10}%`;controls.querySelector('[data-cloud-zoom="out"]').disabled=zoom<=.1;controls.querySelector('[data-cloud-zoom="in"]').disabled=zoom>=2;}view.zoom=zoom;if(changed)viewChanged();}
+  let cutsShown=false;
   const draw=()=>{
     stage.style.width=`${Math.max(1,...[...layout.positions.values()].map(p=>p.x+p.width+44))}px`;
     stage.style.height=`${Math.max(1,...[...layout.positions.values()].map(p=>p.y+p.height+44))}px`;
@@ -175,6 +176,11 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
     svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('');
+    // An edge that can be taken away carries one X at the middle of its path (nodify wrap-up, 2026-11-15).
+    if(model.edges.some(e=>e.cut)||cutsShown){cutsShown=model.edges.some(e=>e.cut);for(const old of stage.querySelectorAll('.cloud-edge-cut'))old.remove?.();
+    const paths=svg.querySelectorAll('g path');
+    model.edges.forEach((e,i)=>{const path=paths[i];if(!e.cut||!path?.getTotalLength)return;const at=path.getPointAtLength(path.getTotalLength()/2),b=document.createElement('button');
+      b.type='button';b.className='cloud-edge-cut';b.dataset.nodify='unlink';b.dataset.from=e.cut.from;b.dataset.to=e.cut.to;b.setAttribute('aria-label',e.cut.label);b.title=e.cut.label;b.innerHTML=e.cut.icon;b.style.left=`${at.x}px`;b.style.top=`${at.y}px`;stage.appendChild(b);});}
     scale();
   };
   draw();

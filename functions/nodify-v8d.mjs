@@ -30,11 +30,42 @@ export const v8dEngine=({projectId,token,fetcher=fetch})=>async text=>{
 };
 
 const at=(text,s,occ=1)=>{if(typeof s!=='string'||!s.trim())return -1;let a=-1;for(let i=0;i<Math.max(1,occ|0);i++){a=text.indexOf(s,a+1);if(a<0)return -1;}return a;};
+// A node that spans an item and its sub-items is copied across line breaks and indentation, where models drift on spaces.
+// Exact first; otherwise the same characters with any run of whitespace standing for any other, and the record's own
+// characters are kept (2026-11-15).
+export function locate(text,s,occ=1){
+  const a=at(text,s,occ);if(a>=0)return {start:a,end:a+s.length,text:s};
+  if(typeof s!=='string'||!s.trim())return null;
+  const re=new RegExp(s.trim().split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'g');
+  let m=null;for(let i=0;i<Math.max(1,occ|0);i++){m=re.exec(text);if(!m)return null;}
+  return {start:m.index,end:m.index+m[0].length,text:m[0]};
+}
+// Siblings grouped into one node (2026-11-15, user: "동일한 종류의 노드가 무진장 동일한 노드로부터 튀어나오는데 이후에 뭐
+// 없는 애들끼리 묶으라고"). A rule, no model: nodes that hang from the same one node and nothing else, are of the same kind,
+// lead nowhere (no link out) and have no part of their own in the discussion (not an option, a reason, a revised option, a
+// plan or a material's node) become one node of that kind whose blocks are their texts. Ideas group only with ideas. Two or more make a group.
+// Returns [[nid, ...], ...], each group in record order.
+export function groupSiblings(raw,o){
+  const own=new Set([...(o?.issues||[]).flatMap(q=>[...(q.positions||[]).map(p=>p.nid),q.from,q.planNode]),...(o?.arguments||[]).flatMap(g=>[g.target,g.node]),
+    ...(o?.revisions||[]).flatMap(r=>[r.from,r.to]),...(o?.materials||[]).map(m=>m.node)].filter(Boolean)),idea=new Set(o?.ideas||[]);
+  const links=(o?.links||[]).filter(l=>raw[l.from]&&raw[l.to]&&l.from!==l.to),ups={},outs=new Set(links.map(l=>l.from));
+  for(const l of links)(ups[l.to]??=new Set()).add(l.from);
+  const by={};
+  for(const n of Object.values(raw)){const up=ups[n.nid];if(!up||up.size!==1||outs.has(n.nid)||own.has(n.nid))continue;(by[[...up][0]+'\0'+n.type+'\0'+idea.has(n.nid)]??=[]).push(n);}
+  return Object.values(by).filter(g=>g.length>1).map(g=>g.sort((a,b)=>a.start-b.start).map(n=>n.nid));
+}
 // The model's answer, kept only where it holds: node text must be in the record, ids must exist, values must be known.
 export function v8dResult(o,text){
   const ids={},nodes=[];let dropped=0;
-  for(const n of o?.nodes||[]){const a=at(text,n.text,n.occurrence);if(a<0||!V8D_TYPES.includes(n.type)||ids[n.nid]){dropped++;continue;}
-    ids[n.nid]=`n${nodes.length+1}`;nodes.push({id:ids[n.nid],type:n.type,text:n.text,start:a,end:a+n.text.length,state:'제안'});}
+  const raw={};
+  for(const n of o?.nodes||[]){const f=locate(text,n.text,n.occurrence);if(!f||!V8D_TYPES.includes(n.type)||raw[n.nid]){dropped++;continue;}raw[n.nid]={nid:n.nid,type:n.type,...f};}
+  const into={};for(const g of groupSiblings(raw,o))for(const k of g.slice(1))into[k]=g[0];
+  // A group is one node: its blocks are the members' texts in record order, each with its own place in the record.
+  for(const n of Object.values(raw)){if(into[n.nid])continue;
+    const members=[n,...Object.keys(into).filter(k=>into[k]===n.nid).map(k=>raw[k])].sort((a,b)=>a.start-b.start);
+    ids[n.nid]=`n${nodes.length+1}`;nodes.push({id:ids[n.nid],type:n.type,text:members.map(m=>m.text).join('\n'),start:members[0].start,end:members[0].end,state:'제안',
+      ...(members.length>1?{blocks:members.map(m=>({text:m.text,start:m.start,end:m.end}))}:{})});}
+  for(const [k,p] of Object.entries(into))ids[k]=ids[p];
   const N=Object.fromEntries(nodes.map(n=>[n.id,n])),id=x=>ids[x],seen=new Set();
   const links=(o?.links||[]).filter(l=>id(l.from)&&id(l.to)&&id(l.from)!==id(l.to)).map(l=>({from:id(l.from),to:id(l.to)})).filter(l=>{const k=l.from+'>'+l.to;if(seen.has(k))return false;seen.add(k);return true;});
   const discussion=[],followUps=[],row=(action,targets,rowText,results=[])=>{const a=at(text,rowText),d={id:`d${discussion.length+1}`,action,text:rowText||'',targets,results,start:a<0?0:a,end:a<0?0:a+rowText.length};discussion.push(d);return d;};
@@ -52,6 +83,6 @@ export function v8dResult(o,text){
   for(const r of o?.revisions||[]){const a=id(r.from),b=id(r.to);if(!a||!b)continue;N[a].state='바뀜';row('고침',[a],at(text,r.evidence)>=0?r.evidence:N[b].text,[b]);}
   for(const g of o?.arguments||[]){const t=id(g.target);if(!t)continue;const s=g.node&&id(g.node)?N[id(g.node)].text:g.text;if(typeof s==='string'&&at(text,s)>=0)row(g.stance==='반대'?'반대':'찬성',[t],s);}
   const materials=(o?.materials||[]).filter(m=>id(m.node)&&at(text,m.text,m.occurrence)>=0).map((m,i)=>{const a=at(text,m.text,m.occurrence);return {id:`m${i+1}`,text:m.text,node:id(m.node),stance:m.stance,start:a,end:a+m.text.length};});
-  const ideas=(o?.ideas||[]).map(id).filter(Boolean);
+  const ideas=[...new Set((o?.ideas||[]).map(id).filter(Boolean))];
   return {nodes,links,discussion,materials,followUps:followUps.filter((f,i)=>followUps.findIndex(x=>x.node===f.node)===i),issues,ideas,stats:{dropped,questions:0,failed:0}};
 }
