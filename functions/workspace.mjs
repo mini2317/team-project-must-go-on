@@ -8,7 +8,6 @@ import {agendaCandidates,DEFAULT_WEIGHTS,WEIGHT_KEYS,validWeights,reweighAgendas
 import {validTargets,openRebuttals,rebuttalIds} from './evidence-types.mjs';
 import {fetchLinkPreview,LinkPreviewError} from './link-preview.mjs';
 import {validSlideKind} from './slide-kinds.mjs';
-import {problemBranch} from './problem-choice.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {Timestamp} from 'firebase-admin/firestore';
@@ -33,7 +32,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','problems.start','problems.choose','problems.finish','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -547,23 +546,6 @@ async function executeWorkspace(request,db,services={}) {
       return {agenda:rest[0],agendas:rest,requirements:update.openingRequirements,plan:nextPlan};
     });
   }
-  if(['problems.start','problems.choose','problems.finish'].includes(action)){
-    object(input,['projectId','expectedRevision','mapRevision',...(action==='problems.start'?[]:['meetingId','winnerId'])]);if(!Number.isSafeInteger(input.expectedRevision))error('invalid-argument','회의 버전을 확인해 주세요.');const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
-    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);const previous=project.openingMeeting,now=Date.now();if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','회의가 바뀌었어요. 다시 확인해 주세요.');
-      if(action==='problems.start'){
-        if(previous&&['active','preparing'].includes(previous.phase)&&previous.schema!=='problem-selection-v1'||input.mapRevision!==(project.mapRevision||0))error('failed-precondition','진행 중인 논의나 맵을 확인해 주세요.');const graph=projectGraph(project),ids=graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).map(n=>n.id);if(ids.length<2)error('failed-precondition','비교할 문제가 두 개 이상 있어야 해요.');
-        const meeting={schema:'problem-selection-v1',id:randomBytes(12).toString('hex'),revision:1,phase:'active',startedAt:now,startedBy:uid,question:'어떤 문제에 집중할까요?',problemIds:ids,selectionGraph:graph,mapRevision:project.mapRevision||0,sharedRevision:project.openingSharedRevision||0,candidates:[],decisions:{},winnerId:null};const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting,phase:'active'};
-      }
-      if(previous?.schema!=='problem-selection-v1'||previous.phase!=='active'||previous.id!==input.meetingId||!previous.problemIds.includes(input.winnerId))error('failed-precondition','선택할 문제와 회의를 확인해 주세요.');if((project.mapRevision||0)!==previous.mapRevision||(project.openingSharedRevision||0)!==previous.sharedRevision)error('failed-precondition','맵이 바뀌었어요. 바뀐 내용을 확인한 뒤 문제 선택을 다시 시작해 주세요.');
-      let meeting={...previous,winnerId:input.winnerId,revision:previous.revision+1},update={openingMeeting:meeting,updatedAt:now};
-      if(action==='problems.finish'){
-        const excluded=previous.problemIds.filter(id=>id!==input.winnerId),keep=problemBranch(previous.selectionGraph,input.winnerId),hidden=new Set(excluded.flatMap(id=>[...problemBranch(previous.selectionGraph,id)].filter(id=>!keep.has(id))));
-        meeting={...meeting,phase:'completed',completedAt:now,completedBy:uid,selectionGraph:{...previous.selectionGraph,nodes:previous.selectionGraph.nodes.map(n=>({...n,decision:{status:hidden.has(n.id)?'rejected':'accepted'}}))}};
-        update={...update,openingMeeting:meeting,openingMeetings:{...project.openingMeetings,[meeting.id]:meeting},problemSelection:{winnerId:input.winnerId,excluded:[...new Set([...(project.problemSelection?.excluded||[]),...excluded])].filter(id=>id!==input.winnerId)},mapRevision:(project.mapRevision||0)+1,openingSharedRevision:(project.openingSharedRevision||0)+1};
-      }
-      meetingSize(project,update);tx.update(ref,update);return {meeting,phase:meeting.phase==='completed'?'planning':'active',...(action==='problems.finish'?{map:mapState({...project,...update}),sharedRevision:update.openingSharedRevision}:{})};
-    });
-  }
   if(action==='agendas.capacity'){
     object(input,['projectId','nodeId','answer','expectedRevision','mapRevision','boardRevision']);
     if(!['yes','no','unknown'].includes(input.answer)||typeof input.nodeId!=='string'||input.nodeId.length>300||[input.expectedRevision,input.mapRevision,input.boardRevision].some(v=>!Number.isSafeInteger(v)||v<0))error('invalid-argument','기간과 인원 확인 내용을 골라 주세요.');
@@ -769,7 +751,7 @@ async function executeWorkspace(request,db,services={}) {
 // Only shared preparation and meeting/map outcomes enter the live copy; personal answers never do.
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
- if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','problems.start','problems.choose','problems.finish','agendas.scope','agendas.capacity'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
+ if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
 

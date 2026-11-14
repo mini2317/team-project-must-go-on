@@ -12,7 +12,6 @@ import {mountWeightTriangle} from './weight-triangle.mjs';
 import {mountQaDocument} from './qa-document.mjs';
 import {mountMeetingNotes} from './meeting-notes.mjs';
 import {mountMeetingWorkbench,renderWorkbench,workbenchKinds} from './meeting-workbench.mjs';
-import {renderProblemChoice} from './problem-choice-view.mjs';
 import {mountSharedPreparation} from './shared-preparation.mjs';
 import {mountGoalPlanner} from './goal-planner.mjs';
 import {mountRoutePlanner} from './route-planner.mjs';
@@ -710,7 +709,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
 
   function renderSession(){
     if(!opening)return info(t('이 프로젝트에는 아직 첫 질문이 없어요.'));
-    if(opening.meeting?.schema==='problem-selection-v1'&&opening.meeting.phase==='active')return renderProblemChoice(opening.meeting,{owner:!!state.user,t,esc,icon});
     // While a started meeting is paused to change agendas, the agendas of this round can be dropped here (a written one asks first).
     if(planning())return (opening.meeting?.phase==='preparing'&&!!state.user&&activeAgendas().length?`<section class="agenda-current"><h3>${t('지금 회의 안건')}</h3>${renderAgendaStrip()}</section>`:'')+renderAgendaDeck({projectType:project.projectType,opening,browsing:agendaBrowseAll,recommending:agendaRecommending===project.id,cards:preparationCards(opening,project.projectType),weightsOpen,editing:opening.meeting?.phase==='preparing',choices:opening.plan?.choices,index:agendaIndex,owner:!!state.user,t,esc,icon});
     // A new round starts with the default scope (2026-11-11): members are asked to prepare at once, and the scope can be
@@ -990,7 +988,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         if(dialog.isConnected){dialog.close();renderProject();}return {answer:{revision:1}};
       }});dialog.addEventListener('close',()=>editor.dispose());return;
     }
-    if(['problem-start','problem-choose','problem-finish'].includes(action)){busy=true;try{const m=opening.meeting,result=await call({'problem-start':'problems.start','problem-choose':'problems.choose','problem-finish':'problems.finish'}[action],{projectId:project.id,expectedRevision:m?.revision||0,...(action==='problem-start'?{mapRevision:opening.map?.revision||0}:{meetingId:m.id,winnerId:action==='problem-choose'?button.dataset.id:m.winnerId})});opening.meeting=result.meeting;opening.phase=result.phase;if(result.map)opening.map=result.map;if(result.sharedRevision)opening.sharedRevision=result.sharedRevision;if(action==='problem-finish')opening.history=[result.meeting,...opening.history];renderProject();}catch(error){message(errorText(error));}finally{busy=false;}return;}
     if(action==='agenda-scope'){const card=activeAgendas().find(c=>c.id===button.dataset.id)||preparationCards(opening,project.projectType).find(c=>c.id===button.dataset.id);if(card)openAgendaScope(card);return;}
     if(action==='source-attach'){
       const nodeId=button.dataset.id,used=new Set(sharedGraph(opening,project.projectType).nodes.find(n=>n.id===nodeId)?.evidence?.map(e=>e.id));

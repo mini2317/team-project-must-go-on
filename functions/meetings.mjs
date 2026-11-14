@@ -58,7 +58,8 @@ export async function meetingAction(action,input,{db,uid}){
    }
    if(starting){
      const agendas=previous?.phase==='completed'?[]:projectAgendas(project);
-     if(previous?.phase==='active')error('failed-precondition','준비 상태와 진행 중인 회의를 확인해 주세요.');
+     // 집중할 문제 고르기는 없앴다(2026-11-14): 열린 채 남은 그 회의는 새 회의가 덮는다.
+     if(previous?.phase==='active'&&previous.schema!=='problem-selection-v1')error('failed-precondition','준비 상태와 진행 중인 회의를 확인해 주세요.');
      const ready=previous?.phase==='completed'?[]:readyAnswers(project);
      object(input.answerRevisions,[...project.memberIds,...meetingAnswers(project).filter(a=>a.shared||project.memberIds.includes(a.uid)).map(answerKey)]);
      if(!Number.isSafeInteger(input.scopeRevision)||!Number.isSafeInteger(input.accessRevision)||input.scopeRevision!==(project.openingRequirements?.revision||0)||input.accessRevision!==(project.accessRevision||0)||Object.keys(input.answerRevisions).length!==ready.length||ready.some(a=>input.answerRevisions[answerKey(a)]!==a.revision))error('failed-precondition','준비 내용이나 참여자가 바뀌었습니다. 새로고침 후 회의를 시작해 주세요.');

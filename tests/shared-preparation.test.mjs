@@ -99,14 +99,6 @@ test('a card left for later (다음에 정하기) stays on the map and opens a �
  const card=agendaCards(after,'problem-solving').find(c=>c.id===`rebut:${follow[0]}`);assert.ok(card);assert.equal(card.title,'후속 논의');assert.equal(after.plan.choices[card.id],'queued');
 });
 
-test('choosing one problem preserves its shared dependencies and frozen records without deleting source mappings',async()=>{
- const {preparationGraph}=await import('../functions/preparation-graph.mjs'),f=fixture(),p=f.data.get(`tmgo_projects/${f.id}`),d=formDraft();Object.assign(d.fields,{problem:'다른 문제',solution:'다른 해결법',effect:'다른 효과'});d.stage='ready';const sub=formSubmission(d);p.openingSharedMappings.second={id:'second',uid:'member',revision:1,content:sub.answer,preparation:sub.preparation,decision:{status:'accepted'}};
- const original=structuredClone(p.openingSharedMappings);const input={projectId:f.id,expectedRevision:0,mapRevision:0};let meeting=(await f.call('owner','problems.start',input)).meeting;
- assert.equal(meeting.problemIds.length,2);const winner=meeting.problemIds[0];await assert.rejects(f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:'forged'}),/확인/);
- meeting=(await f.call('owner','problems.choose',{projectId:f.id,expectedRevision:1,meetingId:meeting.id,winnerId:winner})).meeting;
- await f.call('owner','problems.finish',{projectId:f.id,expectedRevision:meeting.revision,meetingId:meeting.id,winnerId:winner});const after=(await f.call('owner','projects.get',{projectId:f.id})).opening,graph=preparationGraph(after,'problem-solving');assert.equal(graph.nodes.filter(n=>n.role==='problem'&&!n.temporary).length,1);assert.ok(graph.nodes.some(n=>n.id===winner));assert.deepEqual(f.data.get(`tmgo_projects/${f.id}`).openingSharedMappings,original);assert.equal(after.history[0].selectionGraph.nodes.filter(n=>n.role==='problem').length,2);
-});
-
 test('shared live echo acknowledges an in-flight save without discarding later typing',async()=>{
  const {mountSharedPreparation}=await import('../public/shared-preparation.mjs'),f=fixture(),saves=[];let form,resolve;
  const root={querySelector:q=>q==='[data-shared-form]'?form:{innerHTML:''},addEventListener(){}};
