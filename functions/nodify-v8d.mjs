@@ -3,9 +3,9 @@
 // issues (positions 채택/보류/제외, arguments, revisions, plan), 꺼내기만 했던 이야기 (ideas) and materials
 // (output/labeling-package-v8d/AI-지시서.md 4, 5; prompt in nodify-prompts.json "v8d"). v8dResult turns it into the run
 // result the wrap-up already reads: 채택 -> 확정, 제외 -> 버림, the old side of a revision -> 바뀜, 보류 -> 다시 이야기할 것.
-// Dev check on 15 Opus v8 documents (output/nodify/results/gemini-v8d-{short,long,long-fewshot}.json): node F1 0.67 short, 0.43 long; few-shot was worse.
+// Model: flash-lite (2026-11-15, user: flash costs too much); thinking is capped so long records do not run out of output. Dev check (flash) on 15 Opus v8 documents (output/nodify/results/gemini-v8d-{short,long,long-fewshot}.json): node F1 0.67 short, 0.43 long; few-shot was worse.
 import PROMPTS from './nodify-prompts.json' with {type:'json'};
-export const V8D_MODEL='gemini-3.5-flash';
+export const V8D_MODEL='gemini-3.5-flash-lite';
 export const V8D_TYPES=['대상 사용자','해결할 문제','기존과 다른 점','기대효과','범위','확인 방법','확인 결과','해결법','기능','화면과 흐름','데이터','처리 방식','기술','지킬 조건','개발 중 이슈'];
 const S=(p,r)=>({type:'OBJECT',properties:p,required:r}),STR={type:'STRING'},INT={type:'INTEGER'},LINK=S({from:STR,to:STR,evidence:STR,evidence_occurrence:INT},['from','to']);
 export const V8D_SCHEMA=S({
