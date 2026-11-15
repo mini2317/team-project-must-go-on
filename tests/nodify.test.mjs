@@ -273,3 +273,13 @@ test('MeetMap nodes the model judges become cards with a map type; dialogue link
   assert.deepEqual(out.links, [{from: 'n1', to: 'n2'}], 'the problem leads to the solution that answers it');
   assert.equal(out.dialogueMap, dialogue);
 });
+
+test('only Questions and Positions are asked for a judgment; Pro and Con are reasons', async () => {
+  const {meetmapEngine} = await import('../functions/meetmap.mjs'), {ROLE_OF} = await import('../functions/nodify-map.mjs'), {linkable} = await import('../functions/graph-rules.mjs');
+  let asked;
+  const e = meetmapEngine({request: async (stage, input) => { asked = input.nodes.map(n => n.id); return {nodes: input.nodes.map(n => ({id: n.id, judgment: true, type: '해결법'}))}; }});
+  const nodes = ['Question', 'Position', 'Pro', 'Con'].map((tag, i) => ({id: 'd' + i, tag, summary: tag, quote: tag, start: i, end: i + 1, topicId: 't'}));
+  const out = await e.judge({nodes, links: [], topics: [{id: 't', title: ''}], turns: []}, linkable, ROLE_OF);
+  assert.deepEqual(asked, ['d0', 'd1']);
+  assert.deepEqual(out.nodes.map(n => n.dialogueSources[0]), ['d0', 'd1']);
+});
