@@ -481,7 +481,11 @@ async function executeWorkspace(request,db,services={}) {
         const find=id=>graph.nodes.find(n=>n.id===id),edge=graph.edges.find(e=>!e.memo&&e.from===input.from&&e.to===input.to),links={...project.mapLinks},key=(from,to)=>hash(`${from}>${to}`).slice(0,24);
         if([input.from,input.to,input.newId].some(id=>id!==undefined&&typeof id!=='string'))error('invalid-argument','연결할 노드를 확인해 주세요.');
         let entry;
-        if(input.op==='add'){const plan=linkPlan(graph,input.from,input.to);if(!plan||plan.roles.length)error('invalid-argument','바로 이어질 수 있는 노드끼리만 연결할 수 있어요.');links[key(plan.start.id,plan.end.id)]={from:plan.start.id,to:plan.end.id,state:'added',by:uid,at:now};entry={type:'link.add',after:{from:snapshot(plan.start),to:snapshot(plan.end)}};}
+        if(input.op==='add'){const plan=linkPlan(graph,input.from,input.to);if(!plan||plan.roles.length)error('invalid-argument','바로 이어질 수 있는 노드끼리만 연결할 수 있어요.');
+          // The map is a tree (asTree): linking a node that already hangs under another moves it to the new one.
+          const old=graph.edges.filter(e=>!e.memo&&e.to===plan.end.id&&e.from!==plan.start.id);for(const e of old)links[key(e.from,e.to)]={from:e.from,to:e.to,state:'removed',by:uid,at:now};
+          links[key(plan.start.id,plan.end.id)]={from:plan.start.id,to:plan.end.id,state:'added',by:uid,at:now+1};
+          entry=old.length?{type:'link.retarget',before:{from:snapshot(find(old[0].from)),to:snapshot(plan.end)},after:{from:snapshot(plan.start),to:snapshot(plan.end)}}:{type:'link.add',after:{from:snapshot(plan.start),to:snapshot(plan.end)}};}
         else if(input.op==='remove'){if(!edge)error('invalid-argument','끊을 연결을 확인해 주세요.');links[key(edge.from,edge.to)]={from:edge.from,to:edge.to,state:'removed',by:uid,at:now};entry={type:'link.remove',before:{from:snapshot(find(edge.from)),to:snapshot(find(edge.to))}};}
         else if(input.op==='retarget'){
           const keep=input.newId!==undefined&&input.from&&input.to&&input.newId!==input.from&&input.newId!==input.to?(retargetable(graph,{from:input.from,to:input.to},'from',input.newId)?'from':retargetable(graph,{from:input.from,to:input.to},'to',input.newId)?'to':null):null;

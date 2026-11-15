@@ -283,3 +283,11 @@ test('only Questions and Positions are asked for a judgment; Pro and Con are rea
   assert.deepEqual(asked, ['d0', 'd1']);
   assert.deepEqual(out.nodes.map(n => n.dialogueSources[0]), ['d0', 'd1']);
 });
+
+test('the idea map is a tree: each node keeps the first link into it, later ones are marked extra and not drawn', async () => {
+  const {asTree} = await import('../functions/preparation-graph.mjs'), {layoutOpeningGraph} = await import('../public/workspace-graph.mjs');
+  const model = asTree({nodes: ['p', 's1', 's2', 'f'].map(id => ({id, kind: 'element', role: id[0] === 'p' ? 'problem' : id[0] === 's' ? 'solution' : 'feature'})),
+    edges: [{from: 'p', to: 's1'}, {from: 'p', to: 's2'}, {from: 's1', to: 'f'}, {from: 's2', to: 'f'}, {from: 'p', to: 'f', memo: true}]});
+  assert.deepEqual(model.edges.map(e => !!e.extra), [false, false, false, true, false]);
+  assert.ok(layoutOpeningGraph(model).positions.size === 4);
+});

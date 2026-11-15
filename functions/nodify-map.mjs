@@ -48,7 +48,8 @@ export function nodifyAdditions(result,picks,newId,anchors={},links={}){
   for(const n of chosen){
     const c=(result.clusters||[]).find(c=>c.top===n.id),anchor=c&&typeof anchors[c.id]==='string'?anchors[c.id]:null;
     const parents=[...new Set([...all.filter(l=>l.to===n.id).map(l=>at(l.from)),anchor].filter(id=>id&&!memo.has(id)))],role=ROLE_OF[n.type]?.[0];
-    if(role)nodes[ids[n.id]]={role,content:n.text,from:parents,to:[]};
+    // One parent (the idea map is a tree): the first, which is a found link before the group's anchor.
+    if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[]};
     else memos[ids[n.id]]={content:`${n.type}: ${n.text}`,parentId:parents[0]||null};
   }
   return {nodes,memos};

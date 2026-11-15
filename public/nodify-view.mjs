@@ -87,6 +87,9 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(s.more&&!e.target.closest('.nodify-split')){s.more=false;render();}
     if(hit.closest('.is-editing-card'))return;
     const ln=e.target.closest('[data-nodify="link-node"]');if(ln&&s.linking){keepScroll();const from=ln.dataset.id,to=s.linking,c=(s.run.result.clusters||[]).find(x=>x.top===to);s.linking=null;s.linkEdits??={add:[],remove:[]};
+      // A card hangs under one node (the idea map is a tree): its other upper links and its group's map anchor go.
+      s.linkEdits.add=s.linkEdits.add.filter(([,b])=>b!==to);for(const l of s.run.result.links)if(l.to===to&&l.from!==from&&!s.linkEdits.remove.some(([a,b])=>a===l.from&&b===to))s.linkEdits.remove.push([l.from,to]);
+      if(c&&RUN_ID.test(from))s.anchors={...s.anchors,[c.id]:null};
       if(!RUN_ID.test(from)&&c){s.anchors={...s.anchors,[c.id]:from};s.follow=c.id;}
       else{s.linkEdits.remove=s.linkEdits.remove.filter(([a,b])=>!(a===from&&b===to));if(!s.run.result.links.some(l=>l.from===from&&l.to===to))s.linkEdits.add=[...s.linkEdits.add.filter(([a,b])=>!(a===from&&b===to)),[from,to]];}
       s.positions={};render();if(s.picks?.length)picked();return;}

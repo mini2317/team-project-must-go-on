@@ -51,7 +51,7 @@ export const edgeDirection=(model,edge)=>{
 export function layoutOpeningGraph(model,positions={},sizes={}){
   const GAP=32,VGAP=72,ids=model.nodes.map(n=>n.id),has=new Set(ids),size=id=>sizes[id]||{width:300,height:146};
   const horizontal=[],vertical=[];
-  for(const edge of model.edges){if(!has.has(edge.from)||!has.has(edge.to)||edge.from===edge.to)continue;const direction=edgeDirection(model,edge);
+  for(const edge of model.edges){if(edge.extra||!has.has(edge.from)||!has.has(edge.to)||edge.from===edge.to)continue;const direction=edgeDirection(model,edge);
     if(['up','down'].includes(direction))vertical.push(direction==='up'?{top:edge.to,bottom:edge.from,from:edge.from}:{top:edge.from,bottom:edge.to,from:edge.from});
     else horizontal.push(direction==='left'?{from:edge.to,to:edge.from}:{from:edge.from,to:edge.to});}
   // Rows: the parts the left-right links join.
@@ -157,6 +157,8 @@ export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.r
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
 export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=>{}){
+  // A node's extra links (asTree) are not drawn: the map shows each node under one node.
+  if(model.edges.some(e=>e.extra))model={...model,edges:model.edges.filter(e=>!e.extra)};
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
