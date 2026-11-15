@@ -33,7 +33,7 @@ export async function meetingAction(action,input,{db,uid}){
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const run=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!run)error('not-found','노드화 기록이 없어요.');nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
      // An anchor is one the system recommended for that group, or any map node the group's top judgment may hang under (직접 고르기).
-     const mapGraph=recordGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!n.temporary&&!['memo','question'].includes(n.kind));return !!(role&&node&&linkable(node.span?.label||node.role,role));};
+     const mapGraph=recordGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!['memo','question'].includes(n.kind));return !!(role&&node&&(node.temporary?node.kind==='gap'&&(node.role||node.span?.label)===role:linkable(node.span?.label||node.role,role)));};
      if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>{const cl=(run.result.clusters||[]).find(x=>x.id===c);return !cl||m!==null&&(typeof m!=='string'||!cl.anchors?.some(a=>a.mapId===m)&&!hangs(cl,m));}))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
      // Link edits: each end is a picked judgment or (for `from`) a node on the map; the pair must be one the node types allow,
      // a removal must be a link the run found, and the judgments' links must not come round in a loop.
@@ -47,9 +47,10 @@ export async function meetingAction(action,input,{db,uid}){
      const runIds={},result={...run.result,nodes:run.result.nodes.map(n=>edits[n.id]?{...n,text:edits[n.id].trim()}:n)};
      // Fixes the record brings to nodes already there (resolutions), kept with what the node said before.
      recordFixes=resolutions(result,picks).flatMap(r=>{const node=mapGraph.nodes.find(n=>n.id===r.target&&!n.temporary&&!['memo','question'].includes(n.kind));return node?[{...r,role:node.span?.label||node.role,label:node.label||'',before:node.content}]:[];});
-     nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links);
+     const gapSet=new Set(Object.values(anchors).filter(m=>typeof m==='string'&&mapGraph.nodes.some(n=>n.id===m&&n.temporary&&n.kind==='gap')));
+     nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links,gapSet);
      nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
-     if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
+     if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!Object.keys(nodified.fills||{}).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
      {const gaps=problemGaps(nodified.nodes,mapGraph,()=>'added:'+randomBytes(12).toString('hex'));for(const g of gaps)nodified.nodes[g.id]=g.node;nodified.problemGaps=gaps.map(g=>g.id);}
      if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
      if(Object.keys(project.mapMemos||{}).length+Object.keys(nodified.memos).length>100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
@@ -217,6 +218,8 @@ export async function meetingAction(action,input,{db,uid}){
    // Fixes from the record: a card of this meeting takes the new text into the meeting's edits unless the team left it out,
    // and the team's decision on it stands (the record does not remove it); other nodes are rewritten or taken off the map.
    let recordFixed=false;const recordChanges=[];
+   // A record group that fills a map gap writes its text into that gap (as 노드 추가 does), and the record keeps it.
+   for(const [gap,f] of Object.entries(nodified?.fills||{})){edits[gap]={...edits[gap],content:f.content,by:uid,updatedAt:now,fromRecord:nodifiedRun.runId};recordFixed=true;recordChanges.push({kind:'fill',target:gap,role:f.role,before:'',after:f.content});}
    for(const r of recordFixes){const card=meeting.candidates.some(c=>belongsTo(c,r.target));
      if(card){if(r.kind!=='edit'||decisions[r.target]?.status==='rejected')continue;meeting.edits={...meeting.edits,[r.target]:{...meeting.edits?.[r.target],content:r.text,by:uid,updatedAt:now,fromRecord:nodifiedRun.runId}};}
      else{recordFixed=true;if(r.kind==='edit')edits[r.target]={...edits[r.target],content:r.text,by:uid,updatedAt:now};else removals[r.target]={label:r.label,content:r.before,by:uid,updatedAt:now};}

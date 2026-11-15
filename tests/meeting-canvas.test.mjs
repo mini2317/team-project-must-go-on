@@ -125,6 +125,18 @@ test('a record fixes nodes already on the map when their cards stay checked, and
  await meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n3']}},{db,uid:'member'});
  assert.equal(p.mapEdits?.s0,undefined);assert.equal(p.mapRemovals?.f0,undefined);
 });
+test('a record group placed on a map gap fills it: the text goes into the gap, no new node',async()=>{
+ const runId='c3'.repeat(12),run={result:{nodes:[{id:'n1',type:'해결할 문제',text:'전단지 찾기가 번거롭다'}],links:[],proposals:[{node:'n1',kind:'add'}],clusters:[{id:'c1',top:'n1',nodes:['n1'],anchors:[{mapId:'g1',score:.9,fill:true}]}]}};
+ let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{g1:{role:'problem',gap:true,content:'',from:[],to:[]}},mapRevision:1};
+ const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
+ const db={doc:()=>ref,runTransaction:fn=>fn({get:r=>r.get(),update:(_r,patch)=>{p={...p,...patch};}})};
+ const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
+ const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
+ await meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1'],anchors:{c1:'g1'}}},{db,uid:'member'});
+ assert.equal(p.mapEdits.g1.content,'전단지 찾기가 번거롭다');
+ assert.equal(Object.values(p.mapNodes).filter(n=>n.role==='problem'&&!n.gap).length,0,'no new problem node');
+ assert.deepEqual(p.openingMeetings[m.id].nodified.changes.map(c=>c.kind),['fill']);
+});
 test('직접 고르기: a group may hang under any map node its top can follow, not under one it cannot or one that is gone',async()=>{
  const runId='f'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}],clusters:[{id:'c1',top:'n1',nodes:['n1'],anchors:[]}]}};
  let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s1:{role:'solution',content:'일정 앱',from:[],to:[]},r1:{role:'result',content:'측정값',from:[],to:[]}},mapRevision:1};

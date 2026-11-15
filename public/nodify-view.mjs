@@ -206,7 +206,9 @@ function result(s,{t,esc,icon}){
   const openIds=new Set((r.followUps||[]).map(f=>f.node)),st=n=>openIds.has(n.id)?'열림':n.state;
   const prop=Object.fromEntries((r.proposals||[]).map(p=>[p.node,p])),role=n=>ROLE_OF[n.type]?.[0];
   const quote=x=>`‘${String(x||'').replace(/\s+/g,' ').slice(0,24)}’`,fix=n=>{const f=resolution(r,n.id);if(!f)return '';if(!s.picks?.includes(n.id))return t('맵은 그대로 둬요');return `${t(f.kind==='remove'?'맵에서 빼요':'맵의 글을 이 글로 고쳐요')}: ${quote(prop[n.id].mapText)}`;};
-  const note=n=>resolvable(r,n.id)?fix(n):gone(n)?'회의에서 뺐어요':['same','update'].includes(prop[n.id]?.kind)?'맵에 이미 있어요':st(n)==='열림'?'다시 이야기할 것':n.state==='확정'?'확정':'';
+  // A group top whose place is a map gap fills that gap (clusterAnchors fill).
+  const fillsGap=n=>{const c=groups.find(c=>c.top===n.id);return c&&(c.anchors||[]).some(a=>a.fill&&a.mapId===s.anchors?.[c.id]);};
+  const note=n=>resolvable(r,n.id)?fix(n):fillsGap(n)?t('맵의 빈 자리를 채워요'):gone(n)?'회의에서 뺐어요':['same','update'].includes(prop[n.id]?.kind)?'맵에 이미 있어요':st(n)==='열림'?'다시 이야기할 것':n.state==='확정'?'확정':'';
   const fresh=s.run.pending?nodes.filter(n=>!s.shown?.has(n.id)).map(n=>n.id):[];for(const id of fresh)s.shown?.add(id);
   const groups=s.run.pending?[]:clustersOf(r);
   for(const c of groups)if(!(c.id in (s.anchors||={})))s.anchors[c.id]=c.anchors?.[0]?.mapId??null;

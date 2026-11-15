@@ -571,5 +571,85 @@
         ]
       }
     }
+  },
+  "moves": {
+    "source": "wiki/meeting-moves.md: Kruchten 2004 decision relations, QOC (MacLean et al. 1991), deliberation dialogue (Hitchcock, McBurney, Parsons), ontology change operations. 2026-11-15, user: \"8가지로 가자\".",
+    "none": {
+      "label": "새 판단",
+      "ask": "B는 맵에 있는 어떤 판단과도 관계없이 새로 꺼낸 판단이다."
+    },
+    "list": [
+      {
+        "id": "fill",
+        "label": "채우기",
+        "relation": "comprises",
+        "ask": "B는 맵에 있는 한 판단을 구체화하거나 그 다음 단계를 정해 그 아래를 채운 판단이다.",
+        "targets": "linkable"
+      },
+      {
+        "id": "compare",
+        "label": "비교해서 고르기",
+        "relation": "alternative",
+        "ask": "B는 맵에 있는 같은 종류의 다른 안과 견주거나, 여러 안 가운데 하나를 고른 판단이다.",
+        "targets": "same-type"
+      },
+      {
+        "id": "revise",
+        "label": "고치기",
+        "relation": "overrides",
+        "ask": "B는 맵에 있던 판단을 고치거나 대신하는 판단이다.",
+        "targets": "same-type"
+      },
+      {
+        "id": "merge",
+        "label": "합치기, 나누기",
+        "relation": "merges",
+        "ask": "B는 맵에 있던 판단 여럿을 하나로 합치거나, 판단 하나를 여럿으로 나눈 것이다.",
+        "targets": "same-type"
+      },
+      {
+        "id": "constrain",
+        "label": "조건 걸기",
+        "relation": "constrains",
+        "ask": "B는 맵에 있는 다른 판단이 지켜야 할 조건이나 제약을 건 판단이다.",
+        "targets": [
+          "기능",
+          "화면과 흐름",
+          "데이터",
+          "처리 방식",
+          "기술",
+          "해결법",
+          "확인 방법"
+        ]
+      },
+      {
+        "id": "conflict",
+        "label": "충돌 풀기",
+        "relation": "conflicts",
+        "ask": "B는 맵에 있는 서로 맞지 않는 판단 사이의 충돌을 푼 판단이다.",
+        "targets": "any"
+      },
+      {
+        "id": "verify",
+        "label": "확인하기",
+        "relation": "verifies",
+        "ask": "B는 맵에 있는 판단이 맞는지, 되는지 어떻게 확인할지 정했거나 확인한 결과다.",
+        "targets": "any"
+      },
+      {
+        "id": "scope",
+        "label": "범위 정하기",
+        "relation": "scopes",
+        "ask": "B는 맵에 있는 판단 가운데 이번에 할 것과 뒤로 미룰 것을 정한 판단이다.",
+        "targets": [
+          "해결법",
+          "기능",
+          "화면과 흐름",
+          "데이터",
+          "처리 방식",
+          "기술"
+        ]
+      }
+    ]
   }
 }
