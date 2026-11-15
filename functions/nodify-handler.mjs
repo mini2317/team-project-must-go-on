@@ -5,6 +5,8 @@ import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs
 import {linkable} from './graph-rules.mjs';
 import {v8dEngine,v8dResult,V8D_MODEL} from './nodify-v8d.mjs';
 import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
+import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
+import {ROLE_OF} from './nodify-map.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
@@ -37,20 +39,21 @@ export async function handleNodify(request,db,deps){
   }
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
+  const engineName=input.engine;
   const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
   if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
   if(text.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
   // 회의록, 채팅, AI 요약 구분은 모델이 쓰지 않아 묻지 않는다(2026-11-14). 옛 클라이언트가 보내면 그대로 남긴다.
   const kind=Object.hasOwn(KINDS,input.kind)?input.kind:'minutes';
-  if(!['qwen','gemini'].includes(input.engine))fail('invalid-argument','추출 모델을 골라 주세요.');
+  if(!['qwen','gemini','meetmap'].includes(engineName))fail('invalid-argument','추출 모델을 골라 주세요.');
   const title=typeof input.title==='string'?input.title.trim().slice(0,80):'';
-  const engine=input.engine==='qwen'?deps.qwen():await deps.v8d();
+  const engine=engineName==='meetmap'?await deps.meetmap():engineName==='qwen'?deps.qwen():await deps.v8d();
   if(!engine)fail('failed-precondition','이 추출 모델은 아직 준비되지 않았어요.');
   const judge=deps.judge();if(!judge)fail('failed-precondition','관계 판단 서버 키가 설정되지 않았어요.');
   // The browser names the run (runId) so it can read the judgments found so far while this call is still working.
   if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
-  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=input.engine==='qwen'?'Qwen3.5-4B + LoRA':V8D_MODEL;
-  const base={by:uid,at:Date.now(),kind,engine:input.engine,model,title,text,textHash:textHash(text)};
+  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=engineName==='qwen'?'Qwen3.5-4B + LoRA':engineName==='meetmap'?MEETMAP_MODEL:V8D_MODEL;
+  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(text)};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
   let last=0,writing=Promise.resolve(),pending=null;
@@ -60,7 +63,17 @@ export async function handleNodify(request,db,deps){
   const cancelled=async()=>(await runRef.get()).data()?.status==='cancelled';
   const unavailable=async()=>{await runRef.update({status:'failed'}).catch(()=>{});fail('unavailable','추출 모델이 응답하지 않았어요. 잠시 뒤 다시 해 주세요. 첫 요청은 서버가 켜지는 데 몇 분 걸릴 수 있어요.');};
   let ex,issues={changed:0},rel;
-  if(input.engine==='gemini'){
+  if(engineName==='meetmap'){
+    const sized=value=>{if(Buffer.byteLength(JSON.stringify(value))>800000)throw Error('논의 지도가 너무 커요. 기록을 나누어 주세요.');return value;};
+    // MeetMap AI-Map over the whole record, then one judgment per dialogue node (D241); the rest is the usual map step below.
+    try{
+      const map=await engine.map(text,async map=>{if(!await cancelled())await runRef.update(sized({partial:{nodes:[],dialogueMap:map}}));},cancelled);
+      rel=await engine.judge(map,linkable,ROLE_OF);sized(rel);ex={chunks:map.turns.length,failedChunks:0,dropped:0};
+    }catch(err){
+      if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
+      await runRef.update({status:'failed'});fail('unavailable',err.message||'논의 지도를 만들지 못했어요. 다시 시도해 주세요.');
+    }
+  }else if(engineName==='gemini'){
     // v8d: one call over the whole record; nodes, links and the discussion come from the answer, no Jev link questions.
     let answer;try{answer=await engine(text);}catch(err){console.warn('nodify v8d failed',err?.message);await unavailable();}
     if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
@@ -76,8 +89,10 @@ export async function handleNodify(request,db,deps){
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
   const graph=projectGraph(project),grouped=await clusterAnchors(rel,mapNodes,judge,linkable,undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text);
-  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
+  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,...(rel.dialogueMap?{dialogueMap:rel.dialogueMap}:{}),...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
     stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
+  if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
+  joined((await ref.get()).data(),uid);
   const run={...base,status:'done',result};
   await runRef.set(run);
   return {run:{id:runId,...run}};
@@ -88,5 +103,6 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   wake:async()=>{if(!qwenUrl||!qwenKey())return;try{await fetch(`${qwenUrl}/health`,{signal:AbortSignal.timeout(1500),redirect:'error'});}catch{}},
   qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
+  meetmap:async()=>projectId?meetmapEngine({projectId,token:await accessToken()}):null,
   v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
 });

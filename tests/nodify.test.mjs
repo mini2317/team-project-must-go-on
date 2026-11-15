@@ -263,3 +263,16 @@ test('with no 해결할 문제 anywhere, one problem gap goes on the map over th
   assert.deepEqual(nodes.a.from, ['added:old']);
   assert.equal(problemGap({p: {role: 'problem', from: [], to: []}}, {nodes: []}, () => 'x'), null, 'an added problem: no gap');
 });
+
+test('MeetMap nodes the model judges become cards with a map type; dialogue links follow the types the map allows', async () => {
+  const {judgedResult} = await import('../functions/meetmap.mjs'), {ROLE_OF} = await import('../functions/nodify-map.mjs'), {linkable} = await import('../functions/graph-rules.mjs');
+  const dialogue = {turns: [], topics: [{id: 'topic1', title: '주문'}], nodes: [
+    {id: 'd1', tag: 'Question', summary: '전단지 찾기 번거로움', quote: '전단지를 찾아야 해서 번거로워', start: 0, end: 15, topicId: 'topic1'},
+    {id: 'd2', tag: 'Position', summary: '메뉴를 앱에 모으기', quote: '메뉴를 앱에 모으자', start: 16, end: 26, topicId: 'topic1'},
+    {id: 'd3', tag: 'Pro', summary: '편해서', quote: '편하니까', start: 27, end: 31, topicId: 'topic1'}],
+    links: [{from: 'd2', to: 'd1'}, {from: 'd3', to: 'd2'}]};
+  const out = judgedResult({nodes: [{id: 'd1', judgment: true, type: '해결할 문제'}, {id: 'd2', judgment: true, type: '해결법'}, {id: 'd3', judgment: false, type: ''}, {id: 'zz', judgment: true, type: '기능'}]}, dialogue, linkable, ROLE_OF);
+  assert.deepEqual(out.nodes.map(n => [n.type, n.text, n.dialogueSources[0]]), [['해결할 문제', '전단지 찾기 번거로움', 'd1'], ['해결법', '메뉴를 앱에 모으기', 'd2']]);
+  assert.deepEqual(out.links, [{from: 'n1', to: 'n2'}], 'the problem leads to the solution that answers it');
+  assert.equal(out.dialogueMap, dialogue);
+});
