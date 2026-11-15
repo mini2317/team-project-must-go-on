@@ -19,7 +19,6 @@ import {pickable,resolvable,resolution,ROLE_OF,RUN_ID,editedLinks} from '../func
 const gone=n=>n.state==='버림'||n.state==='바뀜',takeable=(r,n)=>pickable(r,n.id)&&!gone(n)||resolvable(r,n.id);
 const fixes=r=>r.nodes.filter(n=>resolvable(r,n.id)).map(n=>n.id);
 import {NODE_TYPES} from '../functions/project-types.mjs';
-import {typed} from '../functions/graph-rules.mjs';
 import {mountOpeningGraph,nodeCard,mapControls} from './workspace-graph.mjs';
 import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
 import {pickNotionPage,notionAvailable} from './notion.mjs';
@@ -240,9 +239,8 @@ function result(s,{t,esc,icon}){
     return `<div class="cloud-map-node ${r0?'element role-'+r0:'memo'} preview-new nodify-found${fresh.includes(n.id)?' is-arriving':''}${canPick?' preview-pick':''}${on?' is-picked':''}${elsewhere?' is-elsewhere':''}${gone(n)?' record-removed':''}${s.linking?linkable_(n)?' anchor-pickable':n.id===s.linking?' is-linking':' anchor-dimmed':''}" data-cloud-node="${fid(n.id)}"${s.linking&&linkable_(n)?` data-nodify="link-node" data-id="${n.id}"`:''} ${fresh.includes(n.id)?`style="animation-delay:${fresh.indexOf(n.id)*140}ms"`:''} ${canPick?`data-nodify-node="${n.id}" aria-checked="${on}"`:''}><span class="nodify-card-head">${r0?icon(NODE_TYPES.nodes[r0].icon):''} ${esc(t(r0?NODE_TYPES.nodes[r0].label:n.type))}</span><p data-nodify-text="${n.id}" ${canPick?`title="${esc(t('눌러서 고치기'))}"`:''}>${esc(s.edits?.[n.id]??(n.grouped||!(n.blocks?.length>1)?n.text:n.blocks.map(b=>'• '+b.text).join('\n')))}</p>${why?`<small class="nodify-card-note">${t(why)}</small>`:''}${canPick?`<div class="nodify-decide" role="group" aria-label="${esc(t('판단'))}">${[['adopt','채택','check'],['hold','보류','history'],['exclude','제외','close']].map(([k,l,ic])=>`<button type="button" data-nodify-decide="${k}" data-id="${n.id}" aria-pressed="${s.decisions?.[n.id]===k}">${icon(ic)}${t(l)}</button>`).join('')}</div>`:''}${foot(n,d,m)}</div>`;};
   const canCut=s.pick&&!s.run.pending,cut=(from,to)=>canCut&&!gone(N[to])?{cut:{from,to,label:t('연결 지우기'),icon:icon('close')}}:{};
   const anchorEdges=groups.filter(c=>inShown.has(c.top)&&s.anchors[c.id]&&baseIds.has(s.anchors[c.id])).map(c=>({from:s.anchors[c.id],to:fid(c.top),...cut(s.anchors[c.id],c.top)}));
-  const endRole=id=>N[id]?role(N[id]):(n=>n?.span?.label||n?.role)(base.nodes.find(n=>n.id===id)),related=(from,to)=>typed(endRole(from),endRole(to))?{}:{relation:'related'};
   s.model={plain:true,nodes:[...base.nodes,...shown.map(n=>({id:fid(n.id),kind:'element',role:role(n),label:n.type,content:s.edits?.[n.id]??n.text}))],
-    edges:[...base.edges,...links.filter(l=>inShown.has(l.to)&&(inShown.has(l.from)||baseIds.has(l.from))).map(l=>({from:inShown.has(l.from)?fid(l.from):l.from,to:fid(l.to),...related(l.from,l.to),...cut(l.from,l.to)})),...anchorEdges.map(e=>({...e,...related(e.from,e.to.slice(2))}))]};
+    edges:[...base.edges,...links.filter(l=>inShown.has(l.to)&&(inShown.has(l.from)||baseIds.has(l.from))).map(l=>({from:inShown.has(l.from)?fid(l.from):l.from,to:fid(l.to),...cut(l.from,l.to)})),...anchorEdges]};
   // No 해결할 문제 on the map or among the found judgments: each found 해결법 that hangs from nothing gets its own 해결할 문제 gap,
   // as the meeting's end will add them (the server's problemGaps does the same with the picks).
   const isProblem=n=>(n.span?.label||n.role)==='problem'&&!n.temporary&&!['memo','question'].includes(n.kind);
