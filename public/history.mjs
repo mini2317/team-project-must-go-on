@@ -124,7 +124,7 @@ function mapChange(e,{t,nodes=[]}){
  if(e.type==='link.add')return {what:say('{a}{aWa} {b}{bEul} 이었어요',{a:label(e.after?.from),b:label(e.after?.to)}),detail:linkDetail(e.after)};
  if(e.type==='link.remove')return {what:say('{a}{aWa} {b}의 연결을 끊었어요',{a:label(e.before?.from),b:label(e.before?.to)}),detail:linkDetail(e.before)};
  if(e.type==='link.retarget')return {what:say('{a}{aEul} 다른 {b}에 이었어요',{a:label(e.after?.from),b:label(e.after?.to)}),detail:`${linkDetail(e.before)} ⇒ ${linkDetail(e.after)}`};
- if(e.type==='node.rebuttal'){const node=nodes.find(n=>n.id===e.nodeId),a=label(node);return {what:say(e.op==='raise'?'{a}에 반박 질문을 올렸어요':e.op==='edit'?'{a}에 올린 반박 질문을 고쳤어요':'{a}에 올린 반박 질문을 거뒀어요',{a}),detail:[node&&quote(node),e.question&&`“${e.question}”`].filter(Boolean).join(' / ')};}
+ if(e.type==='node.rebuttal'){const node=nodes.find(n=>n.id===e.nodeId),a=label(node);return {what:say(e.op==='raise'?'{a}에 재논의 질문을 올렸어요':e.op==='edit'?'{a}에 올린 재논의 질문을 고쳤어요':'{a}에 올린 재논의 질문을 거뒀어요',{a}),detail:[node&&quote(node),e.question&&`“${e.question}”`].filter(Boolean).join(' / ')};}
  return {what:'',detail:''};
 }
 export function mapLogGroups(log,history){

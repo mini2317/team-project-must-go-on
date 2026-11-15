@@ -294,5 +294,5 @@ test('raising a rebuttal queues its card without touching the map revision; the 
  await assert.rejects(call('other',{op:'edit',rebuttalId:rid,question:'x'}),/올린 사람/);
  await call('member',{op:'edit',rebuttalId:rid,question:'정말 시간이 줄어드나요?'});assert.equal(data.get(`tmgo_projects/${id}`).mapRebuttals[rid].question,'정말 시간이 줄어드나요?');
  const gone=await call('owner',{op:'withdraw',rebuttalId:rid});assert.equal(gone.map.rebuttals[rid],undefined);assert.equal(gone.plan.choices[`rebut:${rid}`],undefined);
- await assert.rejects(call('member',{op:'raise',nodeId:target.id,question:'  '}),/반박 질문/);
+ await assert.rejects(call('member',{op:'raise',nodeId:target.id,question:'  '}),/재논의 질문/);
 });

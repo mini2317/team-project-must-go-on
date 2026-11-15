@@ -183,7 +183,7 @@
       }
     },
     "rebut": {
-      "label": "반박 대응",
+      "label": "재논의",
       "icon": "warning",
       "colors": {
         "bg": "#fce4f1",

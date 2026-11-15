@@ -180,20 +180,20 @@ async function executeWorkspace(request,db,services={}) {
   // 반박 대응 card. It does not change the map, so the map revision and current recommendations stay as they are.
   if(action==='map.rebuttal'){
     object(input,['projectId','op','nodeId','rebuttalId','question']);
-    if(!['raise','edit','withdraw'].includes(input.op))error('invalid-argument','반박 동작을 확인해 주세요.');
-    if(input.op!=='withdraw'&&(typeof input.question!=='string'||!input.question.trim()||input.question.length>500))error('invalid-argument','반박 질문을 적어 주세요.');
+    if(!['raise','edit','withdraw'].includes(input.op))error('invalid-argument','재논의 동작을 확인해 주세요.');
+    if(input.op!=='withdraw'&&(typeof input.question!=='string'||!input.question.trim()||input.question.length>500))error('invalid-argument','재논의 질문을 적어 주세요.');
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const now=Date.now(),rebuttals={...project.mapRebuttals},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};let entry;
       if(input.op==='raise'){
-        const node=projectGraph(project).nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));if(!node)error('invalid-argument','반박할 노드를 골라 주세요.');
-        if(openRebuttals(rebuttals).length>=50)error('resource-exhausted','열린 반박은 50개까지 둘 수 있어요.');
+        const node=projectGraph(project).nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));if(!node)error('invalid-argument','재논의할 노드를 골라 주세요.');
+        if(openRebuttals(rebuttals).length>=50)error('resource-exhausted','열린 재논의는 50개까지 둘 수 있어요.');
         if(Object.values(choices).filter(c=>c==='queued').length>=20)error('resource-exhausted','준비할 안건은 한 번에 20개까지 담을 수 있습니다.');
         const id='rb'+randomBytes(8).toString('hex');entry={id,nodeId:node.id};rebuttals[id]={nodeId:node.id,question:input.question.trim(),outcome:'discuss',sources:rebuttalIds(node),by:uid,createdAt:now,updatedAt:now};choices[`rebut:${id}`]='queued';
       }else{
-        const id=input.rebuttalId,r=typeof id==='string'&&rebuttals[id];if(!r||r.outcome!=='discuss')error('invalid-argument','반박을 찾지 못했어요.');
-        if(r.by!==uid&&project.ownerId!==uid)error('permission-denied','올린 사람이나 소유자만 반박을 바꿀 수 있어요.');
-        if(choices[`rebut:${id}`]==='started')error('failed-precondition','회의에 올라간 반박은 바꿀 수 없어요.');
+        const id=input.rebuttalId,r=typeof id==='string'&&rebuttals[id];if(!r||r.outcome!=='discuss')error('invalid-argument','재논의를 찾지 못했어요.');
+        if(r.by!==uid&&project.ownerId!==uid)error('permission-denied','올린 사람이나 소유자만 재논의를 바꿀 수 있어요.');
+        if(choices[`rebut:${id}`]==='started')error('failed-precondition','회의에 올라간 재논의는 바꿀 수 없어요.');
         entry={id,nodeId:r.nodeId||id};
         if(input.op==='edit')rebuttals[id]={...r,question:input.question.trim(),updatedAt:now};else{delete rebuttals[id];delete choices[`rebut:${id}`];}
       }

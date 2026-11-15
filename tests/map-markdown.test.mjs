@@ -13,10 +13,10 @@ test('the map reads as one numbered Markdown outline that keeps types, links, ma
   edges:[{from:'p',to:'s'},{from:'r',to:'p'},{from:'s',to:'g'},{from:'m',to:'s',memo:true}]};
  const md=mapMarkdown(graph,{title:'팀플',rebuttalsOf:id=>id==='s'?[{question:'정말 줄어드나요?'}]:[]});
  assert.match(md,/^# 팀플 아이디어 맵\n\n## \[1\] 해결하려는 문제: 회의가 길어요\n\n> 매번 두 시간\n\n### \[2\] 해결법: 안건 카드/,'the title heading is not repeated and an adopted node says nothing about adoption');
- assert.match(md,/### \[2\] 해결법: 안건 카드\n\n- 이어짐: \[1\]의 해결법\n- 판단: 보류\n- 관련 자료 \(뒷받침\): 설문 결과 \/ \[설문\]\(https:\/\/example.com\)\n- 메모: 타이머도 생각해 보기\n- 반박 질문: 정말 줄어드나요\?/);
+ assert.match(md,/### \[2\] 해결법: 안건 카드\n\n- 이어짐: \[1\]의 해결법\n- 판단: 보류\n- 관련 자료 \(뒷받침\): 설문 결과 \/ \[설문\]\(https:\/\/example.com\)\n- 메모: 타이머도 생각해 보기\n- 재논의 질문: 정말 줄어드나요\?/);
  assert.match(md,/#### \[3\] 기대효과: _아직 비어 있어요_\n\n_무엇이 좋아지나요\?_\n\n- 이어짐: \[2\]의 기대효과/);
  assert.match(md,/### \[4\] 해결이 필요한 이유: 마감이 가까워요\n\n- 이어짐: \[1\]의 해결이 필요한 이유/,'a reason sits under the problem it points at');
- assert.match(md,/## 메모\n\n- 나중에\n\n## 아직 정하지 못한 것\n\n- 반박 질문: \[2\] ‘안건 카드’. 정말 줄어드나요\?\n- 빈칸: \[3\] 기대효과. 무엇이 좋아지나요\?\n$/);
+ assert.match(md,/## 메모\n\n- 나중에\n\n## 아직 정하지 못한 것\n\n- 재논의 질문: \[2\] ‘안건 카드’. 정말 줄어드나요\?\n- 빈칸: \[3\] 기대효과. 무엇이 좋아지나요\?\n$/);
  assert.doesNotMatch(md,/숨긴 대안|채택/,'previews of rejected cards and adoption stay out');
 });
 

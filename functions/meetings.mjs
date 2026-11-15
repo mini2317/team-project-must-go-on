@@ -194,7 +194,7 @@ export async function meetingAction(action,input,{db,uid}){
    const answerText=c=>{const span=c.preparation.spans.find(s=>s.label===c.agenda.role),edited=Object.entries(meeting.edits||{}).find(([id,e])=>(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`))&&e.content!==undefined)?.[1].content;return (edited??(span?c.content.slice(span.start,span.end):'')).trim();};
    for(const c of meeting.candidates.filter(c=>c.agenda?.rebuts&&!c.agenda.reviewId)){
      const target=c.agenda.targetId,rid=c.agenda.rebuttalId??target,accepted=decisions[`purpose:${c.id}`]?.status==='accepted',open=rebuttals[rid];if(!open)continue;
-     if(accepted&&rebuttalChanges[target])error('failed-precondition','반박 대응에서는 고친 안을 하나만 채택해 주세요.');
+     if(accepted&&rebuttalChanges[target])error('failed-precondition','재논의에서는 고친 안을 하나만 채택해 주세요.');
      const text=answerText(c);
      if(decisions[`purpose:${c.id}`]?.status==='deferred'){rebuttals[rid]={...open,updatedAt:now};requeue.push(`rebut:${rid}`);continue;}
      if(accepted&&text){rebuttalChanges[target]=true;edits[target]={...edits[target],content:text,by:uid,updatedAt:now};}

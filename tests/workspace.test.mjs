@@ -1202,7 +1202,7 @@ test('map changes sit in the record timeline where they happened, with timeline 
  assert.match(between,/aria-selected="true"[^>]*data-id="timeline"/);assert.match(between,/2건/);assert.doesNotMatch(between,/‘카드’/,'each group shows only its own changes');
  const md=renderHistory({...base,history,mapLog:log,meetingId:'map-log:1',view:'markdown'}),text=md.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/)[1];
  assert.match(text,/^# 맵 변경 기록 \/ d20/);assert.match(text,/- 기간: d20 h20 – d25 h25/);assert.match(text,/- d20 h20 김기획: 기대효과를 맵에서 뺐어요 — ‘빨라짐’\n- d25 h25 김기획: 해결법을 고쳐 썼어요 — ‘투표’ → ‘앱’/);
- assert.match(renderHistory({...base,history:[],mapLog:[{id:'r',at:1,by:'a',type:'node.rebuttal',op:'raise',nodeId:'n1',question:'정말인가요?'},{id:'e',at:2,by:'a',type:'node.edit',before:{label:'해결법',content:'모아서 진행시켜요'},after:{content:'모아서 진행'}}],nodes:[{id:'n1',label:'문제',content:'## 시간\n\n> 많이 쓴다'}]}),/해결법을 다듬었어요[\s\S]*문제에 반박 질문을 올렸어요[\s\S]*‘시간’ \/ “정말인가요\?”/,'rebuttals read as sentences and small edits as touch-ups');
+ assert.match(renderHistory({...base,history:[],mapLog:[{id:'r',at:1,by:'a',type:'node.rebuttal',op:'raise',nodeId:'n1',question:'정말인가요?'},{id:'e',at:2,by:'a',type:'node.edit',before:{label:'해결법',content:'모아서 진행시켜요'},after:{content:'모아서 진행'}}],nodes:[{id:'n1',label:'문제',content:'## 시간\n\n> 많이 쓴다'}]}),/해결법을 다듬었어요[\s\S]*문제에 재논의 질문을 올렸어요[\s\S]*‘시간’ \/ “정말인가요\?”/,'rebuttals read as sentences and small edits as touch-ups');
 });
 test('node icons come from NODE_TYPES, in records as on the map',()=>{
  assert.equal(nodeIcon({kind:'element',role:'effect'}),NODE_TYPES.nodes.effect.icon);assert.equal(nodeIcon({kind:'gap',role:'effect',temporary:true}),NODE_TYPES.empty.icon);
