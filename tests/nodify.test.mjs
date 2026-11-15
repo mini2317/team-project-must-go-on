@@ -202,50 +202,32 @@ test('the record shows as Markdown with the found spans highlighted, a span spli
   assert.doesNotMatch(html, /<script>/);assert.doesNotMatch(html, /[-]/);
 });
 
-test('a v8d answer becomes the wrap-up result: 채택 is settled, 제외 dropped, a revised side changed, 보류 opens a follow-up', async () => {
+test('a v8d answer: nodes take their summary as text and keep their quote; no discussion layer', async () => {
   const {v8dResult} = await import('../functions/nodify-v8d.mjs');
-  const text = '주제 후보: 투표 앱, 일정 앱.\n투표 앱으로 하자. 일정 앱은 빼자.\n로그인은 다음에 정하자. 교수님 확인 후 결정.\n알림 탭은 생각만 해 봤다.';
-  const o = {nodes: [{nid: 'N1', type: '해결법', text: '투표 앱으로 하자'}, {nid: 'N2', type: '해결법', text: '일정 앱'}, {nid: 'N3', type: '기능', text: '로그인'},
-                     {nid: 'N4', type: '화면과 흐름', text: '알림 탭'}, {nid: 'N9', type: '기능', text: '원문에 없는 글'}],
-    links: [{from: 'N1', to: 'N3'}, {from: 'N1', to: 'N9'}],
-    issues: [{iid: 'Q1', question: '무엇을 만들까', positions: [{nid: 'N1', status: '채택'}, {nid: 'N2', status: '제외'}]},
-             {iid: 'Q2', question: '로그인을 넣을까', positions: [{nid: 'N3', status: '보류'}], plan: {text: '교수님 확인 후 결정'}}],
-    revisions: [], arguments: [{stance: '반대', target: 'N2', source: '팀', text: '일정 앱은 빼자'}], ideas: ['N4'], materials: []};
-  const r = v8dResult(o, text), st = Object.fromEntries(r.nodes.map(n => [n.text, n.state]));
+  const text = '주제 후보: 투표 앱, 일정 앱.\n투표 앱으로 하자.\n로그인은 다음에 정하자.';
+  const o = {nodes: [{nid: 'N1', type: '해결법', summary: '투표 앱을 만든다', text: '투표 앱으로 하자'}, {nid: 'N3', type: '기능', summary: '', text: '로그인'},
+                     {nid: 'N9', type: '기능', summary: '없는 글', text: '원문에 없는 글'}],
+    links: [{from: 'N1', to: 'N3'}, {from: 'N1', to: 'N9'}], materials: []};
+  const r = v8dResult(o, text);
   assert.equal(r.stats.dropped, 1, 'a node not in the record is dropped, with its link');
-  assert.deepEqual(r.links, [{from: 'n1', to: 'n3'}]);
-  assert.deepEqual([st['투표 앱으로 하자'], st['일정 앱'], st['로그인'], st['알림 탭']], ['확정', '버림', '제안', '제안']);
-  assert.equal(r.followUps.length, 1); assert.equal(r.followUps[0].plan, '교수님 확인 후 결정');
-  assert.equal(r.discussion.find(d => d.id === r.followUps[0].from).text, '교수님 확인 후 결정');
-  assert.deepEqual(r.ideas, ['n4']);
-  assert.ok(r.discussion.some(d => d.action === '반대' && d.targets[0] === 'n2'));
+  assert.deepEqual(r.nodes.map(n => [n.text, n.quote, n.state]), [['투표 앱을 만든다', '투표 앱으로 하자', '제안'], ['로그인', '로그인', '제안']], 'an empty summary falls back to the quote');
+  assert.deepEqual(r.links, [{from: 'n1', to: 'n2'}]);
+  assert.deepEqual([r.discussion, r.followUps], [[], []]);
 });
 
-test('siblings of one kind that hang from one node and lead nowhere become one node of blocks; options and ideas stay apart', async () => {
-  const {v8dResult} = await import('../functions/nodify-v8d.mjs');
-  const text = '- 아이돌\n- 영상을 찍어준다.\n- 목소리를 녹음해준다.\n- 포토북을 보낸다.\n  - 앨범 단위\n- 아이돌 퀴즈\n- 굿즈 사고팔기\n- 메인 피드';
-  const o = {nodes: [{nid: 'S', type: '해결법', text: '아이돌'}, {nid: 'A', type: '기능', text: '영상을 찍어준다.'}, {nid: 'B', type: '기능', text: '목소리를  녹음해준다.'},
-                     {nid: 'C', type: '기능', text: '포토북을 보낸다.'}, {nid: 'C1', type: '처리 방식', text: '앨범 단위'}, {nid: 'Q', type: '기능', text: '아이돌 퀴즈'},
-                     {nid: 'G', type: '기능', text: '굿즈 사고팔기'}, {nid: 'F', type: '화면과 흐름', text: '메인 피드'}],
-    links: ['A', 'B', 'C', 'Q', 'G', 'F'].map(to => ({from: 'S', to})).concat([{from: 'C', to: 'C1'}]),
-    issues: [{iid: 'Q1', question: '무엇을 만들까', positions: [{nid: 'S', status: '채택'}]}], revisions: [], arguments: [], ideas: ['Q', 'G'], materials: []};
-  const r = v8dResult(o, text), texts = r.nodes.map(n => n.text);
-  assert.ok(texts.includes('영상을 찍어준다.\n목소리를 녹음해준다.'), 'A and B group; B is found across a spacing slip');
-  assert.ok(texts.includes('포토북을 보낸다.'), 'C leads to a detail, so it stays a node of its own');
-  assert.ok(texts.includes('아이돌 퀴즈\n굿즈 사고팔기'), 'ideas group with ideas');
-  assert.ok(texts.includes('메인 피드'), 'a sibling of another kind stays');
-  assert.equal(r.nodes.find(n => n.text.startsWith('영상')).blocks.length, 2);
-  assert.equal(r.ideas.length, 1, 'a grouped idea is listed once');
-  assert.equal(r.links.filter(l => l.from === r.nodes[0].id).length, 4, 'the parent keeps one link per node');
-});
-
-test('nodes no link reaches or leaves group by kind under the same heading; another heading stays apart', async () => {
-  const {v8dResult} = await import('../functions/nodify-v8d.mjs');
-  const text = '## 써 본 느낌\n- 음성 일기\n- 감정 통계\n- 거리보다 나이\n## 다음 주\n- 투표 기능';
-  const o = {nodes: [{nid: 'A', type: '기능', text: '음성 일기'}, {nid: 'B', type: '기능', text: '감정 통계'}, {nid: 'C', type: '기존과 다른 점', text: '거리보다 나이'},
-                     {nid: 'D', type: '기능', text: '투표 기능'}], links: [], issues: [], revisions: [], arguments: [], ideas: [], materials: []};
-  const texts = v8dResult(o, text).nodes.map(n => n.text);
-  assert.deepEqual(texts, ['음성 일기\n감정 통계', '거리보다 나이', '투표 기능']);
+test('the grouper joins nodes of one type into one node with its summary; bad groups are left out', async () => {
+  const {applyGroups} = await import('../functions/nodify-v8d.mjs');
+  const rel = {nodes: [{id: 'n1', type: '해결법', text: '아이돌 팬 앱', start: 0, end: 3}, {id: 'n2', type: '기능', text: '영상 찍기', start: 10, end: 14},
+                       {id: 'n3', type: '기능', text: '목소리 녹음', start: 5, end: 9}, {id: 'n4', type: '화면과 흐름', text: '메인 피드', start: 20, end: 24}],
+    links: [{from: 'n1', to: 'n2'}, {from: 'n1', to: 'n3'}, {from: 'n1', to: 'n4'}], materials: [{id: 'm1', node: 'n2'}], stats: {}};
+  const r = applyGroups(rel, [{ids: ['n2', 'n3'], summary: '아이돌의 영상과 목소리를 받는다'}, {ids: ['n4', 'n1'], summary: '종류가 다름'}, {ids: ['n2'], summary: '하나뿐'}]);
+  const g = r.nodes.find(n => n.grouped);
+  assert.equal(g.id, 'n3', 'the first member in record order keeps its id');
+  assert.equal(g.text, '아이돌의 영상과 목소리를 받는다');
+  assert.deepEqual(g.blocks.map(b => b.text), ['목소리 녹음', '영상 찍기']);
+  assert.deepEqual(r.links, [{from: 'n1', to: 'n3'}, {from: 'n1', to: 'n4'}]);
+  assert.equal(r.materials[0].node, 'n3');
+  assert.equal(r.nodes.length, 3);
 });
 
 test('with no 해결할 문제 anywhere, each added 해결법 that hangs from nothing gets its own problem gap', async () => {

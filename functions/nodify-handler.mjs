@@ -3,7 +3,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
-import {v8dEngine,v8dResult,V8D_MODEL} from './nodify-v8d.mjs';
+import {v8dEngine,v8dGrouper,v8dResult,applyGroups,V8D_MODEL} from './nodify-v8d.mjs';
 import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
@@ -78,6 +78,9 @@ export async function handleNodify(request,db,deps){
     let answer;try{answer=await engine(text);}catch(err){console.warn('nodify v8d failed',err?.message);await unavailable();}
     if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
     rel=v8dResult(answer,text);ex={chunks:1,failedChunks:0,dropped:rel.stats.dropped};
+    // Second call: groups of found nodes that make one judgment, each with a summary. A failed call leaves the nodes as they are.
+    const grouper=rel.nodes.length>1&&await deps.v8dGroup?.();
+    if(grouper){try{rel=applyGroups(rel,(await grouper(rel.nodes)).groups);}catch(err){console.warn('nodify grouping failed',err?.message);}}
   }else{
     ex=await extract(text,engine,progress);if(pending)flush();await writing;
     if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
@@ -106,4 +109,5 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
   meetmap:async()=>projectId?meetmapEngine({projectId,token:await accessToken()}):null,
   v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
+  v8dGroup:async()=>projectId?v8dGrouper({projectId,token:await accessToken()}):null,
 });
