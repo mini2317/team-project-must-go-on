@@ -291,3 +291,11 @@ test('clusterAnchors also asks whether a group fills a gap of its role, and mark
   assert.deepEqual(clusters[0].anchors[0], {mapId: 'gap:p', score: 0.9, fill: true});
   assert.ok(!clusters[0].anchors.some(a => a.mapId === 'gap:s'), 'a gap of another role is not asked');
 });
+
+test('gap nodes tied to no real node are dropped from the map; a gap above a real node stays', async () => {
+  const {dropLoneGaps} = await import('../functions/preparation-graph.mjs');
+  const g = id => ({id, kind: 'gap', temporary: true}), r = id => ({id, kind: 'element'});
+  const out = dropLoneGaps({nodes: [g('g1'), g('g2'), g('g3'), r('s1')], edges: [{from: 'g1', to: 'g2'}, {from: 'g3', to: 's1'}]});
+  assert.deepEqual(out.nodes.map(n => n.id), ['g3', 's1']);
+  assert.deepEqual(out.edges, [{from: 'g3', to: 's1'}]);
+});

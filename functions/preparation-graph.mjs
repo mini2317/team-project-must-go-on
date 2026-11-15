@@ -97,6 +97,16 @@ export function meetingMappings(meeting){
 // The idea map is a tree (2026-11-15, user: "나무로 가자"; 1.4% of labeled nodes had two parents): each node hangs under one
 // node, the first link into it. Other links into it are kept and marked extra; the map does not draw them and the node's
 // panel lists them as related nodes. Memo links do not count. Saved links are not changed.
+// Empty slots (gap nodes) that are not tied to any real node are dropped from the map (2026-11-15, user: "가노드들만
+// 남아있으면 걍 없애"): a group of nodes joined by links where every node is a gap. Stored nodes are not changed.
+export function dropLoneGaps(model){
+  const gap=n=>n.kind==='gap'&&n.temporary,ids=new Set(model.nodes.map(n=>n.id)),group=new Map(model.nodes.map(n=>[n.id,n.id]));
+  const find=x=>group.get(x)===x?x:(group.set(x,find(group.get(x))),group.get(x));
+  for(const e of model.edges)if(ids.has(e.from)&&ids.has(e.to))group.set(find(e.from),find(e.to));
+  const real=new Set(model.nodes.filter(n=>!gap(n)).map(n=>find(n.id))),gone=new Set(model.nodes.filter(n=>gap(n)&&!real.has(find(n.id))).map(n=>n.id));
+  if(!gone.size)return model;
+  return {...model,nodes:model.nodes.filter(n=>!gone.has(n.id)),edges:model.edges.filter(e=>!gone.has(e.from)&&!gone.has(e.to))};
+}
 export function asTree(model){const placed=new Set();for(const e of model.edges){if(e.memo)continue;if(placed.has(e.to))e.extra=true;else placed.add(e.to);}return model;}
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
@@ -235,7 +245,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     nodes.push({id,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:q.question,meetingId:q.meetingId,...(q.source?{source:q.source}:{}),memo:{parentId:q.targetId||null},questionId:id});
     if(q.targetId&&nodes.some(n=>n.id===q.targetId))edges.push({from:q.targetId,to:id,memo:true});
   }
-    return asTree(focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null));
+    return dropLoneGaps(asTree(focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null)));
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
