@@ -248,20 +248,17 @@ test('nodes no link reaches or leaves group by kind under the same heading; anot
   assert.deepEqual(texts, ['음성 일기\n감정 통계', '거리보다 나이', '투표 기능']);
 });
 
-test('with no 해결할 문제 anywhere, one problem gap goes on the map over the added 해결법 that hang from nothing', async () => {
-  const {problemGap} = await import('../functions/nodify-map.mjs');
+test('with no 해결할 문제 anywhere, each added 해결법 that hangs from nothing gets its own problem gap', async () => {
+  const {problemGaps} = await import('../functions/nodify-map.mjs');
   const added = () => ({a: {role: 'solution', content: '매칭 서비스', from: [], to: []}, b: {role: 'feature', content: '공강 입력', from: ['a'], to: []},
-                        c: {role: 'solution', content: '앱', from: ['m1'], to: []}});
-  let nodes = added(), gap = problemGap(nodes, {nodes: [{id: 'm1', kind: 'element', role: 'solution'}]}, () => 'added:g');
-  assert.deepEqual(gap, {id: 'added:g', node: {role: 'problem', gap: true, content: '', from: [], to: []}});
-  assert.deepEqual([nodes.a.from, nodes.b.from, nodes.c.from], [['added:g'], ['a'], ['m1']]);
+                        c: {role: 'solution', content: '앱', from: ['m1'], to: []}, d: {role: 'solution', content: '알림 봇', from: [], to: []}});
+  let n = 0, nodes = added(), gaps = problemGaps(nodes, {nodes: [{id: 'm1', kind: 'element', role: 'solution'}]}, () => 'added:g' + (++n));
+  assert.deepEqual(gaps, [1, 2].map(i => ({id: 'added:g' + i, node: {role: 'problem', gap: true, content: '', from: [], to: []}})));
+  assert.deepEqual([nodes.a.from, nodes.b.from, nodes.c.from, nodes.d.from], [['added:g1'], ['a'], ['m1'], ['added:g2']]);
   nodes = added();
-  assert.equal(problemGap(nodes, {nodes: [{id: 'p', kind: 'element', span: {label: 'problem'}}]}, () => 'x'), null, 'a problem on the map: no gap');
+  assert.deepEqual(problemGaps(nodes, {nodes: [{id: 'p', kind: 'element', span: {label: 'problem'}}]}, () => 'x'), [], 'a problem on the map: no gap');
   assert.deepEqual(nodes.a.from, []);
-  nodes = added();
-  assert.equal(problemGap(nodes, {nodes: [{id: 'added:old', kind: 'gap', temporary: true, added: true, role: 'problem'}]}, () => 'x'), null, 'a stored gap is reused');
-  assert.deepEqual(nodes.a.from, ['added:old']);
-  assert.equal(problemGap({p: {role: 'problem', from: [], to: []}}, {nodes: []}, () => 'x'), null, 'an added problem: no gap');
+  assert.deepEqual(problemGaps({p: {role: 'problem', from: [], to: []}}, {nodes: []}, () => 'x'), [], 'an added problem: no gap');
 });
 
 test('MeetMap nodes the model judges become cards with a map type; dialogue links follow the types the map allows', async () => {

@@ -55,13 +55,14 @@ export function nodifyAdditions(result,picks,newId,anchors={},links={}){
 }
 
 // A record that never says what problem the team solves (2026-11-15, user: "해결하고자 하는 문제 자체가 없는 경우도 있구나. 가노드를
-// 넣어서 구조적으로 안정적으로 묶어주며 이후 논의를 유도"). When neither the map nor the added nodes hold a 해결할 문제, one
-// 해결할 문제 gap goes on the map and the added 해결법 that hang from nothing hang from it; a gap of this kind already on the map
-// is reused. Returns the new gap {id, node} (the caller opens a follow-up on it), or null. `nodes` is nodifyAdditions' nodes.
-export function problemGap(nodes,mapGraph,newId){
+// 넣어서 구조적으로 안정적으로 묶어주며 이후 논의를 유도"). When neither the map nor the added nodes hold a 해결할 문제, each added
+// 해결법 that hangs from nothing gets its own 해결할 문제 gap above it (2026-11-15, user: "가노드는 각각 따로 만들어둬라").
+// With no such 해결법, one gap stands alone. Returns the new gaps [{id, node}] (the caller opens a follow-up on each). `nodes` is nodifyAdditions' nodes.
+export function problemGaps(nodes,mapGraph,newId){
   const role=n=>n.span?.label||n.role,real=n=>!n.temporary&&!['memo','question'].includes(n.kind);
-  if(!Object.keys(nodes).length||mapGraph.nodes.some(n=>real(n)&&role(n)==='problem')||Object.values(nodes).some(n=>n.role==='problem'))return null;
-  const held=mapGraph.nodes.find(n=>n.temporary&&n.added&&role(n)==='problem'),id=held?.id||newId();
-  for(const n of Object.values(nodes))if(n.role==='solution'&&!n.from.length)n.from=[id];
-  return held?null:{id,node:{role:'problem',gap:true,content:'',from:[],to:[]}};
+  if(mapGraph.nodes.some(n=>real(n)&&role(n)==='problem')||Object.values(nodes).some(n=>n.role==='problem'))return [];
+  const gap=()=>({id:newId(),node:{role:'problem',gap:true,content:'',from:[],to:[]}});
+  const gaps=Object.values(nodes).filter(n=>n.role==='solution'&&!n.from.length).map(n=>{const g=gap();n.from=[g.id];return g;});
+  // No 해결법 to hang one under: still one gap, so the next discussion asks what problem the project solves.
+  return gaps.length||!Object.keys(nodes).length?gaps:[gap()];
 }

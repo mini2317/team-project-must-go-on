@@ -2574,8 +2574,18 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 
 .nodify-found>p{white-space:pre-line}
 
-/* MeetMap dialogue map (read only) and the 채택/보류/제외 row on found cards (D241). */
-.meetmap-node{width:300px;padding:12px 14px;border-top:4px solid #527cb4}.meetmap-node.tag-Pro{border-top-color:#25884a}.meetmap-node.tag-Con{border-top-color:#b24444}.meetmap-node.tag-Position{border-top-color:#a77722}
-.meetmap-tag{font-size:12px;font-weight:600;color:#4b5565}.meetmap-tag b{margin-left:6px;color:#1f2940}.meetmap-node>p{margin:6px 0;white-space:pre-line}.meetmap-node details p{white-space:pre-wrap;font-size:13px;max-height:200px;overflow:auto}
-.nodify-decide{display:flex;gap:6px;margin:10px 14px 4px}.nodify-decide button{flex:1;padding:5px 0;border:1px solid #d5d9e0;border-radius:6px;background:#fff;font:inherit;font-size:13px;color:#1f2940;cursor:pointer}
-.nodify-decide button[data-nodify-decide=adopt][aria-pressed=true]{background:#1d8a55;border-color:#1d8a55;color:#fff}.nodify-decide button[data-nodify-decide=hold][aria-pressed=true]{background:#b7791f;border-color:#b7791f;color:#fff}.nodify-decide button[data-nodify-decide=exclude][aria-pressed=true]{background:#5b6b7d;border-color:#5b6b7d;color:#fff}
+/* MeetMap dialogue map (read only) and the 채택/보류/제외 row on found cards (D241). Colors are the meeting's decision marks. */
+.meetmap-node{width:300px;padding:12px 14px}
+.meetmap-tag{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#1f2940}
+.meetmap-tag>i{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;background:#2f6fdd}.meetmap-tag>i .icon{width:15px;height:15px;stroke-width:2.2}
+.meetmap-node.tag-Position .meetmap-tag>i{background:#b7791f}.meetmap-node.tag-Pro .meetmap-tag>i{background:#16a34a}.meetmap-node.tag-Con .meetmap-tag>i{background:#dc2626}
+.meetmap-tag b{margin-left:auto;padding:1px 7px;border:1px solid #1f2940;border-radius:9px;font-size:11px;font-weight:600}
+.meetmap-node>p{margin:8px 0 6px;white-space:pre-line}.meetmap-node details p{white-space:pre-wrap;font-size:13px;max-height:200px;overflow:auto}
+.nodify-decide{display:flex;gap:6px;margin:10px 14px 4px}
+.nodify-decide button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 0;border:1px solid #d5d9e0;border-radius:6px;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#1f2940;cursor:pointer}
+.nodify-decide .icon{width:14px;height:14px;stroke-width:2.4}
+.nodify-decide [data-nodify-decide=adopt] .icon{color:#16a34a}.nodify-decide [data-nodify-decide=hold] .icon{color:#b7791f}.nodify-decide [data-nodify-decide=exclude] .icon{color:#dc2626}
+.nodify-decide [aria-pressed=true] .icon{color:inherit}
+.nodify-decide [data-nodify-decide=adopt][aria-pressed=true]{background:#16a34a;border-color:#16a34a;color:#fff}
+.nodify-decide [data-nodify-decide=hold][aria-pressed=true]{background:#eab308;border-color:#eab308;color:#3b2a00}
+.nodify-decide [data-nodify-decide=exclude][aria-pressed=true]{background:#dc2626;border-color:#dc2626;color:#fff}
