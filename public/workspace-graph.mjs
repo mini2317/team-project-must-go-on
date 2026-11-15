@@ -177,7 +177,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const tools of stage.querySelectorAll('[data-meeting-tools]')){const p=layout.positions.get(tools.dataset.meetingTools);if(p){tools.style.left=p.x+'px';tools.style.top=(p.y+p.height+8)+'px';tools.style.width=p.width+'px';}}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':'',e.relation==='related'?'related-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('');
     // An edge that can be taken away carries one X at the middle of its path (nodify wrap-up, 2026-11-15).
     if(model.edges.some(e=>e.cut)||cutsShown){cutsShown=model.edges.some(e=>e.cut);for(const old of stage.querySelectorAll('.cloud-edge-cut'))old.remove?.();
     const paths=svg.querySelectorAll('g path');

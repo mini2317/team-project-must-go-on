@@ -1,7 +1,6 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
 import {nodifyAdditions,problemGaps,ROLE_OF,RUN_ID,editedLinks,resolutions} from './nodify-map.mjs';
-import {linkable} from './graph-rules.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
 import {preparationGraph,cardTargets,meetingMappings,memoParents,linkOptions,suggestedLinks} from './preparation-graph.mjs';
@@ -33,14 +32,14 @@ export async function meetingAction(action,input,{db,uid}){
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const run=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!run)error('not-found','노드화 기록이 없어요.');nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
      // An anchor is one the system recommended for that group, or any map node the group's top judgment may hang under (직접 고르기).
-     const mapGraph=recordGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!['memo','question'].includes(n.kind));return !!(role&&node&&(node.temporary?node.kind==='gap'&&(node.role||node.span?.label)===role:linkable(node.span?.label||node.role,role)));};
+     const mapGraph=recordGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!['memo','question'].includes(n.kind));return !!(role&&node&&(node.temporary?node.kind==='gap'&&(node.role||node.span?.label)===role:true));};
      if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>{const cl=(run.result.clusters||[]).find(x=>x.id===c);return !cl||m!==null&&(typeof m!=='string'||!cl.anchors?.some(a=>a.mapId===m)&&!hangs(cl,m));}))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
-     // Link edits: each end is a picked judgment or (for `from`) a node on the map; the pair must be one the node types allow,
+     // Link edits: each end is a picked judgment or (for `from`) a node on the map; any pair of kinds may be linked (a pair NODE_TYPES does not name is drawn as 관련, 2026-11-16),
      // a removal must be a link the run found, and the judgments' links must not come round in a loop.
      const pairs=x=>Array.isArray(x)&&x.length<=60&&x.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>typeof v==='string'&&v.length<=80)&&p[0]!==p[1]);
      if(!links||typeof links!=='object'||Array.isArray(links)||Object.keys(links).some(k=>!['add','remove'].includes(k))||!pairs(links.add||[])||!pairs(links.remove||[]))error('invalid-argument','연결을 확인해 주세요.');
      const runNode=id=>run.result.nodes.find(n=>n.id===id),roleOfEnd=id=>RUN_ID.test(id)?ROLE_OF[runNode(id)?.type]?.[0]:mapGraph.nodes.find(n=>n.id===id&&!n.temporary&&!['memo','question'].includes(n.kind))&&(mapGraph.nodes.find(n=>n.id===id).span?.label||mapGraph.nodes.find(n=>n.id===id).role);
-     for(const [from,to] of links.add||[])if(!picks.includes(to)||RUN_ID.test(from)&&!picks.includes(from)||!roleOfEnd(from)||!roleOfEnd(to)||!linkable(roleOfEnd(from),roleOfEnd(to)))error('invalid-argument','이을 수 없는 연결이 있어요.');
+     for(const [from,to] of links.add||[])if(!picks.includes(to)||RUN_ID.test(from)&&!picks.includes(from)||!roleOfEnd(from)||!roleOfEnd(to))error('invalid-argument','이을 수 없는 연결이 있어요.');
      for(const [from,to] of links.remove||[])if(!run.result.links.some(l=>l.from===from&&l.to===to))error('invalid-argument','지울 연결을 확인해 주세요.');
      {const all=editedLinks(run.result,links).filter(l=>RUN_ID.test(l.from)),seen=new Set(),on=new Set(),loop=id=>{if(on.has(id))return true;if(seen.has(id))return false;seen.add(id);on.add(id);const r=all.filter(l=>l.from===id).some(l=>loop(l.to));on.delete(id);return r;};
       if(run.result.nodes.some(n=>loop(n.id)))error('invalid-argument','연결이 돌고 있어요. 하나를 지워 주세요.');}

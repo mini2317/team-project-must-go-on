@@ -1136,12 +1136,14 @@ test('a node new to an arranged map never lands on top of a card that kept its p
  const kept=Object.fromEntries([...first.positions].map(([id,p])=>[id,{x:p.x,y:p.y}])),layout=layoutOpeningGraph(model,kept),[b,c]=['b','c'].map(id=>layout.positions.get(id));
  assert.ok(c.y>=b.y+b.height||c.x>=b.x+b.width||b.x>=c.x+c.width,'the new card is moved clear of the kept one');
 });
-test('links change without touching nodes: neighbors link directly, a moved end must still follow the chain, and removed links stay removed',()=>{
+test('links change without touching nodes: any two kinds link (untyped pairs as 관련), moved ends avoid loops, and removed links stay removed',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',solution:'카드로 고른다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{nodes:{'added:x':{role:'solution',content:'기록을 남긴다',from:[],to:[],by:'owner'}}}};
  const graph=openingGraph(opening,'problem-solving'),at=text=>graph.nodes.find(n=>n.content===text).id,[problem,reason,solution,effect]=['회의가 길다','같은 얘기를 반복한다','카드로 고른다','결정이 빨라진다'].map(at);
  assert.ok(linkable('problem','solution'));assert.ok(linkable('evidence','problem'));assert.ok(!linkable('importance','effect'));
  assert.deepEqual(additionPlan(graph,{mode:'link',from:problem,target:'added:x'}),{drafts:[],link:{from:problem,to:'added:x'}},'the earlier role starts the link');assert.equal(linkPlan(graph,problem,solution),null,'an existing link is not added twice');
- assert.ok(retargetable(graph,{from:problem,to:solution},'from','added:x'));assert.ok(!retargetable(graph,{from:problem,to:solution},'from',effect));assert.ok(!retargetable(graph,{from:problem,to:solution},'to',problem));
+ assert.ok(retargetable(graph,{from:problem,to:solution},'from','added:x'));assert.ok(retargetable(graph,{from:problem,to:solution},'from',effect),'any kind may take the end (2026-11-16)');assert.ok(!retargetable(graph,{from:problem,to:solution},'from',solution),'not onto its own end');
+ assert.deepEqual(linkPlan(graph,reason,effect),{start:graph.nodes.find(n=>n.id===reason),end:graph.nodes.find(n=>n.id===effect),roles:[]},'an untyped pair links directly');
+ assert.equal(openingGraph({...opening,map:{...opening.map,links:{r:{from:reason,to:effect,state:'added',at:1}}}},'problem-solving').edges.find(e=>e.from===reason&&e.to===effect).relation,'related');assert.ok(!retargetable(graph,{from:problem,to:solution},'to',problem));
  const moved=openingGraph({...opening,map:{...opening.map,links:{a:{from:problem,to:solution,state:'removed',at:1},b:{from:problem,to:'added:x',state:'added',at:2},c:{from:solution,to:effect,state:'removed',at:3}}}},'problem-solving');
  assert.ok(!moved.edges.some(e=>e.from===problem&&e.to===solution));assert.ok(moved.edges.some(e=>e.from===problem&&e.to==='added:x'));assert.ok(!moved.edges.some(e=>e.from===solution&&e.to===effect));
  assert.deepEqual(moved.nodes.map(n=>n.id).sort(),graph.nodes.map(n=>n.id).sort(),'no node is added or removed');
@@ -1149,7 +1151,7 @@ test('links change without touching nodes: neighbors link directly, a moved end 
 test('an agenda answer attaches where preparation or the meeting points it instead of filling its slot',()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),base={id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',answers:[],sharedMappings:[base]};
  const graph=openingGraph(opening,'problem-solving'),card=agendaCards(opening,'problem-solving').find(c=>c.subSession==='bridge'),reason=graph.nodes.find(n=>n.content==='회의가 길다').id;
- assert.deepEqual(suggestedLinks(graph,card),[reason]);assert.deepEqual(linkOptions(graph,'solution').map(n=>n.id),[reason]);
+ assert.deepEqual(suggestedLinks(graph,card),[reason]);assert.deepEqual(linkOptions(graph,'solution').map(n=>n.id),graph.nodes.filter(n=>!n.temporary&&n.content).map(n=>n.id),'any node with content (2026-11-16)');
  const answer=formDraft(null,null,card);answer.fields.solution='카드로 고른다';answer.stage='ready';answer.links=[reason];const input=formSubmission(answer);assert.deepEqual(input.preparation.links,[reason]);
  const pointed=openingGraph({...opening,sharedMappings:[base,{id:'n',uid:'owner',roundId:'r',revision:1,content:input.answer,preparation:input.preparation,agenda:card,decision:{status:'accepted'}}]},'problem-solving');
  assert.ok(pointed.nodes.some(n=>n.id===card.targetId),'the slot stays empty when the answer is pointed elsewhere');assert.ok(pointed.edges.some(e=>e.from===reason&&e.to==='purpose:n'));

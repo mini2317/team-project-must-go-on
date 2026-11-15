@@ -138,7 +138,7 @@ test('a record group placed on a map gap fills it: the text goes into the gap, n
  assert.equal(Object.values(p.mapNodes).filter(n=>n.role==='problem'&&!n.gap).length,0,'no new problem node');
  assert.deepEqual(p.openingMeetings[m.id].nodified.changes.map(c=>c.kind),['fill']);
 });
-test('직접 고르기: a group may hang under any map node its top can follow, not under one it cannot or one that is gone',async()=>{
+test('직접 고르기: a group may hang under any map node of any kind (2026-11-16), not under one that is gone',async()=>{
  const runId='f'.repeat(24),run={result:{nodes:[{id:'n1',type:'기능',text:'할 일 목록'}],links:[],proposals:[{node:'n1',kind:'add'}],clusters:[{id:'c1',top:'n1',nodes:['n1'],anchors:[]}]}};
  let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s1:{role:'solution',content:'일정 앱',from:[],to:[]},r1:{role:'result',content:'측정값',from:[],to:[]}},mapRevision:1};
  const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
@@ -146,10 +146,10 @@ test('직접 고르기: a group may hang under any map node its top can follow, 
  const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
  const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
  const finish=anchors=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1'],anchors}},{db,uid:'member'});
- await assert.rejects(finish({c1:'gone'}),/붙일 곳/);await assert.rejects(finish({c1:'r1'}),/붙일 곳/);
+ await assert.rejects(finish({c1:'gone'}),/붙일 곳/);
  await finish({c1:'s1'});assert.deepEqual(Object.values(p.mapNodes).find(n=>n.content==='할 일 목록').from,['s1']);
 });
-test('the team can add and take away links before adding a record: types must allow it, removals only take found links, no loops',async()=>{
+test('the team can add and take away links before adding a record: any kinds, removals only take found links, no loops',async()=>{
  const runId='a1'.repeat(12),run={result:{nodes:[{id:'n1',type:'만들 것',text:'일정 앱'},{id:'n2',type:'기능',text:'투표'},{id:'n3',type:'기능',text:'알림'}],links:[{from:'n1',to:'n2'}],proposals:['n1','n2','n3'].map(node=>({node,kind:'add'})),clusters:[{id:'c1',top:'n1',nodes:['n1','n2'],anchors:[]},{id:'c2',top:'n3',nodes:['n3'],anchors:[]}]}};
  let p={name:'가상 팀',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapNodes:{s0:{role:'solution',content:'기존 해결법',from:[],to:[]}},mapRevision:1};
  const ref={get:async()=>({data:()=>structuredClone(p)}),collection:()=>({doc:()=>({get:async()=>({data:()=>run})})})};
@@ -157,7 +157,7 @@ test('the team can add and take away links before adding a record: types must al
  const input={projectId:'a'.repeat(32),roundId:null,expectedRevision:0,scopeRevision:0,accessRevision:0,answerRevisions:{},skipUnprepared:true};
  const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
  const finish=links=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify:{runId,picks:['n1','n2','n3'],links}},{db,uid:'member'});
- await assert.rejects(finish({add:[['n2','n1']]}),/이을 수 없는/,'a feature cannot lead to a solution');
+ await assert.rejects(finish({add:[['n2','n1']]}),/돌고/,'a link back along n1 → n2 makes a loop');
  await assert.rejects(finish({remove:[['n1','n3']]}),/지울 연결/);
  await finish({add:[['s0','n3']],remove:[['n1','n2']]});
  const by=t=>Object.values(p.mapNodes).find(n=>n.content===t);

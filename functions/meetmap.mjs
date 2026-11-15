@@ -31,7 +31,8 @@ export function validLinks(links,nodes){
 }
 // One answer per dialogue node (2026-11-15, D241): the judged nodes become the cards the team adopts, holds or excludes, each
 // keeping its dialogue node and quote. A dialogue link between two judged nodes (child → parent) becomes a map link from the
-// parent when the two map types allow it, the other way round when only that is allowed.
+// parent when the two map types allow it, the other way round when only that is allowed, and from the dialogue's parent
+// when neither is (drawn as 관련; 2026-11-16, user: "막는 건 없애자").
 export function judgedResult(answer,dialogue,linkable,roleOf){
  check(Array.isArray(answer?.nodes),'판단 응답을 확인해 주세요.');const by=new Map(dialogue.nodes.map(n=>[n.id,n])),got=new Map();
  for(const a of answer.nodes)if(by.has(a.id)&&!got.has(a.id))got.set(a.id,a);
@@ -39,8 +40,8 @@ export function judgedResult(answer,dialogue,linkable,roleOf){
  for(const d of dialogue.nodes){const a=got.get(d.id);if(!a?.judgment||!V8D_TYPES.includes(a.type))continue;ids[d.id]=`n${nodes.length+1}`;
   nodes.push({id:ids[d.id],type:a.type,text:d.summary,start:d.start,end:d.end,state:'제안',dialogueSources:[d.id],sourceSpans:[{start:d.start,end:d.end,text:d.quote}]});}
  const N=Object.fromEntries(nodes.map(n=>[n.id,n])),role=id=>roleOf[N[id].type]?.[0],links=[],seen=new Set();
- for(const l of dialogue.links){const c=ids[l.from],p=ids[l.to];if(!c||!p)continue;const pair=linkable(role(p),role(c))?[p,c]:linkable(role(c),role(p))?[c,p]:null;
-  if(pair&&!seen.has(pair.join('>'))){seen.add(pair.join('>'));links.push({from:pair[0],to:pair[1]});}}
+ for(const l of dialogue.links){const c=ids[l.from],p=ids[l.to];if(!c||!p)continue;const pair=linkable(role(p),role(c))?[p,c]:linkable(role(c),role(p))?[c,p]:[p,c];
+  if(!seen.has(pair.join('>'))){seen.add(pair.join('>'));links.push({from:pair[0],to:pair[1]});}}
  return {nodes,links,discussion:[],materials:[],followUps:[],dialogueMap:dialogue,stats:{dropped:0,questions:0,failed:0,judged:nodes.length,dialogueNodes:dialogue.nodes.length}};
 }
 export function meetmapEngine({projectId,token,fetcher=fetch,request}){

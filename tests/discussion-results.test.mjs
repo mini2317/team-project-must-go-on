@@ -27,11 +27,10 @@ test('no conclusion can finish, a scope change can replace an existing judgment,
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('edit','update','이번에는 파일 하나만 처리한다','node:s')})).meeting;f.edit('다른 팀원이 바꾼 내용');
  await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:2,notesRevision:0}),/판단이 바뀌었어요/);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'다른 팀원이 바꾼 내용');
 });
-test('results enforce membership, versions, quotes, meaningful links and distinct updates to the same node',async()=>{
+test('results enforce membership, versions, quotes and distinct updates to the same node',async()=>{
  const f=fixture();await assert.rejects(start({...f,call:(a,x)=>f.call(a,x,'outsider')}),/팀원/);let {meeting:m}=await start(f);
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('__proto__','add','x')}),/결과를 확인/);
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:0,result:add('bad','add','x')}),/바뀌었어요/);
- await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('bad','add','x','node:p','technology')}),/직접 이어질/);
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('bad','add','x',null,'technology','없는 출처')}),/출처 문서/);
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('e1','update','작게 만든다','node:s')})).meeting;
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('e2','update','다르게 만든다','node:s')})).meeting;

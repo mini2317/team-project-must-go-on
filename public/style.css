@@ -2592,3 +2592,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 
 /* Links the tree does not draw, listed in the node panel (asTree). */
 .inspector-also ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:2px}.inspector-also button{padding:2px 0;text-align:left}
+
+/* A link between kinds NODE_TYPES does not pair: allowed, drawn dotted as 관련 (2026-11-16). */
+.cloud-map-stage>svg g path.related-edge{stroke-dasharray:2 5;stroke-linecap:round}

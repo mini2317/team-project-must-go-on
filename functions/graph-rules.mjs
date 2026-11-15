@@ -38,6 +38,9 @@ export const linkable=(fromRole,toRole)=>!!(NODES[fromRole]?.next?.includes(toRo
 // linksTo: a link a person may draw by hand, kept out of forms and build-on menus (새롭게 제공하는 가치 ↔ 차별점).
 const joined=(a,b)=>!!(NODES[a]?.linksTo?.includes(b)||NODES[b]?.linksTo?.includes(a));
 const allowed=(model,from,to)=>joined(from,to)||(!model.nodes.some(n=>n.topology)&&['problem','solution','effect'].includes(from)&&['problem','solution','effect'].includes(to)?['problem:solution','solution:effect','solution:problem'].includes(from+':'+to):linkable(from,to));
+// Whether NODE_TYPES names this pair (next, attachesTo, linksTo, legacy orders). Any other link is still allowed and is drawn
+// as a dotted 관련 link (2026-11-16, user: "막는 건 없애자 점선으로 관련을 나타내자").
+export const typed=(from,to)=>joined(from,to)||linkable(from,to)||!!NODES[from]?.legacyNext?.includes(to)||['problem:solution','solution:effect','solution:problem'].includes(from+':'+to);
 export const previousRoles=role=>Object.hasOwn(NODES,role)?Object.keys(NODES).filter(r=>linkable(r,role)):[];
 export const nextRoles=role=>[...(NODES[role]?.next||[]),...(NODES[role]?.attachesTo||[])];
 // The earlier answer a page of this role continues: the step before it on the main path, or the one role it attaches to
@@ -56,22 +59,23 @@ export function reaches(model,from,to){
   return false;
 }
 // Linking two nodes: a direct link in the clicked direction when NODE_TYPES allows it (a 해결법 may lead to a new 문제),
-// else a link along the main order with its earlier role first; roles between them are written as new nodes. Never a loop.
+// else a link along the main order with its earlier role first; roles between them are written as new nodes. Any other pair
+// is linked directly in the clicked direction as 관련 (2026-11-16). Never a loop.
 export function linkPlan(model,fromId,toId){
   const a=find(model,fromId),b=find(model,toId);if(!addable(a)||!addable(b)||a.id===b.id)return null;
   const direct=(start,end)=>linked(model,start.id,end.id)?null:{start,end,roles:[]},ahead=(x,y)=>CHAIN.indexOf(nodeRole(y))===CHAIN.indexOf(nodeRole(x))+1;
   if(allowed(model,nodeRole(a),nodeRole(b))&&!reaches(model,b.id,a.id))return direct(a,b);
   const [start,end]=allowed(model,nodeRole(b),nodeRole(a))&&(ahead(b,a)||NODES[nodeRole(b)]?.attachesTo)||CHAIN.indexOf(nodeRole(b))>=0&&CHAIN.indexOf(nodeRole(b))<CHAIN.indexOf(nodeRole(a))?[b,a]:[a,b];
-  if(reaches(model,end.id,start.id))return null;
+  if(reaches(model,end.id,start.id))return reaches(model,b.id,a.id)?null:direct(a,b);
   if(allowed(model,nodeRole(start),nodeRole(end))&&(ahead(start,end)||NODES[nodeRole(start)]?.attachesTo))return direct(start,end);
   const i=CHAIN.indexOf(nodeRole(start)),j=CHAIN.indexOf(nodeRole(end));
-  return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:null;
+  return i>=0&&j>i+1?{start,end,roles:CHAIN.slice(i+1,j)}:reaches(model,b.id,a.id)?null:direct(a,b);
 }
-// Moving one end of an existing link: the kept end stays, the new end must still follow the order.
+// Moving one end of an existing link: the kept end stays; any new end is fine unless it doubles a link or makes a loop.
 export function retargetable(model,edge,keep,id){
   const node=find(model,id),other=find(model,keep==='from'?edge.from:edge.to);
   if(!other||!contentNode(node)||id===edge.from||id===edge.to)return false;
-  const [from,to]=keep==='from'?[other,node]:[node,other];return allowed(model,nodeRole(from),nodeRole(to))&&!linked(model,from.id,to.id)&&!reaches(model,to.id,from.id);
+  const [from,to]=keep==='from'?[other,node]:[node,other];return !linked(model,from.id,to.id)&&!reaches(model,to.id,from.id);
 }
 // Where an agenda answer attaches by default (the node before the slot it fills, or the node it was asked from), and what it may attach to instead.
 export function suggestedLinks(model,agenda){
@@ -79,7 +83,7 @@ export function suggestedLinks(model,agenda){
   if(!target.temporary)return [target.id];
   const supports=NODES[nodeRole(target)]?.attachesTo?.length,before=model.edges.find(e=>!e.memo&&(supports?e.from:e.to)===target.id)?.[supports?'to':'from'];return model.nodes.some(n=>n.id===before&&!n.temporary)?[before]:[];
 }
-export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content&&(NODES[role]?.attachesTo?linkable(role,nodeRole(n)):linkable(nodeRole(n),role)));
+export const linkOptions=(model,role)=>model.nodes.filter(n=>contentNode(n)&&n.content);
 // A sibling copies every link into and out of the node, so it stands as an alternative in the same place.
 export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to===id).map(e=>e.from),to:model.edges.filter(e=>!e.memo&&e.from===id).map(e=>e.to)});
 // What one map addition creates before anything is saved: drafts in order (draft:0, draft:1, …) with their links,

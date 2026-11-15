@@ -2,11 +2,11 @@ import {focusedProblems} from './problem-choice.mjs';
 import {preparationItems,answerKey,FORM_SCHEMA,AGENDA_SCHEMA,isPreparationSchema,preparationDefinition,formPreparationItems,formItems,isProblemTopology,isSolutionTopology,SESSION_DEFINITION,NODE_TYPES,agendaRoles} from './project-types.mjs';
 
 // Graph rules (type constraints, plans, prompts) live in graph-rules.mjs; they are re-exported here for existing callers.
-import {nodeRole,linked} from './graph-rules.mjs';
+import {nodeRole,linked,typed} from './graph-rules.mjs';
 
 const GRAPH=SESSION_DEFINITION.graph;
 const supporting=role=>!!NODE_TYPES.nodes[role]?.attachesTo?.length;
-const relationFor=(from,to)=>NODE_TYPES.nodes[from]?.attachesTo?.includes(to)?from==='evidence'?'supports':NODE_TYPES.nodes[from].relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===to)?.relation;
+const relationFor=(from,to)=>!typed(from,to)?'related':NODE_TYPES.nodes[from]?.attachesTo?.includes(to)?from==='evidence'?'supports':NODE_TYPES.nodes[from].relation:preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===to)?.relation;
 export {nodeRole,parentRole,previousRoles,nextRoles,addable,linkable,linkPlan,retargetable,suggestedLinks,linkOptions,siblingLinks,additionPlan,draftPrompt} from './graph-rules.mjs';
 // One 자료 page is one node: an optional description and its link, quote and file blocks.
 // Older shapes still read: a single material is a page of one block, and 글 blocks become the description.
@@ -214,7 +214,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     const filled=new Map(),slotEdges=new Map();
     for(const node of nodes.filter(n=>n.agenda&&!n.evidenceAttached)){
       // Links chosen in preparation or the meeting replace where the answer attaches; it then fills no slot.
-      if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({... (supporting(nodeRole(node))?{from:node.id,to:filled.get(from)?.id||from}:{from:filled.get(from)?.id||from,to:node.id}),relation:supporting(nodeRole(node))?relationFor(nodeRole(node),nodeRole(nodes.find(n=>n.id===(filled.get(from)?.id||from)))):preparationDefinition(AGENDA_SCHEMA).find(item=>item.id===node.span.label)?.relation});continue;}
+      if(node.customLinks){for(const from of node.links||[])if(nodes.some(n=>n.id===(filled.get(from)?.id||from)))edges.push({... (supporting(nodeRole(node))?{from:node.id,to:filled.get(from)?.id||from}:{from:filled.get(from)?.id||from,to:node.id}),relation:supporting(nodeRole(node))?relationFor(nodeRole(node),nodeRole(nodes.find(n=>n.id===(filled.get(from)?.id||from)))):relationFor(nodeRole(nodes.find(n=>n.id===(filled.get(from)?.id||from))),node.span.label)});continue;}
       const targetId=node.fillTarget??node.agenda.targetId,replacement=filled.get(targetId),target=nodes.find(n=>n.id===targetId)||replacement;if(!target)continue;
       // A rebuttal answer is a proposed rewrite of its node: shown beside it while judged, never a node of its own on the shared map
       // (an adopted one becomes the node's text when the meeting ends).
