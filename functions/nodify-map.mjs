@@ -38,21 +38,27 @@ export function resolutions(result,picks){
 // The wrap-up preview with the fixes applied: rewritten nodes carry the new text, removed ones leave with their links.
 export function applyResolutions(graph,list){
   const edit=Object.fromEntries(list.filter(r=>r.kind==='edit').map(r=>[r.target,r.text])),gone=new Set(list.filter(r=>r.kind==='remove').map(r=>r.target));
-  return {...graph,nodes:graph.nodes.filter(n=>!gone.has(n.id)).map(n=>n.id in edit?{...n,content:edit[n.id]}:n),edges:graph.edges.filter(e=>!gone.has(e.from)&&!gone.has(e.to))};
+  return {...graph,nodes:graph.nodes.filter(n=>!gone.has(n.id)).map(n=>n.id in edit?{...n,content:edit[n.id],...(n.temporary?{temporary:false,kind:'element'}:{})}:n),edges:graph.edges.filter(e=>!gone.has(e.from)&&!gone.has(e.to))};
 }
-export function nodifyAdditions(result,picks,newId,anchors={},links={}){
+// gaps: map gap (빈 자리) ids a group may fill (2026-11-15, user: "양식처럼 싹 가노드가 있다고 취급하고, 거기서 붙이거나 넣는 걸로"):
+// a group whose anchor is one of them and whose top has no parent in the record fills that gap instead of adding a node;
+// the top's text goes into fills[gapId] and the group hangs under the gap's id.
+export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new Set()){
   const absorbed=new Set(resolutions(result,picks).map(r=>r.via).filter(Boolean));
   const prop=Object.fromEntries((result.proposals||[]).map(p=>[p.node,p])),chosen=result.nodes.filter(n=>picks.includes(n.id)&&pickable(result,n.id)&&!absorbed.has(n.id));
-  const ids=Object.fromEntries(chosen.map(n=>[n.id,newId(ROLE_OF[n.type]?.[0]?'node':'memo',n.id)])),memo=new Set(chosen.filter(n=>!ROLE_OF[n.type]?.[0]).map(n=>ids[n.id]));
-  const at=id=>ids[id]||(['same','update'].includes(prop[id]?.kind)?prop[id].mapId:null)||(RUN_ID.test(id)?null:id),nodes={},memos={},all=editedLinks(result,links);
+  const all=editedLinks(result,links),fill={};
+  for(const n of chosen){const c=(result.clusters||[]).find(c=>c.top===n.id),gap=c&&anchors[c.id];if(ROLE_OF[n.type]?.[0]&&gaps.has(gap)&&!all.some(l=>l.to===n.id)&&!Object.values(fill).includes(gap))fill[n.id]=gap;}
+  const ids=Object.fromEntries(chosen.map(n=>[n.id,fill[n.id]||newId(ROLE_OF[n.type]?.[0]?'node':'memo',n.id)])),memo=new Set(chosen.filter(n=>!ROLE_OF[n.type]?.[0]).map(n=>ids[n.id]));
+  const at=id=>ids[id]||(['same','update'].includes(prop[id]?.kind)?prop[id].mapId:null)||(RUN_ID.test(id)?null:id),nodes={},memos={},fills={};
   for(const n of chosen){
+    if(fill[n.id]){fills[fill[n.id]]={role:ROLE_OF[n.type][0],content:n.text};continue;}
     const c=(result.clusters||[]).find(c=>c.top===n.id),anchor=c&&typeof anchors[c.id]==='string'?anchors[c.id]:null;
     const parents=[...new Set([...all.filter(l=>l.to===n.id).map(l=>at(l.from)),anchor].filter(id=>id&&!memo.has(id)))],role=ROLE_OF[n.type]?.[0];
     // One parent (the idea map is a tree): the first, which is a found link before the group's anchor.
     if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[]};
     else memos[ids[n.id]]={content:`${n.type}: ${n.text}`,parentId:parents[0]||null};
   }
-  return {nodes,memos};
+  return {nodes,memos,fills};
 }
 
 // A record that never says what problem the team solves (2026-11-15, user: "해결하고자 하는 문제 자체가 없는 경우도 있구나. 가노드를

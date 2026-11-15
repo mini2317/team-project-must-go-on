@@ -291,3 +291,21 @@ test('the idea map is a tree: each node keeps the first link into it, later ones
   assert.deepEqual(model.edges.map(e => !!e.extra), [false, false, false, true, false]);
   assert.ok(layoutOpeningGraph(model).positions.size === 4);
 });
+
+test('a group whose place is a map gap fills that gap; its children hang under the gap', async () => {
+  const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
+  const result = {nodes: [{id: 'n1', type: '해결할 문제', text: '전단지 찾기가 번거롭다'}, {id: 'n2', type: '해결법', text: '메뉴를 앱에 모은다'}],
+    links: [{from: 'n1', to: 'n2'}], proposals: [{node: 'n1', kind: 'add'}, {node: 'n2', kind: 'add'}], clusters: [{id: 'c1', top: 'n1', nodes: ['n1', 'n2']}]};
+  const out = nodifyAdditions(result, ['n1', 'n2'], (k, id) => 'new-' + id, {c1: 'gap:p'}, {}, new Set(['gap:p']));
+  assert.deepEqual(out.fills, {'gap:p': {role: 'problem', content: '전단지 찾기가 번거롭다'}});
+  assert.deepEqual(out.nodes, {'new-n2': {role: 'solution', content: '메뉴를 앱에 모은다', from: ['gap:p'], to: []}});
+});
+
+test('clusterAnchors also asks whether a group fills a gap of its role, and marks such anchors', async () => {
+  const {clusterAnchors, CONFIG} = await import('../functions/nodify.mjs'), {linkable} = await import('../functions/graph-rules.mjs');
+  const rel = {nodes: [{id: 'n1', type: '해결할 문제', text: '전단지 찾기가 번거롭다'}], links: []};
+  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(id => [id, id.endsWith('gap:p') ? 0.9 : 0.2]))});
+  const {clusters} = await clusterAnchors(rel, [{id: 'm1', role: 'audience', content: '대학생'}], judge, linkable, {...CONFIG, anchorSource: false}, null, '', [{id: 'gap:p', role: 'problem', label: '해결할 문제'}, {id: 'gap:s', role: 'solution', label: '해결법'}]);
+  assert.deepEqual(clusters[0].anchors[0], {mapId: 'gap:p', score: 0.9, fill: true});
+  assert.ok(!clusters[0].anchors.some(a => a.mapId === 'gap:s'), 'a gap of another role is not asked');
+});

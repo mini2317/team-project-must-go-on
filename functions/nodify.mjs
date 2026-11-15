@@ -235,7 +235,10 @@ export function mapPassage(graph,id,labelOf=role=>role){
   const kids=graph.edges.filter(e=>e.from===id&&nodes.has(e.to)).slice(0,5).map(e=>e.to);
   return [...chain.map((x,i)=>`${'  '.repeat(i)}- ${x===id?'(이 노드) ':''}${line(nodes.get(x))}`),...kids.map(k=>`${'  '.repeat(chain.length)}- ${line(nodes.get(k))}`)].join('\n');
 }
-export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null,text=''){
+// gaps: the map's empty slots ({id, role, label, question}). A group whose top has a slot's role is also asked whether it
+// fills that slot (2026-11-15, user: "양식처럼 싹 가노드가 있다고 취급하고, 거기서 붙이거나 넣는 걸로"); such an anchor
+// carries fill:true.
+export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null,text='',gaps=[]){
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
@@ -243,14 +246,19 @@ export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,pass
   const clusters=Object.values(byRoot).map((nodes,i)=>{const inside=new Set(nodes.map(n=>n.id)),top=nodes.find(n=>!rel.links.some(l=>l.to===n.id&&inside.has(l.from)))||nodes[0];return {id:`c${i+1}`,top:top.id,nodes:nodes.map(n=>n.id)};});
   const N=Object.fromEntries(rel.nodes.map(n=>[n.id,n])),qs=[],stats={failed:0,questions:0};
   for(const c of clusters){const top=N[c.top],role=ROLE_OF[top.type]?.[0];if(!role)continue;
-    for(const m of mapNodes.filter(m=>linkable(m.role,role)).slice(0,30)){const a={id:m.id,type:typeOf[m.role]||m.role};
+    for(const g of gaps.filter(g=>g.role===role)){const where=passage?passage(g.id):'';
+      const q={id:`a:${c.id}:${g.id}`,nodes:[{id:g.id,role:'빈 자리',content:`${g.label}${g.question?`: ${g.question}`:''}`.slice(0,800)},jevNode(top),...(where?[{id:`ctx_${g.id}`,role:'아이디어 맵',content:where}]:[])],focus:[g.id,top.id],
+        ask:`${top.id}(${top.type})는 아이디어 맵의 빈 자리 ${g.id}(${g.label})를 채우는 판단이다.${where?` 아이디어 맵에서 그 빈 자리가 있는 곳(ctx_${g.id})을 함께 보고 정한다.`:''}`,yes:'그 빈 자리를 채운다',no:'그 빈 자리와 관계없다'};
+      qs.push(cfg.anchorSource?withContext(q,text,[top]):q);}
+    for(const m of mapNodes.filter(m=>linkable(m.role,role)).slice(0,60)){const a={id:m.id,type:typeOf[m.role]||m.role};
       const q={id:`a:${c.id}:${m.id}`,nodes:[{id:m.id,role:a.type,content:String(m.content).slice(0,800)},jevNode(top)],focus:[m.id,top.id],...TEMPLATES.link[cfg.templates.link](a,top,meaning(a.type,top.type)||'A를 바탕으로 정한 것')};
       const where=cfg.mapContext&&passage?passage(m.id):'';
       const mq=where?{...q,nodes:[...q.nodes,{id:`ctx_${m.id}`,role:'아이디어 맵',content:where}],ask:`${q.ask} 아이디어 맵에서 ${m.id}가 있는 자리(ctx_${m.id})를 함께 보고 정한다.`}:q;
       qs.push(cfg.anchorSource?withContext(mq,text,[top]):mq);}}
   stats.questions=qs.length;
   const sc=await score(judge,qs.slice(0,400),stats);
-  for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>({mapId:q.id.slice(`a:${c.id}:`.length),score:sc[q.id]??0})).sort((x,y)=>y.score-x.score).slice(0,3);
+  const gapIds=new Set(gaps.map(g=>g.id));
+  for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>{const mapId=q.id.slice(`a:${c.id}:`.length);return {mapId,score:sc[q.id]??0,...(gapIds.has(mapId)?{fill:true}:{})};}).sort((x,y)=>y.score-x.score).slice(0,3);
   return {clusters,stats};
 }
 
