@@ -2589,3 +2589,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-decide [data-nodify-decide=adopt][aria-pressed=true]{background:#16a34a;border-color:#16a34a;color:#fff}
 .nodify-decide [data-nodify-decide=hold][aria-pressed=true]{background:#eab308;border-color:#eab308;color:#3b2a00}
 .nodify-decide [data-nodify-decide=exclude][aria-pressed=true]{background:#dc2626;border-color:#dc2626;color:#fff}
+
+/* Links the tree does not draw, listed in the node panel (asTree). */
+.inspector-also ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:2px}.inspector-also button{padding:2px 0;text-align:left}

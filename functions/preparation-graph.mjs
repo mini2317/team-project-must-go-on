@@ -94,6 +94,10 @@ export function meetingMappings(meeting){
 }
 
 // With viewerUid, the map is a private preview of the viewer's own preparation: nothing is official before a meeting.
+// The idea map is a tree (2026-11-15, user: "나무로 가자"; 1.4% of labeled nodes had two parents): each node hangs under one
+// node, the first link into it. Other links into it are kept and marked extra; the map does not draw them and the node's
+// panel lists them as related nodes. Memo links do not count. Saved links are not changed.
+export function asTree(model){const placed=new Set();for(const e of model.edges){if(e.memo)continue;if(placed.has(e.to))e.extra=true;else placed.add(e.to);}return model;}
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
   const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);
@@ -231,7 +235,7 @@ export function preparationGraph(opening,projectType,viewerUid,preview=false){
     nodes.push({id,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:q.question,meetingId:q.meetingId,...(q.source?{source:q.source}:{}),memo:{parentId:q.targetId||null},questionId:id});
     if(q.targetId&&nodes.some(n=>n.id===q.targetId))edges.push({from:q.targetId,to:id,memo:true});
   }
-    return focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null);
+    return asTree(focusedProblems(separateReferences({nodes,edges},opening.map?.resources,opening.map?.resourceUses),shared?opening.map?.selection:null));
   }
   const nodes=[{id:'opening-question',kind:'question',content:opening.question},...opening.answers.filter(a=>a.content?.trim()).map(a=>({id:`answer:${a.uid}`,kind:'proposal',content:a.content,uid:a.uid,revision:a.revision,updatedAt:a.updatedAt}))];
   return {nodes,edges:nodes.slice(1).map(n=>({from:nodes[0].id,to:n.id,relation:'responds'}))};
