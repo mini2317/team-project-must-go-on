@@ -122,7 +122,7 @@ test('the text outline links a judgment to the one it is listed under; Jev pairs
   assert.equal(section.n2, section.n5);assert.notEqual(section.n2, section.n6);
 });
 
-test('found judgments are grouped by their links; each group gets up to three map nodes it could hang under', async () => {
+test('found judgments are grouped by their links; each group gets up to three map nodes it could hang under, weighed by kind pairs', async () => {
   const {clusterAnchors} = await import('../functions/nodify.mjs');
   const {linkable} = await import('../functions/graph-rules.mjs');
   const rel = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별로 뽑는다'}, {id: 'n3', type: '규칙', text: '익명'}], links: [{from: 'n1', to: 'n2'}]};
@@ -130,8 +130,8 @@ test('found judgments are grouped by their links; each group gets up to three ma
   const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map((k, i) => [k, i === 0 ? .3 : .8]))});
   const {clusters} = await clusterAnchors(rel, map, judge, linkable);
   assert.deepEqual(clusters.map(c => [c.top, c.nodes]), [['n1', ['n1', 'n2']], ['n3', ['n3']]]);
-  assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['s2', 's1'], 'a 기능 hangs under a 만들 것 (solution), best score first; a 불편 is not offered');
-  assert.deepEqual(clusters[1].anchors, [], 'nothing on this map may lead to a 규칙');
+  assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['s2', 's1', 'p1'], 'Jev score times kind-pair share: a 기능 under a 해결법 is common, under a 문제 rare but still offered');
+  assert.equal(clusters[1].anchors.length, 3, 'no kind grammar filter: a 규칙 still gets places');
 });
 
 test('anchor questions also show the passage the group top sits in', async () => {
@@ -298,4 +298,12 @@ test('gap nodes tied to no real node are dropped from the map; a gap above a rea
   const out = dropLoneGaps({nodes: [g('g1'), g('g2'), g('g3'), r('s1')], edges: [{from: 'g1', to: 'g2'}, {from: 'g3', to: 's1'}]});
   assert.deepEqual(out.nodes.map(n => n.id), ['g3', 's1']);
   assert.deepEqual(out.edges, [{from: 'g3', to: 's1'}]);
+});
+
+test('kind-pair weights come from the labels and this project\'s own links, smoothed so no pair is ruled out', async () => {
+  const {pairWeights} = await import('../functions/nodify.mjs');
+  const plain = pairWeights([]), own = pairWeights([{from: 'a', to: 'b'}, {from: 'a', to: 'c'}], {a: 'problem', b: 'feature', c: 'feature'});
+  assert.ok(plain('solution', 'feature') > plain('problem', 'feature'), 'labels: a 기능 sits under a 해결법 more often than under a 문제');
+  assert.ok(plain('problem', 'feature') > 0, 'a pair the labels never saw still has a small weight');
+  assert.ok(own('problem', 'feature') > plain('problem', 'feature'), 'this map\'s own links raise their pair');
 });

@@ -6,6 +6,7 @@
 //   stage 3  map proposals: rules (type -> map role) + Jev
 import {randomBytes,createHash} from 'node:crypto';
 import PROMPTS from './nodify-prompts.json' with {type:'json'};
+import PAIRS from './type-pairs.json' with {type:'json'};
 import {jevJudge} from './jev.mjs';
 
 import {ROLE_OF} from './nodify-map.mjs';
@@ -224,8 +225,8 @@ export async function relate(spans,judge,cfg=CONFIG,text=''){
 // Stage 3: proposals against the current map. Only existing map nodes of a matching role are compared.
 // A dropped or changed judgment that matches a map node becomes a drop/replace proposal; nothing is applied here.
 // Groups of found judgments that the links join (connected parts), each with its top judgment and up to three places on
-// the current idea map it could hang under: map nodes whose role may lead to the top judgment's role (linkable), ranked by
-// the same Jev link question as stage 2. Scores are not calibrated probabilities.
+// the current idea map it could hang under, ranked by the same Jev link question as stage 2 times how often a node of that
+// map node's kind sits above one of the top's kind. Scores are not calibrated probabilities.
 // Where a map node sits, written like the map's Markdown view: its line of parents from the root, then a few nodes under it.
 // Jev reads it as context when it chooses where a found group hangs (cfg.mapContext).
 export function mapPassage(graph,id,labelOf=role=>role){
@@ -238,19 +239,33 @@ export function mapPassage(graph,id,labelOf=role=>role){
 // gaps: the map's empty slots ({id, role, label, question}). A group whose top has a slot's role is also asked whether it
 // fills that slot (2026-11-15, user: "양식처럼 싹 가노드가 있다고 취급하고, 거기서 붙이거나 넣는 걸로"); such an anchor
 // carries fill:true.
-export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,passage=null,text='',gaps=[]){
+// Kind pairs instead of the kind grammar (2026-11-16, user: "종류 문법보다는 그냥 관계 수치로", "이미 맵에 있는 노드 종류의
+// 관계 %를 이미 맵이 아는거잖아"). Any map node may be a place; P(parent kind | child kind) from the labels (type-pairs.json)
+// and from this project's map links, each add-one smoothed over the 15 kinds, weigh the Jev score by the square root of
+// their product. On the seojin-ine test map (38 cross-meeting links, gold from the manual map) this raised the gold
+// parent's mean reciprocal rank from 0.44 to 0.52; the kind grammar as a filter lowered it to 0.34. One project, so a rough
+// check, not a measured gain.
+const pairShare=(counts,child,parent)=>{const row=counts?.[child]||{},total=Object.values(row).reduce((s,x)=>s+x,0);return ((row[parent]||0)+1)/(total+PAIRS.roles.length);};
+export function pairWeights(mapEdges=[],roleOf={}){
+  const own={};for(const e of mapEdges){const a=roleOf[e.from],b=roleOf[e.to];if(a&&b)((own[b]??={})[a]=(own[b][a]||0)+1);}
+  return (parent,child)=>Math.sqrt(pairShare(PAIRS.counts,child,parent)*pairShare(own,child,parent));
+}
+export async function clusterAnchors(rel,mapNodes,judge,mapEdges=[],cfg=CONFIG,passage=null,text='',gaps=[]){
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
   const typeOf=Object.fromEntries(Object.entries(ROLE_OF).reverse().map(([type,roles])=>[roles[0],type]));   // the first (v6) name wins
   const clusters=Object.values(byRoot).map((nodes,i)=>{const inside=new Set(nodes.map(n=>n.id)),top=nodes.find(n=>!rel.links.some(l=>l.to===n.id&&inside.has(l.from)))||nodes[0];return {id:`c${i+1}`,top:top.id,nodes:nodes.map(n=>n.id)};});
-  const N=Object.fromEntries(rel.nodes.map(n=>[n.id,n])),qs=[],stats={failed:0,questions:0};
+  const N=Object.fromEntries(rel.nodes.map(n=>[n.id,n])),qs=[],stats={failed:0,questions:0},weights={};
+  const weight=pairWeights(Array.isArray(mapEdges)?mapEdges:[],Object.fromEntries(mapNodes.map(m=>[m.id,m.role])));
   for(const c of clusters){const top=N[c.top],role=ROLE_OF[top.type]?.[0];if(!role)continue;
     for(const g of gaps.filter(g=>g.role===role)){const where=passage?passage(g.id):'';
       const q={id:`a:${c.id}:${g.id}`,nodes:[{id:g.id,role:'빈 자리',content:`${g.label}${g.question?`: ${g.question}`:''}`.slice(0,800)},jevNode(top),...(where?[{id:`ctx_${g.id}`,role:'아이디어 맵',content:where}]:[])],focus:[g.id,top.id],
         ask:`${top.id}(${top.type})는 아이디어 맵의 빈 자리 ${g.id}(${g.label})를 채우는 판단이다.${where?` 아이디어 맵에서 그 빈 자리가 있는 곳(ctx_${g.id})을 함께 보고 정한다.`:''}`,yes:'그 빈 자리를 채운다',no:'그 빈 자리와 관계없다'};
       qs.push(cfg.anchorSource?withContext(q,text,[top]):q);}
-    for(const m of mapNodes.filter(m=>linkable(m.role,role)).slice(0,60)){const a={id:m.id,type:typeOf[m.role]||m.role};
+    const w=Object.fromEntries(mapNodes.map(m=>[m.id,weight(m.role,role)])),top60=[...mapNodes].sort((x,y)=>w[y.id]-w[x.id]).slice(0,60),most=Math.max(...top60.map(m=>w[m.id]),0)||1;
+    for(const m of top60)weights[`a:${c.id}:${m.id}`]=w[m.id]/most;
+    for(const m of top60){const a={id:m.id,type:typeOf[m.role]||m.role};
       const q={id:`a:${c.id}:${m.id}`,nodes:[{id:m.id,role:a.type,content:String(m.content).slice(0,800)},jevNode(top)],focus:[m.id,top.id],...TEMPLATES.link[cfg.templates.link](a,top,meaning(a.type,top.type)||'A를 바탕으로 정한 것')};
       const where=cfg.mapContext&&passage?passage(m.id):'';
       const mq=where?{...q,nodes:[...q.nodes,{id:`ctx_${m.id}`,role:'아이디어 맵',content:where}],ask:`${q.ask} 아이디어 맵에서 ${m.id}가 있는 자리(ctx_${m.id})를 함께 보고 정한다.`}:q;
@@ -258,7 +273,7 @@ export async function clusterAnchors(rel,mapNodes,judge,linkable,cfg=CONFIG,pass
   stats.questions=qs.length;
   const sc=await score(judge,qs.slice(0,400),stats);
   const gapIds=new Set(gaps.map(g=>g.id));
-  for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>{const mapId=q.id.slice(`a:${c.id}:`.length);return {mapId,score:sc[q.id]??0,...(gapIds.has(mapId)?{fill:true}:{})};}).sort((x,y)=>y.score-x.score).slice(0,3);
+  for(const c of clusters)c.anchors=qs.filter(q=>q.id.startsWith(`a:${c.id}:`)).map(q=>{const mapId=q.id.slice(`a:${c.id}:`.length);return {mapId,score:(sc[q.id]??0)*(weights[q.id]??1),...(gapIds.has(mapId)?{fill:true}:{})};}).sort((x,y)=>y.score-x.score).slice(0,3);
   return {clusters,stats};
 }
 

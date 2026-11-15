@@ -92,7 +92,7 @@ export async function handleNodify(request,db,deps){
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
   const map=await mapProposals(rel,mapNodes,judge);
   const graph=projectGraph(project),gaps=graph.nodes.filter(n=>n.kind==='gap'&&n.temporary&&(n.role||n.span?.label)).map(n=>({id:n.id,role:n.role||n.span?.label,label:n.label||NODE_TYPES.nodes[n.role]?.label||'',question:n.question||''}));
-  const grouped=await clusterAnchors(rel,mapNodes,judge,linkable,undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text,gaps);
+  const grouped=await clusterAnchors(rel,mapNodes,judge,graph.edges.filter(e=>!e.memo&&!e.temporary&&!e.extra),undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text,gaps);
   const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,...(rel.dialogueMap?{dialogueMap:rel.dialogueMap}:{}),...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
     stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
   if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};

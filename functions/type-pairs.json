@@ -1,0 +1,78 @@
+{
+ "source": "Claude v8d labels (output/labeling-v8d-claude), kept repos minus seojin-ine (the test project); 97 documents, 200 links. Labelers linked only the pairs of AI-지시서 4.4, so pairs outside it are 0 here and come only from smoothing.",
+ "roles": [
+  "audience",
+  "problem",
+  "difference",
+  "effect",
+  "feasibility",
+  "verification",
+  "result",
+  "solution",
+  "feature",
+  "screen",
+  "data",
+  "mechanism",
+  "technology",
+  "rule",
+  "issue"
+ ],
+ "counts": {
+  "feasibility": {
+   "solution": 6,
+   "feature": 3
+  },
+  "screen": {
+   "feature": 7,
+   "solution": 9,
+   "screen": 5
+  },
+  "data": {
+   "mechanism": 6,
+   "solution": 3,
+   "issue": 5,
+   "feature": 5,
+   "data": 3
+  },
+  "technology": {
+   "mechanism": 6,
+   "technology": 1,
+   "issue": 2,
+   "screen": 1
+  },
+  "mechanism": {
+   "mechanism": 25,
+   "issue": 26,
+   "data": 4,
+   "solution": 13,
+   "rule": 6,
+   "feature": 8
+  },
+  "verification": {
+   "mechanism": 7,
+   "screen": 6,
+   "issue": 2,
+   "feature": 1
+  },
+  "result": {
+   "verification": 7
+  },
+  "feature": {
+   "solution": 18,
+   "feature": 6
+  },
+  "solution": {
+   "problem": 2,
+   "solution": 3
+  },
+  "problem": {
+   "audience": 1
+  },
+  "issue": {
+   "issue": 2
+  },
+  "effect": {
+   "solution": 1
+  }
+ }
+}
