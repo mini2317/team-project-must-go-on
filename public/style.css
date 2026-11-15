@@ -2573,3 +2573,9 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-graph-map .is-linking{outline:2px solid var(--accent);outline-offset:3px}
 
 .nodify-found>p{white-space:pre-line}
+
+/* MeetMap dialogue map (read only) and the 채택/보류/제외 row on found cards (D241). */
+.meetmap-node{width:300px;padding:12px 14px;border-top:4px solid #527cb4}.meetmap-node.tag-Pro{border-top-color:#25884a}.meetmap-node.tag-Con{border-top-color:#b24444}.meetmap-node.tag-Position{border-top-color:#a77722}
+.meetmap-tag{font-size:12px;font-weight:600;color:#4b5565}.meetmap-tag b{margin-left:6px;color:#1f2940}.meetmap-node>p{margin:6px 0;white-space:pre-line}.meetmap-node details p{white-space:pre-wrap;font-size:13px;max-height:200px;overflow:auto}
+.nodify-decide{display:flex;gap:6px;margin:10px 14px 4px}.nodify-decide button{flex:1;padding:5px 0;border:1px solid #d5d9e0;border-radius:6px;background:#fff;font:inherit;font-size:13px;color:#1f2940;cursor:pointer}
+.nodify-decide button[data-nodify-decide=adopt][aria-pressed=true]{background:#1d8a55;border-color:#1d8a55;color:#fff}.nodify-decide button[data-nodify-decide=hold][aria-pressed=true]{background:#b7791f;border-color:#b7791f;color:#fff}.nodify-decide button[data-nodify-decide=exclude][aria-pressed=true]{background:#5b6b7d;border-color:#5b6b7d;color:#fff}
