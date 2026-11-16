@@ -162,8 +162,9 @@ function altPaths(alts=[],positions){return alts.map(e=>{const a=positions.get(e
   const s=side?{x:right?a.x+a.width:a.x,y:ca.y}:{x:ca.x,y:down?a.y+a.height:a.y},t=side?{x:right?b.x:b.x+b.width,y:cb.y}:{x:cb.x,y:down?b.y:b.y+b.height};
   return `<path class="alt-edge" d="M${s.x} ${s.y} L${t.x} ${t.y}" marker-start="url(#cloud-alt)" marker-end="url(#cloud-alt)"/>`;}).join('');}
 export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=>{}){
-  // A node's extra links (asTree) are not drawn: the map shows each node under one node.
-  if(model.edges.some(e=>e.extra||e.alt))model={...model,alts:[...(model.alts||[]),...model.edges.filter(e=>e.alt)],edges:model.edges.filter(e=>!e.extra&&!e.alt)};
+  // A node's extra links (asTree) are laid out by its first upper node only, but drawn like any link (2026-11-16, user: "트리
+  // 구조 때려치면 어떰", "1번으로 가보자"): the map shows every link, e.g. one 해결법 for several 해결할 문제.
+  if(model.edges.some(e=>e.extra||e.alt))model={...model,alts:[...(model.alts||[]),...model.edges.filter(e=>e.alt)],extras:model.edges.filter(e=>e.extra&&!e.alt),edges:model.edges.filter(e=>!e.extra&&!e.alt)};
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
@@ -182,7 +183,7 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const tools of stage.querySelectorAll('[data-meeting-tools]')){const p=layout.positions.get(tools.dataset.meetingTools);if(p){tools.style.left=p.x+'px';tools.style.top=(p.y+p.height+8)+'px';tools.style.width=p.width+'px';}}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('')+altPaths(model.alts,layout.positions);
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('')+(model.extras||[]).filter(e=>layout.positions.has(e.from)&&layout.positions.has(e.to)).map(e=>`<path class="extra-edge${e.memo?' memo-edge':''}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('')+altPaths(model.alts,layout.positions);
     if(model.alts?.length&&!svg.querySelector('#cloud-alt'))svg.querySelector('defs')?.insertAdjacentHTML('beforeend','<marker id="cloud-alt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9"/></marker>');
     // An edge that can be taken away carries one X at the middle of its path (nodify wrap-up, 2026-11-15).
     if(model.edges.some(e=>e.cut)||cutsShown){cutsShown=model.edges.some(e=>e.cut);for(const old of stage.querySelectorAll('.cloud-edge-cut'))old.remove?.();
