@@ -53,7 +53,7 @@ export const notionOAuth=onRequest({region:'asia-northeast3',maxInstances:2,minI
 // Nodification test MVP (wiki/nodification-pipeline.md): uploaded minutes/chats/summaries -> proposed nodes. Never writes the map.
 // Qwen runs on Cloud Run (NODIFY_QWEN_URL) behind an API key; Gemini uses runtime credentials; links use Jev.
 const nodifyQwenKey=defineSecret('NODIFY_QWEN_KEY');
-const nodifyOptions={region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'512MiB',timeoutSeconds:1200,secrets:[jevKey,nodifyQwenKey]};
+const nodifyOptions={region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'1GiB',timeoutSeconds:1200,secrets:[jevKey,nodifyQwenKey]};
 const nodifyHandler=request=>handleNodify(request,getFirestore(),nodifyDeps({jevKey:()=>jevKey.value(),qwenUrl:process.env.NODIFY_QWEN_URL,qwenKey:()=>nodifyQwenKey.value(),projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,accessToken:async()=>(await applicationDefault().getAccessToken()).access_token}));
 export const nodify=onCall(nodifyOptions,nodifyHandler);
 // Preview only (2026-11-11): the preview build calls this, so nodification changes run there before production.

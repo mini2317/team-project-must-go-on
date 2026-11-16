@@ -13,6 +13,10 @@ const KINDS=[['minutes','회의록'],['chat','채팅 기록'],['summary','AI 요
 const ENGINES=[['gemini','기본'],['meetmap','논의 지도']];
 const STATE_LABEL={'제안':'제안','열림':'다시 이야기할 것','확정':'확정','바뀜':'바뀜','버림':'버림'};
 const PROPOSAL={same:'맵에 같은 내용이 있어요',update:'맵의 내용을 고칠 수도 있어요',drop:'맵에서 뺄 수도 있어요',replace:'맵의 내용을 바꿀 수도 있어요',add:'맵에 새로 넣을 수 있어요','new-type':'맵에 맞는 칸이 아직 없어요'};
+import {restore} from '../functions/anonymize.mjs';
+// A run comes back masked (functions/anonymize.mjs): its judgments, talk and materials are shown with the originals put back;
+// the record text stays masked so the found places still line up, and the source view puts the originals back after marking.
+const unmask=run=>run&&run.anonymized?{...run,result:restore(run.result,run.anonymized)}:run;
 import {pickable,resolvable,resolution,ROLE_OF,RUN_ID,editedLinks} from '../functions/nodify-map.mjs';
 // A card the team can check: a new judgment to add, or a fix to a node already there (checked from the start, so the team
 // only confirms it).
@@ -120,15 +124,15 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(a==='run'){s.dialoguePositions={};s.dialogueView={};if(s.busy||!s.text.trim())return;s.busy=true;s.error='';s.picks=[];s.follows=[];s.decisions={};s.tab=s.engine==='meetmap'?'dialogue':'graph';
       const runId=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
       s.edits={};s.anchors={};s.linkEdits={add:[],remove:[]};s.linking=null;s.cluster=null;s.run={id:runId,pending:true,title:s.title,kind:s.kind,engine:s.engine,text:s.text,result:{...(s.engine==='meetmap'?{dialogueMap:{nodes:[],links:[],topics:[],turns:[]}}:{}),nodes:[],links:[],discussion:[],materials:[],followUps:[],proposals:[],stats:{seconds:0,mapNodes:0}}};s.shown=new Set();render();
-      const poll=async()=>{if(s.run?.id!==runId||!s.run.pending)return;try{const got=(await call('nodify.get',{projectId,runId})).run;const nodes=got.partial?.nodes||[];
+      const poll=async()=>{if(s.run?.id!==runId||!s.run.pending)return;try{const got=(await call('nodify.get',{projectId,runId})).run;const nodes=restore(got.partial?.nodes||[],got.anonymized);
           if(s.run?.id===runId&&s.run.pending&&got.partial?.dialogueMap&&s.tab==='dialogue'){s.run.result.dialogueMap=got.partial.dialogueMap;render();}else if(s.run?.id===runId&&s.run.pending&&got.partial?.dialogueMap)s.run.result.dialogueMap=got.partial.dialogueMap;
           if(s.run?.id===runId&&s.run.pending&&nodes.length>s.run.result.nodes.length){s.run.result.nodes=nodes.map(n=>({...n,state:'제안'}));render();}}catch{}
         if(s.run?.id===runId&&s.run.pending)setTimeout(poll,1000);};
       setTimeout(poll,1500);
-      try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;if(s.run?.id===runId){s.run=done;s.tab='graph';s.shown=new Set(done.result.nodes.map(n=>n.id));s.decisions={};s.picks=[];s.follows=[];for(const id of fixes(done.result))decide(id,'adopt');if(s.picks.length)picked();}}
+      try{const done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;if(s.run?.id===runId){s.run=unmask(done);s.tab='graph';s.shown=new Set(done.result.nodes.map(n=>n.id));s.decisions={};s.picks=[];s.follows=[];for(const id of fixes(done.result))decide(id,'adopt');if(s.picks.length)picked();}}
       catch(err){if(s.run?.id===runId){s.run=null;s.error=err?.message||t('찾지 못했어요.');}}
       s.busy=false;render();return;}
-    if(a==='open'){s.busy=true;render();try{s.run=(await call('nodify.get',{projectId,runId:b.dataset.id})).run;s.tab='graph';s.decisions={};s.picks=[];s.follows=[];for(const id of fixes(s.run.result))decide(id,'adopt');if(s.picks.length)picked();}catch(err){s.error=err?.message||'';}s.busy=false;render();return;}
+    if(a==='open'){s.busy=true;render();try{s.run=unmask((await call('nodify.get',{projectId,runId:b.dataset.id})).run);s.tab='graph';s.decisions={};s.picks=[];s.follows=[];for(const id of fixes(s.run.result))decide(id,'adopt');if(s.picks.length)picked();}catch(err){s.error=err?.message||'';}s.busy=false;render();return;}
     // Going back while a run is still working cancels it: the server stops at its next step and saves nothing.
     if(a==='new'){if(s.run?.pending){call('nodify.cancel',{projectId,runId:s.run.id}).catch(()=>{});s.busy=false;}s.run=null;const had=s.picks?.length;s.picks=[];render();if(had)picked();return;}
     if(a==='tab'){if(s.tab===b.dataset.id)return;s.tab=b.dataset.id;b.parentElement.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);setTimeout(render,240);return;}
@@ -186,7 +190,8 @@ export function markedSource(text,spans,open,label){
 export function sourceView(run,{t,esc}){
   const r=run.result||{nodes:[],discussion:[],materials:[]};
   const spans=[...(r.dialogueMap&&!r.nodes.length?r.dialogueMap.nodes.map(n=>({...n,label:({Question:'질문',Position:'아이디어',Pro:'찬성',Con:'반대'})[n.tag]})):[]),...r.nodes.flatMap(n=>(n.sourceSpans||[n]).map(sp=>({...sp,label:n.type}))),...(r.discussion||[]).map(d=>({...d,label:d.action})),...(r.materials||[]).map(m=>({...m,label:'자료'}))].sort((a,b)=>a.start-b.start);
-  return `<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><div class="markdown-body">${markedSource(run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
+  const map=run.anonymized||{},html=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><div class="markdown-body">${markedSource(run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
+  return Object.keys(map).length?html.replace(/\[(?:PERSON_[A-Z]\d*|LINK_\d+|EMAIL_\d+|PHONE_\d+)\]/g,k=>map[k]?esc(map[k]):k):html;
 }
 // 다시 이야기할 것 as its own wrap-up step: each open judgment drawn as its map card (type color and icon) with the objection or
 // question still open on it beside it; checking the card puts it on the map with a 후속 논의 badge (preview in the next step).

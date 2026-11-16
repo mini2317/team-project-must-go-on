@@ -8,9 +8,10 @@ import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {anonymize,restore,cleanNames} from './anonymize.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
-const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:r.text.split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
+const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:restore(r.text,r.anonymized).split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
 
 export async function handleNodify(request,db,deps){
   const uid=request.auth?.uid;if(!uid)fail('unauthenticated','로그인이 필요합니다.');
@@ -40,9 +41,9 @@ export async function handleNodify(request,db,deps){
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const engineName=input.engine;
-  const text=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
-  if(!text)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
-  if(text.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
+  const original=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
+  if(!original)fail('invalid-argument','노드로 바꿀 글을 넣어 주세요.');
+  if(original.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
   // 회의록, 채팅, AI 요약 구분은 모델이 쓰지 않아 묻지 않는다(2026-11-14). 옛 클라이언트가 보내면 그대로 남긴다.
   const kind=Object.hasOwn(KINDS,input.kind)?input.kind:'minutes';
   if(!['qwen','gemini','meetmap'].includes(engineName))fail('invalid-argument','추출 모델을 골라 주세요.');
@@ -53,7 +54,13 @@ export async function handleNodify(request,db,deps){
   // The browser names the run (runId) so it can read the judgments found so far while this call is still working.
   if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
   const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=engineName==='qwen'?'Qwen3.5-4B + LoRA':engineName==='meetmap'?MEETMAP_MODEL:V8D_MODEL;
-  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(text)};
+  // Personal details are masked before any model reads the record (anonymize.mjs): members' names, names the small detector
+  // finds, links, e-mail addresses, phone numbers. The run keeps the masked text and the map; the browser and meetings.finish
+  // put the originals back. A detector failure leaves names to the members' list and the rules.
+  const members=(await db.getAll(...project.memberIds.map(m=>db.doc(`tmgo_profiles/${m}`)))).map(d=>d.data()?.name).filter(Boolean);
+  let found=[];try{found=cleanNames(await deps.detectNames(original));}catch(err){console.warn('nodify name detector failed',err?.message);}
+  const masked=anonymize(original,{names:[...members,...found]}),text=masked.text;
+  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original),anonymized:masked.map};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
   let last=0,writing=Promise.resolve(),pending=null;
@@ -110,5 +117,6 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
   meetmap:async()=>projectId?meetmapEngine({projectId,token:await accessToken()}):null,
   v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
+  detectNames:async text=>(await import('./pii-detector.mjs')).detectNames(text),
   v8dGroup:async()=>projectId?v8dGrouper({projectId,token:await accessToken()}):null,
 });
