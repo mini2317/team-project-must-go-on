@@ -356,12 +356,16 @@ test('화면과 흐름: screens under the same upper node become one card listin
   assert.deepEqual(out2.sets, [{id: 's2', kind: 'topic', topic: '', nodes: ['n2', 'n5']}]);
 });
 
-test('anonymize masks links, e-mails, phones and names with one token each, and restore puts them back', async () => {
-  const {anonymize, restore, cleanNames} = await import('../functions/anonymize.mjs');
-  const text = '이서진: 서진이 https://github.com/a/b 올림. Jordan이 abc@x.com, 010-1234-5678로 연락.\nJordan 다시 https://github.com/a/b 확인. Jordanian은 아님.';
-  const {text: out, map} = anonymize(text, {names: ['이서진', '서진', ...cleanNames(['Jordan이', 'a', 'X1'])]});
-  assert.equal(out, '[PERSON_A]: [PERSON_B]이 [LINK_1] 올림. [PERSON_C]이 [EMAIL_1], [PHONE_1]로 연락.\n[PERSON_C] 다시 [LINK_1] 확인. Jordanian은 아님.');
-  assert.deepEqual(map, {'[LINK_1]': 'https://github.com/a/b', '[EMAIL_1]': 'abc@x.com', '[PHONE_1]': '010-1234-5678', '[PERSON_A]': '이서진', '[PERSON_B]': '서진', '[PERSON_C]': 'Jordan'});
-  assert.equal(restore(out, map), text);
-  assert.deepEqual(restore({nodes: [{text: '[PERSON_C]가 [LINK_1] 정리'}]}, map), {nodes: [{text: 'Jordan가 https://github.com/a/b 정리'}]});
+test('anonymize masks links, e-mails, phones and names with one token per person, and restore puts them back', async () => {
+  const {anonymize, restore, restoreText, cleanNames} = await import('../functions/anonymize.mjs');
+  const text = '이서진: 서진이 https://github.com/a/b 올림. Jordan이 abc@x.com, 010-1234-5678로 연락.\nJordan 다시 https://github.com/a/b 확인. Jordanian은 아님. 민규는 허민규, 강민규 중 누구?';
+  const {text: out, map, forms} = anonymize(text, {names: ['이서진', '서진', '민규', '허민규', '강민규', ...cleanNames(['Jordan이', 'a', 'X1'])]});
+  // 서진 is the one full name 이서진; 민규 could be either 허민규 or 강민규, so it keeps its own token.
+  assert.equal(out, '[PERSON_A]: [PERSON_A]이 [LINK_1] 올림. [PERSON_B]이 [EMAIL_1], [PHONE_1]로 연락.\n[PERSON_B] 다시 [LINK_1] 확인. Jordanian은 아님. [PERSON_C]는 [PERSON_D], [PERSON_E] 중 누구?');
+  assert.deepEqual(map, {'[LINK_1]': 'https://github.com/a/b', '[EMAIL_1]': 'abc@x.com', '[PHONE_1]': '010-1234-5678', '[PERSON_A]': '이서진', '[PERSON_B]': 'Jordan', '[PERSON_C]': '민규', '[PERSON_D]': '허민규', '[PERSON_E]': '강민규'});
+  assert.deepEqual(forms, {'[PERSON_A]': ['이서진', '서진']});
+  assert.equal(restoreText(out, map, forms), text);
+  assert.deepEqual(restore({nodes: [{text: '[PERSON_A]가 [LINK_1] 정리'}]}, map), {nodes: [{text: '이서진가 https://github.com/a/b 정리'}]});
+  // Runs stored before forms existed still come back.
+  assert.equal(restoreText('[PERSON_B] 확인', {'[PERSON_B]': 'Jordan'}), 'Jordan 확인');
 });
