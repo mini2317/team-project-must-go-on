@@ -13,7 +13,7 @@ const KINDS=[['minutes','회의록'],['chat','채팅 기록'],['summary','AI 요
 const ENGINES=[['gemini','기본'],['meetmap','논의 지도']];
 const STATE_LABEL={'제안':'제안','열림':'다시 이야기할 것','확정':'확정','바뀜':'바뀜','버림':'버림'};
 const PROPOSAL={same:'맵에 같은 내용이 있어요',update:'맵의 내용을 고칠 수도 있어요',drop:'맵에서 뺄 수도 있어요',replace:'맵의 내용을 바꿀 수도 있어요',add:'맵에 새로 넣을 수 있어요','new-type':'맵에 맞는 칸이 아직 없어요'};
-import {restore} from '../functions/anonymize.mjs';
+import {restore,TOKEN} from '../functions/anonymize.mjs';
 // A run comes back masked (functions/anonymize.mjs): its judgments, talk and materials are shown with the originals put back;
 // the record text stays masked so the found places still line up, and the source view puts the originals back after marking.
 const unmask=run=>run&&run.anonymized?{...run,result:restore(run.result,run.anonymized)}:run;
@@ -191,7 +191,9 @@ export function sourceView(run,{t,esc}){
   const r=run.result||{nodes:[],discussion:[],materials:[]};
   const spans=[...(r.dialogueMap&&!r.nodes.length?r.dialogueMap.nodes.map(n=>({...n,label:({Question:'질문',Position:'아이디어',Pro:'찬성',Con:'반대'})[n.tag]})):[]),...r.nodes.flatMap(n=>(n.sourceSpans||[n]).map(sp=>({...sp,label:n.type}))),...(r.discussion||[]).map(d=>({...d,label:d.action})),...(r.materials||[]).map(m=>({...m,label:'자료'}))].sort((a,b)=>a.start-b.start);
   const map=run.anonymized||{},html=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><div class="markdown-body">${markedSource(run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
-  return Object.keys(map).length?html.replace(/\[(?:PERSON_[A-Z]\d*|LINK_\d+|EMAIL_\d+|PHONE_\d+)\]/g,k=>map[k]?esc(map[k]):k):html;
+  // The n-th place of a token shows what was written there (anonymizedForms), else the full name.
+  const forms=run.anonymizedForms||{},at={};
+  return Object.keys(map).length?html.replace(TOKEN,k=>{const i=at[k]=(at[k]??-1)+1,v=forms[k]?.[i]??map[k];return v?esc(v):k;}):html;
 }
 // 다시 이야기할 것 as its own wrap-up step: each open judgment drawn as its map card (type color and icon) with the objection or
 // question still open on it beside it; checking the card puts it on the map with a 후속 논의 badge (preview in the next step).

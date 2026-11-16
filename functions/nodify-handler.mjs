@@ -8,10 +8,10 @@ import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {NODE_TYPES} from './project-types.mjs';
-import {anonymize,restore,cleanNames} from './anonymize.mjs';
+import {anonymize,restoreText,cleanNames} from './anonymize.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
-const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:restore(r.text,r.anonymized).split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
+const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:restoreText(r.text,r.anonymized,r.anonymizedForms).split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
 
 export async function handleNodify(request,db,deps){
   const uid=request.auth?.uid;if(!uid)fail('unauthenticated','로그인이 필요합니다.');
@@ -60,7 +60,7 @@ export async function handleNodify(request,db,deps){
   const members=(await db.getAll(...project.memberIds.map(m=>db.doc(`tmgo_profiles/${m}`)))).map(d=>d.data()?.name).filter(Boolean);
   let found=[];try{found=cleanNames(await deps.detectNames(original));}catch(err){console.warn('nodify name detector failed',err?.message);}
   const masked=anonymize(original,{names:[...members,...found]}),text=masked.text;
-  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original),anonymized:masked.map};
+  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original),anonymized:masked.map,anonymizedForms:masked.forms};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
   let last=0,writing=Promise.resolve(),pending=null;

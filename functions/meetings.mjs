@@ -1,6 +1,6 @@
 // Starting, preparing, reviewing, memoing and finishing a meeting. Every write checks membership, owner, round and revision.
 import {randomBytes} from 'node:crypto';
-import {restore} from './anonymize.mjs';
+import {restore,restoreText} from './anonymize.mjs';
 import {nodifyAdditions,problemGaps,ROLE_OF,RUN_ID,editedLinks,resolutions} from './nodify-map.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {answerKey,isSolutionTopology} from './project-types.mjs';
@@ -34,7 +34,7 @@ export async function meetingAction(action,input,{db,uid}){
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const stored=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!stored)error('not-found','노드화 기록이 없어요.');
      // The run is kept masked (anonymize.mjs); what goes on the map gets the originals back.
-     const run={...stored,text:restore(stored.text,stored.anonymized),result:restore(stored.result,stored.anonymized)};nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
+     const run={...stored,text:restoreText(stored.text,stored.anonymized,stored.anonymizedForms),result:restore(stored.result,stored.anonymized)};nodifiedRun={runId,title:run.title||String(run.text||'').split('\n').map(l=>l.trim()).find(Boolean)?.slice(0,80)||''};
      // An anchor is one the system recommended for that group, or any map node the group's top judgment may hang under (직접 고르기).
      const mapGraph=recordGraph=projectGraph(project),hangs=(c,m)=>{const top=run.result.nodes.find(n=>n.id===c.top),role=ROLE_OF[top?.type]?.[0],node=mapGraph.nodes.find(n=>n.id===m&&!['memo','question'].includes(n.kind));return !!(role&&node&&(node.temporary?node.kind==='gap'&&(node.role||node.span?.label)===role:true));};
      if(!anchors||typeof anchors!=='object'||Array.isArray(anchors)||Object.entries(anchors).some(([c,m])=>{const cl=(run.result.clusters||[]).find(x=>x.id===c);return !cl||m!==null&&(typeof m!=='string'||!cl.anchors?.some(a=>a.mapId===m)&&!hangs(cl,m));}))error('invalid-argument','이어 붙일 곳을 확인해 주세요.');
