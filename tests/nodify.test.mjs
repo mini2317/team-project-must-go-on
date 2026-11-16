@@ -355,3 +355,13 @@ test('화면과 흐름: screens under the same upper node become one card listin
   assert.deepEqual(out2.materials, [{node: 'n2'}]);
   assert.deepEqual(out2.sets, [{id: 's2', kind: 'topic', topic: '', nodes: ['n2', 'n5']}]);
 });
+
+test('anonymize masks links, e-mails, phones and names with one token each, and restore puts them back', async () => {
+  const {anonymize, restore, cleanNames} = await import('../functions/anonymize.mjs');
+  const text = '이서진: 서진이 https://github.com/a/b 올림. Jordan이 abc@x.com, 010-1234-5678로 연락.\nJordan 다시 https://github.com/a/b 확인. Jordanian은 아님.';
+  const {text: out, map} = anonymize(text, {names: ['이서진', '서진', ...cleanNames(['Jordan이', 'a', 'X1'])]});
+  assert.equal(out, '[PERSON_A]: [PERSON_B]이 [LINK_1] 올림. [PERSON_C]이 [EMAIL_1], [PHONE_1]로 연락.\n[PERSON_C] 다시 [LINK_1] 확인. Jordanian은 아님.');
+  assert.deepEqual(map, {'[LINK_1]': 'https://github.com/a/b', '[EMAIL_1]': 'abc@x.com', '[PHONE_1]': '010-1234-5678', '[PERSON_A]': '이서진', '[PERSON_B]': '서진', '[PERSON_C]': 'Jordan'});
+  assert.equal(restore(out, map), text);
+  assert.deepEqual(restore({nodes: [{text: '[PERSON_C]가 [LINK_1] 정리'}]}, map), {nodes: [{text: 'Jordan가 https://github.com/a/b 정리'}]});
+});
