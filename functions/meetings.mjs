@@ -268,7 +268,7 @@ export async function meetingAction(action,input,{db,uid}){
    // What was picked from a record (D234) stays with the meeting so the 기록 tab can show it.
    // Each node keeps where it hangs (from), with those map nodes as they read then (parents), and the fixes to nodes already there.
    if(nodified){const parents=[...new Set(Object.values(nodified.nodes).flatMap(n=>n.from).filter(id=>!nodified.nodes[id]))].flatMap(id=>{const n=recordGraph.nodes.find(x=>x.id===id);return n?[{id,role:n.span?.label||n.role,content:n.content}]:[];});
-     meeting.nodified={...nodifiedRun,nodes:Object.entries(nodified.nodes).map(([id,n])=>({id,role:n.role,content:n.content,from:n.from})),parents,changes:recordChanges};}
+     meeting.nodified={...nodifiedRun,nodes:Object.entries(nodified.nodes).map(([id,n])=>({id,role:n.role,content:n.content,from:n.from})),parents,changes:recordChanges,...(nodified.alternatives?.length?{alternatives:nodified.alternatives}:{})};}
    // 회의 작업대 (D227): the scope and comparison stay with the record, and with the node on the map unless the proposal was left out.
    const worked=project.meetingWorkbench?.meetingId===meeting.id?project.meetingWorkbench.nodes:{};if(Object.keys(worked).length)meeting.workbench=worked;
    const workedNodes=Object.entries(worked).filter(([id])=>decisions[id]?.status!=='rejected');

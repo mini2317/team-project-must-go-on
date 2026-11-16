@@ -61,7 +61,12 @@ export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new 
     if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[],...(plans.includes(n.id)?{plan:true}:{})};
     else memos[ids[n.id]]={content:`${n.type}: ${n.text}`,parentId:parents[0]||null};
   }
-  return {nodes,memos,fills};
+  // 대안 sets: which members reached the map (their new id) and what the others said, so the map can show them side by side
+  // with a two-way line when 제외와 대안 보기 is on (2026-11-16, user: "대안끼리 <->로 표시하고 필터로 끄고 켜며 볼 수 있게").
+  // Kept only when at least one member is on the map.
+  const alternatives=(result.sets||[]).filter(st=>st.kind==='alt').map(st=>({topic:String(st.topic||'').slice(0,200),nodes:st.nodes.flatMap(id=>{const n=result.nodes.find(x=>x.id===id),role=ROLE_OF[n?.type]?.[0];
+    return !role?[]:nodes[ids[id]]?[{id:ids[id]}]:[{role,content:String(n.text||'').slice(0,800)}];})})).filter(a=>a.nodes.length>1&&a.nodes.some(x=>x.id));
+  return {nodes,memos,fills,alternatives};
 }
 
 // A record that never says what problem the team solves (2026-11-15, user: "해결하고자 하는 문제 자체가 없는 경우도 있구나. 가노드를

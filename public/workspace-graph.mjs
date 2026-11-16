@@ -28,7 +28,7 @@ export function futureDiscussionGraph(graph,opening,projectType){
  }
  const edges=graph.edges.map(e=>({...e,from:replaced.get(e.from)||e.from,to:replaced.get(e.to)||e.to,...(replaced.has(e.from)||replaced.has(e.to)?{future:true,direction:edgeDirection(graph,e)}:{})})).filter(e=>e.from!==e.to);
  for(const n of nodes){if(n.futureAgenda.fills)continue;const anchor=graph.nodes.find(p=>p.id===n.futureAgenda.targetId);if(anchor)edges.push({from:anchor.id,to:n.id,future:true,direction:n.definition.future.direction});}
- return {base:graph,nodes:[...graph.nodes.filter(n=>!replaced.has(n.id)),...nodes],edges:[...new Map(edges.map(e=>[e.from+'>'+e.to,e])).values()]};
+ return {base:graph,alts:graph.alts,nodes:[...graph.nodes.filter(n=>!replaced.has(n.id)),...nodes],edges:[...new Map(edges.map(e=>[e.from+'>'+e.to,e])).values()]};
 }
 export function trimGraphSpace(positions){
   if(!positions.size)return {x:0,y:0};
@@ -156,9 +156,14 @@ export const nodeIcon=n=>n.temporary?NODE_TYPES.empty.icon:n.kind==='question'?'
 export function nodeCard(n,{t,esc,icon},body=null){const role=n.span?.label||n.role;return `<div class="cloud-map-node ${n.kind}${role?' role-'+role:''} static-node"><span>${n.kind==='memo'?'':icon(nodeIcon(n))} ${t(n.label||'제안')}</span>${body??(n.temporary?'':`${nodeProse(nodeDescription(n),nodeRole(n),{esc})}${renderNodeAssets(n,{t,esc,icon,compact:true})}`)}</div>`;}
 // Shared map tools (idea map, meeting, records): re-layout, then zoom.
 export function mapControls(t,icon,extra=''){return `<div class="cloud-map-controls" role="group" aria-label="${t('맵 도구')}"><button type="button" class="map-align" data-workspace-action="graph-align">${icon('align')} ${t('맵 정렬')}</button>${extra}<span class="map-tools-gap"></span><button type="button" data-cloud-zoom="out" aria-label="${t('축소')}">${icon('minus')}</button><span data-cloud-percent>100%</span><button type="button" data-cloud-zoom="in" aria-label="${t('확대')}">${icon('plus')}</button><button type="button" data-cloud-zoom="reset" aria-label="${t('배율 100%로 복원')}" title="${t('배율 100%로 복원')}">${icon('refresh')}</button><button type="button" data-cloud-zoom="fit" aria-label="${t('전체 보기')}" title="${t('전체 보기')}">${icon('fit')}</button></div>`;}
+// 대안 (model.alts): a straight two-way line between two cards, outside the tree layout (2026-11-16).
+function altPaths(alts=[],positions){return alts.map(e=>{const a=positions.get(e.from),b=positions.get(e.to);if(!a||!b)return '';
+  const ca={x:a.x+a.width/2,y:a.y+a.height/2},cb={x:b.x+b.width/2,y:b.y+b.height/2},side=b.x>=a.x+a.width||a.x>=b.x+b.width,right=cb.x>ca.x,down=cb.y>ca.y;
+  const s=side?{x:right?a.x+a.width:a.x,y:ca.y}:{x:ca.x,y:down?a.y+a.height:a.y},t=side?{x:right?b.x:b.x+b.width,y:cb.y}:{x:cb.x,y:down?b.y:b.y+b.height};
+  return `<path class="alt-edge" d="M${s.x} ${s.y} L${t.x} ${t.y}" marker-start="url(#cloud-alt)" marker-end="url(#cloud-alt)"/>`;}).join('');}
 export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=>{}){
   // A node's extra links (asTree) are not drawn: the map shows each node under one node.
-  if(model.edges.some(e=>e.extra))model={...model,edges:model.edges.filter(e=>!e.extra)};
+  if(model.edges.some(e=>e.extra||e.alt))model={...model,alts:[...(model.alts||[]),...model.edges.filter(e=>e.alt)],edges:model.edges.filter(e=>!e.extra&&!e.alt)};
   if(!root?.querySelectorAll)return;
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
@@ -177,7 +182,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
     for(const tools of stage.querySelectorAll('[data-meeting-tools]')){const p=layout.positions.get(tools.dataset.meetingTools);if(p){tools.style.left=p.x+'px';tools.style.top=(p.y+p.height+8)+'px';tools.style.width=p.width+'px';}}
     const svg=stage.querySelector('svg');svg.setAttribute('width',stage.style.width);svg.setAttribute('height',stage.style.height);
     // NODE_TYPES picks matching ports too, so dragging never flips an arrow to another side.
-    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('');
+    svg.querySelector('g').innerHTML=model.edges.map(e=>`<path class="${[e.temporary?'cloud-gap-edge':'',e.rejected?'history-rejected-edge':'',e.context?'history-context-edge':'',e.future?'future-edge':'',e.memo?'memo-edge':''].filter(Boolean).join(' ')}" d="${routeAround(layout.positions.get(e.from),layout.positions.get(e.to),edgeDirection(model,e),[...layout.positions.values()])}" marker-end="url(#cloud-arrow)"/>`).join('')+altPaths(model.alts,layout.positions);
+    if(model.alts?.length&&!svg.querySelector('#cloud-alt'))svg.querySelector('defs')?.insertAdjacentHTML('beforeend','<marker id="cloud-alt" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse"><path d="M2 1 L8 5 L2 9"/></marker>');
     // An edge that can be taken away carries one X at the middle of its path (nodify wrap-up, 2026-11-15).
     if(model.edges.some(e=>e.cut)||cutsShown){cutsShown=model.edges.some(e=>e.cut);for(const old of stage.querySelectorAll('.cloud-edge-cut'))old.remove?.();
     const paths=svg.querySelectorAll('g path');

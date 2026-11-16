@@ -107,7 +107,7 @@ export function dropLoneGaps(model){
   if(!gone.size)return model;
   return {...model,nodes:model.nodes.filter(n=>!gone.has(n.id)),edges:model.edges.filter(e=>!gone.has(e.from)&&!gone.has(e.to))};
 }
-export function asTree(model){const placed=new Set();for(const e of model.edges){if(e.memo)continue;if(placed.has(e.to))e.extra=true;else placed.add(e.to);}return model;}
+export function asTree(model){const placed=new Set();for(const e of model.edges){if(e.memo||e.alt)continue;if(placed.has(e.to))e.extra=true;else placed.add(e.to);}return model;}
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
   const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);

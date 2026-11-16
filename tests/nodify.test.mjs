@@ -329,3 +329,12 @@ test('계획: planned picks become map nodes marked plan; the rest do not', asyn
   assert.equal(by['설문을 돌린다'].plan, true);
   assert.equal(by['앱'].plan, undefined);
 });
+
+test('대안: a set keeps the map id of the picked member and the text of the others', async () => {
+  const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
+  const result = {nodes: [{id: 'n1', type: '해결법', text: '앱'}, {id: 'n2', type: '해결법', text: '웹'}, {id: 'n3', type: '해결법', text: '키오스크'}], links: [], proposals: [1, 2, 3].map(i => ({node: 'n' + i, kind: 'add'})), clusters: [],
+    sets: [{id: 's1', kind: 'alt', topic: '만들 것', nodes: ['n1', 'n2', 'n3']}]};
+  const {alternatives} = nodifyAdditions(result, ['n2'], () => 'added:1');
+  assert.deepEqual(alternatives, [{topic: '만들 것', nodes: [{role: 'solution', content: '앱'}, {id: 'added:1'}, {role: 'solution', content: '키오스크'}]}]);
+  assert.deepEqual(nodifyAdditions(result, [], () => 'x').alternatives, []);
+});

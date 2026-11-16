@@ -2600,3 +2600,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-decide [data-nodify-decide=plan] .icon{color:#2f6fdd}.nodify-decide [data-nodify-decide=plan][aria-pressed=true]{background:#2f6fdd;border-color:#2f6fdd;color:#fff}
 .node-plan{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:11px;font-weight:600;color:#2f6fdd}.node-plan .icon{width:12px;height:12px}
 .inspector-plan p{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;color:#2f6fdd}.inspector-plan .icon{width:16px;height:16px}
+/* 대안: a purple two-way line with open heads, outside the tree (2026-11-16). */
+.cloud-map-stage svg path.alt-edge,.cloud-map-stage>svg g path.alt-edge{stroke:#7c3aed;stroke-width:2;fill:none;stroke-dasharray:none;opacity:1}.cloud-map-stage svg #cloud-alt path{fill:none;stroke:#7c3aed;stroke-width:1.6}
