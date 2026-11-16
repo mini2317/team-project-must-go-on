@@ -307,3 +307,15 @@ test('kind-pair weights come from the labels and this project\'s own links, smoo
   assert.ok(plain('problem', 'feature') > 0, 'a pair the labels never saw still has a small weight');
   assert.ok(own('problem', 'feature') > plain('problem', 'feature'), 'this map\'s own links raise their pair');
 });
+
+test('sets from the grouper: 대안 and 같은 대상 keep known nodes, follow merges, one set per node, and hang together', async () => {
+  const {applyGroups, applySets} = await import('../functions/nodify-v8d.mjs');
+  const {clusterAnchors, CONFIG} = await import('../functions/nodify.mjs');
+  const rel = {nodes: [{id: 'n1', type: '해결법', text: 'A 주제', start: 0, end: 1}, {id: 'n2', type: '해결법', text: 'B 주제', start: 2, end: 3}, {id: 'n3', type: '개발 중 이슈', text: '모터가 느리다', start: 4, end: 5}, {id: 'n4', type: '개발 중 이슈', text: '모터가 뜨겁다', start: 6, end: 7}, {id: 'n5', type: '개발 중 이슈', text: '모터 소음', start: 8, end: 9}], links: [], materials: [], stats: {}};
+  const merged = applyGroups(rel, [{ids: ['n4', 'n5'], summary: '모터 열과 소음'}]);
+  const out = applySets(merged, [{ids: ['n1', 'n2'], kind: '대안', topic: '무엇을 만들까'}, {ids: ['n3', 'n5', 'zz'], kind: '같은 대상', topic: '모터'}, {ids: ['n1', 'n3'], kind: '대안', topic: '겹침'}, {ids: ['n2'], kind: '대안', topic: '하나뿐'}]);
+  assert.deepEqual(out.sets.map(s => [s.kind, s.nodes]), [['alt', ['n1', 'n2']], ['topic', ['n3', 'n4']]], 'n5 follows its merge into n4; a node in two sets and a set of one are left out');
+  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(k => [k, .5]))});
+  const {clusters} = await clusterAnchors(out, [], judge, [], {...CONFIG, anchorSource: false});
+  assert.deepEqual(clusters.map(c => c.nodes.slice().sort()), [['n1', 'n2'], ['n3', 'n4']], 'a set is one group, so it hangs in one place');
+});

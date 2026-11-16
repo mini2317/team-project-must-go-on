@@ -253,6 +253,8 @@ export function pairWeights(mapEdges=[],roleOf={}){
 export async function clusterAnchors(rel,mapNodes,judge,mapEdges=[],cfg=CONFIG,passage=null,text='',gaps=[]){
   const ids=rel.nodes.map(n=>n.id),group=Object.fromEntries(ids.map(id=>[id,id])),find=x=>group[x]===x?x:(group[x]=find(group[x]));
   for(const l of rel.links)group[find(l.from)]=find(l.to);
+  // A set (대안 or 같은 대상) is one group, so its nodes hang in one place on the map (2026-11-16).
+  for(const st of rel.sets||[])for(const id of st.nodes.slice(1))if(id in group&&st.nodes[0] in group)group[find(id)]=find(st.nodes[0]);
   const byRoot={};for(const n of rel.nodes)(byRoot[find(n.id)]??=[]).push(n);
   const typeOf=Object.fromEntries(Object.entries(ROLE_OF).reverse().map(([type,roles])=>[roles[0],type]));   // the first (v6) name wins
   const clusters=Object.values(byRoot).map((nodes,i)=>{const inside=new Set(nodes.map(n=>n.id)),top=nodes.find(n=>!rel.links.some(l=>l.to===n.id&&inside.has(l.from)))||nodes[0];return {id:`c${i+1}`,top:top.id,nodes:nodes.map(n=>n.id)};});

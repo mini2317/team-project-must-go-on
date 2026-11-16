@@ -2593,3 +2593,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* Links the tree does not draw, listed in the node panel (asTree). */
 .inspector-also ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:2px}.inspector-also button{padding:2px 0;text-align:left}
 
+/* 대안 / 같은 대상 on a found card (2026-11-16). */
+.nodify-set{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:8px 14px 0;font-size:12px;font-weight:600}.nodify-set .icon{width:14px;height:14px}
+.nodify-set.is-alt{color:#6d4fc2}.nodify-set.is-topic{color:#2f6f9a}.nodify-set span{flex-basis:100%;font-weight:400;color:#6b7385}

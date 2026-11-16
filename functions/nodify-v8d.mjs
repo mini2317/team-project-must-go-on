@@ -15,7 +15,8 @@ export const V8D_SCHEMA=S({
   links:{type:'ARRAY',items:LINK},unlisted:{type:'ARRAY',items:LINK},
   materials:{type:'ARRAY',items:S({node:STR,stance:{type:'STRING',enum:['뒷받침','반박']},text:STR,occurrence:INT},['node','stance','text'])}},
   ['nodes','links','materials']);
-export const V8D_GROUP_SCHEMA=S({groups:{type:'ARRAY',items:S({ids:{type:'ARRAY',items:STR},summary:STR},['ids','summary'])}},['groups']);
+export const V8D_GROUP_SCHEMA=S({groups:{type:'ARRAY',items:S({ids:{type:'ARRAY',items:STR},summary:STR},['ids','summary'])},
+  sets:{type:'ARRAY',items:S({ids:{type:'ARRAY',items:STR},kind:{type:'STRING',enum:['대안','같은 대상']},topic:STR},['ids','kind','topic'])}},['groups','sets']);
 
 const gemini=({projectId,token,fetcher=fetch},prompt,schema,maxOutputTokens)=>async input=>{
   const res=await fetcher(`https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/${V8D_MODEL}:generateContent`,{method:'POST',
@@ -65,7 +66,19 @@ export function applyGroups(rel,groups){
     const members=ids.map(id=>N[id]).sort((a,b)=>a.start-b.start),head=members[0];ids.forEach(id=>used.add(id));
     for(const m of members.slice(1))into[m.id]=head.id;
     head.blocks=members.map(m=>({text:m.text,quote:m.quote,start:m.start,end:m.end}));head.text=summary;head.grouped=true;}
+  rel={...rel,merged:into};
   const to=id=>into[id]||id,seen=new Set();
   const links=rel.links.map(l=>({from:to(l.from),to:to(l.to)})).filter(l=>l.from!==l.to&&!seen.has(l.from+'>'+l.to)&&seen.add(l.from+'>'+l.to));
   return {...rel,nodes:rel.nodes.filter(n=>!into[n.id]),links,materials:(rel.materials||[]).map(m=>({...m,node:to(m.node)})),stats:{...rel.stats,grouped:Object.keys(into).length}};
+}
+// Sets from the same call (2026-11-16, user: "대안들에 대해서 채택/제외/보류 판정할 때 다르게 묻지 않는", "꼭 뭔가에서 뭔가가
+// 나온 게 아니지만 서로 같은 것에 대해 나온 노드"): 대안 = answers to one question the team picks among; 같은 대상 = different
+// judgments about one thing. Kept where they hold: known ids (merged ones follow their group), two or more, each node in one
+// set. A set is shown together and hangs in one place on the map; 대안 are judged as a choice.
+export function applySets(rel,sets){
+  const has=new Set(rel.nodes.map(n=>n.id)),to=id=>rel.merged?.[id]||id,used=new Set(),out=[];
+  for(const st of sets||[]){const ids=[...new Set((st?.ids||[]).map(to))].filter(id=>has.has(id)&&!used.has(id)),kind=st?.kind==='대안'?'alt':st?.kind==='같은 대상'?'topic':null;
+    if(ids.length<2||!kind)continue;ids.forEach(id=>used.add(id));
+    out.push({id:`s${out.length+1}`,kind,topic:typeof st.topic==='string'?st.topic.trim().slice(0,120):'',nodes:ids.sort((a,b)=>rel.nodes.findIndex(n=>n.id===a)-rel.nodes.findIndex(n=>n.id===b))});}
+  return {...rel,sets:out};
 }

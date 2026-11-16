@@ -52,7 +52,8 @@ export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new 
   const at=id=>ids[id]||(['same','update'].includes(prop[id]?.kind)?prop[id].mapId:null)||(RUN_ID.test(id)?null:id),nodes={},memos={},fills={};
   for(const n of chosen){
     if(fill[n.id]){fills[fill[n.id]]={role:ROLE_OF[n.type][0],content:n.text};continue;}
-    const c=(result.clusters||[]).find(c=>c.top===n.id),anchor=c&&typeof anchors[c.id]==='string'?anchors[c.id]:null;
+    // The group's place is also the place of a node in it that nothing in the group leads to (the other members of a set).
+    const c=(result.clusters||[]).find(c=>c.top===n.id)||(result.clusters||[]).find(c=>c.nodes?.includes(n.id)),anchor=c&&typeof anchors[c.id]==='string'?anchors[c.id]:null;
     const parents=[...new Set([...all.filter(l=>l.to===n.id).map(l=>at(l.from)),anchor].filter(id=>id&&!memo.has(id)))],role=ROLE_OF[n.type]?.[0];
     // One parent (the idea map is a tree): the first, which is a found link before the group's anchor.
     if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[]};
