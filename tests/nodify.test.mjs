@@ -338,3 +338,20 @@ test('대안: a set keeps the map id of the picked member and the text of the ot
   assert.deepEqual(alternatives, [{topic: '만들 것', nodes: [{role: 'solution', content: '앱'}, {id: 'added:1'}, {role: 'solution', content: '키오스크'}]}]);
   assert.deepEqual(nodifyAdditions(result, [], () => 'x').alternatives, []);
 });
+
+test('화면과 흐름: screens under the same upper node become one card listing each; a 대안 screen stays apart', async () => {
+  const {mergeScreens} = await import('../functions/nodify-v8d.mjs');
+  const S = (id, text, start) => ({id, type: '화면과 흐름', text, quote: text, start, end: start + 1});
+  const rel = {nodes: [{id: 'n1', type: '해결법', text: '앱'}, S('n2', '홈 화면', 1), S('n3', '설정 화면', 2), S('n4', '알림 화면', 3), S('n5', '따로 나온 화면', 4), S('n6', '대안 화면', 5)],
+    links: [{from: 'n1', to: 'n2'}, {from: 'n1', to: 'n3'}, {from: 'n3', to: 'n4'}, {from: 'n1', to: 'n6'}], sets: [{id: 's1', kind: 'alt', topic: '', nodes: ['n2', 'n6']}, {id: 's2', kind: 'topic', topic: '', nodes: ['n3', 'n5']}], materials: [{node: 'n3'}], stats: {}};
+  const out = mergeScreens(rel);
+  // n2 is in a 대안 set, so only n3 stays under n1 with no partner; nothing under n1 merges. n5 alone. No merge at all here.
+  assert.equal(out, rel);
+  const rel2 = {...rel, sets: [{id: 's2', kind: 'topic', topic: '', nodes: ['n3', 'n5']}]};
+  const out2 = mergeScreens(rel2);
+  assert.deepEqual(out2.nodes.map(n => n.id), ['n1', 'n2', 'n4', 'n5']);
+  assert.equal(out2.nodes[1].text, '• 홈 화면\n• 설정 화면\n• 대안 화면');
+  assert.deepEqual(out2.links, [{from: 'n1', to: 'n2'}, {from: 'n2', to: 'n4'}]);
+  assert.deepEqual(out2.materials, [{node: 'n2'}]);
+  assert.deepEqual(out2.sets, [{id: 's2', kind: 'topic', topic: '', nodes: ['n2', 'n5']}]);
+});

@@ -3,7 +3,7 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
-import {v8dEngine,v8dGrouper,v8dResult,applyGroups,applySets,V8D_MODEL} from './nodify-v8d.mjs';
+import {v8dEngine,v8dGrouper,v8dResult,applyGroups,applySets,mergeScreens,V8D_MODEL} from './nodify-v8d.mjs';
 import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
@@ -81,6 +81,7 @@ export async function handleNodify(request,db,deps){
     // Second call: groups of found nodes that make one judgment, each with a summary. A failed call leaves the nodes as they are.
     const grouper=rel.nodes.length>1&&await deps.v8dGroup?.();
     if(grouper){try{const g=await grouper(rel.nodes);rel=applySets(applyGroups(rel,g.groups),g.sets);}catch(err){console.warn('nodify grouping failed',err?.message);}}
+    rel=mergeScreens(rel);
   }else{
     ex=await extract(text,engine,progress);if(pending)flush();await writing;
     if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};

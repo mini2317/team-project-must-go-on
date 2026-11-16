@@ -75,6 +75,25 @@ export function applyGroups(rel,groups){
 // 나온 게 아니지만 서로 같은 것에 대해 나온 노드"): 대안 = answers to one question the team picks among; 같은 대상 = different
 // judgments about one thing. Kept where they hold: known ids (merged ones follow their group), two or more, each node in one
 // set. A set is shown together and hangs in one place on the map; 대안 are judged as a choice.
+// 화면과 흐름 (2026-11-16, user: "화면 구성같은 건 하나로 이어줄 필요가 있어보이긴 함... 오히려 각각 노드로 하니까 정신없네",
+// "서비스도 합쳐"): screens hanging under the same upper node (the first link into them, the one the tree map keeps) are one card listing each screen, in record order; the first keeps
+// its id and the others' links, materials and sets follow it. No new text is written: the card is the members' own lines.
+// A screen that is one of a 대안 set stays on its own, so the team can still pick among them.
+export const SCREEN_TYPE='화면과 흐름';
+export function mergeScreens(rel){
+  const inAlt=new Set((rel.sets||[]).filter(st=>st.kind==='alt').flatMap(st=>st.nodes)),bucket={};
+  for(const n of rel.nodes)if(n.type===SCREEN_TYPE&&!inAlt.has(n.id)){const ups=rel.links.find(l=>l.to===n.id)?.from||'';(bucket[ups]??=[]).push(n);}
+  const into={};const nodes=rel.nodes.map(n=>({...n}));
+  for(const members of Object.values(bucket)){if(members.length<2)continue;const head=nodes.find(n=>n.id===members[0].id);
+    for(const m of members.slice(1))into[m.id]=head.id;
+    const parts=members.flatMap(m=>m.blocks?.length?m.blocks:[{text:m.text,quote:m.quote,start:m.start,end:m.end}]);
+    Object.assign(head,{blocks:parts,text:parts.map(b=>'• '+b.text).join('\n'),grouped:false});}
+  if(!Object.keys(into).length)return rel;
+  const to=id=>into[id]||id,seen=new Set(),merged=Object.fromEntries(Object.entries(rel.merged||{}).map(([k,v])=>[k,to(v)]));
+  const links=rel.links.map(l=>({...l,from:to(l.from),to:to(l.to)})).filter(l=>l.from!==l.to&&!seen.has(l.from+'>'+l.to)&&seen.add(l.from+'>'+l.to));
+  const sets=(rel.sets||[]).map(st=>({...st,nodes:[...new Set(st.nodes.map(to))]})).filter(st=>st.nodes.length>1);
+  return {...rel,nodes:nodes.filter(n=>!into[n.id]),links,sets,merged:{...merged,...into},materials:(rel.materials||[]).map(m=>({...m,node:to(m.node)})),stats:{...rel.stats,screens:Object.keys(into).length}};
+}
 export function applySets(rel,sets){
   const has=new Set(rel.nodes.map(n=>n.id)),to=id=>rel.merged?.[id]||id,used=new Set(),out=[];
   for(const st of sets||[]){const ids=[...new Set((st?.ids||[]).map(to))].filter(id=>has.has(id)&&!used.has(id)),kind=st?.kind==='대안'?'alt':st?.kind==='같은 대상'?'topic':null;
