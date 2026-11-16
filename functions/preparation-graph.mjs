@@ -65,7 +65,7 @@ export function dedupeGaps(model){
 export function applyMapNodes(model,added={}){
   const items=preparationDefinition(AGENDA_SCHEMA),has=id=>model.nodes.some(n=>n.id===id);
   for(const [id,n] of Object.entries(added||{})){const item=items.find(i=>i.id===n.role);if(!item||has(id))continue;
-    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,...(n.meetingId?{meetingId:n.meetingId}:{}),...(n.source?{source:n.source}:{}),...(n.topology?{topology:n.topology,scopeId:n.scopeId}:{}),uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
+    model.nodes.push(n.gap?{id,kind:'gap',temporary:true,label:item.label,content:'',role:n.role,question:item.question,reason:'추가한 노드 다음 단계가 비어 있어요.',added:true}:{id,kind:'element',label:item.label,content:n.content,role:n.role,...(n.meetingId?{meetingId:n.meetingId}:{}),...(n.source?{source:n.source}:{}),...(n.plan?{plan:true}:{}),...(n.topology?{topology:n.topology,scopeId:n.scopeId}:{}),uid:n.by,...(n.material?{material:n.material}:{}),added:true});}
   for(const [id,n] of Object.entries(added||{})){if(!has(id))continue;
     for(const from of n.from||[])if(has(from))model.edges.push({from,to:id,relation:relationFor(nodeRole(model.nodes.find(n=>n.id===from)),n.role)});
     for(const to of n.to||[]){const target=model.nodes.find(x=>x.id===to);if(target)model.edges.push({from:id,to,relation:relationFor(n.role,nodeRole(target))});}}
@@ -257,6 +257,7 @@ export function applyMeetingContent(model,edits={},memos={},removals={},{keepRem
   for(const node of model.nodes)if(edits[node.id]){
     const edit=edits[node.id];node.edit=edit;if(edit.original)node.original=edit.original;if(edit.source){node.source=edit.source;node.meetingId=edit.source.meetingId;}
     if(edit.material)node.material=edit.material;
+    if(edit.plan!==undefined)node.plan=edit.plan;
     if(edit.content!==undefined){node.originalContent=node.content;node.content=edit.content;
       if(node.temporary&&node.content.trim()){node.temporary=false;node.kind='element';node.filled=true;}
     }

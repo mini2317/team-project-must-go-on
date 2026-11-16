@@ -43,7 +43,9 @@ export function applyResolutions(graph,list){
 // gaps: map gap (빈 자리) ids a group may fill (2026-11-15, user: "양식처럼 싹 가노드가 있다고 취급하고, 거기서 붙이거나 넣는 걸로"):
 // a group whose anchor is one of them and whose top has no parent in the record fills that gap instead of adding a node;
 // the top's text goes into fills[gapId] and the group hangs under the gap's id.
-export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new Set()){
+// plans: picks the team decided to do but has not done yet (계획, 2026-11-16, user: "계획이라는 상태건 있어야 할 듯"); their map
+// nodes carry plan:true until someone marks them done on the map.
+export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new Set(),plans=[]){
   const absorbed=new Set(resolutions(result,picks).map(r=>r.via).filter(Boolean));
   const prop=Object.fromEntries((result.proposals||[]).map(p=>[p.node,p])),chosen=result.nodes.filter(n=>picks.includes(n.id)&&pickable(result,n.id)&&!absorbed.has(n.id));
   const all=editedLinks(result,links),fill={};
@@ -56,7 +58,7 @@ export function nodifyAdditions(result,picks,newId,anchors={},links={},gaps=new 
     const c=(result.clusters||[]).find(c=>c.top===n.id)||(result.clusters||[]).find(c=>c.nodes?.includes(n.id)),anchor=c&&typeof anchors[c.id]==='string'?anchors[c.id]:null;
     const parents=[...new Set([...all.filter(l=>l.to===n.id).map(l=>at(l.from)),anchor].filter(id=>id&&!memo.has(id)))],role=ROLE_OF[n.type]?.[0];
     // One parent (the idea map is a tree): the first, which is a found link before the group's anchor.
-    if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[]};
+    if(role)nodes[ids[n.id]]={role,content:n.text,from:parents.slice(0,1),to:[],...(plans.includes(n.id)?{plan:true}:{})};
     else memos[ids[n.id]]={content:`${n.type}: ${n.text}`,parentId:parents[0]||null};
   }
   return {nodes,memos,fills};

@@ -319,3 +319,13 @@ test('sets from the grouper: 대안 and 같은 대상 keep known nodes, follow m
   const {clusters} = await clusterAnchors(out, [], judge, [], {...CONFIG, anchorSource: false});
   assert.deepEqual(clusters.map(c => c.nodes.slice().sort()), [['n1', 'n2'], ['n3', 'n4']], 'a set is one group, so it hangs in one place');
 });
+
+test('계획: planned picks become map nodes marked plan; the rest do not', async () => {
+  const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
+  const result = {nodes: [{id: 'n1', type: '해결법', text: '앱'}, {id: 'n2', type: '확인 방법', text: '설문을 돌린다'}], links: [], proposals: [{node: 'n1', kind: 'add'}, {node: 'n2', kind: 'add'}], clusters: []};
+  let k = 0;
+  const {nodes} = nodifyAdditions(result, ['n1', 'n2'], () => 'added:' + (++k), {}, {}, new Set(), ['n2']);
+  const by = Object.fromEntries(Object.values(nodes).map(n => [n.content, n]));
+  assert.equal(by['설문을 돌린다'].plan, true);
+  assert.equal(by['앱'].plan, undefined);
+});

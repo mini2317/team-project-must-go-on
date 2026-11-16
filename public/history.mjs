@@ -118,6 +118,7 @@ function mapChange(e,{t,nodes=[]}){
  const linkDetail=l=>l?`${quote(l.from)} → ${quote(l.to)}`:'';
  if(e.type==='node.add'){const first=e.after[0]||{},a=t(roleLabel(first.label));return {what:say(e.after.length>1?'{a}{aEul} 포함해 노드 {n}개를 새로 적었어요':'{a}{aEul} 새로 적었어요',{a,n:String(e.after.length)}),detail:e.after.map(n=>quote(n)).join(', ')};}
  if(e.type==='node.edit')return {what:say(touchUp(e.before?.content,e.after?.content)?'{a}{aEul} 다듬었어요':'{a}{aEul} 고쳐 썼어요',{a:label(e.before)}),detail:`${quote(e.before)} → ${quote(e.after)}`};
+ if(e.type==='plan.done'||e.type==='plan.open')return {what:say(e.type==='plan.done'?'{a}{aEul} 끝낸 계획으로 표시했어요':'{a}{aEul} 다시 계획으로 돌렸어요',{a:label(e.before)}),detail:quote(e.before)};
  if(e.type==='node.remove')return {what:say('{a}{aEul} 맵에서 뺐어요',{a:label(e.before)}),detail:quote(e.before)};
  if(e.type==='material.edit')return {what:say('{a}의 관련 자료를 바꿨어요',{a:label(e.before)}),detail:quote(e.before)};
  if(e.type==='image.edit')return {what:say('{a}의 사진을 바꿨어요',{a:label(e.before)}),detail:`${e.fileBefore||''} → ${e.fileAfter||''}`};

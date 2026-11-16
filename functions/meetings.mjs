@@ -24,8 +24,9 @@ export async function meetingAction(action,input,{db,uid}){
    // finishes. The run record is read here (reads come before writes); the client only names the run and the picks.
    let nodified=null,nodifiedRun=null,recordFixes=[],recordGraph=null;
    if(input.nodify!==undefined){
-     object(input.nodify,['runId','picks','edits','anchors','followUps','links']);const {runId,picks,edits={},anchors={},followUps=[],links={}}=input.nodify;
+     object(input.nodify,['runId','picks','edits','anchors','followUps','links','plans']);const {runId,picks,edits={},anchors={},followUps=[],links={},plans=[]}=input.nodify;
      // 다시 이야기할 것: picked judgments the team chose to talk about again (each opens a follow-up on its new map node).
+     if(!Array.isArray(plans)||plans.length>100||plans.some(id=>!picks.includes(id))||new Set(plans).size!==plans.length)error('invalid-argument','계획으로 고른 판단을 확인해 주세요.');
      if(!Array.isArray(followUps)||followUps.length>20||followUps.some(id=>!picks.includes(id))||new Set(followUps).size!==followUps.length)error('invalid-argument','다시 이야기할 것을 확인해 주세요.');
      if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 판단을 확인해 주세요.');
      // Texts the team corrected before adding (only for picked judgments, plain text, at most 4,000 characters).
@@ -47,7 +48,7 @@ export async function meetingAction(action,input,{db,uid}){
      // Fixes the record brings to nodes already there (resolutions), kept with what the node said before.
      recordFixes=resolutions(result,picks).flatMap(r=>{const node=mapGraph.nodes.find(n=>n.id===r.target&&!n.temporary&&!['memo','question'].includes(n.kind));return node?[{...r,role:node.span?.label||node.role,label:node.label||'',before:node.content}]:[];});
      const gapSet=new Set(Object.values(anchors).filter(m=>typeof m==='string'&&mapGraph.nodes.some(n=>n.id===m&&n.temporary&&n.kind==='gap')));
-     nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links,gapSet);
+     nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links,gapSet,plans);
      nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
      if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!Object.keys(nodified.fills||{}).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
      {const gaps=problemGaps(nodified.nodes,mapGraph,()=>'added:'+randomBytes(12).toString('hex'));for(const g of gaps)nodified.nodes[g.id]=g.node;nodified.problemGaps=gaps.map(g=>g.id);}

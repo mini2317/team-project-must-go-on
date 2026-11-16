@@ -2333,5 +2333,14 @@
   "연결이 돌고 있어요. 하나를 지워 주세요.": "The links go round in a loop. Remove one.",
   "모델": "Model",
   "같은 대상": "Same subject",
-  "하나를 채택하면 나머지는 제외돼요": "Adopting one excludes the others"
+  "하나를 채택하면 나머지는 제외돼요": "Adopting one excludes the others",
+  "계획": "Plan",
+  "계획 · 하기로 했지만 아직 안 한 일": "Plan · decided, not done yet",
+  "끝낸 계획": "Done plan",
+  "끝냈어요": "Mark done",
+  "계획으로 되돌리기": "Back to plan",
+  "계획으로 고른 판단을 확인해 주세요.": "Check the judgments chosen as plans.",
+  "계획을 확인해 주세요.": "Check the plan.",
+  "{a}{aEul} 끝낸 계획으로 표시했어요": "Marked the {a} as a done plan",
+  "{a}{aEul} 다시 계획으로 돌렸어요": "Turned the {a} back into a plan"
 }
