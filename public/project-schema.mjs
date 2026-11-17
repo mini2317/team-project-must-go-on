@@ -10,14 +10,22 @@ export const SLOTS=CHAINS.flat(),PROJECT=['problem','audience'],IMPLEMENTATION=S
 const role=n=>n.span?.label||n.role,label=r=>NODE_TYPES.nodes[r]?.label||r;
 const slotted=n=>!['memo','question','future-discussion'].includes(n.kind)&&(role(n)==='solution'||SLOTS.includes(role(n)));
 
-// The 해결법 each node belongs to (null: none or several), following upper links; an empty slot card names its own (anchor).
+// 해결법 that say the same thing share one box (2026-11-18, user: "카드는 둘 다 남기고 같은 상자에 넣게 하는거지 중요한 건 같은
+// 상자냐 아니냐고"): the same text once spaces and punctuation are set aside. Both cards stay; nothing is merged or saved.
+// Returns each 해결법's box: the id of the first 해결법 with its text.
+export function solutionBoxes(model){
+  const key=n=>String(n.content||'').replace(/[\s\p{P}]/gu,'').toLowerCase(),first=new Map(),out=new Map();
+  for(const n of model.nodes)if(slotted(n)&&role(n)==='solution'){const k=key(n);if(!k){out.set(n.id,n.id);continue;}if(!first.has(k))first.set(k,n.id);out.set(n.id,first.get(k));}
+  return out;
+}
+// The box each node belongs to (null: none or several), following upper links to a 해결법; an empty slot card names its own (anchor).
 export function owners(model){
-  const byId=new Map(model.nodes.map(n=>[n.id,n])),parents=new Map();
+  const box=solutionBoxes(model),byId=new Map(model.nodes.map(n=>[n.id,n])),parents=new Map();
   for(const e of model.edges||[])if(!e.memo&&!e.future&&!e.alt&&!e.extra&&byId.has(e.from)&&byId.has(e.to))(parents.get(e.to)||parents.set(e.to,[]).get(e.to)).push(e.from);
   const out=new Map();
-  for(const n of model.nodes){if(!slotted(n)||PROJECT.includes(role(n)))continue;if(role(n)==='solution'){out.set(n.id,n.id);continue;}if(n.anchor){out.set(n.id,n.anchor);continue;}
+  for(const n of model.nodes){if(!slotted(n)||PROJECT.includes(role(n)))continue;if(role(n)==='solution'){out.set(n.id,box.get(n.id));continue;}if(n.anchor){out.set(n.id,n.anchor);continue;}
     const found=new Set(),seen=new Set([n.id]),queue=[...(parents.get(n.id)||[])];
-    for(const p of queue){if(seen.has(p))continue;seen.add(p);if(role(byId.get(p))==='solution')found.add(p);else queue.push(...(parents.get(p)||[]));}
+    for(const p of queue){if(seen.has(p))continue;seen.add(p);if(role(byId.get(p))==='solution')found.add(box.get(p));else queue.push(...(parents.get(p)||[]));}
     out.set(n.id,found.size===1?[...found][0]:null);}
   return out;
 }
@@ -29,18 +37,18 @@ export function withSlots(graph){
   const own=owners(graph),gap=(r,anchor)=>({id:anchor?`slot:${anchor}:${r}`:'slot:'+r,kind:'gap',temporary:true,slot:true,role:r,label:label(r),content:'',question:NODE_TYPES.nodes[r]?.question||'',...(anchor?{anchor}:{})});
   const has=new Set(graph.nodes.filter(slotted).map(role)),gaps=['solution',...PROJECT].filter(r=>!has.has(r)).map(r=>gap(r));
   // Fewer empty cards (2026-11-18, user: "빈 칸은 줄여줘"): per chain, only the slot after the last one this 해결법 fills.
-  for(const s of graph.nodes.filter(n=>slotted(n)&&role(n)==='solution'&&!n.temporary)){const mine=new Set(graph.nodes.filter(n=>own.get(n.id)===s.id).map(role));
+  const box=solutionBoxes(graph);for(const s of graph.nodes.filter(n=>slotted(n)&&role(n)==='solution'&&!n.temporary&&box.get(n.id)===n.id)){const mine=new Set(graph.nodes.filter(n=>own.get(n.id)===s.id).map(role));
     for(const chain of CHAINS.slice(1)){const next=chain[chain.findLastIndex(r=>mine.has(r))+1];if(next&&!mine.has(next))gaps.push(gap(next,s.id));}}
   return gaps.length?{...graph,nodes:[...graph.nodes,...gaps],base:graph.base||graph}:graph;
 }
 
-// The project columns, one box per 해결법 (its columns: the 해결법, filled slots, empty slots), then 미분류 and 그 밖.
+// The project columns, one box per 해결법 text (its columns: the 해결법 cards, filled slots, empty slots), then 미분류 and 그 밖.
 export function schemaColumns(model){
   const own=owners(model),of=(list,r)=>list.filter(n=>slotted(n)&&role(n)===r).map(n=>n.id);
   const columns=list=>{const filled=r=>list.some(n=>role(n)===r&&!n.temporary),impl=IMPLEMENTATION.filter(r=>of(list,r).length);
     return [...impl.filter(filled),...impl.filter(r=>!filled(r))].map(r=>of(list,r));};
-  const solutions=model.nodes.filter(n=>slotted(n)&&role(n)==='solution');
-  const boxes=solutions.map(s=>({solution:s.id,columns:[[s.id],...columns(model.nodes.filter(n=>n!==s&&own.get(n.id)===s.id))]}));
+  const box=solutionBoxes(model),solutions=model.nodes.filter(n=>slotted(n)&&role(n)==='solution'),heads=solutions.filter(n=>box.get(n.id)===n.id);
+  const boxes=heads.map(h=>({solution:h.id,columns:[solutions.filter(n=>box.get(n.id)===h.id).map(n=>n.id),...columns(model.nodes.filter(n=>role(n)!=='solution'&&own.get(n.id)===h.id))]}));
   const loose=model.nodes.filter(n=>own.has(n.id)&&own.get(n.id)===null);if(loose.length)boxes.push({solution:null,label:'해결법이 정해지지 않은 노드',columns:columns(loose)});
   const other=model.nodes.filter(n=>!slotted(n)).map(n=>n.id);if(other.length)boxes.push({solution:null,label:'그 밖',columns:[other]});
   return {project:PROJECT.map(r=>of(model.nodes,r)).filter(c=>c.length),boxes};

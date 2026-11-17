@@ -1761,6 +1761,14 @@ test('the idea map reads as the project schema: project columns, one box per 해
  assert.ok(layout.positions.get('p').x<layout.positions.get('a').x&&layout.positions.get('a').x<layout.positions.get('fa').x);
  assert.ok(layout.positions.get('b').y>layout.positions.get('a').y+layout.positions.get('a').height,'the next 해결법 box sits below');
 });
+test('해결법 with the same text share one box; both cards stay and their nodes join it',async()=>{
+ const {schemaColumns}=await import('../public/project-schema.mjs');
+ const N=(id,role,content=id)=>({id,kind:'element',role,content}),E=(from,to)=>({from,to});
+ const graph=withSlots({nodes:[N('a','solution','메뉴를 앱에 모아 주문'),N('fa','feature'),N('b','solution','메뉴를 앱에 모아  주문.'),N('mb','mechanism'),N('c','solution','다른 것'),N('both','effect')],edges:[E('a','fa'),E('b','mb'),E('a','both'),E('b','both')]});
+ const [A,C]=schemaColumns(graph).boxes;
+ assert.deepEqual(A.columns.slice(0,4),[['a','b'],['fa'],['mb'],['both']],'one box: both 해결법 cards, then each one\'s nodes; a node under both belongs to the box');
+ assert.equal(C.solution,'c');assert.ok(!graph.nodes.some(n=>n.anchor==='b'),'empty slots are the box\'s, once');
+});
 test('an empty schema slot is filled from the node it hangs on',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
  const problem=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;
