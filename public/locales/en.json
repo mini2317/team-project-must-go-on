@@ -2342,5 +2342,18 @@
   "계획으로 고른 판단을 확인해 주세요.": "Check the judgments chosen as plans.",
   "계획을 확인해 주세요.": "Check the plan.",
   "{a}{aEul} 끝낸 계획으로 표시했어요": "Marked the {a} as a done plan",
-  "{a}{aEul} 다시 계획으로 돌렸어요": "Turned the {a} back into a plan"
+  "{a}{aEul} 다시 계획으로 돌렸어요": "Turned the {a} back into a plan",
+  "표": "Table",
+  "미분류": "Unclassified",
+  "해결법별 판단": "Judgments by solution",
+  "항목": "Item",
+  "다른 판단": "Other judgments",
+  "대안 묶음": "Alternative group",
+  "대안 / 제외": "Alternative / excluded",
+  "검증방법": "Verification method",
+  "검증결과": "Verification result",
+  "화면 흐름": "Screen flow",
+  "아직 없음": "None yet",
+  "처리 방식": "Processing method",
+  "해결법에 연결되지 않았거나 여러 해결법에 연결된 판단은 미분류에 모아요.": "Judgments with no solution or multiple solutions appear under Unclassified."
 }
