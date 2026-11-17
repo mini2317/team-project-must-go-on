@@ -33,7 +33,7 @@ import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards,capacityRev
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
-import {withSlots,SLOTS} from './project-schema.mjs';
+import {withSlots,SLOTS,owners} from './project-schema.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
 import {notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext} from './notion.mjs';
@@ -346,9 +346,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     mountOpeningGraph(el.querySelector('[data-preview-map]'),model,{},{});
   }
   function endAdding(){adding=null;memoLinking=null;for(const id of Object.keys(graphPositions))if(id.startsWith('draft:'))delete graphPositions[id];}
-  // Where an empty slot is filled from: the latest 해결법 first, then any node the slot follows (append) or leads to (prepend).
-  function slotAnchor(graph,role){
-    const nodes=graph.nodes.filter(addable),list=[...nodes.filter(n=>nodeRole(n)==='solution').reverse(),...nodes.filter(n=>nodeRole(n)!=='solution')];
+  // Where an empty slot is filled from: its own 해결법 first, then a node of that 해결법 the slot follows (append) or leads to
+  // (prepend). A slot outside any 해결법 (해결할 문제, 누구, 해결법) looks at the whole map, latest 해결법 first.
+  function slotAnchor(graph,role,anchor=null){
+    const own=anchor&&owners(graph),nodes=graph.nodes.filter(n=>addable(n)&&(!anchor||own.get(n.id)===anchor)),list=[...nodes.filter(n=>nodeRole(n)==='solution').reverse(),...nodes.filter(n=>nodeRole(n)!=='solution')];
     for(const n of list){if(nextRoles(nodeRole(n)).includes(role))return {from:n.id,mode:'append'};if(previousRoles(nodeRole(n)).includes(role))return {from:n.id,mode:'prepend'};}
     return null;
   }
@@ -403,8 +404,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       inspector=`<aside class="cloud-map-inspector future-inspector discussion-look-${discussionLook(card)}"><header><span class="agenda-glyph">${icon(look.icon)}</span><h3>${esc(t(card.title))}</h3></header><div class="future-details">${agendaDetails(card,opening,{t,esc,icon})}</div><footer>${card.action==='outline'?`<button class="primary" data-workspace-action="agenda-outline">${t('슬라이드에서 구성하기')} ${icon('next')}</button>`:!!state.user?`<button class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'준비 목록에 추가')}</button>`:''}</footer></aside>`;
     }
     // An empty schema slot (withSlots, never saved): what it asks, and filling it from the node it hangs on.
-    else if(selected?.slot){const at=owner&&shared&&slotAnchor(graph.base||graph,selected.role);
-      inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3><i class="neighbor-symbol role-${esc(selected.role)}"></i>${t(selected.label)}</h3></header><section class="inspector-section inspector-gap"><p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p>${selected.question?`<p>${esc(t(selected.question))}</p>`:''}${at?`<button type="button" class="gap-fill" data-workspace-action="slot-fill" data-role="${esc(selected.role)}">${icon('edit')} ${t('이 칸 채우기')}</button>`:''}</section></aside>`;}
+    else if(selected?.slot){const at=owner&&shared&&slotAnchor(graph.base||graph,selected.role,selected.anchor);
+      inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3><i class="neighbor-symbol role-${esc(selected.role)}"></i>${t(selected.label)}</h3></header><section class="inspector-section inspector-gap"><p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p>${selected.question?`<p>${esc(t(selected.question))}</p>`:''}${at?`<button type="button" class="gap-fill" data-workspace-action="slot-fill" data-role="${esc(selected.role)}" data-anchor="${esc(selected.anchor||'')}">${icon('edit')} ${t('이 칸 채우기')}</button>`:owner&&shared?`<p class="muted">${t('이 칸이 이어질 노드를 먼저 채워 주세요.')}</p>`:''}</section></aside>`;}
     else if(selected){
       const row=(symbol,label,value)=>`<div><dt>${icon(symbol)} ${t(label)}</dt><dd>${value}</dd></div>`,verdict=selected.decision?.status,card=selected.temporary?agendaCards(opening,project.projectType).find(c=>c.targetId===selected.id&&c.fills):null,queued=card&&opening.plan?.choices[card.id]==='queued';
       // An empty slot can be written into right here, or handed to a later meeting as an agenda.
@@ -993,7 +994,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='graph-align'){if(projectTab==='versions'){const history=opening?.history||[],m=history.find(m=>m.id===recordMeeting)||history[0];if(m)recordPositions[m.id]={};}else if(projectTab==='sessions'&&!meetingConfirming)meetingPositions={};else graphPositions={};const room=projectTab==='sessions'&&!meetingConfirming?'meeting':'ideas';liveProject?.forgetCanvas?.(room);renderProject();liveProject?.publishCanvas?.(room);return;}
     // Adding: pick the node to link (then write what sits between), attach the next role alone, or copy this node's links.
     if(action==='node-add'||action==='node-add-sibling'){endAdding();adding={mode:action==='node-add'?'pick':'sibling',from:button.dataset.id,texts:[]};mapEditing=null;renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
-    if(action==='slot-fill'){const at=slotAnchor(sharedGraph(opening,project.projectType),button.dataset.role);if(!at)return;endAdding();adding={mode:at.mode,from:at.from,role:button.dataset.role,texts:[]};graphSelection=at.from;mapEditing=null;renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
+    if(action==='slot-fill'){const at=slotAnchor(sharedGraph(opening,project.projectType),button.dataset.role,button.dataset.anchor||null);if(!at)return;endAdding();adding={mode:at.mode,from:at.from,role:button.dataset.role,texts:[]};graphSelection=at.from;mapEditing=null;renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-append'||action==='node-add-prepend'){adding={...adding,mode:action==='node-add-prepend'?'prepend':'append',role:button.dataset.role,texts:[]};renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-cancel'){endAdding();renderProject();return;}
     if(action==='material-download'){try{await downloadProjectFile(button.dataset.id,button.dataset.tab);}catch(error){message(errorText(error));}return;}

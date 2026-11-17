@@ -1742,20 +1742,24 @@ test('the 논의 deck lists every candidate without a recommendation view and ca
  assert.doesNotMatch(renderAgendaDeck({cards,owner:true,editing:true,opening:{},t:x=>x,esc:String,icon:()=>''}),/안건 없이 회의 시작하기/,'not while changing the agendas of a started meeting');
 });
 
-test('the idea map reads as the project schema: project columns, the latest 해결법 first, − boxes, empty slots, the rest last',async()=>{
+test('the idea map reads as the project schema: project columns, one box per 해결법 with its own nodes and empty slots, the rest last',async()=>{
  const {schemaColumns,schemaLayout}=await import('../public/project-schema.mjs');
- const N=(id,role,extra={})=>({id,kind:'element',role,content:id,...extra});
- const graph=withSlots({nodes:[N('p','problem'),N('s1','solution'),N('f1','feature'),N('s2','solution'),N('f2','feature'),N('m','memo',{kind:'memo'})],edges:[]});
- assert.ok(graph.nodes.some(n=>n.id==='slot:audience'&&n.temporary));assert.ok(!graph.nodes.some(n=>n.id==='slot:solution'||n.id==='slot:feature'));assert.ok(!graph.base.nodes.some(n=>n.slot),'linking never sees a slot card');
- const cols=schemaColumns({...graph,alts:[{from:'f1',to:'f2',alt:true}]});
- assert.deepEqual(cols.project.map(c=>c.role),['problem','audience']);
- assert.deepEqual(cols.solution[0].groups,[['s2','s1']],'the latest 해결법 leads, the other waits with it');
- assert.deepEqual(cols.solution[1],{role:'feature',label:'기능',groups:[['f1','f2']]});
- assert.deepEqual(cols.solution.slice(2).map(c=>c.groups[0][0]),SLOTS.filter(r=>!['problem','audience','feature'].includes(r)).map(r=>'slot:'+r),'empty slots follow as 가노드');
- assert.deepEqual(cols.other.groups,[['m']]);
- const layout=schemaLayout({...graph,alts:[{from:'f1',to:'f2'}]});
- assert.equal(layout.positions.size,graph.nodes.length,'every card is placed');assert.equal(layout.boxes.length,2);
- assert.ok(layout.positions.get('p').x<layout.positions.get('s2').x&&layout.positions.get('s2').x<layout.positions.get('f1').x);
+ const N=(id,role,extra={})=>({id,kind:'element',role,content:id,...extra}),E=(from,to)=>({from,to});
+ const graph=withSlots({nodes:[N('p','problem'),N('a','solution'),N('fa','feature'),N('ma','mechanism'),N('b','solution'),N('fb','feature'),N('both','effect'),N('m','memo',{kind:'memo'})],edges:[E('p','a'),E('a','fa'),E('fa','ma'),E('p','b'),E('b','fb'),E('a','both'),E('b','both')]});
+ assert.ok(graph.nodes.some(n=>n.id==='slot:audience'));assert.ok(!graph.nodes.some(n=>n.id==='slot:solution'));
+ assert.ok(graph.nodes.some(n=>n.id==='slot:a:data'&&n.anchor==='a'));assert.ok(!graph.nodes.some(n=>n.id==='slot:a:feature'),'a 해결법 that has a 기능 gets no empty 기능');assert.ok(graph.nodes.some(n=>n.id==='slot:b:mechanism'));
+ assert.ok(!graph.base.nodes.some(n=>n.slot),'linking never sees a slot card');
+ const cols=schemaColumns(graph);
+ assert.deepEqual(cols.project,[['p'],['slot:audience']]);
+ const [A,B,loose,other]=cols.boxes;
+ assert.deepEqual(A.columns.slice(0,3),[['a'],['fa'],['ma']],'each 해결법 keeps its own nodes');assert.deepEqual(B.columns.slice(0,2),[['b'],['fb']]);
+ assert.ok(A.columns.slice(3).every(c=>c.length===1&&c[0].startsWith('slot:a:')),'its empty slots follow inside its box');
+ assert.deepEqual(loose,{solution:null,label:'해결법이 정해지지 않은 노드',columns:[['both']]},'a node under two 해결법 is not given to either');
+ assert.deepEqual(other.columns,[['m']]);
+ const layout=schemaLayout(graph);
+ assert.equal(layout.positions.size,graph.nodes.length,'every card is placed');assert.equal(layout.boxes.length,4);
+ assert.ok(layout.positions.get('p').x<layout.positions.get('a').x&&layout.positions.get('a').x<layout.positions.get('fa').x);
+ assert.ok(layout.positions.get('b').y>layout.positions.get('a').y+layout.positions.get('a').height,'the next 해결법 box sits below');
 });
 test('an empty schema slot is filled from the node it hangs on',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
@@ -1763,5 +1767,5 @@ test('an empty schema slot is filled from the node it hangs on',async()=>{
  const f=await projectFixture(opening,'owner');await f.click('project-tab','ideas');
  assert.match(f.app.innerHTML,/data-cloud-node="slot:audience"/);await f.click('graph-node',undefined,'slot:audience');
  assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="map-remove" data-id="slot:/);
- await f.click('slot-fill',undefined,undefined,{role:'audience'});assert.match(f.app.innerHTML,/class="cloud-map-node draft role-audience"/);assert.match(f.app.innerHTML,new RegExp(`add-source[^"]*" data-cloud-node="${problem}"`));assert.deepEqual(f.calls,['account','projects.get'],'nothing is saved until the draft is written');
+ await f.click('slot-fill',undefined,undefined,{role:'audience',anchor:''});assert.match(f.app.innerHTML,/class="cloud-map-node draft role-audience"/);assert.match(f.app.innerHTML,new RegExp(`add-source[^"]*" data-cloud-node="${problem}"`));assert.deepEqual(f.calls,['account','projects.get'],'nothing is saved until the draft is written');
 });
