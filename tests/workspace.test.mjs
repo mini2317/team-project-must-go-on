@@ -1747,7 +1747,7 @@ test('the idea map reads as the project schema: project columns, one box per 해
  const N=(id,role,extra={})=>({id,kind:'element',role,content:id,...extra}),E=(from,to)=>({from,to});
  const graph=withSlots({nodes:[N('p','problem'),N('a','solution'),N('fa','feature'),N('ma','mechanism'),N('b','solution'),N('fb','feature'),N('both','effect'),N('m','memo',{kind:'memo'})],edges:[E('p','a'),E('a','fa'),E('fa','ma'),E('p','b'),E('b','fb'),E('a','both'),E('b','both')]});
  assert.ok(graph.nodes.some(n=>n.id==='slot:audience'));assert.ok(!graph.nodes.some(n=>n.id==='slot:solution'));
- assert.ok(graph.nodes.some(n=>n.id==='slot:a:data'&&n.anchor==='a'));assert.ok(!graph.nodes.some(n=>n.id==='slot:a:feature'),'a 해결법 that has a 기능 gets no empty 기능');assert.ok(graph.nodes.some(n=>n.id==='slot:b:mechanism'));
+ assert.deepEqual(graph.nodes.filter(n=>n.anchor==='a').map(n=>n.role),['screen','difference','feasibility'],'one empty slot per chain: the one after the last filled');assert.deepEqual(graph.nodes.filter(n=>n.anchor==='b').map(n=>n.role),['mechanism','difference','feasibility']);
  assert.ok(!graph.base.nodes.some(n=>n.slot),'linking never sees a slot card');
  const cols=schemaColumns(graph);
  assert.deepEqual(cols.project,[['p'],['slot:audience']]);

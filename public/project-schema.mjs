@@ -23,12 +23,14 @@ export function owners(model){
 }
 
 // The map with a 가노드 for each slot nothing fills yet, never saved: 해결할 문제, 누구 and 해결법 once (slot:<role>), and each
-// 해결법's own empty slots in its box (slot:<해결법 id>:<role>). `base` keeps the map without them, so linking and adding never
+// 해결법's next empty slot in each chain, in its box (slot:<해결법 id>:<role>). `base` keeps the map without them, so linking and adding never
 // offer a 가노드 as a real node.
 export function withSlots(graph){
   const own=owners(graph),gap=(r,anchor)=>({id:anchor?`slot:${anchor}:${r}`:'slot:'+r,kind:'gap',temporary:true,slot:true,role:r,label:label(r),content:'',question:NODE_TYPES.nodes[r]?.question||'',...(anchor?{anchor}:{})});
   const has=new Set(graph.nodes.filter(slotted).map(role)),gaps=['solution',...PROJECT].filter(r=>!has.has(r)).map(r=>gap(r));
-  for(const s of graph.nodes.filter(n=>slotted(n)&&role(n)==='solution'&&!n.temporary)){const mine=new Set(graph.nodes.filter(n=>own.get(n.id)===s.id).map(role));gaps.push(...IMPLEMENTATION.filter(r=>!mine.has(r)).map(r=>gap(r,s.id)));}
+  // Fewer empty cards (2026-11-18, user: "빈 칸은 줄여줘"): per chain, only the slot after the last one this 해결법 fills.
+  for(const s of graph.nodes.filter(n=>slotted(n)&&role(n)==='solution'&&!n.temporary)){const mine=new Set(graph.nodes.filter(n=>own.get(n.id)===s.id).map(role));
+    for(const chain of CHAINS.slice(1)){const next=chain[chain.findLastIndex(r=>mine.has(r))+1];if(next&&!mine.has(next))gaps.push(gap(next,s.id));}}
   return gaps.length?{...graph,nodes:[...graph.nodes,...gaps],base:graph.base||graph}:graph;
 }
 
