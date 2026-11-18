@@ -18,7 +18,7 @@ export const V8D_SCHEMA=S({
 export const V8D_GROUP_SCHEMA=S({groups:{type:'ARRAY',items:S({ids:{type:'ARRAY',items:STR},summary:STR},['ids','summary'])},
   sets:{type:'ARRAY',items:S({ids:{type:'ARRAY',items:STR},kind:{type:'STRING',enum:['대안','같은 대상']},topic:STR},['ids','kind','topic'])}},['groups','sets']);
 
-const gemini=({projectId,token,fetcher=fetch},prompt,schema,maxOutputTokens)=>async input=>{
+export const gemini=({projectId,token,fetcher=fetch},prompt,schema,maxOutputTokens)=>async input=>{
   const res=await fetcher(`https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/locations/global/publishers/google/models/${V8D_MODEL}:generateContent`,{method:'POST',
     headers:{authorization:`Bearer ${token}`,'content-type':'application/json','x-goog-user-project':projectId},
     body:JSON.stringify({systemInstruction:{parts:[{text:prompt}]},contents:[{role:'user',parts:[{text:input}]}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:schema,maxOutputTokens}}),
