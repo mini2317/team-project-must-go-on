@@ -2072,8 +2072,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .cloud-map-frame:has(>.map-view-switch) .map-view-toggles{top:64px}
 .map-markdown.is-entering{animation:map-view-from-right .28s cubic-bezier(.2,.8,.2,1)}
 .cloud-map.is-entering{animation:map-view-from-left .28s cubic-bezier(.2,.8,.2,1)}
-@keyframes map-view-from-right{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
-@keyframes map-view-from-left{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@keyframes map-view-from-right{from{opacity:0}to{opacity:1}}
+@keyframes map-view-from-left{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.map-view-switch::before,.map-view-switch.to-markdown::before,.map-view-switch.to-nodes::before,.map-markdown.is-entering,.cloud-map.is-entering{animation:none;transition:none}}
 /* 준비 방법 (D219): method choice with a side explanation on hover, the mind map, and the nodes that go to the map. */
 .method-switch{display:flex;gap:8px;margin:0 0 18px}
