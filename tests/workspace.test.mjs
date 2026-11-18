@@ -1814,7 +1814,7 @@ test('relations.judge: questions first, then texts; only changed cards go to the
  const db={collection:()=>({doc:id=>({get:async()=>({exists:true,data:()=>project}),collection:()=>({doc:d=>doc('cache/'+d)})})}),doc:path=>({path,get:async()=>({data:()=>({name:'김민수'})})}),
    getAll:async(...refs)=>Promise.all(refs.map(r=>r.path.startsWith('tmgo_profiles')?{data:()=>({name:'김민수'})}:r.get())),
    batch:()=>({set:(ref,value)=>writes.push([ref.path,value]),commit:async()=>{for(const [p,v] of writes)docs.set(p,v);}})};
- const sent=[],deps={questions:async input=>{sent.push(input);const {judgments}=JSON.parse(input);return {questions:judgments.map(j=>({id:j.id,q:j.kind==='해결법'?'무엇을 만들까?':'어떻게 알릴까?'}))};},
+ const sent=[],deps={questions:async input=>{sent.push(input);const judgments=JSON.parse(input.replace(/^Items:\n/,''));return {questions:judgments.map(j=>({id:j.id,q:j.kind==='해결법'?'무엇을 만들까?':'어떻게 알릴까?'}))};},
    embed:async body=>{sent.push(body);return {texts:body.texts.map(t=>t.includes('소리')?[1,0]:t.includes('진동')?[0.6,0.8]:[0,1]),questions:body.questions.map(()=>[1,0])};}};
  const request={auth:{uid:'owner'},data:{action:'relations.judge',input:{projectId:'a'.repeat(32)},expectedUid:'owner'}};
  const first=await handleRelations(request,db,deps);
