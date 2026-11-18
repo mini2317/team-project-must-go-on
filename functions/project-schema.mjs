@@ -77,14 +77,16 @@ export function schemaColumns(model){
 // Card positions on the canvas (the map's card width), with the section labels and the boxes to draw. Columns carry no
 // label of their own: each card names its kind.
 export function schemaLayout(model,sizes={}){
-  const W=300,GAP=28,V=14,PAD=16,HEAD=30,TOP=40,IN=10,IN_HEAD=26,size=id=>sizes[id]||{width:W,height:146};
+  const W=300,GAP=28,V=14,PAD=16,HEAD=30,TOP=40,IN=10,ARROW=40,size=id=>sizes[id]||{width:W,height:146};
   const cols=schemaColumns(model),positions=new Map(),labels=[],boxes=[];
-  // The + box carries no label (2026-11-18, user: "+(같은 관계) 칩은 빼라"); the − box says one of them is picked.
-  const RELATION={'+':'','-':'− 하나를 고름'};
+  // The + box carries no label (2026-11-18, user: "+(같은 관계) 칩은 빼라").
   // An item at (x, y): a card, or a box around its items. Returns its bottom and right edges.
+  // A − group has no box (2026-11-18, user: "하나 고르라는 거는 그냥 화살표 <->로 표시하자"): its items sit one under another and
+  // the canvas joins them with two-way arrows (model.alts).
   const place=(item,x,y)=>{if(typeof item==='string'){const h=size(item).height;positions.set(item,{x,y,width:W,height:h});return [y+h,x+W];}
-    let cy=y+(RELATION[item.kind]?IN_HEAD:IN),right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
-    boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:item.system?'− 하나를 고름 · 시스템 판단':RELATION[item.kind],kind:item.kind});return [cy-V+IN,right+IN];};
+    if(item.kind==='-'){let cy=y,right=x+W,bottom=y;for(const child of item.items){const [b,r]=place(child,x,cy);bottom=b;cy=b+ARROW;right=Math.max(right,r);}return [bottom,right];}
+    let cy=y+IN,right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
+    boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:'',kind:item.kind});return [cy-V+IN,right+IN];};
   const column=(items,x,y)=>{let bottom=y,right=x+W;for(const item of items){const [b,r]=place(item,x,y);bottom=b;right=Math.max(right,r);y=b+V;}return [bottom,right];};
   let x=20;if(cols.project.length){labels.push({x,y:8,text:'프로젝트',kind:'section'});for(const c of cols.project){x=column(c,x,TOP)[1]+GAP;}x+=20;}
   let y=TOP;if(cols.boxes.some(b=>b.solution))labels.push({x,y:8,text:'해결법',kind:'section'});

@@ -1777,10 +1777,10 @@ test('inside a box, same-text cards are + and a record\'s alternatives are −; 
  const model={nodes:[N('s1','소리로 알림'),N('s2','소리로  알림.'),N('v','진동으로 알림'),N('x','따로 저장'),{id:'sol',kind:'element',role:'solution',content:'앱'}],edges:['s1','s2','v','x'].map(to=>({from:'sol',to})),alts:[{from:'s1',to:'v',alt:true}]};
  assert.deepEqual(relate(['s1','s2','v','x'],model),[{kind:'-',items:[{kind:'+',items:['s1','s2']},'v']},'x']);
  const layout=schemaLayout(model);
- assert.deepEqual(layout.boxes.map(b=>b.kind||'box'),['box','+','-'],'the 해결법 box is drawn first, then the relation boxes');
- const [plus,minus]=layout.boxes.slice(1),inside=(b,id)=>{const p=layout.positions.get(id);return p.x>=b.x&&p.x+p.width<=b.x+b.width&&p.y>=b.y&&p.y+p.height<=b.y+b.height;};
- assert.ok(inside(plus,'s1')&&inside(plus,'s2')&&!inside(plus,'v'));
- assert.equal(plus.text,'','the + box has no label');assert.equal(minus.text,'− 하나를 고름');assert.ok(inside(minus,'s1')&&inside(minus,'v')&&!inside(minus,'x'));
+ assert.deepEqual(layout.boxes.map(b=>b.kind||'box'),['box','+'],'the 해결법 box first, then the + box; a − group has no box');
+ const [plus]=layout.boxes.slice(1),inside=(b,id)=>{const p=layout.positions.get(id);return p.x>=b.x&&p.x+p.width<=b.x+b.width&&p.y>=b.y&&p.y+p.height<=b.y+b.height;};
+ assert.ok(inside(plus,'s1')&&inside(plus,'s2')&&!inside(plus,'v'));assert.equal(plus.text,'','the + box has no label');
+ assert.ok(layout.positions.get('v').y>layout.positions.get('s2').y,'the − alternative sits right under the + box, to be joined by a two-way arrow');
 });
 test('the schema draws only links inside one 해결법 box, between nodes that are not the 해결법',async()=>{
  const {schemaLinks}=await import('../functions/project-schema.mjs');
