@@ -85,7 +85,9 @@ export function layoutOpeningGraph(model,positions={},sizes={}){
     const boxes=[...out.values()],minX=Math.min(...boxes.map(p=>p.x)),minY=Math.min(...boxes.map(p=>p.y));
     return {at:out,minX,minY,width:Math.max(...boxes.map(p=>p.x+p.width))-minX,height:Math.max(...boxes.map(p=>p.y+p.height))-minY};};
   const kept=id=>{const p=positions[id];return p&&Number.isFinite(p.x)&&p.x>=0&&Number.isFinite(p.y)&&p.y>=0;};
-  const placed=new Map(),occupied=[];let top=44;
+  // Cards the team placed are taken first, so a new card (a 향후 논의, a found judgment) never lands on one placed later
+  // (2026-11-18, user screenshot: 향후 논의 cards over real cards).
+  const placed=new Map(),occupied=ids.filter(kept).map(id=>({...size(id),x:positions[id].x,y:positions[id].y}));let top=44;
   const overlaps=(a,b)=>a.x<b.x+b.width+24&&b.x<a.x+a.width+24&&a.y<b.y+b.height+24&&b.y<a.y+a.height+24;
   for(const root of roots){const t=tree(root),fixed=[...t.at.keys()].find(kept);
     let dx=44-t.minX,dy=top-t.minY;if(fixed){const q=t.at.get(fixed);dx=positions[fixed].x-q.x;dy=positions[fixed].y-q.y;}

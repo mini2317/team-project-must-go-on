@@ -392,4 +392,8 @@ test('map.alternative takes or leaves out each member of a meeting record\'s 대
   // Changing back does not add the taken one twice.
   await call('member', {member: 1, choice: 'exclude'});map = (await call('member', {member: 1, choice: 'adopt'})).map;
   assert.equal(map.alternatives['m1:0'][1].nodeId, added);assert.equal(Object.keys(data.get(`tmgo_projects/${id}`).mapNodes).length, 3);
+  // The map's 해결법 are a set of their own: leaving one out is stored by its node id; a non-solution is refused.
+  map = (await call('member', {meetingId: 'solutions', member: 'added:sol', choice: 'exclude'})).map;
+  assert.equal(map.alternatives.solutions['added:sol'].status, 'exclude');
+  await assert.rejects(call('member', {meetingId: 'solutions', member: 'added:f1', choice: 'exclude'}), /해결법/);
 });

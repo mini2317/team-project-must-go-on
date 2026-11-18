@@ -460,6 +460,12 @@ async function executeWorkspace(request,db,services={}) {
         // be changed back (2026-11-18, user: "묶음마다 고르게 하고, 그냥 맵에서도 고를 수 있게", "제외한 노드들도 볼 수 있으니,
         // 다시 선택을 바꿀 수도"). Taking one that never reached the map adds it under the upper node of a member that did; leaving
         // one out only hides it (and what hangs under it) on the map. Nothing is deleted: mapAlternatives keeps the choice.
+        // Several 해결법 on one map are alternatives too (2026-11-18, user: "왜 대안들끼리 뭐 따로 안 물어봄?"): meetingId
+        // 'solutions' with the 해결법's node id as member; leaving one out hides its box.
+        if(input.meetingId==='solutions'){const node=graph.nodes.find(n=>n.id===input.member&&!n.temporary&&(n.span?.label||n.role)==='solution');
+          if(!node||input.set!==0||!['adopt','exclude'].includes(input.choice))error('invalid-argument','해결법을 확인해 주세요.');
+          update={mapAlternatives:{...project.mapAlternatives,solutions:{...project.mapAlternatives?.solutions,[node.id]:{status:input.choice,nodeId:node.id,by:uid,updatedAt:now}}},...logged(project,uid,now,{type:input.choice==='adopt'?'alternative.adopt':'alternative.exclude',after:{id:node.id,label:'solution',content:String(node.content||'').slice(0,120)}})};
+        }else{
         const set=project.openingMeetings?.[input.meetingId]?.nodified?.alternatives?.[input.set],member=set?.nodes?.[input.member];
         if(typeof input.meetingId!=='string'||!Number.isSafeInteger(input.set)||!Number.isSafeInteger(input.member)||!member||!['adopt','exclude'].includes(input.choice))error('invalid-argument','대안을 확인해 주세요.');
         const key=`${input.meetingId}:${input.set}`,prev=project.mapAlternatives?.[key]?.[input.member],nodes={};
@@ -471,6 +477,7 @@ async function executeWorkspace(request,db,services={}) {
           if(Object.keys(project.mapNodes||{}).length+1>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
         }
         update={mapAlternatives:{...project.mapAlternatives,[key]:{...project.mapAlternatives?.[key],[input.member]:{status:input.choice,...(nodeId?{nodeId}:{}),by:uid,updatedAt:now}}},...(Object.keys(nodes).length?{mapNodes:{...project.mapNodes,...nodes}}:{}),...logged(project,uid,now,{type:input.choice==='adopt'?'alternative.adopt':'alternative.exclude',after:{id:nodeId,label:member.role,content:String(member.content||'').slice(0,120)}})};
+        }
       }else if(action==='map.plan'){
         // A 계획 node is marked done (or back to 계획); the text stays (2026-11-16, user: "계획이라는 상태건 있어야 할 듯").
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&n.kind!=='memo'&&n.kind!=='question');
