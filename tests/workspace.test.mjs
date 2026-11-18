@@ -1780,11 +1780,13 @@ test('inside a box, same-text cards are + and a record\'s alternatives are −; 
  assert.ok(inside(plus,'s1')&&inside(plus,'s2')&&!inside(plus,'v'));
  assert.equal(plus.text,'','the + box has no label');assert.equal(minus.text,'− 하나를 고름');assert.ok(inside(minus,'s1')&&inside(minus,'v')&&!inside(minus,'x'));
 });
-test('the schema draws links again, except a 해결법\'s link to a node in its own box',async()=>{
+test('the schema draws only links inside one 해결법 box, between nodes that are not the 해결법',async()=>{
  const {schemaLinks}=await import('../public/project-schema.mjs');
  const N=(id,role)=>({id,kind:'element',role,content:id});
  const model={nodes:[N('p','problem'),N('a','solution'),N('f','feature'),N('m','mechanism'),N('b','solution')],edges:[{from:'p',to:'a'},{from:'a',to:'f'},{from:'f',to:'m'},{from:'b',to:'m'}]};
- assert.deepEqual(schemaLinks(model).map(e=>e.from+'>'+e.to),['p>a','f>m','b>m'],'a 해결법 → its own 기능 is left to the box; a link into another box stays');
+ const model2={...model,edges:[...model.edges.slice(0,3),{from:'f',to:'g'}],nodes:[...model.nodes,N('g','mechanism')]};
+ assert.deepEqual(schemaLinks(model2).map(e=>e.from+'>'+e.to),['f>m','f>g'],'no 해결할 문제 → 해결법, no 해결법 → 기능; 기능 → 처리 방식 inside the box stays');
+ assert.deepEqual(schemaLinks(model).map(e=>e.from+'>'+e.to),[],'a node shared by two 해결법 sits outside the boxes, so its links are not drawn');
 });
 test('an empty schema slot is filled from the node it hangs on',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};

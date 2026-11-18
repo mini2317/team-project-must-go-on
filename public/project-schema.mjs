@@ -90,9 +90,10 @@ export function schemaLayout(model,sizes={}){
   return {positions,labels,boxes:boxes.sort((a,b)=>!!a.kind-!!b.kind)};
 }
 
-// The links the schema draws (2026-11-18, user: "화살표 다시 들여오면 어떰.. 같은 애들끼리는 이미 상자로 묶었으니"): every link but
-// the one from a 해결법 to a node in its own box, which the box already says.
+// The links the schema draws (2026-11-18, user: "화살표 다시 들여오면 어떰.. 같은 애들끼리는 이미 상자로 묶었으니", "해결할 문제랑
+// 해결법을 이으라고 한 적은 없는데"): only links between two nodes of the same 해결법 box, neither of them a 해결법 (e.g. 기능 →
+// 처리 방식). Links across sections or boxes, and from a 해결법, are left to the boxes.
 export function schemaLinks(model){
-  const box=solutionBoxes(model),own=owners(model),byId=new Map(model.nodes.map(n=>[n.id,n]));
-  return (model.edges||[]).filter(e=>!(role(byId.get(e.from)||{})==='solution'&&own.get(e.to)!==undefined&&own.get(e.to)===box.get(e.from)));
+  const own=owners(model),byId=new Map(model.nodes.map(n=>[n.id,n])),inner=id=>role(byId.get(id)||{})!=='solution'&&own.get(id);
+  return (model.edges||[]).filter(e=>inner(e.from)&&own.get(e.from)===own.get(e.to)&&inner(e.to));
 }
