@@ -74,10 +74,11 @@ export function schemaColumns(model){
 export function schemaLayout(model,sizes={}){
   const W=300,GAP=28,V=14,PAD=16,HEAD=30,TOP=40,IN=10,IN_HEAD=26,size=id=>sizes[id]||{width:W,height:146};
   const cols=schemaColumns(model),positions=new Map(),labels=[],boxes=[];
-  const RELATION={'+':'+ 같은 내용','-':'− 하나를 고름'};
+  // The + box carries no label (2026-11-18, user: "+(같은 관계) 칩은 빼라"); the − box says one of them is picked.
+  const RELATION={'+':'','-':'− 하나를 고름'};
   // An item at (x, y): a card, or a box around its items. Returns its bottom and right edges.
   const place=(item,x,y)=>{if(typeof item==='string'){const h=size(item).height;positions.set(item,{x,y,width:W,height:h});return [y+h,x+W];}
-    let cy=y+IN_HEAD,right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
+    let cy=y+(RELATION[item.kind]?IN_HEAD:IN),right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
     boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:RELATION[item.kind],kind:item.kind});return [cy-V+IN,right+IN];};
   const column=(items,x,y)=>{let bottom=y,right=x+W;for(const item of items){const [b,r]=place(item,x,y);bottom=b;right=Math.max(right,r);y=b+V;}return [bottom,right];};
   let x=20;if(cols.project.length){labels.push({x,y:8,text:'프로젝트',kind:'section'});for(const c of cols.project){x=column(c,x,TOP)[1]+GAP;}x+=20;}
@@ -87,4 +88,11 @@ export function schemaLayout(model,sizes={}){
     boxes.push({x,y,width:cx-GAP+PAD-x,height:bottom+PAD-y,text:b.label||''});y=bottom+PAD+24;}
   // 해결법 boxes are filled, so they go under the relation boxes inside them.
   return {positions,labels,boxes:boxes.sort((a,b)=>!!a.kind-!!b.kind)};
+}
+
+// The links the schema draws (2026-11-18, user: "화살표 다시 들여오면 어떰.. 같은 애들끼리는 이미 상자로 묶었으니"): every link but
+// the one from a 해결법 to a node in its own box, which the box already says.
+export function schemaLinks(model){
+  const box=solutionBoxes(model),own=owners(model),byId=new Map(model.nodes.map(n=>[n.id,n]));
+  return (model.edges||[]).filter(e=>!(role(byId.get(e.from)||{})==='solution'&&own.get(e.to)!==undefined&&own.get(e.to)===box.get(e.from)));
 }

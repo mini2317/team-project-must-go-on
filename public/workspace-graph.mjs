@@ -1,4 +1,4 @@
-import {schemaLayout} from './project-schema.mjs';
+import {schemaLayout,schemaLinks} from './project-schema.mjs';
 import {nodeProse} from './node-preview.mjs';
 import {futureAgendas} from '../functions/agendas.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';
@@ -170,8 +170,8 @@ export function mountOpeningGraph(root,model,positions={},view={},onDeselect=()=
   const stage=root.querySelector('[data-cloud-stage]');if(!stage)return;
   const cards=[...stage.querySelectorAll('[data-cloud-node]')],sizes=Object.fromEntries(cards.map(el=>[el.dataset.cloudNode,{width:300,height:el.offsetHeight}]));
   // model.schema: the idea map as the project schema (project-schema.mjs): columns instead of a tree, no arrows, cards stay put.
-  // The schema reads the links to find each node's 해결법, then draws none of them.
-  const schema=!!model.schema,schemaModel=model;if(schema)model={...model,edges:[],extras:[]};
+  // The schema reads the links to find each node's 해결법, then draws the ones its boxes do not already say (schemaLinks).
+  const schema=!!model.schema,schemaModel=model;if(schema)model={...model,edges:schemaLinks(model),extras:schemaLinks({...model,edges:model.extras||[]})};
   let layout=schema?schemaLayout(schemaModel,sizes):layoutOpeningGraph(model,positions,sizes),translationLayout=false,layoutChanged=()=>{},pendingLayout=null,viewChanged=()=>{};
   if(view.shared&&!schema)for(const [id,p] of Object.entries(positions))if(layout.positions.has(id)&&Number.isFinite(p.x)&&Number.isFinite(p.y))Object.assign(layout.positions.get(id),{x:p.x,y:p.y});
   const add=model.nodes.find(n=>n.kind==='memo-add');if(add){const parent=layout.positions.get(add.parentId),p=layout.positions.get(add.id);p.x=parent.x+(parent.width-p.width)/2;p.y=Math.max(parent.y+parent.height+60,...[...layout.positions].filter(([id,v])=>id!==add.id&&Math.abs(v.x-p.x)<310).map(([,v])=>v.y+v.height+50));}
