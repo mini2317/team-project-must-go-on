@@ -369,3 +369,27 @@ test('anonymize masks links, e-mails, phones and names with one token per person
   // Runs stored before forms existed still come back.
   assert.equal(restoreText('[PERSON_B] 확인', {'[PERSON_B]': 'Jordan'}), 'Jordan 확인');
 });
+
+test('map.alternative takes or leaves out each member of a meeting record\'s 대안 set and can change it back', async () => {
+  const {handleWorkspace} = await import('../functions/workspace.mjs');
+  const id = 'a'.repeat(32), now = 1;
+  const project = {ownerId: 'owner', memberIds: ['owner', 'member'], projectType: 'problem-solving', mapRevision: 0,
+    mapNodes: {'added:sol': {role: 'solution', content: '알림 앱', from: [], to: [], by: 'owner', createdAt: now}, 'added:f1': {role: 'feature', content: '소리로 알린다', from: ['added:sol'], to: [], by: 'owner', createdAt: now}},
+    openingMeetings: {m1: {id: 'm1', completedAt: now, nodified: {alternatives: [{topic: '알림 방식', nodes: [{id: 'added:f1'}, {role: 'feature', content: '진동으로 알린다'}]}]}}}};
+  const data = new Map([[`tmgo_projects/${id}`, project], ...['owner', 'member', 'outsider'].map(uid => ['tmgo_profiles/' + uid, {name: uid, completedAt: 1}])]);
+  const doc = path => ({path, id: path.split('/').at(-1), get: async () => ({id: path.split('/').at(-1), exists: data.has(path), data: () => structuredClone(data.get(path))})});
+  const db = {doc, getAll: async (...refs) => Promise.all(refs.map(r => r.get())), runTransaction: async fn => fn({get: ref => ref.get(), set: (ref, v) => data.set(ref.path, v), update: (ref, v) => data.set(ref.path, {...data.get(ref.path), ...v})})};
+  const call = (uid, input) => handleWorkspace({auth: {uid}, data: {expectedUid: uid, action: 'map.alternative', input: {projectId: id, expectedRevision: data.get(`tmgo_projects/${id}`).mapRevision || 0, expectedMeetingRevision: 0, meetingId: 'm1', set: 0, ...input}}}, db);
+  await assert.rejects(call('outsider', {member: 1, choice: 'adopt'}));
+  await assert.rejects(call('member', {member: 5, choice: 'adopt'}), /대안/);
+  // Taking the member that never reached the map adds it under the upper node of the one that did.
+  let map = (await call('member', {member: 1, choice: 'adopt'})).map;
+  const added = map.alternatives['m1:0'][1].nodeId, nodes = data.get(`tmgo_projects/${id}`).mapNodes;
+  assert.deepEqual([nodes[added].role, nodes[added].content, nodes[added].from], ['feature', '진동으로 알린다', ['added:sol']]);
+  // Leaving the first out keeps its node; only the choice is stored.
+  map = (await call('member', {member: 0, choice: 'exclude'})).map;
+  assert.equal(map.alternatives['m1:0'][0].status, 'exclude');assert.equal(map.alternatives['m1:0'][0].nodeId, 'added:f1');assert.ok(data.get(`tmgo_projects/${id}`).mapNodes['added:f1']);
+  // Changing back does not add the taken one twice.
+  await call('member', {member: 1, choice: 'exclude'});map = (await call('member', {member: 1, choice: 'adopt'})).map;
+  assert.equal(map.alternatives['m1:0'][1].nodeId, added);assert.equal(Object.keys(data.get(`tmgo_projects/${id}`).mapNodes).length, 3);
+});
