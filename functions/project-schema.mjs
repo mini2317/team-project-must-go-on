@@ -4,7 +4,7 @@
 // holds in the slot order of the chains below, then its empty slots as 가노드. A node belongs to the 해결법 its upper links lead
 // to; one that leads to none or to several is in a 미분류 box. Anything that is not a slot (memos, questions, older kinds, 향후
 // 논의) goes in a last box so nothing leaves the map. Pure: nodes, links and sizes in, card positions, labels and boxes out.
-import {NODE_TYPES} from '../functions/project-types.mjs';
+import {NODE_TYPES} from './project-types.mjs';
 export const CHAINS=[['problem','audience'],['feature','mechanism','screen','data','technology'],['difference','effect','verification','result'],['feasibility','rule']];
 export const SLOTS=CHAINS.flat(),PROJECT=['problem','audience'],IMPLEMENTATION=SLOTS.filter(r=>!PROJECT.includes(r));
 const role=n=>n.span?.label||n.role,label=r=>NODE_TYPES.nodes[r]?.label||r;
@@ -16,6 +16,9 @@ const slotted=n=>!['memo','question','future-discussion'].includes(n.kind)&&(rol
 export function solutionBoxes(model){
   const key=n=>String(n.content||'').replace(/[\s\p{P}]/gu,'').toLowerCase(),first=new Map(),out=new Map();
   for(const n of model.nodes)if(slotted(n)&&role(n)==='solution'){const k=key(n);if(!k){out.set(n.id,n.id);continue;}if(!first.has(k))first.set(k,n.id);out.set(n.id,first.get(k));}
+  // 해결법 the system judged + (model.pluses, functions/relations.mjs) share a box too.
+  const top=id=>out.get(id)===id?id:top(out.get(id));
+  for(const e of model.pluses||[])if(out.has(e.from)&&out.has(e.to)){const a=top(e.from),b=top(e.to);if(a!==b)for(const [id,v] of out)if(top(v)===b)out.set(id,a);}
   return out;
 }
 // The box each node belongs to (null: none or several), following upper links to a 해결법; an empty slot card names its own (anchor).
@@ -50,11 +53,13 @@ const textKey=n=>String(n?.content||'').replace(/[\s\p{P}]/gu,'').toLowerCase();
 export function relate(ids,model){
   const byId=new Map(model.nodes.map(n=>[n.id,n])),units=[],byKey=new Map();
   for(const id of ids){const k=textKey(byId.get(id));if(k&&byKey.has(k))byKey.get(k).push(id);else{const u=[id];units.push(u);if(k)byKey.set(k,u);}}
-  const unitOf=new Map(units.flatMap((u,i)=>u.map(id=>[id,i]))),up=units.map((_,i)=>i),find=i=>up[i]===i?i:(up[i]=find(up[i]));
-  for(const e of model.alts||[])if(unitOf.has(e.from)&&unitOf.has(e.to))up[find(unitOf.get(e.from))]=find(unitOf.get(e.to));
+  // The system's + (model.pluses) joins units first; − edges (model.alts; system:true when the system judged them) then group them.
+  for(const e of model.pluses||[]){const a=units.findIndex(u=>u.includes(e.from)),b=units.findIndex(u=>u.includes(e.to));if(a>=0&&b>=0&&a!==b){units[a].push(...units[b]);units.splice(b,1);}}
+  const unitOf=new Map(units.flatMap((u,i)=>u.map(id=>[id,i]))),up=units.map((_,i)=>i),find=i=>up[i]===i?i:(up[i]=find(up[i])),system=new Set();
+  for(const e of model.alts||[])if(unitOf.has(e.from)&&unitOf.has(e.to)){up[find(unitOf.get(e.from))]=find(unitOf.get(e.to));if(e.system)system.add(e.from);}
   const plus=u=>u.length>1?{kind:'+',items:u}:u[0],groups=new Map();
   units.forEach((u,i)=>(groups.get(find(i))||groups.set(find(i),[]).get(find(i))).push(u));
-  return [...groups.values()].map(g=>g.length>1?{kind:'-',items:g.map(plus)}:plus(g[0]));
+  return [...groups.values()].map(g=>g.length>1?{kind:'-',items:g.map(plus),...(g.flat().some(id=>system.has(id))?{system:true}:{})}:plus(g[0]));
 }
 
 // The project columns, one box per 해결법 text (its columns: the 해결법 cards, filled slots, empty slots), then 미분류 and 그 밖.
@@ -79,7 +84,7 @@ export function schemaLayout(model,sizes={}){
   // An item at (x, y): a card, or a box around its items. Returns its bottom and right edges.
   const place=(item,x,y)=>{if(typeof item==='string'){const h=size(item).height;positions.set(item,{x,y,width:W,height:h});return [y+h,x+W];}
     let cy=y+(RELATION[item.kind]?IN_HEAD:IN),right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
-    boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:RELATION[item.kind],kind:item.kind});return [cy-V+IN,right+IN];};
+    boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:item.system?'− 하나를 고름 · 시스템 판단':RELATION[item.kind],kind:item.kind});return [cy-V+IN,right+IN];};
   const column=(items,x,y)=>{let bottom=y,right=x+W;for(const item of items){const [b,r]=place(item,x,y);bottom=b;right=Math.max(right,r);y=b+V;}return [bottom,right];};
   let x=20;if(cols.project.length){labels.push({x,y:8,text:'프로젝트',kind:'section'});for(const c of cols.project){x=column(c,x,TOP)[1]+GAP;}x+=20;}
   let y=TOP;if(cols.boxes.some(b=>b.solution))labels.push({x,y:8,text:'해결법',kind:'section'});

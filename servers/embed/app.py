@@ -72,3 +72,23 @@ def main(pairs:str):
       res[scope]={'pairs':len(R),'plus_vs_minus_text':auc(ans('+'),ans('-')),'minus_vs_none_text':auc(ans('-'),ans('none')),'minus_vs_none_question':auc(q('-'),q('none'))}
     table.append(res)
   print(json.dumps(table,ensure_ascii=False,indent=1))
+
+# The web endpoint the relations callable uses: POST {key, texts:[...], questions:[...]} over HTTPS
+# (Modal secret nodify-embed-key, EMBED_KEY; the same value is Secret Manager NODIFY_EMBED_KEY). texts go through bge-m3,
+# questions through Qwen3-Embedding; vectors come back normalized, rounded to 5 places. Nothing is stored.
+@app.cls(image=image,cpu=CPU,memory=MEMORY,volumes={'/models':cache},secrets=[modal.Secret.from_name("nodify-embed-key")],scaledown_window=300,timeout=600)
+class Embedder:
+  @modal.enter()
+  def start(self):
+    self.bge=load('bge');self.qwen=load('qwen')
+
+  @modal.fastapi_endpoint(method="POST")
+  def embed(self,body:dict):
+    import hmac,os
+    from fastapi import HTTPException
+    if not hmac.compare_digest(str(body.get('key') or ''),os.environ['EMBED_KEY']):raise HTTPException(401)
+    texts,questions=body.get('texts') or [],body.get('questions') or []
+    if not all(isinstance(x,str) and len(x)<=2000 for x in texts+questions) or len(texts)+len(questions)>400:raise HTTPException(400)
+    r=lambda vs:[[round(v,5) for v in vec] for vec in vs]
+    return {'texts':r(self.bge(texts)) if texts else [],'questions':r(self.qwen(questions)) if questions else []}
+

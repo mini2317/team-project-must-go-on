@@ -1,4 +1,4 @@
-import {schemaLayout,schemaLinks} from './project-schema.mjs';
+import {schemaLayout,schemaLinks} from '../functions/project-schema.mjs';
 import {nodeProse} from './node-preview.mjs';
 import {futureAgendas} from '../functions/agendas.mjs';
 import {preparationGraph,nodeRole} from '../functions/preparation-graph.mjs';

@@ -33,7 +33,7 @@ import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards,capacityRev
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
-import {withSlots,SLOTS,owners} from './project-schema.mjs';
+import {withSlots,SLOTS,owners} from '../functions/project-schema.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
 import {notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext} from './notion.mjs';
@@ -290,7 +290,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Alternatives a meeting record kept among nodes now on the map always reach the schema, whether or not 제외와 대안 보기 is on.
   function schemaGraph(){const g=ideasGraph();if(projectTab!=='ideas'||meetingConfirming)return g;const ids=new Set(g.nodes.map(n=>n.id)),alts=[...(g.alts||[])];
     for(const m of opening?.history||[])for(const set of m.nodified?.alternatives||[]){const on=set.nodes.map(x=>x.id).filter(id=>id&&ids.has(id));for(let i=1;i<on.length;i++)alts.push({from:on[i-1],to:on[i],alt:true});}
-    return withSlots({...g,alts});}
+    // The system's +/− (relations.judge, D261) for the cards as they are now.
+    const mine=judged.project===project.id?judged.relations.filter(r=>ids.has(r.a)&&ids.has(r.b)):[];
+    return withSlots({...g,alts:[...alts,...mine.filter(r=>r.rel==='-').map(r=>({from:r.a,to:r.b,alt:true,system:true}))],pluses:mine.filter(r=>r.rel==='+').map(r=>({from:r.a,to:r.b}))});}
+  // Asks the server to judge +/−/0 when the idea tab shows cards it has not judged in their present wording.
+  let judged={project:null,key:'',relations:[]};
+  function judgeRelations(){
+    const g=ideasGraph(),id=project.id,key=id+'|'+g.nodes.filter(n=>!n.temporary&&typeof n.content==='string').map(n=>n.id+'='+n.content).join('\n');
+    if(judged.key===key||judged.pending===key)return;judged.pending=key;
+    call('relations.judge',{projectId:id}).then(r=>{if(project?.id!==id)return;judged={project:id,key,relations:r.relations||[]};renderProject();}).catch(err=>{console.warn('relations',err?.message);if(project?.id===id)judged={project:id,key,relations:judged.project===id?judged.relations:[]};});
+  }
   function ideasGraph(){
     // Judgments picked from a record (D234) show on the wrap-up map as dashed previews, built the way meetings.finish saves them.
     const picks=meetingConfirming&&nodifyPicks(project.id),gapSet=new Set(picks?(picks.result.clusters||[]).flatMap(c=>(c.anchors||[]).filter(a=>a.fill&&picks.anchors[c.id]===a.mapId).map(a=>a.mapId)):[]),added=picks&&nodifyAdditions(picks.result,picks.picks,(kind,id)=>(kind==='memo'?'memo:nodify-':'nodify:')+id,picks.anchors,picks.links,gapSet);
@@ -575,6 +584,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const palette=app.querySelector('.weight-palette');if(palette){palette.addEventListener('toggle',()=>{weightsOpen=palette.open;});mountWeightTriangle(palette,{weights:opening.recommendationWeights,t,change:async weights=>{const id=project.id,version=epoch;try{const result=await call('agendas.weights',{projectId:id,weights});if(version!==epoch||project?.id!==id)return;opening.recommendationWeights=result.weights;opening.agendaRecommendations=result.recommendations;renderProject();}catch(error){message(errorText(error));}}});}
     const deck=app.querySelector('[data-agenda-card]');if(deck){let start;deck.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('button'))start={x:e.clientX,y:e.clientY};});deck.addEventListener('pointerup',e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*2)app.querySelector(`[data-workspace-action="agenda-${dx<0?'next':'prev'}"]:not(:disabled)`)?.click();});deck.addEventListener('pointercancel',()=>start=null);}
     if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0];app.querySelector('.history-timeline [aria-pressed=true]')?.scrollIntoView?.({inline:'center',block:'nearest'});if(meeting&&recordView==='graph')graphControllers.push(mountOpeningGraph(app.querySelector('[data-history-map]'),historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}),()=>{if(recordSelection){recordSelection=null;renderProject();}}));}
+    if(projectTab==='ideas'&&!meetingConfirming&&state.user&&opening)judgeRelations();
     if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)graphControllers.push(mountOpeningGraph(app.querySelector('[data-cloud-map]'),{...schemaGraph(),schema:true},graphPositions,graphView,()=>{if(!busy&&graphSelection&&!mapEditing){if(memoLinking)memoLinking=null;else graphSelection=null;memoPlanning=null;renderProject();}}));
     const readableModels=[sharedGraph(opening,project.projectType),...(opening?.meeting?.phase==='active'?[meetingGraph(opening.meeting)]:[]),...(projectTab==='versions'&&opening?.history?.length?[historyGraph(opening.history.find(m=>m.id===recordMeeting)||opening.history[0],opening.history)]:[])];
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];
