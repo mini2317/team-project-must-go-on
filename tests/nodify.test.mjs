@@ -397,3 +397,19 @@ test('map.alternative takes or leaves out each member of a meeting record\'s 대
   assert.equal(map.alternatives.solutions['added:sol'].status, 'exclude');
   await assert.rejects(call('member', {meetingId: 'solutions', member: 'added:f1', choice: 'exclude'}), /해결법/);
 });
+
+test('rule-guided solutions hang judgments under a 해결법 in the record and recommend a map 해결법 first', async () => {
+  const {readSolutions, solutionLinks, solutionAnchors, earlierSolutions} = await import('../functions/nodify-solutions.mjs');
+  const nodes = [{id: 'n1', type: '해결법', text: '손 씻기 거울'}, {id: 'n2', type: '기능', text: '타이머'}, {id: 'n3', type: '기술', text: '카메라'}, {id: 'n4', type: '해결할 문제', text: '손을 대충 씻는다'}, {id: 'n5', type: '처리 방식', text: '거품 인식'}];
+  const earlier = earlierSolutions({openingMeetings: {a: {completedAt: 1, nodified: {nodes: [{id: 'm1', role: 'solution'}]}}, b: {completedAt: 2, nodified: {nodes: [{id: 'm2', role: 'solution'}, {id: 'gone', role: 'solution'}]}}}},
+    [{id: 'm1', role: 'solution', content: '러닝화 추천'}, {id: 'm2', role: 'solution', content: '빵 스캔 결제'}, {id: 'x', role: 'feature', content: '...'}]);
+  // The latest meeting's last solution still on the map is the previous one.
+  assert.deepEqual(earlier, [{id: 'm1', text: '러닝화 추천'}, {id: 'm2', text: '빵 스캔 결제', previous: true}]);
+  // Answers naming unknown ids, roots or themselves are dropped.
+  const of = readSolutions({nodes: [{id: 'n2', solution: 'n1'}, {id: 'n3', solution: 'n1'}, {id: 'n5', solution: 'm2'}, {id: 'n4', solution: 'n1'}, {id: 'n2', solution: 'zz'}, {id: 'n9', solution: 'n1'}]}, nodes, earlier);
+  assert.deepEqual(of, {n2: 'n1', n3: 'n1', n5: 'm2'});
+  // n3 already has a parent in the record, so only n2 gets the new link.
+  assert.deepEqual(solutionLinks({nodes, links: [{from: 'n2', to: 'n3'}]}, of), [{from: 'n1', to: 'n2', by: 'solution-rule'}]);
+  const clusters = solutionAnchors([{id: 'c1', top: 'n5', anchors: [{mapId: 'x', score: 0.8}, {mapId: 'm2', score: 0.3}]}, {id: 'c2', top: 'n1', anchors: []}], of, new Set(earlier.map(e => e.id)));
+  assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['m2', 'x']);assert.deepEqual(clusters[1].anchors, []);
+});

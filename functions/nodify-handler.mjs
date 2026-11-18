@@ -3,7 +3,8 @@
 import {HttpsError} from 'firebase-functions/v2/https';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {linkable} from './graph-rules.mjs';
-import {v8dEngine,v8dGrouper,v8dResult,applyGroups,applySets,mergeScreens,V8D_MODEL} from './nodify-v8d.mjs';
+import {v8dEngine,v8dGrouper,v8dResult,applyGroups,applySets,mergeScreens,V8D_MODEL,gemini} from './nodify-v8d.mjs';
+import {SOLUTION_PROMPT,SOLUTION_SCHEMA,solutionInput,earlierSolutions,readSolutions,solutionLinks,solutionAnchors} from './nodify-solutions.mjs';
 import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash,newRunId,qwenEngine,geminiEngine,GEMINI_MODEL,jevJudge,recheckIssues,mapPassage} from './nodify.mjs';
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
@@ -98,10 +99,14 @@ export async function handleNodify(request,db,deps){
   }
   if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
   const mapNodes=projectGraph(project).nodes.filter(n=>n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim()).map(n=>({id:n.id,role:n.role||n.span?.label,content:n.content}));
+  // Which 해결법 each judgment is about (nodify-solutions.mjs, D272): links inside the record now, map places after grouping.
+  let solutionOf={};const earlier=earlierSolutions(project,mapNodes),assign=engineName!=='meetmap'&&rel.nodes.some(n=>n.type!=='해결법')&&await deps.solutions?.();
+  if(assign){try{solutionOf=readSolutions(await assign(solutionInput(text,rel.nodes,earlier)),rel.nodes,earlier);rel={...rel,links:[...rel.links,...solutionLinks(rel,solutionOf)]};}catch(err){console.warn('nodify solutions failed',err?.message);}}
   const map=await mapProposals(rel,mapNodes,judge);
   const graph=projectGraph(project),gaps=graph.nodes.filter(n=>n.kind==='gap'&&n.temporary&&(n.role||n.span?.label)).map(n=>({id:n.id,role:n.role||n.span?.label,label:n.label||NODE_TYPES.nodes[n.role]?.label||'',question:n.question||''}));
   const grouped=await clusterAnchors(rel,mapNodes,judge,graph.edges.filter(e=>!e.memo&&!e.temporary&&!e.extra),undefined,id=>mapPassage(graph,id,role=>NODE_TYPES.nodes[role]?.label||role),text,gaps);
-  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters:grouped.clusters,...(rel.dialogueMap?{dialogueMap:rel.dialogueMap}:{}),...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
+  const clusters=solutionAnchors(grouped.clusters,solutionOf,new Set(earlier.map(e=>e.id)));
+  const result={nodes:rel.nodes,links:rel.links,discussion:rel.discussion,materials:rel.materials,followUps:rel.followUps,proposals:map.proposals,clusters,...(Object.keys(solutionOf).length?{solutionOf}:{}),...(rel.dialogueMap?{dialogueMap:rel.dialogueMap}:{}),...(rel.issues?{issues:rel.issues,ideas:rel.ideas}:{}),
     stats:{issuesRelabeled:issues.changed,chunks:ex.chunks,failedChunks:ex.failedChunks,droppedSpans:ex.dropped,questions:rel.stats.questions+map.stats.questions,failedQuestions:rel.stats.failed+map.stats.failed,mapNodes:mapNodes.length,seconds:Math.round((Date.now()-t0)/1000)}};
   if(await cancelled())return {run:{id:runId,...base,status:'cancelled'}};
   joined((await ref.get()).data(),uid);
@@ -119,4 +124,5 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
   detectNames:async text=>(await import('./pii-detector.mjs')).detectNames(text),
   v8dGroup:async()=>projectId?v8dGrouper({projectId,token:await accessToken()}):null,
+  solutions:async()=>projectId?gemini({projectId,token:await accessToken()},SOLUTION_PROMPT,SOLUTION_SCHEMA,8192):null,
 });
