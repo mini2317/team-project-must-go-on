@@ -2607,3 +2607,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .cloud-map-stage .schema-label.is-section{font-size:13px;color:#25304a}
 .cloud-map-stage .schema-label.is-box{color:#6b7385;font-size:12px}
 .cloud-map-stage svg .schema-box{fill:#fff;stroke:#c8cdd6;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-plus{fill:none;stroke:#1d8a55;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-minus{fill:none;stroke:#7c3aed;stroke-width:1.5;stroke-dasharray:6 4}

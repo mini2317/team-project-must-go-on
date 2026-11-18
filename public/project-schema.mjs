@@ -42,28 +42,49 @@ export function withSlots(graph){
   return gaps.length?{...graph,nodes:[...graph.nodes,...gaps],base:graph.base||graph}:graph;
 }
 
+// Inside a column, cards that relate get their own box (2026-11-18, user: "상자 안에서 마찬가지로 네모박스쳐야지", "그 내부에서 또
+// 걔네들끼리의 +/-/0을 따져야"): + for cards that say the same thing (the same text once spaces and punctuation are set
+// aside), − for cards a meeting record kept as alternatives (model.alts: one of them is picked); 0 (no box) otherwise.
+// A column is a list of items: a node id, or {kind:'+'|'-', items}. A − box may hold + boxes.
+const textKey=n=>String(n?.content||'').replace(/[\s\p{P}]/gu,'').toLowerCase();
+export function relate(ids,model){
+  const byId=new Map(model.nodes.map(n=>[n.id,n])),units=[],byKey=new Map();
+  for(const id of ids){const k=textKey(byId.get(id));if(k&&byKey.has(k))byKey.get(k).push(id);else{const u=[id];units.push(u);if(k)byKey.set(k,u);}}
+  const unitOf=new Map(units.flatMap((u,i)=>u.map(id=>[id,i]))),up=units.map((_,i)=>i),find=i=>up[i]===i?i:(up[i]=find(up[i]));
+  for(const e of model.alts||[])if(unitOf.has(e.from)&&unitOf.has(e.to))up[find(unitOf.get(e.from))]=find(unitOf.get(e.to));
+  const plus=u=>u.length>1?{kind:'+',items:u}:u[0],groups=new Map();
+  units.forEach((u,i)=>(groups.get(find(i))||groups.set(find(i),[]).get(find(i))).push(u));
+  return [...groups.values()].map(g=>g.length>1?{kind:'-',items:g.map(plus)}:plus(g[0]));
+}
+
 // The project columns, one box per 해결법 text (its columns: the 해결법 cards, filled slots, empty slots), then 미분류 and 그 밖.
 export function schemaColumns(model){
   const own=owners(model),of=(list,r)=>list.filter(n=>slotted(n)&&role(n)===r).map(n=>n.id);
   const columns=list=>{const filled=r=>list.some(n=>role(n)===r&&!n.temporary),impl=IMPLEMENTATION.filter(r=>of(list,r).length);
-    return [...impl.filter(filled),...impl.filter(r=>!filled(r))].map(r=>of(list,r));};
+    return [...impl.filter(filled),...impl.filter(r=>!filled(r))].map(r=>relate(of(list,r),model));};
   const box=solutionBoxes(model),solutions=model.nodes.filter(n=>slotted(n)&&role(n)==='solution'),heads=solutions.filter(n=>box.get(n.id)===n.id);
-  const boxes=heads.map(h=>({solution:h.id,columns:[solutions.filter(n=>box.get(n.id)===h.id).map(n=>n.id),...columns(model.nodes.filter(n=>role(n)!=='solution'&&own.get(n.id)===h.id))]}));
+  const boxes=heads.map(h=>({solution:h.id,columns:[relate(solutions.filter(n=>box.get(n.id)===h.id).map(n=>n.id),model),...columns(model.nodes.filter(n=>role(n)!=='solution'&&own.get(n.id)===h.id))]}));
   const loose=model.nodes.filter(n=>own.has(n.id)&&own.get(n.id)===null);if(loose.length)boxes.push({solution:null,label:'해결법이 정해지지 않은 노드',columns:columns(loose)});
   const other=model.nodes.filter(n=>!slotted(n)).map(n=>n.id);if(other.length)boxes.push({solution:null,label:'그 밖',columns:[other]});
-  return {project:PROJECT.map(r=>of(model.nodes,r)).filter(c=>c.length),boxes};
+  return {project:PROJECT.map(r=>relate(of(model.nodes,r),model)).filter(c=>c.length),boxes};
 }
 
 // Card positions on the canvas (the map's card width), with the section labels and the boxes to draw. Columns carry no
 // label of their own: each card names its kind.
 export function schemaLayout(model,sizes={}){
-  const W=300,GAP=28,V=14,PAD=16,HEAD=30,TOP=40,size=id=>sizes[id]||{width:W,height:146};
+  const W=300,GAP=28,V=14,PAD=16,HEAD=30,TOP=40,IN=10,IN_HEAD=26,size=id=>sizes[id]||{width:W,height:146};
   const cols=schemaColumns(model),positions=new Map(),labels=[],boxes=[];
-  const column=(ids,x,y)=>{for(const id of ids){const h=size(id).height;positions.set(id,{x,y,width:W,height:h});y+=h+V;}return y-V;};
-  let x=20;if(cols.project.length){labels.push({x,y:8,text:'프로젝트',kind:'section'});for(const c of cols.project){column(c,x,TOP);x+=W+GAP;}x+=20;}
+  const RELATION={'+':'+ 같은 내용','-':'− 하나를 고름'};
+  // An item at (x, y): a card, or a box around its items. Returns its bottom and right edges.
+  const place=(item,x,y)=>{if(typeof item==='string'){const h=size(item).height;positions.set(item,{x,y,width:W,height:h});return [y+h,x+W];}
+    let cy=y+IN_HEAD,right=x+IN+W;for(const child of item.items){const [b,r]=place(child,x+IN,cy);cy=b+V;right=Math.max(right,r);}
+    boxes.push({x,y,width:right+IN-x,height:cy-V+IN-y,text:RELATION[item.kind],kind:item.kind});return [cy-V+IN,right+IN];};
+  const column=(items,x,y)=>{let bottom=y,right=x+W;for(const item of items){const [b,r]=place(item,x,y);bottom=b;right=Math.max(right,r);y=b+V;}return [bottom,right];};
+  let x=20;if(cols.project.length){labels.push({x,y:8,text:'프로젝트',kind:'section'});for(const c of cols.project){x=column(c,x,TOP)[1]+GAP;}x+=20;}
   let y=TOP;if(cols.boxes.some(b=>b.solution))labels.push({x,y:8,text:'해결법',kind:'section'});
   for(const b of cols.boxes){const top=y+(b.label?HEAD:PAD);let cx=x+PAD,bottom=top;
-    for(const c of b.columns){bottom=Math.max(bottom,column(c,cx,top));cx+=W+GAP;}
+    for(const c of b.columns){const [bt,r]=column(c,cx,top);bottom=Math.max(bottom,bt);cx=r+GAP;}
     boxes.push({x,y,width:cx-GAP+PAD-x,height:bottom+PAD-y,text:b.label||''});y=bottom+PAD+24;}
-  return {positions,labels,boxes};
+  // 해결법 boxes are filled, so they go under the relation boxes inside them.
+  return {positions,labels,boxes:boxes.sort((a,b)=>!!a.kind-!!b.kind)};
 }

@@ -1766,8 +1766,18 @@ test('해결법 with the same text share one box; both cards stay and their node
  const N=(id,role,content=id)=>({id,kind:'element',role,content}),E=(from,to)=>({from,to});
  const graph=withSlots({nodes:[N('a','solution','메뉴를 앱에 모아 주문'),N('fa','feature'),N('b','solution','메뉴를 앱에 모아  주문.'),N('mb','mechanism'),N('c','solution','다른 것'),N('both','effect')],edges:[E('a','fa'),E('b','mb'),E('a','both'),E('b','both')]});
  const [A,C]=schemaColumns(graph).boxes;
- assert.deepEqual(A.columns.slice(0,4),[['a','b'],['fa'],['mb'],['both']],'one box: both 해결법 cards, then each one\'s nodes; a node under both belongs to the box');
+ assert.deepEqual(A.columns.slice(0,4),[[{kind:'+',items:['a','b']}],['fa'],['mb'],['both']],'one box: both 해결법 cards in a + box, then each one\'s nodes; a node under both belongs to the box');
  assert.equal(C.solution,'c');assert.ok(!graph.nodes.some(n=>n.anchor==='b'),'empty slots are the box\'s, once');
+});
+test('inside a box, same-text cards are + and a record\'s alternatives are −; the rest stand alone (0)',async()=>{
+ const {relate,schemaLayout}=await import('../public/project-schema.mjs');
+ const N=(id,content)=>({id,kind:'element',role:'mechanism',content});
+ const model={nodes:[N('s1','소리로 알림'),N('s2','소리로  알림.'),N('v','진동으로 알림'),N('x','따로 저장'),{id:'sol',kind:'element',role:'solution',content:'앱'}],edges:['s1','s2','v','x'].map(to=>({from:'sol',to})),alts:[{from:'s1',to:'v',alt:true}]};
+ assert.deepEqual(relate(['s1','s2','v','x'],model),[{kind:'-',items:[{kind:'+',items:['s1','s2']},'v']},'x']);
+ const layout=schemaLayout(model);
+ assert.deepEqual(layout.boxes.map(b=>b.kind||'box'),['box','+','-'],'the 해결법 box is drawn first, then the relation boxes');
+ const [plus,minus]=layout.boxes.slice(1),inside=(b,id)=>{const p=layout.positions.get(id);return p.x>=b.x&&p.x+p.width<=b.x+b.width&&p.y>=b.y&&p.y+p.height<=b.y+b.height;};
+ assert.ok(inside(plus,'s1')&&inside(plus,'s2')&&!inside(plus,'v'));assert.ok(inside(minus,'s1')&&inside(minus,'v')&&!inside(minus,'x'));
 });
 test('an empty schema slot is filled from the node it hangs on',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};

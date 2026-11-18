@@ -287,7 +287,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const roleLabel=role=>FORM_ITEMS.find(item=>item.id===role)?.label||NODE_TYPES.nodes[role]?.label||role;
   // While adding, the nodes to be written sit on the map half-transparent with their links; nothing is saved until 추가하기.
   // The idea tab's map with an empty card for each slot nothing fills (project-schema.mjs); the wrap-up preview shows only what is there.
-  function schemaGraph(){const g=ideasGraph();return projectTab==='ideas'&&!meetingConfirming?withSlots(g):g;}
+  // Alternatives a meeting record kept among nodes now on the map always reach the schema, whether or not 제외와 대안 보기 is on.
+  function schemaGraph(){const g=ideasGraph();if(projectTab!=='ideas'||meetingConfirming)return g;const ids=new Set(g.nodes.map(n=>n.id)),alts=[...(g.alts||[])];
+    for(const m of opening?.history||[])for(const set of m.nodified?.alternatives||[]){const on=set.nodes.map(x=>x.id).filter(id=>id&&ids.has(id));for(let i=1;i<on.length;i++)alts.push({from:on[i-1],to:on[i],alt:true});}
+    return withSlots({...g,alts});}
   function ideasGraph(){
     // Judgments picked from a record (D234) show on the wrap-up map as dashed previews, built the way meetings.finish saves them.
     const picks=meetingConfirming&&nodifyPicks(project.id),gapSet=new Set(picks?(picks.result.clusters||[]).flatMap(c=>(c.anchors||[]).filter(a=>a.fill&&picks.anchors[c.id]===a.mapId).map(a=>a.mapId)):[]),added=picks&&nodifyAdditions(picks.result,picks.picks,(kind,id)=>(kind==='memo'?'memo:nodify-':'nodify:')+id,picks.anchors,picks.links,gapSet);
