@@ -1741,3 +1741,9 @@ test('the 논의 deck lists every candidate without a recommendation view and ca
  assert.match(html,/data-workspace-action="meeting-start">\s*안건 없이 회의 시작하기/);
  assert.doesNotMatch(renderAgendaDeck({cards,owner:true,editing:true,opening:{},t:x=>x,esc:String,icon:()=>''}),/안건 없이 회의 시작하기/,'not while changing the agendas of a started meeting');
 });
+test('a new card never lands on a card the team placed, whatever order they come in',async()=>{
+ const {layoutOpeningGraph}=await import('../public/workspace-graph.mjs');
+ const {positions}=layoutOpeningGraph({nodes:[{id:'new',kind:'future-discussion'},{id:'moved',kind:'element',role:'feature'}],edges:[]},{moved:{x:44,y:44}});
+ const a=positions.get('new'),b=positions.get('moved');assert.deepEqual([b.x,b.y],[44,44]);
+ assert.ok(!(a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height),'cards overlap');
+});
