@@ -413,3 +413,17 @@ test('rule-guided solutions hang judgments under a 해결법 in the record and r
   const clusters = solutionAnchors([{id: 'c1', top: 'n5', anchors: [{mapId: 'x', score: 0.8}, {mapId: 'm2', score: 0.3}]}, {id: 'c2', top: 'n1', anchors: []}], of, new Set(earlier.map(e => e.id)));
   assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['m2', 'x']);assert.deepEqual(clusters[1].anchors, []);
 });
+
+test('a finished run keeps the 대안 sets the grouping found, so the wrap-up can ask about them', async () => {
+  const {handleNodify} = await import('../functions/nodify-handler.mjs');
+  const pid = 'b'.repeat(32), text = '아이디어: 소리로 알린다. 아니면 진동으로 알린다.', saved = {};
+  const runDoc = id => ({create: async v => {saved[id] = v;}, set: async v => {saved[id] = v;}, update: async v => {saved[id] = {...saved[id], ...v};}, get: async () => ({exists: !!saved[id], data: () => saved[id]})});
+  const project = {memberIds: ['u1'], projectType: 'problem-solving'};
+  const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => project}), collection: () => ({doc: runDoc})})}), doc: path => ({path}), getAll: async () => [{data: () => ({name: '팀원'})}]};
+  const deps = {v8d: async () => async () => ({nodes: [{nid: 'a', type: '기능', summary: '소리 알림', text: '소리로 알린다'}, {nid: 'b', type: '기능', summary: '진동 알림', text: '진동으로 알린다'}], links: [], materials: []}),
+    v8dGroup: async () => async nodes => ({groups: [], sets: [{ids: nodes.map(n => n.id), kind: '대안', topic: '알림 방식'}]}),
+    judge: () => async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(k => [k, 0]))}), detectNames: async () => []};
+  const out = await handleNodify({auth: {uid: 'u1'}, data: {action: 'nodify.run', expectedUid: 'u1', input: {projectId: pid, text, engine: 'gemini'}}}, db, deps);
+  assert.equal(out.run.status, 'done');
+  assert.deepEqual(out.run.result.sets?.map(s => [s.kind, s.nodes.length]), [['alt', 2]]);
+});
