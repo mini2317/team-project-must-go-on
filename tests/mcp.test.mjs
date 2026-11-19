@@ -152,7 +152,12 @@ test('the permanent log keeps map-log entries past the 300 kept on the project, 
 
 // GitHub 연동 2단계 (D293): a signed merged-PR webhook raises the decisions it names to 병합 확인.
 import {createHmac} from 'node:crypto';
-import {githubAction,githubWebhook,decisionIds} from '../functions/github.mjs';
+import {githubAction,githubWebhook,decisionIds,signed} from '../functions/github.mjs';
+test("GitHub's documented webhook example verifies, and a changed body or secret does not",()=>{
+  const h='sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17';
+  assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World!'),h),true);
+  assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World?'),h),false);assert.equal(signed('other',Buffer.from('Hello, World!'),h),false);assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World!'),''),false);
+});
 test('a merged PR confirms the decisions on its 결정 line; bad signatures, unmerged PRs and non-owners are refused',async()=>{
   assert.deepEqual(decisionIds('고친 것\n결정: [added:f] [added:t]\n- 결정: [added:s]\n본문 [added:x]'),['added:f','added:t','added:s']);
   const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),mapImplemented:{'added:t':[{summary:'AI가 구현',url:'https://github.com/o/r/pull/7',at:1}]}}});
