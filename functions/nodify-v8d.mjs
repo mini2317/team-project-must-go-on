@@ -5,6 +5,8 @@
 // result the wrap-up already reads: 채택 -> 확정, 제외 -> 버림, the old side of a revision -> 바뀜, 보류 -> 다시 이야기할 것.
 // Model: flash-lite (2026-11-15, user: flash costs too much). Dev check (flash) on 15 Opus v8 documents (output/nodify/results/gemini-v8d-{short,long,long-fewshot}.json): node F1 0.67 short, 0.43 long; few-shot was worse.
 import PROMPTS from './nodify-prompts.json' with {type:'json'};
+import {at,locate} from './nodify-map.mjs';
+export {locate};
 export const V8D_MODEL='gemini-3.5-flash-lite';
 export const V8D_TYPES=['대상 사용자','해결할 문제','기존과 다른 점','기대효과','범위','확인 방법','확인 결과','해결법','기능','화면과 흐름','데이터','처리 방식','기술','지킬 조건','개발 중 이슈'];
 const S=(p,r)=>({type:'OBJECT',properties:p,required:r}),STR={type:'STRING'},INT={type:'INTEGER'},LINK=S({from:STR,to:STR,evidence:STR,evidence_occurrence:INT},['from','to']);
@@ -34,17 +36,6 @@ export const v8dGrouper=opt=>{const ask=gemini(opt,PROMPTS.v8dGroup,V8D_GROUP_SC
   return nodes=>ask(JSON.stringify({nodes:nodes.map(n=>({id:n.id,type:n.type,summary:n.text}))}));};
 
 
-const at=(text,s,occ=1)=>{if(typeof s!=='string'||!s.trim())return -1;let a=-1;for(let i=0;i<Math.max(1,occ|0);i++){a=text.indexOf(s,a+1);if(a<0)return -1;}return a;};
-// A node that spans an item and its sub-items is copied across line breaks and indentation, where models drift on spaces.
-// Exact first; otherwise the same characters with any run of whitespace standing for any other, and the record's own
-// characters are kept (2026-11-15).
-export function locate(text,s,occ=1){
-  const a=at(text,s,occ);if(a>=0)return {start:a,end:a+s.length,text:s};
-  if(typeof s!=='string'||!s.trim())return null;
-  const re=new RegExp(s.trim().split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'g');
-  let m=null;for(let i=0;i<Math.max(1,occ|0);i++){m=re.exec(text);if(!m)return null;}
-  return {start:m.index,end:m.index+m[0].length,text:m[0]};
-}
 // The model's answer, kept only where it holds: node text must be in the record, ids must exist, values must be known.
 export function v8dResult(o,text){
   const nodes=[],ids={};let dropped=0;

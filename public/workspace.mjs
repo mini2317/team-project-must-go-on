@@ -3,7 +3,7 @@ import {isDiscussion} from '../functions/discussion-results.mjs';
 import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
 import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {mapMarkdown} from './map-markdown.mjs';
-import {mountNodify,nodifyPicks,clearNodifyPicks,sourceView} from './nodify-view.mjs';
+import {mountNodify,nodifyPicks,clearNodifyPicks,sourceView,sourceRanges} from './nodify-view.mjs';
 import {coachTour} from './coach-marks.mjs';
 import {nodifyAdditions,resolutions,applyResolutions} from '../functions/nodify-map.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
@@ -610,7 +610,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p><p>${esc(t(selected.question))}</p>${shared&&!!state.user&&card?`<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`:''}${owner&&shared?`<button type="button" class="gap-fill" data-workspace-action="map-fill" data-id="${esc(selected.id)}">${icon('edit')} ${t('이 칸 채우기')}</button>`:''}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:''}`:renderNodeContent(selected,{t,esc,icon,editable:owner&&shared&&!!selected.material,editableEvidence:owner&&shared});
       const judgment='';
       const recorded=(opening.history||[]).some(m=>m.id===selected.meetingId),recordLink=selected.meetingId?`<button type="button" class="node-record-link" data-workspace-action="node-record" data-id="${esc(selected.meetingId)}" data-node-id="${esc(selected.id)}" ${recorded?'':`disabled title="${t('회의를 마치면 기록을 볼 수 있어요.')}"`}>${icon('history')} ${t(recorded?'회의 기록 보기':'진행 중 회의')} ${icon('next')}</button>`:'';
-      const source=selected.uid||recordLink?`<section class="inspector-section inspector-source"><h4>${t('출처')}</h4>${selected.uid?`<dl class="inspector-facts">${row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원')))}</dl>`:''}${selected.source?.reason?.text?`<div class="outcome-reason"><h4>${t('회의에서 남긴 이유')}</h4><article class="markdown-body" data-content-text>${renderMarkdown(selected.source.reason.text)}</article>${selected.source.reason.source?`<small>${t('선택 당시 내용')}</small>`:''}</div>`:''}${recordLink}</section>`:'';
+      // 원문 보기 (2026-11-18): a node added from a meeting record opens that record on the 기록 tab at the place it came from.
+      const sourceMeeting=selected.source?.nodifyRun&&(opening.history||[]).find(m=>m.nodified?.runId===selected.source.nodifyRun),sourceLink=sourceMeeting?`<button type="button" class="node-record-link" data-workspace-action="node-source" data-id="${esc(selected.id)}">${icon('file')} ${t('회의록 원문 보기')} ${icon('next')}</button>`:'';
+      const source=selected.uid||recordLink||sourceLink?`<section class="inspector-section inspector-source"><h4>${t('출처')}</h4>${selected.uid?`<dl class="inspector-facts">${row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원')))}</dl>`:''}${selected.source?.reason?.text?`<div class="outcome-reason"><h4>${t('회의에서 남긴 이유')}</h4><article class="markdown-body" data-content-text>${renderMarkdown(selected.source.reason.text)}</article>${selected.source.reason.source?`<small>${t('선택 당시 내용')}</small>`:''}</div>`:''}${recordLink}${sourceLink}</section>`:'';
       const removal=owner&&shared&&!selected.questionId&&!selected.temporary&&selected.kind!=='question'?`<button class="node-remove" data-workspace-action="map-remove" data-id="${esc(selected.id)}">${icon('trash')} ${t(selected.kind==='memo'?'메모 지우기':'노드 지우기')}</button>${mapRemoving===selected.id?`<dialog class="remove-dialog" data-remove-dialog data-cancel="map-remove-cancel" aria-labelledby="remove-dialog-title"><h3 id="remove-dialog-title">${t(selected.kind==='memo'?'이 메모를 지울까요?':'이 노드를 지울까요?')}</h3>${nodeCard(selected,{t,esc,icon})}<footer><button autofocus data-workspace-action="map-remove-cancel">${t('취소')}</button><button class="danger" data-workspace-action="map-remove-confirm" data-id="${esc(selected.id)}">${t('지우기')}</button></footer></dialog>`:''}`:'';
       const addition=owner&&shared&&addable(selected)?`<div class="node-add-split"><button type="button" class="node-add" data-workspace-action="node-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('노드 추가')}</button><button type="button" class="node-add-more" data-workspace-action="node-add-menu" aria-label="${t('다른 추가 방법')}" aria-haspopup="menu" aria-expanded="${addMenu}">${icon('up')}</button>${addMenu?`<div class="node-add-menu" role="menu"><button type="button" role="menuitem" data-workspace-action="node-add-sibling" data-id="${esc(selected.id)}">${icon('plus')} ${t('같은 연결로 {label} 하나 더',{label:t(selected.label||'제안')})}</button></div>`:''}</div>`:'';
       const links=linkSection(graph.base||graph,selected,!!addition);
@@ -692,6 +694,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const classifyEvidence=(material,targets=[])=>call('evidence.classify',{projectId:project.id,material:{...material,category:undefined},...(targets.length?{targets:targets.map(c=>({label:String(c.label||'').slice(0,60),content:String(c.content||'').slice(0,2000)}))}:{})});
   const saveEvidenceCategory=async material=>{if(!material.sourceId)return;const source=opening?.resources?.find(s=>s.id===material.sourceId);if(!source)throw Error(t('자료를 찾지 못했어요.'));await saveProjectData('sources.save',{sourceId:source.id,expectedRevision:source.revision,material:{...source.material,category:material.category}});};
   async function saveProjectData(action,input){const version=epoch,id=project.id;let result;try{result=await call(action,{projectId:id,...input});}catch(error){throw Error(errorText(error));}if(version!==epoch||project?.id!==id)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));for(const key of ['board','outline','resources','map','dismissedQuestions','qa'])if(result[key]!==undefined)opening[key]=result[key];return result;}
+  // The record a meeting's judgments came from (nodify.get). With a node's text, the places it came from are marked and the
+  // first is scrolled to the middle of the screen; a node whose place is not found gets the whole record and a note.
+  async function openRecordSource(runId,content=null){
+    recordSource={runId,loading:true};renderProject();
+    try{const run=(await call('nodify.get',{projectId:project.id,runId})).run;if(recordSource?.runId!==runId)return;const focus=content===null?null:sourceRanges(run,content);
+      recordSource={runId,html:(focus&&!focus.length?`<p class="muted" role="status">${t('이 노드가 나온 곳을 원문에서 찾지 못했어요.')}</p>`:'')+sourceView(run,{t,esc,focus})};}
+    catch(error){if(recordSource?.runId===runId)recordSource={runId,error:error?.message||t('불러오지 못했어요.')};}
+    renderProject();if(content!==null)app.querySelector('.is-source-focus')?.scrollIntoView?.({block:'center',behavior:'smooth'});
+  }
   function renderRecords(){return renderHistory({mapLog:opening?.map?.log||[],nodes:opening?sharedGraph(opening,project.projectType).nodes:[],history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,preview:recordPreview,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?sharedGraph(opening,project.projectType):null,recordSource});}
   function syncLiveProject(){
     if(!project||!state.user||!opening)return;const key=project.id+':'+state.user.uid;
@@ -1169,10 +1180,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='history-preview'){recordPreview=!recordPreview;renderProject();return;}
     // The meeting record a meeting's judgments came from, read when someone opens it (empty id closes it).
     if(action==='history-source'){const runId=button.dataset.id;if(!runId){recordSource=null;renderProject();return;}if(!/^[a-f\d]{24}$/.test(runId))return;
-      recordSource={runId,loading:true};renderProject();
-      try{const run=(await call('nodify.get',{projectId:project.id,runId})).run;if(recordSource?.runId===runId)recordSource={runId,html:sourceView(run,{t,esc})};}
-      catch(error){if(recordSource?.runId===runId)recordSource={runId,error:error?.message||t('불러오지 못했어요.')};}
-      renderProject();return;}
+      await openRecordSource(runId);return;}
     if(action==='history-view'){if(!['graph','minutes','markdown','timeline'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-notion'){const area=app.querySelector('[data-history-markdown]');if(area)await exportToNotion({kind:'record:'+(recordMeeting||'latest'),markdown:area.value,title:t('회의 기록'),t,esc,icon});return;}
     if(action==='notion-connect'){button.disabled=true;try{await connectNotion();}catch(error){button.disabled=false;message(errorText(error));}return;}
@@ -1388,6 +1396,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(!meetingConfirming&&state.user&&node&&!node.questionId&&!node.temporary&&(graphSelection===id||event.detail>=2)&&(textPress===id||text)){mapEditing=id;graphSelection=id;editCaret=text?caretOffset(text,event)??pressCaret:pressCaret;renderProject();return;}
       graphSelection=graphSelection===id?null:id;memoPlanning=null;addMenu=false;renderProject();return;
     }
+    // Reading only: the record's 회의록 view with the node's place marked and scrolled to (nothing is saved).
+    if(action==='node-source'){endAdding();const node=sharedGraph(opening,project.projectType).nodes.find(n=>n.id===button.dataset.id),runId=node?.source?.nodifyRun,meeting=runId&&(opening.history||[]).find(m=>m.nodified?.runId===runId);if(!meeting)return;
+      recordMeeting=meeting.id;recordSelection=null;recordView='minutes';projectTab='versions';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=versions&meeting=${encodeURIComponent(recordMeeting)}`);
+      await openRecordSource(runId,opening.map?.nodes?.[node.id]?.content??node.originalContent??node.content);return;}
     if(action==='node-record'){
       endAdding();if(!(opening.history||[]).some(m=>m.id===button.dataset.id))return;
       recordMeeting=button.dataset.id;recordSelection=button.dataset.nodeId||null;recordView=recordSelection?'graph':'minutes';projectTab='versions';

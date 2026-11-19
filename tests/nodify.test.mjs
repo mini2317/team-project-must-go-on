@@ -427,3 +427,17 @@ test('a finished run keeps the 대안 sets the grouping found, so the wrap-up ca
   assert.equal(out.run.status, 'done');
   assert.deepEqual(out.run.result.sets?.map(s => [s.kind, s.nodes.length]), [['alt', 2]]);
 });
+
+test('원문 보기 finds a map node in its masked record and marks only its places', async () => {
+  const {sourceRanges,sourceView} = await import('../public/nodify-view.mjs');
+  const text = '[PERSON_A]: 알림을 줄이자.\n\n다른 말.\n\n[PERSON_A]: 요약은   주간으로.';
+  const run = {text, anonymized: {'[PERSON_A]': '김민수'}, result: {nodes: [
+    {id: 'n1', type: '해결법', text: '[PERSON_A]가 알림을 줄인다', quote: '알림을 줄이자.', start: 12, end: 20},
+    {id: 'n2', type: '기능', text: '주간 요약', blocks: [{quote: '알림을 줄이자.'}, {quote: '요약은 주간으로.'}]}]}};
+  assert.deepEqual(sourceRanges(run, '김민수가  알림을 줄인다'), [{start: 12, end: 20, label: '해결법'}]);
+  const two = sourceRanges(run, '주간 요약');
+  assert.equal(two.length, 2); assert.equal(text.slice(two[1].start, two[1].end), '요약은   주간으로.');
+  assert.deepEqual(sourceRanges(run, '맵에서 직접 쓴 글'), []);
+  const html = sourceView(run, {t: x => x, esc: x => x, focus: two});
+  assert.equal(html.match(/is-source-focus/g).length, 2); assert.match(html, /김민수/); assert.doesNotMatch(html, /PERSON_A/);
+});
