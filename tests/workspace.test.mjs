@@ -1752,7 +1752,7 @@ test('a new card never lands on a card the team placed, whatever order they come
 test('the AI 작업 tab shows the summary, own connections and a confirm card per open proposal',async()=>{
  const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}]};
  const f=await projectFixture({question:'질문',answers:[],work});await f.click('project-tab','ai');
- assert.match(f.app.innerHTML,/<strong>1<\/strong><span>확인 대기.*<strong>1<\/strong><span>구현됨.*<strong>0<\/strong><span>충돌/);assert.match(f.app.innerHTML,/연결 1개/);assert.doesNotMatch(f.app.innerHTML,/내 Claude/,'connection details wait in the dialog');assert.match(f.app.innerHTML,/지금 맵에 없는 결정/,'a decision missing from the map stays plain text');await f.click('ai-filter');assert.match(f.app.innerHTML,/확인할 작업/);await f.click('ai-filter');assert.match(f.app.innerHTML,/올라온 작업/);await f.click('ai-setup',undefined,'claude');assert.match(f.app.innerHTML,/class="source-editor ai-setup-dialog"[\s\S]*내 Claude/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
+ assert.match(f.app.innerHTML,/<strong>1<\/strong><span>확인 대기.*<strong>1<\/strong><span>구현됨.*<strong>0<\/strong><span>충돌/);assert.match(f.app.innerHTML,/연결 1개/);assert.doesNotMatch(f.app.innerHTML,/내 Claude/,'connection details wait in the dialog');assert.match(f.app.innerHTML,/지금 맵에 없는 결정/,'a decision missing from the map stays plain text');await f.click('ai-filter');assert.match(f.app.innerHTML,/확인할 작업/);await f.click('ai-filter');assert.match(f.app.innerHTML,/올라온 작업/);await f.click('ai-setup',undefined,'tools');assert.match(f.app.innerHTML,/class="source-editor ai-setup-dialog"[\s\S]*내 Claude/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
  assert.match(f.app.innerHTML,/data-workspace-action="work-decide" data-id="a{24}\|1\|adopt"/);assert.doesNotMatch(f.app.innerHTML,/data-id="a{24}\|0\|adopt"/,'implements needs no choice');
 });
 test('a node shows the AI work that implemented it, with its link',async()=>{
@@ -1769,10 +1769,15 @@ test('an MCP sign-in request shows the consent page; approving sends the person 
  await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'p'.repeat(32),write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
  assert.equal(JSON.stringify(seen.at(-1)),JSON.stringify({requestId:rid,projectId:'p'.repeat(32),write:true}));assert.equal(f.destinations.at(-1),'http://localhost:7777/cb?code=x');
 });
-test('with no connection yet, the AI 작업 tab leads with the one-line setup for the team repository',async()=>{
+test('the AI 작업 tab offers one connection entry with Claude Code, Codex and Antigravity setup',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],conflicts:{},summary:{},tokens:[]}});await f.click('project-tab','ai');
- assert.equal((f.app.innerHTML.match(/class="primary"[^>]*data-workspace-action="ai-setup"/g)||[]).length,1,'with no connection, one primary action: connect Claude Code');assert.match(f.app.innerHTML,/class="primary" data-workspace-action="ai-setup" data-id="claude">Claude Code 연결하기/);assert.doesNotMatch(f.app.innerHTML,/claude mcp add/,'no commands on the page itself');
- await f.click('ai-setup',undefined,'claude');const html=f.app.innerHTML;
+ assert.equal((f.app.innerHTML.match(/class="primary"[^>]*data-workspace-action="ai-setup"/g)||[]).length,1,'with no connection, one primary action to choose a tool');assert.match(f.app.innerHTML,/class="primary" data-workspace-action="ai-setup" data-id="tools">AI 도구 연결하기/);assert.doesNotMatch(f.app.innerHTML,/claude mcp add/,'no commands on the page itself');
+ await f.click('ai-setup',undefined,'tools');const html=f.app.innerHTML;
+ assert.equal((html.match(/<details class="ai-setup-option" name="ai-client-options">/g)||[]).length,4);
+ for(const name of ['Claude Code','Codex','Antigravity','다른 AI 도구'])assert.ok(html.includes(`<summary><strong>${name}</strong>`));
+ assert.match(html,/codex mcp add tmgo --url https:\/\/team-project-must-go-on.web.app\/mcp/);
+ assert.match(html,/codex mcp login tmgo/);
+ assert.match(html,/"serverUrl": "https:\/\/team-project-must-go-on.web.app\/mcp"/);
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);assert.ok(html.indexOf('ai-prompt')<html.indexOf('setup.sh'),'the prompt comes before the shell commands');assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
 });
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
@@ -1783,7 +1788,7 @@ test('other AI tools copy the server address first and receive a one-time author
  await f.submitProject('mcp-token-create',{label:'Cursor'});
  const request=f.inputs.find(x=>x.action==='mcp.tokens');
  assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);
- assert.match(f.app.innerHTML,/<details class="ai-token-options" open>[\s\S]*data-value="Bearer tmgo_fixture"/);
+ assert.match(f.app.innerHTML,/<details class="ai-setup-option" name="ai-client-options" open><summary><strong>다른 AI 도구<\/strong>[\s\S]*<details class="ai-token-options" open>[\s\S]*data-value="Bearer tmgo_fixture"/);
  assert.match(f.app.innerHTML,/<summary>GitHub Actions<\/summary>[^]*data-value="tmgo_fixture">.*토큰만 복사/);
  await f.click('ai-setup-close');await f.click('ai-setup',undefined,'tools');
  assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/);
@@ -1797,7 +1802,7 @@ test('GitHub setup leads with merged PRs, distinguishes credential issuance and 
  }});
  await f.click('project-tab','ai');await f.click('ai-setup',undefined,'github');
  assert.match(f.app.innerHTML,/<h4>병합된 PR 기록하기<\/h4>[\s\S]*data-op="create"[\s\S]*<h4>선택 기능<\/h4>/);
- assert.equal((f.app.innerHTML.match(/<details class="github-option" name="github-options">/g)||[]).length,4);
+ assert.equal((f.app.innerHTML.match(/<details class="ai-setup-option" name="github-options">/g)||[]).length,4);
  await f.click('github-hook',undefined,undefined,{op:'create'});
  assert.match(f.app.innerHTML,/Payload URL[\s\S]*https:\/\/example.test\/hook[\s\S]*Secret[\s\S]*fixture-only/);
  await f.click('ai-setup-close');await f.click('ai-setup',undefined,'github');
