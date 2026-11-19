@@ -2653,3 +2653,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .meeting-ai-compare>.is-proposed>small{color:#b45309}
 .meeting-ai-from{display:grid;gap:2px;font-size:12px!important;color:#4c5870}.meeting-ai-from small{color:var(--muted)}.meeting-ai-from a{color:var(--accent);word-break:break-all}
 .meeting-ai-compare .work-actions{margin-top:0}.meeting-ai-compare .work-actions button{padding:6px 10px;font-size:13px}
+.ai-prompt{position:relative;margin-top:10px}.ai-prompt pre{margin:0;padding:12px 14px 12px;border:1px solid var(--line);border-radius:8px;background:#f8f9fc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.ai-prompt button{margin-top:8px;display:flex;gap:6px}
+.ai-shell{margin-top:12px}.ai-shell summary{cursor:pointer;font-size:13px;color:#4c5870}

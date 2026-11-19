@@ -1771,7 +1771,7 @@ test('an MCP sign-in request shows the consent page; approving sends the person 
 test('with no connection yet, the AI 작업 tab leads with the one-line setup for the team repository',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],conflicts:{},summary:{},tokens:[]}});await f.click('project-tab','ai');
  const html=f.app.innerHTML;assert.ok(html.indexOf('ai-setup')<html.indexOf('ai-records'),'setup comes first');
- assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
+ assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);assert.ok(html.indexOf('ai-prompt')<html.indexOf('setup.sh'),'the prompt comes before the shell commands');assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
 });
 test('the meeting room lists AI 작업 proposals under 정할 것; picking one shows the decision now beside the proposal and the choices',async()=>{
  const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};

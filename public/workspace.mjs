@@ -294,8 +294,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const tokenRow=k=>`<li><span class="ai-connection-dot" aria-hidden="true"></span><div><strong>${esc(k.label)}</strong><small>${t(k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}</small></div><button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button></li>`;
     const fresh=mcpNewToken?`<div class="mcp-new-token"><p>${t('이 토큰은 지금 한 번만 보여요. 안전한 곳에 붙여 두세요.')}</p>${copy('연결 명령',`claude mcp add --transport http tmgo ${MCP_URL} --header "Authorization: Bearer ${mcpNewToken}"`)}</div>`:'';
     const SETUP=MCP_URL.replace(/\/mcp$/,'');
-    const steps=[['팀 저장소 폴더에서 한 줄 실행',`<p>${t('MCP 연결과 Claude Code 스킬을 이 폴더에 세팅해요. AI가 작업 전에 팀 결정을 읽고, 마치면 이 탭에 올리게 돼요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copy('macOS, Linux 명령',`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copy('Windows 명령',`irm ${SETUP}/setup.ps1 | iex`)}`],
-      ['Claude Code를 열고 로그인',`<p>${t('tmgo 서버를 쓸지 물으면 허용하고, /mcp에서 tmgo를 골라 로그인해요. 브라우저에서 이 프로젝트를 고르면 연결돼요.')}</p>`],
+    // Setup is one prompt for Claude Code (D281): it adds the MCP server, the team-decisions skill and the AGENTS.md note, then
+    // asks before committing. The shell scripts stay for people who would rather run it themselves.
+    const prompt=[t('이 저장소에 "팀플은 계속되어야 한다" AI 연결을 세팅해 줘. 파일 내용은 직접 쓰지 말고 아래 명령으로 내려받은 그대로 둬. Windows면 같은 일을 PowerShell로 해 줘.'),
+      `1. ${t('MCP 서버 추가 (이미 있으면 그대로 둬)')}: claude mcp add --transport http --scope project tmgo ${MCP_URL}`,
+      `2. ${t('스킬 설치')}: mkdir -p .claude/skills/team-decisions && curl -fsSL ${SETUP}/tmgo-skill.md -o .claude/skills/team-decisions/SKILL.md`,
+      `3. ${t('AGENTS.md 안내 (한 번만)')}: grep -q tmgo:start AGENTS.md 2>/dev/null || curl -fsSL ${SETUP}/tmgo-agents.md >> AGENTS.md`,
+      `4. ${t('바꾼 파일을 알려 주고, .mcp.json, .claude/skills/team-decisions, AGENTS.md 를 커밋할지 나에게 물어봐')}`,
+      `5. ${t('마지막으로 내가 할 일을 알려 줘: Claude Code를 다시 시작해 tmgo 서버를 허용하고, /mcp 에서 tmgo 를 골라 브라우저로 로그인한 뒤 프로젝트를 고른다')}`].join('\n');
+    const steps=[['Claude Code에 붙여 넣기',`<p>${t('팀 저장소 폴더에서 Claude Code를 열고 이 프롬프트를 붙여 넣으면 MCP 연결과 스킬을 세팅해 줘요.')}</p><div class="ai-prompt"><pre>${esc(prompt)}</pre><button type="button" data-workspace-action="copy-code" data-value="${esc(prompt)}"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button></div><details class="ai-shell"><summary>${t('터미널에서 직접 하기')}</summary><p class="ai-setup-os">macOS, Linux</p>${copy('macOS, Linux 명령',`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copy('Windows 명령',`irm ${SETUP}/setup.ps1 | iex`)}</details>`],
+      ['다시 시작하고 로그인',`<p>${t('Claude Code를 다시 열면 tmgo 서버를 쓸지 물어요. 허용하고, /mcp에서 tmgo를 골라 로그인해요. 브라우저에서 이 프로젝트를 고르면 연결돼요.')}</p>`],
       ['세팅 파일 커밋',`<p>${t('.mcp.json, .claude/skills, AGENTS.md를 커밋하면 팀원은 로그인만 하면 돼요.')}</p>`],
       ['평소처럼 일 시키기',`<p>${t('예: "로그인 화면 만들어 줘". AI가 관련 결정을 먼저 읽고 따르며, 끝나면 한 일을 이 탭에 제안으로 올려요.')}</p>`]];
     const other=`<details class="ai-other"><summary>${t('다른 AI 도구')}</summary><p>${t('MCP를 지원하는 도구에 이 주소를 넣고 로그인해요.')}</p>${copy('MCP 주소',MCP_URL)}<p>${t('로그인을 지원하지 않는 도구는 토큰을 만들어 Authorization 헤더에 넣어요.')}</p><div class="ai-connect-form"><input data-mcp-label maxlength="40" placeholder="${t('연결 이름 (예: 내 Cursor)')}" aria-label="${t('연결 이름')}"><label><input type="checkbox" data-mcp-write checked> ${t('작업 올리기 허용')}</label><button type="button" data-workspace-action="mcp-token-create">${t('토큰 만들기')}</button></div>${fresh}</details>`;
