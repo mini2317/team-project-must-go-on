@@ -73,7 +73,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const workspaceId=params.get('workspace');
   // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
   const COACH_TOURS=Object.fromEntries(Object.entries({
-    project:[['nav:has(> .nav-primary)','왼쪽 탭','',[['논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['일정','마감과 목표를 넣으면 다음 논의를 추천해요.'],['슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['자료실','팀이 모은 자료를 한곳에 둬요.'],['기록','지난 회의에서 정한 것을 다시 봐요.'],['설정','팀원을 초대하고 프로젝트를 관리해요.']]]],
+    project:[['nav:has(> .nav-primary)','왼쪽 탭','',[['논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['일정','마감과 목표를 넣으면 다음 논의를 추천해요.'],['슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['자료실','팀이 모은 자료를 한곳에 둬요.'],['AI 작업','팀원 AI가 결정을 읽고 한 일이 제안으로 올라와요.'],['기록','지난 회의에서 정한 것을 다시 봐요.'],['설정','팀원을 초대하고 프로젝트를 관리해요.']]]],
     // The choices the first field feedback found unclear (2026-11-11): what 필수/권장/제외 do, whether 권장 is enough, and
     // which start button fits.
     scope:[['.scope-mode-guide','필수, 권장, 제외','',[['필수','팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.'],['권장','비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.'],['제외','이번에는 묻지 않아요.']]]],
@@ -261,7 +261,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   // MCP 로그인 연결 (mcp-oauth.mjs): an MCP client asked to connect; the person picks one project and approves or declines.
   function renderMcpConsent(preview){
-    paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent"><h2>${t('{client}을 연결할까요?',{client:esc(preview.client)})}</h2><p>${t('연결하면 이 AI가 고른 프로젝트의 지금 유효한 결정을 읽어요. 올린 작업은 팀이 AI 작업 탭에서 확인하기 전까지 제안이에요.')}</p><p><small>${t('돌아갈 곳: {host}',{host:esc(preview.redirectHost)})}</small></p>${projects.length?`<form data-workspace-form="mcp-approve"><label for="mcp-project">${t('프로젝트')}</label><select id="mcp-project" name="projectId">${projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${preview.write?`<label><input type="checkbox" name="write" checked> ${t('작업 올리기 허용')}</label>`:''}<button type="submit" class="primary full">${t('연결하기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:`<p>${t('먼저 프로젝트에 참여해 주세요.')}</p>`}<div class="invite-secondary"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button></div></section>`);
+    paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent"><h2>${t('{client} 연결을 허용할까요?',{client:esc(preview.client)})}</h2><p>${t('연결하면 이 AI가 고른 프로젝트의 지금 유효한 결정을 읽어요. 올린 작업은 팀이 AI 작업 탭에서 확인하기 전까지 제안이에요.')}</p><p class="mcp-return">${t('돌아갈 곳: {host}',{host:esc(preview.redirectHost)})}</p>${projects.length?`<form data-workspace-form="mcp-approve"><label for="mcp-project">${t('연결할 프로젝트')}</label><select id="mcp-project" name="projectId">${projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}<button type="submit" class="primary full">${t('연결하기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:`<p>${t('먼저 프로젝트에 참여해 주세요.')}</p>`}<div class="invite-secondary"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button></div></section>`);
   }
   // AI 작업 (mcp-work.mjs, wiki/mcp-design.md): what teammates' AI agents did with the team's decisions, the proposals that wait
   // for the team, and the person's own MCP connections. Every choice here goes through Functions (work.decide, mcp.tokens).
@@ -595,7 +595,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const content=['materials','board','outline','questions'].includes(projectTab)?`${projectTab==='board'?'<div data-goal-planner></div>':''}<div data-project-data></div>`:projectTab==='ideas'?renderIdeas():projectTab==='versions'?renderRecords():projectTab==='ai'?renderAiWork():projectTab==='settings'?renderProjectSettings():projectTab==='sessions'?renderDiscussion():`<section class="project-empty-view"><h2>${t(label)}</h2><div class="project-empty-content">${icon(symbol)}<h3>${t(emptyText[projectTab])}</h3></div></section>`;
     const notesAt=meetingNotes?.focused();
     paint(renderProject,project.name,`${content}${materialDialog()}<p class="workspace-status" data-workspace-status role="status" hidden></p><dialog id="workspace-dialog"></dialog>`,'project');
-    if(projectTab==='sessions'&&!isDiscussion(opening?.meeting)&&opening?.meeting?.schema!=='problem-selection-v1'&&!planning()&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSession();
+    if(projectTab==='sessions'&&!isDiscussion(opening?.meeting)&&opening?.meeting?.schema!=='problem-selection-v1'&&!planning()&&opening?.phase!=='preparing'&&!editingRequirements&&(project.projectType==='problem-solving'||opening?.schema==='purpose-v1'))bindFirstSessionForms();
     if(projectTab==='sessions'&&!isDiscussion(opening?.meeting)&&opening?.meeting?.phase==='active'&&!meetingPreparing&&!meetingConfirming&&!editingRequirements)mountMeetingCanvas();
     const notesHost=app.querySelector('[data-meeting-notes-host]'),meetingId=opening?.meeting?.phase==='active'?opening.meeting.id:null;
     if(meetingNotes&&(!notesHost||meetingNotes.meetingId!==meetingId)){meetingNotes.dispose();meetingNotes=null;}
@@ -739,6 +739,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(activeAgendas().length>1){const slots=agendaSlots(),slot=slots.find(s=>s.agenda.id===activeAgenda()?.id)||slots[0];firstDraft=slot.draft;selectedProposal=slot.id;formControllers.push(bindForm(app.querySelector(`[data-first-session][data-proposal="${slot.id}"]`),slot.id,slot.agenda,slot.draft,false));return;}
     ensureFirstDraft();formControllers.push(bindForm(app.querySelector('[data-first-session]'),selectedProposal,activeAgenda(),firstDraft,true));
   }
+  // No form on screen (a meeting is running in the 논의 tab) binds nothing; keep only real controllers so checks like
+  // the live refresh's dirty() never meet an empty slot.
+  const bindFirstSessionForms=()=>{bindFirstSession();formControllers=formControllers.filter(Boolean);};
   // A shared preparation counts as one answer, a mind map as one per idea (the same keys the server starts a meeting with).
   const sharedEntries=answer=>(answer.preparation.ideas?answer.preparation.ideas.map(i=>({proposalId:`${answer.proposalId}-${i.id}`,stage:i.preparation.stage})):[{proposalId:answer.proposalId,stage:answer.preparation.stage}]).map(p=>({uid:'team',shared:true,...p,...(answer.agendaId?{agendaId:answer.agendaId}:{}),revision:answer.revision}));
   // Adds a related material to an idea of the shared mind map; it is saved with the idea (D225).

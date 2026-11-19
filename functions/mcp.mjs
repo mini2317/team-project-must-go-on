@@ -49,7 +49,7 @@ export async function mcpCall(msg,ctx){
           const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
-          return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:`새 ${i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
+          return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
       }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
       throw Object.assign(Error('없는 도구예요.'),{code:-32602});}
     default:throw Object.assign(Error('지원하지 않는 메서드예요.'),{code:-32601});

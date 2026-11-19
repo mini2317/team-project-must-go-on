@@ -36,7 +36,9 @@ export function workItems(input,current){
 export function conflicts(records){
   const groups={};
   for(const w of records)(w.items||[]).forEach((it,index)=>{if(it.status!=='open')return;
-    const key=it.type==='claim'&&['changes','replaces'].includes(it.relation)?`d:${it.decision}`:it.type==='new'?`s:${it.solution}:${it.kind}`:null;
+    // Only different rewrites of one decision clash. New judgments of one kind under a 해결법 can all hold together
+    // (several 기능 are normal), so they are not conflicts (found testing on the live service, 2026-11-19).
+    const key=it.type==='claim'&&['changes','replaces'].includes(it.relation)?`d:${it.decision}`:null;
     if(key)(groups[key]??=[]).push({workId:w.id,index,text:it.text});});
   return Object.fromEntries(Object.entries(groups).filter(([,g])=>new Set(g.map(x=>x.text)).size>1));
 }

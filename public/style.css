@@ -2640,7 +2640,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.work-state{color:var(--muted);font-size:13px!important}
 .ai-empty{color:var(--muted);font-size:14px;margin:0}
 .ai-work-marks{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ai-work-marks p{margin:0}.ai-work-marks a{font-size:12px;color:var(--accent);word-break:break-all}
-.mcp-consent select{width:100%;margin:8px 0 14px}.mcp-consent label:has(input[type=checkbox]){display:flex;gap:8px;align-items:center;margin-bottom:16px;font-size:14px}
+.mcp-consent .mcp-return{font-size:13px;color:var(--muted);margin:6px 0 22px}.mcp-consent select{width:100%;margin:8px 0 14px}.mcp-consent .mcp-write{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;margin:0 0 18px;font-size:14px;font-weight:400}.mcp-consent .mcp-write input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent)}
 @media(max-width:900px){.ai-work{grid-template-columns:minmax(0,1fr)}}
 /* 회의실의 정할 것 (D279): agendas, then AI 작업 proposals with the decision now beside the proposal. */
 .meeting-list-head{font-size:12px;font-weight:650;color:var(--muted);margin:0 0 2px 10px;letter-spacing:.2px}
@@ -2656,3 +2656,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-prompt{position:relative;margin-top:10px}.ai-prompt pre{margin:0;padding:12px 14px 12px;border:1px solid var(--line);border-radius:8px;background:#f8f9fc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .ai-prompt button{margin-top:8px;display:flex;gap:6px}
 .ai-shell{margin-top:12px}.ai-shell summary{cursor:pointer;font-size:13px;color:#4c5870}
+@media(max-width:850px){.meeting-workspace .meeting-tabs>.meeting-list-head,.meeting-workspace .meeting-tabs>.meeting-ai{grid-column:1/-1}}

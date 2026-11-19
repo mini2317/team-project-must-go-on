@@ -37,6 +37,7 @@ test('a submission keeps known decisions and kinds only; conflicts group differe
   assert.deepEqual(items.map(i=>[i.type,i.status]),[['claim','applied'],['claim','open'],['new','open']]);
   const c=conflicts([{id:'a',items:[{type:'claim',decision:'added:t',relation:'replaces',text:'Google STT',status:'open'}]},{id:'b',items:[{type:'claim',decision:'added:t',relation:'changes',text:'Naver Clova',status:'open'}]}]);
   assert.deepEqual(Object.keys(c),['d:added:t']);
+  assert.deepEqual(conflicts([{id:'a',items:[{type:'new',kind:'feature',solution:'added:s',text:'진동 알림',status:'open'},{type:'new',kind:'feature',solution:'added:s',text:'음성 안내',status:'open'}]}]),{},'two new 기능 under one 해결법 are not a conflict');
 });
 
 test('MCP: a token reads the decisions, submits work as proposals, and the team adopts, refines or sends them to the next meeting', async () => {
