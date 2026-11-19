@@ -98,7 +98,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let mcpNewToken=null,githubHook=null,githubSetup=false,meetingAi=null;
+  let mcpNewToken=null,githubHook=null,githubSetup=null,meetingAi=null;
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
@@ -340,11 +340,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // GitHub (D292, D293): one sheet, two rows. Copilot agent setup opens in place; 병합 확인 shows its state and, for the
     // owner, connect or disconnect. A new webhook's secret shows once, right under its row.
     const hookButton=owner?(w.github?`<button type="button" class="text" data-workspace-action="github-hook" data-op="remove">${t('끊기')}</button>`:`<button type="button" data-workspace-action="github-hook" data-op="create">${t('연결')}</button>`):'';
+    const setupToggle=id=>`<button type="button" class="${githubSetup===id?'is-open':''}" data-workspace-action="github-setup" data-id="${id}" aria-expanded="${githubSetup===id}">${t('설정')}</button>`;
+    // PR 결정 확인 (D294): a workflow in the team repository reads the PR's 결정 line and shows each decision's state in the run summary.
+    const checkCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-pr-check.yml -o .github/workflows/tmgo-decisions.yml`;
+    const checkRow=`<li><span class="github-mark is-check">${icon('pull-request')}</span><div><strong>${t('PR 결정 확인')}</strong><small>${t('PR이 다룬 결정과 아직 논의 중인 질문을 PR에 알려요')}</small></div>${setupToggle('check')}${githubSetup==='check'?`<div class="github-hook-new"><ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 작업 올리기를 끈 읽기 전용 토큰을 만들어요.')}</li><li>${t('저장소 Settings → Secrets and variables → Actions에 비밀값 TMGO_TOKEN을 만들고 토큰을 넣어요.')}</li><li>${t('저장소 폴더에서 이 명령으로 워크플로를 넣고 커밋해요.')}</li></ol>${copy('워크플로 명령',checkCmd)}<p class="github-note">${t('PR을 막지 않고, 실행 요약과 경고로만 알려요.')}</p></div>`:''}</li>`;
     const github=`<section class="ai-sheet ai-github"><h3>${icon('github')}GitHub</h3><ul class="github-rows">
       <li><span class="github-mark is-copilot">${icon('copilot')}</span><div><strong>${t('Copilot 에이전트')}</strong><small>${t('이슈를 맡은 Copilot도 팀 결정을 읽고 따라요')}</small></div>
-        <button type="button" class="${githubSetup?'is-open':''}" data-workspace-action="github-setup" aria-expanded="${githubSetup}">${t('설정')}</button>${githubSetup?`<div class="github-hook-new"><ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 토큰을 만들어요.')}</li><li>${t('저장소 Settings → Environments → copilot에 비밀값 COPILOT_MCP_TMGO_AUTH를 만들고 값에 "Bearer 토큰"을 넣어요.')}</li><li>${t('저장소 Settings → Copilot → Cloud agent의 MCP configuration에 이 JSON을 넣어요.')}</li></ol><div class="ai-prompt"><pre>${esc(copilotJson)}</pre><button type="button" data-workspace-action="copy-code" data-value="${esc(copilotJson)}"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button></div><p class="github-note">${t('AI는 PR 본문에 다룬 결정을 "결정: [id]"로 적어요.')}</p></div>`:''}</li>
+        ${setupToggle('copilot')}${githubSetup==='copilot'?`<div class="github-hook-new"><ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 토큰을 만들어요.')}</li><li>${t('저장소 Settings → Environments → copilot에 비밀값 COPILOT_MCP_TMGO_AUTH를 만들고 값에 "Bearer 토큰"을 넣어요.')}</li><li>${t('저장소 Settings → Copilot → Cloud agent의 MCP configuration에 이 JSON을 넣어요.')}</li></ol><div class="ai-prompt"><pre>${esc(copilotJson)}</pre><button type="button" data-workspace-action="copy-code" data-value="${esc(copilotJson)}"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button></div><p class="github-note">${t('AI는 PR 본문에 다룬 결정을 "결정: [id]"로 적어요.')}</p></div>`:''}</li>
       <li><span class="github-mark is-merge">${icon('merge')}</span><div><strong>${t('병합 확인')}</strong><small>${w.github?`<span class="github-state is-on"></span>${t('연결됨. 병합된 PR이 다룬 결정을 확인해요')}`:`<span class="github-state"></span>${t(owner?'저장소 웹훅을 연결하면 병합된 PR로 구현을 확인해요':'프로젝트 소유자가 연결해요')}`}</small></div>${hookButton}
-        ${githubHook?`<div class="github-hook-new">${hookSteps}${copy('웹훅 주소',githubHook.url)}<p class="github-note">${t('비밀값은 지금 한 번만 보여요.')}</p>${copy('웹훅 비밀값',githubHook.secret)}</div>`:''}</li></ul></section>`;
+        ${githubHook?`<div class="github-hook-new">${hookSteps}${copy('웹훅 주소',githubHook.url)}<p class="github-note">${t('비밀값은 지금 한 번만 보여요.')}</p>${copy('웹훅 비밀값',githubHook.secret)}</div>`:''}</li>${checkRow}</ul></section>`;
     // Setup is one prompt for Claude Code (D281): it adds the MCP server, the team-decisions skill and the AGENTS.md note, then
     // asks before committing. The shell scripts stay for people who would rather run it themselves.
     const prompt=[t('이 저장소에 "팀플은 계속되어야 한다" AI 연결을 세팅해 줘. 파일 내용은 직접 쓰지 말고 아래 명령으로 내려받은 그대로 둬. Windows면 같은 일을 PowerShell로 해 줘.'),
@@ -1205,7 +1209,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='memo-link-cancel'){memoLinking=null;renderProject();return;}
     if(action==='memo-link-target'){const graph=projectTab==='sessions'?meetingGraph(opening.meeting):sharedGraph(opening,project.projectType);if(!memoLinking||!memoParents(graph,memoLinking).some(n=>n.id===button.dataset.id))return;}
     if(['rebuttal-start','rebuttal-edit','rebuttal-cancel'].includes(action)){rebutting=action==='rebuttal-cancel'?null:{nodeId:button.dataset.node||button.dataset.id,id:action==='rebuttal-edit'?button.dataset.id:null};renderProject();app.querySelector('[data-rebuttal-question]')?.focus();return;}
-    if(action==='github-setup'){githubSetup=!githubSetup;renderProject();return;}
+    if(action==='github-setup'){githubSetup=githubSetup===button.dataset.id?null:button.dataset.id;renderProject();return;}
     if(action==='github-hook'){if(busy)return;const op=button.dataset.op;busy=true;
       try{const r=await call('github.hook',{projectId:project.id,op});githubHook=op==='create'?r:null;}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='mcp-token-create'){if(busy)return;const label=app.querySelector('[data-mcp-label]')?.value||'',write=!!app.querySelector('[data-mcp-write]')?.checked;busy=true;

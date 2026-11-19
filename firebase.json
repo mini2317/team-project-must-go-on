@@ -71,7 +71,7 @@
         ]
       },
       {
-        "source": "/@(setup.sh|setup.ps1|tmgo-skill.md|tmgo-agents.md)",
+        "source": "/@(setup.sh|setup.ps1|tmgo-skill.md|tmgo-agents.md|tmgo-pr-check.yml)",
         "headers": [
           {
             "key": "Content-Type",

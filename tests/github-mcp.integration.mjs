@@ -3,6 +3,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
+import {readFileSync,writeFileSync,mkdtempSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
 import {FORM_SCHEMA,formPreparationItems} from '../functions/project-types.mjs';
 const project='demo-teamflow',base=`http://127.0.0.1:5001/${project}/asia-northeast3`;
@@ -39,4 +42,15 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   view=await call(member,'projects.get',{projectId:id});
   const mark=view.opening.map.implemented[decision].at(-1);assert.equal(mark.merged,true);assert.equal(mark.sha,'abc123');assert.equal(view.opening.work.github.connectedAt>0,true);
   const explained=(await rpc(token,'tools/call',{name:'explain',arguments:{decision}})).content[0].text;console.log(explained.slice(0,400));
+  // PR 결정 확인 (D294): run the workflow's own script as GitHub Actions would, against this MCP with a read-only token.
+  const effect=[...context.matchAll(/\[([^\]\s]+:effect:[^\]\s]+)\]/g)][0][1];
+  await call(member,'map.rebuttal',{projectId:id,op:'raise',nodeId:effect,question:'절반이 맞는 목표인가?'});
+  const reader=(await call(member,'mcp.tokens',{projectId:id,op:'create',label:'Actions',write:false})).token;
+  const yml=readFileSync(new URL('../public/tmgo-pr-check.yml',import.meta.url),'utf8'),script=yml.split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
+  const dir=mkdtempSync(tmpdir()+'/tmgo-'),event=dir+'/event.json',summary=dir+'/summary.md';
+  writeFileSync(event,JSON.stringify({pull_request:{body:`고친 것\n결정: [${decision}] [${effect}] [사라진:id]`}}));writeFileSync(summary,'');
+  const log=execFileSync('node',['--input-type=module'],{input:script,env:{...process.env,GITHUB_EVENT_PATH:event,GITHUB_STEP_SUMMARY:summary,TMGO_TOKEN:reader,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});
+  const table=readFileSync(summary,'utf8');console.log(table,log);
+  assert.match(table,/주문이 오래 걸린다 \| 병합 확인/);assert.match(table,/아직 논의 중: 절반이 맞는 목표인가\?/);assert.match(table,/사라진:id.*지금 맵에 없는 결정/);
+  assert.match(log,/::warning title=팀 결정::.*아직 논의 중/);assert.match(log,/::warning title=팀 결정::사라진:id/);
 });

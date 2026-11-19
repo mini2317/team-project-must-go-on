@@ -65,5 +65,6 @@ export function explainDecision(project,id,{archived=[]}={}){
   const touches=e=>e.nodeId===id||e.before?.id===id||e.after?.id===id||(Array.isArray(e.after)&&e.after.some(a=>a.id===id));
   const recent=new Set((project.mapLog||[]).map(e=>e.id)),log=[...archived.filter(e=>!recent.has(e.id)),...(project.mapLog||[])].sort((a,b)=>(a.at||0)-(b.at||0));
   const changes=log.filter(touches).map(e=>({at:e.at,type:e.type,before:e.before?.content||null,after:Array.isArray(e.after)?null:e.after?.content||null}));
-  return {...d,meetings,changes,work:project.mapImplemented?.[id]||[]};
+  // open: questions the team raised on this decision and has not settled (아직 논의 중); the PR check warns on them (D294).
+  return {...d,meetings,changes,work:project.mapImplemented?.[id]||[],open:openItems(project).rebuttals.filter(r=>r.nodeId===id).map(r=>r.question)};
 }
