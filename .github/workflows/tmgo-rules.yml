@@ -1,0 +1,50 @@
+# 팀플은 계속되어야 한다: 회의에서 정한 팀 규칙을 AGENTS.md에 옮기는 PR을 연다(D295).
+# MCP 없이 일하는 AI도 같은 규칙을 읽게 한다. AGENTS.md의 tmgo:rules 블록만 바꾸고, 병합은 사람이 한다.
+# 필요한 것: 저장소 비밀값 TMGO_TOKEN(읽기 전용 토큰), Settings → Actions → General의
+# "Allow GitHub Actions to create and approve pull requests" 켜기.
+name: tmgo 팀 규칙 동기화
+on:
+  schedule:
+    - cron: '17 21 * * *'
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 팀 규칙 블록 만들기
+        id: rules
+        env:
+          TMGO_TOKEN: ${{ secrets.TMGO_TOKEN }}
+          TMGO_MCP: https://team-project-must-go-on.web.app/mcp
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import {readFileSync,writeFileSync,existsSync,appendFileSync} from 'node:fs';
+          const done=v=>{appendFileSync(process.env.GITHUB_OUTPUT||'/dev/null',`changed=${v}\n`);process.exit(0);};
+          if(!process.env.TMGO_TOKEN){console.log('::notice title=팀 규칙::TMGO_TOKEN 비밀값이 없어 건너뛰었어요');done(false);}
+          const r=await fetch(process.env.TMGO_MCP,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${process.env.TMGO_TOKEN}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_context',arguments:{}}})}).then(x=>x.json());
+          const text=r.result?.content?.[0]?.text;if(typeof text!=='string'){console.log(`::warning title=팀 규칙::결정을 읽지 못했어요: ${r.error?.message||'응답 없음'}`);done(false);}
+          const lines=text.split('\n'),at=lines.findIndex(l=>l.startsWith('## 팀 규칙')),rules=[];
+          if(at>=0)for(const l of lines.slice(at+1)){if(!l.startsWith('- '))break;rules.push(l);}
+          const block=['<!-- tmgo:rules:start -->','## 팀 규칙 (팀플은 계속되어야 한다에서 회의로 정함)','','이 블록은 워크플로가 고친다. 바꾸려면 서비스에서 회의로 정한다.','',...(rules.length?rules:['- 아직 정한 팀 규칙이 없다.']),'<!-- tmgo:rules:end -->'].join('\n');
+          const old=existsSync('AGENTS.md')?readFileSync('AGENTS.md','utf8'):'',re=/<!-- tmgo:rules:start -->[\s\S]*?<!-- tmgo:rules:end -->/;
+          const next=re.test(old)?old.replace(re,block):`${old}${old&&!old.endsWith('\n')?'\n':''}\n${block}\n`;
+          if(next===old){console.log('팀 규칙이 그대로예요');done(false);}
+          writeFileSync('AGENTS.md',next);console.log(`팀 규칙 ${rules.length}개를 AGENTS.md에 옮겼어요`);done(true);
+          SCRIPT
+      - name: PR 열기
+        if: steps.rules.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'tmgo-bot'
+          git config user.email 'tmgo-bot@users.noreply.github.com'
+          git switch -C tmgo/team-rules
+          git add AGENTS.md
+          git commit -m '팀 규칙 동기화 (팀플은 계속되어야 한다)'
+          git push -f origin tmgo/team-rules
+          gh pr view tmgo/team-rules --json state -q .state 2>/dev/null | grep -q OPEN || gh pr create --head tmgo/team-rules --title '팀 규칙 동기화' --body '회의에서 정한 팀 규칙을 AGENTS.md의 tmgo:rules 블록에 옮겼어요. 블록 밖은 바꾸지 않았어요. 확인하고 병합해 주세요.'
