@@ -292,7 +292,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function meetingTopicsList(){
     const topics=lobbyTopics();if(!topics.length)return '';
     return `<section class="meeting-ai meeting-topics"><h4>${t('이야기할 주제')} <span>${topics.length}</span></h4>${topics.map(c=>{const key='topic:'+c.id,active=meetingAi===key;
-      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(key)}"${c.targetId?` data-node="${esc(c.targetId)}"`:''}><i class="ai-status" aria-hidden="true"></i><span><strong>${esc(t(c.title))}</strong>${c.source?`<small>${esc(nodeTitle(c.source))}</small>`:''}</span></button>${active?`<div class="meeting-ai-compare"><p>${esc(t(c.question||''))}</p><p class="meeting-ai-from">${t('정한 것과 이유를 회의 문서에 적어요. 마칠 때 맵에 반영해요.')}</p></div>`:''}</div>`;}).join('')}</section>`;
+      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(key)}"${c.targetId?` data-node="${esc(c.targetId)}"`:''}><span><strong>${esc(t(c.title))}</strong>${c.source?`<small>${esc(nodeTitle(c.source))}</small>`:''}</span></button>${active?`<div class="meeting-ai-compare"><p>${esc(t(c.question||''))}</p><p class="meeting-ai-from">${t('정한 것과 이유를 회의 문서에 적어요. 마칠 때 맵에 반영해요.')}</p></div>`:''}</div>`;}).join('')}</section>`;
   }
   function meetingUpkeepList(){
     const cards=upkeepCards();if(!cards.length)return '';
@@ -833,7 +833,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 해결법 고르기 (2026-11-19, user: "해결법 2개다 어쩌구를 왜 아이디어 맵에서 이야기하고 있냐?"): choosing among several
   // 해결법 is a decision, so it is a topic here, not a notice on the map.
   const solutionPick=()=>{const n=sharedGraph(opening,project.projectType).nodes.filter(x=>!x.temporary&&!x.rejectedPreview&&(x.span?.label||x.role)==='solution'&&x.kind!=='memo').length;return n>1&&!Object.keys(opening?.map?.alternatives?.solutions||{}).length?{id:'pick-solution',title:'해결법 고르기',question:t('해결법이 {n}개예요. 어떤 해결법으로 갈지 정해요. 아이디어 맵에서 해결법 카드를 눌러 고를 수 있어요.',{n})}:null;};
-  const lobbyTopics=()=>{const cards=agendaCards(opening,project.projectType),pick=solutionPick();return [...(pick?[pick]:[]),...cards.filter(c=>c.recommended),...cards.filter(c=>!c.recommended)].slice(0,8);};
+  // One row per topic: cards with the same title about the same text (two identical 해결법 on the map) show once.
+  const lobbyTopics=()=>{const cards=agendaCards(opening,project.projectType),pick=solutionPick(),seen=new Set();
+    return [...(pick?[pick]:[]),...cards.filter(c=>c.recommended),...cards.filter(c=>!c.recommended)].filter(c=>{const k=c.title+'|'+nodeTitle(c.source||'');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,8);};
   function renderLobby(){
     const topics=lobbyTopics(),work=openWork(),upkeep=upkeepCards(),last=(opening.history||[])[0];
     const group=(title,n,items)=>n?`<section class="lobby-group"><h3>${t(title)} <span>${n}</span></h3><ul>${items}</ul></section>`:'';

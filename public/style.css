@@ -2701,3 +2701,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .lobby-last{margin:0}.meeting-topics .meeting-ai-item>.ai-status{border-color:var(--accent)}
 @media(max-width:600px){.meeting-lobby>header{flex-direction:column}}
 .lobby-target{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px}
+/* 정할 것 list (D289): compact rows, the target on one line, section names small; no decorative rings. */
+.meeting-tabs .meeting-ai{gap:0;margin-top:6px;padding-top:8px}
+.meeting-tabs>.meeting-list-head+.meeting-ai{border-top:0;margin-top:0;padding-top:0}
+.meeting-tabs .meeting-ai>h4{margin:4px 0 4px 10px}
+.meeting-tabs .meeting-ai .meeting-proposal{margin:0}
+.meeting-tabs .meeting-ai .proposal-tab{padding:7px 10px;gap:8px;font-size:13px;border-radius:6px}
+.meeting-tabs .meeting-ai .proposal-tab>span:not(.sr-only){gap:1px}
+.meeting-tabs .meeting-ai .proposal-tab small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:400;color:var(--muted)}
+.meeting-tabs .meeting-ai .proposal-tab strong{font-weight:600}
+.meeting-tabs .meeting-ai-item>.ai-status{margin-top:4px;width:8px;height:8px}
+.meeting-tabs .meeting-ai-compare{margin:2px 0 8px}
