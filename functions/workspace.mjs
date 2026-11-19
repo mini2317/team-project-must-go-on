@@ -527,6 +527,7 @@ async function executeWorkspace(request,db,services={}) {
           const keep=input.newId!==undefined&&input.from&&input.to&&input.newId!==input.from&&input.newId!==input.to?(retargetable(graph,{from:input.from,to:input.to},'from',input.newId)?'from':retargetable(graph,{from:input.from,to:input.to},'to',input.newId)?'to':null):null;
           if(!edge||!keep)error('invalid-argument','바꿀 연결 대상을 확인해 주세요.');
           const [from,to]=keep==='from'?[edge.from,input.newId]:[input.newId,edge.to];
+          if(graph.edges.some(e=>!e.memo&&e.from===from&&e.to===to))error('invalid-argument','이미 이어져 있는 노드예요.');
           links[key(edge.from,edge.to)]={from:edge.from,to:edge.to,state:'removed',by:uid,at:now};links[key(from,to)]={from,to,state:'added',by:uid,at:now+1};
           entry={type:'link.retarget',before:{from:snapshot(find(edge.from)),to:snapshot(find(edge.to))},after:{from:snapshot(find(from)),to:snapshot(find(to))}};
         }else error('invalid-argument','연결을 바꿀 방법을 확인해 주세요.');
