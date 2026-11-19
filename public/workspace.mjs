@@ -32,6 +32,7 @@ import {meetingMappings,memoParents,cardTargets,addable,linkPlan,nextRoles,previ
 import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards,capacityReview} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
+import {withSlots,owners} from '../functions/project-schema.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
@@ -492,7 +493,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const queued=opening.plan?.choices[card.id]==='queued';return `<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`;
   }
   const meetingBoard=()=>({board:sharedGraph(opening,project.projectType),proposal:meetingProposal});
-  const roleLabel=role=>FORM_ITEMS.find(item=>item.id===role)?.label||role;
+  const roleLabel=role=>FORM_ITEMS.find(item=>item.id===role)?.label||NODE_TYPES.nodes[role]?.label||role;
   // While adding, the nodes to be written sit on the map half-transparent with their links; nothing is saved until 추가하기.
   function ideasGraph(){
     // Judgments picked from a record (D234) show on the wrap-up map as dashed previews, built the way meetings.finish saves them.
@@ -556,6 +557,29 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     el.innerHTML=`${model.nodes.some(n=>!mine(n.id))?`<p class="preview-key">${t('점선 노드가 이번에 준비한 내용이에요. 회의에서 채택하면 이렇게 이어져요.')}</p>`:''}<div class="cloud-map preview-map" data-preview-map data-wrap-map tabindex="0" aria-label="${t('맵 미리보기')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${model.nodes.map(card).join('')}</div></div></div>`;
     mountOpeningGraph(el.querySelector('[data-preview-map]'),model,{},{});
   }
+  // The project-schema layout (PR #120, #121) is merged but off: ?map=schema turns it on until the team decides (D309).
+  const schemaMap=params.get('map')==='schema';
+  // The idea tab's map with an empty card for each slot nothing fills (project-schema.mjs); the wrap-up preview shows only what is there.
+  // Alternatives a meeting record kept among nodes now on the map always reach the schema, whether or not 제외와 대안 보기 is on.
+  function schemaGraph(){const g=ideasGraph();if(projectTab!=='ideas'||meetingConfirming)return g;const ids=new Set(g.nodes.map(n=>n.id)),alts=[...(g.alts||[])];
+    for(const m of opening?.history||[])for(const set of m.nodified?.alternatives||[]){const on=set.nodes.map(x=>x.id).filter(id=>id&&ids.has(id));for(let i=1;i<on.length;i++)alts.push({from:on[i-1],to:on[i],alt:true});}
+    // The system's +/− (relations.judge, D261) for the cards as they are now.
+    const mine=judged.project===project.id?judged.relations.filter(r=>ids.has(r.a)&&ids.has(r.b)):[];
+    return withSlots({...g,alts:[...alts,...mine.filter(r=>r.rel==='-').map(r=>({from:r.a,to:r.b,alt:true,system:true}))],pluses:mine.filter(r=>r.rel==='+').map(r=>({from:r.a,to:r.b}))});}
+  // Asks the server to judge +/−/0 when the idea tab shows cards it has not judged in their present wording.
+  let judged={project:null,key:'',relations:[]};
+  function judgeRelations(){
+    const g=ideasGraph(),id=project.id,key=id+'|'+g.nodes.filter(n=>!n.temporary&&typeof n.content==='string').map(n=>n.id+'='+n.content).join('\n');
+    if(judged.key===key||judged.pending===key)return;judged.pending=key;
+    call('relations.judge',{projectId:id}).then(r=>{if(project?.id!==id)return;judged={project:id,key,relations:r.relations||[]};renderProject();}).catch(err=>{console.warn('relations',err?.message);if(project?.id===id)judged={project:id,key,relations:judged.project===id?judged.relations:[]};});
+  }
+  // Where an empty slot is filled from: its own 해결법 first, then a node of that 해결법 the slot follows (append) or leads to
+  // (prepend). A slot outside any 해결법 (해결할 문제, 누구, 해결법) looks at the whole map, latest 해결법 first.
+  function slotAnchor(graph,role,anchor=null){
+    const own=anchor&&owners(graph),nodes=graph.nodes.filter(n=>addable(n)&&(!anchor||own.get(n.id)===anchor)),list=[...nodes.filter(n=>nodeRole(n)==='solution').reverse(),...nodes.filter(n=>nodeRole(n)!=='solution')];
+    for(const n of list){if(nextRoles(nodeRole(n)).includes(role))return {from:n.id,mode:'append'};if(previousRoles(nodeRole(n)).includes(role))return {from:n.id,mode:'prepend'};}
+    return null;
+  }
   function endAdding(){adding=null;memoLinking=null;addMenu=false;for(const id of Object.keys(graphPositions))if(id.startsWith('draft:'))delete graphPositions[id];}
   function addPanel(graph){
     const from=graph.nodes.find(n=>n.id===adding.from);if(!from){endAdding();return '';}
@@ -581,7 +605,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderIdeas(){
     // Judgments checked as 다시 이야기할 것 in the wrap-up show the 후속 논의 badge on the map preview before the meeting ends.
     const followSoon=new Set(meetingConfirming?(nodifyPicks(project.id)?.followUps||[]).map(id=>'nodify:'+id):[]);
-    const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open'))&&!mapPreview,drawn=ideasGraph(),graph=originalsVisible?{...drawn,nodes:drawn.nodes.map(n=>n.original?{...n,summary:n.content,content:n.original}:n)}:drawn,selected=graph.nodes.find(n=>n.id===graphSelection),owner=!!state.user&&!meetingConfirming;
+    const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open'))&&!mapPreview,drawn=schemaMap?schemaGraph():ideasGraph(),graph=originalsVisible?{...drawn,nodes:drawn.nodes.map(n=>n.original?{...n,summary:n.content,content:n.original}:n)}:drawn,selected=graph.nodes.find(n=>n.id===graphSelection),owner=!!state.user&&!meetingConfirming;
     const addMemo=owner?`<button type="button" class="map-add-memo" data-workspace-action="map-memo-add">${icon('plus')} ${t('메모 추가')}</button>`:'';
     const documentView=projectTab==='ideas'&&!meetingConfirming&&!mapPreview,switched=documentView&&mapViewSwitched;mapViewSwitched=false;
     const viewSwitch=documentView?`<div class="map-view-switch${switched?` is-switching to-${mapView}`:''}" data-view="${mapView}" role="tablist" aria-label="${t('맵 보기 방식')}">${[['nodes','map','노드'],['markdown','file','Markdown']].map(([id,symbol,label])=>`<button type="button" role="tab" aria-selected="${mapView===id}" data-workspace-action="map-view" data-id="${id}">${icon(symbol)} ${t(label)}</button>`).join('')}</div>`:'';
@@ -601,6 +625,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     let inspector='';
     if(selected?.rejectedPreview)inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3>${t(selected.label||'제안')}</h3></header><section class="inspector-section"><p class="rebut-hint">${t(selected.decision?.status==='alternative'?'회의에서 대안으로 남긴 카드예요.':'회의에서 제외한 내용이에요.')}</p><p class="history-content">${esc(nodeDescription(selected))}</p></section><section class="inspector-section"><button type="button" class="node-record-link" data-workspace-action="node-record" data-id="${esc(selected.meetingId)}" data-node-id="${esc(selected.id)}">${icon('history')} ${t('회의 기록 보기')} ${icon('next')}</button></section></aside>`;
     else if(adding&&owner&&shared)inspector=addPanel(graph.base||graph);
+    else if(selected?.slot){const at=owner&&shared&&slotAnchor(graph.base||graph,selected.role,selected.anchor);
+      inspector=`<aside class="cloud-map-inspector node-inspector"><header><h3><i class="neighbor-symbol role-${esc(selected.role)}"></i>${t(selected.label)}</h3></header><section class="inspector-section inspector-gap"><p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p>${selected.question?`<p>${esc(t(selected.question))}</p>`:''}${at?`<button type="button" class="gap-fill" data-workspace-action="slot-fill" data-role="${esc(selected.role)}" data-anchor="${esc(selected.anchor||'')}">${icon('edit')} ${t('이 칸 채우기')}</button>`:owner&&shared?`<p class="muted">${t('이 칸이 이어질 노드를 먼저 채워 주세요.')}</p>`:''}</section></aside>`;}
     else if(selected?.kind==='future-discussion'){
       const card=selected.futureAgenda,queued=opening.plan?.choices?.[card.id]==='queued',look=DISCUSSION_LOOKS[discussionLook(card)];
       inspector=`<aside class="cloud-map-inspector future-inspector discussion-look-${discussionLook(card)}"><header><span class="agenda-glyph">${icon(look.icon)}</span><h3>${esc(t(card.title))}</h3></header><div class="future-details">${agendaDetails(card,opening,{t,esc,icon})}</div><footer>${card.action==='outline'?`<button class="primary" data-workspace-action="agenda-outline">${t('슬라이드에서 구성하기')} ${icon('next')}</button>`:!!state.user?`<button class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'준비 목록에 추가')}</button>`:''}</footer></aside>`;
@@ -798,7 +824,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0],map=app.querySelector('[data-history-map]'),index=app.querySelector('.history-index ol'),active=index?.querySelector('[aria-pressed=true]');
       if(active&&index.scrollHeight>index.clientHeight)index.scrollTop=Math.max(0,active.offsetTop-index.clientHeight/3);
       if(meeting&&map)graphControllers.push(mountOpeningGraph(map,historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}),()=>{if(recordSelection){recordSelection=null;renderProject();}}));}
-    if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)graphControllers.push(mountOpeningGraph(app.querySelector('[data-cloud-map]'),ideasGraph(),graphPositions,graphView,()=>{if(!busy&&graphSelection&&!mapEditing){if(memoLinking)memoLinking=null;else graphSelection=null;memoPlanning=null;addMenu=false;renderProject();}}));
+    if(schemaMap&&projectTab==='ideas'&&!meetingConfirming&&state.user&&opening)judgeRelations();
+    if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)graphControllers.push(mountOpeningGraph(app.querySelector('[data-cloud-map]'),schemaMap&&projectTab==='ideas'&&!meetingConfirming?{...schemaGraph(),schema:true}:ideasGraph(),graphPositions,graphView,()=>{if(!busy&&graphSelection&&!mapEditing){if(memoLinking)memoLinking=null;else graphSelection=null;memoPlanning=null;addMenu=false;renderProject();}}));
     const readableModels=[sharedGraph(opening,project.projectType),...(opening?.meeting?.phase==='active'?[meetingGraph(opening.meeting)]:[]),...(projectTab==='versions'&&opening?.history?.length?[historyGraph(opening.history.find(m=>m.id===recordMeeting)||opening.history[0],opening.history)]:[])];
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];
     contentTranslations.refresh();
@@ -1259,6 +1286,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='graph-align'){if(projectTab==='versions'){const history=opening?.history||[],m=history.find(m=>m.id===recordMeeting)||history[0];if(m)recordPositions[m.id]={};}else if(projectTab==='sessions'&&!meetingConfirming)meetingPositions={};else graphPositions={};const room=projectTab==='sessions'&&!meetingConfirming?'meeting':'ideas';liveProject?.forgetCanvas?.(room);renderProject();liveProject?.publishCanvas?.(room);return;}
     // Adding: pick the node to link (then write what sits between), attach the next role alone, or copy this node's links.
     if(action==='node-add'||action==='node-add-sibling'){endAdding();adding={mode:action==='node-add'?'pick':'sibling',from:button.dataset.id,texts:[]};mapEditing=null;renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
+    if(action==='slot-fill'){const at=slotAnchor(sharedGraph(opening,project.projectType),button.dataset.role,button.dataset.anchor||null);if(!at)return;endAdding();adding={mode:at.mode,from:at.from,role:button.dataset.role,texts:[]};graphSelection=at.from;mapEditing=null;renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-menu'){addMenu=!addMenu;renderProject();return;}
     if(action==='node-add-append'||action==='node-add-prepend'){adding={...adding,mode:action==='node-add-prepend'?'prepend':'append',role:button.dataset.role,texts:[]};renderProject();app.querySelector('[data-add-draft]')?.focus();return;}
     if(action==='node-add-cancel'){endAdding();renderProject();return;}
