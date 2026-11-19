@@ -100,6 +100,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let mcpNewToken=null,githubHook=null,aiPanel=null,aiClient='claude',aiFilter=null,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
+  // Codex mark from the official desktop app. Antigravity mark from https://antigravity.google/press.
+  const clientIcon=id=>id==='codex'||id==='antigravity'?`<img class="ai-tool-mark" src="./${id}-mark.${id==='codex'?'png':'svg'}" alt="" width="20" height="20">`:icon(id==='other'?'link':id);
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
@@ -363,8 +365,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // connectedAt records issuance here. The server does not persist GitHub's delivery result.
     const hookOn=!!w.github;
     const hook=owner&&githubHook?.projectId===project.id&&githubHook.uid===state.user.uid?githubHook:null;
-    const hookSettings=`<section class="github-main"><h3>${t('병합된 PR 기록하기')}</h3>
-      <p>${t('PR이 병합되면 관련 팀 결정에 PR 링크를 남겨요.')}</p>
+    const hookSettings=`<section class="github-main"><header class="github-feature">
+      <div class="github-feature-title">${icon('git-merge')}<div><h3>${t('병합된 PR 기록하기')}</h3>
+      <p>${t('PR이 병합되면 관련 팀 결정에 PR 링크를 남겨요.')}</p></div></div>
+      ${!hookOn&&!hook&&owner?`<button type="button" class="primary" data-workspace-action="github-hook" data-op="create">${icon('plus')}${t('웹훅 발급')}</button>`:''}
+      </header>
       ${hook?`<h4 id="github-webhook-next" tabindex="-1">${t('GitHub 저장소에 웹훅 추가')}</h4>
         <ol class="ai-github-steps">
           <li>${t('GitHub 저장소에서 Settings → Webhooks → Add webhook을 여세요.')}</li>
@@ -375,35 +380,30 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         <div><strong>Secret</strong>${copy('웹훅 비밀값',hook.secret,'비밀값 복사')}</div></div>
         <p class="github-note">${t('비밀값은 지금 한 번만 보여요. 이동하기 전에 복사하세요.')}</p>`:
         hookOn?`<p class="github-webhook-status"><strong>${t('웹훅 발급됨')}</strong> <span>${t('GitHub 저장소의 Webhooks에서 전송 내역을 확인할 수 있어요.')}</span></p>`:
-        owner?`<p>${t('설정 정보를 받아 GitHub 저장소에 웹훅을 추가하세요.')}</p><button type="button" class="primary" data-workspace-action="github-hook" data-op="create">${t('설정 정보 받기')}</button>`:
-        `<p>${t('프로젝트 소유자가 연결해요')}</p>`}
+        `<p class="github-note">${t(owner?'웹훅을 발급한 뒤 저장소 관리자가 GitHub에 등록합니다.':'프로젝트 소유자가 연결해요')}</p>`}
       ${hookOn&&owner?`<details class="github-disconnect"><summary>${t('연결 끊기')}</summary><p>${t('연결을 끊으면 새로 병합된 PR 기록이 들어오지 않아요.')}</p><button type="button" class="danger" data-workspace-action="github-hook" data-op="remove">${t('웹훅 끊기')}</button></details>`:''}
       <p class="workspace-status" data-workspace-status role="status" hidden></p>
     </section>`;
-    const githubOption=(title,description,setup)=>`<details class="ai-setup-option" name="github-options"><summary><strong>${t(title)}</strong><span>${t(description)}</span></summary><div class="ai-setup-option-body">${setup}</div></details>`;
-    // PR 결정 확인 (D294): a workflow in the team repository reads the PR's 결정 line and shows each decision's state in the run summary.
-    const checkCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-pr-check.yml -o .github/workflows/tmgo-decisions.yml`;
-    const checkRow=githubOption('PR에서 팀 결정 확인하기','PR이 다룬 결정과 남은 질문을 Actions 실행 요약에 표시해요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 작업 올리기를 끈 읽기 전용 토큰을 만들어요.')}</li><li>${t('토큰만 복사해 저장소 Settings → Secrets and variables → Actions의 TMGO_TOKEN 비밀값에 넣어요.')}</li><li>${t('저장소 폴더에서 이 명령으로 워크플로를 넣고 커밋해요.')}</li></ol>${copy('워크플로 명령',checkCmd)}<p class="github-note">${t('PR을 막지 않고, 실행 요약과 경고로만 알려요.')}</p>`);
-    // 팀 규칙 동기화 (D295): a workflow opens a PR that copies the team's 규칙 into AGENTS.md's tmgo:rules block.
-    const syncCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-rules-sync.yml -o .github/workflows/tmgo-rules.yml`;
-    const syncRow=githubOption('팀 규칙을 저장소에 반영하기','회의에서 정한 규칙을 AGENTS.md에 옮기는 PR을 열어요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 읽기 전용 토큰을 만들고 토큰만 복사해 Actions 비밀값 TMGO_TOKEN에 넣어요. 이미 있으면 같은 값을 써요.')}</li><li>${t('저장소 Settings → Actions → General에서 "Allow GitHub Actions to create and approve pull requests"를 켜요.')}</li><li>${t('이 명령으로 워크플로를 넣고 커밋해요. 매일 한 번, 또는 Actions에서 직접 돌려요.')}</li></ol>${copy('워크플로 명령',syncCmd)}<p class="github-note">${t('AGENTS.md의 tmgo:rules 블록만 바꾸고, 병합은 사람이 해요.')}</p>`);
-    // 결정 필요 이슈 (D296): a labeled issue goes up as an AI 작업 proposal through submit_work; the repo's own workflow comments.
-    const issueCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-issue-topic.yml -o .github/workflows/tmgo-issues.yml`;
-    const issueRow=githubOption('이슈를 팀에 제안하기','‘결정 필요’ 라벨이 붙은 이슈를 AI 작업 탭에 올려요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 작업 올리기를 허용한 토큰을 만들고 토큰만 복사해 Actions 비밀값 TMGO_WORK_TOKEN에 넣어요.')}</li><li>${t('저장소에 "결정 필요" 라벨을 만들어요.')}</li><li>${t('이 명령으로 워크플로를 넣고 커밋해요.')}</li></ol>${copy('워크플로 명령',issueCmd)}<p class="github-note">${t('올린 이슈는 위 「올라온 작업」에 보이고, 이슈에는 올렸다는 댓글만 달려요.')}</p>`);
-    const copilotRow=githubOption('Copilot에 팀 결정 전달하기','이슈를 맡은 Copilot이 작업 전에 팀 결정을 읽어요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 토큰을 만들어요.')}</li><li>${t('저장소 Settings → Environments → copilot의 COPILOT_MCP_TMGO_AUTH 비밀값에 Bearer로 시작하는 Authorization 값 전체를 넣어요.')}</li><li>${t('저장소 Settings → Copilot → Cloud agent의 MCP configuration에 이 JSON을 넣어요.')}</li></ol><div class="ai-prompt"><pre>${esc(copilotJson)}</pre><button type="button" data-workspace-action="copy-code" data-value="${esc(copilotJson)}"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button></div><p class="github-note">${t('AI는 PR 본문에 다룬 결정을 "결정: [id]"로 적어요.')}</p>`);
-    if(aiPanel==='github')return `<h2>GitHub</h2>${hookSettings}<section class="github-options"><h3>${t('선택 기능')}</h3>
-        <p>${t('필요한 기능을 펼쳐 GitHub 저장소에서 설정하세요.')}</p>
-        ${copilotRow}${checkRow}${syncRow}${issueRow}</section>`;
-    // Setup is one prompt for Claude Code (D281): it adds the MCP server, the team-decisions skill and the AGENTS.md note, then
-    // asks before committing. The shell scripts stay for people who would rather run it themselves.
-    const prompt=[t('이 저장소에 "팀플은 계속되어야 한다" AI 연결을 세팅해 줘. 파일 내용은 직접 쓰지 말고 아래 명령으로 내려받은 그대로 둬. Windows면 같은 일을 PowerShell로 해 줘.'),
-      `1. ${t('MCP 서버 추가 (이미 있으면 그대로 둬)')}: claude mcp add --transport http --scope project tmgo ${MCP_URL}`,
-      `2. ${t('스킬 설치')}: mkdir -p .claude/skills/team-decisions && curl -fsSL ${SETUP}/tmgo-skill.md -o .claude/skills/team-decisions/SKILL.md`,
-      `3. ${t('AGENTS.md 안내 (한 번만)')}: grep -q tmgo:start AGENTS.md 2>/dev/null || curl -fsSL ${SETUP}/tmgo-agents.md >> AGENTS.md`,
-      `4. ${t('바꾼 파일을 알려 주고, .mcp.json, .claude/skills/team-decisions, AGENTS.md 를 커밋할지 나에게 물어봐')}`,
-      `5. ${t('마지막으로 내가 할 일을 알려 줘: Claude Code를 다시 시작해 tmgo 서버를 허용하고, /mcp 에서 tmgo 를 골라 브라우저로 로그인한 뒤 프로젝트를 고른다')}`].join('\n');
+    const githubOption=(symbol,title,description,setup)=>`<details class="ai-setup-option" name="github-options"><summary>${icon(symbol)}<span><strong>${t(title)}</strong><small>${t(description)}</small></span></summary><div class="ai-setup-option-body">${setup}</div></details>`;
+    const tokenButton=(write=false)=>`<button type="button" data-workspace-action="ai-panel" data-id="tools" data-token="${write?'write':'read'}">${icon('link')}${t(write?'작업 제출용 토큰 만들기':'읽기용 토큰 만들기')}</button>`;
+    const workflowSetup=(file,target,secret,extra='',write=false)=>{
+      const path=`.github/workflows/${target}`;
+      const url=`${SETUP}/${file}`;
+      const prompt=[t('이 저장소에 아래 주소의 GitHub Actions 워크플로를 추가해 줘.'),`${url}\n→ ${path}`,
+        t('같은 워크플로가 이미 있으면 덮어쓰지 말고 위치를 알려 줘. 변경 파일을 보여 주고 커밋과 푸시는 내가 결정할게.'),
+        t('토큰을 채팅이나 파일에 넣지 말고, GitHub의 Actions 비밀값 {secret}에 내가 직접 넣도록 안내해 줘.',{secret}),extra].filter(Boolean).join('\n\n');
+      const command=`mkdir -p .github/workflows && test ! -e ${path} && curl -fsSL ${url} -o ${path}`;
+      return `<p>${esc(t('저장소를 연 AI 채팅에 프롬프트를 붙여 넣으세요. 토큰은 GitHub 저장소의 Settings → Secrets and variables → Actions에서 {secret}에 등록하세요.',{secret}))}</p>
+        ${extra?`<p>${esc(extra)}</p>`:''}<div class="ai-setup-actions">${copyButton('설정 프롬프트 복사',prompt,true)}${tokenButton(write)}</div>
+        <details class="ai-shell"><summary>${t('터미널에서 직접 하기')}</summary>${copy('워크플로 명령',command,'명령 복사')}</details>`;
+    };
+    if(aiPanel==='github')return `<header class="ai-setup-title"><h2>${icon('github')}GitHub</h2><p>${t('팀 결정과 저장소의 PR·이슈를 연결합니다.')}</p></header>${hookSettings}<section class="github-options"><h3>${t('추가로 연결할 기능')}</h3>
+      ${githubOption('copilot','Copilot에 팀 결정 전달하기','이슈를 맡은 Copilot이 작업 전에 팀 결정을 읽어요.',`<ol class="ai-github-steps"><li>${t('GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.')}</li><li>${t('Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.')}</li></ol><div class="ai-setup-actions">${tokenButton()}${copyButton('설정 JSON 복사',copilotJson,true)}</div><details class="ai-shell"><summary>${t('설정 JSON 보기')}</summary><div class="ai-prompt"><pre>${esc(copilotJson)}</pre></div></details><p class="github-note">${t('AI는 PR 본문에 다룬 결정을 "결정: [id]"로 적어요.')}</p>`)}
+      ${githubOption('git-pull-request','PR에서 팀 결정 확인하기','PR이 다룬 결정과 남은 질문을 Actions 실행 요약에 표시해요.',workflowSetup('tmgo-pr-check.yml','tmgo-decisions.yml','TMGO_TOKEN'))}
+      ${githubOption('file','팀 규칙을 저장소에 반영하기','회의에서 정한 규칙을 AGENTS.md에 옮기는 PR을 열어요.',workflowSetup('tmgo-rules-sync.yml','tmgo-rules.yml','TMGO_TOKEN',t('저장소 Settings → Actions → General에서 Allow GitHub Actions to create and approve pull requests를 켜세요.')))}
+      ${githubOption('git-issue','이슈를 팀에 제안하기','‘결정 필요’ 라벨이 붙은 이슈를 AI 작업 탭에 올려요.',workflowSetup('tmgo-issue-topic.yml','tmgo-issues.yml','TMGO_WORK_TOKEN',t('저장소에 ‘결정 필요’ 라벨을 준비하고, 팀이 논의할 이슈에 붙이세요.'),true))}
+      </section>`;
     const tokenList=tokens.length?`<h3 class="ai-connection-heading">${t('내 연결')}</h3><ul class="int-tokens">${tokens.map(tokenRow).join('')}</ul>`:'';
-    const shell=`<details class="ai-shell"><summary>${t('터미널에서 직접 하기')}</summary><p class="ai-setup-os">macOS, Linux</p>${copy('macOS, Linux 명령',`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copy('Windows 명령',`irm ${SETUP}/setup.ps1 | iex`)}</details>`;
     const toolToken=`<details class="ai-token-options"${fresh?' open':''}>
       <summary>${t('토큰으로 연결')}</summary>
       <p class="ai-setup-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
@@ -416,16 +416,42 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       </form>`}
     </details>`;
     const serverAddress=`<div class="copy-field ai-server-address"><code>${MCP_URL}</code>${copyButton('주소 복사',MCP_URL)}</div>`;
+    const addClaude=`claude mcp add --transport http --scope project tmgo ${MCP_URL}`;
     const addCodex=`codex mcp add tmgo --url ${MCP_URL}`;
     const antigravityJson=JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2);
-    const clients={
-      claude:`<ol class="ai-github-steps"><li>${t('설정 문장을 복사해 팀 저장소 폴더의 Claude Code에 붙여 넣으세요.')}</li><li>${t('Claude Code를 다시 열고 /mcp에서 tmgo를 골라 이 프로젝트로 로그인해요.')}</li></ol><div class="ai-client-copy">${copyButton('세팅 문장 복사',prompt,true)}</div><details class="ai-shell"><summary>${t('복사할 내용 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details>${shell}`,
-      codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 눌러 프로젝트를 선택하세요.')}</li></ol>${serverAddress}<details class="ai-shell"><summary>Codex CLI</summary>${copy('Codex 서버 추가 명령',addCodex,'명령 복사')}<p class="github-note">${t('로그인이 필요하면 다음 명령으로 인증하세요.')}</p>${copy('Codex 로그인 명령','codex mcp login tmgo','명령 복사')}</details>`,
-      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 복사',antigravityJson)}</div>`,
-      other:`<p class="ai-setup-lead">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}${toolToken}`};
-    const tools=Object.entries(aiClients).map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${aiClient===id}">${t(name)}</button>`).join('');
-    return `<h2>${t('AI 도구')}</h2><div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
-      <div class="ai-client-settings">${clients[aiClient]}</div>${tokenList}`;
+    const promptIntro=t('이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.');
+    const browserStep=t('로그인 화면에서 내가 프로젝트를 고를 수 있게 다음 단계를 알려 줘. 토큰은 채팅이나 파일에 넣지 마.');
+    const prompts={
+      claude:[promptIntro,t('팀 저장소에서 다음 명령으로 등록해 줘. 이미 tmgo가 있으면 주소를 확인하고 다른 주소는 덮어쓰지 마.'),addClaude,
+        t('아래 주소의 파일을 .claude/skills/team-decisions/SKILL.md에 저장해 줘. 파일이 이미 있으면 보존해 줘.'),`${SETUP}/tmgo-skill.md`,
+        t('AGENTS.md에 tmgo:start 표시가 없으면 아래 안내를 끝에 추가해 줘. 바꾼 파일을 알려 주고 커밋은 내가 결정할게.'),`${SETUP}/tmgo-agents.md`,
+        t('Claude Code를 다시 열어 tmgo 서버를 허용하고 /mcp에서 tmgo를 인증하도록 안내해 줘.'),browserStep],
+      codex:[promptIntro,t('이 Codex와 같은 컴퓨터에서 CLI를 실행할 수 있으면 다음 명령으로 등록해 줘. 먼저 codex mcp list로 확인하고 기존 tmgo 설정은 덮어쓰지 마.'),addCodex,
+        t('CLI를 실행할 수 없으면 Settings → MCP servers → Add server에서 tmgo를 Streamable HTTP로 추가하는 방법을 알려 줘.'),
+        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep],
+      antigravity:[promptIntro,t('IDE에서 연 저장소의 .agents/mcp_config.json을 확인해 줘. 기존 서버를 보존하고 mcpServers에 아래 tmgo 항목만 합쳐 줘. 같은 이름이 다른 주소를 쓰고 있으면 나에게 알려 줘.'),antigravityJson,
+        t('MCP Servers에서 tmgo를 새로고침하고 인증하는 방법을 알려 줘. 저장소에 바꾼 파일을 알려 주고 커밋은 내가 결정할게.'),browserStep],
+      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep]
+    };
+    const manual={
+      claude:`<p class="ai-guide-text">${t('서버와 팀 결정 안내를 설치합니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copy('macOS, Linux 명령',`curl -fsSL ${SETUP}/setup.sh | sh`,'명령 복사')}<p class="ai-setup-os">Windows PowerShell</p>${copy('Windows 명령',`irm ${SETUP}/setup.ps1 | iex`,'명령 복사')}`,
+      codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 눌러 프로젝트를 선택하세요.')}</li></ol>${serverAddress}<p class="ai-setup-os">Codex CLI</p>${copy('Codex 서버 추가 명령',addCodex,'명령 복사')}${copy('Codex 로그인 명령','codex mcp login tmgo','명령 복사')}`,
+      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
+      other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`
+    };
+    const manualLabel={claude:'터미널 명령 보기',codex:'Codex 앱·CLI 설정 보기',antigravity:'Antigravity IDE 설정 보기'};
+    const prompt=prompts[aiClient].join('\n\n');
+    const tools=Object.entries(aiClients).map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${aiClient===id}">${clientIcon(id)}<span>${t(name)}</span></button>`).join('');
+    return `<header class="ai-setup-title"><h2>${t('AI 도구 연결')}</h2><p>${t('연결한 AI가 팀 결정과 규칙을 읽고, 팀에 작업 결과를 올릴 수 있어요.')}</p></header>
+      <div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
+      <div class="ai-client-settings"><div class="ai-client-intro"><h3>${clientIcon(aiClient)}${t(aiClients[aiClient])}</h3>
+        <p>${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으세요.')}</p>
+        <p>${t('도구에서 tmgo 인증을 시작하고 브라우저에서 이 프로젝트를 선택하세요.')}</p>
+        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompt,true)}</div>
+        <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details></div>
+        <div class="ai-client-manual"><h3>${t('직접 설정')}</h3>
+          ${aiClient==='other'?`${manual.other}${toolToken}`:`<details class="ai-shell"><summary>${t(manualLabel[aiClient])}</summary>${manual[aiClient]}</details>`}</div>
+      </div>${tokenList}`;
   }
   function renderTeam(){
     const owner=project.ownerId===state.user.uid;
@@ -1286,8 +1312,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const id=button.dataset.id;
       if(aiPanel===id)return;
       aiPanel=id;mcpNewToken=null;githubHook=null;
-      renderProject();app.querySelector('.ai-nav [aria-current="page"]')?.focus();
-      globalThis.scrollTo?.({top:0,left:0});
+      const tokenMode=id==='tools'&&button.dataset.token;
+      if(tokenMode)aiClient='other';
+      renderProject();
+      if(tokenMode){
+        const form=app.querySelector('.ai-token-options');
+        if(form){
+          form.open=true;
+          form.querySelector('[name="write"]').checked=tokenMode==='write';
+          form.querySelector('[name="label"]').focus();
+        }
+      }else{
+        app.querySelector('.ai-nav [aria-current="page"]')?.focus();
+        globalThis.scrollTo?.({top:0,left:0});
+      }
       return;
     }
     if(action==='ai-client'){
