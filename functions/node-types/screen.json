@@ -10,9 +10,9 @@
   ],
   "icon": "slides",
   "colors": {
-    "head": "#dcfae6",
-    "ink": "#067647",
-    "line": "#75e0a7"
+    "head": "#e1ecf7",
+    "ink": "#24476b",
+    "line": "#b6cde4"
   },
   "panel": [
     "content",

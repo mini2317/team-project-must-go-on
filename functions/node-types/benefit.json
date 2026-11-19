@@ -4,11 +4,11 @@
   "label": "제공하는 변화",
   "relation": "delivers_change",
   "next": [],
-  "icon": "up",
+  "icon": "check",
   "colors": {
-    "head": "#d1e9ff",
-    "ink": "#175cd3",
-    "line": "#84caff"
+    "head": "#dff1e6",
+    "ink": "#23633f",
+    "line": "#a9d7ba"
   },
   "panel": [
     "content",

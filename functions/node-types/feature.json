@@ -14,9 +14,9 @@
   ],
   "icon": "checklist",
   "colors": {
-    "head": "#dcfae6",
-    "ink": "#067647",
-    "line": "#75e0a7"
+    "head": "#dcefe9",
+    "ink": "#1f5c4c",
+    "line": "#b3d9cc"
   },
   "panel": [
     "content",

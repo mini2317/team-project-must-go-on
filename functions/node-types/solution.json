@@ -15,9 +15,9 @@
   ],
   "icon": "solution",
   "colors": {
-    "head": "#dcfae6",
-    "ink": "#067647",
-    "line": "#75e0a7"
+    "head": "#d6f3e3",
+    "ink": "#1d6b46",
+    "line": "#a3d9bb"
   },
   "panel": [
     "content",

@@ -2700,10 +2700,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .lobby-group li .ai-status{margin-top:6px;border-color:#d97706}.lobby-group strong{font-size:14px;font-weight:600}.lobby-group li p{margin:2px 0 0;font-size:13px;color:#5f6b80;line-height:1.6}
 .lobby-last{margin:0}.meeting-topics .meeting-ai-item>.ai-status{border-color:var(--accent)}
 @media(max-width:600px){.meeting-lobby>header{flex-direction:column}}
-/* Node cards (D287): white header with one solid colored icon square and the kind's name in its family color; no tinted
-   header (D209). Families: 문제정의 red, 범위·다른 점 orange, 해결법과 구체화 green, 효과 blue, 검증 purple, 자료·규칙 gray. */
-.cloud-map-node>span{background:#fff;color:var(--node-ink);border-bottom:1px solid #eef0f4}
-.cloud-map-node>span>.icon:first-child{width:28px;height:28px;padding:6px;border-radius:8px;background:var(--node-ink);color:#fff}
-.cloud-map-node.gap>span{background:#fff}.cloud-map-node.gap>span>.icon:first-child{background:#fff;color:var(--node-ink);border:1.5px dashed var(--node-line)}
-.elab-card>header{background:#fff;border-bottom:1px solid #eef0f4;color:var(--node-ink)}
-.follow-node-head{background:#fff;color:var(--node-ink);border-bottom:1px solid #eef0f4}
+.lobby-target{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px}

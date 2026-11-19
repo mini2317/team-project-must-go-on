@@ -1837,3 +1837,8 @@ test('outside a meeting the 논의 tab is one list of what to settle now with on
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');
  assert.match(g.app.innerHTML,/class="meeting-ai meeting-topics"><h4>이야기할 주제/);
 });
+test('several 해결법 are a topic to settle in 논의, not a notice on the idea map',async()=>{
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:a':{role:'solution',content:'앱으로 주문',from:[],to:[],by:'owner'},'added:b':{role:'solution',content:'전화 대행',from:[],to:[],by:'owner'}}}};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
+});

@@ -9,9 +9,9 @@
   ],
   "icon": "check",
   "colors": {
-    "head": "#d1e9ff",
-    "ink": "#175cd3",
-    "line": "#84caff"
+    "head": "#dde8ff",
+    "ink": "#2a4a8c",
+    "line": "#adc4f2"
   },
   "panel": [
     "content",

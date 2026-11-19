@@ -4,11 +4,11 @@
   "label": "확인 기준",
   "relation": "sets_criterion",
   "next": [],
-  "icon": "tag",
+  "icon": "check",
   "colors": {
-    "head": "#ebe9fe",
-    "ink": "#6941c6",
-    "line": "#bdb4fe"
+    "head": "#e8edf7",
+    "ink": "#3d4c69",
+    "line": "#c8d1e3"
   },
   "panel": [
     "content",

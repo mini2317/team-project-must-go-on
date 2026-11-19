@@ -3,11 +3,11 @@
   "about": "이번에 어디까지 할지, 무엇을 뺄지다.",
   "label": "범위",
   "relation": "bounds_scope",
-  "icon": "fit",
+  "icon": "calendar",
   "colors": {
-    "head": "#fef0c7",
-    "ink": "#b54708",
-    "line": "#fec84b"
+    "head": "#d9f2ef",
+    "ink": "#0f5f57",
+    "line": "#a9e0d9"
   },
   "panel": [
     "content",
