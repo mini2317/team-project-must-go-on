@@ -1773,3 +1773,17 @@ test('with no connection yet, the AI 작업 tab leads with the one-line setup fo
  const html=f.app.innerHTML;assert.ok(html.indexOf('ai-setup')<html.indexOf('ai-records'),'setup comes first');
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
 });
+test('the meeting room lists AI 작업 proposals under 정할 것; picking one shows the decision now beside the proposal and the choices',async()=>{
+ const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
+ const meeting={id:'meeting',phase:'active',revision:2,question:'질문',requirements:{items:preparationItems()},candidates:[candidate],decisions:{'purpose:frozen':{status:'accepted'}},notes:{}};
+ const tt=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+ const html=renderMeeting({meeting,members:[],uid:'owner',owner:true,drafts:{},aiList:'<section class="meeting-ai">AI</section>',t:tt,esc:String,icon:()=>''});
+ const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/정할 것/);assert.match(bar,/meeting-ai/);
+ assert.match(renderMeeting({meeting,members:[],uid:'owner',owner:true,drafts:{},confirming:true,wrapStep:2,map:'',t:tt,esc:String,icon:()=>''}),/채택한 결정 1개는 팀원 AI가 다음 작업부터 따라요/);
+ const opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],meeting,map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:t':{role:'solution',content:'음성으로 주문한다',from:[],to:[],by:'owner'}}},
+  work:{records:[{id:'w'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 인식 교체',createdAt:1,artifacts:[{url:'https://example.test/pr/3'}],items:[{type:'claim',decision:'added:t',relation:'changes',text:'버튼으로 주문한다',status:'open'},{type:'claim',decision:'added:t',relation:'implements',status:'applied'}]}],conflicts:{},summary:{},tokens:[]}};
+ const f=await projectFixture(opening,'owner');await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/AI 작업 제안 <span>1<\/span>/);assert.doesNotMatch(f.app.innerHTML,/meeting-ai-compare/);
+ await f.click('meeting-ai',undefined,'w'.repeat(24)+'|0');
+ const box=f.app.innerHTML.slice(f.app.innerHTML.indexOf('meeting-ai-compare'));assert.match(box,/음성으로 주문한다/);assert.match(box,/버튼으로 주문한다/);assert.match(box,/data-id="w{24}\|0\|adopt"/);assert.match(box,/href="https:\/\/example.test\/pr\/3"/);
+});

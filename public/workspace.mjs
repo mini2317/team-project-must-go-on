@@ -93,7 +93,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let mcpNewToken=null;
+  let mcpNewToken=null,meetingAi=null;
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
@@ -267,6 +267,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // for the team, and the person's own MCP connections. Every choice here goes through Functions (work.decide, mcp.tokens).
   const MCP_URL='https://team-project-must-go-on.web.app/mcp';
   const REL={implements:'구현함',refines:'더 구체화',changes:'바꾸자',replaces:'다른 것으로 대신',questions:'의문'};
+  // 회의실의 정할 것 (D279): AI 작업 제안 that wait for the team sit in the meeting's list beside the agendas. Picking one
+  // points the map at the decision it touches and shows the decision now beside the proposal; the choice is work.decide.
+  const openWork=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'));
+  function meetingAiList(){
+    const open=openWork();if(!open.length)return '';
+    const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n])),clash=new Set(Object.values(opening.work.conflicts||{}).flat().map(x=>`${x.workId}|${x.index}`));
+    const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
+    return `<section class="meeting-ai"><h4>${t('AI 작업 제안')} <span>${open.length}</span></h4>${open.map(({rec,it,i})=>{
+      const id=`${rec.id}|${i}`,node=it.type==='claim'?nodes.get(it.decision):null,active=meetingAi===id;
+      const title=it.type==='claim'?nodeTitle(node?.content||'')||t('지금 맵에 없는 결정'):t(NODE_TYPES.nodes[it.kind]?.label||it.kind);
+      const link=(rec.artifacts||[]).find(a=>/^https?:\/\//.test(a.url||''));
+      const compare=active?`<div class="meeting-ai-compare">${node?`<div><small>${t('지금 결정')}</small><p>${esc(node.content)}</p></div>`:''}${it.text?`<div class="is-proposed"><small>${t(it.type==='claim'?REL[it.relation]:'새 판단')}</small><p>${esc(it.text)}</p></div>`:''}<p class="meeting-ai-from">${esc(rec.summary)}<small>${esc(nameOf(rec.by))}${rec.agent?`, ${esc(rec.agent)}`:''}</small>${link?`<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.title||link.url)}</a>`:''}</p><div class="work-actions">${it.relation==='questions'?'':`<button type="button" class="primary" data-workspace-action="work-decide" data-id="${esc(id)}|adopt">${t('채택')}</button>`}<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|discuss">${t('다음 회의로')}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(id)}|exclude">${t('빼기')}</button></div></div>`:'';
+      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item${clash.has(id)?' is-clash':''}" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(id)}"><i class="ai-status" aria-hidden="true"></i><span><strong>${esc(title)}</strong><small>${t(it.type==='claim'?REL[it.relation]:'새 판단')}${clash.has(id)?`, ${t('충돌')}`:''}</small></span></button>${compare}</div>`;}).join('')}</section>`;
+  }
   function renderAiWork(){
     const w=opening?.work||{records:[],conflicts:{},summary:{records:0,implemented:0,open:0,conflicts:0},tokens:[]},nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원'),when=at=>new Date(at).toLocaleString();
@@ -780,7 +794,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // changed later from the preparation (준비할 내용 바꾸기).
     if(opening.phase==='preparing')return (!!state.user?(Promise.resolve().then(startWithDefaults),`<section class="session-waiting"><h3>${t('준비할 질문을 여는 중이에요')}</h3></section>`):`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`);
     if(editingRequirements)return renderRequirements();
-    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,wrapStep,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),map:meetingConfirming&&wrapStep===2?renderIdeas():'',t,esc,icon});}
+    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,wrapStep,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),aiList:meetingAiList(),map:meetingConfirming&&wrapStep===2?renderIdeas():'',t,esc,icon});}
     // The first-session navigator already lists the scope and holds the edit button.
     if((project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&(activeAgendas().length>1||sharedPreparation(activeAgenda())))return renderAgendaForms();
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderAgendaContext(activeAgenda(),{t,esc,icon})+constraintContext(activeAgenda())+agendaScopeButton(activeAgenda())+renderProposals()+renderOpening();
@@ -1101,6 +1115,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{const r=await call('mcp.tokens',{projectId:project.id,op:'create',label,write});mcpNewToken=r.token;}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='mcp-deny'){try{const result=await call('mcp.approve',{requestId:mcpRequest,deny:true});location.assign(result.redirect);}catch(error){message(errorText(error));}return;}
     if(action==='mcp-token-revoke'){if(busy)return;busy=true;try{await call('mcp.tokens',{projectId:project.id,op:'revoke',id:button.dataset.id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
+    if(action==='meeting-ai'){const id=button.dataset.id;meetingAi=meetingAi===id?null:id;const [workId,index]=id.split('|'),it=opening?.work?.records?.find(r=>r.id===workId)?.items?.[Number(index)];if(meetingAi&&it?.decision)meetingSelection=it.decision;renderProject();return;}
     if(action==='work-decide'){if(busy)return;const [workId,index,choice]=button.dataset.id.split('|');busy=true;
       try{await call('work.decide',{projectId:project.id,workId,index:Number(index),choice});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='alternative-choose'){if(busy)return;const [meetingId,set,raw,choice]=button.dataset.id.split('|'),member=meetingId==='solutions'?raw:Number(raw);busy=true;const version=epoch;
