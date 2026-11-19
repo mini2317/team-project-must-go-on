@@ -2622,6 +2622,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-setup-os{font-size:12px!important;color:var(--muted)!important;margin-top:10px!important}
 .ai-other,.ai-setup-more{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}.ai-other summary,.ai-setup-more>summary{cursor:pointer;font-size:13px;color:#4c5870}
 .ai-other p{font-size:13px;line-height:1.7;color:#4c5870;margin:10px 0 0}
+.ai-github-steps{margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:#4c5870}
 .ai-setup-more{margin:0;padding:18px 24px}.ai-setup-more>summary{font-size:15px;font-weight:650;color:inherit}.ai-setup-more .ai-setup{border:0;padding:16px 0 0;background:none}.ai-setup-more .ai-setup>h3{display:none}
 .ai-connect-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.ai-connect-form input[data-mcp-label]{flex:1;min-width:160px;margin:0}.ai-connect-form label{display:flex;gap:6px;align-items:center;font-size:13px;margin:0}
 .mcp-new-token{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.mcp-new-token p{color:#b45309}

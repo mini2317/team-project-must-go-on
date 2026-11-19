@@ -18,6 +18,8 @@ description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, �
 
 커밋하거나 PR을 열었거나 사용자가 끝났다고 하면 `submit_work`를 한 번 부른다. 회의록을 정리하듯 무엇이 어디에 이어지는지 적는다.
 
+PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄로 적는다. 나중에 병합된 PR과 결정을 잇는 데 쓴다.
+
 - `summary`: 한 줄. `agent`: 쓰는 AI 이름. `artifacts`: PR, 커밋, 문서 주소.
 - `details`: 무엇을 왜 했는지 몇 문장.
 - `claims`: 다룬 결정마다 `{decision: id, relation, text}`
