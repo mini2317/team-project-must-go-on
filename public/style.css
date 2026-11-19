@@ -2691,3 +2691,12 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .rebuttal-list .rebuttal-item{border:1px solid var(--line);border-left:1px solid var(--line);background:#fff}
 .nodify-legend{display:flex;flex-wrap:wrap;gap:6px 18px}
 .library-detail>header>h3{grid-column:2}.library-detail>header>.library-edit{grid-column:3;grid-row:1;align-self:start}.library-detail>header>.evidence-type{grid-column:2 / -1}
+/* 논의 lobby (D286): one list of what to settle now, one button to meet. */
+.meeting-lobby{max-width:820px;display:grid;gap:18px}
+.meeting-lobby>header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.meeting-lobby>header h2{font-size:22px;margin:0 0 6px}.meeting-lobby>header p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+.meeting-lobby>header .primary{flex:none;padding:11px 18px;font-size:15px}
+.lobby-group{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 22px}.lobby-group h3{font-size:14px;font-weight:650;margin:0 0 10px}.lobby-group h3 span{color:var(--muted);font-weight:500;margin-left:4px}
+.lobby-group ul{list-style:none;margin:0;padding:0}.lobby-group li{display:grid;grid-template-columns:10px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}.lobby-group li:first-child{border-top:0;padding-top:2px}
+.lobby-group li .ai-status{margin-top:6px;border-color:#d97706}.lobby-group strong{font-size:14px;font-weight:600}.lobby-group li p{margin:2px 0 0;font-size:13px;color:#5f6b80;line-height:1.6}
+.lobby-last{margin:0}.meeting-topics .meeting-ai-item>.ai-status{border-color:var(--accent)}
+@media(max-width:600px){.meeting-lobby>header{flex-direction:column}}

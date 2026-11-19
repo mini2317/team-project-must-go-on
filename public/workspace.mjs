@@ -68,12 +68,12 @@ const UNAVAILABLE_PROJECT=['functions/invalid-argument','functions/permission-de
 const GOOGLE_G='<svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 // GitHub mark (octicon mark-github), shown in place of the word "GitHub".
 const GITHUB_MARK='<svg class="github-mark" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" role="img" aria-label="GitHub"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
-export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace}) {
+export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspace,classicDiscussion=false}) {
   const params=new URLSearchParams(location.search),invitation=params.get('invite'),mcpRequest=params.get('mcp_authorize');
   const workspaceId=params.get('workspace');
   // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
   const COACH_TOURS=Object.fromEntries(Object.entries({
-    project:[['nav:has(> .nav-primary)','왼쪽 탭','팀이 정하면(정하기) 위키에 쌓이고, AI는 그걸 읽고 일해요. 넣은 자료는 원자료에 그대로 남아요.',[['논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['AI 작업','팀원 AI가 결정을 읽고 한 일이 제안으로 올라와요.'],['아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['일정','마감과 목표를 넣으면 다음 논의를 추천해요.'],['슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['자료실','팀이 모은 자료를 한곳에 둬요.'],['기록','지난 회의에서 정한 것을 다시 봐요.'],['설정','팀원을 초대하고 프로젝트를 관리해요.']]]],
+    project:[['nav:has(> .nav-primary)','왼쪽 탭','회의에서 정하면 아이디어 맵에 쌓이고, 팀원 AI는 그걸 읽고 일해요.',[['논의','회의를 준비하고 진행해요. 여기서 시작해요.'],['AI 작업','팀원 AI가 결정을 읽고 한 일이 제안으로 올라와요.'],['아이디어','회의에서 정한 내용이 맵으로 쌓여요.'],['슬라이드','맵을 바탕으로 발표 자료를 함께 만들어요.'],['예상 질문','발표에서 받을 질문을 모아 미리 답해요.'],['자료실','팀이 모은 자료를 한곳에 둬요.'],['기록','지난 회의에서 정한 것을 다시 봐요.'],['설정','팀원을 초대하고 프로젝트를 관리해요.']]]],
     // The choices the first field feedback found unclear (2026-11-11): what 필수/권장/제외 do, whether 권장 is enough, and
     // which start button fits.
     scope:[['.scope-mode-guide','필수, 권장, 제외','',[['필수','팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.'],['권장','비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.'],['제외','이번에는 묻지 않아요.']]]],
@@ -83,7 +83,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Tabs in the four layers of the team wiki (wiki/team-llm-wiki.md ①): what people decide, what the team has settled (read by
   // AI), what was put in as it is, and the rules.
   const projectTabs=[['sessions','논의','session'],['ai','AI 작업','spark'],['ideas','아이디어','solution'],['board','일정','calendar'],['outline','슬라이드','slides'],['questions','예상 질문','question'],['materials','자료실','file'],['versions','기록','history'],['settings','설정','settings']];
-  const TAB_GROUPS=[['정하기',['sessions','ai']],['위키',['ideas','board','outline','questions']],['원자료',['materials','versions']],['규칙',['settings']]];
+  // The sidebar (2026-11-19, user: "좌측 탭이 상당히 더러워진 것 같은데", "일정쪽은 ... 빼버릴까"): two plain blocks, no group
+  // names. 일정 is out of the sidebar for now; its data and page stay (recommendations still read deadlines).
+  const NAV_TABS=[['sessions','ai','ideas','outline','questions'],['materials','versions','settings']];
   const scopeModes=PREPARATION_MODES.filter(m=>m.id!=='later');
   const scopeItems=items=>({...items});
   // Open rebuttals and follow-ups share one record (map.rebuttals); follow-ups are opened by a meeting (kind 'followup').
@@ -122,7 +124,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // 예상 질문 shows how many questions still wait for an answer, like an unread count.
     const waiting=projectScreen&&project&&opening?unansweredQuestions(opening,project.projectType,{t}):0;
     const navLink=([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${id==='settings'?`aria-label="${t('프로젝트 설정')}"`:''} ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol,projectTab===id&&view!=='settings')}<span>${t(label)}</span>${id==='questions'&&waiting?`<span class="nav-badge" aria-label="${t('답하지 않은 질문 {n}개',{n:waiting})}">${waiting>99?'99+':waiting}</span>`:''}</a>`;
-    const group=([name,ids])=>`<div class="nav-group" role="group" aria-label="${t(name)}"><span class="nav-group-name" aria-hidden="true">${t(name)}</span>${projectTabs.filter(([id])=>ids.includes(id)).map(navLink).join('')}</div>`;const navigation=projectScreen?`<div class="nav-primary">${TAB_GROUPS.slice(0,2).map(group).join('')}</div><div class="nav-secondary">${TAB_GROUPS.slice(2).map(group).join('')}</div>`:`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects',active==='projects')}${t('프로젝트')}</a>`;
+    const navigation=projectScreen?`<div class="nav-primary">${projectTabs.filter(([id])=>NAV_TABS[0].includes(id)).sort((a,b)=>NAV_TABS[0].indexOf(a[0])-NAV_TABS[0].indexOf(b[0])).map(navLink).join('')}</div><div class="nav-secondary">${projectTabs.filter(([id])=>NAV_TABS[1].includes(id)).map(navLink).join('')}</div>`:`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects',active==='projects')}${t('프로젝트')}</a>`;
     // Account listeners stay attached while only the workspace content is replaced.
     accountRoot?.remove();
     painting=true;try{app.innerHTML=`<div class="workspace-app${navOpen?' nav-open':''}${projectScreen?' workspace-project':''}${loading?' workspace-loading':''}"><button type="button" class="nav-backdrop" data-workspace-action="nav-close" aria-label="${t('탐색 닫기')}" ${navOpen?'':'hidden'}></button><aside class="workspace-sidebar" id="workspace-navigation" ${navMedia?.matches&&!navOpen?'inert':''}><button type="button" class="mobile-nav-close" data-workspace-action="nav-close" aria-label="${t('탐색 닫기')}">${icon('close')}</button><a class="workspace-brand" href="./" aria-label="${t(projectScreen?'내 프로젝트':'팀플은 계속되어야 한다')}" title="${t('내 프로젝트')}"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></a><nav aria-label="${t('탐색')}">${navigation}</nav><div class="sidebar-account"></div></aside><main class="project-home" ${navMedia?.matches&&navOpen?'inert':''}><header class="workspace-page-heading"><button type="button" class="mobile-nav-toggle" data-workspace-action="nav-toggle" aria-label="${t('탐색 열기')}" aria-controls="workspace-navigation" aria-expanded="${navOpen}">${icon('menu')}</button><h1${projectScreen&&render===renderProject?` data-translate-aside="${esc(title)}"`:''}>${esc(title)}</h1>${projectScreen?'<div class="project-peers" data-project-peers></div>':''}${actions}</header><div class="workspace-page-content" aria-busy="${loading}">${body}</div></main></div>`;}finally{painting=false;}
@@ -286,6 +288,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const openWork=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'&&x.it.type!=='audience'));
   // AI audience questions join the 예상 질문 tab's suggestions; adding or dismissing one there settles it.
   const aiQuestions=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>it.type==='audience'&&it.status==='open'?{id:`ai:${rec.id}.${i}`,question:it.text,nodeId:it.decision||null,claim:null,label:'AI 제안'}:null).filter(Boolean));
+  // Topics the team came to talk about, read in the meeting: what each asks and, when it has one, the node it is about.
+  function meetingTopicsList(){
+    const topics=lobbyTopics();if(!topics.length)return '';
+    return `<section class="meeting-ai meeting-topics"><h4>${t('이야기할 주제')} <span>${topics.length}</span></h4>${topics.map(c=>{const key='topic:'+c.id,active=meetingAi===key;
+      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(key)}"${c.targetId?` data-node="${esc(c.targetId)}"`:''}><i class="ai-status" aria-hidden="true"></i><span><strong>${esc(t(c.title))}</strong></span></button>${active?`<div class="meeting-ai-compare"><p>${esc(t(c.question||''))}</p><p class="meeting-ai-from">${t('정한 것과 이유를 회의 문서에 적어요. 마칠 때 맵에 반영해요.')}</p></div>`:''}</div>`;}).join('')}</section>`;
+  }
   function meetingUpkeepList(){
     const cards=upkeepCards();if(!cards.length)return '';
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
@@ -820,7 +828,25 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const current=discussionStage(),steps=[['session','안건 정하기'],['edit','준비하기'],['subject','회의하기'],['map','마무리']].filter((_,i)=>i<3||opening?.phase!=='preparing');
     return `<ol aria-label="${t('논의 흐름')}">${steps.map(([symbol,label],i)=>`<li class="discussion-flow-node ${i<current?'is-past':''}" ${i===current?'aria-current="step"':''}><span class="discussion-flow-icon">${icon(i<current?'check':symbol)}</span><span class="discussion-flow-text"><strong>${t(label)}</strong>${i===2&&current===1&&!editingRequirements?renderMeetingEntry():''}</span></li>`).join('')}</ol>${current===1&&!editingRequirements?renderAgendaTabs():''}`;
   }
+  // 논의 without 안건 정하기 and 준비하기 (2026-11-19, user: "안건 정하기와 준비하기도 ... 잠깐 빼둘까", "지금 처리해야 할 이슈들
+  // 한 번에 쭉 보면서 회의하고 ... 딱딱 결정을 내고 이어나가게"): outside a meeting the tab lists everything to handle now and
+  // starts the meeting in one press. The deck and preparation screens are only hidden (their code and data stay).
+  const lobbyMode=()=>!classicDiscussion&&!!opening&&(project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&opening.meeting?.phase!=='active';
+  const lobbyTopics=()=>{const cards=agendaCards(opening,project.projectType);return [...cards.filter(c=>c.recommended),...cards.filter(c=>!c.recommended)].slice(0,8);};
+  function renderLobby(){
+    const topics=lobbyTopics(),work=openWork(),upkeep=upkeepCards(),last=(opening.history||[])[0];
+    const group=(title,n,items)=>n?`<section class="lobby-group"><h3>${t(title)} <span>${n}</span></h3><ul>${items}</ul></section>`:'';
+    const row=(head,sub)=>`<li><i class="ai-status" aria-hidden="true"></i><div><strong>${head}</strong>${sub?`<p>${sub}</p>`:''}</div></li>`;
+    const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
+    return `<section class="meeting-lobby"><header><div><h2>${t('지금 정할 것')}</h2><p>${t('모여서 하나씩 정해요. 이야기와 결정은 회의 문서에 적고, 마칠 때 아이디어 맵에 반영해요.')}</p></div>${state.user?`<button type="button" class="primary" data-workspace-action="meeting-start">${t('회의 시작하기')} ${icon('next')}</button>`:''}</header>
+      ${group('이야기할 주제',topics.length,topics.map(c=>row(esc(t(c.title)),esc(t(c.question||'')))).join(''))}
+      ${group('AI 작업 제안',work.length,work.slice(0,6).map(({rec,it})=>row(esc(it.type==='claim'?nodeTitle(nodes.get(it.decision)?.content||'')||t('결정'):t(NODE_TYPES.nodes[it.kind]?.label||it.kind)),esc(it.text||rec.summary))).join(''))}
+      ${group('정비',upkeep.length,upkeep.slice(0,6).map(c=>row(esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드')),esc(t(UPKEEP[c.kind][0])))).join(''))}
+      ${!topics.length&&!work.length&&!upkeep.length?`<p class="ai-empty">${t('지금 정할 것이 없어요. 회의를 열어 이야기하고 회의 문서에 적어도 돼요.')}</p>`:''}
+      ${last?`<p class="lobby-last"><button type="button" class="text" data-workspace-action="project-tab" data-tab="versions">${t('지난 회의 기록 보기')}</button></p>`:''}</section>`;
+  }
   function renderDiscussion(){
+    if(lobbyMode()&&!isDiscussion(opening.meeting))return renderLobby();
     if(isDiscussion(opening?.meeting)&&opening.meeting.phase==='active')return renderDiscussionWorkspace(opening.meeting,{owner:!!state.user,t,esc,icon});
     if(opening&&opening.meeting?.schema!=='problem-selection-v1'&&!planning()&&opening.phase!=='preparing'&&(project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&!isSolutionTopology(activeAgenda()?.topology))ensureFirstDraft();
     return `<section class="project-session-view"><div class="discussion-layout"><aside class="discussion-flow" data-discussion-flow data-stage="${discussionStage()}">${discussionFlow()}</aside><div class="discussion-content">${renderSession()}</div></div></section>`;
@@ -834,7 +860,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // changed later from the preparation (준비할 내용 바꾸기).
     if(opening.phase==='preparing')return (!!state.user?(Promise.resolve().then(startWithDefaults),`<section class="session-waiting"><h3>${t('준비할 질문을 여는 중이에요')}</h3></section>`):`<section class="session-waiting"><h3>${t('함께 다룰 내용을 정하고 있어요')}</h3><p>${t('함께 생각해 볼 내용이 정해지면 의견을 적을 수 있어요.')}</p><button data-workspace-action="refresh">${t('새로고침')}</button></section>`);
     if(editingRequirements)return renderRequirements();
-    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,wrapStep,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),aiList:meetingAiList()+meetingUpkeepList(),map:meetingConfirming&&wrapStep===2?renderIdeas():'',t,esc,icon});}
+    if(opening.meeting?.phase==='active'&&!meetingPreparing){const node=meetingGraph(opening.meeting).nodes.find(n=>n.id===meetingSelection);return renderMeeting({meeting:opening.meeting,members,uid:state.user.uid,owner:!!state.user,selected:meetingSelection,...meetingBoard(),memoLinking,memoPickNotice:memoPickNotice(),drafts:meetingDrafts,confirming:meetingConfirming,wrapStep,editing:meetingEditing,memoActions:memoActions(node,true),gapAction:gapAction(node),aiList:meetingTopicsList()+meetingAiList()+meetingUpkeepList(),map:meetingConfirming&&wrapStep===2?renderIdeas():'',t,esc,icon});}
     // The first-session navigator already lists the scope and holds the edit button.
     if((project.projectType==='problem-solving'||opening.schema==='purpose-v1')&&(activeAgendas().length>1||sharedPreparation(activeAgenda())))return renderAgendaForms();
     if(project.projectType==='problem-solving'||opening.schema==='purpose-v1')return renderAgendaContext(activeAgenda(),{t,esc,icon})+constraintContext(activeAgenda())+agendaScopeButton(activeAgenda())+renderProposals()+renderOpening();
