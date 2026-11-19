@@ -1,7 +1,4 @@
 {
-  "터미널 명령 보기": "查看终端命令",
-  "Codex 앱·CLI 설정 보기": "查看 Codex 应用和 CLI 设置",
-  "Antigravity IDE 설정 보기": "查看 Antigravity IDE 设置",
   "웹훅 발급": "生成 Webhook 凭据",
   "웹훅을 발급한 뒤 저장소 관리자가 GitHub에 등록합니다.": "生成 Webhook 凭据后，由仓库管理员在 GitHub 上添加 Webhook。",
   "작업 제출용 토큰 만들기": "创建工作提交令牌",
@@ -15,7 +12,6 @@
   "GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.": "在 GitHub 仓库的 Settings → Secrets and variables → Agents 中创建 COPILOT_MCP_TMGO_AUTH，并粘贴以 Bearer 开头的值。",
   "Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.": "在 Settings → Copilot → MCP servers 中添加下方 JSON 的 tmgo 条目，并保留现有服务器配置。",
   "설정 JSON 복사": "复制配置 JSON",
-  "설정 JSON 보기": "查看配置 JSON",
   "저장소 Settings → Actions → General에서 Allow GitHub Actions to create and approve pull requests를 켜세요.": "在仓库的 Settings → Actions → General 中启用 Allow GitHub Actions to create and approve pull requests。",
   "저장소에 ‘결정 필요’ 라벨을 준비하고, 팀이 논의할 이슈에 붙이세요.": "请确保仓库有“결정 필요”标签，并将其添加到团队需要讨论的议题。",
   "이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.": "请连接 tmgo MCP 服务器，以读取此项目的团队决策和规则。",
