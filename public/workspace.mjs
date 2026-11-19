@@ -98,7 +98,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let mcpNewToken=null,githubHook=null,aiSetup=null,aiSetupFromEmpty=false,aiFilter=null,meetingAi=null;
+  let mcpNewToken=null,githubHook=null,aiPanel=null,aiClient='claude',aiFilter=null,meetingAi=null;
+  const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
   let inlineWriters=null,meetingEditing=null,editCaret=null,textPress=null,pressCaret=null,meetingSaveTimer=null,blankPress=null,afterInlineSave=null;
   let meetingSelection=null,meetingProposal=null,meetingCentered=null,meetingPositions={},meetingDrafts={},meetingPreparing=false,meetingConfirming=false,wrapStep=0,mapPreview=false,memoLinking=null;
@@ -121,6 +122,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     currentRender=render;
     if(active!=='project'||render===renderSettings){liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);}
     const projectScreen=active==='project',activeProjectId=project?.id||workspaceId;
+    if(!projectScreen||projectTab!=='ai'||view==='settings'){aiPanel=null;mcpNewToken=null;githubHook=null;}
     // 예상 질문 shows how many questions still wait for an answer, like an unread count.
     const waiting=projectScreen&&project&&opening?unansweredQuestions(opening,project.projectType,{t}):0;
     const navLink=([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${id==='settings'?`aria-label="${t('프로젝트 설정')}"`:''} ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol,projectTab===id&&view!=='settings')}<span>${t(label)}</span>${id==='questions'&&waiting?`<span class="nav-badge" aria-label="${t('답하지 않은 질문 {n}개',{n:waiting})}">${waiting>99?'99+':waiting}</span>`:''}</a>`;
@@ -316,7 +318,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item${clash.has(id)?' is-clash':''}" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(id)}">${workMark}<span><strong>${esc(title)}</strong><small>${t(it.type==='claim'?REL[it.relation]:'새 판단')}${clash.has(id)?`, ${t('충돌')}`:''}</small></span></button>${compare}</div>`;}).join('')}</section>`;
   }
   function renderAiWork(){
-    const w=opening?.work||{records:[],conflicts:{},summary:{records:0,implemented:0,open:0,conflicts:0},tokens:[]},nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
+    const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0;
+    if(!aiPanel||aiPanel==='work'&&!hasWork)aiPanel=hasWork?'work':'tools';
+    const tab=(id,name,symbol)=>`<button type="button" data-workspace-action="ai-panel" data-id="${id}" aria-current="${aiPanel===id?'page':'false'}">${icon(symbol)}<span>${t(name)}</span></button>`;
+    return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','AI 도구','link')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
+      <div class="ai-panel">${aiPanel==='work'?renderAiRecords(w):renderAiSetup(w)}</div></section>`;
+  }
+  function renderAiRecords(w){
+    const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원'),when=at=>new Date(at).toLocaleString();
     // D300: "3분 전" the way GitHub and Linear show it; the exact time stays in the title.
     const ago=at=>{const m=Math.round((Date.now()-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});return m<1?t('방금'):m<60?rt.format(-m,'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):m<10080?rt.format(-Math.round(m/1440),'day'):new Date(at).toLocaleDateString();};
@@ -332,8 +341,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const agentIcon=a=>/claude/i.test(a||'')?icon('claude'):/copilot/i.test(a||'')?icon('copilot'):/이슈|issue/i.test(a||'')?icon('git-issue'):/github/i.test(a||'')?icon('github'):icon('spark');
     const shown=aiFilter==='open'?w.records.filter(r=>(r.items||[]).some(it=>it.status==='open')):w.records;
     const records=shown.map(rec=>`<li class="work-record"><span class="work-agent-tile" aria-hidden="true">${agentIcon(rec.agent)}</span><div class="work-body"><header><h4>${esc(rec.summary)}</h4><time datetime="${new Date(rec.createdAt).toISOString()}" title="${esc(when(rec.createdAt))}">${esc(ago(rec.createdAt))}</time></header><p class="work-meta">${esc(nameOf(rec.by))}${rec.agent?` <span aria-hidden="true">/</span> ${esc(rec.agent)}`:''}</p>${rec.artifacts?.length?`<p class="work-links">${rec.artifacts.map(link).join('')}</p>`:''}<ul class="work-items">${(rec.items||[]).map((it,i)=>item(rec,it,i)).join('')}</ul></div></li>`).join('');
-    const s=w.summary||{},tokens=w.tokens||[];
-    const copyButton=(action,value)=>`<button type="button" data-workspace-action="copy-code" data-value="${esc(value)}"><span data-copy-icon>${icon('copy')}</span>${t(action)}</button>`;
+    const s=w.summary||{};
+    const merges=Object.values(opening?.map?.implemented||{}).filter(l=>l.some(m=>m.merged)).length;
+    const tally=[['open','확인 대기',s.open,'question'],['implemented','구현됨',s.implemented,'check'],['merged','병합 확인',merges,'git-merge'],['conflicts','충돌',s.conflicts,'warning']].map(([k,label,n,ic])=>`<li class="is-${k}${n?' has-value':''}">${k==='open'&&n?`<button type="button" class="ai-tally-filter" data-workspace-action="ai-filter" aria-pressed="${aiFilter==='open'}" title="${t(aiFilter==='open'?'모든 작업 보기':'확인할 작업만 보기')}">`:''}<strong>${n||0}</strong><span>${icon(ic)}${t(label)}</span>${k==='open'&&n?'</button>':''}</li>`).join('');
+    return `<header class="ai-work-head"><h2>${t('올라온 작업')}</h2><ul class="ai-tally">${tally}</ul></header>
+      <section class="ai-records">${aiFilter==='open'?`<div class="ai-records-filter"><h3>${t('확인할 작업')}</h3><button type="button" class="text ai-filter-clear" data-workspace-action="ai-filter">${t('모두 보기')}</button></div>`:''}
+      ${records?`<ul class="work-feed">${records}</ul>`:`<p>${t('확인할 작업이 없어요.')}</p>`}</section>`;
+  }
+  function renderAiSetup(w){
+    const tokens=w.tokens||[];
+    const copyButton=(action,value,primary=false)=>`<button type="button"${primary?' class="primary"':''} data-workspace-action="copy-code" data-value="${esc(value)}"><span data-copy-icon>${icon('copy')}</span>${t(action)}</button>`;
     const copy=(label,value,action='복사')=>`<div class="copy-field"><input readonly value="${esc(value)}" aria-label="${t(label)}">${copyButton(action,value)}</div>`;
     const tokenRow=k=>`<li><span class="ai-connection-dot" aria-hidden="true"></span><div><strong>${esc(k.label)}</strong><small>${t(k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}</small></div><button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button></li>`;
     const token=mcpNewToken?.projectId===project.id&&mcpNewToken.uid===state.user.uid?mcpNewToken.value:null;
@@ -346,9 +363,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // connectedAt records issuance here. The server does not persist GitHub's delivery result.
     const hookOn=!!w.github;
     const hook=owner&&githubHook?.projectId===project.id&&githubHook.uid===state.user.uid?githubHook:null;
-    const hookSettings=`<section class="github-main"><h4>${t('병합된 PR 기록하기')}</h4>
+    const hookSettings=`<section class="github-main"><h3>${t('병합된 PR 기록하기')}</h3>
       <p>${t('PR이 병합되면 관련 팀 결정에 PR 링크를 남겨요.')}</p>
-      ${hook?`<h5 id="github-webhook-next" tabindex="-1">${t('GitHub 저장소에 웹훅 추가')}</h5>
+      ${hook?`<h4 id="github-webhook-next" tabindex="-1">${t('GitHub 저장소에 웹훅 추가')}</h4>
         <ol class="ai-github-steps">
           <li>${t('GitHub 저장소에서 Settings → Webhooks → Add webhook을 여세요.')}</li>
           <li>${t('아래 주소는 Payload URL에, 비밀값은 Secret에 붙여 넣으세요.')}</li>
@@ -356,15 +373,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         </ol>
         <div class="github-webhook-fields"><div><strong>Payload URL</strong>${copy('웹훅 주소',hook.url,'주소 복사')}</div>
         <div><strong>Secret</strong>${copy('웹훅 비밀값',hook.secret,'비밀값 복사')}</div></div>
-        <p class="github-note">${t('비밀값은 이 창을 닫으면 다시 볼 수 없어요.')}</p>`:
+        <p class="github-note">${t('비밀값은 지금 한 번만 보여요. 이동하기 전에 복사하세요.')}</p>`:
         hookOn?`<p class="github-webhook-status"><strong>${t('웹훅 발급됨')}</strong> <span>${t('GitHub 저장소의 Webhooks에서 전송 내역을 확인할 수 있어요.')}</span></p>`:
         owner?`<p>${t('설정 정보를 받아 GitHub 저장소에 웹훅을 추가하세요.')}</p><button type="button" class="primary" data-workspace-action="github-hook" data-op="create">${t('설정 정보 받기')}</button>`:
         `<p>${t('프로젝트 소유자가 연결해요')}</p>`}
       ${hookOn&&owner?`<details class="github-disconnect"><summary>${t('연결 끊기')}</summary><p>${t('연결을 끊으면 새로 병합된 PR 기록이 들어오지 않아요.')}</p><button type="button" class="danger" data-workspace-action="github-hook" data-op="remove">${t('웹훅 끊기')}</button></details>`:''}
       <p class="workspace-status" data-workspace-status role="status" hidden></p>
     </section>`;
-    const setupOption=(group,title,description,setup,open=false)=>`<details class="ai-setup-option" name="${group}"${open?' open':''}><summary><strong>${t(title)}</strong><span>${t(description)}</span></summary><div class="ai-setup-option-body">${setup}</div></details>`;
-    const githubOption=(title,description,setup)=>setupOption('github-options',title,description,setup);
+    const githubOption=(title,description,setup)=>`<details class="ai-setup-option" name="github-options"><summary><strong>${t(title)}</strong><span>${t(description)}</span></summary><div class="ai-setup-option-body">${setup}</div></details>`;
     // PR 결정 확인 (D294): a workflow in the team repository reads the PR's 결정 line and shows each decision's state in the run summary.
     const checkCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-pr-check.yml -o .github/workflows/tmgo-decisions.yml`;
     const checkRow=githubOption('PR에서 팀 결정 확인하기','PR이 다룬 결정과 남은 질문을 Actions 실행 요약에 표시해요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 작업 올리기를 끈 읽기 전용 토큰을 만들어요.')}</li><li>${t('토큰만 복사해 저장소 Settings → Secrets and variables → Actions의 TMGO_TOKEN 비밀값에 넣어요.')}</li><li>${t('저장소 폴더에서 이 명령으로 워크플로를 넣고 커밋해요.')}</li></ol>${copy('워크플로 명령',checkCmd)}<p class="github-note">${t('PR을 막지 않고, 실행 요약과 경고로만 알려요.')}</p>`);
@@ -375,6 +391,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const issueCmd=`mkdir -p .github/workflows && curl -fsSL ${SETUP}/tmgo-issue-topic.yml -o .github/workflows/tmgo-issues.yml`;
     const issueRow=githubOption('이슈를 팀에 제안하기','‘결정 필요’ 라벨이 붙은 이슈를 AI 작업 탭에 올려요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 작업 올리기를 허용한 토큰을 만들고 토큰만 복사해 Actions 비밀값 TMGO_WORK_TOKEN에 넣어요.')}</li><li>${t('저장소에 "결정 필요" 라벨을 만들어요.')}</li><li>${t('이 명령으로 워크플로를 넣고 커밋해요.')}</li></ol>${copy('워크플로 명령',issueCmd)}<p class="github-note">${t('올린 이슈는 위 「올라온 작업」에 보이고, 이슈에는 올렸다는 댓글만 달려요.')}</p>`);
     const copilotRow=githubOption('Copilot에 팀 결정 전달하기','이슈를 맡은 Copilot이 작업 전에 팀 결정을 읽어요.',`<ol class="ai-github-steps"><li>${t('「다른 AI 도구」에서 토큰을 만들어요.')}</li><li>${t('저장소 Settings → Environments → copilot의 COPILOT_MCP_TMGO_AUTH 비밀값에 Bearer로 시작하는 Authorization 값 전체를 넣어요.')}</li><li>${t('저장소 Settings → Copilot → Cloud agent의 MCP configuration에 이 JSON을 넣어요.')}</li></ol><div class="ai-prompt"><pre>${esc(copilotJson)}</pre><button type="button" data-workspace-action="copy-code" data-value="${esc(copilotJson)}"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button></div><p class="github-note">${t('AI는 PR 본문에 다룬 결정을 "결정: [id]"로 적어요.')}</p>`);
+    if(aiPanel==='github')return `<h2>GitHub</h2>${hookSettings}<section class="github-options"><h3>${t('선택 기능')}</h3>
+        <p>${t('필요한 기능을 펼쳐 GitHub 저장소에서 설정하세요.')}</p>
+        ${copilotRow}${checkRow}${syncRow}${issueRow}</section>`;
     // Setup is one prompt for Claude Code (D281): it adds the MCP server, the team-decisions skill and the AGENTS.md note, then
     // asks before committing. The shell scripts stay for people who would rather run it themselves.
     const prompt=[t('이 저장소에 "팀플은 계속되어야 한다" AI 연결을 세팅해 줘. 파일 내용은 직접 쓰지 말고 아래 명령으로 내려받은 그대로 둬. Windows면 같은 일을 PowerShell로 해 줘.'),
@@ -383,14 +402,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       `3. ${t('AGENTS.md 안내 (한 번만)')}: grep -q tmgo:start AGENTS.md 2>/dev/null || curl -fsSL ${SETUP}/tmgo-agents.md >> AGENTS.md`,
       `4. ${t('바꾼 파일을 알려 주고, .mcp.json, .claude/skills/team-decisions, AGENTS.md 를 커밋할지 나에게 물어봐')}`,
       `5. ${t('마지막으로 내가 할 일을 알려 줘: Claude Code를 다시 시작해 tmgo 서버를 허용하고, /mcp 에서 tmgo 를 골라 브라우저로 로그인한 뒤 프로젝트를 고른다')}`].join('\n');
-    const logos={github:icon('github'),tools:icon('link')};
-    const row=(id,name,line,label,primary=false)=>`<li><span class="int-tile is-${id}">${logos[id]}</span><div><strong>${name}</strong><small>${esc(line)}</small></div><button type="button"${primary?' class="primary"':''} data-workspace-action="ai-setup" data-id="${id}">${label}</button></li>`;
-    const connect=`<section class="ai-sheet ai-integrations"><h3>${t('연결')}</h3><ul class="int-rows">${row('tools',t('AI 도구'),tokens.length?t('연결 {n}개',{n:tokens.length}):'Claude Code, Codex, Antigravity',t(tokens.length?'관리':'연결하기'),!tokens.length&&w.records.length>0)}${row('github','GitHub',t(hookOn?'웹훅 발급됨':'PR과 이슈를 팀 결정에 이어요'),t(hookOn?'관리':'설정'))}</ul></section>`;
-    const tokenList=tokens.length?`<h4 class="ai-dialog-sub">${t('내 연결')}</h4><ul class="int-tokens">${tokens.map(tokenRow).join('')}</ul>`:'';
+    const tokenList=tokens.length?`<h3 class="ai-connection-heading">${t('내 연결')}</h3><ul class="int-tokens">${tokens.map(tokenRow).join('')}</ul>`:'';
     const shell=`<details class="ai-shell"><summary>${t('터미널에서 직접 하기')}</summary><p class="ai-setup-os">macOS, Linux</p>${copy('macOS, Linux 명령',`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copy('Windows 명령',`irm ${SETUP}/setup.ps1 | iex`)}</details>`;
     const toolToken=`<details class="ai-token-options"${fresh?' open':''}>
       <summary>${t('토큰으로 연결')}</summary>
-      <p class="ai-dialog-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
+      <p class="ai-setup-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
       ${fresh||`<form class="ai-connect-form" data-workspace-form="mcp-token-create">
         <label for="mcp-connection-name">${t('연결 이름')}</label>
         <input id="mcp-connection-name" name="label" maxlength="40" placeholder="Cursor" required>
@@ -402,23 +418,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const serverAddress=`<div class="copy-field ai-server-address"><code>${MCP_URL}</code>${copyButton('주소 복사',MCP_URL)}</div>`;
     const addCodex=`codex mcp add tmgo --url ${MCP_URL}`;
     const antigravityJson=JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2);
-    const client=(name,description,setup,open=false)=>setupOption('ai-client-options',name,description,setup,open);
-    const dialogs={
-      github:[t('GitHub 연결'),`${hookSettings}<section class="github-options"><h4>${t('선택 기능')}</h4>
-        <p>${t('필요한 기능을 펼쳐 GitHub 저장소에서 설정하세요.')}</p>
-        ${copilotRow}${checkRow}${syncRow}${issueRow}</section>`],
-      tools:[t('AI 도구 연결'),`
-        ${client('Claude Code','설정 문장을 붙여 넣고 로그인',`<ol class="ai-github-steps"><li>${t('팀 저장소 폴더에서 Claude Code를 열고 붙여 넣으면 연결이 세팅돼요.')}</li><li>${t('Claude Code를 다시 열고 /mcp에서 tmgo를 골라 이 프로젝트로 로그인해요.')}</li></ol><div class="ai-client-copy">${copyButton('세팅 문장 복사',prompt)}</div><details class="ai-shell"><summary>${t('복사할 내용 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details>${shell}`)}
-        ${client('Codex','앱 설정 또는 터미널에서 서버 추가',`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 눌러 프로젝트를 선택하세요.')}</li></ol>${serverAddress}<details class="ai-shell"><summary>Codex CLI</summary>${copy('Codex 서버 추가 명령',addCodex,'명령 복사')}<p class="github-note">${t('로그인이 필요하면 다음 명령으로 인증하세요.')}</p>${copy('Codex 로그인 명령','codex mcp login tmgo','명령 복사')}</details>`)}
-        ${client('Antigravity','MCP 설정 파일에 서버를 추가하고 로그인',`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 복사',antigravityJson)}</div>`)}
-        ${client('다른 AI 도구','서버 주소와 토큰',`<p class="ai-dialog-lead">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}${toolToken}`,!!fresh)}
-        ${tokenList}`]};
-    const dialog=aiSetup&&dialogs[aiSetup]?`<dialog class="source-editor ai-setup-dialog" data-remove-dialog data-cancel="ai-setup-close" aria-labelledby="ai-setup-title"><header>${aiSetup==='tools'?'':`<span class="int-tile is-${aiSetup}">${logos[aiSetup]}</span>`}<h3 id="ai-setup-title">${dialogs[aiSetup][0]}</h3><button type="button" class="icon-button" data-workspace-action="ai-setup-close" aria-label="${t('닫기')}">${icon('close')}</button></header>${dialogs[aiSetup][1]}</dialog>`:'';
-    const merges=Object.values(opening?.map?.implemented||{}).filter(l=>l.some(m=>m.merged)).length;
-    const tally=[['open','확인 대기',s.open,'question'],['implemented','구현됨',s.implemented,'check'],['merged','병합 확인',merges,'git-merge'],['conflicts','충돌',s.conflicts,'warning']].map(([k,label,n,ic])=>`<li class="is-${k}${n?' has-value':''}">${k==='open'&&n?`<button type="button" class="ai-tally-filter" data-workspace-action="ai-filter" aria-pressed="${aiFilter==='open'}" title="${t(aiFilter==='open'?'모든 작업 보기':'확인할 작업만 보기')}">`:''}<strong>${n||0}</strong><span>${icon(ic)}${t(label)}</span>${k==='open'&&n?'</button>':''}</li>`).join('');
-    const recordsSection=`<section class="ai-records"><h3>${t(aiFilter==='open'?'확인할 작업':'올라온 작업')}${aiFilter==='open'?` <button type="button" class="text ai-filter-clear" data-workspace-action="ai-filter">${t('모두 보기')}</button>`:''}</h3>${records?`<ul class="work-feed">${records}</ul>`:`<div class="ai-empty-state"><span class="work-agent-tile" aria-hidden="true">${icon('link')}</span><div><strong>${t('아직 올라온 작업이 없어요')}</strong><p>${t('AI를 연결하면, AI가 한 일이 여기에 올라오고 팀이 정해요.')}</p>${tokens.length?'':`<button type="button" class="primary" data-workspace-action="ai-setup" data-id="tools">${t('AI 도구 연결하기')}</button>`}</div></div>`}</section>`;
-    return `<section class="ai-work"><header class="ai-work-head"><div><h2>${t('AI 작업')}</h2><p>${t('팀원 AI가 팀 결정을 읽고 한 일이에요. 여기서 팀이 채택할지 정해요.')}</p></div><ul class="ai-tally">${tally}</ul></header>
-      ${recordsSection}<div class="ai-side">${connect}</div>${dialog}</section>`;
+    const clients={
+      claude:`<ol class="ai-github-steps"><li>${t('설정 문장을 복사해 팀 저장소 폴더의 Claude Code에 붙여 넣으세요.')}</li><li>${t('Claude Code를 다시 열고 /mcp에서 tmgo를 골라 이 프로젝트로 로그인해요.')}</li></ol><div class="ai-client-copy">${copyButton('세팅 문장 복사',prompt,true)}</div><details class="ai-shell"><summary>${t('복사할 내용 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details>${shell}`,
+      codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 눌러 프로젝트를 선택하세요.')}</li></ol>${serverAddress}<details class="ai-shell"><summary>Codex CLI</summary>${copy('Codex 서버 추가 명령',addCodex,'명령 복사')}<p class="github-note">${t('로그인이 필요하면 다음 명령으로 인증하세요.')}</p>${copy('Codex 로그인 명령','codex mcp login tmgo','명령 복사')}</details>`,
+      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 복사',antigravityJson)}</div>`,
+      other:`<p class="ai-setup-lead">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}${toolToken}`};
+    const tools=Object.entries(aiClients).map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${aiClient===id}">${t(name)}</button>`).join('');
+    return `<h2>${t('AI 도구')}</h2><div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
+      <div class="ai-client-settings">${clients[aiClient]}</div>${tokenList}`;
   }
   function renderTeam(){
     const owner=project.ownerId===state.user.uid;
@@ -1264,8 +1271,21 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(['rebuttal-start','rebuttal-edit','rebuttal-cancel'].includes(action)){rebutting=action==='rebuttal-cancel'?null:{nodeId:button.dataset.node||button.dataset.id,id:action==='rebuttal-edit'?button.dataset.id:null};renderProject();app.querySelector('[data-rebuttal-question]')?.focus();return;}
     if(action==='ai-filter'){aiFilter=aiFilter==='open'?null:'open';renderProject();return;}
     if(action==='ai-open-node'){graphSelection=button.dataset.id;view='projects';endAdding();projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();return;}
-    if(action==='ai-setup'){aiSetup=button.dataset.id;aiSetupFromEmpty=!!button.closest?.('.ai-empty-state');renderProject();return;}
-    if(action==='ai-setup-close'){const id=aiSetup,entry=aiSetupFromEmpty?'.ai-empty-state':'.int-rows';aiSetup=null;mcpNewToken=null;githubHook=null;renderProject();app.querySelector(`${entry} [data-workspace-action="ai-setup"][data-id="${id}"]`)?.focus();return;}
+    if(action==='ai-panel'){
+      const id=button.dataset.id;
+      if(aiPanel===id)return;
+      aiPanel=id;mcpNewToken=null;githubHook=null;
+      renderProject();app.querySelector('.ai-nav [aria-current="page"]')?.focus();
+      globalThis.scrollTo?.({top:0,left:0});
+      return;
+    }
+    if(action==='ai-client'){
+      const id=button.dataset.id;
+      if(aiClient===id||!Object.hasOwn(aiClients,id))return;
+      aiClient=id;mcpNewToken=null;
+      renderProject();app.querySelector('.ai-clients [aria-pressed="true"]')?.focus();
+      return;
+    }
     if(action==='github-hook'){
       if(busy)return;
       const {op}=button.dataset,projectId=project.id,uid=state.user.uid;
@@ -1273,10 +1293,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{
         const result=await call('github.hook',{projectId,op});
         if(project?.id!==projectId||state.user?.uid!==uid)return;
-        githubHook=op==='create'&&aiSetup==='github'?{...result,projectId,uid}:null;
+        githubHook=op==='create'&&projectTab==='ai'&&aiPanel==='github'?{...result,projectId,uid}:null;
         await refresh();
         app.querySelector(op==='create'?'#github-webhook-next':'[data-workspace-action="github-hook"][data-op="create"]')?.focus();
-      }catch(error){if(project?.id===projectId&&state.user?.uid===uid&&aiSetup==='github')message(errorText(error));}
+      }catch(error){if(project?.id===projectId&&state.user?.uid===uid&&projectTab==='ai'&&aiPanel==='github')message(errorText(error));}
       finally{busy=false;button.disabled=false;}
       return;
     }
@@ -1491,7 +1511,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);
       if(kind==='mcp-token-create'){
         const projectId=project.id,result=await call('mcp.tokens',{projectId,op:'create',label:data.label,write:data.write==='on'});
-        if(project?.id===projectId&&state.user?.uid===uid&&aiSetup==='tools'&&projectTab==='ai'){
+        if(project?.id===projectId&&state.user?.uid===uid&&projectTab==='ai'&&aiPanel==='tools'&&aiClient==='other'){
           mcpNewToken={projectId,uid,value:result.token};
           await refresh();
           app.querySelector('.mcp-new-token button')?.focus();

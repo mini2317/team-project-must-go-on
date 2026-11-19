@@ -1,4 +1,12 @@
 {
+  "AI 작업 메뉴": "AI work menu",
+  "연결할 도구": "Tool to connect",
+  "올라온 작업": "Submitted work",
+  "확인할 작업": "Work to review",
+  "확인할 작업이 없어요.": "There is no work to review.",
+  "내 연결": "My connections",
+  "비밀값은 지금 한 번만 보여요. 이동하기 전에 복사하세요.": "This secret is shown once. Copy it before leaving this page.",
+  "설정 문장을 복사해 팀 저장소 폴더의 Claude Code에 붙여 넣으세요.": "Copy the setup prompt and paste it into Claude Code in your team repository folder.",
   "AI 도구": "AI tools",
   "AI 도구 연결": "Connect an AI tool",
   "AI 도구 연결하기": "Connect an AI tool",
