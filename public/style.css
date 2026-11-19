@@ -2624,8 +2624,13 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 
 .ai-github-steps{margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:#4c5870}
 
-.ai-connect-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}.ai-connect-form input[data-mcp-label]{flex:1;min-width:160px;margin:0}.ai-connect-form label{display:flex;gap:6px;align-items:center;font-size:13px;margin:0}
-.mcp-new-token{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.mcp-new-token p{color:#b45309}
+.ai-connect-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
+.ai-connect-form label{font-size:13px;margin:0}
+.ai-connect-form input[name="label"]{width:100%;min-width:0;margin:0}
+.ai-connect-form .ai-connect-permission{display:flex;align-items:center;gap:8px;min-height:36px;word-break:keep-all}
+.ai-connect-form .ai-connect-permission input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.ai-connect-form button{justify-self:start}
+.mcp-new-token>p{font-size:13px;line-height:1.6;margin:0 0 8px;color:var(--muted)}
 .ai-connections ul{list-style:none;margin:0;padding:0}.ai-connections li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.ai-connections li:first-child{border-top:0;padding-top:0}
 .ai-connections strong{display:block;font-size:14px;font-weight:600}.ai-connections small{font-size:12px;color:var(--muted)}
 
@@ -2692,15 +2697,21 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .rebuttal-list .rebuttal-item{border:1px solid var(--line);border-left:1px solid var(--line);background:#fff}
 .nodify-legend{display:flex;flex-wrap:wrap;gap:6px 18px}
 .library-detail>header>h3{grid-column:2}.library-detail>header>.library-edit{grid-column:3;grid-row:1;align-self:start}.library-detail>header>.evidence-type{grid-column:2 / -1}
-/* 논의 lobby (D286): one list of what to settle now, one button to meet. */
 .meeting-lobby{max-width:820px;display:grid;gap:18px}
-.meeting-lobby>header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.meeting-lobby>header h2{font-size:22px;margin:0 0 6px}.meeting-lobby>header p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
-.meeting-lobby>header .primary{flex:none;padding:11px 18px;font-size:15px}
-.lobby-group{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 22px}.lobby-group h3{font-size:14px;font-weight:650;margin:0 0 10px}.lobby-group h3 span{color:var(--muted);font-weight:500;margin-left:4px}
-.lobby-group ul{list-style:none;margin:0;padding:0}.lobby-group li{display:grid;grid-template-columns:10px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}.lobby-group li:first-child{border-top:0;padding-top:2px}
-.lobby-group li .ai-status{margin-top:6px;border-color:#d97706}.lobby-group strong{font-size:14px;font-weight:600}.lobby-group li p{margin:2px 0 0;font-size:13px;color:#5f6b80;line-height:1.6}
+.meeting-lobby>header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.meeting-lobby>header h2{font-size:22px;margin:0}
+.meeting-lobby>header .primary{padding:9px 14px;font-size:14px}
+.lobby-list{background:#fff;border:1px solid var(--line);border-radius:10px;min-width:0}
+.lobby-group+.lobby-group{border-top:1px solid var(--line)}
+.lobby-group h3{padding:14px 18px 0;margin:0;font-size:13px;color:var(--muted);font-weight:650}
+.lobby-group ul{list-style:none;margin:0;padding:0 18px}
+.lobby-group li{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:10px;padding:12px 0;overflow-wrap:anywhere}
+.lobby-group li+li{border-top:1px solid var(--line)}
+.lobby-group li .lobby-mark{width:20px;height:22px;background:none;color:var(--muted)}
+.lobby-group strong{font-size:14px;font-weight:600;word-break:keep-all}
+.lobby-group li p,.lobby-empty{font-size:13px;color:var(--muted);line-height:1.6}
+.lobby-group li p{margin:2px 0 0}.lobby-empty{margin:0;padding:16px 18px}
 .lobby-last{margin:0}.meeting-topics .meeting-ai-item>.ai-status{border-color:var(--accent)}
-@media(max-width:600px){.meeting-lobby>header{flex-direction:column}}
 .lobby-target{display:block;font-size:12px;font-weight:400;color:var(--muted);margin-top:1px}
 /* 정할 것 list (D289): compact rows, the target on one line, section names small; no decorative rings. */
 .meeting-tabs .meeting-ai{gap:0;margin-top:6px;padding-top:8px}
@@ -2713,9 +2724,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .meeting-tabs .meeting-ai .proposal-tab strong{font-weight:600}
 .meeting-tabs .meeting-ai-item>.ai-status{margin-top:4px;width:8px;height:8px}
 .meeting-tabs .meeting-ai-compare{margin:2px 0 8px}
-.lobby-group li{grid-template-columns:minmax(0,1fr)}.meeting-ai-item.is-clash strong{color:#b42318}
+.meeting-ai-item.is-clash strong{color:#b42318}
 /* Marks in 정할 것 (D290): the discussion's own icon and color; ✦ for AI proposals, ⚠ for upkeep. */
-.lobby-group li{grid-template-columns:28px minmax(0,1fr);align-items:start}
 .lobby-mark{width:28px;height:28px;border-radius:8px}.lobby-mark .icon{width:16px;height:16px;margin:0}
 .lobby-mark.mark-solution{background:#d6f3e3;color:#1d6b46}.lobby-mark.mark-ai{background:#eef0ff;color:var(--accent)}.lobby-mark.mark-upkeep{background:#fef0c7;color:#b54708}
 .meeting-tabs .meeting-ai .proposal-tab .lobby-mark{width:24px;height:24px;border-radius:7px;flex:none}.meeting-tabs .meeting-ai .proposal-tab .lobby-mark .icon{width:14px;height:14px}
@@ -2776,7 +2786,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 @media (max-width:980px){.ai-work{grid-template-columns:minmax(0,1fr)}.ai-side{position:static}.ai-tally{width:100%}.ai-tally li{flex:1;min-width:0}}
 .work-pr.is-issue .octicon{color:#bf3989}
 .work-body>header{flex-wrap:wrap}.work-body h4{flex:1 1 220px}@media (max-width:560px){.work-record{grid-template-columns:28px minmax(0,1fr);gap:10px;padding:16px 14px}.work-agent-tile{width:28px;height:28px;border-radius:8px}.work-agent-tile svg{width:15px;height:15px}.work-item{padding:12px}}
-.ai-integrations .ai-connect-form{flex-direction:column;align-items:stretch}.ai-integrations .ai-connect-form input[data-mcp-label]{min-width:0}.ai-integrations .ai-connect-form label{white-space:nowrap}
 
 /* AI 작업 (D299): icons that say what each thing is, short connection rows, setup in a dialog. */
 .work-item-icon{grid-row:1/span 9;margin-top:2px;color:#4c5870}.work-item-icon svg{width:16px;height:16px}
@@ -2790,6 +2799,13 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .int-tile.is-claude{color:#d97757}.int-tile.is-github{color:#1f2328}.int-tile.is-tools{color:#4c5870}
 .ai-setup-dialog{width:min(560px,calc(100vw - 32px))}.ai-setup-dialog>header{display:flex;align-items:center;gap:12px;margin-bottom:6px}.ai-setup-dialog>header h3{flex:1;margin:0;font-size:17px}
 .ai-dialog-lead{margin:6px 0 12px;font-size:13px;color:var(--muted);line-height:1.6}.ai-dialog-sub{font-size:13px;margin:22px 0 6px;padding-top:16px;border-top:1px solid var(--line)}
+.ai-setup-dialog .copy-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.ai-setup-dialog .copy-field input{min-width:0;width:100%;margin:0}
+.ai-setup-dialog .copy-field button{white-space:nowrap}
+.ai-server-address code{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f5f6f8;font:inherit;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:normal}
+.ai-token-options{border-top:1px solid var(--line);margin-top:18px;padding-top:10px}
+.ai-token-options>summary{width:fit-content;padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
+@media(max-width:480px){.ai-setup-dialog{padding:16px}.ai-setup-dialog .ai-server-address{grid-template-columns:minmax(0,1fr)}.ai-server-address button{justify-self:start}}
 .ai-setup-dialog .ai-steps{margin-top:14px}.ai-copy-main{margin-top:10px;display:inline-flex;align-items:center;gap:6px}
 .int-tokens{list-style:none;margin:0;padding:0}.int-tokens li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0}.int-tokens strong{display:block;font-size:13px}.int-tokens small{font-size:12px;color:var(--muted)}
 .ai-empty-state>div{display:grid;gap:8px;justify-items:start}.ai-empty-state .work-agent-tile{color:#d97757}

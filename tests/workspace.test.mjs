@@ -1775,6 +1775,18 @@ test('with no connection yet, the AI 작업 tab leads with the one-line setup fo
  await f.click('ai-setup',undefined,'claude');const html=f.app.innerHTML;
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);assert.ok(html.indexOf('ai-prompt')<html.indexOf('setup.sh'),'the prompt comes before the shell commands');assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);await f.click('ai-setup',undefined,'github');assert.match(f.app.innerHTML,/ai-setup-dialog[\s\S]*data-id="copilot"/,'GitHub setup opens in its dialog');
 });
+test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
+ const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});
+ await f.click('project-tab','ai');await f.click('ai-setup',undefined,'tools');
+ assert.match(f.app.innerHTML,/data-value="https:\/\/team-project-must-go-on\.web\.app\/mcp"[^>]*>.*주소 복사/);
+ assert.match(f.app.innerHTML,/<details class="ai-token-options">[\s\S]*data-workspace-form="mcp-token-create"/);
+ await f.submitProject('mcp-token-create',{label:'Cursor'});
+ const request=f.inputs.find(x=>x.action==='mcp.tokens');
+ assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);
+ assert.match(f.app.innerHTML,/<details class="ai-token-options" open>[\s\S]*data-value="Bearer tmgo_fixture"/);
+ await f.click('ai-setup-close');await f.click('ai-setup',undefined,'tools');
+ assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/);
+});
 test('the meeting room lists AI 작업 proposals under 정할 것; picking one shows the decision now beside the proposal and the choices',async()=>{
  const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
  const meeting={id:'meeting',phase:'active',revision:2,question:'질문',requirements:{items:preparationItems()},candidates:[candidate],decisions:{'purpose:frozen':{status:'accepted'}},notes:{}};
@@ -1832,7 +1844,7 @@ test('editing the preparation scope keeps a single save as the main button',asyn
 test('outside a meeting the 논의 tab is one list of what to settle now with one start button, and the topics follow into the meeting',async()=>{
  const work={revision:1,records:[{id:'w'.repeat(24),by:'owner',summary:'작업',createdAt:1,artifacts:[],items:[{type:'new',kind:'feature',text:'알림 기능',status:'open'}]}],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- const html=f.app.innerHTML;assert.match(html,/class="meeting-lobby"/);assert.match(html,/지금 정할 것/);assert.match(html,/이야기할 주제/);assert.match(html,/문제정의/);assert.match(html,/AI 작업 제안 <span>1<\/span>/);
+ const html=f.app.innerHTML;assert.match(html,/class="meeting-lobby"/);assert.match(html,/<h2>회의 안건<\/h2>/);assert.match(html,/이야기할 주제/);assert.match(html,/문제정의/);assert.match(html,/<h3>AI 작업 제안<\/h3>/);
  assert.match(html,/class="primary" data-workspace-action="meeting-start">회의 시작하기/);assert.doesNotMatch(html,/data-discussion-flow|data-agenda-deck/,'no 안건 정하기 or 준비하기 steps');
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');
