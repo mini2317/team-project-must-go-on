@@ -1817,3 +1817,9 @@ test('an AI audience question shows among the 예상 질문 suggestions, not in 
  assert.match(f.app.innerHTML,/노인도 음성 주문을 쓸 수 있나요\?/);assert.match(f.app.innerHTML,/AI 제안/);
  await f.click('project-tab','ai');assert.match(f.app.innerHTML,/data-tab="questions">예상 질문 탭에서 정하기/);
 });
+test('자료실 shows meeting documents and AI work as read-only raw material with their own filters',async()=>{
+ const work={revision:1,records:[{id:'r'.repeat(24),by:'owner',summary:'음성 주문 구현',details:'Whisper로 받아쓰기를 붙였다.',createdAt:2,artifacts:[{url:'https://example.test/pr/9'}],items:[]}],conflicts:{},summary:{},tokens:[]};
+ const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
+ const html=f.app.innerHTML;assert.match(html,/data-source-filter="work"/);assert.match(html,/음성 주문 구현/);
+ await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');
+});

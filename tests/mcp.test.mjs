@@ -133,8 +133,10 @@ test('upkeep cards come from facts only, and a kept card stays away until the si
   p.mapRebuttals={rb1:{nodeId:'added:t',question:'느리지 않나?',outcome:'discuss',createdAt:now-8*DAY}};
   const records=[{id:'w',createdAt:now-4*DAY,items:[{type:'claim',decision:'added:t',relation:'changes',text:'x',status:'open'}]}];
   p.mapNodes['added:v']={role:'verification',content:'실증으로 확인한다',from:[],to:[],by:'owner',createdAt:now};
+  for(const id of ['added:s','added:f','added:t','added:x'])p.mapNodes[id].meetingId='m';p.mapNodes['added:v'].meetingId='m';
   const cards=upkeepCards(p,{records,now});
-  assert.deepEqual(cards.map(c=>c.kind+'>'+c.nodeId).sort(),['changed>added:f','orphan>added:o','proposal>added:t','rebuttal>added:t','stale>added:s']);
+  assert.deepEqual(cards.map(c=>c.kind+'>'+c.nodeId).sort(),['changed>added:f','orphan>added:o','proposal>added:t','rebuttal>added:t','stale>added:s','unsourced>added:o']);
+  p.resourceUses={u:{nodeId:'added:o',sourceId:'s1',state:'attached'}};assert.ok(!upkeepCards(p,{records,now}).some(c=>c.kind==='unsourced'),'a material attached is a source');delete p.resourceUses;
   p.upkeepKept={[cards.find(c=>c.kind==='orphan').key]:{at:now}};assert.ok(!upkeepCards(p,{records,now}).some(c=>c.kind==='orphan'),'kept');
   p.mapLog.push({type:'node.edit',at:now-DAY,before:{id:'added:f',content:'말로 메뉴를 주문한다'},after:{id:'added:f',content:'또 바뀜'}});
   p.upkeepKept[cards.find(c=>c.kind==='changed').key]={at:now};assert.ok(upkeepCards(p,{records,now}).some(c=>c.kind==='changed'),'a newer change brings the card back');

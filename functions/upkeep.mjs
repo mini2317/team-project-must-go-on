@@ -14,9 +14,15 @@ export function upkeepCards(project,{records=[],now=Date.now()}={}){
   const all=decisions(project),log=project.mapLog||[],kept=project.upkeepKept||{},cards=[];
   const lastTouch=id=>Math.max(0,...log.filter(e=>e.nodeId===id||e.before?.id===id||e.after?.id===id).map(e=>e.at||0));
   const add=(kind,nodeId,state,extra={})=>{const key=`${kind}:${nodeId}:${state}`;if(!kept[key])cards.push({key,kind,nodeId,...extra});};
+  // Where a decision came from: a meeting, a preparation answer, a discussion, an AI work record, or a material attached to it.
+  // Measured on real maps before adding (2026-11-19): nearly every node carries one, so the card is rare and points at nodes
+  // typed straight onto the map.
+  const attached=new Set(Object.values(project.resourceUses||{}).filter(u=>u?.state==='attached').map(u=>u.nodeId));
+  const sourced=id=>{const n=project.mapNodes?.[id];return !n||id.startsWith('purpose:')||!!(n.meetingId||n.source||n.scopeId||n.work||n.material)||attached.has(id);};
   for(const d of all){
     // A 기능, 기술 … that no 해결법 holds: an AI cannot tell which box it belongs to, and the map cannot place it.
     if(!d.solution&&IN_SOLUTION.has(d.kind))add('orphan',d.id,'1');
+    if(!sourced(d.id))add('unsourced',d.id,'1');
     // Implemented, then the decision changed: the implementation may follow the old text.
     const marks=project.mapImplemented?.[d.id]||[],built=Math.max(0,...marks.map(m=>m.at||0)),edited=Math.max(0,...log.filter(e=>e.type==='node.edit'&&e.before?.id===d.id).map(e=>e.at||0));
     if(built&&edited>built)add('changed',d.id,String(edited));
