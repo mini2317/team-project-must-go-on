@@ -8,9 +8,9 @@
   ],
   "icon": "settings",
   "colors": {
-    "head": "#dff3f5",
-    "ink": "#1e5f69",
-    "line": "#a6d6dd"
+    "head": "#dcfae6",
+    "ink": "#067647",
+    "line": "#75e0a7"
   },
   "panel": [
     "content",

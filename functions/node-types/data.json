@@ -8,11 +8,11 @@
     "technology",
     "issue"
   ],
-  "icon": "file",
+  "icon": "report",
   "colors": {
-    "head": "#eee7da",
-    "ink": "#5e4a23",
-    "line": "#d8c9a8"
+    "head": "#dcfae6",
+    "ink": "#067647",
+    "line": "#75e0a7"
   },
   "panel": [
     "content",

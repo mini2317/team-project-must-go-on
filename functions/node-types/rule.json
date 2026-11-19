@@ -10,11 +10,11 @@
     "screen",
     "data"
   ],
-  "icon": "info",
+  "icon": "lock",
   "colors": {
-    "head": "#f6e3d3",
-    "ink": "#7a3f12",
-    "line": "#e6c3a5"
+    "head": "#eaecf0",
+    "ink": "#475467",
+    "line": "#d0d5dd"
   },
   "panel": [
     "content",

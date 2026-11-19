@@ -6,9 +6,9 @@
   "next": [],
   "icon": "branch",
   "colors": {
-    "head": "#ebe7fb",
-    "ink": "#4a3f8f",
-    "line": "#c9c3f0"
+    "head": "#fef0c7",
+    "ink": "#b54708",
+    "line": "#fec84b"
   },
   "panel": [
     "content",

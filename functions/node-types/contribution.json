@@ -4,11 +4,11 @@
   "label": "새롭게 제공하는 가치",
   "relation": "contributes",
   "next": [],
-  "icon": "solution",
+  "icon": "book",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#dcfae6",
+    "ink": "#067647",
+    "line": "#75e0a7"
   },
   "panel": [
     "content",

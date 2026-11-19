@@ -10,9 +10,9 @@
   ],
   "icon": "problem",
   "colors": {
-    "head": "#ffe2dc",
-    "ink": "#8a2c1d",
-    "line": "#f1bcb0"
+    "head": "#fee4e2",
+    "ink": "#b42318",
+    "line": "#fda29b"
   },
   "panel": [
     "content",

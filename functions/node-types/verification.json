@@ -6,11 +6,11 @@
   "next": [
     "result"
   ],
-  "icon": "check",
+  "icon": "question",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#ebe9fe",
+    "ink": "#6941c6",
+    "line": "#bdb4fe"
   },
   "panel": [
     "content",

@@ -5,9 +5,9 @@
   "relation": "shows_reality",
   "icon": "eye",
   "colors": {
-    "head": "#fdeccb",
-    "ink": "#7a5200",
-    "line": "#f0d59a"
+    "head": "#fee4e2",
+    "ink": "#b42318",
+    "line": "#fda29b"
   },
   "panel": [
     "content",

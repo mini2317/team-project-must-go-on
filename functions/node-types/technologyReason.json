@@ -6,9 +6,9 @@
   "next": [],
   "icon": "spark",
   "colors": {
-    "head": "#fdf0df",
-    "ink": "#8a4b12",
-    "line": "#f0cfa3"
+    "head": "#dcfae6",
+    "ink": "#067647",
+    "line": "#75e0a7"
   },
   "panel": [
     "content",

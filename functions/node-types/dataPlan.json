@@ -4,11 +4,11 @@
   "label": "데이터 확보 계획",
   "relation": "has_data_plan",
   "next": [],
-  "icon": "solution",
+  "icon": "download",
   "colors": {
-    "head": "#e8edf7",
-    "ink": "#3d4c69",
-    "line": "#c8d1e3"
+    "head": "#dcfae6",
+    "ink": "#067647",
+    "line": "#75e0a7"
   },
   "panel": [
     "content",

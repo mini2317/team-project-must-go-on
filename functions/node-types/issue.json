@@ -12,9 +12,9 @@
   ],
   "icon": "close",
   "colors": {
-    "head": "#f7dede",
-    "ink": "#7f1d1d",
-    "line": "#e8b9b9"
+    "head": "#fef0c7",
+    "ink": "#b54708",
+    "line": "#fec84b"
   },
   "panel": [
     "content",

@@ -12,9 +12,9 @@
   ],
   "icon": "file",
   "colors": {
-    "head": "#f0e3fb",
-    "ink": "#5d3383",
-    "line": "#d1b4ea"
+    "head": "#eaecf0",
+    "ink": "#475467",
+    "line": "#d0d5dd"
   },
   "panel": [
     "content",
