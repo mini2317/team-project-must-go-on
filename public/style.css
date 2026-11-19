@@ -2712,3 +2712,16 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .meeting-tabs .meeting-ai .proposal-tab strong{font-weight:600}
 .meeting-tabs .meeting-ai-item>.ai-status{margin-top:4px;width:8px;height:8px}
 .meeting-tabs .meeting-ai-compare{margin:2px 0 8px}
+.lobby-group li{grid-template-columns:minmax(0,1fr)}.meeting-ai-item.is-clash strong{color:#b42318}
+/* Marks in 정할 것 (D290): the discussion's own icon and color; ✦ for AI proposals, ⚠ for upkeep. */
+.lobby-group li{grid-template-columns:28px minmax(0,1fr);align-items:start}
+.lobby-mark{width:28px;height:28px;border-radius:8px}.lobby-mark .icon{width:16px;height:16px;margin:0}
+.lobby-mark.mark-solution{background:#d6f3e3;color:#1d6b46}.lobby-mark.mark-ai{background:#eef0ff;color:var(--accent)}.lobby-mark.mark-upkeep{background:#fef0c7;color:#b54708}
+.meeting-tabs .meeting-ai .proposal-tab .lobby-mark{width:24px;height:24px;border-radius:7px;flex:none}.meeting-tabs .meeting-ai .proposal-tab .lobby-mark .icon{width:14px;height:14px}
+.meeting-tabs .meeting-ai .proposal-tab{align-items:center}
+.meeting-tabs .meeting-ai .proposal-tab>span:not(.sr-only){min-width:0}
+.meeting-tabs .meeting-ai .proposal-tab strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:keep-all}
+.meeting-workspace{grid-template-columns:232px minmax(0,1fr)}
+@media(max-width:1200px){.meeting-workspace{grid-template-columns:212px minmax(0,1fr)}}
+/* Slide toolbar: refresh and delete sit together on the right (they drifted apart with space-between). */
+.slide-composer-toolbar{justify-content:flex-start;gap:4px}.slide-composer-toolbar>:first-child{margin-right:auto}
