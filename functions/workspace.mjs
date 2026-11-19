@@ -320,7 +320,10 @@ async function executeWorkspace(request,db,services={}) {
       if(action==='projects.leave'){tx.update(ref,{memberIds:project.memberIds.filter(id=>id!==uid),accessRevision,updatedAt:now});return {left:true};}
       if(typeof input.confirmation!=='string'||input.confirmation!==project.name)error('invalid-argument','프로젝트 이름을 정확히 입력해 주세요.');
       // Deletion revokes membership immediately, including Storage access. There is no restore path.
-      tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {deleted:true};
+      // Soft delete: the document, its log and work records stay unreadable (no members). AI connections are revoked
+      // outright so no token or refresh token outlives the project.
+      for(const t of Object.values(project.mcpTokens||{}))if(t?.hash)tx.delete(db.doc(`tmgo_mcp_tokens/${t.hash}`));
+      tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now,mcpTokens:{}});return {deleted:true};
     });
     // Whoever left or was removed loses live access right away.
     await syncLive(services,ref.id,(await ref.get()).data());
