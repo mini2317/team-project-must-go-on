@@ -41,6 +41,9 @@ export async function mcpCall(msg,ctx){
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
         if(p.name==='explain'){const e=explainDecision(pr,String(a.decision||''));return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='submit_work'){if(!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
+          // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
+          const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
+          if(ctx.tokenRef)await ctx.tokenRef.update({submits:[...recent,now]});
           const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
           return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:`새 ${i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
       }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
@@ -53,12 +56,12 @@ export async function handleMcp(req,res,db,deps={}){
   res.set('Cache-Control','no-store');
   if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
   const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
-  const tok=m&&(await db.doc(`tmgo_mcp_tokens/${hash(m[1])}`).get()).data();
+  const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),tok=tokenRef&&(await tokenRef.get()).data();
   if(!tok){res.status(401).set('WWW-Authenticate','Bearer realm="team-project-must-go-on"').json({error:'프로젝트의 AI 작업 탭에서 만든 연결 토큰이 필요해요.'});return;}
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
-    try{return {jsonrpc:'2.0',id:msg.id,result:await mcpCall(msg,{db,token:tok,deps})};}
+    try{return {jsonrpc:'2.0',id:msg.id,result:await mcpCall(msg,{db,token:tok,tokenRef,deps})};}
     catch(err){return {jsonrpc:'2.0',id:msg.id,error:{code:Number.isInteger(err.code)?err.code:-32603,message:err.message||'오류'}};}
   };
   const out=Array.isArray(body)?(await Promise.all(body.map(one))).filter(Boolean):await one(body);

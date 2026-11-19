@@ -52,6 +52,7 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
   const sub=await send({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'submit_work',arguments:{summary:'음성 주문 구현',agent:'Claude Code',artifacts:['https://github.com/x/y/pull/1'],
     claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:f',relation:'refines',text:'메뉴 이름을 말하면 장바구니에 담는다'},{decision:'added:s',relation:'questions',text:'노인 사용자도 쓸 수 있나?'}]}}});
   assert.ok(!sub.body.result.isError,sub.body.result.content[0].text);
+  assert.equal(db.data.get(`tmgo_mcp_tokens/${hash(token)}`).submits.length,1,'each submission is counted on its connection');
   let p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapImplemented['added:f'].length,1,'implements is marked at once');assert.equal(p.mapEdits,undefined,'nothing else changes before the team decides');
   const workId=[...db.data.keys()].find(k=>k.includes('/workRecords/')).split('/').at(-1);
   const decide=(index,choice,uid='owner')=>workAction('work.decide',{projectId:PID,workId,index,choice},{db,uid});
@@ -74,4 +75,12 @@ test('work without claims: the system reads the details once and keeps what it f
   assert.ok(seen.some(d=>d.id==='added:t'),'the system sees the decisions that hold now');
   assert.deepEqual(r.items.map(i=>[i.type,i.status,!!i.auto]),[['claim','open',true],['new','open',true]]);
   assert.equal(db.data.get(`tmgo_projects/${PID}`).mapEdits,undefined,'still only proposals');
+});
+
+test('MCP: a connection can submit 30 times an hour', async () => {
+  const token='tmgo_'+'c'.repeat(48),now=Date.now();
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true,submits:Array(30).fill(now-1000)}});
+  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+  await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'x',claims:[{decision:'added:f',relation:'implements'}]}}}},res,db,{});
+  assert.ok(out.result.isError);assert.match(out.result.content[0].text,/30번/);
 });

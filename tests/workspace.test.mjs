@@ -1754,3 +1754,9 @@ test('the AI 작업 tab shows the summary, own connections and a confirm card pe
  assert.match(f.app.innerHTML,/구현됨 1 · 확인 대기 1 · 충돌 0/);assert.match(f.app.innerHTML,/내 Claude/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
  assert.match(f.app.innerHTML,/data-workspace-action="work-decide" data-id="a{24}\|1\|adopt"/);assert.doesNotMatch(f.app.innerHTML,/data-id="a{24}\|0\|adopt"/,'implements needs no choice');
 });
+test('a node shows the AI work that implemented it, with its link',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
+ const id=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;opening.map.implemented={[id]:[{summary:'회의 타이머 구현',url:'https://example.test/pr/2'},{summary:'나쁜 링크',url:'javascript:alert(1)'}]};
+ const f=await projectFixture(opening,'owner');await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);
+ const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-ai-work/);assert.match(panel,/회의 타이머 구현/);assert.match(panel,/href="https:\/\/example.test\/pr\/2"/);assert.doesNotMatch(panel,/javascript:alert/);
+});
