@@ -1,3 +1,4 @@
+import {withSlots,SLOTS,owners} from '../functions/project-schema.mjs';
 import {isDiscussion} from '../functions/discussion-results.mjs';
 import {discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from '../public/discussion-workspace.mjs';
 import {nodeProse,mountNodePreviews,nodeTitle} from '../public/node-preview.mjs';
@@ -231,7 +232,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
   const app={addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:selector=>['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:selector==='[data-goal-planner]'&&options.onGoals&&html.includes('data-goal-planner')?goalRoot:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html.replace('<div data-project-data></div>',dataRoot.innerHTML),set:value=>{options.onPaint?.(handlers);html=value;dataRoot.innerHTML='';settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project',pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project'+(options.search||''),pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({classicDiscussion:!options.lobby,app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:options.projectType||'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingResponse};
@@ -1925,4 +1926,91 @@ test('원문 보기 opens the record a map node came from at its place, reading 
  await f.click('graph-node',undefined,'added:x');assert.match(f.app.innerHTML,/data-workspace-action="node-source" data-id="added:x"/);
  await f.click('node-source',undefined,'added:x');assert.deepEqual(f.calls.slice(-1),['nodify.get']);
  assert.match(f.app.innerHTML,/history-views/);assert.match(f.app.innerHTML,/class="is-source-focus"[^>]*><sup>해결법<\/sup>알림을 줄이자\./);assert.match(f.app.innerHTML,/김민수/);assert.doesNotMatch(f.app.innerHTML,/찾지 못했어요/);
+});
+
+// Project-schema layout and relations (PR #120, #121): merged but off by default; ?map=schema turns it on (D309).
+test('the idea map reads as the project schema: project columns, one box per 해결법 with its own nodes and empty slots, the rest last',async()=>{
+ const {schemaColumns,schemaLayout}=await import('../functions/project-schema.mjs');
+ const N=(id,role,extra={})=>({id,kind:'element',role,content:id,...extra}),E=(from,to)=>({from,to});
+ const graph=withSlots({nodes:[N('p','problem'),N('a','solution'),N('fa','feature'),N('ma','mechanism'),N('b','solution'),N('fb','feature'),N('both','effect'),N('m','memo',{kind:'memo'})],edges:[E('p','a'),E('a','fa'),E('fa','ma'),E('p','b'),E('b','fb'),E('a','both'),E('b','both')]});
+ assert.ok(graph.nodes.some(n=>n.id==='slot:audience'));assert.ok(!graph.nodes.some(n=>n.id==='slot:solution'));
+ assert.deepEqual(graph.nodes.filter(n=>n.anchor==='a').map(n=>n.role),['screen','difference','feasibility'],'one empty slot per chain: the one after the last filled');assert.deepEqual(graph.nodes.filter(n=>n.anchor==='b').map(n=>n.role),['mechanism','difference','feasibility']);
+ assert.ok(!graph.base.nodes.some(n=>n.slot),'linking never sees a slot card');
+ const cols=schemaColumns(graph);
+ assert.deepEqual(cols.project,[['p'],['slot:audience']]);
+ const [A,B,loose,other]=cols.boxes;
+ assert.deepEqual(A.columns.slice(0,3),[['a'],['fa'],['ma']],'each 해결법 keeps its own nodes');assert.deepEqual(B.columns.slice(0,2),[['b'],['fb']]);
+ assert.ok(A.columns.slice(3).every(c=>c.length===1&&c[0].startsWith('slot:a:')),'its empty slots follow inside its box');
+ assert.deepEqual(loose,{solution:null,label:'해결법이 정해지지 않은 노드',columns:[['both']]},'a node under two 해결법 is not given to either');
+ assert.deepEqual(other.columns,[['m']]);
+ const layout=schemaLayout(graph);
+ assert.equal(layout.positions.size,graph.nodes.length,'every card is placed');assert.equal(layout.boxes.length,4);
+ assert.ok(layout.positions.get('p').x<layout.positions.get('a').x&&layout.positions.get('a').x<layout.positions.get('fa').x);
+ assert.ok(layout.positions.get('b').y>layout.positions.get('a').y+layout.positions.get('a').height,'the next 해결법 box sits below');
+});
+test('해결법 with the same text share one box; both cards stay and their nodes join it',async()=>{
+ const {schemaColumns}=await import('../functions/project-schema.mjs');
+ const N=(id,role,content=id)=>({id,kind:'element',role,content}),E=(from,to)=>({from,to});
+ const graph=withSlots({nodes:[N('a','solution','메뉴를 앱에 모아 주문'),N('fa','feature'),N('b','solution','메뉴를 앱에 모아  주문.'),N('mb','mechanism'),N('c','solution','다른 것'),N('both','effect')],edges:[E('a','fa'),E('b','mb'),E('a','both'),E('b','both')]});
+ const [A,C]=schemaColumns(graph).boxes;
+ assert.deepEqual(A.columns.slice(0,4),[[{kind:'+',items:['a','b']}],['fa'],['mb'],['both']],'one box: both 해결법 cards in a + box, then each one\'s nodes; a node under both belongs to the box');
+ assert.equal(C.solution,'c');assert.ok(!graph.nodes.some(n=>n.anchor==='b'),'empty slots are the box\'s, once');
+});
+test('inside a box, same-text cards are + and a record\'s alternatives are −; the rest stand alone (0)',async()=>{
+ const {relate,schemaLayout}=await import('../functions/project-schema.mjs');
+ const N=(id,content)=>({id,kind:'element',role:'mechanism',content});
+ const model={nodes:[N('s1','소리로 알림'),N('s2','소리로  알림.'),N('v','진동으로 알림'),N('x','따로 저장'),{id:'sol',kind:'element',role:'solution',content:'앱'}],edges:['s1','s2','v','x'].map(to=>({from:'sol',to})),alts:[{from:'s1',to:'v',alt:true}]};
+ assert.deepEqual(relate(['s1','s2','v','x'],model),[{kind:'-',items:[{kind:'+',items:['s1','s2']},'v']},'x']);
+ const layout=schemaLayout(model);
+ assert.deepEqual(layout.boxes.map(b=>b.kind||'box'),['box','+'],'the 해결법 box first, then the + box; a − group has no box');
+ const [plus]=layout.boxes.slice(1),inside=(b,id)=>{const p=layout.positions.get(id);return p.x>=b.x&&p.x+p.width<=b.x+b.width&&p.y>=b.y&&p.y+p.height<=b.y+b.height;};
+ assert.ok(inside(plus,'s1')&&inside(plus,'s2')&&!inside(plus,'v'));assert.equal(plus.text,'','the + box has no label');
+ assert.ok(layout.positions.get('v').y>layout.positions.get('s2').y,'the − alternative sits right under the + box, to be joined by a two-way arrow');
+});
+test('the schema draws only links inside one 해결법 box, between nodes that are not the 해결법',async()=>{
+ const {schemaLinks}=await import('../functions/project-schema.mjs');
+ const N=(id,role)=>({id,kind:'element',role,content:id});
+ const model={nodes:[N('p','problem'),N('a','solution'),N('f','feature'),N('m','mechanism'),N('b','solution')],edges:[{from:'p',to:'a'},{from:'a',to:'f'},{from:'f',to:'m'},{from:'b',to:'m'}]};
+ const model2={...model,edges:[...model.edges.slice(0,3),{from:'f',to:'g'}],nodes:[...model.nodes,N('g','mechanism')]};
+ assert.deepEqual(schemaLinks(model2).map(e=>e.from+'>'+e.to),['f>m','f>g'],'no 해결할 문제 → 해결법, no 해결법 → 기능; 기능 → 처리 방식 inside the box stays');
+ assert.deepEqual(schemaLinks(model).map(e=>e.from+'>'+e.to),[],'a node shared by two 해결법 sits outside the boxes, so its links are not drawn');
+});
+test('an empty schema slot is filled from the node it hangs on',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
+ const problem=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;
+ const f=await projectFixture(opening,'owner',{search:'&map=schema'});await f.click('project-tab','ideas');
+ assert.match(f.app.innerHTML,/data-cloud-node="slot:audience"/);await f.click('graph-node',undefined,'slot:audience');
+ assert.match(f.app.innerHTML,/아직 비어 있어요/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="map-remove" data-id="slot:/);
+ await f.click('slot-fill',undefined,undefined,{role:'audience',anchor:''});assert.match(f.app.innerHTML,/class="cloud-map-node draft role-audience"/);assert.match(f.app.innerHTML,new RegExp(`add-source[^"]*" data-cloud-node="${problem}"`));assert.deepEqual(f.calls.filter(a=>a!=='relations.judge'),['account','projects.get'],'nothing is saved until the draft is written');
+});
+
+test('relations.judge: questions first, then texts; only changed cards go to the models, masked, and only the cache is written',async()=>{
+ const {handleRelations,candidatePairs,judge}=await import('../functions/relations.mjs'),{projectGraph}=await import('../functions/workspace-common.mjs');
+ const {relate,solutionBoxes}=await import('../functions/project-schema.mjs');
+ // judge: different questions → 0 (left out); same question, close texts → +; same question, far texts → −.
+ const v=(q,t)=>({q,t});
+ assert.deepEqual(judge([['a','b'],['a','c'],['a','d']],{a:v([1,0],[1,0]),b:v([1,0],[0.8,0.6]),c:v([1,0],[0,1]),d:v([0,1],[1,0])}),[{a:'a',b:'b',rel:'+'},{a:'a',b:'c',rel:'-'}]);
+ const node=(role,content,from=[])=>({role,content,from,to:[],by:'owner',createdAt:1});
+ const project={memberIds:['owner'],ownerId:'owner',projectType:'problem-solving',mapNodes:{'added:s':node('solution','앱을 만든다'),'added:t':node('solution','앱을 만든다 김민수'),'added:m1':node('mechanism','소리로 알린다',['added:s']),'added:m2':node('mechanism','진동으로 알린다',['added:s'])}};
+ const {pairs}=candidatePairs(projectGraph(project));
+ assert.deepEqual(pairs.map(p=>p.join('>')).sort(),['added:m1>added:m2','added:s>added:t'],'해결법 cards with each other, and the two 처리 방식 of one box');
+ const docs=new Map(),writes=[];
+ const doc=path=>({path,get:async()=>({exists:docs.has(path),data:()=>docs.get(path)})});
+ const db={collection:()=>({doc:id=>({get:async()=>({exists:true,data:()=>project}),collection:()=>({doc:d=>doc('cache/'+d)})})}),doc:path=>({path,get:async()=>({data:()=>({name:'김민수'})})}),
+   getAll:async(...refs)=>Promise.all(refs.map(r=>r.path.startsWith('tmgo_profiles')?{data:()=>({name:'김민수'})}:r.get())),
+   batch:()=>({set:(ref,value)=>writes.push([ref.path,value]),commit:async()=>{for(const [p,v] of writes)docs.set(p,v);}})};
+ const sent=[],deps={questions:async input=>{sent.push(input);const judgments=JSON.parse(input.replace(/^Items:\n/,''));return {questions:judgments.map(j=>({id:j.id,q:j.kind==='해결법'?'무엇을 만들까?':'어떻게 알릴까?'}))};},
+   embed:async body=>{sent.push(body);return {texts:body.texts.map(t=>t.includes('소리')?[1,0]:t.includes('진동')?[0.6,0.8]:[0,1]),questions:body.questions.map(()=>[1,0])};}};
+ const request={auth:{uid:'owner'},data:{action:'relations.judge',input:{projectId:'a'.repeat(32)},expectedUid:'owner'}};
+ const first=await handleRelations(request,db,deps);
+ assert.deepEqual(first.relations.map(r=>r.rel+':'+[r.a,r.b].sort().join('>')).sort(),['+:added:s>added:t','-:added:m1>added:m2']);
+ assert.ok(!JSON.stringify(sent).includes('김민수'),'member names are masked before any model reads them');
+ assert.equal(writes.length,4);assert.ok(writes.every(([p])=>p.startsWith('cache/')),'only the cache is written');
+ sent.length=0;await handleRelations(request,db,deps);assert.equal(sent.length,0,'unchanged cards are not sent again');
+ await assert.rejects(handleRelations({...request,data:{...request.data,expectedUid:'other'}},db,deps),e=>e.code==='permission-denied');
+ await assert.rejects(handleRelations({...request,auth:{uid:'stranger'},data:{...request.data,expectedUid:'stranger'}},db,deps),e=>e.code==='permission-denied');
+ // On screen: a system + puts two 해결법 in one box and two cards in one + box; a system − box is labeled as the system's.
+ const N=(id,role,content=id)=>({id,kind:'element',role,content});
+ assert.equal(solutionBoxes({nodes:[N('a','solution'),N('b','solution')],pluses:[{from:'a',to:'b'}]}).get('b'),'a');
+ assert.deepEqual(relate(['x','y','z'],{nodes:[N('x','feature'),N('y','feature'),N('z','feature')],pluses:[{from:'x',to:'y'}],alts:[{from:'y',to:'z',system:true}]}),[{kind:'-',items:[{kind:'+',items:['x','y']},'z'],system:true}]);
 });

@@ -2889,3 +2889,11 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .topic-stale{display:block;margin:4px 0 0;font-size:12px!important;line-height:1.5;color:#b54708}.topic-stale .icon{width:14px;height:14px;margin:0 4px 0 0;vertical-align:-2px}
 .topic-results li.is-stale{border-color:#fec84b}
 .nodify-text-view mark.is-source-focus{background:#fff3b0;border-bottom-width:3px;box-shadow:0 0 0 2px #f5c518;border-radius:2px;scroll-margin:96px}
+/* The idea map as a project schema (project-schema.mjs): section names above the cards, one box per 해결법 behind them. */
+.cloud-map-stage .schema-label{position:absolute;white-space:nowrap;pointer-events:none;font-size:12px;font-weight:600;color:#6b7385}
+.cloud-map-stage .schema-label.is-section{font-size:13px;color:#25304a}
+.cloud-map-stage .schema-label.is-box{color:#6b7385;font-size:12px}
+.cloud-map-stage svg .schema-box{fill:#fff;stroke:#c8cdd6;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-plus{fill:none;stroke:#1d8a55;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-minus{fill:none;stroke:#7c3aed;stroke-width:1.5;stroke-dasharray:6 4}
+.cloud-map-stage svg path.alt-edge.is-system{stroke-dasharray:6 4}

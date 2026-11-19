@@ -1,3 +1,4 @@
+import {handleRelations,relationsDeps,EMBED_URL} from './relations.mjs';
 import {suggestDiscussionResults} from './discussion-extraction.mjs';
 import {structureText} from './text-structure.mjs';
 import {reviewSchedule} from './schedule-review.mjs';
@@ -67,3 +68,11 @@ export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstanc
   autoClaims:async(details,list)=>gemini({projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,token:(await applicationDefault().getAccessToken()).access_token},AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA,8192)(JSON.stringify({work:details,decisions:list}))}));
 // Preview only (2026-11-11): the preview build calls this, so nodification changes run there before production.
 export const nodifyPreview=onCall(nodifyOptions,nodifyHandler);
+
+// +/−/0 inside a 해결법 box (functions/relations.mjs, D261): Gemini writes design questions, the nodify-embed Modal CPU
+// server embeds (NODIFY_EMBED_KEY). Longer than the workspace callable allows, so it has its own.
+const embedKey=defineSecret('NODIFY_EMBED_KEY');
+const relationsOptions={region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'512MiB',timeoutSeconds:300,secrets:[embedKey]};
+const relationsHandler=request=>handleRelations(request,getFirestore(),relationsDeps({embedUrl:process.env.NODIFY_EMBED_URL||EMBED_URL,embedKey:()=>embedKey.value(),projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,accessToken:async()=>(await applicationDefault().getAccessToken()).access_token}));
+export const relations=onCall(relationsOptions,relationsHandler);
+export const relationsPreview=onCall(relationsOptions,relationsHandler);
