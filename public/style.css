@@ -2879,13 +2879,13 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-body time{cursor:default}
 .ai-tally-filter>span{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:#b45309;font-weight:600}.ai-tally-filter>span svg{width:14px;height:14px}
 /* 안건 넘기기와 돌아온 결과 (D292) */
-.topic-handoff{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px;padding:4px 6px;color:var(--accent);white-space:nowrap}
+.topic-handoff{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px;padding:4px 6px;color:var(--accent);white-space:nowrap;border-color:transparent!important;background:none!important}.topic-handoff:hover{text-decoration:underline}
 .lobby-group li .topic-handoff{align-self:center;margin-left:auto}
 .lobby-group li:has(.topic-handoff){grid-template-columns:28px minmax(0,1fr) auto}
 .topic-count{font-size:12px;color:#067647}.topic-count.is-stale{color:#b54708}
 .topic-results{display:grid;gap:6px}.topic-results>small{font-size:11px;font-weight:600;color:var(--muted)}
 .topic-results ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.topic-results li{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
 .topic-results li p{margin:0;font-size:13px}.topic-results a{display:block;font-size:12px;color:var(--accent);word-break:break-all}.topic-agent{font-size:12px;color:var(--muted)}
-.topic-stale{display:flex;align-items:center;gap:5px;margin:4px 0 0;font-size:12px!important;color:#b54708}.topic-stale .icon{width:14px;height:14px;margin:0}
+.topic-stale{display:block;margin:4px 0 0;font-size:12px!important;line-height:1.5;color:#b54708}.topic-stale .icon{width:14px;height:14px;margin:0 4px 0 0;vertical-align:-2px}
 .topic-results li.is-stale{border-color:#fec84b}
 .nodify-text-view mark.is-source-focus{background:#fff3b0;border-bottom-width:3px;box-shadow:0 0 0 2px #f5c518;border-radius:2px;scroll-margin:96px}

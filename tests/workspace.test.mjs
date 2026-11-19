@@ -1753,7 +1753,7 @@ test('a new card never lands on a card the team placed, whatever order they come
 test('the AI 작업 tab shows the summary, own connections and a confirm card per open proposal',async()=>{
  const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}]};
  const f=await projectFixture({question:'질문',answers:[],work});await f.click('project-tab','ai');
- assert.match(f.app.innerHTML,/<strong>1<\/strong><span>확인 대기.*<strong>1<\/strong><span>구현됨.*<strong>0<\/strong><span>충돌/);assert.match(f.app.innerHTML,/data-id="work" aria-current="page"/);assert.doesNotMatch(f.app.innerHTML,/내 Claude/,'connection details belong to AI tools');assert.match(f.app.innerHTML,/지금 맵에 없는 결정/,'a decision missing from the map stays plain text');await f.click('ai-filter');assert.match(f.app.innerHTML,/확인할 작업/);await f.click('ai-filter');assert.match(f.app.innerHTML,/올라온 작업/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
+ assert.match(f.app.innerHTML,/<strong>1<\/strong><span>확인 대기.*<strong>1<\/strong><span>구현됨/);assert.doesNotMatch(f.app.innerHTML,/<span>충돌/,'a zero count is not shown');assert.match(f.app.innerHTML,/data-id="work" aria-current="page"/);assert.doesNotMatch(f.app.innerHTML,/내 Claude/,'connection details belong to AI tools');assert.match(f.app.innerHTML,/지금 맵에 없는 결정/,'a decision missing from the map stays plain text');await f.click('ai-filter');assert.match(f.app.innerHTML,/확인할 작업/);await f.click('ai-filter');assert.match(f.app.innerHTML,/올라온 작업/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
  assert.match(f.app.innerHTML,/data-workspace-action="work-decide" data-id="a{24}\|1\|adopt"/);assert.doesNotMatch(f.app.innerHTML,/data-id="a{24}\|0\|adopt"/,'implements needs no choice');
  await f.click('ai-panel',undefined,'tools');assert.match(f.app.innerHTML,/class="ai-panel"[\s\S]*내 Claude/);assert.doesNotMatch(f.app.innerHTML,/Google STT로 바꾸자/);
  await f.click('ai-panel',undefined,'work');assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
@@ -1906,14 +1906,15 @@ test('several 해결법 are a topic to settle in 논의, not a notice on the ide
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
 });
 test('a topic can be handed to an AI in one line, and results that come back show on the topic with a changed basis marked',async()=>{
- const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id,createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
+ const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id+' [added:x] [added:none]',createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
  const work={revision:2,records:[rec('a',false),rec('b',true)],conflicts:{},summary:{},tokens:[]};
- const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work,map:{revision:1,edits:{},memos:{},nodes:{'added:x':{role:'feature',content:'소리로 알린다',from:[],to:[]}}}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/data-workspace-action="copy-code" data-value="팀플 안건 「문제정의」을 이어서 해 줘\. tmgo의 get_topic으로 안건 main:problem-definition를 읽고/);assert.match(f.app.innerHTML,/돌아온 결과 2, 다시 볼 결과 1/);
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');await g.click('meeting-ai',undefined,'topic:main:problem-definition');
  const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/결과 a/);assert.match(box,/class="is-stale"><p>결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.match(box,/AI에게 넘기기/);
  await g.click('project-tab','ai');assert.match(g.app.innerHTML,/안건 문제정의/);assert.match(g.app.innerHTML,/이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요/);
+ await f.click('project-tab','ai');assert.match(f.app.innerHTML,/<h4>결과 a 「소리로 알린다」 \[added:none\]<\/h4>/,'people read a cited decision by its title; unknown ids stay as written');
 });
 
 test('원문 보기 opens the record a map node came from at its place, reading only',async()=>{
