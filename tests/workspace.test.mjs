@@ -1773,7 +1773,7 @@ test('with no connection yet, the AI 작업 tab leads with the one-line setup fo
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],conflicts:{},summary:{},tokens:[]}});await f.click('project-tab','ai');
  assert.equal((f.app.innerHTML.match(/class="primary"[^>]*data-workspace-action="ai-setup"/g)||[]).length,1,'with no connection, one primary action: connect Claude Code');assert.match(f.app.innerHTML,/class="primary" data-workspace-action="ai-setup" data-id="claude">Claude Code 연결하기/);assert.doesNotMatch(f.app.innerHTML,/claude mcp add/,'no commands on the page itself');
  await f.click('ai-setup',undefined,'claude');const html=f.app.innerHTML;
- assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);assert.ok(html.indexOf('ai-prompt')<html.indexOf('setup.sh'),'the prompt comes before the shell commands');assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);await f.click('ai-setup',undefined,'github');assert.match(f.app.innerHTML,/ai-setup-dialog[\s\S]*data-id="copilot"/,'GitHub setup opens in its dialog');
+ assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);assert.ok(html.indexOf('ai-prompt')<html.indexOf('setup.sh'),'the prompt comes before the shell commands');assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
 });
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});
@@ -1784,8 +1784,31 @@ test('other AI tools copy the server address first and receive a one-time author
  const request=f.inputs.find(x=>x.action==='mcp.tokens');
  assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);
  assert.match(f.app.innerHTML,/<details class="ai-token-options" open>[\s\S]*data-value="Bearer tmgo_fixture"/);
+ assert.match(f.app.innerHTML,/<summary>GitHub Actions<\/summary>[^]*data-value="tmgo_fixture">.*토큰만 복사/);
  await f.click('ai-setup-close');await f.click('ai-setup',undefined,'tools');
  assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/);
+});
+test('GitHub setup leads with merged PRs, distinguishes credential issuance and clears the one-time secret',async()=>{
+ const work={records:[],tokens:[]},opening={question:'질문',answers:[],work};
+ const f=await projectFixture(opening,'owner',{call:(action,input)=>{
+   assert.equal(action,'github.hook');
+   work.github=input.op==='create'?{connectedAt:1}:null;
+   return input.op==='create'?{url:'https://example.test/hook',secret:'fixture-only'}:{ok:true};
+ }});
+ await f.click('project-tab','ai');await f.click('ai-setup',undefined,'github');
+ assert.match(f.app.innerHTML,/<h4>병합된 PR 기록하기<\/h4>[\s\S]*data-op="create"[\s\S]*<h4>선택 기능<\/h4>/);
+ assert.equal((f.app.innerHTML.match(/<details class="github-option" name="github-options">/g)||[]).length,4);
+ await f.click('github-hook',undefined,undefined,{op:'create'});
+ assert.match(f.app.innerHTML,/Payload URL[\s\S]*https:\/\/example.test\/hook[\s\S]*Secret[\s\S]*fixture-only/);
+ await f.click('ai-setup-close');await f.click('ai-setup',undefined,'github');
+ assert.match(f.app.innerHTML,/<strong>웹훅 발급됨<\/strong>[\s\S]*<details class="github-disconnect">/);
+ assert.doesNotMatch(f.app.innerHTML,/fixture-only|병합 확인 켜짐/);
+ const member=await projectFixture(opening,'teammate');
+ await member.click('project-tab','ai');await member.click('ai-setup',undefined,'github');
+ assert.match(member.app.innerHTML,/<strong>웹훅 발급됨<\/strong>/);
+ assert.doesNotMatch(member.app.innerHTML,/data-workspace-action="github-hook"/);
+ await f.click('github-hook',undefined,undefined,{op:'remove'});
+ assert.match(f.app.innerHTML,/data-op="create"/);
 });
 test('the meeting room lists AI 작업 proposals under 정할 것; picking one shows the decision now beside the proposal and the choices',async()=>{
  const content='목표 이유',preparation={schema:'purpose-v1',stage:'ready',spans:[{label:'goal',start:0,end:2}],statement:'팀의 방향',reason:''},candidate={id:'frozen',uid:'member',content,revision:3,preparation};
