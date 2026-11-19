@@ -2734,7 +2734,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .github-rows{list-style:none;margin:0;padding:0}.github-rows>li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.github-rows>li:first-child{border-top:0;padding-top:0}
 .github-rows strong{display:block;font-size:14px;font-weight:600}.github-rows small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);line-height:1.5}
 .github-mark{width:32px;height:32px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;background:#fff}.github-mark .octicon{width:18px;height:18px}
-.github-mark.is-copilot{color:#1f2328}.github-mark.is-check{color:#1a7f37}.github-mark.is-merge{color:#8250df}
+.github-mark.is-copilot{color:#1f2328}.github-mark.is-check{color:#1a7f37}.github-mark.is-rules{color:#0969da}.github-mark.is-merge{color:#8250df}
 .github-state{width:8px;height:8px;border-radius:50%;border:1.5px solid #9aa3b5;box-sizing:border-box;flex:none}.github-state.is-on{background:#1a7f37;border-color:#1a7f37}
 .github-rows>li>button.is-open{border-color:var(--accent);color:var(--accent)}.github-hook-new{grid-column:1/-1;margin-top:2px}
 .github-note{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.6}

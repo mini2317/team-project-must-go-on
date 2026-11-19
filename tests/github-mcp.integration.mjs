@@ -53,4 +53,13 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   const table=readFileSync(summary,'utf8');console.log(table,log);
   assert.match(table,/주문이 오래 걸린다 \| 병합 확인/);assert.match(table,/아직 논의 중: 절반이 맞는 목표인가\?/);assert.match(table,/사라진:id.*지금 맵에 없는 결정/);
   assert.match(log,/::warning title=팀 결정::.*아직 논의 중/);assert.match(log,/::warning title=팀 결정::사라진:id/);
+  // 팀 규칙 동기화 (D295): an adopted 규칙 lands in AGENTS.md's tmgo:rules block; a second run changes nothing.
+  const sub={workId:(await rpc(token,'tools/call',{name:'submit_work',arguments:{summary:'규칙 제안',agent:'Copilot',new_judgments:[{kind:'규칙',text:'커밋 메시지는 한국어로 쓴다'}]}})).content[0].text.match(/작업 ([a-f\d]+)/)[1]};
+  await call(owner,'work.decide',{projectId:id,workId:sub.workId,index:0,choice:'adopt'});
+  const sync=readFileSync(new URL('../public/tmgo-rules-sync.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
+  const repo=mkdtempSync(tmpdir()+'/tmgo-repo-'),out=repo+'.out';writeFileSync(repo+'/AGENTS.md','# 우리 규칙\n\n- 테스트를 먼저 쓴다\n');
+  const runSync=()=>{writeFileSync(out,'');execFileSync('node',['--input-type=module'],{cwd:repo,input:sync,env:{...process.env,GITHUB_OUTPUT:out,TMGO_TOKEN:reader,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});return readFileSync(out,'utf8').trim();};
+  assert.equal(runSync(),'changed=true');const agents=readFileSync(repo+'/AGENTS.md','utf8');console.log(agents);
+  assert.match(agents,/^# 우리 규칙\n\n- 테스트를 먼저 쓴다\n/,'outside the block stays');assert.match(agents,/<!-- tmgo:rules:start -->[\s\S]*커밋 메시지는 한국어로 쓴다[\s\S]*<!-- tmgo:rules:end -->/);
+  assert.equal(runSync(),'changed=false','unchanged rules open no PR');
 });
