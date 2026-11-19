@@ -2,7 +2,7 @@ const liveDatabase=()=>import('./account.mjs').then(m=>m.liveDatabase());
 import {peerColor} from './live-slides.mjs';
 const tabs={sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬라이드',questions:'예상 질문',materials:'자료실',versions:'기록',settings:'설정'};
 const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionMemo',mindmap:'mmId'};
-const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
+const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','agendas-meet','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
 const sections={notes:'.meeting-notes',results:'.collaboration-results',heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector',mindmapCenter:'.mindmap-root',mindmapPanel:'.mindmap-elements',mindmap:'.mindmap-canvas',workbench:'.meeting-workbench'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
 export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,esc,load=liveDatabase,outline,qa,notes,workbench,preparation,meeting,activity,recommendations,navigate=()=>true}){

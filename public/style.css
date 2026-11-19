@@ -2677,3 +2677,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* The meeting entry under the 회의하기 step: the count never breaks letter by letter in a narrow pane. */
 .discussion-flow .meeting-entry .meeting-ready-count,.discussion-flow .meeting-entry button.text{white-space:nowrap}
 @media(max-width:760px){.discussion-flow .meeting-entry{grid-template-columns:auto auto;column-gap:10px;justify-content:center}}
+.upkeep-person{display:inline;margin-left:8px;font-size:11px;font-weight:400;color:var(--muted)}
+.inspector-upkeep h4 span{color:var(--muted);font-weight:500;margin-left:2px}
+.agenda-batch-prepare{width:100%;margin-top:8px;justify-content:center}

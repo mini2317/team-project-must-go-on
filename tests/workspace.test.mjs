@@ -914,7 +914,7 @@ test('several agendas show one preparation at a time and the owner can start onc
 });
 test('agenda queue starts all chosen cards with one action and has no finished-meeting entry',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',effect:'효과'});d.stage='ready';const saved=formSubmission(d),candidate={id:'c',uid:'owner',revision:1,content:saved.answer,preparation:saved.preparation,decision:{status:'accepted'}},opening={schema:'purpose-v1',phase:'planning',answers:[],sharedMappings:[candidate],meeting:{id:'m',phase:'completed'},plan:{revision:2,choices:{}}},cards=agendaCards(opening,'problem-solving').filter(c=>!c.main&&!c.directOnly).slice(0,2);opening.plan.choices=Object.fromEntries(cards.map(c=>[c.id,'queued']));
- const f=await projectFixture(opening,'owner',{projectType:'problem-solving',call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀원들과 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',call:async()=>({plan:opening.plan})});await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/class="primary agenda-batch-start" data-workspace-action="agendas-meet"[^>]*>지금 모여서 회의하기/);assert.match(f.app.innerHTML,/data-workspace-action="agendas-start"[^>]*>회의 전에 각자 준비하기/);assert.doesNotMatch(f.app.innerHTML,/이 안건 준비하기|마친 회의 보기|meeting-results/);await f.click('agendas-start');const request=f.inputs.find(c=>c.action==='agendas.start');assert.deepEqual(Array.from(request.input.cardIds),cards.map(c=>c.id));
 });
 
 test('legacy deferred content is retained in the live map without creating deferred review agendas',()=>{
@@ -1822,4 +1822,9 @@ test('자료실 shows meeting documents and AI work as read-only raw material wi
  const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
  const html=f.app.innerHTML;assert.match(html,/data-source-filter="work"/);assert.match(html,/음성 주문 구현/);
  await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');
+});
+test('editing the preparation scope keeps a single save as the main button',async()=>{
+ const items=formPreparationItems(null,FORM_TOPOLOGY),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],sharedMappings:[],mappings:[]};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving'});await f.click('project-tab','sessions');await f.click('requirements-edit');
+ const foot=f.app.innerHTML.slice(f.app.innerHTML.indexOf('scope-submit'));assert.match(foot,/type="submit" class="primary">변경 저장/);assert.doesNotMatch(foot,/meeting-start/);
 });
