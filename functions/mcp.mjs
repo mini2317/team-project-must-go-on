@@ -7,21 +7,26 @@ import {hash} from './workspace-common.mjs';
 import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
 import {submitWork,RELATIONS} from './mcp-work.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
 작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 맨 앞의 "팀 규칙"은 어떤 작업에서도 지킨다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
-작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.`;
+작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.
+안건을 넘겨받았으면 get_topic으로 그 안건을 읽고(앞 AI의 결과 포함), submit_work에 topic과 based_on(따른 결정의 id와 v)을 함께 적는다.`;
 const TOOLS=[
   {name:'get_context',description:'지금 유효한 결정을 Markdown으로. solution(해결법 id)과 kinds(종류 이름 목록)로 좁힐 수 있다.',inputSchema:{type:'object',properties:{solution:{type:'string'},kinds:{type:'array',items:{type:'string'}}}}},
   {name:'find_decisions',description:'자연어로 관련 결정 찾기(글자 겹침).',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}},
+  {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
+  {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
   {name:'explain',description:'결정 하나가 어디에 속하고, 어느 회의에서 나왔고, 어떻게 바뀌었고, 어떤 AI 작업이 붙었는지.',inputSchema:{type:'object',properties:{decision:{type:'string'}},required:['decision']}},
   {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. audience_questions: 발표에서 받을 만한 질문(보이면 올리고, 없으면 생략). claims, new_judgments, audience_questions가 모두 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
     inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
       claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'}},required:['decision','relation']}},
       new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}},
-      audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}}},required:['summary']}}];
+      audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}},
+      topic:{type:'string',description:'이어받은 안건 id(get_topic)'},based_on:{type:'array',description:'따른 결정과 그 버전(get_topic의 [id]와 v)',items:{type:'object',properties:{decision:{type:'string'},version:{type:'string'}},required:['decision','version']}}},required:['summary']}}];
 const RESOURCE='tmgo://project/context.md';
 const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라 작업을 시작하는 문장',arguments:[{name:'solution',required:false},{name:'task',required:true}]}];
 
@@ -43,6 +48,9 @@ export async function mcpCall(msg,ctx){
       try{
         if(p.name==='get_context')return text(contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null}));
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
+        if(p.name==='list_topics')return text(JSON.stringify(topicList(pr),null,1));
+        if(p.name==='get_topic'){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(100).get();
+          const md=topicMarkdown(pr,String(a.topic||''),snap.docs.map(d=>({id:d.id,...d.data()})));return md?text(md):{...text('그 id의 안건이 지금 없어요. list_topics로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='explain'){const nid=String(a.decision||''),archived=deps.nodeLog?await deps.nodeLog(token.projectId,nid).catch(()=>[]):[];const e=explainDecision(pr,nid,{archived});return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='submit_work'){if(!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
           // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
