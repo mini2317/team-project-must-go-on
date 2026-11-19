@@ -31,5 +31,7 @@ export function upkeepCards(project,{records=[],now=Date.now()}={}){
   }
   for(const r of openRebuttals(project.mapRebuttals))if(r.createdAt&&now-r.createdAt>UPKEEP_DAYS.rebuttal*DAY)add('rebuttal',r.nodeId,r.id,{days:Math.floor((now-r.createdAt)/DAY),question:r.question});
   for(const w of records)(w.items||[]).forEach((it,i)=>{if(it.status==='open'&&it.type!=='audience'&&now-w.createdAt>UPKEEP_DAYS.proposal*DAY)add('proposal',it.decision||it.solution||'',`${w.id}|${i}`,{days:Math.floor((now-w.createdAt)/DAY),work:`${w.id}|${i}`});});
+  // A result an AI built on a decision that has since changed: look at that result again (basis kept per record).
+  for(const w of records)if(w.stale?.length)add('basis',w.stale[0].id,`${w.id}`,{work:w.id,summary:w.summary});
   return cards;
 }

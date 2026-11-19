@@ -179,3 +179,37 @@ test('a merged PR confirms the decisions on its 결정 line; bad signatures, unm
   await githubAction('github.hook',{projectId:PID,op:'remove'},{db,uid:'owner'});
   assert.equal((await send({action:'closed',pull_request:pr})).status,401,'after disconnecting, deliveries fail');
 });
+
+test('a topic is handed from one AI to the next, and only a result whose basis changed is flagged again', async () => {
+  const {topicList,topicMarkdown,version,staleBasis}=await import('../functions/mcp-topic.mjs');
+  const {submitWork,workView}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let p=db.data.get(`tmgo_projects/${PID}`);
+  const topic=topicList(p).find(c=>c.target==='added:s');assert.ok(topic,'the 해결법 has a topic of its own');
+  const md=topicMarkdown(p,topic.id,[]);assert.match(md,new RegExp(`\\[added:t\\] \\(v:${version('Whisper로 받아쓴다')}\\)`));assert.match(md,/submit_work에 topic/);
+  // First AI: checks something on the topic and says which decision it worked from.
+  await submitWork(db,PID,'member',{summary:'받아쓰기 속도 확인',agent:'Claude Code',details:'Whisper small로 3초 안에 받아쓴다.',topic:topic.id,based_on:[{decision:'added:t',version:version('Whisper로 받아쓴다')}],claims:[{decision:'added:t',relation:'implements'}]});
+  await assert.rejects(submitWork(db,PID,'member',{summary:'x',topic:'no-such-topic',claims:[{decision:'added:t',relation:'implements'}]}),/topic/);
+  await assert.rejects(submitWork(db,PID,'member',{summary:'x',based_on:[{decision:'added:t',version:'zz'}],claims:[{decision:'added:t',relation:'implements'}]}),/based_on/);
+  // Second AI: reads the same topic and sees the first result, still current.
+  let records=(await workView(db,PID,db.data.get(`tmgo_projects/${PID}`),'member')).records;
+  assert.match(topicMarkdown(db.data.get(`tmgo_projects/${PID}`),topic.id,records),/받아쓰기 속도 확인/);assert.equal(records[0].stale.length,0);assert.equal(records[0].topicTitle,topic.title);
+  // An unrelated decision changes: nothing is flagged.
+  p=db.data.get(`tmgo_projects/${PID}`);p.mapEdits={'added:f':{content:'말로 메뉴와 수량을 주문한다'}};
+  assert.equal(staleBasis(records[0],p).length,0);
+  // The decision it was based on changes: that result is flagged, and the next AI is told.
+  p.mapEdits['added:t']={content:'Google STT로 받아쓴다'};
+  records=(await workView(db,PID,p,'member')).records;assert.deepEqual(records[0].stale.map(s=>s.id),['added:t']);
+  assert.match(topicMarkdown(p,topic.id,records),/⚠ 기준이 바뀜: \[added:t\] 지금 "Google STT로 받아쓴다"/);
+  const {upkeepCards}=await import('../functions/upkeep.mjs');assert.ok(upkeepCards(p,{records}).some(c=>c.kind==='basis'&&c.nodeId==='added:t'));
+});
+
+test('MCP: list_topics and get_topic answer through the endpoint, and submit_work keeps topic and based_on', async () => {
+  const {version}=await import('../functions/mcp-topic.mjs');
+  const token='tmgo_'+'d'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
+  const call=async(name,args={})=>{let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{});return out.result;};
+  const list=JSON.parse((await call('list_topics')).content[0].text),topic=list.find(c=>c.target==='added:s');assert.ok(topic);
+  assert.match((await call('get_topic',{topic:topic.id})).content[0].text,/## 이 안건의 결정/);assert.ok((await call('get_topic',{topic:'nope'})).isError);
+  const sub=await call('submit_work',{summary:'확인',topic:topic.id,based_on:[{decision:'added:t',version:version('Whisper로 받아쓴다')}],claims:[{decision:'added:t',relation:'implements'}]});assert.ok(!sub.isError,sub.content[0].text);
+  const rec=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(rec.topic,topic.id);assert.deepEqual(rec.basis,{'added:t':version('Whisper로 받아쓴다')});
+  assert.match((await call('get_topic',{topic:topic.id})).content[0].text,/## 이 안건에서 돌아온 결과[\s\S]*확인/);
+});

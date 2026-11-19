@@ -7,6 +7,7 @@ import {error,hash,joined,logged,snapshot,activeTarget} from './workspace-common
 import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 
 export const WORK_ACTIONS=['mcp.tokens','work.decide'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
@@ -72,7 +73,10 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
     const items=workItems(claimInput,decisions(project));
-    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now};
+    // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
+    if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
+    let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
+    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now,...(input.topic?{topic:input.topic}:{}),...(Object.keys(basis).length?{basis}:{})};
     const marks={...project.mapImplemented};
     items.forEach((it,index)=>{if(it.relation==='implements')marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     tx.set(record,doc);
@@ -142,5 +146,8 @@ export async function workView(db,id,project,uid){
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
+  // A result whose basis decision changed since it was made is flagged for a second look (only that result).
+  const titles=new Map(topics(project).map(c=>[c.id,c.title]));
+  for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
   return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth})),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

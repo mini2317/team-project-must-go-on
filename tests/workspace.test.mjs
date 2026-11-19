@@ -1904,3 +1904,13 @@ test('several 해결법 are a topic to settle in 논의, not a notice on the ide
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
 });
+test('a topic can be handed to an AI in one line, and results that come back show on the topic with a changed basis marked',async()=>{
+ const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id,createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
+ const work={revision:2,records:[rec('a',false),rec('b',true)],conflicts:{},summary:{},tokens:[]};
+ const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/data-workspace-action="copy-code" data-value="팀플 안건 「문제정의」을 이어서 해 줘\. tmgo의 get_topic으로 안건 main:problem-definition를 읽고/);assert.match(f.app.innerHTML,/돌아온 결과 2, 다시 볼 결과 1/);
+ const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
+ const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');await g.click('meeting-ai',undefined,'topic:main:problem-definition');
+ const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/결과 a/);assert.match(box,/class="is-stale"><p>결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.match(box,/AI에게 넘기기/);
+ await g.click('project-tab','ai');assert.match(g.app.innerHTML,/안건 문제정의/);assert.match(g.app.innerHTML,/이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요/);
+});
