@@ -1,0 +1,75 @@
+// The MCP endpoint teammates connect their AI agents to (wiki/mcp-design.md, 2026-11-19). Streamable HTTP with plain JSON
+// responses: each POST carries one JSON-RPC message (or a batch) and gets the answer in the body; no server-sent stream.
+// A personal access token (Authorization: Bearer tmgo_…) picks the person and the project; membership is checked on every
+// call. Reading gives the decisions that hold now (mcp-context.mjs); writing only stores proposals (mcp-work.mjs).
+import {hash} from './workspace-common.mjs';
+import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
+import {submitWork,RELATIONS} from './mcp-work.mjs';
+import {NODE_TYPES} from './project-types.mjs';
+
+const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
+const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
+작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
+작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.`;
+const TOOLS=[
+  {name:'get_context',description:'지금 유효한 결정을 Markdown으로. solution(해결법 id)과 kinds(종류 이름 목록)로 좁힐 수 있다.',inputSchema:{type:'object',properties:{solution:{type:'string'},kinds:{type:'array',items:{type:'string'}}}}},
+  {name:'find_decisions',description:'자연어로 관련 결정 찾기(글자 겹침).',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}},
+  {name:'explain',description:'결정 하나가 어디에 속하고, 어느 회의에서 나왔고, 어떻게 바뀌었고, 어떤 AI 작업이 붙었는지.',inputSchema:{type:'object',properties:{decision:{type:'string'}},required:['decision']}},
+  {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. claims와 new_judgments가 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
+    inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
+      claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'}},required:['decision','relation']}},
+      new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}}},required:['summary']}}];
+const RESOURCE='tmgo://project/context.md';
+const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라 작업을 시작하는 문장',arguments:[{name:'solution',required:false},{name:'task',required:true}]}];
+
+const text=t=>({content:[{type:'text',text:t}]});
+export async function mcpCall(msg,ctx){
+  const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});return p;};
+  const p=msg.params||{};
+  switch(msg.method){
+    case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
+    case 'ping':return {};
+    case 'tools/list':return {tools:token.write?TOOLS:TOOLS.filter(t=>t.name!=='submit_work')};
+    case 'resources/list':return {resources:[{uri:RESOURCE,name:'지금 유효한 결정',mimeType:'text/markdown'}]};
+    case 'resources/read':if(p.uri!==RESOURCE)throw Object.assign(Error('없는 리소스예요.'),{code:-32002});return {contents:[{uri:RESOURCE,mimeType:'text/markdown',text:contextMarkdown(await project())}]};
+    case 'prompts/list':return {prompts:PROMPTS};
+    case 'prompts/get':{const a=p.arguments||{},ctxText=contextMarkdown(await project(),{solution:a.solution||null});
+      return {messages:[{role:'user',content:{type:'text',text:`${INSTRUCTIONS}\n\n할 일: ${a.task||''}\n\n${ctxText}`}}]};}
+    case 'tools/call':{const a=p.arguments||{},pr=await project();
+      try{
+        if(p.name==='get_context')return text(contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null}));
+        if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
+        if(p.name==='explain'){const e=explainDecision(pr,String(a.decision||''));return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
+        if(p.name==='submit_work'){if(!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
+          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
+          return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:`새 ${i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
+      }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
+      throw Object.assign(Error('없는 도구예요.'),{code:-32602});}
+    default:throw Object.assign(Error('지원하지 않는 메서드예요.'),{code:-32601});
+  }
+}
+
+export async function handleMcp(req,res,db,deps={}){
+  res.set('Cache-Control','no-store');
+  if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
+  const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
+  const tok=m&&(await db.doc(`tmgo_mcp_tokens/${hash(m[1])}`).get()).data();
+  if(!tok){res.status(401).set('WWW-Authenticate','Bearer realm="team-project-must-go-on"').json({error:'프로젝트의 AI 작업 탭에서 만든 연결 토큰이 필요해요.'});return;}
+  const body=req.body,one=async msg=>{
+    if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
+    if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
+    try{return {jsonrpc:'2.0',id:msg.id,result:await mcpCall(msg,{db,token:tok,deps})};}
+    catch(err){return {jsonrpc:'2.0',id:msg.id,error:{code:Number.isInteger(err.code)?err.code:-32603,message:err.message||'오류'}};}
+  };
+  const out=Array.isArray(body)?(await Promise.all(body.map(one))).filter(Boolean):await one(body);
+  if(out===null||Array.isArray(out)&&!out.length){res.status(202).send('');return;}
+  res.status(200).json(out);
+}
+
+// v2: a work record without claims. Gemini (flash-lite) reads what the agent did against the decisions that hold now and
+// proposes claims and new judgments; they stay proposals for the team.
+export const AUTO_CLAIMS_PROMPT=`팀원의 AI가 한 작업 설명과 팀의 지금 유효한 결정 목록을 받는다. 작업이 어떤 결정을 어떻게 다뤘는지 claims로, 결정에 없던 새 판단은 new_judgments로 답한다.
+relation: implements(그 결정을 그대로 구현함), refines(그 결정을 더 구체적으로 정함), changes(그 결정을 바꿔야 한다고 함), replaces(다른 것으로 대신함), questions(그 결정에 의문을 제기함).
+작업 설명에 분명히 나온 것만 적는다. 결정 id와 해결법 id는 목록에 있는 것만 쓴다. implements가 아니면 text에 무엇을 어떻게 하자는지 한 문장으로 쓴다.`;
+export const AUTO_CLAIMS_SCHEMA={type:'OBJECT',properties:{claims:{type:'ARRAY',items:{type:'OBJECT',properties:{decision:{type:'STRING'},relation:{type:'STRING',enum:RELATIONS},text:{type:'STRING'}},required:['decision','relation']}},
+  new_judgments:{type:'ARRAY',items:{type:'OBJECT',properties:{kind:{type:'STRING',enum:KIND_LABELS},solution:{type:'STRING',nullable:true},text:{type:'STRING'}},required:['kind','text']}}},required:['claims','new_judgments']};

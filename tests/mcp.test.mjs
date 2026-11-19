@@ -1,0 +1,77 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {decisions,contextMarkdown,findDecisions,explainDecision} from '../functions/mcp-context.mjs';
+import {workItems,conflicts,workAction} from '../functions/mcp-work.mjs';
+import {handleMcp} from '../functions/mcp.mjs';
+import {hash} from '../functions/workspace-common.mjs';
+
+const PID='c'.repeat(32);
+const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:0,
+  mapNodes:{'added:s':{role:'solution',content:'음성으로 주문하는 앱',from:[],to:[],by:'owner',createdAt:1},'added:f':{role:'feature',content:'말로 메뉴를 주문한다',from:['added:s'],to:[],by:'owner',createdAt:1},
+    'added:t':{role:'technology',content:'Whisper로 받아쓴다',from:['added:f'],to:[],by:'owner',createdAt:1},'added:x':{role:'feature',content:'진동 알림',from:['added:s'],to:[],by:'owner',createdAt:1}},
+  mapAlternatives:{'m:0':{1:{status:'exclude',nodeId:'added:x'}}}});
+// A small Firestore stand-in: documents, one subcollection, transactions.
+function fakeDb(seed){
+  const data=new Map(Object.entries(seed));
+  const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))}),
+    set:async v=>{data.set(path,structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const [a,b]=k.split('.');cur[a]={...cur[a],[b]:x};}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
+    collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
+  return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v)=>data.set(r.path,structuredClone(v)),update:(r,v)=>data.set(r.path,{...data.get(r.path),...structuredClone(v)})})};
+}
+
+test('the context an AI reads holds only decisions that stand, by 해결법 and kind, with ids', () => {
+  const p=project(),ds=decisions(p);
+  assert.deepEqual(ds.map(d=>[d.id,d.kind,d.solution]).sort(),[['added:f','feature','added:s'],['added:s','solution','added:s'],['added:t','technology','added:s']]);
+  const md=contextMarkdown(p);
+  assert.match(md,/## 해결법 \[added:s\] 음성으로 주문하는 앱/);assert.match(md,/- \[added:t\] Whisper로 받아쓴다/);assert.doesNotMatch(md,/진동 알림/,'a left-out alternative is not a decision');
+  assert.doesNotMatch(contextMarkdown(p,{kinds:['기능']}),/Whisper/);
+  assert.equal(findDecisions(p,'받아쓰기 Whisper')[0].id,'added:t');
+  assert.equal(explainDecision(p,'added:t').solution,'added:s');assert.equal(explainDecision(p,'nope'),null);
+});
+
+test('a submission keeps known decisions and kinds only; conflicts group different answers for one place', () => {
+  const ds=decisions(project());
+  assert.throws(()=>workItems({claims:[{decision:'added:x',relation:'implements'}]},ds),/decision/);
+  assert.throws(()=>workItems({claims:[{decision:'added:t',relation:'changes'}]},ds),/text/);
+  const items=workItems({claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'}],new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},ds);
+  assert.deepEqual(items.map(i=>[i.type,i.status]),[['claim','applied'],['claim','open'],['new','open']]);
+  const c=conflicts([{id:'a',items:[{type:'claim',decision:'added:t',relation:'replaces',text:'Google STT',status:'open'}]},{id:'b',items:[{type:'claim',decision:'added:t',relation:'changes',text:'Naver Clova',status:'open'}]}]);
+  assert.deepEqual(Object.keys(c),['d:added:t']);
+});
+
+test('MCP: a token reads the decisions, submits work as proposals, and the team adopts, refines or sends them to the next meeting', async () => {
+  const token='tmgo_'+'a'.repeat(48),ro='tmgo_'+'b'.repeat(48);
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true},[`tmgo_mcp_tokens/${hash(ro)}`]:{uid:'member',projectId:PID,write:false}});
+  const send=async(body,tok=token)=>{let out={status:0,body:null};const res={set(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(){return res;}};
+    await handleMcp({method:'POST',get:()=>tok?`Bearer ${tok}`:'',body},res,db,{});return out;};
+  assert.equal((await send({jsonrpc:'2.0',id:1,method:'initialize',params:{}},null)).status,401);
+  const init=await send({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}});assert.equal(init.body.result.protocolVersion,'2025-06-18');
+  assert.equal((await send({jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
+  assert.ok(!(await send({jsonrpc:'2.0',id:2,method:'tools/list'},ro)).body.result.tools.some(t=>t.name==='submit_work'),'read-only tokens cannot submit');
+  const ctx=await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{solution:'added:s'}}});assert.match(ctx.body.result.content[0].text,/Whisper/);
+  const sub=await send({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'submit_work',arguments:{summary:'음성 주문 구현',agent:'Claude Code',artifacts:['https://github.com/x/y/pull/1'],
+    claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:f',relation:'refines',text:'메뉴 이름을 말하면 장바구니에 담는다'},{decision:'added:s',relation:'questions',text:'노인 사용자도 쓸 수 있나?'}]}}});
+  assert.ok(!sub.body.result.isError,sub.body.result.content[0].text);
+  let p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapImplemented['added:f'].length,1,'implements is marked at once');assert.equal(p.mapEdits,undefined,'nothing else changes before the team decides');
+  const workId=[...db.data.keys()].find(k=>k.includes('/workRecords/')).split('/').at(-1);
+  const decide=(index,choice,uid='owner')=>workAction('work.decide',{projectId:PID,workId,index,choice},{db,uid});
+  await assert.rejects(decide(0,'adopt'),/이미 정했거나/);
+  await decide(1,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapEdits['added:t'].content,'Google STT로 바꾸자');assert.ok(p.mapLog.some(e=>e.type==='node.edit'&&e.before.content==='Whisper로 받아쓴다'),'the decision before stays in the log');
+  await decide(2,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='메뉴 이름을 말하면 장바구니에 담는다'&&n.from[0]==='added:f'));
+  await decide(3,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapRebuttals).some(r=>r.question==='노인 사용자도 쓸 수 있나?'&&r.nodeId==='added:s'));
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId,index:3,choice:'exclude'},{db,uid:'stranger'}),/팀원/);
+  const tok=await workAction('mcp.tokens',{projectId:PID,op:'create',label:'내 Claude',write:false},{db,uid:'member'});
+  assert.match(tok.token,/^tmgo_[a-f\d]{48}$/);assert.equal(db.data.get(`tmgo_mcp_tokens/${hash(tok.token)}`).write,false);
+  await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:tok.id},{db,uid:'member'});assert.ok(!db.data.has(`tmgo_mcp_tokens/${hash(tok.token)}`));
+});
+
+test('work without claims: the system reads the details once and keeps what it found as proposals', async () => {
+  const {submitWork}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let seen=null;
+  const autoClaims=async(details,list)=>{seen=list;return {claims:[{decision:'added:t',relation:'changes',text:'Clova로 바꾸자'},{decision:'gone',relation:'implements'}].slice(0,1),new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]};};
+  await assert.rejects(submitWork(db,PID,'member',{summary:'정리'},{autoClaims}),/details/);
+  const r=await submitWork(db,PID,'member',{summary:'음성 인식 바꿈',details:'Whisper가 느려서 Clova로 바꿨다. 주문 기록도 남기게 했다.'},{autoClaims});
+  assert.ok(seen.some(d=>d.id==='added:t'),'the system sees the decisions that hold now');
+  assert.deepEqual(r.items.map(i=>[i.type,i.status,!!i.auto]),[['claim','open',true],['new','open',true]]);
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapEdits,undefined,'still only proposals');
+});

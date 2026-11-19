@@ -56,5 +56,10 @@ const nodifyQwenKey=defineSecret('NODIFY_QWEN_KEY');
 const nodifyOptions={region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'1GiB',timeoutSeconds:1200,secrets:[jevKey,nodifyQwenKey]};
 const nodifyHandler=request=>handleNodify(request,getFirestore(),nodifyDeps({jevKey:()=>jevKey.value(),qwenUrl:process.env.NODIFY_QWEN_URL,qwenKey:()=>nodifyQwenKey.value(),projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,accessToken:async()=>(await applicationDefault().getAccessToken()).access_token}));
 export const nodify=onCall(nodifyOptions,nodifyHandler);
+// MCP endpoint for teammates' AI agents (functions/mcp.mjs, wiki/mcp-design.md). Token auth inside; public invoker.
+import {handleMcp,AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA} from './mcp.mjs';
+import {gemini} from './nodify-v8d.mjs';
+export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstances:3,minInstances:0,memory:'512MiB',timeoutSeconds:120},(req,res)=>handleMcp(req,res,getFirestore(),{
+  autoClaims:async(details,list)=>gemini({projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,token:(await applicationDefault().getAccessToken()).access_token},AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA,8192)(JSON.stringify({work:details,decisions:list}))}));
 // Preview only (2026-11-11): the preview build calls this, so nodification changes run there before production.
 export const nodifyPreview=onCall(nodifyOptions,nodifyHandler);

@@ -242,7 +242,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   for(const label of ['논의','아이디어','일정','슬라이드','기록','설정'])assert.ok(f.app.innerHTML.includes(label));
-  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','questions','materials','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
+  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','questions','materials','ai','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
@@ -1746,4 +1746,11 @@ test('a new card never lands on a card the team placed, whatever order they come
  const {positions}=layoutOpeningGraph({nodes:[{id:'new',kind:'future-discussion'},{id:'moved',kind:'element',role:'feature'}],edges:[]},{moved:{x:44,y:44}});
  const a=positions.get('new'),b=positions.get('moved');assert.deepEqual([b.x,b.y],[44,44]);
  assert.ok(!(a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height),'cards overlap');
+});
+
+test('the AI 작업 tab shows the summary, own connections and a confirm card per open proposal',async()=>{
+ const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}]};
+ const f=await projectFixture({question:'질문',answers:[],work});await f.click('project-tab','ai');
+ assert.match(f.app.innerHTML,/구현됨 1 · 확인 대기 1 · 충돌 0/);assert.match(f.app.innerHTML,/내 Claude/);assert.match(f.app.innerHTML,/Google STT로 바꾸자/);
+ assert.match(f.app.innerHTML,/data-workspace-action="work-decide" data-id="a{24}\|1\|adopt"/);assert.doesNotMatch(f.app.innerHTML,/data-id="a{24}\|0\|adopt"/,'implements needs no choice');
 });
