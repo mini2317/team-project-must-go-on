@@ -9,7 +9,7 @@ import {reasonMarkdown} from '../functions/discussion-results.mjs';
 // What stays on the map is adopted, so only a judgment other than that is written.
 const STATUS={deferred:'보류',rejected:'제외',alternative:'대안'};
 
-export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],relationsOf=()=>[],t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'')}={}){
+export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],relationsOf=()=>[],mergesOf=()=>[],t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'')}={}){
   const shown=n=>!n.rejectedPreview&&!n.removed&&!['future-discussion','draft','question','memo-add'].includes(n.kind);
   const nodes=graph.nodes.filter(shown),byId=new Map(nodes.map(n=>[n.id,n])),role=n=>n?.span?.label||n?.role;
   const edges=graph.edges.filter(e=>!e.temporary&&byId.has(e.from)&&byId.has(e.to)),links=edges.filter(e=>!e.memo);
@@ -38,6 +38,8 @@ export function mapMarkdown(graph,{title='',rebuttalsOf=()=>[],checksOf=()=>[],r
       const body=text(n),first=nodeTitle(body);lines.push('',`${head} ${name(n)}: ${first||t('제목 없음')}`);
       const rest=body.replace(/^#{1,6}\s+(.*)\n*/,(line,h)=>h.trim()===first?'':line).trim();if(rest&&rest!==first)lines.push('',demote(rest,level));
       const facts=[...link];if(n.original&&n.original.trim()!==body)facts.push(`- ${t('작성한 원문')}: ${n.original.trim().replace(/\s*\n\s*/g,' / ')}`);
+      // 발표용 기여 (D296): merged pull requests per decision, never per person.
+      for(const m of mergesOf(n.id)){const pr=String(m.url||'').match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);facts.push(`- ${t('병합된 PR')}: [${pr?`${pr[1]} #${pr[2]}`:m.url}](${m.url})${m.sha?` (${m.sha.slice(0,7)})`:''}`);}
       facts.push(...reasonMarkdown(n.source?.reason,t).map(s=>'- '+s));
       if(STATUS[n.decision?.status])facts.push(`- ${t('판단')}: ${t(STATUS[n.decision.status])}${n.decision.reason?` (${n.decision.reason.trim()})`:''}`);
       for(const e of n.evidence||[])facts.push(material(e));

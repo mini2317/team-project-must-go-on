@@ -31,3 +31,9 @@ test('current map and slide exports keep the selected reason without turning it 
  const reason={text:'시간이 부족해 기본 기능만 검토했다.',source:{label:'회의 문서'}},graph={nodes:[{id:'n',kind:'element',role:'solution',label:'해결법',content:'API를 연결한다',source:{reason}}],edges:[]};
  const before=structuredClone(graph);assert.match(mapMarkdown(graph),/시간이 부족해 기본 기능만 검토했다/);assert.match(outlineMarkdown({sections:[{id:'s',title:'방향',nodeIds:['n']}]},graph),/선택 당시 내용/);assert.deepEqual(graph,before);
 });
+
+test('발표용 기여 (D296): a decision lists its merged pull requests, with no names', () => {
+  const graph={nodes:[{id:'p',role:'problem',content:'주문이 오래 걸린다'}],edges:[]};
+  const md=mapMarkdown(graph,{mergesOf:id=>id==='p'?[{url:'https://github.com/team/app/pull/12',sha:'9f2c1ab77',by:'github',merged:true}]:[]});
+  assert.match(md,/- 병합된 PR: \[team\/app #12\]\(https:\/\/github.com\/team\/app\/pull\/12\) \(9f2c1ab\)/);
+});

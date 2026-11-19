@@ -25,5 +25,7 @@ export function mountMeetingNotes(host,{value,meetingId,save,t,esc,icon}){
  render();
  // The page re-renders often during a meeting; the same editor element is moved into the new page instead of rebuilt.
  const focused=()=>{const area=host.querySelector('textarea[data-meeting-notes]');return area?.documentWriter?.dom.contains(host.ownerDocument?.activeElement)?area.documentWriter.selection():null;};
- return {host,meetingId,dirty:()=>dirty,flush,receive:apply,focused,refocus(at){if(at)focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);},dispose(){clearTimeout(timer);if(dirty)void flush();disposed=true;writers?.dispose();}};
+ // A decision written from the 정할 것 list joins the shared document like typed text (merged line by line on save).
+ const append=md=>{text=(text.trimEnd()?text.trimEnd()+'\n\n':'')+md;dirty=true;render();return flush();};
+ return {host,meetingId,text:()=>text,append,dirty:()=>dirty,flush,receive:apply,focused,refocus(at){if(at)focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);},dispose(){clearTimeout(timer);if(dirty)void flush();disposed=true;writers?.dispose();}};
 }

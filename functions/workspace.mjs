@@ -24,6 +24,10 @@ import {checkPlan} from './graph-rules.mjs';
 import {scheduleInput} from './schedule.mjs';
 import {error,hash,required,syncLive,object,profileInput,preparationInput,materialsInput,blockInput,projectId,inviteCode,ownProfile,sharedProfile,openingPhase,summary,joined,onboard,validInvite,inviteStatus,inviteSummary,projectAgendas,queuedPlan,answerAgenda,answerRequirements,projectAnswers,meetingAnswers,projectScope,roundInput,currentQuestion,mapState,snapshot,logged,activeTarget,resourceCatalog,projectGraph,meetingGraph,editGraph,meetingSize,limit} from './workspace-common.mjs';
 import {MEETING_ACTIONS,meetingAction} from './meetings.mjs';
+import {WORK_ACTIONS,workAction,workView} from './mcp-work.mjs';
+import {GITHUB_ACTIONS,githubAction} from './github.mjs';
+import {OAUTH_ACTIONS,oauthAction} from './mcp-oauth.mjs';
+import {upkeepCards} from './upkeep.mjs';
 export {profileInput,preparationInput,ownProfile,sharedProfile,openingPhase,validInvite,inviteStatus} from './workspace-common.mjs';
 
 async function executeWorkspace(request,db,services={}) {
@@ -32,7 +36,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.alternative','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.alternative','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...GITHUB_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -317,7 +321,10 @@ async function executeWorkspace(request,db,services={}) {
       if(action==='projects.leave'){tx.update(ref,{memberIds:project.memberIds.filter(id=>id!==uid),accessRevision,updatedAt:now});return {left:true};}
       if(typeof input.confirmation!=='string'||input.confirmation!==project.name)error('invalid-argument','프로젝트 이름을 정확히 입력해 주세요.');
       // Deletion revokes membership immediately, including Storage access. There is no restore path.
-      tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now});return {deleted:true};
+      // Soft delete: the document, its log and work records stay unreadable (no members). AI connections are revoked
+      // outright so no token or refresh token outlives the project.
+      for(const t of Object.values(project.mcpTokens||{}))if(t?.hash)tx.delete(db.doc(`tmgo_mcp_tokens/${t.hash}`));
+      tx.update(ref,{deletedAt:now,memberIds:[],activeInviteHash:null,accessRevision,updatedAt:now,mcpTokens:{}});return {deleted:true};
     });
     // Whoever left or was removed loses live access right away.
     await syncLive(services,ref.id,(await ref.get()).data());
@@ -343,7 +350,9 @@ async function executeWorkspace(request,db,services={}) {
     await syncLive(services,id,project);
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
-    return {project:summary(id,project),opening:kind?{meetingWorkbench:project.meetingWorkbench?.meetingId===project.openingMeeting?.id?project.meetingWorkbench:null,meetingNotes:project.meetingNotes?.meetingId===project.openingMeeting?.id?project.meetingNotes:null,qa:project.qa||null,recommendationWeights:validWeights(project.recommendationWeights)?project.recommendationWeights:DEFAULT_WEIGHTS,dismissedQuestions:project.dismissedQuestions||[],agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid&&!a.shared),collaborations:projectAnswers(project).filter(a=>a.shared),preparations:project.memberIds.flatMap(author=>{const answers=meetingAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}).concat(projectAnswers(project).filter(a=>a.shared).map(a=>({uid:a.uid,shared:true,proposalId:a.proposalId,agendaId:a.agendaId,stage:(!a.ideaId||a.preparation.stage==='ready')&&sharedPreparationReady(a,answerAgenda(project,a),project.openingRequirements)?'ready':'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length}))),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
+    // AI work (mcp-work.mjs): recent records, conflicts, summary and the caller's own MCP connections.
+    const work=await workView(db,id,project,uid).catch(()=>null);
+    return {project:summary(id,project),opening:kind?{work,upkeep:upkeepCards(project,{records:work?.records||[]}),meetingWorkbench:project.meetingWorkbench?.meetingId===project.openingMeeting?.id?project.meetingWorkbench:null,meetingNotes:project.meetingNotes?.meetingId===project.openingMeeting?.id?project.meetingNotes:null,qa:project.qa||null,recommendationWeights:validWeights(project.recommendationWeights)?project.recommendationWeights:DEFAULT_WEIGHTS,dismissedQuestions:project.dismissedQuestions||[],agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid&&!a.shared),collaborations:projectAnswers(project).filter(a=>a.shared),preparations:project.memberIds.flatMap(author=>{const answers=meetingAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}).concat(projectAnswers(project).filter(a=>a.shared).map(a=>({uid:a.uid,shared:true,proposalId:a.proposalId,agendaId:a.agendaId,stage:(!a.ideaId||a.preparation.stage==='ready')&&sharedPreparationReady(a,answerAgenda(project,a),project.openingRequirements)?'ready':'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length}))),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='text.structure'){
     object(input,['projectId','text','role']);if(!structureInput(input.text,input.role))error('invalid-argument','정리할 내용을 확인해 주세요.');
@@ -519,6 +528,7 @@ async function executeWorkspace(request,db,services={}) {
           const keep=input.newId!==undefined&&input.from&&input.to&&input.newId!==input.from&&input.newId!==input.to?(retargetable(graph,{from:input.from,to:input.to},'from',input.newId)?'from':retargetable(graph,{from:input.from,to:input.to},'to',input.newId)?'to':null):null;
           if(!edge||!keep)error('invalid-argument','바꿀 연결 대상을 확인해 주세요.');
           const [from,to]=keep==='from'?[edge.from,input.newId]:[input.newId,edge.to];
+          if(graph.edges.some(e=>!e.memo&&e.from===from&&e.to===to))error('invalid-argument','이미 이어져 있는 노드예요.');
           links[key(edge.from,edge.to)]={from:edge.from,to:edge.to,state:'removed',by:uid,at:now};links[key(from,to)]={from,to,state:'added',by:uid,at:now+1};
           entry={type:'link.retarget',before:{from:snapshot(find(edge.from)),to:snapshot(find(edge.to))},after:{from:snapshot(find(from)),to:snapshot(find(to))}};
         }else error('invalid-argument','연결을 바꿀 방법을 확인해 주세요.');
@@ -561,6 +571,17 @@ async function executeWorkspace(request,db,services={}) {
   }
   if(DISCUSSION_ACTIONS.includes(action))return discussionAction(action,input,{db,uid,suggest:services.suggestDiscussionResults});
   if(MEETING_ACTIONS.includes(action))return meetingAction(action,input,{db,uid});
+  if(OAUTH_ACTIONS.includes(action))return oauthAction(action,input,{db,uid});
+  // 정비 카드의 그대로 두기: any member; remembered by the card's fingerprint, so the card returns if the situation changes.
+  if(action==='upkeep.keep'){
+    object(input,['projectId','key']);const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{const project=(await tx.get(ref)).data();joined(project,uid);
+      if(typeof input.key!=='string'||!/^[a-z]+:[\w:.|-]{1,180}$/.test(input.key))error('invalid-argument','정비 카드를 확인해 주세요.');
+      const now=Date.now(),kept=Object.fromEntries(Object.entries({...project.upkeepKept,[input.key]:{by:uid,at:now}}).sort((a,b)=>b[1].at-a[1].at).slice(0,300));
+      tx.update(ref,{upkeepKept:kept,updatedAt:now});return {ok:true};});
+  }
+  if(WORK_ACTIONS.includes(action))return workAction(action,input,{db,uid});
+  if(GITHUB_ACTIONS.includes(action))return githubAction(action,input,{db,uid});
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.
   if(action==='agendas.drop'){
     object(input,['projectId','roundId','agendaId']);
@@ -783,7 +804,7 @@ async function executeWorkspace(request,db,services={}) {
 // Only shared preparation and meeting/map outcomes enter the live copy; personal answers never do.
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
- if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
+ if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity','work.decide'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
 

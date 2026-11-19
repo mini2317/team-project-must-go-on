@@ -272,7 +272,7 @@ test('rebuttals are questions raised on a node, several per node; each is its ow
  const {openRebuttals,rebuttalIds}=await import('../functions/evidence-types.mjs');
  const m=mapping(prepared()),target=graph(prepared()).nodes.find(n=>n.role==='effect'),resources={limit:{revision:1,material:{text:'파일럿에서 시간이 줄지 않았다',blocks:[],category:{kind:'limitation',manual:true}}}};
  const opening=rebuttals=>({schema:'purpose-v1',answers:[],sharedMappings:[m],map:{resources,rebuttals,resourceUses:{a:{nodeId:target.id,sourceId:'limit',state:'attached'}}}});
- assert.deepEqual(rebuttalIds(preparationGraph(opening({}),'problem-solving').nodes.find(n=>n.id===target.id)),['limit'],'a 반박·한계 material is only a hint');
+ assert.deepEqual(rebuttalIds(preparationGraph(opening({}),'problem-solving').nodes.find(n=>n.id===target.id)),['limit'],'a 반박과 한계 material is only a hint');
  assert.ok(!agendaCards(opening({}),'problem-solving').some(c=>c.rebuts&&!c.reviewId),'no rebuttal card until someone raises a question (관계 검토 cards are separate, D214)');
  const raised=opening({rb1:{nodeId:target.id,question:'정말 결정 시간이 줄어드나요?',outcome:'discuss'},rb2:{nodeId:target.id,question:'누구의 시간인가요?',outcome:'discuss'},rb3:{nodeId:target.id,question:'q',outcome:'keep'},[target.id]:{question:'예전 반박',outcome:'discuss'}});
  assert.deepEqual(openRebuttals(raised.map.rebuttals,target.id).map(r=>r.id),['rb1','rb2',target.id],'older entries keyed by the node still count');

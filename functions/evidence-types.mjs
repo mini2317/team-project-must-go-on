@@ -4,7 +4,7 @@
 export const EVIDENCE_TYPES=[
  // Only the direction is chosen: what the source says follows from the node it is attached to (문제, 해결 원리, 기술 …).
  {id:'support',label:'뒷받침',icon:'check',colors:{bg:'#e5f3e3',ink:'#2f6b25'}},
- {id:'limitation',label:'반박·한계',icon:'warning',colors:{bg:'#fde8e6',ink:'#9b2f27'}},
+ {id:'limitation',label:'반박과 한계',icon:'warning',colors:{bg:'#fde8e6',ink:'#9b2f27'}},
  {id:'research',label:'선행 연구',icon:'book',colors:{bg:'#e3eef9',ink:'#2f4f74'},retired:true},
  {id:'technical',label:'기술 참고',icon:'settings',colors:{bg:'#dff3f5',ink:'#1e5f69'},retired:true},
  {id:'other',label:'기타',icon:'tag',colors:{bg:'#eef0f3',ink:'#58667a'},retired:true},
@@ -28,7 +28,7 @@ export function evidenceContent(material){
 const generic=/^(img|dsc|pxl|mvimg|kakaotalk|screenshot|screen shot|스크린샷|image|photo|사진)?[\s_\-\d.()]*\.[a-z0-9]{2,5}$/i;
 export const metadataOnly=material=>!material.text?.trim()&&!material.usage?.trim()&&(material.blocks||[]).every(b=>!b.name?.trim()&&!b.preview?.title&&!b.preview?.description&&!b.text?.trim()&&!b.quote?.trim()&&(!b.file||generic.test(b.file.name||'')));
 export const validTargets=value=>Array.isArray(value)&&value.length<=3&&value.every(v=>v&&typeof v==='object'&&Object.keys(v).every(k=>['label','content'].includes(k))&&typeof v.label==='string'&&v.label.length<=60&&typeof v.content==='string'&&v.content.length<=2000);
-// 반박·한계 materials on a node: a hint that the node may need a rebuttal, never a rebuttal on their own.
+// 반박과 한계 materials on a node: a hint that the node may need a rebuttal, never a rebuttal on their own.
 export const rebuttalIds=node=>(node?.evidence||[]).filter(e=>e.material?.category?.kind==='limitation').map(e=>e.id);
 // Rebuttals are questions members raised against map nodes, any number per node; each stays open until a meeting answers
 // it or its author withdraws it. Older entries were keyed by the node itself.

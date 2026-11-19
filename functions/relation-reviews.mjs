@@ -53,6 +53,6 @@ export function reviewRelations(opening,graph,{pending=false}={}){
     if(solutions.length<2)continue;const newest=[...solutions].sort((a,b)=>decidedAt(b,opening)-decidedAt(a,opening))[0];
     add('parallel',p.id,newest,solutions.map(s=>s.id).sort().join(','),'‘{upper}’ 문제에 채택한 해결법이 {n}개예요. ‘{lower}’를 다른 해결법과 함께 둘지 정해요.',{upper:nodeTitle(p.content),lower:nodeTitle(newest.content),n:String(solutions.length)},{upperId:p.id,solutionIds:solutions.map(x=>x.id)});
   }
-  // Material marked 반박·한계 is only a hint (D198); it opens no relation here.
+  // Material marked 반박과 한계 is only a hint (D198); it opens no relation here.
   return found;
 }

@@ -192,7 +192,7 @@ export function markedSource(text,spans,open,label){
 export function sourceView(run,{t,esc}){
   const r=run.result||{nodes:[],discussion:[],materials:[]};
   const spans=[...(r.dialogueMap&&!r.nodes.length?r.dialogueMap.nodes.map(n=>({...n,label:({Question:'질문',Position:'아이디어',Pro:'찬성',Con:'반대'})[n.tag]})):[]),...r.nodes.flatMap(n=>(n.sourceSpans||[n]).map(sp=>({...sp,label:n.type}))),...(r.discussion||[]).map(d=>({...d,label:d.action})),...(r.materials||[]).map(m=>({...m,label:'자료'}))].sort((a,b)=>a.start-b.start);
-  const map=run.anonymized||{},html=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성·반대·질문·고침·버림·확정', '자료'].map(x=>t(x)).join(' · ')}</p><div class="markdown-body">${markedSource(run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
+  const map=run.anonymized||{},html=`<div class="nodify-text-view"><p class="nodify-legend">${['정한 것: 종류 이름', '말: 찬성, 반대, 질문, 고침, 버림, 확정', '자료'].map(x=>`<span>${t(x)}</span>`).join('')}</p><div class="markdown-body">${markedSource(run.text,spans,sp=>`<mark style="--c:${COLOR[sp.label]}" title="${esc(t(typeName(sp.label)))}">`,sp=>`<sup>${esc(t(typeName(sp.label)))}</sup>`)}</div></div>`;
   // The n-th place of a token shows what was written there (anonymizedForms), else the full name.
   const forms=run.anonymizedForms||{},at={};
   return Object.keys(map).length?html.replace(TOKEN,k=>{const i=at[k]=(at[k]??-1)+1,v=forms[k]?.[i]??map[k];return v?esc(v):k;}):html;
