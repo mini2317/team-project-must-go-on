@@ -62,4 +62,11 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.equal(runSync(),'changed=true');const agents=readFileSync(repo+'/AGENTS.md','utf8');console.log(agents);
   assert.match(agents,/^# 우리 규칙\n\n- 테스트를 먼저 쓴다\n/,'outside the block stays');assert.match(agents,/<!-- tmgo:rules:start -->[\s\S]*커밋 메시지는 한국어로 쓴다[\s\S]*<!-- tmgo:rules:end -->/);
   assert.equal(runSync(),'changed=false','unchanged rules open no PR');
+  // 결정 필요 이슈 (D296): the labeled issue goes up as a proposal on the decision it names, and a comment is prepared.
+  const issueYml=readFileSync(new URL('../public/tmgo-issue-topic.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
+  const work=mkdtempSync(tmpdir()+'/tmgo-issue-');writeFileSync(work+'/event.json',JSON.stringify({issue:{number:31,title:'음성 인식이 시끄러운 매장에서 안 된다',html_url:'https://github.com/team/app/issues/31',body:`결정: [${decision}]`}}));
+  execFileSync('node',['--input-type=module'],{cwd:work,input:issueYml,env:{...process.env,GITHUB_EVENT_PATH:work+'/event.json',TMGO_TOKEN:token,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});
+  assert.match(readFileSync(work+'/comment.md','utf8'),/AI 작업 탭에 제안으로 올렸어요 \(다룬 결정 1개\)/);
+  const rec=(await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.agent==='GitHub 이슈');
+  assert.equal(rec.summary,'이슈 #31: 음성 인식이 시끄러운 매장에서 안 된다');assert.equal(rec.items[0].relation,'questions');assert.equal(rec.items[0].status,'open');
 });

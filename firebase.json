@@ -71,7 +71,7 @@
         ]
       },
       {
-        "source": "/@(setup.sh|setup.ps1|tmgo-skill.md|tmgo-agents.md|tmgo-pr-check.yml|tmgo-rules-sync.yml)",
+        "source": "/@(setup.sh|setup.ps1|tmgo-skill.md|tmgo-agents.md|tmgo-pr-check.yml|tmgo-rules-sync.yml|tmgo-issue-topic.yml)",
         "headers": [
           {
             "key": "Content-Type",
