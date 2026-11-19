@@ -1058,7 +1058,6 @@
   "자료를 붙인 노드를 확인해 주세요.": "Check the node this material is attached to.",
   "자동 분류": "Auto",
   "자동 분류 중…": "Classifying…",
-  "자동 · {label}": "Auto · {label}",
   "답을 적으면 자동 분류": "Auto after the answer",
   "설명을 적으면 자동 분류": "Auto after a description",
   "뒷받침 근거": "Supporting evidence",
@@ -1721,7 +1720,7 @@
   "재논의 올리기": "Revisit",
   "이 내용의 어떤 점이 의심스러운지 질문으로 적어 주세요.": "Write, as a question, what seems doubtful about this.",
   "논의로 올리기": "Raise as a discussion",
-  "반박·한계 자료가 붙어 있어요.": "Rebutting or limiting material is attached.",
+  "반박이나 한계 자료가 붙어 있어요.": "Rebutting or limiting material is attached.",
   "재논의 질문을 적어 주세요.": "Write the question to revisit.",
   "팀원이 맵에서 이 내용에 재논의 질문을 올렸어요.": "A teammate raised this from the map to revisit it.",
   "이 질문에 답하도록 ‘{node}’를 어떻게 고칠까요? 고치지 않아도 된다면 지금 내용을 그대로 적고, 이유는 메모로 남겨 주세요.": "How should ‘{node}’ change to answer this question? If it needs no change, write the current text as is and leave the reason as a memo.",
@@ -2187,7 +2186,6 @@
   "맵에 맞는 칸이 아직 없어요": "No matching place on the map yet",
   "글에서 보기": "In the text",
   "정한 것: 종류 이름": "Decisions: their kind",
-  "말: 찬성·반대·질문·고침·버림·확정": "Remarks: agree, object, question, change, drop, confirm",
   "회의 때 오간 말을 적은 글이에요.": "What was said in the meeting, written down.",
   "카톡이나 슬랙처럼 주고받은 대화예요.": "A conversation like KakaoTalk or Slack.",
   "AI가 회의를 정리해 준 글이에요.": "A meeting summary written by AI.",
@@ -2355,5 +2353,7 @@
   "화면 흐름": "Screen flow",
   "아직 없음": "None yet",
   "처리 방식": "Processing method",
-  "해결법에 연결되지 않았거나 여러 해결법에 연결된 판단은 미분류에 모아요.": "Judgments with no solution or multiple solutions appear under Unclassified."
+  "해결법에 연결되지 않았거나 여러 해결법에 연결된 판단은 미분류에 모아요.": "Judgments with no solution or multiple solutions appear under Unclassified.",
+  "{label} (자동)": "{label} (Auto)",
+  "말: 찬성, 반대, 질문, 고침, 버림, 확정": "Remarks: agree, object, question, change, drop, confirm"
 }

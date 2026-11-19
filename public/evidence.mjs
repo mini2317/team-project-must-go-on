@@ -10,7 +10,7 @@ const manual=material=>!!material?.category?.manual;
 const waiting=entry=>(entry?.targets||[]).some(c=>!c.content?.trim());
 function autoLabel(material,{t,pending,entry}){
   if(pending)return t('자동 분류 중…');
-  if(material?.category&&!manual(material))return t('자동 · {label}',{label:t(evidenceKind(material)?.label||'')});
+  if(material?.category&&!manual(material))return t('{label} (자동)',{label:t(evidenceKind(material)?.label||'')});
   if(waiting(entry))return t('답을 적으면 자동 분류');
   if(metadataOnly(material||{})&&evidenceExcerpt(material||{}).trim())return t('설명을 적으면 자동 분류');
   return t('자동 분류');

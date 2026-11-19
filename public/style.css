@@ -2680,3 +2680,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .upkeep-person{display:inline;margin-left:8px;font-size:11px;font-weight:400;color:var(--muted)}
 .inspector-upkeep h4 span{color:var(--muted);font-weight:500;margin-left:2px}
 .agenda-batch-prepare{width:100%;margin-top:8px;justify-content:center}
+/* Design review (D285): no color bars or tinted fills as decoration (D209), no pills for plain facts (D205). */
+.schedule-when,.schedule-page .schedule-when{padding:0;min-width:48px;border-radius:0;background:none;color:#5f6b80;font-weight:600;text-align:right}
+.schedule-event.is-next .schedule-when,.schedule-page .schedule-event.is-next .schedule-when{background:none;color:var(--accent);font-weight:700}
+.evidence-state.is-draft{background:none;border-left:0;color:#b45309}
+.creation-first-question{border-left:0;padding-left:0}
+.discussion-constraints{border-left:0;border:1px solid var(--line);border-radius:10px;background:#fff}
+.agenda-start{border-left:0;padding-left:0}
+.rebuttal-item{border-left:0;background:none}
+.rebuttal-list .rebuttal-item{border:1px solid var(--line);border-left:1px solid var(--line);background:#fff}
+.nodify-legend{display:flex;flex-wrap:wrap;gap:6px 18px}
+.library-detail>header>h3{grid-column:2}.library-detail>header>.library-edit{grid-column:3;grid-row:1;align-self:start}.library-detail>header>.evidence-type{grid-column:2 / -1}
