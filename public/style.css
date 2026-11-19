@@ -2729,3 +2729,17 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .topic-decide label{display:grid;gap:4px;font-size:12px;font-weight:600;color:#4c5870;margin:0}.topic-decide label small{font-weight:400;color:var(--muted)}
 .topic-decide textarea{width:100%;margin:0;padding:8px 10px;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:8px;resize:vertical}
 .topic-settled{flex:none;margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:#067647}
+.octicon{width:16px;height:16px;flex:none}
+.ai-github h3{display:flex;align-items:center;gap:8px}.ai-github h3 .octicon{width:18px;height:18px;color:#1f2328}
+.github-rows{list-style:none;margin:0;padding:0}.github-rows>li{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.github-rows>li:first-child{border-top:0;padding-top:0}
+.github-rows strong{display:block;font-size:14px;font-weight:600}.github-rows small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);line-height:1.5}
+.github-mark{width:32px;height:32px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;background:#fff}.github-mark .octicon{width:18px;height:18px}
+.github-mark.is-copilot{color:#1f2328}.github-mark.is-merge{color:#8250df}
+.github-state{width:8px;height:8px;border-radius:50%;border:1.5px solid #9aa3b5;box-sizing:border-box;flex:none}.github-state.is-on{background:#1a7f37;border-color:#1a7f37}
+.github-rows>li>button.is-open{border-color:var(--accent);color:var(--accent)}.github-hook-new{grid-column:1/-1;margin-top:2px}
+.github-note{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
+.work-pr{display:inline-flex;align-items:center;gap:6px;color:#1f2328!important;text-decoration:none;font-size:13px;word-break:normal!important}.work-pr .octicon{color:#1a7f37}
+.work-pr.is-merged .octicon{color:#8250df}.work-pr em{font-style:normal;color:#8250df;font-weight:600;font-size:12px}.work-pr:hover span{text-decoration:underline}
+.work-agent{display:inline-flex;align-items:center;gap:4px}.work-agent .octicon{width:13px;height:13px}
+.is-merged>.ai-status{background:#8250df;border-color:#8250df}
+.ai-merged{display:inline-flex;align-items:center;gap:4px;color:#8250df;font-weight:600}.ai-merged .octicon{width:14px;height:14px}

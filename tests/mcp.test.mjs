@@ -149,3 +149,28 @@ test('the permanent log keeps map-log entries past the 300 kept on the project, 
   const p=project(),old={id:'old',at:1,type:'node.edit',before:{id:'added:t',content:'예전 기술'},after:{id:'added:t',content:'Whisper로 받아쓴다'}};
   assert.equal(explainDecision(p,'added:t',{archived:[old]}).changes[0].before,'예전 기술');
 });
+
+// GitHub 연동 2단계 (D293): a signed merged-PR webhook raises the decisions it names to 병합 확인.
+import {createHmac} from 'node:crypto';
+import {githubAction,githubWebhook,decisionIds} from '../functions/github.mjs';
+test('a merged PR confirms the decisions on its 결정 line; bad signatures, unmerged PRs and non-owners are refused',async()=>{
+  assert.deepEqual(decisionIds('고친 것\n결정: [added:f] [added:t]\n- 결정: [added:s]\n본문 [added:x]'),['added:f','added:t','added:s']);
+  const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),mapImplemented:{'added:t':[{summary:'AI가 구현',url:'https://github.com/o/r/pull/7',at:1}]}}});
+  await assert.rejects(githubAction('github.hook',{projectId:PID,op:'create'},{db,uid:'member'}),/소유자/);
+  const {url,secret}=await githubAction('github.hook',{projectId:PID,op:'create'},{db,uid:'owner'});
+  assert.match(url,new RegExp(`/mcp/github\\?p=${PID}$`));assert.equal(db.data.get(`tmgo_projects/${PID}`).github.by,'owner');
+  const send=async(body,{event='pull_request',key=secret}={})=>{const raw=Buffer.from(JSON.stringify(body)),out={};
+    const res={set(){return res;},status(c){out.status=c;return res;},json(v){out.body=v;return res;},send(){return res;}};
+    await handleMcp({method:'POST',path:'/mcp/github',query:{p:PID},rawBody:raw,body,get:h=>({'x-github-event':event,'x-hub-signature-256':'sha256='+createHmac('sha256',key).update(raw).digest('hex')})[h.toLowerCase()]},res,db);return out;};
+  const pr={number:7,merged:true,merge_commit_sha:'abc',html_url:'https://github.com/o/r/pull/7',title:'주문 화면',body:'결정: [added:f] [added:x] [없는id]'};
+  assert.equal((await send({action:'closed',pull_request:pr},{key:'틀린 비밀값'})).status,401);
+  assert.equal((await send({zen:'hi'},{event:'ping'})).status,200);
+  assert.equal((await send({action:'closed',pull_request:{...pr,merged:false}})).status,202);
+  const ok=await send({action:'closed',pull_request:pr});
+  assert.deepEqual(ok.body.decisions.sort(),['added:f','added:t'],'the PR link and the 결정 line both count; excluded and unknown ids do not');
+  const marks=db.data.get(`tmgo_projects/${PID}`).mapImplemented;
+  assert.equal(marks['added:t'][0].merged,true);assert.equal(marks['added:t'][0].summary,'AI가 구현');assert.equal(marks['added:f'][0].sha,'abc');
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapLog.at(-1).type,'github.merge');
+  await githubAction('github.hook',{projectId:PID,op:'remove'},{db,uid:'owner'});
+  assert.equal((await send({action:'closed',pull_request:pr})).status,401,'after disconnecting, deliveries fail');
+});

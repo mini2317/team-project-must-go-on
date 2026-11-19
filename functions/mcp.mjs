@@ -2,6 +2,7 @@
 // responses: each POST carries one JSON-RPC message (or a batch) and gets the answer in the body; no server-sent stream.
 // A personal access token (Authorization: Bearer tmgo_…) picks the person and the project; membership is checked on every
 // call. Reading gives the decisions that hold now (mcp-context.mjs); writing only stores proposals (mcp-work.mjs).
+import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
 import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
 import {submitWork,RELATIONS} from './mcp-work.mjs';
@@ -66,6 +67,7 @@ export async function handleMcp(req,res,db,deps={}){
   if(path.endsWith('/register')&&req.method==='POST'){const r=await register(db,req.body);res.status(r.status).json(r.body);return;}
   if(path.endsWith('/authorize')&&req.method==='GET'){const r=await authorize(db,req.query||{});if(r.redirect)res.redirect(302,r.redirect);else res.status(r.status).type('text/plain; charset=utf-8').send(r.text);return;}
   if(path.endsWith('/token')&&req.method==='POST'){const r=await oauthToken(db,req.body||{});res.status(r.status).json(r.body);return;}
+  if(path.endsWith('/github'))return githubWebhook(req,res,db);   // GitHub 연동 2단계 (github.mjs): signed by the project's own secret
   if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
   const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
   const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),found=tokenRef&&(await tokenRef.get()).data();

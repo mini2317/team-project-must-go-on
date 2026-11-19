@@ -142,5 +142,5 @@ export async function workView(db,id,project,uid){
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth}))};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth})),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }
