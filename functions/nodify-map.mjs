@@ -81,3 +81,16 @@ export function problemGaps(nodes,mapGraph,newId){
   // No 해결법 to hang one under: still one gap, so the next discussion asks what problem the project solves.
   return gaps.length||!Object.keys(nodes).length?gaps:[gap()];
 }
+
+// Where a quote sits in the record (shared with the browser's 원문 보기, 2026-11-18).
+export const at=(text,s,occ=1)=>{if(typeof s!=='string'||!s.trim())return -1;let a=-1;for(let i=0;i<Math.max(1,occ|0);i++){a=text.indexOf(s,a+1);if(a<0)return -1;}return a;};
+// A node that spans an item and its sub-items is copied across line breaks and indentation, where models drift on spaces.
+// Exact first; otherwise the same characters with any run of whitespace standing for any other, and the record's own
+// characters are kept (2026-11-15).
+export function locate(text,s,occ=1){
+  const a=at(text,s,occ);if(a>=0)return {start:a,end:a+s.length,text:s};
+  if(typeof s!=='string'||!s.trim())return null;
+  const re=new RegExp(s.trim().split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'g');
+  let m=null;for(let i=0;i<Math.max(1,occ|0);i++){m=re.exec(text);if(!m)return null;}
+  return {start:m.index,end:m.index+m[0].length,text:m[0]};
+}
