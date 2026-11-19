@@ -132,5 +132,5 @@ export async function workAction(action,input,{db,uid}){
 export async function workView(db,id,project,uid){
   const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
   const records=snap.docs.map(d=>({id:d.id,...d.data()}));
-  return {records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt}))};
+  return {records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth}))};
 }

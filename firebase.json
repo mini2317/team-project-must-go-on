@@ -73,6 +73,36 @@
     ],
     "predeploy": [
       "node scripts/build.mjs --production"
+    ],
+    "rewrites": [
+      {
+        "source": "/mcp",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/mcp/**",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/.well-known/oauth-protected-resource{,/**}",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/.well-known/oauth-authorization-server{,/**}",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-northeast3"
+        }
+      }
     ]
   },
   "storage": {

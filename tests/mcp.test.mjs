@@ -84,3 +84,35 @@ test('MCP: a connection can submit 30 times an hour', async () => {
   await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'x',claims:[{decision:'added:f',relation:'implements'}]}}}},res,db,{});
   assert.ok(out.result.isError);assert.match(out.result.content[0].text,/30번/);
 });
+
+test('MCP OAuth: a client registers, the person approves one project, and the tokens rotate and stop when the connection is cut', async () => {
+  const {createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+  const http=async(method,path,{body,query,auth}={})=>{const out={status:0,body:null,headers:{}};const res={set(k,v){out.headers[k]=v;return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:()=>auth?`Bearer ${auth}`:''},res,db,{});return out;};
+  const meta=await http('GET','/.well-known/oauth-protected-resource/mcp');assert.equal(meta.body.authorization_servers[0],'https://team-project-must-go-on.web.app');
+  assert.match((await http('POST','/mcp',{body:{jsonrpc:'2.0',id:1,method:'ping'}})).headers['WWW-Authenticate'],/resource_metadata="https:\/\/team-project-must-go-on.web.app\/.well-known\/oauth-protected-resource\/mcp"/);
+  assert.equal((await http('POST','/mcp/register',{body:{redirect_uris:['javascript:alert(1)']}})).status,400);
+  const redirect='http://localhost:7777/callback',reg=await http('POST','/mcp/register',{body:{client_name:'Claude Code',redirect_uris:[redirect]}});assert.equal(reg.status,201);
+  const client=reg.body.client_id,verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
+  assert.equal((await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:'https://evil.test/cb',response_type:'code',code_challenge:challenge,code_challenge_method:'S256'}})).status,400,'an unregistered redirect is never followed');
+  const auth=await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state:'xyz',scope:'read write'}});
+  const requestId=new URL(auth.location).searchParams.get('mcp_authorize');
+  assert.equal((await oauthAction('mcp.request',{requestId},{db,uid:'member'})).client,'Claude Code');
+  await assert.rejects(oauthAction('mcp.approve',{requestId,projectId:PID,write:true},{db,uid:'stranger'}),/팀원/);
+  const auth2=await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state:'xyz'}});
+  const back=new URL((await oauthAction('mcp.approve',{requestId:new URL(auth2.location).searchParams.get('mcp_authorize'),projectId:PID,write:true},{db,uid:'member'})).redirect);
+  assert.equal(back.searchParams.get('state'),'xyz');const code=back.searchParams.get('code');
+  assert.equal((await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:'w'.repeat(50),client_id:client,redirect_uri:redirect}})).body.error,'invalid_grant','a wrong verifier fails and uses the code up');
+  const auth3=await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256'}});
+  const code3=new URL((await oauthAction('mcp.approve',{requestId:new URL(auth3.location).searchParams.get('mcp_authorize'),projectId:PID,write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+  const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code:code3,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
+  assert.equal(tok.token_type,'Bearer');assert.match((await http('POST','/mcp',{auth:tok.access_token,body:{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'get_context',arguments:{}}}})).body.result.content[0].text,/Whisper/);
+  assert.equal((await http('POST','/mcp',{auth:tok.refresh_token,body:{jsonrpc:'2.0',id:3,method:'ping'}})).status,401,'a refresh token is not an access token');
+  const next=(await http('POST','/mcp/token',{body:{grant_type:'refresh_token',refresh_token:tok.refresh_token,client_id:client}})).body;assert.ok(next.access_token);
+  assert.equal((await http('POST','/mcp',{auth:tok.access_token,body:{jsonrpc:'2.0',id:4,method:'ping'}})).status,401,'the replaced access token stops');
+  assert.equal((await http('POST','/mcp/token',{body:{grant_type:'refresh_token',refresh_token:tok.refresh_token,client_id:client}})).body.error,'invalid_grant','a used refresh token cannot be used again');
+  const grant=Object.entries(db.data.get(`tmgo_projects/${PID}`).mcpTokens).find(([,t])=>t.oauth);assert.equal(grant[1].label,'Claude Code');
+  await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:grant[0]},{db,uid:'member'});
+  assert.equal((await http('POST','/mcp',{auth:next.access_token,body:{jsonrpc:'2.0',id:5,method:'tools/call',params:{name:'get_context',arguments:{}}}})).body.error.code,-32001,'cutting the connection stops its access token');
+});

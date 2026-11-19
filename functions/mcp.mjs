@@ -6,6 +6,7 @@ import {hash} from './workspace-common.mjs';
 import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
 import {submitWork,RELATIONS} from './mcp-work.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
@@ -24,7 +25,8 @@ const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라
 
 const text=t=>({content:[{type:'text',text:t}]});
 export async function mcpCall(msg,ctx){
-  const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});return p;};
+  const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
+    if(token.grant&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
   const p=msg.params||{};
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
@@ -54,10 +56,18 @@ export async function mcpCall(msg,ctx){
 
 export async function handleMcp(req,res,db,deps={}){
   res.set('Cache-Control','no-store');
+  // OAuth (mcp-oauth.mjs): Hosting sends /.well-known/* and /mcp/* here; the function's own URL serves only the MCP endpoint.
+  const path=String(req.path||'/');
+  if(req.method==='GET'&&path.startsWith('/.well-known/oauth-protected-resource')){res.status(200).json(resourceMetadata);return;}
+  if(req.method==='GET'&&path.startsWith('/.well-known/oauth-authorization-server')){res.status(200).json(serverMetadata);return;}
+  if(path.endsWith('/register')&&req.method==='POST'){const r=await register(db,req.body);res.status(r.status).json(r.body);return;}
+  if(path.endsWith('/authorize')&&req.method==='GET'){const r=await authorize(db,req.query||{});if(r.redirect)res.redirect(302,r.redirect);else res.status(r.status).type('text/plain; charset=utf-8').send(r.text);return;}
+  if(path.endsWith('/token')&&req.method==='POST'){const r=await oauthToken(db,req.body||{});res.status(r.status).json(r.body);return;}
   if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
   const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
-  const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),tok=tokenRef&&(await tokenRef.get()).data();
-  if(!tok){res.status(401).set('WWW-Authenticate','Bearer realm="team-project-must-go-on"').json({error:'프로젝트의 AI 작업 탭에서 만든 연결 토큰이 필요해요.'});return;}
+  const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),found=tokenRef&&(await tokenRef.get()).data();
+  const tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
+  if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
