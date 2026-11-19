@@ -2814,7 +2814,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-intro,.ai-client-manual{min-width:0}
 .ai-client-intro h3{display:flex;align-items:center;gap:9px;font-size:19px;margin:0 0 7px}
 .ai-client-manual{border-left:1px solid var(--line);padding-left:23px}
-.ai-client-manual h3{margin:0 0 8px;font-size:16px}.ai-client-manual>.ai-shell{margin-top:0}.ai-client-manual>.ai-shell>summary{width:fit-content;font-weight:600}.ai-client-manual .ai-github-steps{margin:8px 0 0;font-size:14px}
+.ai-client-manual h3{margin:0 0 8px;font-size:16px}.ai-client-manual .ai-github-steps{margin:8px 0 0;font-size:14px}
 .ai-guide-text{margin-top:9px;font-size:14px}.ai-client-settings .ai-github-steps li+li{margin-top:4px}
 .ai-setup-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.ai-setup-actions button,.github-feature button{display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px}
 .ai-panel .ai-shell summary{padding:4px 0;font-size:14px}.ai-panel .ai-prompt pre{max-height:300px;overflow:auto}
@@ -2856,18 +2856,17 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-item.is-excluded{opacity:.6}
 .ai-tally li>span svg{width:14px;height:14px}.ai-tally .is-open.has-value>span{color:#b45309}.ai-tally .is-implemented.has-value>span{color:#1a7f37}.ai-tally .is-merged.has-value>span{color:#8250df}.ai-tally .is-conflicts.has-value>span{color:#cf222e}
 
-.ai-server-address code{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f5f6f8;font:inherit;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:normal}
+.ai-manual-value code{min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f5f6f8;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.5;overflow-wrap:anywhere;word-break:normal}
 .ai-token-options{border-top:1px solid var(--line);margin-top:18px;padding-top:10px}
-.ai-token-options>summary{width:fit-content;padding:8px 0;cursor:pointer;font-size:14px;font-weight:600}
+.ai-token-options h4{margin:0 0 6px;font-size:14px}
 .ai-setup-lead{margin:0 0 12px;font-size:14px;color:var(--muted);line-height:1.6}
 .ai-connection-heading{font-size:15px;margin:22px 0 6px}
 .ai-panel .copy-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
 .ai-panel .copy-field input{min-width:0;width:100%;margin:0}
 .ai-panel .copy-field button{white-space:nowrap}
-.ai-panel .ai-client-manual .copy-field{display:flex;align-items:flex-start;flex-wrap:wrap}
 @media(max-width:560px){
- .ai-panel .ai-server-address{grid-template-columns:minmax(0,1fr)}
- .ai-server-address button{justify-self:start}
+ .ai-panel .ai-manual-value{grid-template-columns:minmax(0,1fr)}
+ .ai-manual-value button{justify-self:start}
  .ai-tally{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
  .ai-tally li{min-width:0}.ai-tally li:nth-child(odd){border-left:0}.ai-tally li:nth-child(n+3){border-top:1px solid var(--line)}
 }

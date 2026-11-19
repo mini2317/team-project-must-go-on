@@ -1,7 +1,4 @@
 {
-  "터미널 명령 보기": "View terminal commands",
-  "Codex 앱·CLI 설정 보기": "View Codex app and CLI setup",
-  "Antigravity IDE 설정 보기": "View Antigravity IDE setup",
   "웹훅 발급": "Create webhook credentials",
   "웹훅을 발급한 뒤 저장소 관리자가 GitHub에 등록합니다.": "A repository admin registers the webhook on GitHub after you create its credentials.",
   "작업 제출용 토큰 만들기": "Create a work submission token",
@@ -15,7 +12,6 @@
   "GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.": "In your GitHub repository, open Settings → Secrets and variables → Agents. Create COPILOT_MCP_TMGO_AUTH and paste the value starting with Bearer.",
   "Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.": "In Settings → Copilot → MCP servers, add the tmgo entry from the JSON below. Keep your existing servers.",
   "설정 JSON 복사": "Copy configuration JSON",
-  "설정 JSON 보기": "View configuration JSON",
   "저장소 Settings → Actions → General에서 Allow GitHub Actions to create and approve pull requests를 켜세요.": "In the repository, open Settings → Actions → General and enable “Allow GitHub Actions to create and approve pull requests”.",
   "저장소에 ‘결정 필요’ 라벨을 준비하고, 팀이 논의할 이슈에 붙이세요.": "Make sure the repository has the ‘결정 필요’ label. Apply it to issues the team should discuss.",
   "이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.": "Connect the tmgo MCP server so you can read this project's team decisions and rules.",
