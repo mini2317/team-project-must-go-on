@@ -42,8 +42,8 @@ test('a submission keeps known decisions and kinds only; conflicts group differe
 test('MCP: a token reads the decisions, submits work as proposals, and the team adopts, refines or sends them to the next meeting', async () => {
   const token='tmgo_'+'a'.repeat(48),ro='tmgo_'+'b'.repeat(48);
   const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true},[`tmgo_mcp_tokens/${hash(ro)}`]:{uid:'member',projectId:PID,write:false}});
-  const send=async(body,tok=token)=>{let out={status:0,body:null};const res={set(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(){return res;}};
-    await handleMcp({method:'POST',get:()=>tok?`Bearer ${tok}`:'',body},res,db,{});return out;};
+  const synced=[];  const send=async(body,tok=token)=>{let out={status:0,body:null};const res={set(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(){return res;}};
+    await handleMcp({method:'POST',get:()=>tok?`Bearer ${tok}`:'',body},res,db,{live:{sync:async(id,p)=>synced.push([id,p.workRevision])}});return out;};
   assert.equal((await send({jsonrpc:'2.0',id:1,method:'initialize',params:{}},null)).status,401);
   const init=await send({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}});assert.equal(init.body.result.protocolVersion,'2025-06-18');
   assert.equal((await send({jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
@@ -53,6 +53,7 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
     claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:f',relation:'refines',text:'메뉴 이름을 말하면 장바구니에 담는다'},{decision:'added:s',relation:'questions',text:'노인 사용자도 쓸 수 있나?'}]}}});
   assert.ok(!sub.body.result.isError,sub.body.result.content[0].text);
   assert.equal(db.data.get(`tmgo_mcp_tokens/${hash(token)}`).submits.length,1,'each submission is counted on its connection');
+  assert.deepEqual(synced,[[PID,1]],'the live mirror hears about the new work');
   let p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapImplemented['added:f'].length,1,'implements is marked at once');assert.equal(p.mapEdits,undefined,'nothing else changes before the team decides');
   const workId=[...db.data.keys()].find(k=>k.includes('/workRecords/')).split('/').at(-1);
   const decide=(index,choice,uid='owner')=>workAction('work.decide',{projectId:PID,workId,index,choice},{db,uid});

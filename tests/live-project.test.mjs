@@ -28,7 +28,7 @@ test('live mirrors never expose personal answers or let an older membership snap
 });
 test('the live activity tells teammates when the plan or someone\'s preparation stage changes, without the answers',async()=>{
  let current=null;const ref={transaction:async fn=>{const next=fn(current);if(next!==undefined)current=structuredClone(next);}},mirror=liveMirror(()=>({ref:()=>ref})),base={memberIds:['owner','member'],accessRevision:1,updatedAt:1,agendaPlan:{revision:3,choices:{}},openingAnswers:{member:{content:'private',preparation:{stage:'write'}}}};
- await mirror.sync('p',base);const before=current.activity;assert.equal(before.planRevision,3);assert.ok(!JSON.stringify(current).includes('private'));
+ await mirror.sync('p',base);const before=current.activity;assert.equal(before.planRevision,3);assert.equal(before.workRevision,0);assert.ok(!JSON.stringify(current).includes('private'));
  await mirror.sync('p',{...base,updatedAt:2,openingAnswers:{member:{content:'private edit',preparation:{stage:'write'}}}});assert.equal(current.activity.prepared,before.prepared);
  await mirror.sync('p',{...base,updatedAt:3,openingAnswers:{member:{content:'private',preparation:{stage:'ready'}}}});assert.notEqual(current.activity.prepared,before.prepared);
 });
@@ -74,4 +74,9 @@ test('preparation cursors use the visible document editor rather than its hidden
  const root={ownerDocument:{createElement:()=>({dataset:{},remove(){}}),addEventListener(){},removeEventListener(){}},querySelector:q=>q==='[data-project-cursors]'?layer:q==='.workspace-project'?{}:null,querySelectorAll:()=>[field],append:el=>layer=el,addEventListener(){},removeEventListener(){}};
  const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn)=>{listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async()=>{},update:async()=>{},remove:async()=>{},serverTimestamp:()=>1};
  const c=connectLiveProject(root,{projectId:'p',uid:'me',name:'나',esc:String,load:async()=>({sdk,db:{}})});c.render({tab:'sessions',graphs:[]});await tick();await tick();listeners.participants({other:{conn:{name:'팀원',color:'#1971c2',tab:'sessions',at:Date.now(),anchor:'preparation',key:'technology',index:0,x:.5,y:.5}}});assert.match(layer.innerHTML,/left:250px;top:260px/);c.dispose();
+});
+
+test('new AI work moves the live activity so teammates in a meeting see it',async()=>{
+ let current=null;const ref={transaction:async fn=>{const next=fn(current);if(next!==undefined)current=structuredClone(next);}},mirror=liveMirror(()=>({ref:()=>ref}));
+ await mirror.sync('p',{memberIds:['owner'],accessRevision:1,updatedAt:1,workRevision:2});assert.equal(current.activity.workRevision,2);
 });
