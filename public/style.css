@@ -2725,3 +2725,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 @media(max-width:1200px){.meeting-workspace{grid-template-columns:212px minmax(0,1fr)}}
 /* Slide toolbar: refresh and delete sit together on the right (they drifted apart with space-between). */
 .slide-composer-toolbar{justify-content:flex-start;gap:4px}.slide-composer-toolbar>:first-child{margin-right:auto}
+.topic-decide label{display:grid;gap:4px;font-size:12px;font-weight:600;color:#4c5870;margin:0}.topic-decide label small{font-weight:400;color:var(--muted)}
+.topic-decide textarea{width:100%;margin:0;padding:8px 10px;font-size:13px;line-height:1.5;border:1px solid var(--line);border-radius:8px;resize:vertical}
+.topic-settled{flex:none;margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:#067647}

@@ -289,10 +289,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // AI audience questions join the 예상 질문 tab's suggestions; adding or dismissing one there settles it.
   const aiQuestions=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>it.type==='audience'&&it.status==='open'?{id:`ai:${rec.id}.${i}`,question:it.text,nodeId:it.decision||null,claim:null,label:'AI 제안'}:null).filter(Boolean));
   // Topics the team came to talk about, read in the meeting: what each asks and, when it has one, the node it is about.
+  // 정하기 (2026-11-19, user: "회의 중엔 그냥 쿡쿡 노드 누르기만 있는거임...?"): a topic is settled by writing what was decided
+  // and why; it goes into the meeting document under the topic's heading (and into the map at wrap-up), and the topic shows 정함.
+  const topicLabel=c=>t(c.title)+(c.source?`: ${nodeTitle(c.source)}`:'');
+  const topicSettled=c=>(meetingNotes?.text?.()??opening?.meetingNotes?.text??'').includes(`### ${topicLabel(c)}`);
   function meetingTopicsList(){
     const topics=lobbyTopics();if(!topics.length)return '';
     return `<section class="meeting-ai meeting-topics"><h4>${t('이야기할 주제')} <span>${topics.length}</span></h4>${topics.map(c=>{const key='topic:'+c.id,active=meetingAi===key;
-      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(key)}" title="${esc(t(c.title))}"${c.targetId?` data-node="${esc(c.targetId)}"`:''}>${topicMark(c)}<span><strong>${esc(t(c.title))}</strong>${c.source?`<small>${esc(nodeTitle(c.source))}</small>`:''}</span></button>${active?`<div class="meeting-ai-compare"><p>${esc(t(c.question||''))}</p><p class="meeting-ai-from">${t('정한 것과 이유를 회의 문서에 적어요. 마칠 때 맵에 반영해요.')}</p></div>`:''}</div>`;}).join('')}</section>`;
+      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(key)}" title="${esc(t(c.title))}"${c.targetId?` data-node="${esc(c.targetId)}"`:''}>${topicMark(c)}<span><strong>${esc(t(c.title))}</strong>${c.source?`<small>${esc(nodeTitle(c.source))}</small>`:''}</span>${topicSettled(c)?`<em class="topic-settled">${t('정함')}</em>`:''}</button>${active?`<div class="meeting-ai-compare topic-decide"><p>${esc(t(c.question||''))}</p><label>${t('정한 것')}<textarea data-topic-decision rows="2" maxlength="1000" placeholder="${t('예: 해결법은 앱 주문으로 간다')}"></textarea></label><label>${t('이유')} <small>${t('선택')}</small><textarea data-topic-reason rows="2" maxlength="1000"></textarea></label><div class="work-actions"><button type="button" class="primary" data-workspace-action="topic-decide" data-id="${esc(key)}">${t('정하기')}</button></div><p class="meeting-ai-from">${t('회의 문서에 이 주제 제목으로 남고, 마칠 때 맵에 반영돼요.')}</p></div>`:''}</div>`;}).join('')}</section>`;
   }
   function meetingUpkeepList(){
     const cards=upkeepCards();if(!cards.length)return '';
@@ -1188,6 +1192,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{const r=await call('mcp.tokens',{projectId:project.id,op:'create',label,write});mcpNewToken=r.token;}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='mcp-deny'){try{const result=await call('mcp.approve',{requestId:mcpRequest,deny:true});location.assign(result.redirect);}catch(error){message(errorText(error));}return;}
     if(action==='mcp-token-revoke'){if(busy)return;busy=true;try{await call('mcp.tokens',{projectId:project.id,op:'revoke',id:button.dataset.id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
+    if(action==='topic-decide'){const c=lobbyTopics().find(x=>'topic:'+x.id===button.dataset.id),decision=app.querySelector('[data-topic-decision]')?.value.trim(),reason=app.querySelector('[data-topic-reason]')?.value.trim();
+      if(!c||!meetingNotes)return;if(!decision){message(t('정한 것을 적어 주세요.'));return;}
+      try{await meetingNotes.append(`### ${topicLabel(c)}\n- ${t('정한 것')}: ${decision}${reason?`\n- ${t('이유')}: ${reason}`:''}`);}catch(error){message(errorText(error));return;}
+      meetingAi=null;renderProject();return;}
     if(action==='meeting-ai'){const id=button.dataset.id;meetingAi=meetingAi===id?null:id;const [workId,index]=id.split('|'),it=opening?.work?.records?.find(r=>r.id===workId)?.items?.[Number(index)];if(meetingAi&&(button.dataset.node||it?.decision))meetingSelection=button.dataset.node||it.decision;renderProject();return;}
     if(action==='upkeep-keep'){if(busy)return;busy=true;try{await call('upkeep.keep',{projectId:project.id,key:button.dataset.id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='work-decide'){if(busy)return;const [workId,index,choice]=button.dataset.id.split('|');busy=true;
