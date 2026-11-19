@@ -69,6 +69,15 @@
             "value": "strict-origin-when-cross-origin"
           }
         ]
+      },
+      {
+        "source": "/@(setup.sh|setup.ps1|tmgo-skill.md|tmgo-agents.md)",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "text/plain; charset=utf-8"
+          }
+        ]
       }
     ],
     "predeploy": [

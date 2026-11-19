@@ -1,0 +1,9 @@
+
+<!-- tmgo:start -->
+## 팀 결정 (팀플은 계속되어야 한다)
+
+이 팀의 결정은 `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)에 있다.
+- 작업 전에 `find_decisions`와 `get_context`로 관련 결정을 읽고 따른다. "아직 논의 중"은 확정이 아니다.
+- 결정과 다르게 해야 하면 먼저 사용자에게 말한다.
+- 마치면 `submit_work`로 한 일과 다룬 결정(`claims`: implements/refines/changes/replaces/questions), 새 판단(`new_judgments`)을 올린다. 팀이 확인하기 전까지 제안이다.
+<!-- tmgo:end -->
