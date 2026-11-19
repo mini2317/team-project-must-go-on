@@ -43,6 +43,7 @@ jobs:
         run: |
           git config user.name 'tmgo-bot'
           git config user.email 'tmgo-bot@users.noreply.github.com'
+          if git check-ignore -q AGENTS.md; then echo '::warning title=팀 규칙::AGENTS.md가 .gitignore에 있어 PR을 열지 않았어요. 팀 규칙을 저장소에 두려면 무시 목록에서 빼 주세요.'; exit 0; fi
           git switch -C tmgo/team-rules
           git add AGENTS.md
           git commit -m '팀 규칙 동기화 (팀플은 계속되어야 한다)'
