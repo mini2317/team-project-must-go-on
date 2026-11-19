@@ -2778,3 +2778,4 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 @media (max-width:980px){.ai-work{grid-template-columns:minmax(0,1fr)}.ai-side{position:static}.ai-tally{width:100%}.ai-tally li{flex:1;min-width:0}}
 .work-pr.is-issue .octicon{color:#bf3989}
 .work-body>header{flex-wrap:wrap}.work-body h4{flex:1 1 220px}@media (max-width:560px){.work-record{grid-template-columns:28px minmax(0,1fr);gap:10px;padding:16px 14px}.work-agent-tile{width:28px;height:28px;border-radius:8px}.work-agent-tile svg{width:15px;height:15px}.work-item{padding:12px}}
+.ai-integrations .ai-connect-form{flex-direction:column;align-items:stretch}.ai-integrations .ai-connect-form input[data-mcp-label]{min-width:0}.ai-integrations .ai-connect-form label{white-space:nowrap}
