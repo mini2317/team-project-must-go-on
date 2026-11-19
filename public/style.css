@@ -1489,7 +1489,7 @@ button.block-image{display:flex;align-items:center;gap:12px;text-align:left;padd
 
 .agenda-form,.elab-board,.elab-cards,.elab-card,.question-evidence,.question-evidence-page{min-width:0;max-width:100%}.agenda-forms,.elab-board,.elab-cards,.elab-card{grid-template-columns:minmax(0,1fr)}.elab-card .evidence-usage{min-width:0}.elab-card .elab-card{width:auto;max-width:calc(100% - 12px)}
 
-.cloud-map-frame:has(>.canvas-pick-notice){position:relative}.canvas-pick-notice{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid #d8dee9;border-radius:8px;background:#fff;box-shadow:0 3px 12px #172b4d14;font-size:14px;line-height:1.5}.canvas-pick-notice .text{flex:none;padding:4px;border:0;background:none;font-size:13px;text-decoration:underline;text-underline-offset:3px}.figma-canvas .canvas-pick-notice{top:16px}
+.cloud-map-frame:has(>.canvas-pick-notice){position:relative}.canvas-pick-notice{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid #d8dee9;border-radius:8px;background:#fff;box-shadow:0 3px 12px #172b4d14;font-size:14px;line-height:1.5}.canvas-pick-notice .text{flex:none;padding:4px;border:0;background:none;font-size:13px;text-decoration:underline;text-underline-offset:3px}.figma-canvas .canvas-pick-notice{top:auto;bottom:76px}
 
 .cloud-map-node.add-target strong{cursor:copy}.cloud-map-node.add-dimmed strong{cursor:default}
 
@@ -2657,3 +2657,17 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-prompt button{margin-top:8px;display:flex;gap:6px}
 .ai-shell{margin-top:12px}.ai-shell summary{cursor:pointer;font-size:13px;color:#4c5870}
 @media(max-width:850px){.meeting-workspace .meeting-tabs>.meeting-list-head,.meeting-workspace .meeting-tabs>.meeting-ai{grid-column:1/-1}}
+.earlier-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}.earlier-list li{display:grid;gap:2px}.earlier-list p{margin:0;color:#5f6b80;text-decoration:line-through;text-decoration-color:#c3c9d6}.earlier-list small{font-size:12px;color:var(--muted)}
+.inspector-earlier h4 span,.inspector-ai-work h4 span{color:var(--muted);font-weight:500;margin-left:2px}
+/* 정비 카드 (D283): one neutral card per finding, an orange ring like a waiting status, three plain choices. */
+.upkeep-card{display:grid;gap:6px}.upkeep-card+.upkeep-card{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.upkeep-card p{margin:0;font-size:13px;line-height:1.7;white-space:normal}.upkeep-card strong{display:block;font-size:13px;color:#263149;margin-bottom:2px}
+.upkeep-question{color:#4c5870}.upkeep-actions{display:flex;gap:12px}.upkeep-actions .text{padding:2px 0;font-size:13px}
+.map-upkeep{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #eef0f4;border-radius:0;background:none;font-size:13px;font-weight:500;color:#263149;justify-content:flex-start}.map-upkeep:hover{background:#f6f7fb}.map-upkeep strong{margin-left:auto;font-weight:650;color:#b45309}
+.map-upkeep .ai-status{border-color:#d97706}.map-upkeep strong{font-weight:650}
+.meeting-upkeep .meeting-ai-item>.ai-status{border-color:#9aa3b5}
+/* Tabs grouped by the team wiki's layers (D283): a small grey group name, a thin line between groups, nothing else. */
+.workspace-sidebar .nav-group{display:grid;gap:4px}
+.workspace-sidebar .nav-group+.nav-group{margin-top:8px;padding-top:8px;border-top:1px solid #e4e7ed}
+.workspace-sidebar .nav-group-name{display:block;font-size:10px;line-height:1.4;font-weight:500;color:#9aa3b5;text-align:center;letter-spacing:.2px;padding:0 2px}
+@media(max-width:600px){.workspace-sidebar .nav-group-name{text-align:left;padding-left:10px}}

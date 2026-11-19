@@ -118,3 +118,32 @@ test('MCP OAuth: a client registers, the person approves one project, and the to
   await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:grant[0]},{db,uid:'member'});
   assert.equal((await http('POST','/mcp',{auth:next.access_token,body:{jsonrpc:'2.0',id:5,method:'tools/call',params:{name:'get_context',arguments:{}}}})).body.error.code,-32001,'cutting the connection stops its access token');
 });
+
+test('team rules come first in the context an AI reads, once, whatever it narrows to', () => {
+  const p=project();p.mapNodes['added:r']={role:'rule',content:'개인정보는 서버에 저장하지 않는다',from:['added:s'],to:[],by:'owner',createdAt:1};
+  const md=contextMarkdown(p);assert.ok(md.indexOf('## 팀 규칙')<md.indexOf('## 해결법'));assert.equal(md.match(/개인정보는/g).length,1);
+  assert.match(contextMarkdown(p,{solution:'added:s',kinds:['기술']}),/## 팀 규칙[\s\S]*개인정보는/);
+});
+
+test('upkeep cards come from facts only, and a kept card stays away until the situation changes', async () => {
+  const {upkeepCards}=await import('../functions/upkeep.mjs');const DAY=86400000,now=100*DAY;
+  const p=project();p.mapNodes['added:o']={role:'feature',content:'떠 있는 기능',from:[],to:[],by:'owner',createdAt:now};
+  p.mapNodes['added:s'].createdAt=now-20*DAY;p.mapImplemented={'added:f':[{at:now-5*DAY}]};
+  p.mapLog=[{type:'node.edit',at:now-2*DAY,before:{id:'added:f',content:'예전'},after:{id:'added:f',content:'말로 메뉴를 주문한다'}}];
+  p.mapRebuttals={rb1:{nodeId:'added:t',question:'느리지 않나?',outcome:'discuss',createdAt:now-8*DAY}};
+  const records=[{id:'w',createdAt:now-4*DAY,items:[{type:'claim',decision:'added:t',relation:'changes',text:'x',status:'open'}]}];
+  p.mapNodes['added:v']={role:'verification',content:'실증으로 확인한다',from:[],to:[],by:'owner',createdAt:now};
+  const cards=upkeepCards(p,{records,now});
+  assert.deepEqual(cards.map(c=>c.kind+'>'+c.nodeId).sort(),['changed>added:f','orphan>added:o','proposal>added:t','rebuttal>added:t','stale>added:s']);
+  p.upkeepKept={[cards.find(c=>c.kind==='orphan').key]:{at:now}};assert.ok(!upkeepCards(p,{records,now}).some(c=>c.kind==='orphan'),'kept');
+  p.mapLog.push({type:'node.edit',at:now-DAY,before:{id:'added:f',content:'말로 메뉴를 주문한다'},after:{id:'added:f',content:'또 바뀜'}});
+  p.upkeepKept[cards.find(c=>c.kind==='changed').key]={at:now};assert.ok(upkeepCards(p,{records,now}).some(c=>c.kind==='changed'),'a newer change brings the card back');
+});
+
+test('the permanent log keeps map-log entries past the 300 kept on the project, and explain reads them', async () => {
+  const {newLogEntries}=await import('../functions/log-archive.mjs');
+  assert.deepEqual(newLogEntries({mapLog:[{id:'a'}]},{mapLog:[{id:'a'},{id:'b'}]}).map(e=>e.id),['b']);
+  assert.deepEqual(newLogEntries({mapLog:Array.from({length:300},(_,i)=>({id:'o'+i}))},{mapLog:[...Array.from({length:299},(_,i)=>({id:'o'+(i+1)})),{id:'n'}]}).map(e=>e.id),['n'],'the entry pushed out is not new');
+  const p=project(),old={id:'old',at:1,type:'node.edit',before:{id:'added:t',content:'예전 기술'},after:{id:'added:t',content:'Whisper로 받아쓴다'}};
+  assert.equal(explainDecision(p,'added:t',{archived:[old]}).changes[0].before,'예전 기술');
+});

@@ -10,16 +10,17 @@ import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,R
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
-작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
+작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 맨 앞의 "팀 규칙"은 어떤 작업에서도 지킨다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
 작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.`;
 const TOOLS=[
   {name:'get_context',description:'지금 유효한 결정을 Markdown으로. solution(해결법 id)과 kinds(종류 이름 목록)로 좁힐 수 있다.',inputSchema:{type:'object',properties:{solution:{type:'string'},kinds:{type:'array',items:{type:'string'}}}}},
   {name:'find_decisions',description:'자연어로 관련 결정 찾기(글자 겹침).',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}},
   {name:'explain',description:'결정 하나가 어디에 속하고, 어느 회의에서 나왔고, 어떻게 바뀌었고, 어떤 AI 작업이 붙었는지.',inputSchema:{type:'object',properties:{decision:{type:'string'}},required:['decision']}},
-  {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. claims와 new_judgments가 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
+  {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. audience_questions: 발표에서 받을 만한 질문(보이면 올리고, 없으면 생략). claims, new_judgments, audience_questions가 모두 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
     inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
       claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'}},required:['decision','relation']}},
-      new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}}},required:['summary']}}];
+      new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}},
+      audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}}},required:['summary']}}];
 const RESOURCE='tmgo://project/context.md';
 const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라 작업을 시작하는 문장',arguments:[{name:'solution',required:false},{name:'task',required:true}]}];
 
@@ -41,7 +42,7 @@ export async function mcpCall(msg,ctx){
       try{
         if(p.name==='get_context')return text(contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null}));
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
-        if(p.name==='explain'){const e=explainDecision(pr,String(a.decision||''));return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
+        if(p.name==='explain'){const nid=String(a.decision||''),archived=deps.nodeLog?await deps.nodeLog(token.projectId,nid).catch(()=>[]):[];const e=explainDecision(pr,nid,{archived});return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='submit_work'){if(!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
           // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
           const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
@@ -49,7 +50,7 @@ export async function mcpCall(msg,ctx){
           const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
-          return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
+          return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
       }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
       throw Object.assign(Error('없는 도구예요.'),{code:-32602});}
     default:throw Object.assign(Error('지원하지 않는 메서드예요.'),{code:-32601});

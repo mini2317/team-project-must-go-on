@@ -16,8 +16,8 @@ const roleFrom=k=>NODE_TYPES.nodes[k]?k:Object.entries(NODE_TYPES.nodes).find(([
 // A submission checked against the decisions that hold now. Returns the items a work record keeps.
 export function workItems(input,current){
   const ids=new Set(current.map(d=>d.id)),sols=new Set(current.filter(d=>d.kind==='solution').map(d=>d.id)),items=[];
-  const claims=input.claims??[],fresh=input.new_judgments??[];
-  if(!Array.isArray(claims)||claims.length>30||!Array.isArray(fresh)||fresh.length>20)error('invalid-argument','claims는 30개, new_judgments는 20개까지예요.');
+  const claims=input.claims??[],fresh=input.new_judgments??[],asks=input.audience_questions??[];
+  if(!Array.isArray(claims)||claims.length>30||!Array.isArray(fresh)||fresh.length>20||!Array.isArray(asks)||asks.length>10)error('invalid-argument','claims는 30개, new_judgments는 20개, audience_questions는 10개까지예요.');
   for(const c of claims){
     if(!c||!ids.has(c.decision)||!RELATIONS.includes(c.relation))error('invalid-argument',`claims의 decision(지금 유효한 결정 id)과 relation(${RELATIONS.join(', ')})을 확인해 주세요.`);
     if(c.relation!=='implements'&&!str(c.text,2000))error('invalid-argument','implements가 아닌 claim에는 text(2,000자 이내)가 필요해요.');
@@ -27,6 +27,12 @@ export function workItems(input,current){
     const role=roleFrom(n?.kind);
     if(!role||role==='solution'&&n.solution||!str(n?.text,2000)||n.solution!=null&&!sols.has(n.solution))error('invalid-argument','new_judgments의 kind(노드 종류), text, solution(해결법 id 또는 null)을 확인해 주세요.');
     items.push({type:'new',solution:n.solution??null,kind:role,text:n.text.trim(),status:'open',...(n.auto?{auto:true}:{})});
+  }
+  // 예상 질문 (wiki/team-llm-wiki.md): a question the audience may ask, which the agent raises only when it sees one. It goes to
+  // the 예상 질문 tab as a suggestion; adding or dismissing it there settles it.
+  for(const q of asks){
+    if(!str(q?.question,500)||q.about!=null&&!ids.has(q.about))error('invalid-argument','audience_questions의 question(500자 이내)과 about(결정 id 또는 생략)을 확인해 주세요.');
+    items.push({type:'audience',text:q.question.trim(),...(q.about?{decision:q.about}:{}),status:'open'});
   }
   return items;
 }
@@ -57,7 +63,7 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!(input.claims?.length)&&!(input.new_judgments?.length)){
+  if(!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
@@ -133,6 +139,8 @@ export async function workAction(action,input,{db,uid}){
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).
 export async function workView(db,id,project,uid){
   const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
-  const records=snap.docs.map(d=>({id:d.id,...d.data()}));
+  // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
+  const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
+  const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
   return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth}))};
 }

@@ -243,7 +243,7 @@ async function projectFixture(openingOverride,uid='owner',options={}){
 test('project navigation opens separate views and preserves an unsaved first answer across them',async()=>{
   const f=await projectFixture();assert.match(f.app.innerHTML,/workspace-project/);assert.match(f.app.innerHTML,/cloud-ideas-empty/);assert.doesNotMatch(f.app.innerHTML,/data-cloud-node="answer:owner"/);assert.doesNotMatch(f.app.innerHTML,/아이디어 맵을 준비/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   for(const label of ['논의','아이디어','일정','슬라이드','기록','설정'])assert.ok(f.app.innerHTML.includes(label));
-  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ideas','board','outline','questions','materials','ai','versions','settings']);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
+  const nav=f.app.innerHTML.match(/<nav aria-label="탐색">([\s\S]*?)<\/nav>/)[1];assert.deepEqual([...nav.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['sessions','ai','ideas','board','outline','questions','materials','versions','settings']);assert.match(nav,/nav-group-name[^>]*>정하기[\s\S]*tab=sessions[\s\S]*nav-group-name[^>]*>위키/);assert.match(nav,/nav-secondary[\s\S]*tab=versions[\s\S]*tab=settings/);assert.doesNotMatch(nav,/tab=team/);assert.match(nav,/nav-secondary[\s\S]*tab=materials[\s\S]*tab=versions/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-revision="3"/);f.input('  작성 중\n두 줄의 생각');
   await f.click('project-tab','settings');assert.match(f.app.innerHTML,/owner@example.test/);assert.doesNotMatch(f.app.innerHTML,/<textarea/);
   await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/  작성 중\n두 줄의 생각/);assert.match(f.app.innerHTML,/data-revision="3"/);
@@ -1795,4 +1795,25 @@ test('during a meeting, a live activity change re-reads the project (no empty fo
  const before=f.calls.length;f.live().activity({roundId:'',meetingId:'m',meetingPhase:'active',meetingRevision:1,scopeRevision:opening.requirements?.revision||0,mapRevision:0,sharedRevision:0,workRevision:2});
  await new Promise(r=>setTimeout(r,400));
  assert.deepEqual([...f.calls.slice(before)],['projects.get'],'new AI work makes the open meeting re-read the project');
+});
+test('a rewritten node shows its earlier decisions, newest first, with who and when',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
+ const id=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;
+ opening.map.log=[{id:'a',at:1,by:'owner',type:'node.edit',before:{id,content:'처음 글'},after:{id,content:'둘째 글'}},{id:'b',at:2,by:'owner',type:'node.edit',work:'w',before:{id,content:'둘째 글'},after:{id,content:'회의가 길다'}}];
+ const f=await projectFixture(opening,'owner');await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);
+ const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('inspector-earlier'));assert.match(panel,/이전 결정 <span>2<\/span>/);assert.ok(panel.indexOf('둘째 글')<panel.indexOf('처음 글'),'newest first');assert.match(panel,/AI 작업을 채택/);
+});
+test('upkeep cards show on the map toolbar and in the node panel, with keep as is',async()=>{
+ const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
+ const id=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;opening.upkeep=[{key:`changed:${id}:5`,kind:'changed',nodeId:id}];
+ let sent;const f=await projectFixture(opening,'owner',{call:async(action,input)=>{sent={action,input};return {ok:true};}});await f.click('project-tab','ideas');
+ assert.match(f.app.innerHTML,/class="map-upkeep" data-workspace-action="node-locate" data-id="[^"]+"/);assert.match(f.app.innerHTML,/정비 <strong>1<\/strong>/);
+ await f.click('graph-node',undefined,id);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('inspector-upkeep'));assert.match(panel,/구현 뒤 바뀜/);
+ await f.click('upkeep-keep',undefined,`changed:${id}:5`);assert.equal(sent.action,'upkeep.keep');assert.equal(sent.input.key,`changed:${id}:5`);
+});
+test('an AI audience question shows among the 예상 질문 suggestions, not in the meeting list',async()=>{
+ const work={revision:1,records:[{id:'q'.repeat(24),by:'owner',summary:'발표 준비',createdAt:1,artifacts:[],items:[{type:'audience',text:'노인도 음성 주문을 쓸 수 있나요?',status:'open'}]}],conflicts:{},summary:{},tokens:[]};
+ const f=await projectFixture({question:'질문',answers:[],work});await f.click('project-tab','questions');
+ assert.match(f.app.innerHTML,/노인도 음성 주문을 쓸 수 있나요\?/);assert.match(f.app.innerHTML,/AI 제안/);
+ await f.click('project-tab','ai');assert.match(f.app.innerHTML,/data-tab="questions">예상 질문 탭에서 정하기/);
 });

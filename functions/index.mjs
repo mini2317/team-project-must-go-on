@@ -12,6 +12,8 @@ import {initializeApp,applicationDefault} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {getDatabase,getDatabaseWithUrl} from 'firebase-admin/database';
 import {liveMirror} from './live.mjs';
+import {onDocumentUpdated} from 'firebase-functions/v2/firestore';
+import {archiveLog,nodeLog} from './log-archive.mjs';
 import {defineSecret} from 'firebase-functions/params';
 import {recommendQuestions} from './discussion-suggestions.mjs';
 import {recommendMemo} from './memo-suggestions.mjs';
@@ -59,7 +61,9 @@ export const nodify=onCall(nodifyOptions,nodifyHandler);
 // MCP endpoint for teammates' AI agents (functions/mcp.mjs, wiki/mcp-design.md). Token auth inside; public invoker.
 import {handleMcp,AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA} from './mcp.mjs';
 import {gemini} from './nodify-v8d.mjs';
-export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstances:3,minInstances:0,memory:'512MiB',timeoutSeconds:120},(req,res)=>handleMcp(req,res,getFirestore(),{live,
+// 영구 기록: copies each new map-log entry to tmgo_projects/{id}/log (log-archive.mjs).
+export const mapLogArchive=onDocumentUpdated({document:'tmgo_projects/{projectId}',region:'asia-northeast3',maxInstances:2,memory:'256MiB'},event=>archiveLog(getFirestore(),event.params.projectId,event.data?.before?.data(),event.data?.after?.data()));
+export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstances:3,minInstances:0,memory:'512MiB',timeoutSeconds:120},(req,res)=>handleMcp(req,res,getFirestore(),{live,nodeLog:(projectId,nodeId)=>nodeLog(getFirestore(),projectId,nodeId),
   autoClaims:async(details,list)=>gemini({projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,token:(await applicationDefault().getAccessToken()).access_token},AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA,8192)(JSON.stringify({work:details,decisions:list}))}));
 // Preview only (2026-11-11): the preview build calls this, so nodification changes run there before production.
 export const nodifyPreview=onCall(nodifyOptions,nodifyHandler);

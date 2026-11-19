@@ -7,7 +7,7 @@ import {projectGraph} from './workspace-common.mjs';
 
 const roleOf=n=>n.span?.label||n.role;
 const label=r=>NODE_TYPES.nodes[r]?.label||r;
-const PROJECT=['problem','audience','difference','effect','feasibility','rule'];
+const PROJECT=['problem','audience','difference','effect','feasibility'];
 
 export function decisions(project){
   const graph=projectGraph(project),edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary);
@@ -31,15 +31,22 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
   const all=decisions(project),pick=d=>!kinds||kinds.includes(d.kind)||kinds.includes(d.label);
   const line=d=>`- [${d.id}] ${d.text.replace(/\n+/g,' ')}${d.implemented?` (구현됨 ${d.implemented})`:''}`;
   const out=[`# ${project.name||'프로젝트'}: 지금 유효한 결정`,'','결정마다 [id]가 있다. 작업을 올릴 때 이 id로 어떤 결정을 다뤘는지 적는다(submit_work).',''];
+  // 팀 규칙 (wiki/team-llm-wiki.md ④): the team's own conventions are the part of the schema a team changes. Every agent reads
+  // them first, whatever it was asked to narrow to.
+  const rules=all.filter(d=>d.kind==='rule');
+  if(rules.length)out.push('## 팀 규칙 (모든 작업에서 따른다)',...rules.map(d=>`${line(d)}${d.solution?` (해결법 [${d.solution}])`:''}`),'');
   if(!solution){const proj=all.filter(d=>PROJECT.includes(d.kind)&&!d.solution&&pick(d));
     if(proj.length){out.push('## 프로젝트');for(const k of PROJECT){const ds=proj.filter(d=>d.kind===k);if(ds.length){out.push(`### ${label(k)}`,...ds.map(line));}}out.push('');}}
   const sols=all.filter(d=>d.kind==='solution'&&(!solution||d.id===solution));
   for(const s of sols){out.push(`## 해결법 [${s.id}] ${s.text.replace(/\n+/g,' ')}`);
-    const inside=all.filter(d=>d.solution===s.id&&d.id!==s.id&&pick(d)),kindsHere=[...new Set(inside.map(d=>d.kind))];
+    const inside=all.filter(d=>d.solution===s.id&&d.id!==s.id&&d.kind!=='rule'&&pick(d)),kindsHere=[...new Set(inside.map(d=>d.kind))];
     for(const k of kindsHere)out.push(`### ${label(k)}`,...inside.filter(d=>d.kind===k).map(line));
     if(!inside.length)out.push('(아직 정한 것 없음)');out.push('');}
-  if(!solution){const loose=all.filter(d=>!d.solution&&d.kind!=='solution'&&!PROJECT.includes(d.kind)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
+  if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
+  // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add
+  // audience_questions with submit_work when it sees a question missing; it does not have to.
+  if(!solution){const qa=(project.qa?.items||[]).filter(i=>i.question?.trim());if(qa.length)out.push('## 예상 질문',...qa.map(i=>`- (${i.answer?.trim()?'답 있음':'답 없음'}) ${i.question.trim().replace(/\n+/g,' ')}`),'');}
   return out.join('\n').trim()+'\n';
 }
 
@@ -52,10 +59,11 @@ export function findDecisions(project,query,limit=10){
 }
 
 // One decision: what it says, where it sits, the meetings that wrote it, the map changes to it, the AI work on it.
-export function explainDecision(project,id){
+export function explainDecision(project,id,{archived=[]}={}){
   const d=decisions(project).find(x=>x.id===id);if(!d)return null;
   const meetings=Object.values(project.openingMeetings||{}).filter(m=>(m.nodified?.nodes||[]).some(n=>n.id===id)||(m.candidates||[]).some(c=>c.id===id)).map(m=>({title:m.nodified?.title||m.title||'회의',completedAt:m.completedAt||null}));
   const touches=e=>e.nodeId===id||e.before?.id===id||e.after?.id===id||(Array.isArray(e.after)&&e.after.some(a=>a.id===id));
-  const changes=(project.mapLog||[]).filter(touches).map(e=>({at:e.at,type:e.type,before:e.before?.content||null,after:Array.isArray(e.after)?null:e.after?.content||null}));
+  const recent=new Set((project.mapLog||[]).map(e=>e.id)),log=[...archived.filter(e=>!recent.has(e.id)),...(project.mapLog||[])].sort((a,b)=>(a.at||0)-(b.at||0));
+  const changes=log.filter(touches).map(e=>({at:e.at,type:e.type,before:e.before?.content||null,after:Array.isArray(e.after)?null:e.after?.content||null}));
   return {...d,meetings,changes,work:project.mapImplemented?.[id]||[]};
 }
