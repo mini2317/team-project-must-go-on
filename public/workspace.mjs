@@ -100,7 +100,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let mcpNewToken=null,githubHook=null,aiPanel=null,aiClient='claude',aiMine=null,aiIntro=false,aiFilter=null,meetingAi=null;
+  let mcpNewToken=null,githubHook=null,aiPanel=null,aiClient='claude',aiMine=null,outlineMode='nodes',aiIntro=false,aiFilter=null,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',copilot:'GitHub Copilot',other:'다른 AI 도구'};
   // Codex mark from the official desktop app. Antigravity mark from https://antigravity.google/press.
   const clientIcon=id=>id==='codex'||id==='antigravity'?`<img class="ai-tool-mark" src="./${id}-mark.${id==='codex'?'png':'svg'}" alt="" width="20" height="20">`:icon(id==='other'?'link':id);
@@ -182,15 +182,24 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function message(text,success=false) {const target=app.querySelector('dialog[open] [data-workspace-status]')||app.querySelector('[data-workspace-status]');if(target){target.textContent=text;target.hidden=false;target.classList.toggle('is-success',success);}}
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   // 내 AI 연결 (D329): every connection I made, across projects, with 끊기. Asked after the page paints, like Notion.
+  const aiAccessButton=(id,enabled)=>`<button type="button" class="ai-access-switch" role="switch" aria-checked="${enabled}" data-workspace-action="ai-access" data-id="${esc(id)}">${icon(enabled?'check':'minus')} ${t(enabled?'허용':'꺼짐')}</button>`;
+  const aiStatus=connected=>`<span class="ai-client-status${connected?' is-connected':''}" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${icon(connected?'check':'minus')}</span>`;
+  const accountClients=()=>new Set((aiMine?.connections||[]).filter(k=>k.oauth||k.lastUsedAt).map(k=>connectedTool(k.label)));
   function aiMineList(){
     if(!aiMine)return `<p class="settings-description">${t('확인 중…')}</p>`;
     const list=aiMine.connections||[];
-    if(!list.length)return `<p class="settings-description">${t('아직 연결한 AI가 없어요. 위에서 도구를 골라 연결해 보세요.')}</p>`;
-    return `<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${k.lastUsedAt?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(k.label)}</strong><small>${esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div><button type="button" class="text" data-workspace-action="mcp-mine-revoke" data-id="${esc(k.id)}" data-project="${esc(k.projectId||'')}">${t('끊기')}</button></li>`).join('')}</ul>`;
+    const rows=!list.length? `<p class="settings-description">${t('아직 연결한 AI가 없어요. 위에서 도구를 골라 연결해 보세요.')}</p>`
+    :`<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${k.lastUsedAt?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(k.label)}</strong><small>${esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div><button type="button" class="text" data-workspace-action="mcp-mine-revoke" data-id="${esc(k.id)}" data-project="${esc(k.projectId||'')}">${t('끊기')}</button></li>`).join('')}</ul>`;
+    const projects=aiMine.projects||[];
+    return rows+(projects.length?`<h3>${t('프로젝트별 접근')}</h3><ul class="ai-access-projects">${projects.map(p=>`<li><span>${esc(p.name)}</span>${aiAccessButton(p.id,p.aiAllowed!==false)}</li>`).join('')}</ul>`:'');
   }
   async function paintAiMine(){
     try{aiMine=await call('mcp.mine',{});}catch{aiMine={connections:[]};}
-    const box=app.querySelector('[data-ai-mine]');if(box)box.innerHTML=aiMineList();
+    const box=app.querySelector('[data-ai-mine]');if(box){
+      box.innerHTML=aiMineList();
+      const active=accountClients();
+      for(const cell of app.querySelectorAll?.('[data-ai-client-state]')||[])cell.innerHTML=aiStatus(active.has(cell.dataset.aiClientState));
+    }
   }
   async function paintNotionSettings(fresh=false){
     const row=app.querySelector('[data-notion-settings]');if(!row)return;const s=await notionStatus(fresh);if(!row.isConnected)return;
@@ -312,18 +321,18 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     mcpPreview=preview;
     // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
     const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
-    const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구'),me=state?.user?.uid;
+    const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구');
     const cans=[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
-    // The person's own connection first (2026-11-20, user: "노션처럼 ... 각자 연결해두면 프로젝트 들어갔을 때 연결되게"): it reads whichever
-    // project they open in the service. A fixed project stays possible below.
-    const follow=`<label class="mcp-project is-follow"><input type="radio" name="projectId" value="follow" checked><span class="mcp-project-mark" aria-hidden="true">${icon('projects')}</span><span class="mcp-project-text"><strong>${t('내가 연 프로젝트 따라가기')} <em>${t('추천')}</em></strong><small>${t('서비스에서 연 프로젝트의 결정을 읽어요. 프로젝트를 옮기면 AI도 따라가요.')}</small></span></label>`;
-    const card=(p,i)=>`<label class="mcp-project"><input type="radio" name="projectId" value="${esc(p.id)}"><span class="mcp-project-mark" aria-hidden="true">${esc([...String(p.name||'?').trim()][0]||'?')}</span><span class="mcp-project-text"><strong>${esc(p.name)}</strong><small>${t(p.ownerId===me?'내가 만든 프로젝트':'참여 중')}${p.updatedAt?`, ${t('최근 수정 {when}',{when:new Date(p.updatedAt).toLocaleDateString()})}`:''}</small></span></label>`;
     paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line"></span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
       <h2>${t('{client}를 팀 프로젝트에 연결할까요?',{client:esc(tool)})}</h2>
       <ul class="mcp-cans">${cans.map(([ic,text])=>`<li class="is-${ic}">${icon(ic)}<span>${text}</span></li>`).join('')}</ul>
-      ${projects.length?`<form data-workspace-form="mcp-approve"><fieldset class="mcp-projects"><legend>${t('연결할 프로젝트')}</legend>${follow}<small class="mcp-projects-or">${t('또는 한 프로젝트에만 연결')}</small>${projects.map(card).join('')}</fieldset>${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}<div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button><button type="submit" class="primary">${t('연결하기')}</button></div><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:`<p>${t('먼저 프로젝트에 참여해 주세요.')}</p><div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button></div>`}
-      <p class="mcp-return">${t('연결하면 {host}(으)로 돌아가요. 연결은 AI 작업 탭에서 언제든 끊을 수 있어요.',{host:esc(preview.redirectHost)})}</p></section>`);
+      <p class="mcp-return">${t('한 번 연결하면 여는 프로젝트를 따라가요. 프로젝트마다 내 AI 접근을 끌 수 있어요.')}</p>
+      <form data-workspace-form="mcp-approve"><input type="hidden" name="projectId" value="follow">
+        ${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}
+        <div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button><button type="submit" class="primary">${t('연결하기')}</button></div><p class="workspace-status" data-workspace-status role="status" hidden></p>
+      </form>
+      <p class="mcp-return">${t('연결하면 {host}(으)로 돌아가요. 계정 설정에서 연결을 관리해요.',{host:esc(preview.redirectHost)})}</p></section>`);
   }
 
   // AI 작업 (mcp-work.mjs, wiki/mcp-design.md): what teammates' AI agents did with the team's decisions, the proposals that wait
@@ -462,8 +471,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0;
     if(!aiPanel||aiPanel==='work'&&!hasWork)aiPanel=hasWork?'work':'tools';
     const tab=(id,name,symbol)=>`<button type="button" data-workspace-action="ai-panel" data-id="${id}" aria-current="${aiPanel===id?'page':'false'}">${icon(symbol)}<span>${t(name)}</span></button>`;
-    return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
-      <div class="ai-panel">${aiPanel==='work'?renderAiRecords(w):renderAiSetup(w)}</div></section>`;
+    return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('team-setup','팀 AI 설정','settings')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
+      <div class="ai-panel">${aiPanel==='work'?renderAiRecords(w):aiPanel==='team-setup'?renderTeamAiSetup(w):renderAiSetup(w)}</div></section>`;
   }
   // D300: "3분 전" the way GitHub and Linear show it; the exact time stays in the title.
   const ago=at=>{const m=Math.round((Date.now()-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});return m<1?t('방금'):m<60?rt.format(-m,'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):m<10080?rt.format(-Math.round(m/1440),'day'):new Date(at).toLocaleDateString();};
@@ -498,6 +507,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return 'other';
   }
   // where: 'project' for the AI 작업 tab (team connections, GitHub), 'settings' for the account page (my own tools, D329).
+  function renderTeamAiSetup(w){
+    const labels={skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인'},owner=project.ownerId===state.user.uid,setup=w.teamSetup||{};
+    return `<header class="ai-setup-title"><h2>${t('팀 AI 설정')}</h2><p>${t('연결한 AI가 이 프로젝트에서 함께 읽는 안내예요. 회의에서 정한 규칙도 아이디어 맵에서 읽어요.')}</p></header>
+      <form class="ai-team-settings" data-workspace-form="ai-team-setup">${Object.entries(labels).map(([key,label])=>`<section><label><input type="checkbox" name="${key}-enabled" ${setup[key]?.enabled?'checked':''} ${owner?'':'disabled'}> <strong>${t(label)}</strong></label><textarea rows="2" maxlength="2000" aria-label="${t(label)}" name="${key}" ${owner?'':'readonly'}>${esc(setup[key]?.text||'')}</textarea></section>`).join('')}
+      ${owner?`<button type="submit" class="primary">${t('저장')}</button>`:''}<p class="workspace-status" data-workspace-status role="status" hidden></p></form>`;
+  }
   function renderAiSetup(w,where='project'){
     const inSettings=where==='settings';
     const tokens=w.tokens||[],nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
@@ -506,7 +521,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const copyCommand=(value,action='명령 복사')=>`<div class="copy-field ai-manual-value"><code>${esc(value)}</code>${copyButton(action,value)}</div>`;
     const tokenRow=k=>`<li><span class="ai-connection-dot" aria-hidden="true"></span><div><strong>${esc(k.label)}</strong><small>${t(k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}</small></div><button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button></li>`;
     const token=mcpNewToken?.uid===state.user.uid&&(inSettings?mcpNewToken.where==='settings':mcpNewToken.projectId===project?.id&&mcpNewToken.where!=='settings')?mcpNewToken.value:null;
-    const fresh=token?`<div class="mcp-new-token"><p>${t(aiClient==='copilot'?'이 값은 한 번만 보여요. GitHub의 COPILOT_MCP_TMGO_AUTH에 직접 붙여 넣으세요.':'아래 값을 도구의 Authorization 헤더에 붙여 넣으세요. 이 값은 한 번만 표시됩니다.')}</p>${copy('Authorization 값',`Bearer ${token}`,'값 복사',true)}${aiClient==='copilot'?'':`<details class="ai-token-raw"><summary>GitHub Actions</summary>${copyButton('토큰만 복사',token)}</details>`}</div>`:'';
+    const fresh=token?`<div class="mcp-new-token"><p>${t(mcpNewToken?.client==='copilot'?'이 값은 한 번만 보여요. GitHub의 COPILOT_MCP_TMGO_AUTH에 직접 붙여 넣으세요.':'아래 값을 도구의 Authorization 헤더에 붙여 넣으세요. 이 값은 한 번만 표시됩니다.')}</p>${copy('Authorization 값',`Bearer ${token}`,'값 복사',true)}${mcpNewToken?.client==='copilot'?'':`<details class="ai-token-raw"><summary>GitHub Actions</summary>${copyButton('토큰만 복사',token)}</details>`}</div>`:'';
     const SETUP=MCP_URL.replace(/\/mcp$/,'');
     // Copilot cloud agent reads MCP servers from repository settings; OAuth servers are not supported there, so it uses a
     // personal token through a COPILOT_MCP_ secret (D292, wiki/github-integration.md stage 1).
@@ -527,10 +542,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       <p>${t('아이디어 맵에서 이 결정을 어떤 코드 변경으로 반영했는지 팀원이 바로 열어 볼 수 있어요.')}</p></div></div>
       ${!hookOn&&!hook&&owner?`<button type="button" class="primary" data-workspace-action="github-hook" data-op="create">${icon('plus')}${t('연결 정보 받기')}</button>`:''}
       </header>
-      <p class="github-note">${t('예를 들어 팀이 알림을 한 번만 보내기로 정했다면, 그 결정을 연결한 PR이 합쳐졌을 때 맵에 해당 PR 링크가 남아요.')}</p>
-      <p class="github-note">${t('AI가 올린 작업에 연결된 PR이거나, PR 본문에 ‘결정: [결정 ID]’를 적어 연결한 경우에 표시돼요.')}</p>
-      <div class="ai-setup-actions">${copyButton('AI에 붙여 넣을 설정 안내 복사',hookPrompt)}</div>
+      <ol class="github-flow"><li>${t('PR에 팀 결정 연결')}</li><li>${t('GitHub에서 PR 병합')}</li><li>${t('아이디어 맵에 PR 링크 표시')}</li></ol>
+      <details class="ai-client-manual"><summary>${t('어떤 PR이 표시되나요?')}</summary><p>${t('AI가 올린 작업에 연결된 PR이거나, PR 본문에 ‘결정: [결정 ID]’를 적어 연결한 경우에 표시돼요.')}</p></details>
       ${hook?`<h4 id="github-webhook-next" tabindex="-1">${t('GitHub가 팀플에 변경을 알려주도록 연결')}</h4>
+        <div class="ai-setup-actions">${copyButton('AI에 붙여 넣을 설정 안내 복사',hookPrompt)}</div>
         <ol class="ai-github-steps">
           <li>${t('GitHub 저장소에서 Settings → Webhooks → Add webhook을 여세요.')}</li>
           <li>${t('아래 주소는 Payload URL에, 비밀값은 Secret에 붙여 넣으세요.')}</li>
@@ -545,7 +560,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       <p class="workspace-status" data-workspace-status role="status" hidden></p>
     </section>`;
     const githubOption=(symbol,title,description,setup)=>`<details class="ai-setup-option" name="github-options"><summary>${icon(symbol)}<span><strong>${t(title)}</strong><small>${t(description)}</small></span></summary><div class="ai-setup-option-body">${setup}</div></details>`;
-    const tokenButton=(write=false)=>`<button type="button" data-workspace-action="open-ai-settings" data-token="${write?'write':'read'}">${icon('link')}${t(write?'작업 제출용 토큰 만들기':'읽기용 토큰 만들기')}</button>`;
+    const tokenButton=(write=false)=>`<form data-workspace-form="mcp-token-create"><input type="hidden" name="client" value="github-action"><input type="hidden" name="label" value="GitHub Actions"><input type="hidden" name="write" value="${write?'on':'off'}"><button type="submit">${t('GitHub 비밀값 만들기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`;
     const workflowSetup=(file,target,secret,extra='',write=false)=>{
       const path=`.github/workflows/${target}`;
       const url=`${SETUP}/${file}`;
@@ -558,24 +573,23 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${copyCommand(command)}`;
     };
     // Copilot is set once per repository by its admin, so it sits with GitHub in the project, not in a person's settings (D329).
-    const copilotSection=`<section class="github-main github-copilot"><header class="github-feature"><div class="github-feature-title">${clientIcon('copilot')}<div><h3>${t('이슈를 맡은 Copilot도 팀 결정 읽기')}</h3><p>${t('GitHub 저장소 관리자가 연결하면, 이슈를 맡은 Copilot이 팀 결정과 규칙을 읽을 수 있어요.')}</p></div></div></header>
-        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',copilotPrompt,true)}${fresh?'':`<form data-workspace-form="mcp-token-create"><input type="hidden" name="client" value="copilot"><button type="submit">${t('GitHub 비밀값 만들기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`}</div>
-        ${fresh}
-        <details class="ai-client-manual"><summary>${t('직접 설정하기')}</summary><ol class="ai-github-steps"><li>${t('GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.')}</li><li>${t('Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.')}</li></ol><div class="ai-setup-actions">${copyButton('설정 JSON 복사',copilotJson)}</div><div class="ai-prompt"><pre>${esc(copilotJson)}</pre></div></details></section>`;
-    if(!inSettings&&aiPanel==='github')return `<header class="ai-setup-title"><h2>${icon('github')}GitHub</h2><p>${t('코드를 GitHub 저장소에 올리는 팀이라면 연결해 보세요. 팀이 정한 결정과 실제 코드(PR, 이슈)를 이어 줘요. 필요한 것만 하나씩 켜면 되고, 저장소 관리자가 한 번 설정해요.')}</p></header>${hookSettings}${copilotSection}<section class="github-options"><h3>${t('더 켤 수 있는 것')}</h3>
+    const copilotSection=`<details class="github-main github-copilot" ${fresh&&mcpNewToken?.client==='copilot'?'open':''}><summary class="github-feature"><span class="github-feature-title">${clientIcon('copilot')}<span><strong>${t('Copilot이 PR을 만들기 전에 팀 결정 읽기')}</strong><small>${t('GitHub 이슈를 Copilot에게 맡기는 팀이 쓰는 설정이에요.')}</small></span></span></summary>
+        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',copilotPrompt,true)}${fresh&&mcpNewToken?.client==='copilot'?'':`<form data-workspace-form="mcp-token-create"><input type="hidden" name="client" value="copilot"><button type="submit">${t('GitHub 비밀값 만들기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`}</div>
+        ${mcpNewToken?.client==='copilot'?fresh:''}
+        <details class="ai-client-manual"><summary>${t('직접 설정하기')}</summary><ol class="ai-github-steps"><li>${t('GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.')}</li><li>${t('Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.')}</li></ol><div class="ai-setup-actions">${copyButton('설정 JSON 복사',copilotJson)}</div><div class="ai-prompt"><pre>${esc(copilotJson)}</pre></div></details></details>`;
+    if(!inSettings&&aiPanel==='github')return `<header class="ai-setup-title"><h2>${icon('github')}GitHub</h2><p>${t('저장소에 반영된 결정과 아직 팀에서 정할 이슈를 이어 줘요. 필요한 기능만 설정하세요.')}</p></header>${hookSettings}${copilotSection}<section class="github-options"><h3>${t('PR과 이슈')}</h3>${mcpNewToken?.client==='github-action'?fresh:''}
       ${githubOption('git-pull-request','PR마다 관련 결정 보여 주기','PR을 올리면 이 PR이 어떤 결정을 다루는지, 아직 정하지 않은 질문을 건드리는지 GitHub Actions가 요약해요. 리뷰하는 사람이 맥락을 바로 봐요.',workflowSetup('tmgo-pr-check.yml','tmgo-decisions.yml','TMGO_TOKEN'))}
-      ${githubOption('file','회의에서 정한 규칙을 저장소에 넣기','회의에서 규칙을 정하면 저장소의 AGENTS.md를 고치는 PR이 열려요. 저장소에서 일하는 모든 AI가 같은 규칙을 읽어요.',workflowSetup('tmgo-rules-sync.yml','tmgo-rules.yml','TMGO_TOKEN',t('저장소 Settings → Actions → General에서 Allow GitHub Actions to create and approve pull requests를 켜세요.')))}
       ${githubOption('git-issue','코드 짜다 생긴 고민을 회의로 가져오기','GitHub 이슈에 ‘결정 필요’ 라벨을 달면 회의의 정할 것에 올라와요. 개발 중 생긴 결정 거리를 놓치지 않아요.',workflowSetup('tmgo-issue-topic.yml','tmgo-issues.yml','TMGO_WORK_TOKEN',t('저장소에 ‘결정 필요’ 라벨을 준비하고, 팀이 논의할 이슈에 붙이세요.'),true))}
       </section>`;
     // Every teammate's connections, so the team sees who connected which AI and when it was last used (2026-11-20).
     // Disconnect is offered on one's own rows, and on every row for the project owner (as the server allows).
     const me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!k.lastUsedAt||Date.now()-k.lastUsedAt>7*86400000;
-    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me?`<button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button>`:''}</li>`;
+    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?`<button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button>`:''}</li>`;
     const tokenList=team.length?`<h3 class="ai-connection-heading">${t('팀 연결')}</h3><ul class="int-tokens">${team.map(teamRow).join('')}</ul>`:'';
     const toolToken=`<div class="ai-token-options">
       <h4>${t('토큰으로 연결')}</h4>
-      <p class="ai-setup-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
-      ${fresh||`<form class="ai-connect-form" data-workspace-form="mcp-token-create">${inSettings?`<input type="hidden" name="where" value="settings"><label for="mcp-connection-project">${t('프로젝트')}</label><select id="mcp-connection-project" name="projectId" required>${projects.map(p=>`<option value="${esc(p.id)}"${p.id===project?.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}
+      <p class="ai-setup-lead">${t('다른 도구가 브라우저 로그인을 지원하지 않을 때 사용하세요.')}</p>
+      ${fresh||`<form class="ai-connect-form" data-workspace-form="mcp-token-create">${inSettings?`<input type="hidden" name="where" value="settings">`:''}
         <label for="mcp-connection-name">${t('연결 이름')}</label>
         <input id="mcp-connection-name" name="label" maxlength="40" placeholder="Cursor" required>
         <label class="ai-connect-permission"><input type="checkbox" name="write" checked> <span>${t('작업 올리기 허용')}</span></label>
@@ -607,17 +621,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
       other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`
     };
-    const prompt=prompts[aiClient]?.join('\n\n');
-    const connected=new Set((inSettings?(aiMine?.connections||[]).filter(k=>k.lastUsedAt):verifiedConnections()).map(k=>connectedTool(k.label)));
+    const connected=accountClients();
     const client=inSettings&&aiClient==='copilot'?'claude':aiClient;
-    const tools=Object.entries(aiClients).filter(([id])=>!inSettings||id!=='copilot').map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${client===id}">${clientIcon(id)}<span>${t(name)}</span>${connected.has(id)?`<span class="ai-verified" role="img" aria-label="${t('연결 확인됨')}" title="${t('연결 확인됨')}">${icon('check')}</span>`:''}</button>`).join('');
+    const tools=Object.entries(aiClients).filter(([id])=>!inSettings||id!=='copilot').map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${client===id}">${clientIcon(id)}<span>${t(name)}</span>${`<span data-ai-client-state="${id}">${aiStatus(connected.has(id))}</span>`}</button>`).join('');
     // AI 작업 tab (D329): who in the team connected which AI, and a way to one's own settings. Tools are set in the account.
-    if(!inSettings)return `<header class="ai-setup-title"><h2>${t('팀 AI 연결')}</h2><p>${t('누가 이 프로젝트에 어떤 AI를 연결했고 언제 마지막으로 썼는지 봐요. 내 연결은 내가, 다른 사람의 연결은 소유자가 끊을 수 있어요.')}</p></header>
-      <div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 연결')}</strong><small>${t('Claude Code나 Codex는 계정 설정에서 한 번 연결하면 여는 프로젝트를 따라와요.')}</small></div><button type="button"${tokens.length?'':' class="primary"'} data-workspace-action="open-ai-settings">${t(tokens.length?'설정에서 관리':'설정에서 연결하기')}</button></div>
+    if(!inSettings)return `<header class="ai-setup-title"><h2>${t('팀 AI 연결')}</h2><p>${t('이 프로젝트에서 누가 어떤 AI를 사용하는지 볼 수 있어요.')}</p></header>
+      <div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>${aiAccessButton(project.id,w.aiAllowed!==false)}<button type="button"${tokens.length?'':' class="primary"'} data-workspace-action="open-ai-settings">${t(tokens.length?'설정에서 관리':'설정에서 연결하기')}</button></div>
       ${tokenList||`<p class="ai-empty">${t('아직 이 프로젝트에 연결된 AI가 없어요.')}</p>`}`;
     return `<div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
       <div class="ai-client-settings is-single">
-        <p class="ai-client-lead">${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 알아서 설정해요. 로그인을 물으면 브라우저에서 연결 방식을 고르면 돼요.')}</p>
+        <p class="ai-client-lead">${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 알아서 설정해요. 로그인을 물으면 브라우저에서 연결을 허용하세요.')}</p>
         <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t('직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
@@ -985,7 +998,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const owner=project.ownerId===state.user.uid;
       if(owner&&opening.plan?.choices?.[id]!=='queued'){const result=await call('agendas.choose',{projectId:project.id,meetingId:opening.meeting?.id||null,mapRevision:opening.map?.revision||0,expectedRevision:opening.plan?.revision||0,cardId:id,choice:'queued'}).catch(error=>{throw Error(errorText(error));});opening.plan=result.plan;}
       agendaBrowseAll=!owner;agendaIndex=owner?0:Math.max(0,deckCards({cards:preparationCards(opening,project.projectType),choices:opening.plan?.choices,browsing:true}).findIndex(c=>c.id===id));projectTab='sessions';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=sessions`);renderProject();if(owner)app.querySelector('.agenda-queue')?.scrollIntoView?.({block:'start'});},t,esc,icon});
-    if(['materials','board','outline'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{decks:opening?.decks||{},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:project.name,kind:projectTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:opening?.[projectTab],cached:dataDrafts[projectTab],remember:d=>{dataDrafts[dataTab]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},save:async input=>{const result=await saveProjectData('project-data.save',input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision'])opening[key]=fresh[key];return {outline:fresh.outline,graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
+    if(['materials','board','outline'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{decks:opening?.decks||{},aiCanSend:!!opening?.work?.canSend,deckPending:!!opening?.work?.deckRequest,outlineMode,rememberOutlineMode:mode=>{outlineMode=mode;},requestDeck:async(input)=>{const result=await call('decks.request',{projectId:project.id,...input});opening.work.deckRequest=result.id;},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:project.name,kind:projectTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:opening?.[projectTab],cached:dataDrafts[projectTab],remember:d=>{dataDrafts[dataTab]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},save:async input=>{const result=await saveProjectData('project-data.save',input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision'])opening[key]=fresh[key];return {outline:fresh.outline,graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
     const goalHost=app.querySelector('[data-goal-planner]');
     if(goalHost)goalController=mountRoutePlanner(goalHost,{opening,projectType:project.projectType,owner:project.ownerId===state.user.uid&&opening.meeting?.phase!=='active',t,esc,icon,
       save:async input=>{if(projectDataController?.dirty())throw Error(t('일정의 변경 사항을 먼저 저장해 주세요.'));const result=await saveProjectData('project-data.save',input);renderProject();return result;}});
@@ -1203,7 +1216,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const prepDraft=id=>prepDrafts[id]||={index:0,pages:[{title:'',text:''}]};
   function renderPrepDocument(c,topics){
     const id=esc(c.id),question=t(c.question||c.title),draft=prepDraft(c.id),page=draft.pages[draft.index];
-    const queued=(opening.work?.research||[]).some(r=>r.topic===c.id),canResearch=(opening.work?.tokens||[]).some(k=>k.write&&(k.oauth||k.lastUsedAt));
+    const queued=(opening.work?.research||[]).some(r=>r.topic===c.id),canResearch=opening.work?.canSend??(opening.work?.tokens||[]).some(k=>k.write&&(k.oauth||k.lastUsedAt));
     const results=topicResults(c),marks=opening.prepTopics||{},mobile=globalThis.matchMedia?.('(max-width: 800px)').matches;
     const topicEntries=cards=>cards.map(entry=>`<li><button type="button" data-workspace-action="prep-select" data-id="${esc(entry.id)}" ${entry.id===c.id?'aria-current="true"':''}>
       ${topicMark(entry)}<span class="prep-topic-name"><strong>${esc(t(entry.title))}</strong><small>${esc(t(entry.question||entry.source||entry.title))}</small></span>${marks[entry.id]?'':`<span class="prep-topic-add" aria-label="${t('준비할 안건으로')}" title="${t('준비할 안건으로')}">${icon('plus')}</span>`}</button></li>`).join('');
@@ -1635,6 +1648,18 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='open-ai-settings'){const tokenMode=button.dataset.token;if(tokenMode){aiClient='other';mcpNewToken=null;}await openSettings();if(tokenMode){const form=app.querySelector('.settings-ai .ai-connect-form');if(form){form.querySelector('[name="write"]').checked=tokenMode==='write';form.querySelector('[name="label"]')?.focus();return;}}app.querySelector('#ai-settings-title')?.focus();app.querySelector('#ai-settings-title')?.scrollIntoView?.({block:'start'});return;}
     if(action==='ai-intro-later'){aiIntro=false;renderHome();return;}
     if(action==='ai-intro-connect'){aiIntro=false;await openSettings();app.querySelector('#ai-settings-title')?.focus();app.querySelector('#ai-settings-title')?.scrollIntoView?.({block:'start'});return;}
+    if(action==='ai-access'){
+      if(busy)return;
+      busy=true;const id=button.dataset.id,version=epoch,enabled=button.getAttribute('aria-checked')!=='true';
+      try{
+        await call('mcp.access',{projectId:id,enabled});
+        if(aiMine?.projects)aiMine.projects=aiMine.projects.map(p=>p.id===id?{...p,aiAllowed:enabled}:p);
+        if(version!==epoch)return;
+        if(view==='settings')await paintAiMine();
+        else await refresh();
+      }catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;}
+      return;
+    }
     if(action==='mcp-mine-revoke'){if(busy)return;busy=true;try{await call('mcp.mine',{op:'revoke',id:button.dataset.id,projectId:button.dataset.project||undefined});}catch(error){message(errorText(error));}finally{busy=false;}await paintAiMine();return;}
     if(action==='ai-client'){
       const id=button.dataset.id;
@@ -1957,15 +1982,21 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(kind==='requirements'){const {'prep-method':method,...items}=data,result=await call(form.dataset.start==='true'?'projects.start':'projects.requirements',{projectId:project.id,roundId:opening.roundId||null,items,...(method?{method}:{}),expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.requirements=result.requirements;opening.phase=result.phase;opening.question=result.question||openingQuestion(result.requirements.items);requirementsDraft=null;editingRequirements=false;renderProject();app.querySelector('[data-first-input=raw]')?.focus();}}
       if(kind==='opening'){const result=await call('projects.answer',{projectId:project.id,roundId:opening.roundId||null,answer:data.answer,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.answers=opening.answers.filter(a=>a.uid!==uid).concat({uid,...result.answer});answerDraft=null;renderProject();message(t('첫 답변을 저장했어요.'),true);}}
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);
+      if(kind==='ai-team-setup'){
+        const setup=Object.fromEntries(['skill','rules','harness','plugins'].map(key=>[key,{text:data[key]||'',enabled:data[key+'-enabled']==='on'}]));
+        const result=await call('mcp.teamSetup',{projectId:project.id,setup});
+        if(version===epoch){opening.work.teamSetup=result.setup;message(t('저장했어요.'),true);}
+        return;
+      }
       if(kind==='mcp-token-create'&&data.where==='settings'){
-        const result=await call('mcp.tokens',{projectId:data.projectId,op:'create',label:data.label,write:data.write==='on'});
+        const result=await call('mcp.mine',{op:'create',label:data.label,write:data.write==='on'});
         if(view==='settings'&&state.user?.uid===uid){mcpNewToken={where:'settings',uid,value:result.token};renderSettings();aiMine=null;void paintAiMine();app.querySelector('.mcp-new-token button')?.focus();}
         return;
       }
       if(kind==='mcp-token-create'){
-        const projectId=project.id,client=data.client==='copilot'?'copilot':aiClient,result=await call('mcp.tokens',{projectId,op:'create',label:client==='copilot'?'GitHub Copilot':data.label,write:client!=='copilot'&&data.write==='on'});
-        if(project?.id===projectId&&state.user?.uid===uid&&projectTab==='ai'&&(client==='copilot'?aiPanel==='github':aiPanel==='tools'&&aiClient===client&&client==='other')){
-          mcpNewToken={projectId,uid,value:result.token};
+        const projectId=project.id,client=data.client||aiClient,result=await call('mcp.tokens',{projectId,op:'create',label:client==='copilot'?'GitHub Copilot':data.label,write:client!=='copilot'&&data.write==='on'});
+        if(project?.id===projectId&&state.user?.uid===uid&&projectTab==='ai'&&(['copilot','github-action'].includes(client)?aiPanel==='github':aiPanel==='tools'&&aiClient===client&&client==='other')){
+          mcpNewToken={projectId,uid,client,value:result.token};
           await refresh();
           app.querySelector('.mcp-new-token button')?.focus();
         }
@@ -1982,6 +2013,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   });
   const stopLanguage=watchLanguage(localize);
   app.addEventListener?.('nodify-picks',()=>{if(meetingConfirming)renderProject();});
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'document';recordPositions={};recordViews={};profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();outlineMode='nodes';prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'document';recordPositions={};recordViews={};profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
   return ()=>{prepWriter?.dispose();discussionResults?.dispose();meetingNotes?.dispose();liveProject?.dispose();clearTimeout(liveRefresh);projectDataController?.dispose?.();goalController?.dispose();contentTranslations.dispose();evidenceController?.dispose();for(const form of formControllers)form?.dispose?.();stopLanguage();stopAccount?.();navMedia?.removeEventListener?.('change',navigationResize);globalThis.document?.removeEventListener?.('keydown',navigationKey);};
 }

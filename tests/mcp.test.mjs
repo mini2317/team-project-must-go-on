@@ -16,7 +16,7 @@ function fakeDb(seed){
   const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))}),
     set:async (v,o)=>{const merge=(a,b)=>{const out={...a};for(const [k,x] of Object.entries(b))out[k]=x&&typeof x==='object'&&!Array.isArray(x)&&a?.[k]&&typeof a[k]==='object'?merge(a[k],x):x;return out;};data.set(path,o?.merge?merge(data.get(path)||{},structuredClone(v)):structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const ks=k.split('.');let o=cur;for(const key of ks.slice(0,-1)){o[key]={...o[key]};o=o[key];}o[ks.at(-1)]=x;}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
     collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
-  return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v)=>data.set(r.path,structuredClone(v)),update:(r,v)=>data.set(r.path,{...data.get(r.path),...structuredClone(v)})})};
+  return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v,o)=>r.set(v,o),update:(r,v)=>r.update(v)})};
 }
 
 test('the context an AI reads holds only decisions that stand, by 해결법 and kind, with ids', () => {

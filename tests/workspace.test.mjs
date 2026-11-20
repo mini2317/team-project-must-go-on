@@ -1760,13 +1760,13 @@ test('a node shows the AI work that implemented it, with its link',async()=>{
  const f=await projectFixture(opening,'owner');await f.click('project-tab','ideas');await f.click('graph-node',undefined,id);
  const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-ai-work/);assert.match(panel,/회의 타이머 구현/);assert.match(panel,/href="https:\/\/example.test\/pr\/2"/);assert.doesNotMatch(panel,/javascript:alert/);
 });
-test('an MCP sign-in request shows the consent page; approving sends the person back to the client with the project picked',async()=>{
+test('an MCP sign-in request creates one personal connection without picking a project',async()=>{
  const rid='d'.repeat(32),seen=[];
  const f=await creationFixture(async input=>{seen.push(input);return input.projectId||input.deny?{redirect:'http://localhost:7777/cb?code=x'}:{client:'Claude Code',redirectHost:'localhost:7777',write:true};},false,undefined,[{id:'p'.repeat(32),name:'음성 주문'}],`?mcp_authorize=${rid}`);
  await new Promise(r=>setImmediate(r));
- assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="follow" checked>[^]*내가 연 프로젝트 따라가기/,'the person\'s own connection comes first and is picked');assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="p{32}">[^]*<strong>음성 주문<\/strong>/,'one card per project to fix it to one');assert.match(f.app.innerHTML,/Claude Code를 팀 프로젝트에 연결할까요/);assert.match(f.app.innerHTML,/mcp-pair-mark is-claude/);assert.match(f.app.innerHTML,/작업 결과를 올려요/);
- await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'p'.repeat(32),write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
- assert.equal(JSON.stringify(seen.at(-1)),JSON.stringify({requestId:rid,projectId:'p'.repeat(32),write:true}));assert.equal(f.destinations.at(-1),'http://localhost:7777/cb?code=x');
+ assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<input type="hidden" name="projectId" value="follow">/);assert.doesNotMatch(f.app.innerHTML,/<input type="radio" name="projectId"/);assert.match(f.app.innerHTML,/Claude Code를 팀 프로젝트에 연결할까요/);assert.match(f.app.innerHTML,/mcp-pair-mark is-claude/);assert.match(f.app.innerHTML,/작업 결과를 올려요/);
+ await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'follow',write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
+ assert.equal(JSON.stringify(seen.at(-1)),JSON.stringify({requestId:rid,projectId:'follow',write:true}));assert.equal(f.destinations.at(-1),'http://localhost:7777/cb?code=x');
 });
 test('approving in a window that can open another sends the code there and shows the project link here',async()=>{
  const rid='e'.repeat(32),opened=[];globalThis.open=()=>{const w={location:null,close(){w.closed=true;}};opened.push(w);return w;};
@@ -1810,12 +1810,12 @@ test('other AI tools copy the server address first and receive a one-time author
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});
  await f.click('project-tab','ai');await f.click('open-ai-settings');await f.click('ai-client',undefined,'other');
  assert.match(f.app.innerHTML,/data-value="https:\/\/team-project-must-go-on\.web\.app\/mcp"[^>]*>.*주소 복사/);
- assert.match(f.app.innerHTML,/<select id="mcp-connection-project" name="projectId" required>/,'a token in settings names its project');
+ assert.doesNotMatch(f.app.innerHTML,/id="mcp-connection-project"/,'a personal token does not require choosing a project');
  assert.match(f.app.innerHTML,/data-value="[^"]*Streamable HTTP[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-workspace-form="mcp-token-create"/);
  await f.submitProject('mcp-token-create',{label:'Cursor',where:'settings',projectId:'p'.repeat(32)});
- const request=f.inputs.find(x=>x.action==='mcp.tokens');
- assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);assert.equal(request.input.projectId,'p'.repeat(32));
+ const request=f.inputs.find(x=>x.action==='mcp.mine'&&x.input.op==='create');
+ assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);assert.equal(request.input.projectId,undefined);
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-value="Bearer tmgo_fixture"/);
  assert.match(f.app.innerHTML,/<summary>GitHub Actions<\/summary>[^]*data-value="tmgo_fixture">.*토큰만 복사/);
  await f.click('ai-client',undefined,'claude');await f.click('ai-client',undefined,'other');
@@ -1824,10 +1824,10 @@ test('other AI tools copy the server address first and receive a one-time author
 test('GitHub Copilot is set with GitHub in the project and issues a read-only token there',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
  await f.click('project-tab','ai');await f.click('ai-panel',undefined,'github');
- assert.match(f.app.innerHTML,/이슈를 맡은 Copilot이 팀 결정과 규칙/);
+ assert.match(f.app.innerHTML,/Copilot이 PR을 만들기 전에 팀 결정 읽기/);
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>[^]*설정 JSON 복사/);
  assert.match(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
- assert.doesNotMatch(f.app.innerHTML,/name="write"|submit_work|id="mcp-connection-name"/);
+ assert.doesNotMatch(f.app.innerHTML,/submit_work|id="mcp-connection-name"/);
  await f.submitProject('mcp-token-create',{label:'custom',write:'on',client:'copilot'});
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.label,'GitHub Copilot');
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.write,false);
@@ -1841,13 +1841,13 @@ test('GitHub setup leads with merged PRs, distinguishes credential issuance and 
    return input.op==='create'?{url:'https://example.test/hook',secret:'fixture-only'}:{ok:true};
  }});
  await f.click('project-tab','ai');await f.click('ai-panel',undefined,'github');
- assert.match(f.app.innerHTML,/<h3>팀 결정에 코드 변경 기록 남기기<\/h3>[\s\S]*data-op="create"[\s\S]*<h3>더 켤 수 있는 것<\/h3>/);
- assert.equal((f.app.innerHTML.match(/<details class="ai-setup-option" name="github-options">/g)||[]).length,3);
- assert.equal((f.app.innerHTML.match(/설정 프롬프트 복사/g)||[]).length,3);
- assert.equal((f.app.innerHTML.match(/class="copy-field ai-manual-value"><code>mkdir -p/g)||[]).length,3);
+ assert.match(f.app.innerHTML,/<h3>팀 결정에 코드 변경 기록 남기기<\/h3>[\s\S]*data-op="create"[\s\S]*<h3>PR과 이슈<\/h3>/);
+ assert.equal((f.app.innerHTML.match(/<details class="ai-setup-option" name="github-options">/g)||[]).length,2);
+ assert.equal((f.app.innerHTML.match(/설정 프롬프트 복사/g)||[]).length,2);
+ assert.equal((f.app.innerHTML.match(/class="copy-field ai-manual-value"><code>mkdir -p/g)||[]).length,2);
  assert.doesNotMatch(f.app.innerHTML,/<details class="ai-shell">/);
  assert.match(f.app.innerHTML,/class="github-main github-copilot"/,'Copilot sits with GitHub (D329)');
- assert.match(f.app.innerHTML,/data-token="read"/);assert.match(f.app.innerHTML,/data-token="write"/);
+ assert.match(f.app.innerHTML,/name="client" value="github-action"/);assert.doesNotMatch(f.app.innerHTML,/회의에서 정한 규칙을 저장소에 넣기/);
  await f.click('github-hook',undefined,undefined,{op:'create'});
  assert.match(f.app.innerHTML,/Payload URL[\s\S]*https:\/\/example.test\/hook[\s\S]*Secret[\s\S]*fixture-only/);
  assert.match(f.app.innerHTML,/<input type="password" readonly value="fixture-only"/);

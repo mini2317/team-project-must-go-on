@@ -13,17 +13,28 @@ export async function submitDeck(db,projectId,uid,input,{bucket}){
   const ext=DECK_TYPES[input.type];if(!ext)error('invalid-argument','type은 application/vnd.openxmlformats-officedocument.presentationml.presentation(pptx)이나 application/pdf예요.');
   const file=bytes(input.data,20*1024*1024,'발표 파일');
   const slides=input.slides??[];if(!Array.isArray(slides)||slides.length>40)error('invalid-argument','slides(장마다 PNG 미리보기)는 40장까지예요.');
-  const ref=db.doc(`tmgo_projects/${projectId}`);joined((await ref.get()).data(),uid);
+  const ref=db.doc(`tmgo_projects/${projectId}`),request=input.request;
+  const checkRequest=project=>{
+    joined(project,uid);
+    if(request!=null&&(typeof request!=='string'||!/^[a-f0-9]{24}$/.test(request)||project.deckRequests?.[request]?.uid!==uid))error('failed-precondition','내 발표 자료 요청을 확인해 주세요.');
+  };
+  checkRequest((await ref.get()).data());
+  const pngs=slides.map((s,i)=>bytes(s,1.5*1024*1024,`${i+1}번째 미리보기`));
   if(!bucket)error('failed-precondition','지금은 파일을 받을 수 없어요.');
   const id=randomBytes(8).toString('hex'),base=`projects/${projectId}/files/ai-${uid}/deck-${id}`,name=`${input.title.trim().slice(0,80)}.${ext}`;
-  await bucket.file(`${base}.${ext}`).save(file,{contentType:input.type,resumable:false});
-  const previews=[];for(const [i,s] of slides.entries()){const png=bytes(s,1.5*1024*1024,`${i+1}번째 미리보기`);const path=`${base}-${i+1}.png`;await bucket.file(path).save(png,{contentType:'image/png',resumable:false});previews.push(path);}
-  const now=Date.now();
-  return db.runTransaction(async tx=>{
-    const project=(await tx.get(ref)).data();joined(project,uid);
-    const deck={title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews};
-    const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
-    tx.update(ref,{decks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'deck.submit',deckId:id,summary:deck.title.slice(0,120)})});
-    return {deckId:id,previews:previews.length};
-  });
+  const previews=pngs.map((_,i)=>`${base}-${i+1}.png`),path=`${base}.${ext}`;
+  try{
+    await bucket.file(path).save(file,{contentType:input.type,resumable:false});
+    for(const [i,png] of pngs.entries())await bucket.file(previews[i]).save(png,{contentType:'image/png',resumable:false});
+    const now=Date.now();
+    return await db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();checkRequest(project);
+      if(((await tx.get(db.doc(`tmgo_private/${uid}`))).data()?.aiDisabledProjects||[]).includes(projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
+      const deck={title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews};
+      const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
+      const requests={...project.deckRequests};if(request)delete requests[request];
+      tx.update(ref,{decks,...(request?{deckRequests:requests}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'deck.submit',deckId:id,summary:deck.title.slice(0,120)})});
+      return {deckId:id,previews:previews.length};
+    });
+  }catch(err){await Promise.allSettled([path,...previews].map(async p=>bucket.file(p).delete({ignoreNotFound:true})));throw err;}
 }
