@@ -247,3 +247,32 @@ test('a person\'s own AI connection reads whichever project they opened last, an
   const view=await workView(db,PID,db.data.get(`tmgo_projects/${PID}`),'member',db.data.get('tmgo_private/member'));assert.equal(view.me,true);assert.equal(view.team.filter(t=>t.follow).length,1,'listed once');
   const next=(await http('POST','/mcp/token',{body:{grant_type:'refresh_token',refresh_token:tok.refresh_token,client_id:client}})).body;assert.ok(next.access_token,'it refreshes without a project');
 });
+
+test('an AI can attach an image and a table and ask the team to pick an option; picking makes the node and attaches the material',async()=>{
+  const {submitWork,workAction}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()}),saved=[];
+  const bucket={file:path=>({save:async(buf,o)=>{saved.push([path,buf.length,o.contentType]);}})};
+  const png=Buffer.from('89504e470d0a1a0a','hex').toString('base64');
+  await assert.rejects(submitWork(db,PID,'member',{summary:'x',choices:[{question:'고를 것',kind:'규칙',options:['하나']}]},{bucket}),/options/,'a choice needs two options or more');
+  await assert.rejects(submitWork(db,PID,'member',{summary:'x',new_judgments:[{kind:'규칙',text:'t',attachments:[{kind:'table',markdown:'no table'}]}]},{bucket}),/Markdown 표/);
+  const r=await submitWork(db,PID,'member',{summary:'운영 시간 조사',choices:[{question:'주문 받는 시간을 언제로 할까요?',kind:'규칙',solution:'added:s',options:['11:30~13:30','11:00~14:00'],reason:'학생식당 운영 시간과 겹치는 범위',
+    attachments:[{kind:'image',title:'시간대별 주문 수',type:'image/png',data:png},{kind:'table',title:'요약',markdown:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |'}]}]},{bucket});
+  assert.equal(saved.length,1);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/${r.workId}-c0-0\\.png$`));assert.equal(saved[0][2],'image/png');
+  const it=r.items[0];assert.equal(it.type,'choice');assert.deepEqual(it.options,['11:30~13:30','11:00~14:00']);assert.equal(it.reason,'학생식당 운영 시간과 겹치는 범위');assert.deepEqual(it.material.blocks.map(b=>b.kind),['image','text']);
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt'},{db,uid:'owner'}),/답을 하나/,'adopting a choice needs a picked option');
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',option:1},{db,uid:'owner'});
+  const p=db.data.get(`tmgo_projects/${PID}`),rule=Object.entries(p.mapNodes).find(([,n])=>n.content==='11:00~14:00');
+  assert.ok(rule&&rule[1].role==='rule'&&rule[1].from[0]==='added:s','the picked option is the team\'s rule under the 해결법');
+  const ev=Object.values(p.mapNodes).find(n=>n.role==='evidence'&&n.to[0]===rule[0]);assert.ok(ev,'the attachments hang on it as 관련 자료');assert.equal(ev.material.blocks[0].file.path,saved[0][0]);
+});
+
+test('the setup files carry the version the server announces, so connected AIs know when to update them',async()=>{
+  const {SETUP_VERSION}=await import('../functions/mcp.mjs'),{readFile}=await import('node:fs/promises');
+  const skill=await readFile(new URL('../public/tmgo-skill.md',import.meta.url),'utf8'),agents=await readFile(new URL('../public/tmgo-agents.md',import.meta.url),'utf8');
+  assert.match(skill,new RegExp(`<!-- tmgo-setup ${SETUP_VERSION} -->`));assert.match(agents,new RegExp(`<!-- tmgo:start ${SETUP_VERSION} -->`));
+  assert.match(skill,/choices/);assert.match(skill,/attachments/);
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash('tmgo_'+'e'.repeat(48))}`]:{uid:'member',projectId:PID,write:true}});
+  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+  await handleMcp({method:'POST',get:()=>'Bearer tmgo_'+'e'.repeat(48),body:{jsonrpc:'2.0',id:1,method:'initialize',params:{}}},res,db,{});
+  assert.match(out.result.instructions,new RegExp(`설정 버전: ${SETUP_VERSION}`));
+});

@@ -3,7 +3,7 @@
 // work records an agent submits (stored as proposals, never applied to decisions on their own), and the team's choice on
 // each proposal in the service. Every write goes through these functions after a membership check (D58).
 import {randomBytes} from 'node:crypto';
-import {error,hash,joined,logged,snapshot,activeTarget} from './workspace-common.mjs';
+import {error,hash,joined,logged,snapshot,activeTarget,blockInput} from './workspace-common.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
@@ -12,6 +12,8 @@ import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 export const WORK_ACTIONS=['mcp.tokens','work.decide'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
+// Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
+const extras=x=>({...(typeof x?.reason==='string'&&x.reason.trim()?{reason:x.reason.trim().slice(0,1000)}:{}),...(x?.material?{material:x.material}:{})});
 const roleFrom=k=>NODE_TYPES.nodes[k]?k:Object.entries(NODE_TYPES.nodes).find(([,v])=>v.label===k)?.[0]||null;
 
 // A submission checked against the decisions that hold now. Returns the items a work record keeps.
@@ -22,12 +24,20 @@ export function workItems(input,current){
   for(const c of claims){
     if(!c||!ids.has(c.decision)||!RELATIONS.includes(c.relation))error('invalid-argument',`claims의 decision(지금 유효한 결정 id)과 relation(${RELATIONS.join(', ')})을 확인해 주세요.`);
     if(c.relation!=='implements'&&!str(c.text,2000))error('invalid-argument','implements가 아닌 claim에는 text(2,000자 이내)가 필요해요.');
-    items.push({type:'claim',decision:c.decision,relation:c.relation,text:typeof c.text==='string'?c.text.trim().slice(0,2000):'',status:c.relation==='implements'?'applied':'open',...(c.auto?{auto:true}:{})});
+    items.push({type:'claim',decision:c.decision,relation:c.relation,text:typeof c.text==='string'?c.text.trim().slice(0,2000):'',status:c.relation==='implements'?'applied':'open',...(c.auto?{auto:true}:{}),...extras(c)});
   }
   for(const n of fresh){
     const role=roleFrom(n?.kind);
     if(!role||role==='solution'&&n.solution||!str(n?.text,2000)||n.solution!=null&&!sols.has(n.solution))error('invalid-argument','new_judgments의 kind(노드 종류), text, solution(해결법 id 또는 null)을 확인해 주세요.');
-    items.push({type:'new',solution:n.solution??null,kind:role,text:n.text.trim(),status:'open',...(n.auto?{auto:true}:{})});
+    items.push({type:'new',solution:n.solution??null,kind:role,text:n.text.trim(),status:'open',...(n.auto?{auto:true}:{}),...extras(n)});
+  }
+  // A decision the AI asks the team to make (2026-11-20, user: "AI가 뭐 결정하라고 하는 거는 UI를 잘 깎아서"): a question with 2-5
+  // options; the team picks one and it becomes a node of that kind. The AI never picks.
+  const picks=input.choices??[];if(!Array.isArray(picks)||picks.length>10)error('invalid-argument','choices는 10개까지예요.');
+  for(const q of picks){
+    const role=roleFrom(q?.kind);
+    if(!str(q?.question,500)||!role||role==='solution'&&q.solution||q.solution!=null&&!sols.has(q.solution)||!Array.isArray(q.options)||q.options.length<2||q.options.length>5||q.options.some(o=>!str(o,500)))error('invalid-argument','choices에는 question(500자), kind(노드 종류), options(2~5개, 각 500자), solution(해결법 id 또는 null)을 적어 주세요.');
+    items.push({type:'choice',solution:q.solution??null,kind:role,text:q.question.trim(),options:q.options.map(o=>o.trim()),status:'open',...extras(q)});
   }
   // 예상 질문 (wiki/team-llm-wiki.md): a question the audience may ask, which the agent raises only when it sees one. It goes to
   // the 예상 질문 tab as a suggestion; adding or dismissing it there settles it.
@@ -56,7 +66,39 @@ export function workSummary(records){
 }
 
 // Stores a work record; 'implements' marks the decision at once (evidence only, the decision itself does not change).
-export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
+// Images (charts drawn as images), Markdown tables and links an AI attaches to a proposal (2026-11-20, user: "AI들이 올리는 거면
+// 진짜로 사진이나 표나 그래프 같은 것들도 노드에 잘 넣거나"). Images go to the project's files under ai-{uid}; the proposal keeps one
+// material page, which becomes a 관련 자료 node when the team adopts it.
+const IMAGE_TYPES={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif'};
+export async function attachmentsFor(input,{projectId,uid,workId,bucket}){
+  const out={...input};let n=0;
+  for(const list of ['claims','new_judgments','choices']){
+    if(!Array.isArray(input[list]))continue;
+    out[list]=await Promise.all(input[list].map(async(x,i)=>{
+      if(x?.attachments==null)return x;
+      if(!Array.isArray(x.attachments)||x.attachments.length>4)error('invalid-argument','attachments는 제안마다 4개까지예요.');
+      const blocks=[];
+      for(const [j,a] of x.attachments.entries()){
+        const title=typeof a?.title==='string'?a.title.trim().slice(0,200):'';
+        if(a?.kind==='table'){if(!str(a.markdown,1800)||!/^\s*\|/.test(a.markdown))error('invalid-argument','table에는 | 로 시작하는 Markdown 표(1,800자 이내)를 적어 주세요.');blocks.push(blockInput({kind:'text',text:(title?`**${title}**\n\n`:'')+a.markdown.trim()}));}
+        else if(a?.kind==='link'){blocks.push(blockInput({kind:'link',url:String(a.url||''),...(title?{text:title}:{})}));}
+        else if(a?.kind==='image'){
+          const ext=IMAGE_TYPES[a.type];if(!ext||typeof a.data!=='string'||a.data.length>2100000)error('invalid-argument','image에는 type(image/png, jpeg, webp, gif)과 base64 data(1.5MB 이하)를 적어 주세요.');
+          const buf=Buffer.from(a.data.replace(/^data:[^,]*,/,''),'base64');if(!buf.length||buf.length>1572864)error('invalid-argument','이미지는 1.5MB까지예요.');
+          if(!bucket)error('failed-precondition','지금은 이미지를 받을 수 없어요.');
+          if(++n>8)error('invalid-argument','이미지는 한 번에 8개까지예요.');
+          const path=`projects/${projectId}/files/ai-${uid}/${workId}-${list[0]}${i}-${j}.${ext}`;
+          await bucket.file(path).save(buf,{contentType:a.type,resumable:false});
+          blocks.push(blockInput({kind:'image',file:{path,name:(title||'image').slice(0,90)+'.'+ext,size:buf.length,type:a.type},...(title?{text:title}:{})}));
+        }else error('invalid-argument','attachments의 kind는 image, table, link 중 하나예요.');
+      }
+      return blocks.length?{...x,material:{text:'',blocks}}:x;
+    }));
+  }
+  return out;
+}
+
+export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null}={}){
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
@@ -64,12 +106,13 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
+  if(!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
   }
   const now=Date.now();
+  claimInput=await attachmentsFor({...claimInput,choices:input.choices},{projectId,uid,workId:record.id,bucket});
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
     const items=workItems(claimInput,decisions(project));
@@ -112,13 +155,15 @@ export async function workAction(action,input,{db,uid}){
   }
   if(action==='work.decide'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index)||!['adopt','exclude','discuss'].includes(input.choice))error('invalid-argument','작업 제안을 확인해 주세요.');
+    if(input.option!=null&&!Number.isSafeInteger(input.option))error('invalid-argument','고른 답을 확인해 주세요.');
     const wref=ref.collection('workRecords').doc(input.workId);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
       if(!it||it.status!=='open')error('failed-precondition','이미 정했거나 없는 제안이에요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
       if(it.type==='claim'&&!target)error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
-      let update={},status='excluded';
+      if(it.type==='choice'&&input.choice==='adopt'&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
+      let update={},status='excluded',adopted=null;
       const discuss=question=>{const rebuttals={...project.mapRebuttals},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices},nodeId=target?.id||it.solution;
         if(!nodeId)error('failed-precondition','논의를 열 결정이 없어요. 채택하거나 빼 주세요.');
         if(openRebuttals(rebuttals).length>=50)error('resource-exhausted','열린 재논의는 50개까지 둘 수 있어요.');
@@ -129,17 +174,20 @@ export async function workAction(action,input,{db,uid}){
       }else if(input.choice==='adopt'){
         if(target&&activeTarget(project,target.id))error('failed-precondition','진행 중인 회의의 결정은 회의에서 정해 주세요.');
         const mapRevision=(project.mapRevision||0)+1;
-        if(it.type==='new'||it.relation==='refines'){
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='new'?it.kind:target.kind,from=it.type==='new'?(it.solution?[it.solution]:[]):[target.id];
+        if(it.type==='new'||it.type==='choice'||it.relation==='refines'){
+          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(it.solution?[it.solution]:[]),content=it.type==='choice'?it.options[input.option]:it.text;
           if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
-          update={mapNodes:{...project.mapNodes,[id]:{role,content:it.text,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:it.text.slice(0,120)}]})};
+          update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
         }else{
           const before=snapshot({id:target.id,label:target.kind,content:target.text});
-          update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:it.text,by:uid,updatedAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:it.text.slice(0,120)},work:input.workId})};
+          adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:it.text,by:uid,updatedAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:it.text.slice(0,120)},work:input.workId})};
         }
+        // What the AI attached goes with it: a 관련 자료 node on the adopted decision.
+        if(adopted&&it.material?.blocks?.length){const eid='added:'+randomBytes(12).toString('hex'),material={text:it.material.text||'',blocks:it.material.blocks.map(blockInput)};
+          update.mapNodes={...(update.mapNodes||project.mapNodes),[eid]:{role:'evidence',content:material.text||material.blocks.map(b=>b.text||b.file?.name||b.url||'').filter(Boolean).join('\n')||'AI 자료',material,from:[],to:[adopted],by:uid,createdAt:now,work:input.workId}};}
         status='adopted';
       }
-      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now}:x);
+      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(it.type==='choice'&&input.choice==='adopt'?{option:input.option}:{})}:x);
       tx.update(wref,{items});tx.update(ref,{...update,workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {status};
     });

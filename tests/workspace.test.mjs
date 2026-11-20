@@ -2040,3 +2040,13 @@ test('a record opens on its original meeting document, and the same text opens o
  await f.click('open-material',undefined,'raw:meeting:m1');
  assert.match(f.app.innerHTML,/data-source-section="meeting" aria-selected="true"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/class="raw-body">### 문제정의/);assert.match(f.app.innerHTML,/기록에서 이 회의 보기/);
 });
+
+test('an AI choice shows its question, reason, attached table and one button per option; picking sends the option',async()=>{
+ const rec={id:'c'.repeat(24),by:'member',agent:'Codex',summary:'운영 시간 조사',createdAt:1,artifacts:[],items:[{type:'choice',kind:'rule',solution:null,text:'주문 받는 시간을 언제로 할까요?',options:['11:30~13:30','11:00~14:00'],reason:'식당 운영과 겹치는 범위',status:'open',material:{text:'',blocks:[{kind:'text',text:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |'}]}}]};
+ const work={revision:1,records:[rec],conflicts:{},summary:{open:1},tokens:[]};
+ const f=await projectFixture({question:'질문',answers:[],work},'owner',{call:async()=>({status:'adopted'})});await f.click('project-tab','ai');await f.click('ai-panel',undefined,'work');
+ const html=f.app.innerHTML;assert.match(html,/팀이 고를 것/);assert.match(html,/class="work-question">주문 받는 시간을 언제로 할까요\?/);assert.match(html,/class="work-reason"><small>이유<\/small>식당 운영과 겹치는 범위/);
+ assert.match(html,/material-table[^]*<table/,'the attached Markdown table is drawn as a table');
+ assert.match(html,new RegExp(`data-workspace-action="work-decide" data-id="${'c'.repeat(24)}\\|0\\|adopt\\|1">11:00~14:00`));assert.doesNotMatch(html,new RegExp(`data-id="${'c'.repeat(24)}\\|0\\|adopt">채택`),'no plain 채택: the team picks an option');
+ await f.click('work-decide',undefined,`${'c'.repeat(24)}|0|adopt|1`);assert.equal(JSON.stringify(f.inputs.filter(x=>x.action==='work.decide').at(-1).input),JSON.stringify({projectId:'project',workId:'c'.repeat(24),index:0,choice:'adopt',option:1}));
+});

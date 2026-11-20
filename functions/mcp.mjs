@@ -11,20 +11,25 @@ import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
+// The setup files' version (public/tmgo-skill.md, tmgo-agents.md). Raising it makes every connected AI offer to update them.
+export const SETUP_VERSION='v4',ORIGIN_URL='https://team-project-must-go-on.web.app';
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
 작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 맨 앞의 "팀 규칙"은 어떤 작업에서도 지킨다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
 작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.
-안건을 넘겨받았으면 get_topic으로 그 안건을 읽고(앞 AI의 결과 포함), submit_work에 topic과 based_on(따른 결정의 id와 v)을 함께 적는다.`;
+안건을 넘겨받았으면 get_topic으로 그 안건을 읽고(앞 AI의 결과 포함), submit_work에 topic과 based_on(따른 결정의 id와 v)을 함께 적는다.
+팀이 골라야 할 것은 직접 정하지 말고 choices(질문과 보기)로 올린다. 표, 이미지(그래프 포함), 링크는 attachments로 붙인다.
+설정 버전: ${SETUP_VERSION}. 저장소의 .claude/skills/team-decisions/SKILL.md 맨 위 tmgo-setup 버전이나 AGENTS.md의 tmgo:start 버전이 이보다 낮거나 없으면, 사용자에게 알리고 허락을 받아 ${ORIGIN_URL}/tmgo-skill.md 와 ${ORIGIN_URL}/tmgo-agents.md 로 바꾼다(블록 밖은 그대로).`;
 const TOOLS=[
   {name:'get_context',description:'지금 유효한 결정을 Markdown으로. solution(해결법 id)과 kinds(종류 이름 목록)로 좁힐 수 있다.',inputSchema:{type:'object',properties:{solution:{type:'string'},kinds:{type:'array',items:{type:'string'}}}}},
   {name:'find_decisions',description:'자연어로 관련 결정 찾기(글자 겹침).',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}},
   {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
   {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
   {name:'explain',description:'결정 하나가 어디에 속하고, 어느 회의에서 나왔고, 어떻게 바뀌었고, 어떤 AI 작업이 붙었는지.',inputSchema:{type:'object',properties:{decision:{type:'string'}},required:['decision']}},
-  {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. audience_questions: 발표에서 받을 만한 질문(보이면 올리고, 없으면 생략). claims, new_judgments, audience_questions가 모두 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
+  {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. choices: 팀이 골라야 할 질문과 보기(2~5개). 팀이 하나를 고르면 그 kind의 노드가 된다. 결정은 AI가 아니라 팀이 한다. 각 claim, new_judgment, choice에 reason(왜)과 attachments(image: base64 PNG 등 1.5MB, 그래프는 이미지로 그려서; table: Markdown 표; link)를 붙일 수 있고, 채택되면 그 노드의 관련 자료가 된다. audience_questions: 발표에서 받을 만한 질문(보이면 올리고, 없으면 생략). claims, new_judgments, audience_questions가 모두 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
     inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
-      claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'}},required:['decision','relation']}},
-      new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}},
+      claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'},reason:{type:'string'},attachments:{type:'array',maxItems:4,items:{type:'object',properties:{kind:{type:'string',enum:['image','table','link']},title:{type:'string'},type:{type:'string',description:'image: image/png, image/jpeg, image/webp, image/gif'},data:{type:'string',description:'image: base64'},markdown:{type:'string',description:'table: | 로 시작하는 Markdown 표'},url:{type:'string',description:'link'}},required:['kind']}}},required:['decision','relation']}},
+      new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'},reason:{type:'string'},attachments:{type:'array',maxItems:4,items:{type:'object',properties:{kind:{type:'string',enum:['image','table','link']},title:{type:'string'},type:{type:'string',description:'image: image/png, image/jpeg, image/webp, image/gif'},data:{type:'string',description:'image: base64'},markdown:{type:'string',description:'table: | 로 시작하는 Markdown 표'},url:{type:'string',description:'link'}},required:['kind']}}},required:['kind','text']}},
+      choices:{type:'array',items:{type:'object',properties:{question:{type:'string'},kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},options:{type:'array',minItems:2,maxItems:5,items:{type:'string'}},reason:{type:'string'},attachments:{type:'array',maxItems:4,items:{type:'object',properties:{kind:{type:'string',enum:['image','table','link']},title:{type:'string'},type:{type:'string',description:'image: image/png, image/jpeg, image/webp, image/gif'},data:{type:'string',description:'image: base64'},markdown:{type:'string',description:'table: | 로 시작하는 Markdown 표'},url:{type:'string',description:'link'}},required:['kind']}}},required:['question','kind','options']}},
       audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}},
       topic:{type:'string',description:'이어받은 안건 id(get_topic)'},based_on:{type:'array',description:'따른 결정과 그 버전(get_topic의 [id]와 v)',items:{type:'object',properties:{decision:{type:'string'},version:{type:'string'}},required:['decision','version']}}},required:['summary']}}];
 const RESOURCE='tmgo://project/context.md';
@@ -64,7 +69,7 @@ export async function mcpCall(msg,ctx){
           // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
           const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
           if(ctx.tokenRef)await ctx.tokenRef.update({submits:[...recent,now]});
-          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
+          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims,bucket:deps.bucket?.()||null});
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
