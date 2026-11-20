@@ -1783,7 +1783,7 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  const html=f.app.innerHTML;
  assert.match(html,/class="ai-nav"[\s\S]*data-id="tools" aria-current="page"[\s\S]*data-id="github"/);
  assert.doesNotMatch(html,/data-id="work"|ai-tally|ai-setup-dialog|아직 올라온 작업이 없어요/);
- assert.match(html,/팀 AI 연결[\s\S]*class="primary" data-workspace-action="open-ai-settings">설정에서 연결하기/,'the project shows team connections and sends me to settings (D329)');
+ assert.match(html,/팀 AI 연결[\s\S]*class="text" data-workspace-action="open-ai-settings">설정에서 연결하기/,'the project shows team connections and sends me to settings (D329)');
  assert.doesNotMatch(html,/data-workspace-action="ai-client"/,'tools are not set up in the project');
  await f.click('open-ai-settings');{const html=f.app.innerHTML;
  assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,4,'Copilot is set with GitHub, not in personal settings');

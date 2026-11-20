@@ -301,7 +301,7 @@ test('an AI sends the deck it made: the file and slide previews go to project st
   const {submitDeck}=await import('../functions/decks.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()}),saved=[],bucket={file:path=>({save:async(b,o)=>{saved.push([path,o.contentType]);}})};
   const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation',data=Buffer.from('PK fake').toString('base64'),png=Buffer.from('89504e47','hex').toString('base64');
-  await assert.rejects(submitDeck(db,PID,'member',{title:'중간발표',type:'text/plain',data},{bucket}),/type/);
+  await assert.rejects(submitDeck(db,PID,'member',{title:'중간발표',type:'text/plain',data},{bucket}),/파일/);
   await assert.rejects(submitDeck(db,PID,'stranger',{title:'중간발표',type:pptx,data},{bucket}));
   const r=await submitDeck(db,PID,'member',{title:'중간발표',type:pptx,data,slides:[png,png],agent:'Claude Code'},{bucket});
   assert.equal(r.previews,2);assert.deepEqual(saved.map(s=>s[1]),[pptx,'image/png','image/png']);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/deck-${r.deckId}\\.pptx$`));

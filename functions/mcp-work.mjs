@@ -1,3 +1,4 @@
+import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 // Teammates' AI agents and the team's decisions (wiki/mcp-design.md v0~v2, 2026-11-19, user: "v2까지 싹 다 해봐"). Three
 // things live here: personal access tokens for the MCP endpoint (only a hash is stored, in a collection no client can read),
 // work records an agent submits (stored as proposals, never applied to decisions on their own), and the team's choice on
@@ -10,7 +11,7 @@ import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','decks.request','mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -18,9 +19,35 @@ export const TEAM_SETUP={
   plugins:'필요한 경우 팀에서 승인한 읽기 도구로 공식 문서와 저장소 원문을 확인하고, 출처 링크를 남긴다.'
 };
 export const teamSetup=project=>Object.fromEntries(Object.entries(TEAM_SETUP).map(([key,text])=>[key,project.aiTeamSetup?.[key]??{enabled:key!=='plugins',text}]));
+export function setupManifest(project){
+  const setup=teamSetup(project),packages=(project.aiTeamPackages||[]).filter(id=>Object.hasOwn(TEAM_AI_CATALOG,id)).sort().map(id=>TEAM_AI_CATALOG[id]);
+  return {version:hash(JSON.stringify({setup,packages})).slice(0,16),setup,packages};
+}
+export function setupUpdate(project,own,id){
+  const manifest=setupManifest(project),applied=own?.aiSetupApplied?.[id],requested=own?.aiSetupRequests?.[id];
+  const chosen=manifest.packages.map(p=>p.id),before=applied?.refs||{};
+  const changes=applied?{
+    added:manifest.packages.filter(p=>!applied.packages.includes(p.id)).map(p=>p.id),
+    updated:manifest.packages.filter(p=>before[p.id]&&before[p.id]!==p.ref).map(p=>p.id),
+    removed:applied.packages.filter(k=>!chosen.includes(k)),
+    rules:applied.setupHash!==hash(JSON.stringify(manifest.setup))
+  }:null;
+  return {version:manifest.version,selected:chosen,applied:applied?.version===manifest.version,pending:requested===manifest.version,changes};
+}
+export async function completeSetupUpdate(db,projectId,uid,version){
+  const ref=db.doc(`tmgo_projects/${projectId}`),pref=db.doc(`tmgo_private/${uid}`);
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();joined(project,uid);
+    const own=(await tx.get(pref)).data(),manifest=setupManifest(project);
+    if(!aiAllowed(own,projectId)||version!==manifest.version||own?.aiSetupRequests?.[projectId]!==version)error('failed-precondition','최신 설정 업데이트 요청을 다시 확인해 주세요.');
+    tx.set(pref,{aiSetupApplied:{[projectId]:{version,packages:manifest.packages.map(p=>p.id),refs:Object.fromEntries(manifest.packages.map(p=>[p.id,p.ref])),setupHash:hash(JSON.stringify(manifest.setup))}},aiSetupRequests:{[projectId]:null}},{merge:true});
+    tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
+    return {version};
+  });
+}
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
-export const deckRequests=(project,uid)=>Object.values(project.deckRequests||{}).filter(r=>r.uid===uid).map(({id,title,outline})=>({id,title,outline}));
+export const deckRequests=(project,uid)=>Object.values(project.deckRequests||{}).filter(r=>r.uid===uid).map(({id,title,outline,kind})=>({id,title,outline,...(kind==='report'?{kind}:{})}));
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -212,10 +239,19 @@ export async function workAction(action,input,{db,uid}){
     return {connections:[...personal,...inProjects].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)),projects:live.map(d=>({id:d.id,name:String(d.data().name||''),aiAllowed:aiAllowed(own,d.id)}))};
   }
   const ref=db.doc(`tmgo_projects/${typeof input?.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 확인해 주세요.')}`);
-  if(action==='mcp.access'||action==='decks.request'||action==='mcp.teamSetup'){
+  if(['mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request'].includes(action)){
     const ownRef=db.doc(`tmgo_private/${uid}`);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
+      if(action==='mcp.teamCatalog'){
+        if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자가 팀 AI 설정을 바꿀 수 있어요.');
+        if(!Object.hasOwn(TEAM_AI_CATALOG,input.id)||typeof input.enabled!=='boolean')error('invalid-argument','설정 항목을 확인해 주세요.');
+        const ids=new Set(project.aiTeamPackages||[]);
+        if(input.enabled)ids.add(input.id);else ids.delete(input.id);
+        const aiTeamPackages=[...ids],own=(await tx.get(ownRef)).data();
+        tx.update(ref,{aiTeamPackages,workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
+        return {setupUpdate:setupUpdate({...project,aiTeamPackages},own,ref.id)};
+      }
       if(action==='mcp.teamSetup'){
         if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자가 팀 AI 설정을 바꿀 수 있어요.');
         const setup={};
@@ -224,9 +260,16 @@ export async function workAction(action,input,{db,uid}){
           if(typeof value?.enabled!=='boolean'||typeof value.text!=='string'||value.text.length>2000)error('invalid-argument','팀 AI 설정은 항목마다 2,000자까지예요.');
           setup[key]={enabled:value.enabled,text:value.text.trim()};
         }
-        tx.update(ref,{aiTeamSetup:setup,workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});return {setup};
+        const own=(await tx.get(ownRef)).data();
+        tx.update(ref,{aiTeamSetup:setup,workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});return {setup,setupUpdate:setupUpdate({...project,aiTeamSetup:setup},own,ref.id)};
       }
       const own=(await tx.get(ownRef)).data()||{};
+      if(action==='mcp.setupUpdate'){
+        if(!canSend(project,uid,own,ref.id))error('failed-precondition','이 프로젝트에 작업을 올릴 수 있는 AI를 연결해 주세요.');
+        const {version}=setupManifest(project);
+        tx.set(ownRef,{aiSetupRequests:{[ref.id]:version}},{merge:true});
+        return {setupUpdate:setupUpdate(project,{...own,aiSetupRequests:{[ref.id]:version}},ref.id)};
+      }
       if(action==='mcp.access'){
         if(typeof input.enabled!=='boolean')error('invalid-argument','AI 접근 설정을 확인해 주세요.');
         const disabled=new Set(own.aiDisabledProjects||[]);
@@ -236,11 +279,13 @@ export async function workAction(action,input,{db,uid}){
       if(!canSend(project,uid,own,ref.id))error('failed-precondition','이 프로젝트에 작업을 올릴 수 있는 AI를 연결해 주세요.');
       if(!project.outline?.sections?.length||!str(input.outline,80000))error('invalid-argument','발표 구성을 확인해 주세요.');
       if(input.revision!==project.outline.revision)error('failed-precondition','최신 발표 구성을 불러온 뒤 다시 보내 주세요.');
-      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid);
+      const kind=input.kind??'ppt';
+      if(!['ppt','report'].includes(kind))error('invalid-argument','문서 종류를 확인해 주세요.');
+      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&(r.kind||'ppt')===kind);
       if(previous)return {id:previous.id};
       if(Object.keys(current).length>=12||Object.values(current).reduce((n,r)=>n+Buffer.byteLength(r.outline),Buffer.byteLength(input.outline))>192*1024)error('resource-exhausted','기존 발표 요청의 결과를 받은 뒤 다시 요청해 주세요.');
       const id=randomBytes(12).toString('hex');
-      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,title:project.name,outline:input.outline,createdAt:Date.now()}});
+      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,createdAt:Date.now()}});
       return {id};
     });
   }
@@ -381,5 +426,5 @@ export async function workView(db,id,project,uid,own={}){
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),deckRequest:deckRequests(project,uid)[0]?.id||null,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckRequest:deckRequests(project,uid).find(r=>r.kind!=='report')?.id||null,reportRequest:deckRequests(project,uid).find(r=>r.kind==='report')?.id||null,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }
