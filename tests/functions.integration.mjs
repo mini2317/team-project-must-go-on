@@ -1151,3 +1151,48 @@ test('a verified MCP connection picks up its user’s topic research and returns
  const source=(await mcp(writer,'read_source',{id:'work:'+record.id})).content[0].text;
  assert.match(source,/비교 요약/);assert.match(source,/https:\/\/example.org\/example/);assert.match(source,/대학생 팀/);
 });
+
+test('a personal AI observes per-project access and sends one requested presentation back',async()=>{
+ const owner=await savedUser('deckowner'),member=await savedUser('deckmember');
+ const {project:{id:projectId}}=await call(owner,'projects.create',{name:'AI 발표 검증',projectType:'problem-solving',requestId:randomUUID()});
+ const {project:{id:otherId}}=await call(owner,'projects.create',{name:'다른 프로젝트',projectType:'problem-solving',requestId:randomUUID()});
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ const {token}=await call(owner,'mcp.mine',{op:'create',label:'Codex',write:true});
+ const request=async(name,args={},bearer=token)=>{
+  const res=await fetch(callable.replace(/workspace$/,'mcp'),{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${bearer}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});
+  assert.equal(res.status,200);return res.json();
+ };
+ await call(owner,'projects.get',{projectId});
+ assert.equal((await request('get_context')).result.isError,undefined);
+ await call(owner,'mcp.access',{projectId,enabled:false});
+ assert.match((await request('get_context')).error.message,/접근이 꺼져/);
+ const settings=await call(owner,'mcp.mine');
+ assert.equal(settings.projects.find(p=>p.id===projectId).aiAllowed,false);
+ assert.equal(settings.projects.find(p=>p.id===otherId).aiAllowed,true);
+ await call(owner,'projects.get',{projectId:otherId});
+ assert.equal((await request('get_context')).result.isError,undefined);
+ await call(owner,'mcp.access',{projectId,enabled:true});
+ await call(owner,'projects.get',{projectId});
+ const setup={skill:{enabled:true,text:'작업 전 팀 결정 확인'},rules:{enabled:true,text:'회의에서 제안 확인'},harness:{enabled:true,text:'단위 검사 실행'},plugins:{enabled:false,text:'공식 자료 읽기'}};
+ await rejects(call(member,'mcp.teamSetup',{projectId,setup}),'PERMISSION_DENIED');
+ await call(owner,'mcp.teamSetup',{projectId,setup});
+ assert.deepEqual(JSON.parse((await request('get_team_setup')).result.content[0].text),setup);
+ assert.match((await request('get_context')).result.content[0].text,/단위 검사 실행/);
+ const {outline}=await call(owner,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'첫 장',nodeIds:[]}]}});
+ const draft={projectId,outline:'# 첫 장',revision:outline.revision};
+ const connected=async()=> (await call(owner,'projects.get',{projectId})).opening.work.canSend;
+ for(let i=0;i<20&&!(await connected());i++)await new Promise(r=>setTimeout(r,25));
+ assert.ok(await connected());
+ await rejects(call(owner,'decks.request',{...draft,revision:0}),'FAILED_PRECONDITION');
+ const {id}=await call(owner,'decks.request',draft);
+ assert.equal((await call(owner,'decks.request',draft)).id,id);
+ assert.deepEqual(JSON.parse((await request('list_deck_requests')).result.content[0].text),[{id,title:'AI 발표 검증',outline:'# 첫 장'}]);
+ const pdf=Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
+ const file={request:id,title:'시험 발표',type:'application/pdf',data:pdf};
+ const {token:otherToken}=await call(member,'mcp.tokens',{projectId,op:'create',label:'다른 AI',write:true});
+ assert.ok((await request('submit_deck',file,otherToken)).result.isError);
+ assert.equal((await request('submit_deck',file)).result.isError,undefined);
+ assert.ok((await request('submit_deck',file)).result.isError);
+ const read=(await call(owner,'projects.get',{projectId})).opening;
+ assert.equal(read.work.deckRequest,null);assert.equal(Object.values(read.decks)[0].title,'시험 발표');
+});

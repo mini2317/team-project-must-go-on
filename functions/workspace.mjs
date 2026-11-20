@@ -835,7 +835,7 @@ async function executeWorkspace(request,db,services={}) {
 // Only shared preparation and meeting/map outcomes enter the live copy; personal answers never do.
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
- if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity','work.decide','topics.prepare','topics.mark'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
+ if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity','work.decide','topics.prepare','topics.mark','mcp.teamSetup'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
 

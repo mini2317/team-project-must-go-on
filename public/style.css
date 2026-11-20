@@ -3124,3 +3124,37 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .int-tokens .ai-tool-mark{width:18px;height:18px}.int-tokens li.is-idle .int-tile{opacity:.55}
 .int-tile.is-claude{color:#d97757}.int-tile.is-copilot{color:#1f2328}
 .github-main+.github-main{margin-top:16px}.github-copilot .ai-client-manual{border-left:0;padding-left:0;margin-left:0}
+
+.settings-ai .ai-clients{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;max-width:760px}
+.settings-ai .ai-clients>button{display:flex;gap:8px;min-width:0;justify-content:flex-start;text-align:left;padding:10px 12px;background:#fff}
+.settings-ai .ai-clients>button[aria-pressed=true]{background:#eef0fb;border-color:#bbc5ed;color:#273d98}
+.ai-clients [data-ai-client-state]{margin-left:auto;display:flex}
+.ai-client-status,.ai-access-switch .icon{display:inline-grid;place-items:center;width:23px;height:23px;border-radius:50%;background:#edf0f5;color:#617189}
+.ai-client-status.is-connected,.ai-access-switch[aria-checked=true] .icon{background:#d9f4e3;color:#167549}
+.ai-clients .ai-client-status .icon{width:16px;height:16px;stroke-width:2.5px}
+.ai-access-switch{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ai-access-switch .icon{width:18px;height:18px;padding:2px}
+.ai-access-projects{list-style:none;padding:0;margin:8px 0}
+.ai-access-projects li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0}
+.ai-team-settings{max-width:760px}
+.ai-team-settings section{background:#fff;border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:10px}
+.ai-team-settings section label{display:flex;align-items:center;gap:8px}
+.ai-team-settings section textarea{display:block;width:100%;margin:8px 0 0}
+.github-flow{display:flex;flex-wrap:wrap;list-style:none;gap:8px 22px;padding:0;margin:14px 0;color:#405078;font-size:14px}
+.github-flow li+li::before{content:'→';margin-right:12px;color:var(--muted)}
+.github-copilot summary{cursor:pointer}
+.github-copilot summary small{display:block;font-weight:400;color:var(--muted);margin-top:4px}
+.github-copilot .ai-client-manual{border-left:0;padding:10px 0 0;margin-top:10px}
+.ppt-request{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:24px 18px}
+.ppt-request h3{margin:0 0 5px}
+.ppt-request p{margin:0 0 12px;color:var(--muted);line-height:1.5}
+.ppt-request-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#eef0fb;color:#344bb6}
+.ppt-request button{display:inline-flex;align-items:center;gap:6px}
+.github-copilot>summary::after{content:'';width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 12px;flex:none}
+.github-copilot[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.github-copilot summary strong{font-size:16px}
+.github-copilot summary small{font-size:14px}
+.slide-layout.is-ppt{grid-template-columns:var(--slide-nav-width,150px) minmax(0,1fr)}
+.slide-layout .slide-library[hidden]{display:none}
+.ppt-request{max-width:720px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:18px}
+@media(max-width:720px){.slide-layout.is-ppt{grid-template-columns:minmax(0,1fr)}}
