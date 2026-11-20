@@ -2958,3 +2958,12 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-setup-steps li:last-child{border-color:#5367df}
 @media(max-width:760px){.ai-setup-steps{grid-template-columns:1fr}}
 .creation-track.is-two .creation-pill{width:calc((100% - 16px)/2)}.creation-track.is-two .creation-progress{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* AI 도구, one column (2026-11-20): the lead, one copy button, then two folded details. */
+.ai-client-settings.is-single{display:block;max-width:760px;padding:20px 22px}
+.ai-client-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
+.ai-client-settings.is-single .ai-setup-actions{margin:0}
+.ai-client-settings.is-single details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.ai-client-settings.is-single details>summary{cursor:pointer;font-size:14px;color:#4c5870}
+.ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
+.ai-client-settings.is-single .ai-client-manual[open]>summary{margin-bottom:6px}
+.ai-clients{display:flex;flex-wrap:wrap;gap:8px}
