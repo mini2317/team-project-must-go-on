@@ -28,6 +28,8 @@ import {WORK_ACTIONS,workAction,workView} from './mcp-work.mjs';
 import {GITHUB_ACTIONS,githubAction} from './github.mjs';
 import {OAUTH_ACTIONS,oauthAction} from './mcp-oauth.mjs';
 import {upkeepCards} from './upkeep.mjs';
+import {topics} from './mcp-topic.mjs';
+import {NODE_TYPES} from './project-types.mjs';
 export {profileInput,preparationInput,ownProfile,sharedProfile,openingPhase,validInvite,inviteStatus} from './workspace-common.mjs';
 
 async function executeWorkspace(request,db,services={}) {
@@ -36,7 +38,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.alternative','map.image','map.material','map.add','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...GITHUB_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
+  const actions=[...DISCUSSION_ACTIONS,'text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.alternative','map.image','map.material','map.add','map.decide','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...GITHUB_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -351,7 +353,9 @@ async function executeWorkspace(request,db,services={}) {
     const people=await db.getAll(...project.memberIds.map(id=>db.doc(`tmgo_profiles/${id}`)));
     const kind=projectKind(project.projectType);
     // AI work (mcp-work.mjs): recent records, conflicts, summary and the caller's own MCP connections.
-    const work=await workView(db,id,project,uid).catch(()=>null);
+    // Opening a project is where a person's own AI connection points next (mcp.mjs reads activeProject).
+    let own={};try{const ownRef=db.doc(`tmgo_private/${uid}`);own=(await ownRef.get())?.data?.()||{};if(own.activeProject!==id)await ownRef.set({activeProject:id},{merge:true});}catch{}
+    const work=await workView(db,id,project,uid,own).catch(()=>null);
     return {project:summary(id,project),opening:kind?{work,upkeep:upkeepCards(project,{records:work?.records||[]}),meetingWorkbench:project.meetingWorkbench?.meetingId===project.openingMeeting?.id?project.meetingWorkbench:null,meetingNotes:project.meetingNotes?.meetingId===project.openingMeeting?.id?project.meetingNotes:null,qa:project.qa||null,recommendationWeights:validWeights(project.recommendationWeights)?project.recommendationWeights:DEFAULT_WEIGHTS,dismissedQuestions:project.dismissedQuestions||[],agendaRecommendations:project.agendaRecommendations||null,questionSuggestions:project.questionSuggestions||null,board:project.board||null,outline:project.outline||null,resources:resourceCatalog(project),schema:'purpose-v1',roundId:project.openingRoundId||null,agenda:project.openingAgenda||null,agendas:projectAgendas(project),plan:project.agendaPlan||{revision:0,choices:{}},phase:openingPhase(project),question:currentQuestion(project),requirements:{revision:project.openingRequirements?.revision||0,items:projectScope(project),...(project.openingRequirements?.startedAt?{startedAt:project.openingRequirements.startedAt}:{})},answers:projectAnswers(project).filter(a=>a.uid===uid&&!a.shared),collaborations:projectAnswers(project).filter(a=>a.shared),preparations:project.memberIds.flatMap(author=>{const answers=meetingAnswers(project).filter(a=>a.uid===author);return answers.length?answers.map(a=>({uid:author,...(a.proposalId?{proposalId:a.proposalId}:{}),...(a.agendaId?{agendaId:a.agendaId}:{}),stage:a.preparation?.stage||'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length})): [{uid:author,stage:'write',revision:0}];}).concat(projectAnswers(project).filter(a=>a.shared).map(a=>({uid:a.uid,shared:true,proposalId:a.proposalId,agendaId:a.agendaId,stage:(!a.ideaId||a.preparation.stage==='ready')&&sharedPreparationReady(a,answerAgenda(project,a),project.openingRequirements)?'ready':'write',revision:a.revision,missingRequired:!!missingPreparation(a.preparation,a.content,answerRequirements(project,a)).length}))),meeting:project.openingMeeting||null,map:mapState(project),history:Object.values(project.openingMeetings||{}).sort((a,b)=>b.completedAt-a.completedAt),sharedRevision:project.openingSharedRevision||0,sharedMappings:Object.values(project.openingSharedMappings||{}),mappings:Object.values(project.openingMappings||{}).filter(m=>m.uid===uid)}:null,members:people.filter(p=>p.exists).map(p=>({uid:p.id,...sharedProfile(p.data()),role:p.id===project.ownerId?'owner':'member'}))};
   }
   if(action==='text.structure'){
@@ -412,6 +416,26 @@ async function executeWorkspace(request,db,services={}) {
     const project=(await ref.get()).data();check(project);if(!services.recommendQuestions)error('failed-precondition','질문 추천을 연결하지 못했어요.');
     const graph=projectGraph(project),graphHash=hash(JSON.stringify(graph)),result=await services.recommendQuestions(graph,input.nodeId,project.board);
     return db.runTransaction(async tx=>{const current=(await tx.get(ref)).data();check(current);if(hash(JSON.stringify(projectGraph(current)))!==graphHash)error('failed-precondition','판단이나 제약조건이 바뀌었어요. 다시 요청해 주세요.');const questionSuggestions={model:result.model||null,programId:result.programId||null,programVersion:result.programVersion||null,graphHash,mapRevision:input.expectedRevision,boardRevision:input.boardRevision,cards:result.cards};const update={questionSuggestions};meetingSize(current,update);tx.update(ref,update);return {...result,questionSuggestions};});
+  }
+  // 정하기 in a meeting (2026-11-20, user: 정했는데 맵에 아무것도 안 생김): the decision becomes a node of the topic's kind under
+  // its target right away. The topic is rebuilt here from the map, so the browser names only which topic and what was decided.
+  if(action==='map.decide'){
+    object(input,['projectId','expectedRevision','topicId','text']);
+    if(typeof input.topicId!=='string'||input.topicId.length>300||typeof input.text!=='string'||!input.text.trim()||input.text.length>4000)error('invalid-argument','정한 것을 적어 주세요.');
+    const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0))error('failed-precondition','맵이 바뀌었어요. 새로고침 뒤 다시 정해 주세요.');
+      const card=topics(project).find(c=>c.id===input.topicId);
+      if(!card)error('failed-precondition','이 주제가 지금 없어요. 새로고침해 주세요.');
+      if(!NODE_TYPES.nodes[card.role])error('invalid-argument','이 주제는 맵에 남기지 않고 회의 문서에만 적어요.');
+      const graph=projectGraph(project);if(card.targetId&&!graph.nodes.some(n=>n.id===card.targetId))error('failed-precondition','이 주제의 대상이 맵에 없어요.');
+      if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
+      const now=Date.now(),nodeId='added:'+randomBytes(12).toString('hex'),meetingId=project.openingMeeting?.phase==='active'?project.openingMeeting.id:null;
+      const node={role:card.role,content:input.text.trim(),from:card.targetId?[card.targetId]:[],to:[],by:uid,createdAt:now,topic:card.id,...(meetingId?{meetingId}:{})};
+      const update={mapNodes:{...project.mapNodes,[nodeId]:node},mapRevision:(project.mapRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'node.add',mode:'decide',after:[{id:nodeId,label:card.role,content:node.content.slice(0,120)}]})};
+      tx.update(ref,update);return {map:mapState({...project,...update}),nodeId};
+    });
   }
   if(['map.material','map.image','map.edit','map.remove','map.memo','map.add','map.link','map.plan','map.alternative','memos.recommend'].includes(action)){
     object(input,['projectId','expectedRevision','expectedMeetingRevision',...(action==='map.material'?['nodeId','material']:action==='map.image'?['nodeId','index','path','file','roundId','meetingId']:action==='map.edit'?['nodeId','text','original']:action==='map.memo'?['memoId','parentId','content']:action==='map.add'?['mode','nodeId','targetId','role','texts']:action==='map.link'?['op','from','to','newId']:action==='map.plan'?['nodeId','done']:action==='map.alternative'?['meetingId','set','member','choice']:['nodeId'])]);

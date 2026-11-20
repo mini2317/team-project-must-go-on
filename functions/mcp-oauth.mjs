@@ -55,19 +55,22 @@ export async function oauthAction(action,input,{db,uid}){
   if(action==='mcp.request')return {client:req.name,redirectHost:new URL(req.redirectUri).host||new URL(req.redirectUri).protocol,write:req.write};
   await reqRef.delete();
   if(input.deny)return {redirect:back(req.redirectUri,{error:'access_denied',state:req.state,iss:ORIGIN})};
-  const pid=typeof input.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 골라 주세요.');
-  joined((await db.doc(`tmgo_projects/${pid}`).get()).data(),uid);
+  // 'follow' (2026-11-20, user: "노션처럼 MCP도 그냥 일단 사용자가 각자 연결해두면 프로젝트 들어갔을 때 연결되게"): the connection is the
+  // person's own and reads whichever project they last opened in the service; otherwise it is fixed to one project.
+  const follow=input.projectId==='follow';
+  const pid=follow?null:typeof input.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 골라 주세요.');
+  if(!follow)joined((await db.doc(`tmgo_projects/${pid}`).get()).data(),uid);
   const code=secret();
-  await db.doc(`tmgo_mcp_codes/${hash(code)}`).set({uid,projectId:pid,write:!!input.write&&req.write,clientId:req.clientId,label:req.name,redirectUri:req.redirectUri,challenge:req.challenge,createdAt:Date.now()});
+  await db.doc(`tmgo_mcp_codes/${hash(code)}`).set({uid,projectId:pid,...(follow?{follow:true}:{}),write:!!input.write&&req.write,clientId:req.clientId,label:req.name,redirectUri:req.redirectUri,challenge:req.challenge,createdAt:Date.now()});
   return {redirect:back(req.redirectUri,{code,state:req.state,iss:ORIGIN})};
 }
 
 // A new access token for a grant; the one it replaces is deleted.
-async function issue(db,grant,{uid,projectId,write,clientId},old){
+async function issue(db,grant,{uid,projectId,write,clientId,follow=false},old){
   const access=secret(),refresh=secret(),now=Date.now(),ah=hash(access),rh=hash(refresh);
   if(old){await db.doc(`tmgo_mcp_tokens/${old.hash}`).delete();if(old.access)await db.doc(`tmgo_mcp_tokens/${old.access}`).delete();}
-  await db.doc(`tmgo_mcp_tokens/${ah}`).set({uid,projectId,write,grant,expiresAt:now+HOUR,createdAt:now});
-  await db.doc(`tmgo_mcp_tokens/${rh}`).set({uid,projectId,write,grant,clientId,refresh:true,access:ah,createdAt:now});
+  await db.doc(`tmgo_mcp_tokens/${ah}`).set({uid,projectId,write,grant,expiresAt:now+HOUR,createdAt:now,...(follow?{follow:true}:{})});
+  await db.doc(`tmgo_mcp_tokens/${rh}`).set({uid,projectId,write,grant,clientId,refresh:true,access:ah,createdAt:now,...(follow?{follow:true}:{})});
   return {hash:rh,body:{access_token:access,token_type:'Bearer',expires_in:HOUR/1000,refresh_token:refresh,scope:write?'read write':'read'}};
 }
 
@@ -77,22 +80,23 @@ export async function token(db,b){
     if(typeof b.code!=='string'||typeof b.code_verifier!=='string')return fail(400,'invalid_request','code와 code_verifier가 필요해요.');
     const ref=db.doc(`tmgo_mcp_codes/${hash(b.code)}`),c=(await ref.get()).data();if(c)await ref.delete();   // single use
     if(!c||Date.now()-c.createdAt>TEN_MINUTES||c.clientId!==b.client_id||c.redirectUri!==b.redirect_uri||s256(b.code_verifier)!==c.challenge)return fail(400,'invalid_grant','코드가 맞지 않거나 시간이 지났어요.');
-    const pref=db.doc(`tmgo_projects/${c.projectId}`),project=(await pref.get()).data();
-    if(!project||!(project.memberIds||[]).includes(c.uid))return fail(400,'invalid_grant','이 프로젝트의 팀원이 아니에요.');
+    const pref=c.follow?db.doc(`tmgo_private/${c.uid}`):db.doc(`tmgo_projects/${c.projectId}`),project=(await pref.get()).data()||(c.follow?{}:null);
+    if(!c.follow&&(!project||!(project.memberIds||[]).includes(c.uid)))return fail(400,'invalid_grant','이 프로젝트의 팀원이 아니에요.');
     // One grant per person and client: connecting again replaces it. Five connections per person, as with personal tokens.
     const tokens={...project.mcpTokens},same=Object.entries(tokens).find(([,t])=>t.oauth&&t.uid===c.uid&&t.clientId===c.clientId);
     if(!same&&Object.values(tokens).filter(t=>t.uid===c.uid).length>=5)return fail(400,'invalid_grant','연결은 한 사람당 5개까지예요. AI 작업 탭에서 쓰지 않는 연결을 끊어 주세요.');
     const grant=same?.[0]||hash(id()).slice(0,12),old=same&&(await db.doc(`tmgo_mcp_tokens/${same[1].hash}`).get()).data();
     const out=await issue(db,grant,c,old&&{hash:same[1].hash,access:old.access});
-    await pref.update({[`mcpTokens.${grant}`]:{uid:c.uid,label:c.label,write:c.write,createdAt:Date.now(),hash:out.hash,oauth:true,clientId:c.clientId}});
+    const entry={uid:c.uid,label:c.label,write:c.write,createdAt:Date.now(),hash:out.hash,oauth:true,clientId:c.clientId,...(c.follow?{follow:true}:{})};
+    if(c.follow)await pref.set({mcpTokens:{[grant]:entry}},{merge:true});else await pref.update({[`mcpTokens.${grant}`]:entry});
     return {status:200,body:out.body};
   }
   if(b?.grant_type==='refresh_token'){
     if(typeof b.refresh_token!=='string'||!/^tmgo_[a-f\d]{48}$/.test(b.refresh_token))return fail(400,'invalid_request','refresh_token이 필요해요.');
     const rh=hash(b.refresh_token),r=(await db.doc(`tmgo_mcp_tokens/${rh}`).get()).data();
     if(!r?.refresh||r.clientId!==b.client_id)return fail(400,'invalid_grant','다시 연결해 주세요.');
-    const pref=db.doc(`tmgo_projects/${r.projectId}`),project=(await pref.get()).data(),g=project?.mcpTokens?.[r.grant];
-    if(!g||g.hash!==rh||!(project.memberIds||[]).includes(r.uid))return fail(400,'invalid_grant','연결이 끊겼어요. 다시 연결해 주세요.');
+    const pref=r.follow?db.doc(`tmgo_private/${r.uid}`):db.doc(`tmgo_projects/${r.projectId}`),project=(await pref.get()).data(),g=project?.mcpTokens?.[r.grant];
+    if(!g||g.hash!==rh||!r.follow&&!(project.memberIds||[]).includes(r.uid))return fail(400,'invalid_grant','연결이 끊겼어요. 다시 연결해 주세요.');
     const out=await issue(db,r.grant,r,{hash:rh,access:r.access});
     await pref.update({[`mcpTokens.${r.grant}`]:{...g,hash:out.hash}});
     return {status:200,body:out.body};

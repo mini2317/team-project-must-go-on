@@ -42,7 +42,7 @@ export function meetingFocus(meeting,selected,canAddMemo=false,{board=null,propo
   return {candidate,group,model:{nodes,edges}};
 }
 export function proposalDecision(meeting,c){if(meeting.cardDecisions&&elaborating(c)){const targets=cardTargets(c);return {status:targets.every(n=>meeting.decisions[n.id])?(targets.some(n=>meeting.decisions[n.id].status==='accepted')?'accepted':'rejected'):null,reason:''};}return meeting.decisions['purpose:'+c.id]||{};}
-export function renderMeeting({meeting,members,uid,owner,selected,board=null,proposal=null,drafts,confirming,wrapStep=0,editing,memoLinking=null,memoPickNotice='',map='',memoActions='',gapAction='',aiList='',t,esc,icon}){
+export function renderMeeting({meeting,members,uid,owner,selected,board=null,proposal=null,drafts,confirming,wrapStep=0,lobby=false,decided=[],focus='',editing,memoLinking=null,memoPickNotice='',map='',memoActions='',gapAction='',aiList='',t,esc,icon}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),full=meetingGraph(meeting);
   const proposalName=c=>proposalLabel(meeting,c,name,t);
   const mark=status=>decisionMark(status,t,icon);
@@ -54,6 +54,15 @@ export function renderMeeting({meeting,members,uid,owner,selected,board=null,pro
   // The wrap-up previews the public map; finishing publishes it.
   // The wrap-up in three steps (2026-11-12): take in the meeting record, choose what to talk about again, then see the map
   // this meeting leaves and finish. The record's picks carry across the steps.
+  // The lobby flow's wrap-up (2026-11-20, user: "사용자가 뭘 어떻게 하고 뭐가 어떻게 되는지 하나도 모를 거 같거든"): 정하기 already
+  // put each decision on the map, so finishing only shows them. Reading a pasted record stays as an optional extra.
+  if(confirming&&owner&&lobby){
+    const list=decided.length?`<ul class="wrap-decided">${decided.map(d=>`<li><small>${esc(d.label)}</small><p>${esc(d.content)}</p></li>`).join('')}</ul>`:`<p class="wrap-step-note">${t('이번 회의에서 정한 것이 없어요. 회의 문서만 기록에 남아요.')}</p>`;
+    return `<section class="meeting-wrap-step lobby-wrap"><header><h3>${t('회의 마무리')}</h3></header>
+      ${decided.length?`<p class="wrap-step-note">${t('이번 회의에서 정한 것 {n}개는 이미 아이디어 맵에 있어요. 마치면 회의 문서가 기록에 남고, 팀원 AI는 다음 작업부터 이 결정을 따라요.',{n:decided.length})}</p>`:''}${list}
+      <section class="wrap-more"><h4>${t('따로 적은 회의 내용 (선택)')}</h4><p class="wrap-step-note">${t('카톡, 노션, 메모장에 따로 적은 내용이 있으면 붙여 넣으세요. 그 안에서 정한 것을 찾아 맵에 더할 수 있어요. 없으면 바로 마치면 돼요.')}</p><div class="nodify-host" data-nodify-host data-nodify-stage="record"></div></section>
+      <form data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions"><button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button><button type="submit" class="primary">${t('회의 마치기')} ${icon('next')}</button></footer></form></section>`;
+  }
   if(confirming&&owner){
     const steps=['회의 기록 받기','다시 이야기할 것','맵에 반영'],step=Math.min(Math.max(wrapStep,0),2);
     const nav=`<ol class="wrap-steps">${steps.map((label,i)=>`<li ${i===step?'aria-current="step"':''} class="${i<step?'is-past':''}"><span>${i+1}</span>${t(label)}</li>`).join('')}</ol>`;
@@ -97,5 +106,5 @@ export function renderMeeting({meeting,members,uid,owner,selected,board=null,pro
   }).join('')}${aiList}</nav>`;
   const selectedTools=node?.kind==='memo'?memoActions:node?.temporary?`${owner?`<button type="button" data-workspace-action="meeting-fill" data-id="${esc(node.id)}">${t('이 칸 채우기')}</button>`:''}${gapAction}`:`${cardMode?review:''}${merge}`;
   const tools=selected&&node&&selectedTools?`<div class="meeting-selection-tools" data-meeting-tools="${esc(node.id)}">${selectedTools}</div>`:'';
-  return `<section class="meeting-workspace">${tabs}<div class="cloud-map-layout meeting-board"><section class="cloud-map-frame">${memoPickNotice}${mapControls(t,icon)}<div class="cloud-map" data-meeting-map tabindex="0" aria-label="${t('회의에서 비교할 노드')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}${tools}</div></div></div><div data-meeting-workbench-host></div></section><aside class="meeting-document-panel"><div data-meeting-notes-host></div>${actions}</aside></div></section>`;
+  return `<section class="meeting-workspace">${tabs}<div class="cloud-map-layout meeting-board${focus?' has-focus':''}">${focus}<section class="cloud-map-frame">${memoPickNotice}${mapControls(t,icon)}<div class="cloud-map" data-meeting-map tabindex="0" aria-label="${t('회의에서 비교할 노드')}"><div class="cloud-map-surface" data-cloud-surface><div class="cloud-map-stage" data-cloud-stage><svg aria-hidden="true"><defs><marker id="cloud-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 L7 4 L1 7 Z"/></marker></defs><g></g></svg>${cards}${tools}</div></div></div><div data-meeting-workbench-host></div></section><aside class="meeting-document-panel"><div data-meeting-notes-host></div>${actions}</aside></div></section>`;
 }

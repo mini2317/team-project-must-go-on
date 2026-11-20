@@ -4,33 +4,44 @@
 // call. Reading gives the decisions that hold now (mcp-context.mjs); writing only stores proposals (mcp-work.mjs).
 import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
-import {contextMarkdown,findDecisions,explainDecision,decisions,handoffContext} from './mcp-context.mjs';
+import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
 import {submitWork,RELATIONS} from './mcp-work.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
 작업 전에 get_context로 관련 해결법과 종류만 읽고, 그 결정을 따른다. 맨 앞의 "팀 규칙"은 어떤 작업에서도 지킨다. 결정에 없는 것을 정했으면 new_judgments로, 결정을 바꿔야 하면 claims(changes/replaces)로 제안한다. 결정을 직접 바꾸지 못한다. 팀이 서비스에서 확인한다.
-안건 링크를 받으면 workspace와 handoff 값을 get_handoff의 project와 topic에 전달한다. 안건 인계 결과는 반환된 basis와 고정 submission 식별자를 submit_work에 보낸다. needsReview인 결과는 이전 기준의 자료로만 읽는다.
-작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.`;
+작업을 마치면 submit_work로 무엇을 했는지와 어떤 결정을 어떻게 다뤘는지(claims)를 올린다.
+안건을 넘겨받았으면 get_topic으로 그 안건을 읽고, submit_work에 topic과 based_on(따른 결정의 id와 v)을 함께 적는다. 앞 AI의 결과는 검토 자료다. 확인 결과만 올릴 때는 evidence_only:true를 쓴다.`;
 const TOOLS=[
   {name:'get_context',description:'지금 유효한 결정을 Markdown으로. solution(해결법 id)과 kinds(종류 이름 목록)로 좁힐 수 있다.',inputSchema:{type:'object',properties:{solution:{type:'string'},kinds:{type:'array',items:{type:'string'}}}}},
-  {name:'get_handoff',description:'안건 링크의 workspace와 handoff 값으로 현재 기준과 앞 작업의 결과를 읽는다.',inputSchema:{type:'object',properties:{project:{type:'string'},topic:{type:'string'}},required:['project','topic']}},
   {name:'find_decisions',description:'자연어로 관련 결정 찾기(글자 겹침).',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']}},
+  {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
+  {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
   {name:'explain',description:'결정 하나가 어디에 속하고, 어느 회의에서 나왔고, 어떻게 바뀌었고, 어떤 AI 작업이 붙었는지.',inputSchema:{type:'object',properties:{decision:{type:'string'}},required:['decision']}},
   {name:'submit_work',description:'한 일을 올린다. claims: 어떤 결정을 어떻게 다뤘나(relation: implements 구현함, refines 더 구체화, changes 바꿔야 함, replaces 다른 것으로 대신, questions 의문). new_judgments: 결정에 없던 새 판단. audience_questions: 발표에서 받을 만한 질문(보이면 올리고, 없으면 생략). claims, new_judgments, audience_questions가 모두 없으면 details를 읽고 시스템이 제안을 만든다. 모두 팀이 확인하기 전까지 제안이다.',
-    inputSchema:{type:'object',properties:{summary:{type:'string'},handoff:{type:'object',properties:{project:{type:'string'},topic:{type:'string'},basis:{type:'string'},submission:{type:'string'}},required:['project','topic','basis','submission']},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
+    inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
       claims:{type:'array',items:{type:'object',properties:{decision:{type:'string'},relation:{type:'string',enum:RELATIONS},text:{type:'string'}},required:['decision','relation']}},
       new_judgments:{type:'array',items:{type:'object',properties:{kind:{type:'string',enum:KIND_LABELS},solution:{type:['string','null']},text:{type:'string'}},required:['kind','text']}},
-      audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}}},required:['summary']}}];
+      audience_questions:{type:'array',items:{type:'object',properties:{question:{type:'string'},about:{type:'string'}},required:['question']}},
+      topic:{type:'string',description:'이어받은 안건 id(get_topic)'},evidence_only:{type:'boolean',description:'결정 제안 없이 이 안건에서 확인한 결과 설명이나 링크만 남긴다.'},based_on:{type:'array',description:'따른 결정과 그 버전(get_topic의 [id]와 v)',items:{type:'object',properties:{decision:{type:'string'},version:{type:'string'}},required:['decision','version']}}},required:['summary']}}];
 const RESOURCE='tmgo://project/context.md';
 const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라 작업을 시작하는 문장',arguments:[{name:'solution',required:false},{name:'task',required:true}]}];
 
 const text=t=>({content:[{type:'text',text:t}]});
+const HOUR_MS=3600000;
+async function markUsed(db,tok,tokenRef,h,own=null){const now=Date.now();await tokenRef.update({usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
+  // A person's own connection shows in the project it is reading now, under u:{grant}, so the team list has it.
+  if(tok.follow){const e=own?.mcpTokens?.[tok.grant];await db.doc(`tmgo_private/${tok.uid}`).set({mcpTokens:{[tok.grant]:{lastUsedAt:now}}},{merge:true});
+    if(e&&tok.projectId)await db.doc(`tmgo_projects/${tok.projectId}`).update({[`mcpTokens.u:${tok.grant}`]:{uid:tok.uid,label:e.label,write:e.write,createdAt:e.createdAt,oauth:true,follow:true,lastUsedAt:now}});return;}
+  const ref=db.doc(`tmgo_projects/${tok.projectId}`),tokens=(await ref.get()).data()?.mcpTokens||{},id=tok.grant&&tokens[tok.grant]?tok.grant:Object.keys(tokens).find(k=>tokens[k].hash===h);
+  if(id)await ref.update({[`mcpTokens.${id}.lastUsedAt`]:now});}
+
 export async function mcpCall(msg,ctx){
-  const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
-    if(token.grant&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
+  const {db,token,deps}=ctx,project=async()=>{if(!token.projectId)throw Object.assign(Error('서비스에서 프로젝트를 하나 열면 그 프로젝트의 결정을 읽어요.'),{code:-32001});const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
+    if(token.grant&&!token.follow&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
   const p=msg.params||{};
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
@@ -44,25 +55,16 @@ export async function mcpCall(msg,ctx){
     case 'tools/call':{const a=p.arguments||{},pr=await project();
       try{
         if(p.name==='get_context')return text(contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null}));
-        if(p.name==='get_handoff'){
-          if(a.project!==token.projectId)return {...text('안건 링크의 프로젝트로 연결해 주세요.'),isError:true};
-          const current=handoffContext(pr,a.topic);
-          if(!current)return {...text('이 프로젝트에서 안건을 찾을 수 없어요.'),isError:true};
-          const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords')
-            .where('handoff.topic','==',a.topic).orderBy('createdAt','desc').limit(12).get();
-          const results=snap.docs.map(doc=>{
-            const r=doc.data();
-            return {id:doc.id,agent:r.agent,summary:r.summary,details:r.details,artifacts:r.artifacts,createdAt:r.createdAt,needsReview:r.handoff.basis!==current.basis};
-          });
-          return text(JSON.stringify({project:a.project,id:a.topic,...current,results},null,1));
-        }
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
+        if(p.name==='list_topics')return text(JSON.stringify(topicList(pr),null,1));
+        if(p.name==='get_topic'){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(100).get();
+          const md=topicMarkdown(pr,String(a.topic||''),snap.docs.map(d=>({id:d.id,...d.data()})));return md?text(md):{...text('그 id의 안건이 지금 없어요. list_topics로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='explain'){const nid=String(a.decision||''),archived=deps.nodeLog?await deps.nodeLog(token.projectId,nid).catch(()=>[]):[];const e=explainDecision(pr,nid,{archived});return e?text(JSON.stringify(e,null,1)):{...text('그 id의 결정이 지금 맵에 없어요. get_context로 id를 확인해 주세요.'),isError:true};}
         if(p.name==='submit_work'){if(!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
           // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
           const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
           if(ctx.tokenRef)await ctx.tokenRef.update({submits:[...recent,now]});
-          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims,grant:token.grant});
+          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims});
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(`올렸어요(작업 ${r.workId}). 팀이 서비스의 AI 작업 탭에서 확인해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':'확인 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
@@ -85,8 +87,12 @@ export async function handleMcp(req,res,db,deps={}){
   if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
   const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
   const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),found=tokenRef&&(await tokenRef.get()).data();
-  const tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
+  let tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
+  // A person's own connection reads the project they last opened in the service (tmgo_private/{uid}.activeProject).
+  let own=null;if(tok?.follow){own=(await db.doc(`tmgo_private/${tok.uid}`).get()).data()||{};tok=own.mcpTokens?.[tok.grant]?{...tok,projectId:own.activeProject||null}:null;}
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
+  // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
+  if(!tok.usedAt||Date.now()-tok.usedAt>HOUR_MS||tok.follow&&tok.usedProject!==tok.projectId)markUsed(db,tok,tokenRef,hash(m[1]),own).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer

@@ -786,7 +786,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .history-index ol{position:relative;list-style:none;margin:0;padding:0 3px 3px;max-height:72dvh;overflow:auto;display:grid;gap:4px}
 .history-index button{display:grid;justify-content:stretch;align-items:start;text-align:left;gap:3px;min-width:0;width:100%;border:1px solid transparent;padding:10px 11px;background:none;line-height:1.5;overflow-wrap:anywhere;word-break:keep-all}
 .history-index button[aria-pressed=true],.history-index button:hover{border-color:var(--line);background:#fff}
-.history-index button[aria-pressed=true]{border-left-color:var(--accent)}
+.history-index button[aria-pressed=true]{border-color:#b9c1d3;box-shadow:0 1px 2px #2631490d}
 .history-index button strong{font-size:15px;color:#263149;font-weight:650}
 .history-index button small{font-size:13px;color:var(--muted)}
 .history-sheet{min-width:0}
@@ -2658,7 +2658,24 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.work-state{color:var(--muted);font-size:13px!important}
 .ai-empty{color:var(--muted);font-size:14px;margin:0}
 .ai-work-marks{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ai-work-marks p{margin:0}.ai-work-marks a{font-size:12px;color:var(--accent);word-break:break-all}
-.mcp-consent .mcp-return{font-size:13px;color:var(--muted);margin:6px 0 22px}.mcp-consent select{width:100%;margin:8px 0 14px}.mcp-consent .mcp-write{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;margin:0 0 18px;font-size:14px;font-weight:400}.mcp-consent .mcp-write input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent)}
+/* AI 연결 동의 화면 (2026-11-20): the tool's mark beside ours, what it may do, one card per project. */
+.mcp-consent{max-width:520px}.mcp-consent h2{font-size:24px;line-height:1.4;letter-spacing:-.4px;margin:18px 0 14px;text-align:center}
+.mcp-pair{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+.mcp-pair-mark{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:#25304a}
+.mcp-pair-mark .icon,.mcp-pair-mark img{width:28px;height:28px}.mcp-pair-mark.is-claude{color:#d97757}.mcp-pair-mark.is-us{background:#eef1fc;border-color:#eef1fc;color:#5367df}
+.mcp-pair-line{width:44px;border-top:2px dashed #c3c9d6}
+.mcp-cans{list-style:none;margin:0 0 22px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;display:grid;gap:10px}
+.mcp-cans li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:#303a50}.mcp-cans .icon{width:18px;height:18px;flex:none;margin-top:1px}
+.mcp-cans .is-check .icon{color:#15803d}.mcp-cans .is-share .icon{color:#5367df}.mcp-cans .is-close .icon{color:#8a93a6}
+.mcp-projects{border:0;margin:0 0 14px;padding:0;display:grid;gap:8px}.mcp-projects legend{font-size:13px;font-weight:650;color:#4c5870;margin-bottom:8px;padding:0}
+.mcp-project{display:flex!important;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;margin:0;font-weight:400}
+.mcp-project:hover{border-color:#b9c1d3}.mcp-project:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.mcp-project input{position:absolute;opacity:0;pointer-events:none}.mcp-project:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.mcp-project-mark{width:36px;height:36px;border-radius:10px;background:#eef1fc;color:#3346b8;display:grid;place-items:center;font-weight:700;font-size:15px;flex:none}
+.mcp-project-text{display:grid;gap:2px;min-width:0}.mcp-project-text strong{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcp-project-text small{font-size:12px;color:var(--muted)}
+.mcp-consent .mcp-write{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;margin:0 0 18px;font-size:14px;font-weight:400}.mcp-consent .mcp-write input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent)}
+.mcp-actions{display:flex;justify-content:flex-end;gap:8px}.mcp-actions .primary{min-width:120px}
+.mcp-consent .mcp-return{font-size:12px;color:var(--muted);margin:20px 0 0;text-align:center}
 /* 회의실의 정할 것 (D279): agendas, then AI 작업 proposals with the decision now beside the proposal. */
 .meeting-list-head{font-size:12px;font-weight:650;color:var(--muted);margin:0 0 2px 10px;letter-spacing:.2px}
 .meeting-ai{display:grid;gap:6px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
@@ -2878,5 +2895,85 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-filter-clear{margin-left:auto;font-size:12px}
 .work-body time{cursor:default}
 .ai-tally-filter>span{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:#b45309;font-weight:600}.ai-tally-filter>span svg{width:14px;height:14px}
+/* 안건 넘기기와 돌아온 결과 (D292) */
+.topic-handoff{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:13px;padding:4px 6px;color:var(--accent);white-space:nowrap;border-color:transparent!important;background:none!important}.topic-handoff:hover{text-decoration:underline}
+.lobby-group li .topic-handoff{align-self:center;margin-left:auto}
+.lobby-group li:has(.topic-handoff){grid-template-columns:28px minmax(0,1fr) auto}
+.topic-count{font-size:12px;color:#067647}.topic-count.is-stale{color:#b54708}
+.topic-results{display:grid;gap:6px}.topic-results>small{font-size:11px;font-weight:600;color:var(--muted)}
+.topic-results ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.topic-results li{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.topic-results li p{margin:0;font-size:13px}.topic-results a{display:block;font-size:12px;color:var(--accent);word-break:break-all}.topic-agent{font-size:12px;color:var(--muted)}
+.topic-stale{display:block;margin:4px 0 0;font-size:12px!important;line-height:1.5;color:#b54708}.topic-stale .icon{width:14px;height:14px;margin:0 4px 0 0;vertical-align:-2px}
+.topic-results li.is-stale{border-color:#fec84b}
+.nodify-text-view mark.is-source-focus{background:#fff3b0;border-bottom-width:3px;box-shadow:0 0 0 2px #f5c518;border-radius:2px;scroll-margin:96px}
+/* The idea map as a project schema (project-schema.mjs): section names above the cards, one box per 해결법 behind them. */
+.cloud-map-stage .schema-label{position:absolute;white-space:nowrap;pointer-events:none;font-size:12px;font-weight:600;color:#6b7385}
+.cloud-map-stage .schema-label.is-section{font-size:13px;color:#25304a}
+.cloud-map-stage .schema-label.is-box{color:#6b7385;font-size:12px}
+.cloud-map-stage svg .schema-box{fill:#fff;stroke:#c8cdd6;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-plus{fill:none;stroke:#1d8a55;stroke-width:1.5}
+.cloud-map-stage svg .schema-box.is-minus{fill:none;stroke:#7c3aed;stroke-width:1.5;stroke-dasharray:6 4}
+.cloud-map-stage svg path.alt-edge.is-system{stroke-dasharray:6 4}
+/* 팀 연결 (2026-11-20): a filled circle when used in the last 7 days, an empty ring otherwise. */
+.int-tokens li.is-idle .ai-connection-dot{background:none;border-color:#9aa3b5}
+.ai-connection-label{font-weight:400;color:var(--muted);margin-left:4px}
+.mcp-pair-line.is-done{border-top:0;width:44px;height:2px;background:#15803d;position:relative;display:grid;place-items:center}.mcp-pair-line.is-done .icon{position:absolute;width:20px;height:20px;padding:2px;border-radius:50%;background:#15803d;color:#fff}
+.mcp-done-lead{text-align:center;font-size:15px;line-height:1.7;color:#303a50;margin:0 0 22px}.mcp-actions.is-center{justify-content:center}.mcp-actions .button.primary{min-width:160px;text-align:center;text-decoration:none}
+.mcp-actions a.button.primary{display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;padding:11px 22px;border-radius:9px;background:#5367df;color:#fff;font-weight:600;font-size:15px}.mcp-actions a.button.primary:hover{background:#4256c9}
+/* Lobby wrap-up (2026-11-20): what this meeting decided, then finish. */
+.lobby-wrap{max-width:720px}.wrap-decided{list-style:none;margin:6px 0 16px;padding:0;display:grid;gap:8px}.wrap-decided li{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}.wrap-decided small{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}.wrap-decided p{margin:0;font-size:15px;line-height:1.55}
+.wrap-more{margin:4px 0 18px}.wrap-more summary{cursor:pointer;font-size:13px;color:#4c5870}.wrap-more[open] summary{margin-bottom:8px}
+/* The open topic in the middle of the meeting room, above the map (2026-11-20). */
+.meeting-board.has-focus{grid-template-rows:auto minmax(0,1fr)}
+.meeting-board.has-focus>.meeting-focus{grid-column:1;grid-row:1}.meeting-board.has-focus>.cloud-map-frame{grid-column:1;grid-row:2;min-height:260px}.meeting-board.has-focus>.meeting-document-panel{grid-column:2;grid-row:1/3}
+.meeting-focus{padding:22px 28px 18px;border-bottom:1px solid var(--line);background:#fff;display:grid;gap:10px;max-height:58vh;overflow:auto}
+.meeting-focus.is-empty{padding:16px 28px}.meeting-focus.is-empty p{margin:0;color:var(--muted);font-size:14px}
+.meeting-focus-kind{display:flex;align-items:center;gap:8px;font-size:13px;color:#4c5870;font-weight:600}.meeting-focus-kind .lobby-mark{width:24px;height:24px}.meeting-focus-kind span{font-weight:400;color:var(--muted)}
+.meeting-focus h3{margin:0;font-size:20px;line-height:1.45;letter-spacing:-.3px;max-width:760px}
+.meeting-focus-field{display:grid;gap:6px;font-size:13px;font-weight:600;color:#4c5870;max-width:760px}.meeting-focus-field textarea{font-size:15px;line-height:1.55;padding:10px 12px;font-weight:400}
+.meeting-focus-reason{max-width:760px}.meeting-focus-reason summary{cursor:pointer;font-size:13px;color:#4c5870}.meeting-focus-reason textarea{width:100%;margin-top:6px}
+.meeting-focus .work-actions{margin-top:2px}.meeting-focus .meeting-ai-from{margin:0;font-size:12px!important}
+/* 시작하기 on a new project's 논의 (2026-11-20): one line on what the service does, then three steps with one button each. */
+.lobby-start{margin:0 0 22px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.lobby-start-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
+.lobby-start ol{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.lobby-start li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lobby-start li strong{display:block;font-size:15px;font-weight:600}.lobby-start li p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.start-step-mark{width:26px;height:26px;border-radius:50%;border:2px solid #9aa3b5;display:grid;place-items:center;font-size:12px;font-weight:700;color:#4c5870}
+.lobby-start li.is-done .start-step-mark{background:#15803d;border-color:#15803d;color:#fff}.lobby-start li.is-done .start-step-mark .icon{width:15px;height:15px}.lobby-start li.is-done strong{color:var(--muted);text-decoration:line-through;text-decoration-color:#c3c9d6}
+.lobby-start .button,.lobby-start button{white-space:nowrap;margin:0;width:auto}.lobby-start a.button{display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:#25304a;text-decoration:none;font-size:14px;background:#fff}
+@media(max-width:640px){.lobby-start li{grid-template-columns:28px minmax(0,1fr)}.lobby-start li>a,.lobby-start li>button{grid-column:2;justify-self:start}}
+/* First screen: how the service is used, in four steps (2026-11-20). */
+.welcome-loop{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:980px}
+.welcome-loop li{position:relative;border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px;background:#fff}
+.welcome-loop li+li::before{content:'';position:absolute;left:-12px;top:34px;width:12px;border-top:2px solid #c3c9d6}
+.welcome-loop-mark{width:36px;height:36px;border-radius:10px;background:#eef1fc;color:#5367df;display:grid;place-items:center;margin-bottom:10px}.welcome-loop-mark .icon{width:20px;height:20px}
+.welcome-loop small{position:absolute;top:16px;right:16px;font-size:12px;color:var(--muted);font-weight:700}
+.welcome-loop strong{display:block;font-size:15px;margin-bottom:4px}.welcome-loop p{margin:0;font-size:13px;line-height:1.55;color:#4c5870}
+@media(max-width:760px){.welcome-loop{grid-template-columns:1fr 1fr}.welcome-loop li+li::before{display:none}}
+.ai-setup-steps{list-style:none;counter-reset:s;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ai-setup-steps li{counter-increment:s;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;display:grid;gap:2px}
+.ai-setup-steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:#eef1fc;color:#3346b8;font-size:11px;font-weight:700;display:grid;place-items:center;margin-bottom:4px}
+.ai-setup-steps strong{font-size:14px}.ai-setup-steps span{font-size:12px;color:var(--muted);line-height:1.5}
+.ai-setup-steps li:last-child{border-color:#5367df}
+@media(max-width:760px){.ai-setup-steps{grid-template-columns:1fr}}
+.creation-track.is-two .creation-pill{width:calc((100% - 16px)/2)}.creation-track.is-two .creation-progress{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* AI 도구, one column (2026-11-20): the lead, one copy button, then two folded details. */
+.ai-client-settings.is-single{display:block;max-width:760px;padding:20px 22px}
+.ai-client-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
+.ai-client-settings.is-single .ai-setup-actions{margin:0}
+.ai-client-settings.is-single details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.ai-client-settings.is-single details>summary{cursor:pointer;font-size:14px;color:#4c5870}
+.ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
+.ai-client-settings.is-single .ai-client-manual[open]>summary{margin-bottom:6px}
+.ai-clients{display:flex;flex-wrap:wrap;gap:8px}
+/* Right under 내 AI에게 맡기기 after the copy (2026-11-20): where to paste, where the result comes back. */
+.handoff-note{grid-column:2/-1;margin:6px 0 0;font-size:13px;line-height:1.55;color:#367058}
+.inspector-handoff{margin:2px 0 8px}.inspector-handoff .topic-handoff{padding-left:0}.inspector-handoff .handoff-note{margin:6px 0 0}
+.wrap-more h4{margin:4px 0 4px;font-size:15px}.nodify-form-actions .handoff-note{flex-basis:100%;text-align:right}
+.mcp-project.is-follow .mcp-project-mark{background:#5367df;color:#fff}.mcp-project.is-follow .mcp-project-mark .icon{width:18px;height:18px}
+.mcp-project-text em{font-style:normal;font-size:11px;font-weight:600;color:#3346b8;margin-left:4px}
+.mcp-projects-or{font-size:12px;color:var(--muted);margin:8px 0 0}
 
-.handoff-details{white-space:pre-wrap;overflow-wrap:anywhere}.handoff-review{color:#854900}.github-main h3>.icon{vertical-align:-2px;margin-right:4px}
+.github-main h3>.icon{vertical-align:-2px;margin-right:4px}
+.handoff-details{white-space:pre-wrap;overflow-wrap:anywhere}

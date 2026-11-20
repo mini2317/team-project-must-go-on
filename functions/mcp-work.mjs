@@ -5,8 +5,9 @@
 import {randomBytes} from 'node:crypto';
 import {error,hash,joined,logged,snapshot,activeTarget} from './workspace-common.mjs';
 import {openRebuttals} from './evidence-types.mjs';
-import {decisions,handoffContext} from './mcp-context.mjs';
+import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
+import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 
 export const WORK_ACTIONS=['mcp.tokens','work.decide'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
@@ -55,19 +56,20 @@ export function workSummary(records){
 }
 
 // Stores a work record; 'implements' marks the decision at once (evidence only, the decision itself does not change).
-export async function submitWork(db,projectId,uid,input,{autoClaims=null,grant=null}={}){
-  const ref=db.doc(`tmgo_projects/${projectId}`),handoff=input.handoff;
-  if(handoff!=null&&(!handoff||!str(handoff.topic,200)||!str(handoff.submission,100)||!/^\w[\w-]*$/.test(handoff.submission)||
-    typeof handoff.basis!=='string'||!/^[a-f0-9]{64}$/.test(handoff.basis)||handoff.project!==projectId))
-    error('invalid-argument','get_handoff에서 받은 project, topic, basis와 제출 식별자(submission)를 확인해 주세요.');
-  const record=ref.collection('workRecords').doc(handoff?hash(JSON.stringify([uid,handoff.topic,handoff.submission])).slice(0,24):randomBytes(12).toString('hex'));
+export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
+  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
   if(input.details!=null&&!str(input.details,20000))error('invalid-argument','details는 20,000자 이내로 적어 주세요.');
+  const evidenceOnly=input.evidence_only===true;
+  if(input.evidence_only!=null&&typeof input.evidence_only!=='boolean')error('invalid-argument','evidence_only는 true 또는 false예요.');
+  if(evidenceOnly&&(!str(input.topic,200)||(!input.details&&!artifacts.length)||
+    [input.claims,input.new_judgments,input.audience_questions].some(list=>list!=null&&(!Array.isArray(list)||list.length))))
+    error('invalid-argument','확인 결과에는 안건과 결과 설명 또는 링크를 넣어 주세요. 결정 변경은 별도로 제안하세요.');
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!handoff&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
+  if(!evidenceOnly&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
@@ -75,22 +77,11 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,grant=n
   const now=Date.now();
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
-    if(grant&&!project.mcpTokens?.[grant])error('permission-denied','연결이 끊겼어요. 다시 연결해 주세요.');
-    const current=decisions(project);
-    const items=workItems(claimInput,current);
-    if(handoff){
-      if(items.length||(input.details?.length||0)>4000||(!input.details&&!artifacts.length))error('invalid-argument','인계 결과에는 근거(4,000자 이내)나 링크를 넣어 주세요. 결정 변경 제안은 따로 제출해 주세요.');
-      if(artifacts.some(a=>!/^https?:\/\//i.test(typeof a==='string'?a:a.url)))error('invalid-argument','인계 링크는 http 또는 https 주소로 넣어 주세요.');
-      const prior=(await tx.get(record)).data();
-      if(prior){
-        if(prior.handoff?.basis!==handoff.basis||prior.summary!==input.summary.trim()||prior.details!==(input.details||'')||
-          JSON.stringify(prior.artifacts.map(a=>a.url))!==JSON.stringify(artifacts.map(a=>typeof a==='string'?a:a.url)))
-          error('already-exists','같은 제출 식별자로 다른 결과를 올릴 수 없어요.');
-        return {workId:record.id,items:[]};
-      }
-      if(!handoffContext(project,handoff.topic,current))error('not-found','프로젝트에서 이 안건을 찾지 못했어요.');
-    }
-    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',...(handoff?{handoff:{topic:handoff.topic,basis:handoff.basis}}:{}),artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now};
+    const items=workItems(claimInput,decisions(project));
+    // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
+    if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
+    let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
+    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now,...(input.topic?{topic:input.topic}:{}),...(Object.keys(basis).length?{basis}:{})};
     const marks={...project.mapImplemented};
     items.forEach((it,index)=>{if(it.relation==='implements')marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     tx.set(record,doc);
@@ -113,6 +104,13 @@ export async function workAction(action,input,{db,uid}){
       await ref.update({[`mcpTokens.${id}`]:{uid,label:input.label.trim(),write:input.write!==false,createdAt:now,hash:h}});
       return {token,id};
     }
+    // A person's own connection (u:{grant}) lives in their private registry; cutting it ends it everywhere.
+    if(input.op==='revoke'&&typeof input.id==='string'&&input.id.startsWith('u:')){const grant=input.id.slice(2),t=project.mcpTokens?.[input.id],owner=t?.uid||uid;
+      if(owner!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
+      const pref=db.doc(`tmgo_private/${owner}`),e=((await pref.get()).data()?.mcpTokens||{})[grant];
+      if(e?.hash){const r=(await db.doc(`tmgo_mcp_tokens/${e.hash}`).get()).data();await db.doc(`tmgo_mcp_tokens/${e.hash}`).delete();if(r?.access)await db.doc(`tmgo_mcp_tokens/${r.access}`).delete();}
+      const {FieldValue}=await import('firebase-admin/firestore');await pref.set({mcpTokens:{[grant]:FieldValue.delete()}},{merge:true});
+      if(t){const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});}return {ok:true};}
     if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t||t.uid!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
       await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});return {ok:true};}
     error('invalid-argument','연결 동작을 확인해 주세요.');
@@ -154,19 +152,17 @@ export async function workAction(action,input,{db,uid}){
   error('invalid-argument','지원하지 않는 요청입니다.');
 }
 
+// A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
+const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
+
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).
-export async function workView(db,id,project,uid){
+export async function workView(db,id,project,uid,own={}){
   const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
-  const basis=new Map();
-  if(records.some(r=>r.handoff)){
-    const all=decisions(project);
-    for(const r of records)if(r.handoff){
-      if(!basis.has(r.handoff.topic))basis.set(r.handoff.topic,handoffContext(project,r.handoff.topic,all)?.basis);
-      r.handoff={...r.handoff,needsReview:r.handoff.basis!==basis.get(r.handoff.topic)};
-    }
-  }
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth})),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  // A result whose basis decision changed since it was made is flagged for a second look (only that result).
+  const titles=new Map(topics(project).map(c=>[c.id,c.title]));
+  for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),me:Object.keys(own.mcpTokens||{}).length>0,tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>connection(tid,t)),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }
