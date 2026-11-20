@@ -438,7 +438,7 @@ async function executeWorkspace(request,db,services={}) {
       const node={role:card.role,content:input.text.trim(),from:card.targetId?[card.targetId]:[],to:[],by:uid,createdAt:now,topic:card.id,...(meetingId?{meetingId}:{})};
       const evidence=Object.fromEntries(prepared.map(r=>{const text=String(r.summary||'').trim().slice(0,2000)||'준비 자료';
         const urls=[...new Set([...(r.artifacts||[]).map(a=>a?.url),...(r.pages||[]).flatMap(p=>p.sources||[])].filter(u=>typeof u==='string'&&/^https?:\/\//.test(u)&&u.length<=2000))].slice(0,10);
-        const body=String(r.details||'').trim().slice(0,2000),blocks=[...(body?[{kind:'text',text:body}]:[]),...(r.files||[]).map(f=>({kind:'file',file:f})),...urls.map(url=>({kind:'link',url}))];
+        const body=String(r.details||'').trim().slice(0,4000),blocks=[...(body?[{kind:'quote',quote:body,source:r.human?'팀원이 준비한 글':r.research?'자료조사':'AI 준비 자료'}]:[]),...(r.files||[]).map(f=>({kind:'file',file:f})),...urls.map(url=>({kind:'link',url}))];
         return ['added:'+randomBytes(12).toString('hex'),{role:'evidence',content:text,material:{text,blocks},from:[],to:[nodeId],by:uid,createdAt:now,work:r.id,topic:card.id}];}));
       const update={mapNodes:{...project.mapNodes,[nodeId]:node,...evidence},mapRevision:(project.mapRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'node.add',mode:'decide',after:[{id:nodeId,label:card.role,content:node.content.slice(0,120)}]})};
       tx.update(ref,update);return {map:mapState({...project,...update}),nodeId};
