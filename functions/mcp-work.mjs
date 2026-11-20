@@ -10,7 +10,7 @@ import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 
-export const WORK_ACTIONS=['mcp.tokens','work.decide','topics.mark','topics.prepare'];
+export const WORK_ACTIONS=['mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -129,6 +129,27 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   });
 }
 
+export function researchRequests(project,uid){
+  return Object.entries(project.prepResearch||{}).filter(([,r])=>r.uid===uid).map(([id,{topic,question}])=>({id,topic,question}));
+}
+
+export async function submitResearch(db,projectId,uid,input,agent){
+  const urls=input.sources,validUrl=url=>typeof url==='string'&&url.length<=500&&URL.canParse(url)&&/^https?:\/\//i.test(url);
+  if(typeof input.request!=='string'||!(/^[a-f0-9]{24}$/).test(input.request)||!str(input.summary,120)||!str(input.details,20000)
+    ||!Array.isArray(urls)||urls.length>10||urls.some(url=>!validUrl(url)))error('invalid-argument','요청 ID, 제목, 조사 내용과 출처 주소를 확인해 주세요.');
+  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(input.request),now=Date.now();
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();joined(project,uid);
+    const pending={...project.prepResearch},request=pending[input.request];
+    if(request?.uid!==uid)error('failed-precondition','진행 중인 내 조사 요청을 찾지 못했어요.');
+    delete pending[input.request];
+    const doc={by:uid,agent:agent||'AI',research:true,summary:input.summary.trim(),details:input.details.trim(),artifacts:[...new Set(urls)].map(url=>({url})),items:[],topic:request.topic,createdAt:now};
+    tx.set(record,doc);
+    tx.update(ref,{prepResearch:pending,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'topic.prepare',workId:record.id,summary:doc.summary})});
+    return record.id;
+  });
+}
+
 // The team's choice on one proposal, in the service. adopt applies it to the map (new node, rewrite or rebuttal); discuss
 // opens a follow-up on the decision for the next meeting; exclude closes it. The decision before a rewrite stays in the map log.
 export async function workAction(action,input,{db,uid}){
@@ -153,6 +174,23 @@ export async function workAction(action,input,{db,uid}){
     if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t||t.uid!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
       await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});return {ok:true};}
     error('invalid-argument','연결 동작을 확인해 주세요.');
+  }
+  if(action==='topics.research'){
+    const ownRef=db.doc(`tmgo_private/${uid}`);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      const own=(await tx.get(ownRef)).data();
+      if(!mineConnections(project,uid,own).some(t=>t.write&&t.lastUsedAt))error('failed-precondition','팀플을 읽고 작업을 올릴 수 있는 AI를 먼저 연결해 주세요.');
+      const topic=input.topicId,card=topic==='pick-solution'?{title:'지금 팀이 검토 중인 해결법들은 어떤 차이와 제약이 있나요?'}:topics(project).find(c=>c.id===topic);
+      if(!card||!project.prepTopics?.[topic])error('failed-precondition','이 안건은 지금 조사할 수 없어요.');
+      const requests=researchRequests(project,uid);
+      if(requests.some(r=>r.topic===topic))return {research:requests};
+      if(requests.length>=10||Object.keys(project.prepResearch||{}).length>=80)error('resource-exhausted','기존 조사 요청의 결과를 받은 뒤 다시 요청해 주세요.');
+      const id=randomBytes(12).toString('hex'),question=card.question||card.title;
+      const updated={...project,prepResearch:{...project.prepResearch,[id]:{uid,topic,question}}};
+      tx.update(ref,{prepResearch:updated.prepResearch});
+      return {research:researchRequests(updated,uid)};
+    });
   }
   // 준비할 안건 (2026-11-20, user: "회의 준비할 안건은 ... 표같은 걸로 구분을 지어서 확실히 준비를 하라고 ... 직접 적건 문서를 올리건 AI한테
   // 던져보건"). Marking a topic puts it in the 준비할 안건 table; a person's own preparation (text, a file, or both) is kept like an
@@ -223,6 +261,11 @@ export async function workAction(action,input,{db,uid}){
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
 const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
 
+function mineConnections(project,uid,own={}){
+  return [...Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow),
+    ...Object.entries(own?.mcpTokens||{}).map(([id,t])=>['u:'+id,t])].map(([id,t])=>connection(id,t));
+}
+
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).
 export async function workView(db,id,project,uid,own={}){
   const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
@@ -232,5 +275,5 @@ export async function workView(db,id,project,uid,own={}){
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),me:Object.keys(own.mcpTokens||{}).length>0,tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>connection(tid,t)),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

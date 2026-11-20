@@ -1817,10 +1817,12 @@ test('other AI tools copy the server address first and receive a one-time author
  assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/);
 });
 test('GitHub Copilot is an AI tool and issues a read-only token there',async()=>{
- const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
+ const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
  await f.click('project-tab','ai');await f.click('ai-client',undefined,'copilot');
  assert.match(f.app.innerHTML,/GitHub에서 이슈를 맡는 Copilot 연결/);
  assert.match(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
+ assert.match(f.app.innerHTML,/data-id="copilot"[^>]*>[^]*?ai-verified[^]*?연결 프롬프트 복사/);
+ assert.doesNotMatch(f.app.innerHTML,/data-id="codex"[^>]*>[^<]*<span>Codex<\/span><span class="ai-verified"/);
  assert.doesNotMatch(f.app.innerHTML,/name="write"|submit_work/);
  await f.submitProject('mcp-token-create',{label:'GitHub Copilot'});
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.write,false);
@@ -1840,7 +1842,7 @@ test('GitHub setup leads with merged PRs, distinguishes credential issuance and 
  assert.equal((f.app.innerHTML.match(/class="copy-field ai-manual-value"><code>mkdir -p/g)||[]).length,3);
  assert.doesNotMatch(f.app.innerHTML,/<details class="ai-shell">/);
  assert.doesNotMatch(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
- assert.match(f.app.innerHTML,/data-client="copilot"/);
+ assert.doesNotMatch(f.app.innerHTML,/data-client="copilot"|GitHub Copilot 연결은 AI 도구에서 보기/);
  assert.match(f.app.innerHTML,/data-token="read"/);assert.match(f.app.innerHTML,/data-token="write"/);
  await f.click('github-hook',undefined,undefined,{op:'create'});
  assert.match(f.app.innerHTML,/Payload URL[\s\S]*https:\/\/example.test\/hook[\s\S]*Secret[\s\S]*fixture-only/);
@@ -1937,15 +1939,30 @@ test('a topic\'s preparation can go to an AI (the team decides); a decided node 
  assert.doesNotMatch(prep(),/기능 확인하기/,'only marked topics are in the prep group');
  assert.match(f.app.innerHTML,/data-workspace-action="topic-mark" data-id="verify:added:x" data-on="1"/,'the others can be marked');
  await f.click('prep-write',undefined,'main:problem-definition');
- assert.match(prep(),/data-handoff="prep" data-value="팀플 안건 「문제정의」의 회의 준비를 해 줘\.[^"]*결정은 팀이 하니 직접 정하지 말고/);
- assert.match(prep(),/data-prep-file="main:problem-definition"/);
- assert.match(prep(),/준비 목록에서 빼기/);
+ assert.match(f.app.innerHTML,/class="prep-document"[^]*<textarea data-prep-write rows="12"/);
+ assert.match(f.app.innerHTML,/data-prep-file="main:problem-definition"/);
+ assert.match(f.app.innerHTML,/준비 목록에서 빼기/);
+ assert.doesNotMatch(f.app.innerHTML,/data-handoff="prep"|data-workspace-action="prep-research"/);
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');await g.click('meeting-ai',undefined,'topic:main:problem-definition');
  const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/class="prep-card"[^]*결과 a/,'what an AI prepared shows in the open topic');assert.match(box,/class="prep-card is-stale"[^]*결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.match(box,/<details class="meeting-focus-manual"><summary>직접 적어서 정하기/,'typing by hand is folded away');
  await g.click('project-tab','ai');assert.match(g.app.innerHTML,/안건 문제정의/);assert.match(g.app.innerHTML,/이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요/);
  await f.click('project-tab','ideas');await f.click('graph-node',undefined,'added:x');assert.match(f.app.innerHTML,/data-handoff="decision" data-value="팀이 정한 결정 \[added:x\] 「소리로 알린다」대로 작업해 줘\. tmgo의 get_context로[^"]*implements \[added:x\]/,'a decided node is what goes to an AI');
  await f.click('project-tab','ai');assert.match(f.app.innerHTML,/<h4>결과 a 「소리로 알린다」 \[added:none\]<\/h4>/,'people read a cited decision by its title; unknown ids stay as written');
+});
+
+test('a verified writable AI receives research without a clipboard handoff',async()=>{
+ const topic='main:problem-definition',opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],prepTopics:{[topic]:{by:'owner'}},work:{records:[],tokens:[{label:'Codex',write:true,lastUsedAt:1}]}};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true,call:(action,input)=>{
+   assert.equal(action,'topics.research');assert.equal(input.topicId,topic);
+   return {research:[{id:'request',topic}]};
+ }});
+ await f.click('project-tab','sessions');await f.click('prep-write',undefined,topic);
+ assert.match(f.app.innerHTML,/내 AI에 자료조사 맡기기/);
+ await f.click('prep-research',undefined,topic);
+ assert.deepEqual(f.calls.slice(-1),['topics.research']);
+ await f.click('prep-write',undefined,'');
+ assert.match(f.app.innerHTML,/AI가 조사 요청을 가져가면 시작돼요/);
 });
 
 test('원문 보기 opens the record a map node came from at its place, reading only',async()=>{
