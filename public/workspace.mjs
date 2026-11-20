@@ -1159,6 +1159,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       }).join('')}</ul>
     </section>`;
   }
+  // Pages have no title field (2026-11-20, user: "페이지 제목까진 필요없었는데"); a page is named 페이지 n, AI pages keep theirs.
+  const focusPrepWriter=()=>{const area=app.querySelector('textarea[data-prep-write]');(area?.documentWriter||area)?.focus?.();};
   const prepDraft=id=>prepDrafts[id]||={index:0,pages:[{title:'',text:''}]};
   function renderPrepDocument(c,topics){
     const id=esc(c.id),question=t(c.question||c.title),draft=prepDraft(c.id),page=draft.pages[draft.index];
@@ -1179,16 +1181,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         <div class="prep-document-kind">${topicMark(c)}<span>${esc(t(c.title))}</span></div>
         <h2 id="prep-document-title">${esc(question)}</h2>
         ${c.source?`<p class="prep-document-context">${esc(nodeTitle(c.source))}</p>`:''}
+        <p class="prep-document-status workspace-status" data-workspace-status role="status" ${queued?'':'hidden'}>${queued?t('AI가 조사 요청을 가져가면 시작돼요.'):''}</p>
+<div class="prep-document-row">
+        <div class="prep-page-tabs" role="group" aria-label="${t('작성 중인 페이지')}">${draft.pages.map((p,i)=>`<button type="button" data-workspace-action="prep-page" data-page="${i}" aria-pressed="${i===draft.index}">${esc(p.title||t('페이지 {n}',{n:i+1}))}</button>`).join('')}
+          <button type="button" class="text prep-page-add" data-workspace-action="prep-page-add" ${draft.pages.length>=12?'disabled':''}>${icon('plus')}${t('페이지 추가')}</button>
+        </div>
         <div class="prep-document-tools">
           <label class="button">${icon('file')}${t('파일 올리기')}<input type="file" class="sr-only" data-prep-file="${id}"></label>
           ${canResearch?`<button type="button" data-workspace-action="prep-research" data-id="${id}" ${queued?'disabled':''}>${icon('spark')}${t(queued?'자료조사 요청됨':'내 AI에 자료조사 맡기기')}</button>`:''}
           ${results.some(r=>r.research)?`<a href="#prep-research-results">${t('조사 결과 보기')}</a>`:''}
         </div>
-        <p class="prep-document-status workspace-status" data-workspace-status role="status" ${queued?'':'hidden'}>${queued?t('AI가 조사 요청을 가져가면 시작돼요.'):''}</p>
-        <div class="prep-page-tabs" role="group" aria-label="${t('작성 중인 페이지')}">${draft.pages.map((p,i)=>`<button type="button" data-workspace-action="prep-page" data-page="${i}" aria-pressed="${i===draft.index}">${esc(p.title||t('페이지 {n}',{n:i+1}))}</button>`).join('')}
-          <button type="button" class="text prep-page-add" data-workspace-action="prep-page-add" ${draft.pages.length>=12?'disabled':''}>${icon('plus')}${t('페이지 추가')}</button>
         </div>
-        <input type="text" data-prep-title maxlength="120" value="${esc(page.title)}" aria-label="${t('페이지 제목')}" placeholder="${t('페이지 제목')}">
         <textarea data-prep-write rows="12" maxlength="20000" aria-label="${t('회의에서 함께 볼 내용')}" placeholder="${t('글을 쓰거나 /로 블록을 골라요.')}">${esc(page.text)}</textarea>
         ${results.length?`<section class="prep-research-results" id="prep-research-results" tabindex="-1"><h3>${t('올라온 자료')}</h3>${results.map(rec=>prepCard(rec)).join('')}</section>`:''}
       </div></div></section>`;
@@ -1638,7 +1641,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
           opening.prepTopics=result.prepTopics;
         }catch(error){if(version===epoch)message(errorText(error));return;}finally{busy=false;}
       }
-      prepWriting=id;renderProject();app.querySelector('#prep-document-title')?.scrollIntoView?.({block:'nearest'});app.querySelector('[data-prep-title]')?.focus();return;
+      prepWriting=id;renderProject();app.querySelector('#prep-document-title')?.scrollIntoView?.({block:'nearest'});focusPrepWriter();return;
     }
     if(action==='prep-page'||action==='prep-page-add'){
       if(busy||!prepWriting)return;
@@ -1647,7 +1650,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         if(draft.pages.length>=12)return;
         draft.pages.push({title:'',text:''});draft.index=draft.pages.length-1;
       }else if(draft.pages[Number(button.dataset.page)])draft.index=Number(button.dataset.page);
-      renderProject();app.querySelector('[data-prep-title]')?.focus();return;
+      renderProject();focusPrepWriter();return;
     }
     if(action==='prep-read-page'){
       const id=button.dataset.id,index=Number(button.dataset.page);
@@ -1665,14 +1668,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
     if(action==='prep-save'){
       if(busy)return;
-      const area=app.querySelector('textarea[data-prep-write]'),title=app.querySelector('[data-prep-title]'),id=button.dataset.id;
+      const area=app.querySelector('textarea[data-prep-write]'),id=button.dataset.id;
       const pages=prepDraft(id).pages.filter(p=>p.title.trim()||p.text.trim());
       if(!pages.length){message(t('준비한 글을 적거나 파일을 올려 주세요.'));area?.documentWriter?.focus();return;}
       if(pages.some(p=>p.text.length>20000)||pages.reduce((n,p)=>n+p.text.length,0)>40000){message(t('한 페이지는 20,000자, 전체 본문은 40,000자까지예요.'));return;}
-      const version=epoch;busy=true;button.disabled=true;area.readOnly=true;title.readOnly=true;
+      const version=epoch;busy=true;button.disabled=true;area.readOnly=true;
       try{await call('topics.prepare',{projectId:project.id,topicId:id,pages});}
       catch(error){if(version===epoch)message(errorText(error));return;}
-      finally{busy=false;button.disabled=false;area.readOnly=false;title.readOnly=false;}
+      finally{busy=false;button.disabled=false;area.readOnly=false;}
       if(version===epoch){delete prepDrafts[id];prepWriting=null;await refresh();}
       return;
     }
