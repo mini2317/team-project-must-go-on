@@ -23,7 +23,7 @@ test('the context an AI reads holds only decisions that stand, by 해결법 and 
   const p=project(),ds=decisions(p);
   assert.deepEqual(ds.map(d=>[d.id,d.kind,d.solution]).sort(),[['added:f','feature','added:s'],['added:s','solution','added:s'],['added:t','technology','added:s']]);
   const md=contextMarkdown(p);
-  assert.match(md,/## 해결법 \[added:s\] 음성으로 주문하는 앱/);assert.match(md,/- \[added:t\] Whisper로 받아쓴다/);assert.doesNotMatch(md,/진동 알림/,'a left-out alternative is not a decision');
+  assert.match(md,/## 해결법 \[added:s\] 음성으로 주문하는 앱/);assert.match(md,/- \[added:t\] Whisper로 받아쓴다/);assert.doesNotMatch(md.split('## 버리거나')[0],/진동 알림/,'a left-out alternative is not a decision');
   assert.doesNotMatch(contextMarkdown(p,{kinds:['기능']}),/Whisper/);
   assert.equal(findDecisions(p,'받아쓰기 Whisper')[0].id,'added:t');
   assert.equal(explainDecision(p,'added:t').solution,'added:s');assert.equal(explainDecision(p,'nope'),null);
@@ -388,4 +388,11 @@ test('the context carries why: reason nodes, the reason a meeting wrote, and att
   assert.match(md,/- \[added:t\] Whisper로 받아쓴다\n  - 반박 자료: 소음 매장 인식률 낮음/);
   assert.equal(md.match(/\[added:i\]/g).length,1,'a reason is shown once, under what it backs');
   assert.deepEqual(decisions(p).find(d=>d.id==='added:p').reasons,['added:i']);
+});
+
+test('the context lists what the team dropped or kept as an alternative, apart from the decisions',()=>{
+  const md=contextMarkdown(project());
+  assert.match(md,/## 버리거나 대안으로 둔 것[^\n]*\n- \[added:x\] \(기능, 뺌\) 진동 알림/);
+  assert.doesNotMatch(md.split('## 버리거나')[0],/진동 알림/,'a dropped option is not shown as a decision');
+  assert.equal(contextMarkdown(project(),{solution:'added:s'}).includes('버리거나'),false,'narrowed to one 해결법, the list stays out');
 });

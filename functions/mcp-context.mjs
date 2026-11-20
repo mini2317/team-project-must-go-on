@@ -27,6 +27,15 @@ export function decisions(project){
     reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n)}));
 }
 
+// Options the team set aside (wiki/pivot-record-driven-context.md: "버린 대안"): judgments a meeting rejected or kept as an
+// alternative, and 해결법 left out among alternatives. Only the option itself, not what hangs under it. An agent reads these
+// so it does not bring a dropped option back as if new.
+export function droppedOptions(project){
+  const graph=projectGraph(project),excluded=new Set(Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId));
+  return graph.nodes.filter(n=>!n.temporary&&typeof n.content==='string'&&n.content.trim()&&(excluded.has(n.id)||['rejected','alternative'].includes(n.decision?.status)))
+    .map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).replace(/\s+/g,' ').trim().slice(0,200),status:n.decision?.status==='alternative'?'alternative':'dropped',reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,200)})).slice(0,20);
+}
+
 // Open questions on the map that an AI should not treat as settled.
 export function openItems(project){
   const rebut=Object.entries(project.mapRebuttals||{}).filter(([,r])=>r.outcome==='discuss').map(([id,r])=>({id,nodeId:r.nodeId,question:r.question}));
@@ -53,6 +62,7 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
     for(const k of kindsHere)out.push(`### ${label(k)}`,...inside.filter(d=>d.kind===k).map(line));
     if(!inside.length)out.push('(아직 정한 것 없음)');out.push('');}
   if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&!nested.has(d.id)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
+  if(!solution){const dropped=droppedOptions(project);if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다. 다시 꺼내려면 claims로 제안)',...dropped.map(d=>`- [${d.id}] (${d.label}, ${d.status==='alternative'?'대안으로 둠':'뺌'}) ${d.text}${d.reason?`\n  - 이유: ${d.reason}`:''}`),'');}
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add
   // audience_questions with submit_work when it sees a question missing; it does not have to.
