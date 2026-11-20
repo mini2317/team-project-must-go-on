@@ -493,15 +493,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     };
     const prompt=prompts[aiClient].join('\n\n');
     const tools=Object.entries(aiClients).map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${aiClient===id}">${clientIcon(id)}<span>${t(name)}</span></button>`).join('');
-    return `<header class="ai-setup-title"><h2>${t('AI 도구 연결')}</h2><p>${t('팀원이 쓰는 Claude Code나 Codex가 팀이 정한 것을 읽고 일해요. 가져온 결과는 회의에서 채택하거나 빼요.')}</p><ol class="ai-setup-steps"><li><strong>${t('도구 고르기')}</strong><span>${t('아래에서 쓰는 AI를 골라요.')}</span></li><li><strong>${t('프롬프트 붙여 넣기')}</strong><span>${t('복사해서 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 설정해요.')}</span></li><li><strong>${t('로그인하고 프로젝트 고르기')}</strong><span>${t('이것만 직접 해요. 브라우저가 열리면 이 프로젝트를 골라요.')}</span></li></ol></header>
+    // One column, one action (2026-11-20, user: "정신없는데"): pick the tool, copy one prompt; the manual setup folds away
+    // (open for 다른 AI 도구, which needs a token).
+    return `<header class="ai-setup-title"><h2>${t('AI 도구 연결')}</h2><p>${t('팀원이 쓰는 Claude Code나 Codex가 팀이 정한 것을 읽고 일해요. 가져온 결과는 회의에서 채택하거나 빼요.')}</p></header>
       <div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
-      <div class="ai-client-settings"><div class="ai-client-intro"><h3>${clientIcon(aiClient)}${t(aiClients[aiClient])}</h3>
-        <p>${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으세요.')}</p>
-        <p>${t('도구가 로그인을 물으면 브라우저에서 이 프로젝트를 고르세요.')}</p>
+      <div class="ai-client-settings is-single">
+        <p class="ai-client-lead">${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 알아서 설정해요. 로그인을 물으면 브라우저에서 이 프로젝트만 고르면 돼요.')}</p>
         <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompt,true)}</div>
-        <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details></div>
-        <div class="ai-client-manual"><h3>${t('직접 설정')}</h3>
-          ${manual[aiClient]}${aiClient==='other'?toolToken:''}</div>
+        <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details>
+        <details class="ai-client-manual"${aiClient==='other'?' open':''}><summary>${t('직접 설정하기')}</summary>${manual[aiClient]}${aiClient==='other'?toolToken:''}</details>
       </div>${tokenList}`;
   }
   function renderTeam(){

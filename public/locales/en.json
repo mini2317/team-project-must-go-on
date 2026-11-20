@@ -2530,5 +2530,7 @@
   "복사해서 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 설정해요.": "Copy it into an AI chat opened in the team repository and the AI sets things up.",
   "로그인하고 프로젝트 고르기": "Sign in and pick the project",
   "이것만 직접 해요. 브라우저가 열리면 이 프로젝트를 골라요.": "This is the only part you do yourself. When the browser opens, pick this project.",
-  "도구가 로그인을 물으면 브라우저에서 이 프로젝트를 고르세요.": "When the tool asks you to sign in, pick this project in the browser."
+  "도구가 로그인을 물으면 브라우저에서 이 프로젝트를 고르세요.": "When the tool asks you to sign in, pick this project in the browser.",
+  "프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 알아서 설정해요. 로그인을 물으면 브라우저에서 이 프로젝트만 고르면 돼요.": "Copy the prompt into an AI chat opened in the team repository and the AI sets everything up. When it asks you to sign in, just pick this project in the browser.",
+  "직접 설정하기": "Set up manually"
 }
