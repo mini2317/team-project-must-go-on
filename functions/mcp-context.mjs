@@ -8,6 +8,11 @@ import {projectGraph} from './workspace-common.mjs';
 const roleOf=n=>n.span?.label||n.role;
 const label=r=>NODE_TYPES.nodes[r]?.label||r;
 const PROJECT=['problem','audience','difference','effect','feasibility'];
+// Why a decision holds (wiki/pivot-record-driven-context.md: "이유, 근거 … AI 맥락에도 넣기"): reason nodes that back it
+// (해결이 필요한 이유, 실제 문제인 이유), the reason written when a meeting decided it, and the materials attached with what
+// each is used to say. Shown under the decision, so an agent reads the why with the what.
+const REASONS=['importance','reality'];
+const evidenceOf=n=>(n.evidence||[]).slice(0,5).map(e=>({text:String(e.usage||e.material?.text||'').replace(/\s+/g,' ').trim().slice(0,200),url:(e.material?.blocks||[]).find(b=>/^https?:\/\//.test(b.url||''))?.url||'',against:e.material?.category?.kind==='limitation'})).filter(e=>e.text||e.url);
 
 export function decisions(project){
   const graph=projectGraph(project),edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary);
@@ -17,7 +22,9 @@ export function decisions(project){
   const byId=new Map(nodes.map(n=>[n.id,n])),up=id=>edges.find(e=>e.to===id&&byId.has(e.from))?.from;
   const solutionOf=id=>{const seen=new Set();for(let x=up(id);x&&!seen.has(x);x=up(x)){seen.add(x);if(roleOf(byId.get(x))==='solution')return x;}return null;};
   const implemented=project.mapImplemented||{};
-  return nodes.map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).trim(),parent:up(n.id)||null,solution:roleOf(n)==='solution'?n.id:solutionOf(n.id),implemented:(implemented[n.id]||[]).length}));
+  const reasonsOf=id=>edges.filter(e=>e.to===id&&byId.has(e.from)&&REASONS.includes(roleOf(byId.get(e.from)))).map(e=>e.from);
+  return nodes.map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).trim(),parent:up(n.id)||null,solution:roleOf(n)==='solution'?n.id:solutionOf(n.id),implemented:(implemented[n.id]||[]).length,
+    reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n)}));
 }
 
 // Open questions on the map that an AI should not treat as settled.
@@ -29,7 +36,10 @@ export function openItems(project){
 // The context as one Markdown document: project columns, then each 해결법 box with its kinds. Filters: one solution, some kinds.
 export function contextMarkdown(project,{solution=null,kinds=null}={}){
   const all=decisions(project),pick=d=>!kinds||kinds.includes(d.kind)||kinds.includes(d.label);
-  const line=d=>`- [${d.id}] ${d.text.replace(/\n+/g,' ')}${d.implemented?` (구현됨 ${d.implemented})`:''}`;
+  const byId=new Map(all.map(d=>[d.id,d])),nested=new Set(all.flatMap(d=>d.reasons));
+  const why=d=>[...d.reasons.map(id=>byId.get(id)).filter(Boolean).map(r=>`  - ${r.label} [${r.id}]: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`  - 정한 이유: ${d.reason}`]:[]),
+    ...d.evidence.map(e=>`  - ${e.against?'반박 자료':'근거'}: ${e.text||e.url}${e.text&&e.url?` (${e.url})`:''}`)];
+  const line=d=>[`- [${d.id}] ${d.text.replace(/\n+/g,' ')}${d.implemented?` (구현됨 ${d.implemented})`:''}`,...why(d)].join('\n');
   const out=[`# ${project.name||'프로젝트'}: 지금 유효한 결정`,'','결정마다 [id]가 있다. 작업을 올릴 때 이 id로 어떤 결정을 다뤘는지 적는다(submit_work).',''];
   // 팀 규칙 (wiki/team-llm-wiki.md ④): the team's own conventions are the part of the schema a team changes. Every agent reads
   // them first, whatever it was asked to narrow to.
@@ -42,7 +52,7 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
     const inside=all.filter(d=>d.solution===s.id&&d.id!==s.id&&d.kind!=='rule'&&pick(d)),kindsHere=[...new Set(inside.map(d=>d.kind))];
     for(const k of kindsHere)out.push(`### ${label(k)}`,...inside.filter(d=>d.kind===k).map(line));
     if(!inside.length)out.push('(아직 정한 것 없음)');out.push('');}
-  if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
+  if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&!nested.has(d.id)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add
   // audience_questions with submit_work when it sees a question missing; it does not have to.
