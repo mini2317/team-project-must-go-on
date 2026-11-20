@@ -1763,7 +1763,7 @@ test('an MCP sign-in request shows the consent page; approving sends the person 
  const rid='d'.repeat(32),seen=[];
  const f=await creationFixture(async input=>{seen.push(input);return input.projectId||input.deny?{redirect:'http://localhost:7777/cb?code=x'}:{client:'Claude Code',redirectHost:'localhost:7777',write:true};},false,undefined,[{id:'p'.repeat(32),name:'음성 주문'}],`?mcp_authorize=${rid}`);
  await new Promise(r=>setImmediate(r));
- assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="p{32}" checked>[^]*<strong>음성 주문<\/strong>/,'one card per project, the first picked');assert.match(f.app.innerHTML,/Claude Code를 팀 프로젝트에 연결할까요/);assert.match(f.app.innerHTML,/mcp-pair-mark is-claude/);assert.match(f.app.innerHTML,/작업 결과를 올려요/);
+ assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="follow" checked>[^]*내가 연 프로젝트 따라가기/,'the person\'s own connection comes first and is picked');assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="p{32}">[^]*<strong>음성 주문<\/strong>/,'one card per project to fix it to one');assert.match(f.app.innerHTML,/Claude Code를 팀 프로젝트에 연결할까요/);assert.match(f.app.innerHTML,/mcp-pair-mark is-claude/);assert.match(f.app.innerHTML,/작업 결과를 올려요/);
  await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'p'.repeat(32),write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
  assert.equal(JSON.stringify(seen.at(-1)),JSON.stringify({requestId:rid,projectId:'p'.repeat(32),write:true}));assert.equal(f.destinations.at(-1),'http://localhost:7777/cb?code=x');
 });
@@ -1823,7 +1823,7 @@ test('GitHub setup leads with merged PRs, distinguishes credential issuance and 
    return input.op==='create'?{url:'https://example.test/hook',secret:'fixture-only'}:{ok:true};
  }});
  await f.click('project-tab','ai');await f.click('ai-panel',undefined,'github');
- assert.match(f.app.innerHTML,/<h3>병합된 PR 기록하기<\/h3>[\s\S]*data-op="create"[\s\S]*<h3>추가로 연결할 기능<\/h3>/);
+ assert.match(f.app.innerHTML,/<h3>PR이 병합되면 결정에 표시하기<\/h3>[\s\S]*data-op="create"[\s\S]*<h3>더 켤 수 있는 것<\/h3>/);
  assert.equal((f.app.innerHTML.match(/<details class="ai-setup-option" name="github-options">/g)||[]).length,4);
  assert.equal((f.app.innerHTML.match(/설정 프롬프트 복사/g)||[]).length,3);
  assert.equal((f.app.innerHTML.match(/class="copy-field ai-manual-value"><code>mkdir -p/g)||[]).length,3);

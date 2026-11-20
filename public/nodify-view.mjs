@@ -10,7 +10,12 @@ const KINDS=[['minutes','회의록'],['chat','채팅 기록'],['summary','AI 요
 // Gemini first and default: the fine-tuned Qwen still returns empty lists (wiki/nodification-pipeline.md).
 // Qwen3.5-4B with the run-3 LoRA adapter (D235); the GPU server takes minutes to wake from zero.
 // Gemini reads the record with the v8d criteria (functions/nodify-v8d.mjs) and is the default since 2026-11-14.
-const ENGINES=[['gemini','기본'],['meetmap','논의 지도']];
+// Who organizes the record (2026-11-20, user: "모델 논의 지도도 빼고 기본값으로 할지, 자기가 연결된 MCP가 있으면 자기 모델로 정리해달라고
+// 할지 정하게 하자"): the system (Gemini), or the person's own connected AI, which gets one line to paste and sends what it finds
+// back as proposals for the team. 논의 지도 (meetmap) is no longer offered; old runs still open.
+const ENGINES=[['gemini','시스템'],['mine','내 AI']];
+// Organizing is finding what the team already decided in the record, not deciding anything new.
+const minePrompt=(text,t)=>t('팀 회의 기록에서 팀이 이미 정한 것만 찾아 tmgo에 올려 줘. 새로 판단하거나 덧붙이지 말고, 기록에 정했다고 적힌 것만 골라 submit_work의 new_judgments(종류와 글)로 올리고 summary는 "회의 기록 정리"로 적어 줘. 정하지 못하고 남은 것은 claims의 questions로 올려 줘.')+'\n\n---\n'+text;
 const STATE_LABEL={'제안':'제안','열림':'다시 이야기할 것','확정':'확정','바뀜':'바뀜','버림':'버림'};
 const PROPOSAL={same:'맵에 같은 내용이 있어요',update:'맵의 내용을 고칠 수도 있어요',drop:'맵에서 뺄 수도 있어요',replace:'맵의 내용을 바꿀 수도 있어요',add:'맵에 새로 넣을 수 있어요','new-type':'맵에 맞는 칸이 아직 없어요'};
 import {restore,TOKEN} from '../functions/anonymize.mjs';
@@ -43,10 +48,10 @@ export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s){s.p
 // a file, the meeting document), at most once every 90 s per project; nothing on a timer, so an idle page wakes nothing.
 const lastWake=new Map();
 const wakeServer=(call,projectId,engine)=>{if(engine!=='qwen'||Date.now()-(lastWake.get(projectId)||0)<90000)return;lastWake.set(projectId,Date.now());call('nodify.wake',{projectId}).catch(()=>{});};
-export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record'}){
+export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record',mine=false}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
-  const s=store.get(projectId)||{kind:'minutes',engine:'gemini',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;
+  const s=store.get(projectId)||{kind:'minutes',engine:'gemini',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;s.mine=mine;if(s.engine==='meetmap'||!mine&&s.engine==='mine')s.engine='gemini';
   // A re-render remounts into a new host; a run that finishes afterwards paints the newest one.
   // stage: the meeting wrap-up shows the record (record) and the 다시 이야기할 것 (follow) as separate steps.
   s.pick=pick;s.stage=stage;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
@@ -76,7 +81,7 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
   host.addEventListener('dragover',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(!box||![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();box.classList.add('is-dropping');},true);
   host.addEventListener('dragleave',e=>{const box=e.target.closest?.('[data-nodify-drop]');if(box&&!box.contains(e.relatedTarget))box.classList.remove('is-dropping');});
   host.addEventListener('drop',e=>{const box=e.target.closest?.('[data-nodify-drop]'),f=e.dataTransfer?.files?.[0];if(!box||!f)return;e.preventDefault();e.stopPropagation();box.classList.remove('is-dropping');void readFile(f);},true);
-  host.addEventListener('input',e=>{if(e.target.name==='nodify-text'){s.text=e.target.value;busyWith();const c=host.querySelector('[data-nodify-count]');if(c)c.textContent=`${s.text.length.toLocaleString()} / 30,000`;}if(e.target.name==='nodify-title')s.title=e.target.value;const go=host.querySelector('[data-nodify="run"]');if(go)go.disabled=s.busy||!s.text.trim();});
+  host.addEventListener('input',e=>{if(e.target.name==='nodify-text'){s.text=e.target.value;busyWith();const c=host.querySelector('[data-nodify-count]');if(c)c.textContent=`${s.text.length.toLocaleString()} / 30,000`;}if(e.target.name==='nodify-title')s.title=e.target.value;const go=host.querySelector('[data-nodify="run"]');if(go)go.disabled=s.busy||!s.text.trim();const mine=host.querySelector('[data-handoff="record"]');if(mine){mine.dataset.value=minePrompt(s.text,t);mine.disabled=!s.text.trim();}});
   host.addEventListener('change',async e=>{
     if(e.target.name==='nodify-kind')s.kind=e.target.value;
     if(e.target.name==='nodify-engine'){s.engine=e.target.value;busyWith();}
@@ -143,7 +148,8 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
     if(a==='more'){s.more=!s.more;render();return;}
     if(a==='notion'){busyWith();s.more=false;render();if(!notionAvailable()){toast(host.ownerDocument,t('설정에서 노션을 먼저 연결해 주세요.'),'empty',icon('info'));return;}
       const page=await pickNotionPage({t,esc,icon});if(!page?.markdown?.trim())return;addText(page.markdown.replace(/\n{3,}/g,'\n\n').trim(),page.title);render();toast(host.ownerDocument,t('노션 글을 가져왔어요.'),'done',icon('check'));return;}
-    if(a==='kind'||a==='engine'){s[a]=b.dataset.id;b.parentElement.querySelectorAll('[role=radio]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);
+    if(a==='engine'){s.engine=b.dataset.id;render();return;}
+    if(a==='kind'){s[a]=b.dataset.id;b.parentElement.querySelectorAll('[role=radio]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));placePills(s.host);
       return;}
     if(a==='focus'){s.host.querySelector(`[data-cloud-node="${CSS.escape(b.dataset.id)}"]`)?.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});}
   });
@@ -167,9 +173,9 @@ function view(s,{t,esc,icon}){
   const toggle=(label,action,items,current)=>`<div class="nodify-row"><span class="nodify-label" id="nodify-${action}">${t(label)}</span><div class="nodify-toggle" role="radiogroup" aria-labelledby="nodify-${action}"><span class="nodify-toggle-pill" aria-hidden="true"></span>${items.map(([id,l])=>`<button type="button" role="radio" aria-checked="${current===id}" data-nodify="${action}" data-id="${id}">${t(l)}</button>`).join('')}</div></div>`;
   const form=`<form class="nodify-form" onsubmit="return false">
     <label class="nodify-field"><span class="nodify-label">${t('제목 (선택)')}</span><input name="nodify-title" maxlength="80" value="${esc(s.title)}" placeholder="${t('예: 10월 11일 주제 회의')}"></label>
-    ${ENGINES.length>1?toggle('모델','engine',ENGINES,s.engine):''}
+    ${s.mine?toggle('정리','engine',ENGINES,s.engine):''}
     <div class="nodify-text" data-nodify-drop><div class="nodify-text-head"><span class="nodify-label">${t('글')}</span><div class="nodify-sources">${s.notes?`<button type="button" class="nodify-source" data-nodify="notes">${icon('edit')} ${t('회의 문서 가져오기')}</button>`:''}<div class="nodify-split"><label class="nodify-source">${icon('file')} ${t('파일 올리기')}<input type="file" name="nodify-file" accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label><button type="button" class="nodify-source nodify-caret" data-nodify="more" aria-haspopup="menu" aria-expanded="${!!s.more}" aria-label="${t('다른 곳에서 가져오기')}">${icon('down')}</button>${s.more?`<div class="nodify-menu" role="menu"><button type="button" role="menuitem" data-nodify="notion">${icon('notion')} ${t('노션에서 가져오기')}</button></div>`:''}</div></div></div><textarea name="nodify-text" rows="12" maxlength="30000" aria-label="${t('글')}" placeholder="${t('회의록, 채팅, AI 요약을 붙여 넣어 주세요.')}">${esc(s.text)}</textarea></div>
-    <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button></div>
+    <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span>${s.mine&&s.engine==='mine'?`<button type="button" class="primary" data-workspace-action="copy-code" data-handoff="record" data-value="${esc(minePrompt(s.text,t))}" ${!s.text.trim()?'disabled':''}>${icon('spark')} ${t('내 AI에게 맡길 글 복사')}</button>`:`<button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):t('정리하기')}</button>`}</div>
     ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
   </form>`;
   if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc,icon})}</div>`;

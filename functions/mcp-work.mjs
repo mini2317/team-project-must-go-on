@@ -99,6 +99,13 @@ export async function workAction(action,input,{db,uid}){
       await ref.update({[`mcpTokens.${id}`]:{uid,label:input.label.trim(),write:input.write!==false,createdAt:now,hash:h}});
       return {token,id};
     }
+    // A person's own connection (u:{grant}) lives in their private registry; cutting it ends it everywhere.
+    if(input.op==='revoke'&&typeof input.id==='string'&&input.id.startsWith('u:')){const grant=input.id.slice(2),t=project.mcpTokens?.[input.id],owner=t?.uid||uid;
+      if(owner!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
+      const pref=db.doc(`tmgo_private/${owner}`),e=((await pref.get()).data()?.mcpTokens||{})[grant];
+      if(e?.hash){const r=(await db.doc(`tmgo_mcp_tokens/${e.hash}`).get()).data();await db.doc(`tmgo_mcp_tokens/${e.hash}`).delete();if(r?.access)await db.doc(`tmgo_mcp_tokens/${r.access}`).delete();}
+      const {FieldValue}=await import('firebase-admin/firestore');await pref.set({mcpTokens:{[grant]:FieldValue.delete()}},{merge:true});
+      if(t){const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});}return {ok:true};}
     if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t||t.uid!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
       await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});return {ok:true};}
     error('invalid-argument','연결 동작을 확인해 주세요.');
@@ -141,10 +148,10 @@ export async function workAction(action,input,{db,uid}){
 }
 
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
-const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,lastUsedAt:t.lastUsedAt||null});
+const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
 
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).
-export async function workView(db,id,project,uid){
+export async function workView(db,id,project,uid,own={}){
   const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
@@ -152,5 +159,5 @@ export async function workView(db,id,project,uid){
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>connection(tid,t)),team:Object.entries(project.mcpTokens||{}).map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),me:Object.keys(own.mcpTokens||{}).length>0,tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>connection(tid,t)),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }
