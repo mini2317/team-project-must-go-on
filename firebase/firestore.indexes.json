@@ -1,5 +1,10 @@
 {
-  "indexes": [],
+  "indexes": [
+    {"collectionGroup": "workRecords", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "handoff.topic", "order": "ASCENDING"},
+      {"fieldPath": "createdAt", "order": "DESCENDING"}
+    ]}
+  ],
   "fieldOverrides": [
     {"collectionGroup": "tmgo_invites", "fieldPath": "cleanupAt", "ttl": true, "indexes": []},
     {"collectionGroup": "tmgo_limits", "fieldPath": "cleanupAt", "ttl": true, "indexes": []}

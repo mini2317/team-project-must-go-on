@@ -3,7 +3,7 @@
 // A decision is a judgment on the idea map that is not a gap, memo or question, not rejected or kept as an alternative, and
 // not left out among alternatives (mapAlternatives exclude, with what hangs under it).
 import {NODE_TYPES} from './project-types.mjs';
-import {projectGraph} from './workspace-common.mjs';
+import {hash,projectGraph} from './workspace-common.mjs';
 
 const roleOf=n=>n.span?.label||n.role;
 const label=r=>NODE_TYPES.nodes[r]?.label||r;
@@ -20,6 +20,17 @@ export function decisions(project){
   return nodes.map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).trim(),parent:up(n.id)||null,solution:roleOf(n)==='solution'?n.id:solutionOf(n.id),implemented:(implemented[n.id]||[]).length}));
 }
 
+// A question or a map decision is the handle both agents use.
+export function handoffContext(project,id,all=decisions(project)){
+  if(typeof id!=='string'||!id||id.length>200)return null;
+  const question=Object.hasOwn(project.mapQuestions||{},id)?project.mapQuestions[id]:null;
+  const target=all.find(d=>d.id===(question?question.targetId:id));
+  if(!question&&!target)return null;
+  const rules=all.filter(d=>d.kind==='rule').map(({id,text})=>({id,text})).sort((a,b)=>a.id.localeCompare(b.id));
+  const topic=question?.question||target.text;
+  const decision=target?{id:target.id,text:target.text}:null;
+  return {topic,decision,rules,basis:hash(JSON.stringify([topic,question?.status||'',decision,rules]))};
+}
 // Open questions on the map that an AI should not treat as settled.
 export function openItems(project){
   const rebut=Object.entries(project.mapRebuttals||{}).filter(([,r])=>r.outcome==='discuss').map(([id,r])=>({id,nodeId:r.nodeId,question:r.question}));

@@ -2878,3 +2878,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-filter-clear{margin-left:auto;font-size:12px}
 .work-body time{cursor:default}
 .ai-tally-filter>span{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;color:#b45309;font-weight:600}.ai-tally-filter>span svg{width:14px;height:14px}
+
+.handoff-details{white-space:pre-wrap;overflow-wrap:anywhere}.handoff-review{color:#854900}.github-main h3>.icon{vertical-align:-2px;margin-right:4px}

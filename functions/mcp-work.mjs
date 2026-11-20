@@ -5,7 +5,7 @@
 import {randomBytes} from 'node:crypto';
 import {error,hash,joined,logged,snapshot,activeTarget} from './workspace-common.mjs';
 import {openRebuttals} from './evidence-types.mjs';
-import {decisions} from './mcp-context.mjs';
+import {decisions,handoffContext} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 
 export const WORK_ACTIONS=['mcp.tokens','work.decide'];
@@ -55,15 +55,19 @@ export function workSummary(records){
 }
 
 // Stores a work record; 'implements' marks the decision at once (evidence only, the decision itself does not change).
-export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
-  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
+export async function submitWork(db,projectId,uid,input,{autoClaims=null,grant=null}={}){
+  const ref=db.doc(`tmgo_projects/${projectId}`),handoff=input.handoff;
+  if(handoff!=null&&(!handoff||!str(handoff.topic,200)||!str(handoff.submission,100)||!/^\w[\w-]*$/.test(handoff.submission)||
+    typeof handoff.basis!=='string'||!/^[a-f0-9]{64}$/.test(handoff.basis)||handoff.project!==projectId))
+    error('invalid-argument','get_handoff에서 받은 project, topic, basis와 제출 식별자(submission)를 확인해 주세요.');
+  const record=ref.collection('workRecords').doc(handoff?hash(JSON.stringify([uid,handoff.topic,handoff.submission])).slice(0,24):randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
   if(input.details!=null&&!str(input.details,20000))error('invalid-argument','details는 20,000자 이내로 적어 주세요.');
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
+  if(!handoff&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
@@ -71,8 +75,22 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null}={}){
   const now=Date.now();
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
-    const items=workItems(claimInput,decisions(project));
-    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now};
+    if(grant&&!project.mcpTokens?.[grant])error('permission-denied','연결이 끊겼어요. 다시 연결해 주세요.');
+    const current=decisions(project);
+    const items=workItems(claimInput,current);
+    if(handoff){
+      if(items.length||(input.details?.length||0)>4000||(!input.details&&!artifacts.length))error('invalid-argument','인계 결과에는 근거(4,000자 이내)나 링크를 넣어 주세요. 결정 변경 제안은 따로 제출해 주세요.');
+      if(artifacts.some(a=>!/^https?:\/\//i.test(typeof a==='string'?a:a.url)))error('invalid-argument','인계 링크는 http 또는 https 주소로 넣어 주세요.');
+      const prior=(await tx.get(record)).data();
+      if(prior){
+        if(prior.handoff?.basis!==handoff.basis||prior.summary!==input.summary.trim()||prior.details!==(input.details||'')||
+          JSON.stringify(prior.artifacts.map(a=>a.url))!==JSON.stringify(artifacts.map(a=>typeof a==='string'?a:a.url)))
+          error('already-exists','같은 제출 식별자로 다른 결과를 올릴 수 없어요.');
+        return {workId:record.id,items:[]};
+      }
+      if(!handoffContext(project,handoff.topic,current))error('not-found','프로젝트에서 이 안건을 찾지 못했어요.');
+    }
+    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',...(handoff?{handoff:{topic:handoff.topic,basis:handoff.basis}}:{}),artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now};
     const marks={...project.mapImplemented};
     items.forEach((it,index)=>{if(it.relation==='implements')marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     tx.set(record,doc);
@@ -142,5 +160,13 @@ export async function workView(db,id,project,uid){
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
+  const basis=new Map();
+  if(records.some(r=>r.handoff)){
+    const all=decisions(project);
+    for(const r of records)if(r.handoff){
+      if(!basis.has(r.handoff.topic))basis.set(r.handoff.topic,handoffContext(project,r.handoff.topic,all)?.basis);
+      r.handoff={...r.handoff,needsReview:r.handoff.basis!==basis.get(r.handoff.topic)};
+    }
+  }
   return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),tokens:Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid).map(([tid,t])=>({id:tid,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth})),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

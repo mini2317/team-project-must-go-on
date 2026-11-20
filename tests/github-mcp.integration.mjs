@@ -25,7 +25,7 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   await call(owner,'meetings.finish',{projectId:id,meetingId:meeting.id,expectedRevision:meeting.revision});
   // The member's AI connects with a token and works the MCP tools.
   const {token}=await call(member,'mcp.tokens',{projectId:id,op:'create',label:'Copilot',write:true});
-  const tools=(await rpc(token,'tools/list')).tools.map(t=>t.name);assert.deepEqual(tools.sort(),['explain','find_decisions','get_context','submit_work']);
+  const tools=(await rpc(token,'tools/list')).tools.map(t=>t.name);assert.deepEqual(tools.sort(),['explain','find_decisions','get_context','get_handoff','submit_work']);
   const context=(await rpc(token,'tools/call',{name:'get_context',arguments:{}})).content[0].text;console.log(context.slice(0,600));
   const ids=[...context.matchAll(/\[([^\]\s]+)\]/g)].map(m=>m[1]),decision=ids.find(x=>x.includes(":problem:"));assert.ok(decision,'context lists decision ids');
   const found=(await rpc(token,'tools/call',{name:'find_decisions',arguments:{query:'주문'}})).content[0].text;assert.match(found,/주문/);
@@ -69,4 +69,35 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.match(readFileSync(work+'/comment.md','utf8'),/AI 작업 탭에 제안으로 올렸어요 \(다룬 결정 1개\)/);
   const rec=(await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.agent==='GitHub 이슈');
   assert.equal(rec.summary,'이슈 #31: 음성 인식이 시끄러운 매장에서 안 된다');assert.equal(rec.items[0].relation,'questions');assert.equal(rec.items[0].status,'open');
+  // Two separately authenticated agents carry the same topic link through a decision change.
+  const second=(await call(owner,'mcp.tokens',{projectId:id,op:'create',label:'Second agent',write:true})).token;
+  const readTopic=async(term,topic=decision,project=id)=>rpc(term,'tools/call',{name:'get_handoff',arguments:{project,topic}});
+  const read=async(term,topic=decision)=>JSON.parse((await readTopic(term,topic)).content[0].text);
+  const start=await read(token),other=await read(second,effect);
+  assert.equal((await readTopic(second,decision,'wrong-project')).isError,true);
+  const handoff=(snapshot,summary,submission)=>({summary,agent:'Related work',details:'결과 근거',artifacts:[pr],
+    handoff:{project:id,topic:snapshot.id,basis:snapshot.basis,submission}});
+  const sendResult=(term,args)=>rpc(term,'tools/call',{name:'submit_work',arguments:args});
+  const first=handoff(start,'첫 AI의 확인 결과','test-first');
+  assert.equal((await sendResult(reader,first)).isError,true);
+  const repeated=await Promise.all([sendResult(token,first),sendResult(token,first)]);
+  assert.equal(repeated[0].content[0].text,repeated[1].content[0].text);
+  assert.equal((await sendResult(token,{...first,summary:'다른 내용'})).isError,true);
+  const next=await read(second);
+  assert.equal(next.results.length,1);
+  assert.equal(next.results[0].summary,'첫 AI의 확인 결과');
+  assert.equal(next.results[0].needsReview,false);
+  const implemented=await sendResult(second,handoff(next,'다음 AI가 이어받은 결과','test-next'));
+  assert.equal(implemented.isError,undefined);
+  await sendResult(second,handoff(other,'별도 안건 결과','test-other'));
+  view=await call(owner,'projects.get',{projectId:id});
+  await call(owner,'map.edit',{projectId:id,nodeId:decision,text:'주문 흐름에서 대기 시간부터 줄인다',expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
+  const after=await read(second);
+  assert.match(after.decision.text,/대기 시간/);
+  assert.equal(after.results.length,2);
+  assert.ok(after.results.every(r=>r.needsReview));
+  assert.equal((await read(second,effect)).results[0].needsReview,false);
+  const updates=(await call(owner,'projects.get',{projectId:id})).opening.work.records.filter(r=>r.handoff);
+  assert.equal(updates.filter(r=>r.handoff.needsReview).length,2);
+
 });
