@@ -156,13 +156,16 @@ export async function workAction(action,input,{db,uid}){
   if(action==='work.decide'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index)||!['adopt','exclude','discuss'].includes(input.choice))error('invalid-argument','작업 제안을 확인해 주세요.');
     if(input.option!=null&&!Number.isSafeInteger(input.option))error('invalid-argument','고른 답을 확인해 주세요.');
+    // Adopting after an edit in the meeting (2026-11-20): the team's wording replaces the AI's; the record keeps both.
+    if(input.text!=null&&(typeof input.text!=='string'||!input.text.trim()||input.text.length>2000))error('invalid-argument','고친 내용을 확인해 주세요.');
+    const edited=typeof input.text==='string'?input.text.trim():null;
     const wref=ref.collection('workRecords').doc(input.workId);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
       if(!it||it.status!=='open')error('failed-precondition','이미 정했거나 없는 제안이에요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
       if(it.type==='claim'&&!target)error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
-      if(it.type==='choice'&&input.choice==='adopt'&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
+      if(it.type==='choice'&&input.choice==='adopt'&&!edited&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
       let update={},status='excluded',adopted=null;
       const discuss=question=>{const rebuttals={...project.mapRebuttals},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices},nodeId=target?.id||it.solution;
         if(!nodeId)error('failed-precondition','논의를 열 결정이 없어요. 채택하거나 빼 주세요.');
@@ -175,19 +178,19 @@ export async function workAction(action,input,{db,uid}){
         if(target&&activeTarget(project,target.id))error('failed-precondition','진행 중인 회의의 결정은 회의에서 정해 주세요.');
         const mapRevision=(project.mapRevision||0)+1;
         if(it.type==='new'||it.type==='choice'||it.relation==='refines'){
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(it.solution?[it.solution]:[]),content=it.type==='choice'?it.options[input.option]:it.text;
+          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(it.solution?[it.solution]:[]),content=edited||(it.type==='choice'?it.options[input.option]:it.text);
           if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
           update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
         }else{
           const before=snapshot({id:target.id,label:target.kind,content:target.text});
-          adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:it.text,by:uid,updatedAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:it.text.slice(0,120)},work:input.workId})};
+          adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:edited||it.text,by:uid,updatedAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:(edited||it.text).slice(0,120)},work:input.workId})};
         }
         // What the AI attached goes with it: a 관련 자료 node on the adopted decision.
         if(adopted&&it.material?.blocks?.length){const eid='added:'+randomBytes(12).toString('hex'),material={text:it.material.text||'',blocks:it.material.blocks.map(blockInput)};
           update.mapNodes={...(update.mapNodes||project.mapNodes),[eid]:{role:'evidence',content:material.text||material.blocks.map(b=>b.text||b.file?.name||b.url||'').filter(Boolean).join('\n')||'AI 자료',material,from:[],to:[adopted],by:uid,createdAt:now,work:input.workId}};}
         status='adopted';
       }
-      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(it.type==='choice'&&input.choice==='adopt'?{option:input.option}:{})}:x);
+      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(it.type==='choice'&&input.choice==='adopt'&&Number.isSafeInteger(input.option)?{option:input.option}:{}),...(edited&&input.choice==='adopt'?{adoptedText:edited}:{})}:x);
       tx.update(wref,{items});tx.update(ref,{...update,workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {status};
     });

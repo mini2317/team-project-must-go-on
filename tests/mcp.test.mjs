@@ -276,3 +276,16 @@ test('the setup files carry the version the server announces, so connected AIs k
   await handleMcp({method:'POST',get:()=>'Bearer tmgo_'+'e'.repeat(48),body:{jsonrpc:'2.0',id:1,method:'initialize',params:{}}},res,db,{});
   assert.match(out.result.instructions,new RegExp(`설정 버전: ${SETUP_VERSION}`));
 });
+
+test('the team can adopt a proposal after rewording it, and the record keeps the AI text beside the adopted one',async()=>{
+  const {submitWork,workAction}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+  const r=await submitWork(db,PID,'member',{summary:'준비',new_judgments:[{kind:'규칙',solution:'added:s',text:'주문은 11시에 연다'}],choices:[{question:'몇 분 단위?',kind:'규칙',options:['5분','10분']}]});
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',text:' '},{db,uid:'owner'}),/고친 내용/);
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',text:'주문은 11시 30분에 연다'},{db,uid:'owner'});
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt',text:'15분 단위'},{db,uid:'owner'});
+  const nodes=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).map(n=>n.content);
+  assert.ok(nodes.includes('주문은 11시 30분에 연다')&&!nodes.includes('주문은 11시에 연다'),'the team\'s wording goes on the map');assert.ok(nodes.includes('15분 단위'),'a choice can be answered in the team\'s own words');
+  const rec=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`)||[...db.data].find(([k])=>k.endsWith(r.workId))?.[1];
+  assert.equal(rec.items[0].text,'주문은 11시에 연다');assert.equal(rec.items[0].adoptedText,'주문은 11시 30분에 연다');
+});

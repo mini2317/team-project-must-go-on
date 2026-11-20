@@ -2592,5 +2592,20 @@
   "이미 연결했다면: 설정 최신으로 맞추기": "已经连接了？把设置更新到最新",
   "서비스가 새 기능을 알려 주면 연결된 AI가 먼저 업데이트를 물어봐요. 직접 맞추려면 이 한 줄을 AI 채팅에 붙여 넣으세요.": "服务添加新功能时，已连接的 AI 会先询问是否更新。想自己更新的话，把这一行粘贴到 AI 聊天中。",
   "업데이트 프롬프트 복사": "复制更新提示词",
-  "tmgo 설정을 최신으로 맞춰 줘. .claude/skills/team-decisions/SKILL.md가 있으면 {origin}/tmgo-skill.md 내용으로 바꾸고, AGENTS.md의 tmgo:start부터 tmgo:end까지를 {origin}/tmgo-agents.md 내용으로 바꿔 줘. 블록 밖은 건드리지 말고, 바꾼 파일을 알려 줘. 커밋은 내가 정할게.": "tmgo 설정을 최신으로 맞춰 줘. .claude/skills/team-decisions/SKILL.md가 있으면 {origin}/tmgo-skill.md 내용으로 바꾸고, AGENTS.md의 tmgo:start부터 tmgo:end까지를 {origin}/tmgo-agents.md 내용으로 바꿔 줘. 블록 밖은 건드리지 말고, 바꾼 파일을 알려 줘. 커밋은 내가 정할게."
+  "tmgo 설정을 최신으로 맞춰 줘. .claude/skills/team-decisions/SKILL.md가 있으면 {origin}/tmgo-skill.md 내용으로 바꾸고, AGENTS.md의 tmgo:start부터 tmgo:end까지를 {origin}/tmgo-agents.md 내용으로 바꿔 줘. 블록 밖은 건드리지 말고, 바꾼 파일을 알려 줘. 커밋은 내가 정할게.": "tmgo 설정을 최신으로 맞춰 줘. .claude/skills/team-decisions/SKILL.md가 있으면 {origin}/tmgo-skill.md 내용으로 바꾸고, AGENTS.md의 tmgo:start부터 tmgo:end까지를 {origin}/tmgo-agents.md 내용으로 바꿔 줘. 블록 밖은 건드리지 말고, 바꾼 파일을 알려 줘. 커밋은 내가 정할게.",
+  "준비된 자료": "准备好的资料",
+  "아직 준비된 자료가 없어요. 회의 전에 한 사람이 이 주제의 준비를 자기 AI에게 맡기면 정리된 자료와 정할 것이 여기에 와요.": "还没有准备好的资料。会前有人把这个主题的准备交给自己的 AI，整理好的资料和要决定的事项就会出现在这里。",
+  "왼쪽 정할 것에서 주제를 고르면 회의 전에 준비된 자료를 여기서 함께 봐요.": "从左侧选择主题，在这里一起查看会前准备的资料。",
+  "직접 적어서 정하기": "自己写下来决定",
+  "준비한 글 보기": "查看准备的内容",
+  "준비한 뒤 바탕이 된 결정이 바뀌었어요. 다시 확인해 주세요.": "准备之后，作为依据的决定发生了变化。请再确认一下。",
+  "이대로 채택": "直接采纳",
+  "고쳐서 채택": "修改后采纳",
+  "직접 답 적기": "自己写答案",
+  "고친 대로 채택": "按修改采纳",
+  "고칠 내용": "修改内容",
+  "고친 내용을 적어 주세요.": "请填写修改后的内容。",
+  "회의 준비를 내 AI에게 맡기기": "把会议准备交给我的 AI",
+  "복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 주제의 회의 준비를 해요. 준비한 자료와 정할 것은 회의에서 이 주제를 열면 보여요.": "已复制。粘贴到 Claude Code 或 Codex 聊天中，AI 会为这个主题做会议准备。在会议中打开该主题即可查看。",
+  "팀플 안건 「{title}」의 회의 준비를 해 줘. tmgo의 get_topic으로 안건 {id}를 읽고, 팀이 회의에서 바로 보고 정할 수 있게 정리해 줘. 결정은 팀이 하니 직접 정하지 말고, 정할 것은 choices(보기 2~5개와 이유)로, 새로 제안할 것은 new_judgments로 올려 줘. 표, 그래프 이미지, 링크는 attachments로 붙이고, submit_work에 topic {id}와 based_on을 적어 줘.": "팀플 안건 「{title}」의 회의 준비를 해 줘. tmgo의 get_topic으로 안건 {id}를 읽고, 팀이 회의에서 바로 보고 정할 수 있게 정리해 줘. 결정은 팀이 하니 직접 정하지 말고, 정할 것은 choices(보기 2~5개와 이유)로, 새로 제안할 것은 new_judgments로 올려 줘. 표, 그래프 이미지, 링크는 attachments로 붙이고, submit_work에 topic {id}와 based_on을 적어 줘."
 }
