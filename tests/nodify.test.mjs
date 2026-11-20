@@ -441,3 +441,23 @@ test('원문 보기 finds a map node in its masked record and marks only its pla
   const html = sourceView(run, {t: x => x, esc: x => x, focus: two});
   assert.equal(html.match(/is-source-focus/g).length, 2); assert.match(html, /김민수/); assert.doesNotMatch(html, /PERSON_A/);
 });
+
+test('map.decide puts a meeting decision on the map as the topic\'s kind under its target, rebuilt from the map', async () => {
+  const {handleWorkspace} = await import('../functions/workspace.mjs');
+  const id = 'd'.repeat(32);
+  const project = {ownerId: 'owner', memberIds: ['owner', 'member'], projectType: 'problem-solving', mapRevision: 0, openingMeeting: {id: 'm1', phase: 'active', revision: 2},
+    mapNodes: {'added:p': {role: 'problem', content: '학식 줄이 길다', from: [], to: [], by: 'owner', createdAt: 1}, 'added:s': {role: 'solution', content: '미리 주문', from: ['added:p'], to: [], by: 'owner', createdAt: 1}}};
+  const data = new Map([[`tmgo_projects/${id}`, project], ...['owner', 'member', 'outsider'].map(uid => ['tmgo_profiles/' + uid, {name: uid, completedAt: 1}])]);
+  const doc = path => ({path, id: path.split('/').at(-1), get: async () => ({id: path.split('/').at(-1), exists: data.has(path), data: () => structuredClone(data.get(path))})});
+  const db = {doc, getAll: async (...refs) => Promise.all(refs.map(r => r.get())), runTransaction: async fn => fn({get: ref => ref.get(), set: (ref, v) => data.set(ref.path, v), update: (ref, v) => data.set(ref.path, {...data.get(ref.path), ...v})})};
+  const call = (uid, input) => handleWorkspace({auth: {uid}, data: {expectedUid: uid, action: 'map.decide', input: {projectId: id, expectedRevision: data.get(`tmgo_projects/${id}`).mapRevision || 0, ...input}}}, db);
+  await assert.rejects(call('outsider', {topicId: 'main:solution-detail:added:s', text: '시간을 고른다'}));
+  await assert.rejects(call('member', {topicId: 'nope', text: '시간을 고른다'}), /주제/);
+  await assert.rejects(call('member', {topicId: 'main:solution-detail:added:s', text: ' '}), /정한 것/);
+  const out = await call('member', {topicId: 'main:solution-detail:added:s', text: '메뉴와 받을 시간을 고른다'});
+  const saved = data.get(`tmgo_projects/${id}`), node = saved.mapNodes[out.nodeId];
+  assert.deepEqual([node.role, node.content, node.from, node.meetingId, node.topic], ['feature', '메뉴와 받을 시간을 고른다', ['added:s'], 'm1', 'main:solution-detail:added:s']);
+  assert.equal(saved.mapRevision, 1);assert.equal(saved.mapLog.at(-1).mode, 'decide');
+  await assert.rejects(handleWorkspace({auth: {uid: 'member'}, data: {expectedUid: 'member', action: 'map.decide', input: {projectId: id, expectedRevision: 0, topicId: 'main:problem-definition', text: 'x'}}}, db), /맵이 바뀌었어요/, 'a stale revision is refused');
+  await assert.rejects(call('member', {topicId: 'compose:outline', text: '순서'}), /회의 문서/, 'a topic that is not a node kind stays in the notes');
+});

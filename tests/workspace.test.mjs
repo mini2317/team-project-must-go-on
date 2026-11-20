@@ -148,25 +148,22 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
     submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
   };
 }
-test('creation replaces the software kind with a preparation goal and preserves its draft on back',async()=>{
+test('a title creates the project and goes straight to the invitation (no schedule step)',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
-  await f.submit({name:'우리 팀'});assert.match(f.app.innerHTML,/data-creation-goal/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"|value="game"/);
-  for(const label of ['제목','일정과 목표','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));
-  const goal=newGoal('proposal','plan:'+f.requestId),cached={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(cached);
-  f.goalOptions().onBack();assert.match(f.app.innerHTML,/value="우리 팀"/);await f.submit({name:'변경한 이름'});assert.deepEqual(f.goalOptions().cached,cached);
-  await f.submit({projectType:'game'});assert.equal(f.calls.filter(c=>c.action==='projects.create').length,0,'the old type form cannot bypass choosing a goal');
-  await f.saveGoal(goal);assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'변경한 이름',projectType:'problem-solving',requestId:f.requestId,initialBoard:{events:[],goals:[goal],focusGoalId:goal.id,purpose:null}}});
+  await f.submit({name:'우리 팀'});await new Promise(r=>setImmediate(r));
+  for(const label of ['제목','초대'])assert.ok(f.app.innerHTML.includes(`<strong>${label}</strong>`));assert.ok(!f.app.innerHTML.includes('<strong>일정과 목표</strong>'));assert.doesNotMatch(f.app.innerHTML,/data-creation-goal|name="projectType"/);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.find(c=>c.action==='projects.create'))),{action:'projects.create',input:{name:'우리 팀',projectType:'problem-solving',requestId:f.requestId,initialBoard:{events:[],goals:[],focusGoalId:null,purpose:null}}});
   assert.match(f.app.innerHTML,/초대 QR코드/);assert.deepEqual(f.destinations,[]);await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
-test('a failed creation retries the same goal request before the optional invite',async()=>{
+test('a failed creation retries the same request before the optional invite',async()=>{
   let attempts=0;const f=await creationFixture(async()=>{if(!attempts++)throw {code:'functions/unavailable'};return {project:{id:'created'}};});
-  await f.click('create');await f.submit({name:'재시도'});await f.submit({});assert.equal(attempts,0);
-  await assert.rejects(f.saveGoal(),/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);await f.saveGoal();
+  await f.click('create');await f.submit({name:'재시도'});await new Promise(r=>setImmediate(r));assert.match(f.status.textContent,/서버에 연결하지 못/);assert.deepEqual(f.destinations,[]);
+  await f.submit({name:'재시도'});await new Promise(r=>setImmediate(r));
   const writes=f.calls.filter(c=>c.action==='projects.create');assert.equal(writes.length,2);assert.deepEqual(writes[0].input,writes[1].input);
   assert.equal(writes[0].input.projectType,'problem-solving');await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
 });
 test('the invitation step issues a real callable request for the just-created project',async()=>{
-  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await f.saveGoal();
+  const f=await creationFixture();await f.click('create');await f.submit({name:'초대'});await new Promise(r=>setImmediate(r));
   assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1))),{action:'invites.create',input:{projectId:'created'}});
   assert.ok(f.app.innerHTML.includes('https://app.example.test/?invite='+'x'.repeat(22)));
 });
@@ -183,20 +180,16 @@ test('closing the creation screen retains the draft, switching accounts discards
   await f.click('create');assert.doesNotMatch(f.app.innerHTML,/이전 계정의 초안/);
 });
 
-test('the active pill travels forward and backward within the same step track',async()=>{
-  const f=await creationFixture();await f.click('create');await f.submit({name:'pill'});await f.click('creation-back');
-  assert.match(f.app.innerHTML,/class="creation-track" style="--creation-step:0"/);
-  assert.equal(f.animations.length,2);
-  assert.equal(f.animations[0][1].transform,'translateX(100%)');
-  assert.equal(f.animations[1][0].transform,'translateX(100%)');
-  assert.equal(f.animations[1][1].transform,'translateX(0%)');
+test('the active pill slides from the title to the invitation on a two-step track',async()=>{
+  const f=await creationFixture();await f.click('create');await f.submit({name:'pill'});await new Promise(r=>setImmediate(r));
+  assert.match(f.app.innerHTML,/class="creation-track is-two" style="--creation-step:1"/);
+  assert.equal(f.animations.length,1);assert.equal(f.animations[0][0].transform,'translateX(0%)');assert.equal(f.animations[0][1].transform,'translateX(100%)');
 });
 
-test('language changes retain creation name and goal draft across the account boundary',async()=>{
+test('language changes retain the creation name across the account boundary',async()=>{
   const f=await creationFixture();await f.click('create');f.input('name','한글 제목 / 팀');f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Give your project a title/);assert.match(f.app.innerHTML,/한글 제목/);
-  await f.submit({name:'한글 제목 / 팀'});const goal=newGoal('proposal','plan:'+f.requestId),draft={board:{events:[],conditions:[],goals:[goal]},editId:goal.id,revision:0};f.goalOptions().remember(draft);
-  f.locale.setLanguage('ko');f.locale.setLanguage('en');assert.deepEqual(f.goalOptions().cached,draft);assert.doesNotMatch(f.app.innerHTML,/name="projectType"/);
-  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목/);assert.match(f.app.innerHTML,/Sign in with Google/);
+  f.locale.setLanguage('ko');assert.match(f.app.innerHTML,/한글 제목/);assert.doesNotMatch(f.app.innerHTML,/name="projectType"/);
+  f.observer({ready:true,configured:true,user:null});assert.doesNotMatch(f.app.innerHTML,/한글 제목/);assert.match(f.app.innerHTML,/Sign in with Google|Google 계정으로 로그인/);
 });
 test('language preference survives reload and unavailable browser storage does not break switching',()=>{
   const storage=new Map();const context={localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}};
@@ -219,7 +212,7 @@ test('changing language keeps unsaved contact fields without querying or saving'
 });
 
 test('reduced motion keeps the current step without running the sliding animation',async()=>{
-  const f=await creationFixture(undefined,true);await f.click('create');await f.submit({name:'접근성'});
+  const f=await creationFixture(undefined,true);await f.click('create');await f.submit({name:'접근성'});await new Promise(r=>setImmediate(r));
   assert.match(f.app.innerHTML,/--creation-step:1/);assert.equal(f.animations.length,0);
 });
 
@@ -315,7 +308,7 @@ test('language previews are not persisted until saved',()=>{
 
 test('an automatic invitation failure preserves the created project and allows starting without inviting',async()=>{
  const f=await creationFixture(undefined,false,async()=>{throw {code:'functions/unavailable'};});
- await f.click('create');await f.submit({name:'초대 실패'});await f.saveGoal();
+ await f.click('create');await f.submit({name:'초대 실패'});await new Promise(r=>setImmediate(r));
  assert.match(f.app.innerHTML,/초대 다시 시도/);assert.match(f.app.innerHTML,/프로젝트 열기/);
  assert.equal(f.calls.filter(c=>c.action==='projects.create').length,1);
  await f.submit({});assert.deepEqual(f.destinations,['?workspace=created&tab=sessions']);
