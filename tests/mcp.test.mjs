@@ -378,3 +378,14 @@ test('자료실: a 관련 자료 added on the map is listed as used by the node 
   const graph={nodes:[{id:'added:v',role:'verification',label:'확인 방법',content:'현장 측정'},{id:'added:e',role:'evidence',label:'자료',content:'직접 재 본 줄',material}],edges:[{from:'added:e',to:'added:v'}]};
   assert.deepEqual(graphResources(graph)[0].uses.map(u=>u.nodeId),['added:v']);
 });
+
+test('the context carries why: reason nodes, the reason a meeting wrote, and attached materials sit under their decision',()=>{
+  const p={...project(),mapNodes:{...project().mapNodes,'added:i':{role:'importance',content:'줄이 길어 손님이 떠난다',from:[],to:[],by:'owner',createdAt:1},'added:p':{role:'problem',content:'키오스크 주문이 오래 걸린다',from:['added:i'],to:[],by:'owner',createdAt:1}},
+    resources:{s1:{revision:1,material:{text:'대기 시간 조사',blocks:[{url:'https://example.com/r',name:'보고서'}]}},s2:{revision:1,material:{text:'소음 매장 인식률 낮음',blocks:[],category:{kind:'limitation'}}}},
+    resourceUses:{u:{nodeId:'added:p',sourceId:'s1',state:'attached',usage:'평균 대기 4분'},v:{nodeId:'added:t',sourceId:'s2',state:'attached'}}};
+  const md=contextMarkdown(p);
+  assert.match(md,/- \[added:p\] 키오스크 주문이 오래 걸린다\n  - 해결이 필요한 이유 \[added:i\]: 줄이 길어 손님이 떠난다\n  - 근거: 평균 대기 4분 \(https:\/\/example.com\/r\)/);
+  assert.match(md,/- \[added:t\] Whisper로 받아쓴다\n  - 반박 자료: 소음 매장 인식률 낮음/);
+  assert.equal(md.match(/\[added:i\]/g).length,1,'a reason is shown once, under what it backs');
+  assert.deepEqual(decisions(p).find(d=>d.id==='added:p').reasons,['added:i']);
+});
