@@ -261,8 +261,8 @@ test('an AI can attach an image and a table and ask the team to pick an option; 
   const it=r.items[0];assert.equal(it.type,'choice');assert.deepEqual(it.options,['11:30~13:30','11:00~14:00']);assert.equal(it.reason,'학생식당 운영 시간과 겹치는 범위');assert.deepEqual(it.material.blocks.map(b=>b.kind),['image','text']);
   await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt'},{db,uid:'owner'}),/답을 하나/,'adopting a choice needs a picked option');
   await workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',option:1},{db,uid:'owner'});
-  const p=db.data.get(`tmgo_projects/${PID}`),rule=Object.entries(p.mapNodes).find(([,n])=>n.content==='11:00~14:00');
-  assert.ok(rule&&rule[1].role==='rule'&&rule[1].from[0]==='added:s','the picked option is the team\'s rule under the 해결법');
+  const p=db.data.get(`tmgo_projects/${PID}`),rule=Object.entries(p.mapNodes).find(([,n])=>/ → 11:00~14:00$/.test(n.content));
+  assert.ok(rule&&rule[1].role==='rule'&&rule[1].from[0]==='added:s','the picked option is the team\'s rule under the 해결법, with the question it answers');
   const ev=Object.values(p.mapNodes).find(n=>n.role==='evidence'&&n.to[0]===rule[0]);assert.ok(ev,'the attachments hang on it as 관련 자료');assert.equal(ev.material.blocks[0].file.path,saved[0][0]);
 });
 
@@ -360,4 +360,14 @@ test('준비할 안건: a member marks a topic and prepares it by hand (text or 
   const rec=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];
   assert.equal(rec.human,true);assert.equal(rec.topic,topicId);assert.equal(rec.summary,'비교표');assert.equal(rec.files[0].name,'a.pdf');assert.deepEqual(rec.items,[]);
   assert.deepEqual((await act('topics.mark',{on:false})).prepTopics,{});
+});
+
+test('a chosen answer the AI did not tie to a 해결법 goes under the 해결법 of the decision its work dealt with, question kept', async () => {
+  const {submitWork}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+  const r=await submitWork(db,PID,'member',{summary:'주문 화면',claims:[{decision:'added:f',relation:'implements'}],choices:[{question:'받을 시간 범위는?',kind:'규칙',solution:null,options:['11:30~13:30','12:00~13:00']}]});
+  const items=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items,index=items.findIndex(x=>x.type==='choice');
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index,choice:'adopt',option:0},{db,uid:'owner'});
+  const node=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).find(n=>n.content==='받을 시간 범위는? → 11:30~13:30');
+  assert.ok(node,'the node keeps the question');assert.deepEqual(node.from,['added:s'],'and hangs under the 해결법 of [added:f]');
 });
