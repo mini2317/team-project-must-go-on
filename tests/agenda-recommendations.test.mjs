@@ -227,8 +227,8 @@ test('early field checks, evaluation criteria and differentiation remain availab
 });
 test('a recorded method and criterion stop that target reminder, without covering another claim',()=>{
  const o={today:'2026-11-07',map:{nodes:{p:{role:'problem',content:'현장 대기 문제',from:[],to:[]},e:{role:'effect',content:'대기 시간 감소',from:[],to:[]},v:{role:'verification',content:'현장 관찰',from:['p'],to:['k']},k:{role:'criterion',content:'관찰한 대기 사례',from:['v'],to:[]}}}};
- const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p').reviewPrompt,null);assert.equal(cards.find(c=>c.id==='verify:e').reviewPrompt,'evaluation');
- o.map.nodes.v.to=[];o.map.nodes.k.from=['ve'];o.map.nodes.ve={role:'verification',content:'대기 시간을 측정',from:['e'],to:['k']};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:p').reviewPrompt,'field','another claim’s criterion does not cover the problem');
+ const cards=agendaCards(o,'problem-solving');assert.equal(cards.find(c=>c.id==='verify:p'),undefined,'a recorded method answers the topic (2026-11-21)');assert.equal(cards.find(c=>c.id==='verify:e').reviewPrompt,'evaluation');
+ o.map.nodes.v.to=[];o.map.nodes.v.from=[];o.map.nodes.k.from=['ve'];o.map.nodes.ve={role:'verification',content:'대기 시간을 측정',from:['e'],to:['k']};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:p').reviewPrompt,'field','another claim’s criterion does not cover the problem');
  o.map.nodes.b={role:'benefit',content:'상담 대기 단축',from:[],to:[]};assert.equal(agendaCards(o,'problem-solving').find(c=>c.id==='verify:b'),undefined,'a retired 제공하는 변화 is no longer offered a verification');
 });
 test('capacity answers are short, contextual, member-only and never create nodes or start meetings',async()=>{
@@ -263,4 +263,13 @@ test('recommendation context reads confirmed reasons and scope/comparison snapsh
  const card=agendaCandidates(o,'problem-solving').find(c=>c.main&&c.targetId===solution.id);assert.ok(card);
  const context=agendaContext(o,[card],'problem-solving'),node=context.nodes.find(n=>n.role==='decisionContext');
  assert.match(node.content,/남은 기간에 맞춰 핵심부터 확인/);assert.match(node.content,/대규모 학습/);assert.match(node.content,/not consensus or proof/);assert.ok(!JSON.stringify(context).includes('private-storage-path'));
+});
+test('a topic about one node closes once the map holds its answer under that node, whether decided in the meeting or put there by the meeting record',()=>{
+ const o={today:'2026-11-21',map:{nodes:{p:{role:'problem',content:'학식 대기',from:[],to:[]},s:{role:'solution',content:'미리 주문',from:['p'],to:[]},t:{role:'technology',content:'Firestore',from:['s'],to:[]}}}};
+ assert.ok(agendaCards(o,'problem-solving').some(c=>c.id==='verify:p'));
+ o.map.nodes.v={role:'verification',content:'현장 측정',from:['p'],to:[],meetingId:'m1',source:{nodifyRun:'r'}};
+ assert.ok(!agendaCards(o,'problem-solving').some(c=>c.id==='verify:p'),'the record\'s 확인 방법 under the problem answers it');
+ assert.ok(agendaCards(o,'problem-solving').some(c=>c.id==='question:s:t:dataPlan'));
+ o.map.nodes.d={role:'dataPlan',content:'학식 메뉴는 학교 공지에서',from:['t'],to:[],topic:'question:s:t:dataPlan'};
+ assert.ok(!agendaCards(o,'problem-solving').some(c=>c.id==='question:s:t:dataPlan'),'a 데이터 확보 계획 under the technology answers its question');
 });
