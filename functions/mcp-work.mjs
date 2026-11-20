@@ -133,17 +133,27 @@ export function researchRequests(project,uid){
   return Object.entries(project.prepResearch||{}).filter(([,r])=>r.uid===uid).map(([id,{topic,question}])=>({id,topic,question}));
 }
 
+const sourceUrls=urls=>Array.isArray(urls)&&urls.length<=10&&urls.every(url=>typeof url==='string'&&url.length<=500&&URL.canParse(url)&&/^https?:\/\//i.test(url));
+function preparationPages(pages,research=false){
+  if(pages==null)return null;
+  if(!Array.isArray(pages)||!pages.length||pages.length>12||pages.some(p=>!p||typeof p.title!=='string'||p.title.length>120||typeof p.text!=='string'||p.text.length>20000||(!p.text.trim()&&(research||!p.title.trim()))||research&&!sourceUrls(p.sources))
+    ||pages.reduce((n,p)=>n+p.text.length,0)>40000)error('invalid-argument','페이지는 12장, 전체 본문은 40,000자까지예요. 각 페이지의 제목과 본문을 확인해 주세요.');
+  return pages.map(p=>({title:p.title.trim(),text:p.text.trim(),...(research?{sources:[...new Set(p.sources)]}:{})}));
+}
+
+const preparationMarkdown=pages=>pages.map(p=>[p.title?'## '+p.title:'',p.text,...(p.sources?.length?['출처',...p.sources.map(url=>'- <'+url+'>')]:[])].filter(Boolean).join('\n\n')).join('\n\n---\n\n');
+
 export async function submitResearch(db,projectId,uid,input,agent){
-  const urls=input.sources,validUrl=url=>typeof url==='string'&&url.length<=500&&URL.canParse(url)&&/^https?:\/\//i.test(url);
-  if(typeof input.request!=='string'||!(/^[a-f0-9]{24}$/).test(input.request)||!str(input.summary,120)||!str(input.details,20000)
-    ||!Array.isArray(urls)||urls.length>10||urls.some(url=>!validUrl(url)))error('invalid-argument','요청 ID, 제목, 조사 내용과 출처 주소를 확인해 주세요.');
+  const pages=preparationPages(input.pages,true),urls=input.sources??[];
+  if(typeof input.request!=='string'||!(/^[a-f0-9]{24}$/).test(input.request)||!str(input.summary,120)
+    ||!pages&&(!str(input.details,20000)||!sourceUrls(urls)))error('invalid-argument','요청 ID, 제목, 조사 내용과 출처 주소를 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(input.request),now=Date.now();
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
     const pending={...project.prepResearch},request=pending[input.request];
     if(request?.uid!==uid)error('failed-precondition','진행 중인 내 조사 요청을 찾지 못했어요.');
     delete pending[input.request];
-    const doc={by:uid,agent:agent||'AI',research:true,summary:input.summary.trim(),details:input.details.trim(),artifacts:[...new Set(urls)].map(url=>({url})),items:[],topic:request.topic,createdAt:now};
+    const doc={by:uid,agent:agent||'AI',research:true,summary:input.summary.trim(),details:pages?preparationMarkdown(pages):input.details.trim(),artifacts:pages?[]:[...new Set(urls)].map(url=>({url})),...(pages?{pages}:{}),items:[],topic:request.topic,createdAt:now};
     tx.set(record,doc);
     tx.update(ref,{prepResearch:pending,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'topic.prepare',workId:record.id,summary:doc.summary})});
     return record.id;
@@ -180,7 +190,7 @@ export async function workAction(action,input,{db,uid}){
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
       const own=(await tx.get(ownRef)).data();
-      if(!mineConnections(project,uid,own).some(t=>t.write&&t.lastUsedAt))error('failed-precondition','팀플을 읽고 작업을 올릴 수 있는 AI를 먼저 연결해 주세요.');
+      if(!mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt)))error('failed-precondition','팀플을 읽고 작업을 올릴 수 있는 AI를 먼저 연결해 주세요.');
       const topic=input.topicId,card=topic==='pick-solution'?{title:'지금 팀이 검토 중인 해결법들은 어떤 차이와 제약이 있나요?'}:topics(project).find(c=>c.id===topic);
       if(!card||!project.prepTopics?.[topic])error('failed-precondition','이 안건은 지금 조사할 수 없어요.');
       const requests=researchRequests(project,uid);
@@ -201,16 +211,28 @@ export async function workAction(action,input,{db,uid}){
     const now=Date.now();
     if(action==='topics.mark'){
       if(typeof input.on!=='boolean')error('invalid-argument','준비할 안건 표시를 확인해 주세요.');
-      const marks={...project.prepTopics};if(input.on){if(Object.keys(marks).length>=20&&!marks[input.topicId])error('resource-exhausted','준비할 안건은 20개까지예요.');marks[input.topicId]={by:uid,at:now};}else delete marks[input.topicId];
-      await ref.update({prepTopics:marks,workRevision:(project.workRevision||0)+1,updatedAt:now});return {prepTopics:marks};
+      return db.runTransaction(async tx=>{
+        const current=(await tx.get(ref)).data();joined(current,uid);
+        const marks={...current.prepTopics};
+        if(input.on){
+          if(Object.keys(marks).length>=20&&!marks[input.topicId])error('resource-exhausted','준비할 안건은 20개까지예요.');
+          marks[input.topicId]={by:uid,at:now};
+        }else delete marks[input.topicId];
+        tx.update(ref,{prepTopics:marks,workRevision:(current.workRevision||0)+1,updatedAt:now});
+        return {prepTopics:marks};
+      });
     }
-    const text=typeof input.text==='string'?input.text.trim():'',file=input.file??null;
-    if(text.length>20000)error('invalid-argument','준비한 글은 20,000자까지예요.');
+    const pages=preparationPages(input.pages),text=pages?preparationMarkdown(pages):typeof input.text==='string'?input.text.trim():'',file=input.file??null;
+    if(!pages&&text.length>20000)error('invalid-argument','준비한 글은 20,000자까지예요.');
     if(file!=null&&(typeof file!=='object'||typeof file.path!=='string'||!file.path.startsWith(`projects/${ref.id}/files/${uid}/`)||!/^[^/]+$/.test(file.path.slice(`projects/${ref.id}/files/${uid}/`.length))||!str(file.name,200)||!Number.isSafeInteger(file.size)||file.size<=0||file.size>20*1024*1024||typeof file.type!=='string'||file.type.length>100))error('invalid-argument','올린 파일을 확인해 주세요.');
     if(!text&&!file)error('invalid-argument','준비한 글을 적거나 파일을 올려 주세요.');
     const record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
-    await record.set({by:uid,agent:'',human:true,summary:(text.split('\n').find(l=>l.trim())||file?.name||'').replace(/^#+\s*/,'').slice(0,120),details:text,items:[],artifacts:[],...(file?{files:[{path:file.path,name:file.name,size:file.size,type:file.type}]}:{}),topic:input.topicId,createdAt:now});
-    await ref.update({workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'topic.prepare',workId:record.id,summary:input.topicId})});
+    const doc={by:uid,agent:'',human:true,summary:(pages?.[0]?.title||text.split('\n').find(l=>l.trim())||file?.name||'').replace(/^#+\s*/,'').slice(0,120),details:text,...(pages?{pages}:{}),items:[],artifacts:[],...(file?{files:[{path:file.path,name:file.name,size:file.size,type:file.type}]}:{}),topic:input.topicId,createdAt:now};
+    await db.runTransaction(async tx=>{
+      const current=(await tx.get(ref)).data();joined(current,uid);
+      tx.set(record,doc);
+      tx.update(ref,{workRevision:(current.workRevision||0)+1,updatedAt:now,...logged(current,uid,now,{type:'topic.prepare',workId:record.id,summary:input.topicId})});
+    });
     return {workId:record.id};
   }
   if(action==='work.decide'){
