@@ -2019,3 +2019,13 @@ test('relations.judge: questions first, then texts; only changed cards go to the
  assert.equal(solutionBoxes({nodes:[N('a','solution'),N('b','solution')],pluses:[{from:'a',to:'b'}]}).get('b'),'a');
  assert.deepEqual(relate(['x','y','z'],{nodes:[N('x','feature'),N('y','feature'),N('z','feature')],pluses:[{from:'x',to:'y'}],alts:[{from:'y',to:'z',system:true}]}),[{kind:'-',items:[{kind:'+',items:['x','y']},'z'],system:true}]);
 });
+
+test('the terms and privacy policy ship with the app, are linked from the first screen, and the policy carries the required sections',async()=>{
+ const {assets}=await import('../scripts/build.mjs');assert.ok(assets.includes('privacy.html')&&assets.includes('terms.html'));
+ const privacy=await readFile(new URL('../public/privacy.html',import.meta.url),'utf8');
+ // 개인정보 보호법 제30조 제1항, 시행령 제31조 제1항, 제28조의8 제2항
+ for(const part of ['처리하는 개인정보 항목','처리 목적','보유 및 이용 기간','제3자 제공','처리 위탁','국외 이전','파기 절차와 방법','이용자의 권리와 행사 방법','안전성 확보 조치','자동 수집 장치','개인정보 보호책임자','처리방침의 변경','거부 방법과 효과','싱가포르','AI 기능과 학습'])assert.ok(privacy.includes(part),part);
+ const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,mountNodePreviews,renderNodeDocument,mountContentTranslation,PREPARATION_MODES,mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
+ run({classicDiscussion:true,app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:true,configured:true,user:null})});
+ assert.match(app.innerHTML,/class="welcome-legal"><p class="legal-links"><a href="\.\/terms\.html"[^>]*>이용약관<\/a> <a href="\.\/privacy\.html"[^>]*><strong>개인정보 처리방침<\/strong>/);
+});
