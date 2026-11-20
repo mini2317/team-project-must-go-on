@@ -8,7 +8,7 @@ import {coachTour} from './coach-marks.mjs';
 import {nodifyAdditions,resolutions,applyResolutions} from '../functions/nodify-map.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
-import {presentationQuestions,unansweredQuestions} from './presentation-questions.mjs';
+import {unansweredQuestions} from './presentation-questions.mjs';
 import {mountWeightTriangle} from './weight-triangle.mjs';
 import {mountQaDocument} from './qa-document.mjs';
 import {mountMeetingNotes} from './meeting-notes.mjs';
@@ -129,7 +129,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const projectScreen=active==='project',activeProjectId=project?.id||workspaceId;
     if(!projectScreen||projectTab!=='ai'||view==='settings'){aiPanel=null;mcpNewToken=null;githubHook=null;}
     // 예상 질문 shows how many questions still wait for an answer, like an unread count.
-    const waiting=projectScreen&&project&&opening?unansweredQuestions(opening,project.projectType,{t}):0;
+    const waiting=projectScreen&&project&&opening?unansweredQuestions(opening,aiQuestions()):0;
     const navLink=([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${id==='settings'?`aria-label="${t('프로젝트 설정')}"`:''} ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol,projectTab===id&&view!=='settings')}<span>${t(label)}</span>${id==='questions'&&waiting?`<span class="nav-badge" aria-label="${t('답하지 않은 질문 {n}개',{n:waiting})}">${waiting>99?'99+':waiting}</span>`:''}</a>`;
     const navigation=projectScreen?`<div class="nav-primary">${projectTabs.filter(([id])=>NAV_TABS[0].includes(id)).sort((a,b)=>NAV_TABS[0].indexOf(a[0])-NAV_TABS[0].indexOf(b[0])).map(navLink).join('')}</div><div class="nav-secondary">${projectTabs.filter(([id])=>NAV_TABS[1].includes(id)).map(navLink).join('')}</div>`:`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects',active==='projects')}${t('프로젝트')}</a>`;
     // Account listeners stay attached while only the workspace content is replaced.
@@ -963,7 +963,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         finish:async input=>{await call('discussions.finish',{projectId:project.id,...input});await refresh();}});
     }
     const dataTab=projectTab;
-    if(projectTab==='questions')projectDataController=mountQaDocument(app.querySelector('[data-project-data]'),{aiPrompt:t('발표 예상 질문을 준비해 줘. tmgo의 get_review_guide로 교수 피드백에서 반복된 관점을 읽고, get_context로 우리 팀 결정을 읽은 뒤, 관점마다 지금 맵에서 답이 약하거나 빠진 곳을 짚는 질문을 만들어 submit_work의 audience_questions에 {question, about(결정 id), theme(관점 id)}로 올려 줘. 답은 쓰지 말고 질문만 올려 줘.'),value:opening?.qa,suggestions:[...presentationQuestions(opening,project.projectType,{t}),...aiQuestions()],dismissed:[...(opening?.dismissedQuestions||[])],save:input=>saveProjectData('project-data.save',input),dismiss:id=>saveProjectData('sources.dismissQuestion',{id}),restore:id=>saveProjectData('sources.dismissQuestion',{id,restore:true}),locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},owner:!!state.user,startSession:async id=>{
+    if(projectTab==='questions')projectDataController=mountQaDocument(app.querySelector('[data-project-data]'),{value:opening?.qa,suggestions:aiQuestions(),dismissed:[...(opening?.dismissedQuestions||[])],save:input=>saveProjectData('project-data.save',input),dismiss:id=>saveProjectData('sources.dismissQuestion',{id}),restore:id=>saveProjectData('sources.dismissQuestion',{id,restore:true}),locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},owner:!!state.user,startSession:async id=>{
       // The owner's press puts the topic in 고른 주제 (the next step is 팀원들과 준비하기); a member sees where the card is.
       const owner=project.ownerId===state.user.uid;
       if(owner&&opening.plan?.choices?.[id]!=='queued'){const result=await call('agendas.choose',{projectId:project.id,meetingId:opening.meeting?.id||null,mapRevision:opening.map?.revision||0,expectedRevision:opening.plan?.revision||0,cardId:id,choice:'queued'}).catch(error=>{throw Error(errorText(error));});opening.plan=result.plan;}

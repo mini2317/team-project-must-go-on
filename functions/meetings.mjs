@@ -247,7 +247,8 @@ export async function meetingAction(action,input,{db,uid}){
      if(meeting.cardDecisions&&isSolutionTopology(c.preparation.topology)){for(const n of cardTargets(c))if(decisions[n.id]?.status==='deferred')follow(n.id);}
      else if(decisions[`purpose:${c.id}`]?.status==='deferred')follow(`purpose:${c.id}`);}
    for(const id of nodified?.followUps||[])follow(id,'회의에서 반대나 질문이 남은 채 끝났어요. 어떻게 정할까요?');
-   for(const id of nodified?.problemGaps||[])follow(id,Object.values(nodified.nodes).some(n=>n.from.includes(id))?'회의 기록에서 이 해결법이 풀려는 문제를 찾지 못했어요. 어떤 문제를 풀려고 하나요?':'회의 기록에서 이 프로젝트가 풀려는 문제를 찾지 못했어요. 어떤 문제를 풀려고 하나요?');
+   // A missing 해결할 문제 stays an empty slot on the map; it no longer opens a 후속 논의 (2026-11-21, user: "해결할 문제 후속
+   // 논의로 보여주지 마라 / 그냥 현재 상태표현에만 집중해").
    // The record keeps the map as it stood around this meeting's inputs: map nodes and links that reach them (through other
    // map nodes and links), the earlier proposals those join, and the map edits and removals on all of these. Later map
    // changes then no longer alter how this record reads, and the rest of the map is not copied into it.

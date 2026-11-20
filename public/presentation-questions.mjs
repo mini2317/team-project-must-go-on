@@ -35,7 +35,9 @@ export function presentationQuestions(opening,projectType,{t}){
  return [...new Map(list.map(q=>[q.id,q])).values()];
 }
 // Questions still waiting for the team: suggestions nobody took or set aside, and document questions without an answer.
-export function unansweredQuestions(opening,projectType,{t}){
+// Since 2026-11-21 the suggestions are only what arrived with AI work (user: "세션으로 처리할 자동으로 나오는 예상 질문 일단 치워
+// ... AI작업이나 회의 끝나서 갱신될 때, 상태가 변할 때 올라오면 될 일"); the rule-made list above is no longer shown.
+export function unansweredQuestions(opening,suggestions=[]){
  const items=opening?.qa?.items||[],dismissed=opening?.dismissedQuestions||[];
- return presentationQuestions(opening,projectType,{t}).filter(q=>!dismissed.includes(q.id)&&!items.some(i=>i.from===q.id)).length+items.filter(i=>i.question?.trim()&&!i.answer?.trim()).length;
+ return suggestions.filter(q=>!dismissed.includes(q.id)&&!items.some(i=>i.from===q.id)).length+items.filter(i=>i.question?.trim()&&!i.answer?.trim()).length;
 }
