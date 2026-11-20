@@ -4,13 +4,13 @@
 import {randomBytes} from 'node:crypto';
 import {error,joined,logged} from './workspace-common.mjs';
 
-const DECK_TYPES={'application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx','application/pdf':'pdf'};
+const DECK_TYPES={'application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx','application/pdf':'pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','text/markdown':'md'};
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 const bytes=(data,max,what)=>{if(typeof data!=='string'||data.length>Math.ceil(max*4/3)+16)error('invalid-argument',`${what}이 너무 커요.`);const b=Buffer.from(data.replace(/^data:[^,]*,/,''),'base64');if(!b.length||b.length>max)error('invalid-argument',`${what}을 확인해 주세요.`);return b;};
 
 export async function submitDeck(db,projectId,uid,input,{bucket}){
   if(!str(input?.title,120))error('invalid-argument','title(120자 이내)을 적어 주세요.');
-  const ext=DECK_TYPES[input.type];if(!ext)error('invalid-argument','type은 application/vnd.openxmlformats-officedocument.presentationml.presentation(pptx)이나 application/pdf예요.');
+  const ext=DECK_TYPES[input.type];if(!ext)error('invalid-argument','PPTX, PDF, DOCX 또는 Markdown 파일을 올려 주세요.');
   const file=bytes(input.data,20*1024*1024,'발표 파일');
   const slides=input.slides??[];if(!Array.isArray(slides)||slides.length>40)error('invalid-argument','slides(장마다 PNG 미리보기)는 40장까지예요.');
   const ref=db.doc(`tmgo_projects/${projectId}`),request=input.request;
@@ -18,7 +18,9 @@ export async function submitDeck(db,projectId,uid,input,{bucket}){
     joined(project,uid);
     if(request!=null&&(typeof request!=='string'||!/^[a-f0-9]{24}$/.test(request)||project.deckRequests?.[request]?.uid!==uid))error('failed-precondition','내 발표 자료 요청을 확인해 주세요.');
   };
-  checkRequest((await ref.get()).data());
+  const project=(await ref.get()).data();checkRequest(project);
+  const kind=request?project.deckRequests[request].kind||'ppt':['docx','md'].includes(ext)?'report':'ppt';
+  if(!(kind==='report'?['docx','pdf','md']:['pptx','pdf']).includes(ext))error('invalid-argument','요청한 문서 종류에 맞는 파일을 올려 주세요.');
   const pngs=slides.map((s,i)=>bytes(s,1.5*1024*1024,`${i+1}번째 미리보기`));
   if(!bucket)error('failed-precondition','지금은 파일을 받을 수 없어요.');
   const id=randomBytes(8).toString('hex'),base=`projects/${projectId}/files/ai-${uid}/deck-${id}`,name=`${input.title.trim().slice(0,80)}.${ext}`;
@@ -30,7 +32,7 @@ export async function submitDeck(db,projectId,uid,input,{bucket}){
     return await db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();checkRequest(project);
       if(((await tx.get(db.doc(`tmgo_private/${uid}`))).data()?.aiDisabledProjects||[]).includes(projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
-      const deck={title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews};
+      const deck={...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews};
       const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
       const requests={...project.deckRequests};if(request)delete requests[request];
       tx.update(ref,{decks,...(request?{deckRequests:requests}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'deck.submit',deckId:id,summary:deck.title.slice(0,120)})});

@@ -1178,6 +1178,20 @@ test('a personal AI observes per-project access and sends one requested presenta
  await call(owner,'mcp.teamSetup',{projectId,setup});
  assert.deepEqual(JSON.parse((await request('get_team_setup')).result.content[0].text),setup);
  assert.match((await request('get_context')).result.content[0].text,/단위 검사 실행/);
+ await rejects(call(member,'mcp.teamCatalog',{projectId,id:'inspector',enabled:true}),'PERMISSION_DENIED');
+ await rejects(call(owner,'mcp.teamCatalog',{projectId,id:'unlisted',enabled:true}),'INVALID_ARGUMENT');
+ const first=(await call(owner,'mcp.teamCatalog',{projectId,id:'inspector',enabled:true})).setupUpdate;
+ assert.deepEqual(first.selected,['inspector']);
+ await call(owner,'mcp.setupUpdate',{projectId});
+ const manifest=JSON.parse((await request('get_setup_update')).result.content[0].text);
+ assert.equal(manifest.version,first.version);assert.match(manifest.packages[0].url,/github.com\/modelcontextprotocol\/inspector\/tree\/[a-f0-9]{40}$/);
+ assert.match(manifest.instructions.join(' '),/tmgo:team:start/);
+ assert.equal((await request('complete_setup_update',{version:manifest.version})).result.isError,undefined);
+ assert.equal((await call(owner,'projects.get',{projectId})).opening.work.setupUpdate.applied,true);
+ const changed=(await call(owner,'mcp.teamCatalog',{projectId,id:'pptx',enabled:true})).setupUpdate;
+ assert.equal(changed.applied,false);assert.deepEqual(changed.changes.added,['pptx']);
+ assert.ok((await request('complete_setup_update',{version:manifest.version})).result.isError);
+
  const {outline}=await call(owner,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'첫 장',nodeIds:[]}]}});
  const draft={projectId,outline:'# 첫 장',revision:outline.revision};
  const connected=async()=> (await call(owner,'projects.get',{projectId})).opening.work.canSend;
@@ -1186,7 +1200,14 @@ test('a personal AI observes per-project access and sends one requested presenta
  await rejects(call(owner,'decks.request',{...draft,revision:0}),'FAILED_PRECONDITION');
  const {id}=await call(owner,'decks.request',draft);
  assert.equal((await call(owner,'decks.request',draft)).id,id);
- assert.deepEqual(JSON.parse((await request('list_deck_requests')).result.content[0].text),[{id,title:'AI 발표 검증',outline:'# 첫 장'}]);
+ const report=(await call(owner,'decks.request',{...draft,kind:'report'})).id;
+ assert.notEqual(report,id);
+ const waiting=JSON.parse((await request('list_deck_requests')).result.content[0].text);
+ assert.deepEqual(waiting.find(r=>r.id===id),{id,title:'AI 발표 검증',outline:'# 첫 장'});
+ assert.equal(waiting.find(r=>r.id===report).kind,'report');
+ const markdown=Buffer.from('# 발표 보고서').toString('base64');
+ assert.ok((await request('submit_deck',{request:id,title:'잘못된 파일',type:'text/markdown',data:markdown})).result.isError);
+ assert.equal((await request('submit_deck',{request:report,title:'시험 보고서',type:'text/markdown',data:markdown})).result.isError,undefined);
  const pdf=Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
  const file={request:id,title:'시험 발표',type:'application/pdf',data:pdf};
  const {token:otherToken}=await call(member,'mcp.tokens',{projectId,op:'create',label:'다른 AI',write:true});
@@ -1194,5 +1215,5 @@ test('a personal AI observes per-project access and sends one requested presenta
  assert.equal((await request('submit_deck',file)).result.isError,undefined);
  assert.ok((await request('submit_deck',file)).result.isError);
  const read=(await call(owner,'projects.get',{projectId})).opening;
- assert.equal(read.work.deckRequest,null);assert.equal(Object.values(read.decks)[0].title,'시험 발표');
+ assert.equal(read.work.deckRequest,null);assert.equal(read.work.reportRequest,null);assert.ok(Object.values(read.decks).some(d=>d.kind==='report'&&d.title==='시험 보고서'));assert.ok(Object.values(read.decks).some(d=>d.title==='시험 발표'));
 });
