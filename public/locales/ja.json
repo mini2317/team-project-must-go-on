@@ -2535,5 +2535,8 @@
   "직접 설정하기": "手動で設定",
   "내 AI에게 맡기기": "自分の AI に任せる",
   "내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요": "自分の Claude Code や Codex に貼る一行をコピーします",
-  "복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 주제를 맡아요. 결과는 이 주제 아래로 돌아와요.": "コピーしました。Claude Code や Codex のチャットに貼ると AI がこの話題を引き受けます。結果はこの話題の下に戻ります。"
+  "복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 주제를 맡아요. 결과는 이 주제 아래로 돌아와요.": "コピーしました。Claude Code や Codex のチャットに貼ると AI がこの話題を引き受けます。結果はこの話題の下に戻ります。",
+  "이 결정대로 내 AI에게 맡기기": "この決定どおり自分の AI に任せる",
+  "복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 결정대로 작업해요. 결과는 AI 작업 탭과 다음 회의의 정할 것으로 와요.": "コピーしました。Claude Code や Codex のチャットに貼ると AI がこの決定どおり作業します。結果は AI 作業タブと次の会議の「決めること」に届きます。",
+  "팀이 정한 결정 [{id}] 「{title}」대로 작업해 줘. tmgo의 get_context로 이 결정이 속한 해결법과 팀 규칙을 읽고 따른 뒤, 끝나면 submit_work에 한 일과 claims(implements [{id}])를 적어 줘. 결정을 바꿔야 하면 직접 바꾸지 말고 changes로 제안해 줘.": "팀이 정한 결정 [{id}] 「{title}」대로 작업해 줘. tmgo의 get_context로 이 결정이 속한 해결법과 팀 규칙을 읽고 따른 뒤, 끝나면 submit_work에 한 일과 claims(implements [{id}])를 적어 줘. 결정을 바꿔야 하면 직접 바꾸지 말고 changes로 제안해 줘."
 }

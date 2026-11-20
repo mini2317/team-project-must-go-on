@@ -1910,15 +1910,16 @@ test('several 해결법 are a topic to settle in 논의, not a notice on the ide
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
 });
-test('a topic can be handed to an AI in one line, and results that come back show on the topic with a changed basis marked',async()=>{
+test('topics are the team\'s to decide (no AI handoff); a decided node is handed to an AI, and results show on the topic with a changed basis marked',async()=>{
  const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id+' [added:x] [added:none]',createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
  const work={revision:2,records:[rec('a',false),rec('b',true)],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work,map:{revision:1,edits:{},memos:{},nodes:{'added:x':{role:'feature',content:'소리로 알린다',from:[],to:[]}}}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/data-workspace-action="copy-code" data-handoff data-value="팀플 안건 「문제정의」을 이어서 해 줘\. tmgo의 get_topic으로 안건 main:problem-definition를 읽고/);assert.match(f.app.innerHTML,/돌아온 결과 2, 다시 볼 결과 1/);
+ assert.doesNotMatch(f.app.innerHTML,/data-handoff/,'a topic is a judgment for the team, not handed to an AI');assert.match(f.app.innerHTML,/돌아온 결과 2, 다시 볼 결과 1/);
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');await g.click('meeting-ai',undefined,'topic:main:problem-definition');
- const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/결과 a/);assert.match(box,/class="is-stale"><p>결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.match(box,/내 AI에게 맡기기/);
+ const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/결과 a/);assert.match(box,/class="is-stale"><p>결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.doesNotMatch(box,/data-handoff/);
  await g.click('project-tab','ai');assert.match(g.app.innerHTML,/안건 문제정의/);assert.match(g.app.innerHTML,/이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요/);
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,'added:x');assert.match(f.app.innerHTML,/data-handoff="decision" data-value="팀이 정한 결정 \[added:x\] 「소리로 알린다」대로 작업해 줘\. tmgo의 get_context로[^"]*implements \[added:x\]/,'a decided node is what goes to an AI');
  await f.click('project-tab','ai');assert.match(f.app.innerHTML,/<h4>결과 a 「소리로 알린다」 \[added:none\]<\/h4>/,'people read a cited decision by its title; unknown ids stay as written');
 });
 
