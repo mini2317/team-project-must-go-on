@@ -14,7 +14,7 @@ const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','mem
 function fakeDb(seed){
   const data=new Map(Object.entries(seed));
   const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))}),
-    set:async v=>{data.set(path,structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const [a,b]=k.split('.');cur[a]={...cur[a],[b]:x};}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
+    set:async v=>{data.set(path,structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const ks=k.split('.');let o=cur;for(const key of ks.slice(0,-1)){o[key]={...o[key]};o=o[key];}o[ks.at(-1)]=x;}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
     collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
   return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v)=>data.set(r.path,structuredClone(v)),update:(r,v)=>data.set(r.path,{...data.get(r.path),...structuredClone(v)})})};
 }
@@ -212,4 +212,17 @@ test('MCP: list_topics and get_topic answer through the endpoint, and submit_wor
   const sub=await call('submit_work',{summary:'확인',topic:topic.id,based_on:[{decision:'added:t',version:version('Whisper로 받아쓴다')}],claims:[{decision:'added:t',relation:'implements'}]});assert.ok(!sub.isError,sub.content[0].text);
   const rec=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(rec.topic,topic.id);assert.deepEqual(rec.basis,{'added:t':version('Whisper로 받아쓴다')});
   assert.match((await call('get_topic',{topic:topic.id})).content[0].text,/## 이 안건에서 돌아온 결과[\s\S]*확인/);
+});
+
+test('a connection records its last use at most hourly, and the whole team sees every connection without its secret',async()=>{
+  const {workView}=await import('../functions/mcp-work.mjs');
+  const token='tmgo_'+'d'.repeat(48),p={...project(),mcpTokens:{k1:{uid:'member',label:'준호 Codex',write:true,createdAt:1,hash:hash(token)},k2:{uid:'owner',label:'민지 Claude',write:false,createdAt:2,hash:'x'}}};
+  const db=fakeDb({[`tmgo_projects/${PID}`]:p,[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
+  const send=async()=>{const res={set(){return res;},status(){return res;},json(){return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'ping'}},res,db,{});await new Promise(r=>setTimeout(r,5));};
+  await send();const used=db.data.get(`tmgo_projects/${PID}`).mcpTokens.k1.lastUsedAt;assert.ok(used,'the first call records the last use');
+  await send();assert.equal(db.data.get(`tmgo_projects/${PID}`).mcpTokens.k1.lastUsedAt,used,'a second call within the hour writes nothing');
+  const view=await workView(db,PID,db.data.get(`tmgo_projects/${PID}`),'owner');
+  assert.deepEqual(view.tokens.map(t=>t.id),['k2'],'own connections stay as they were');
+  assert.deepEqual(view.team.map(t=>[t.id,t.uid,!!t.lastUsedAt]),[['k1','member',true],['k2','owner',false]],'recently used first');
+  assert.ok(view.team.every(t=>!('hash' in t)),'no secret leaves the server');
 });

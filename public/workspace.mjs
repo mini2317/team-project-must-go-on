@@ -337,11 +337,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','AI 도구','link')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
       <div class="ai-panel">${aiPanel==='work'?renderAiRecords(w):renderAiSetup(w)}</div></section>`;
   }
+  // D300: "3분 전" the way GitHub and Linear show it; the exact time stays in the title.
+  const ago=at=>{const m=Math.round((Date.now()-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});return m<1?t('방금'):m<60?rt.format(-m,'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):m<10080?rt.format(-Math.round(m/1440),'day'):new Date(at).toLocaleDateString();};
   function renderAiRecords(w){
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원'),when=at=>new Date(at).toLocaleString();
-    // D300: "3분 전" the way GitHub and Linear show it; the exact time stays in the title.
-    const ago=at=>{const m=Math.round((Date.now()-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});return m<1?t('방금'):m<60?rt.format(-m,'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):m<10080?rt.format(-Math.round(m/1440),'day'):new Date(at).toLocaleDateString();};
     const clash=new Map(Object.values(w.conflicts||{}).flatMap(g=>g.map(x=>[`${x.workId}|${x.index}`,g.length])));
     const item=(rec,it,i)=>{const node=it.type==='claim'?nodes.get(it.decision):null,head=it.type==='audience'?`<span class="work-rel is-audience">${t('예상 질문')}</span>${esc(idRefs(it.text))}`:it.type==='claim'?`<span class="work-rel is-${esc(it.relation)}">${t(REL[it.relation]||it.relation)}</span>${node?`<button type="button" class="work-node-link" data-workspace-action="ai-open-node" data-id="${esc(node.id)}" title="${t('아이디어 맵에서 보기')}">${esc(nodeTitle(node.content||''))}</button>`:esc(t('지금 맵에 없는 결정'))}`:`<span class="work-rel is-new">${t('새 판단')}</span>${esc(t(NODE_TYPES.nodes[it.kind]?.label||it.kind))}${it.solution&&nodes.get(it.solution)?` (${esc(nodeTitle(nodes.get(it.solution).content))})`:''}`;
       const n=clash.get(`${rec.id}|${i}`),state={applied:'구현됨으로 표시',adopted:'채택',excluded:'뺌',discussing:'다음 회의로'}[it.status];
@@ -362,7 +362,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       ${records?`<ul class="work-feed">${records}</ul>`:`<p>${t('확인할 작업이 없어요.')}</p>`}</section>`;
   }
   function renderAiSetup(w){
-    const tokens=w.tokens||[];
+    const tokens=w.tokens||[],nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
     const copyButton=(action,value,primary=false)=>`<button type="button"${primary?' class="primary"':''} data-workspace-action="copy-code" data-value="${esc(value)}"><span data-copy-icon>${icon('copy')}</span>${t(action)}</button>`;
     const copy=(label,value,action='복사')=>`<div class="copy-field"><input readonly value="${esc(value)}" aria-label="${t(label)}">${copyButton(action,value)}</div>`;
     const copyCommand=(value,action='명령 복사')=>`<div class="copy-field ai-manual-value"><code>${esc(value)}</code>${copyButton(action,value)}</div>`;
@@ -415,7 +415,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       ${githubOption('file','팀 규칙을 저장소에 반영하기','회의에서 정한 규칙을 AGENTS.md에 옮기는 PR을 열어요.',workflowSetup('tmgo-rules-sync.yml','tmgo-rules.yml','TMGO_TOKEN',t('저장소 Settings → Actions → General에서 Allow GitHub Actions to create and approve pull requests를 켜세요.')))}
       ${githubOption('git-issue','이슈를 팀에 제안하기','‘결정 필요’ 라벨이 붙은 이슈를 AI 작업 탭에 올려요.',workflowSetup('tmgo-issue-topic.yml','tmgo-issues.yml','TMGO_WORK_TOKEN',t('저장소에 ‘결정 필요’ 라벨을 준비하고, 팀이 논의할 이슈에 붙이세요.'),true))}
       </section>`;
-    const tokenList=tokens.length?`<h3 class="ai-connection-heading">${t('내 연결')}</h3><ul class="int-tokens">${tokens.map(tokenRow).join('')}</ul>`:'';
+    // Every teammate's connections, so the team sees who connected which AI and when it was last used (2026-11-20).
+    // Disconnect is offered on one's own rows, and on every row for the project owner (as the server allows).
+    const me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!k.lastUsedAt||Date.now()-k.lastUsedAt>7*86400000;
+    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="ai-connection-dot" aria-hidden="true"></span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${t(k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me?`<button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button>`:''}</li>`;
+    const tokenList=team.length?`<h3 class="ai-connection-heading">${t('팀 연결')}</h3><ul class="int-tokens">${team.map(teamRow).join('')}</ul>`:'';
     const toolToken=`<div class="ai-token-options">
       <h4>${t('토큰으로 연결')}</h4>
       <p class="ai-setup-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
