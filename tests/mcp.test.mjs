@@ -289,3 +289,10 @@ test('the team can adopt a proposal after rewording it, and the record keeps the
   const rec=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`)||[...db.data].find(([k])=>k.endsWith(r.workId))?.[1];
   assert.equal(rec.items[0].text,'주문은 11시에 연다');assert.equal(rec.items[0].adoptedText,'주문은 11시 30분에 연다');
 });
+
+test('the review guide gives an AI the professor-feedback themes, and audience questions may name one',async()=>{
+  const {reviewGuideMarkdown,REVIEW_THEMES}=await import('../functions/review-guide.mjs'),{workItems}=await import('../functions/mcp-work.mjs');
+  const md=reviewGuideMarkdown();assert.equal(REVIEW_THEMES.length,10);for(const t of REVIEW_THEMES)assert.ok(md.includes(`\`${t.id}\``));assert.match(md,/공식 평가 기준이 아니다/);
+  assert.equal(workItems({audience_questions:[{question:'무엇이 다른가?',theme:'difference'}]},[])[0].theme,'difference');
+  assert.throws(()=>workItems({audience_questions:[{question:'q',theme:'nope'}]},[]),/theme/);
+});

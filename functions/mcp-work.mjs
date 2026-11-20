@@ -8,6 +8,7 @@ import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
+import {themeIds} from './review-guide.mjs';
 
 export const WORK_ACTIONS=['mcp.tokens','work.decide'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
@@ -42,8 +43,8 @@ export function workItems(input,current){
   // 예상 질문 (wiki/team-llm-wiki.md): a question the audience may ask, which the agent raises only when it sees one. It goes to
   // the 예상 질문 tab as a suggestion; adding or dismissing it there settles it.
   for(const q of asks){
-    if(!str(q?.question,500)||q.about!=null&&!ids.has(q.about))error('invalid-argument','audience_questions의 question(500자 이내)과 about(결정 id 또는 생략)을 확인해 주세요.');
-    items.push({type:'audience',text:q.question.trim(),...(q.about?{decision:q.about}:{}),status:'open'});
+    if(!str(q?.question,500)||q.about!=null&&!ids.has(q.about)||q.theme!=null&&!themeIds.has(q.theme))error('invalid-argument','audience_questions의 question(500자 이내), about(결정 id 또는 생략), theme(get_review_guide의 관점 id 또는 생략)을 확인해 주세요.');
+    items.push({type:'audience',text:q.question.trim(),...(q.about?{decision:q.about}:{}),...(q.theme?{theme:q.theme}:{}),status:'open'});
   }
   return items;
 }
