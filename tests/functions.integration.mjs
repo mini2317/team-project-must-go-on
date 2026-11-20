@@ -1103,3 +1103,41 @@ test('capacity checks share a short answer without changing the map or forcing a
  await call(member,'agendas.capacity',{...input,answer:'yes',expectedRevision:result.plan.revision});
  assert.equal((await call(member,'projects.get',{projectId})).opening.plan.capacity[nodeId].answer,'yes');
 });
+
+test('a verified MCP connection picks up its user’s topic research and returns sources to that agenda',async()=>{
+ const owner=await savedUser('researchowner'),other=await savedUser('researchmember');
+ const projectId=(await call(owner,'projects.create',{name:'조사를 맡길 프로젝트',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const topicId='main:problem-definition',input={projectId,topicId};
+ const {code}=await call(owner,'invites.create',{projectId});await call(other,'invites.accept',{code});
+ await call(owner,'topics.mark',{...input,on:true});
+ await rejects(call(owner,'topics.research',input),'FAILED_PRECONDITION');
+ const writer=(await call(owner,'mcp.tokens',{projectId,op:'create',label:'Codex',write:true})).token;
+ const reader=(await call(owner,'mcp.tokens',{projectId,op:'create',label:'GitHub Copilot',write:false})).token;
+ const teammate=(await call(other,'mcp.tokens',{projectId,op:'create',label:'Other AI',write:true})).token;
+ const mcp=async(token,name,args={})=>{
+  const response=await fetch(`http://127.0.0.1:5001/${project}/asia-northeast3/mcp`,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});
+  assert.equal(response.status,200);
+  const body=await response.json();assert.ok(body.result,JSON.stringify(body.error));return body.result;
+ };
+ assert.ok((await mcp(reader,'list_research')).isError);
+ await rejects(call(owner,'topics.research',input),'FAILED_PRECONDITION');
+ await mcp(writer,'get_context');
+ const seen=async()=> (await call(owner,'projects.get',{projectId})).opening.work.tokens.some(t=>t.label==='Codex'&&t.lastUsedAt);
+ for(let i=0;i<15&&!(await seen());i++)await new Promise(r=>setTimeout(r,25));
+ assert.ok(await seen());
+ const {research:[request]}=await call(owner,'topics.research',input);
+ assert.equal(request.topic,topicId);
+ assert.deepEqual((await call(owner,'topics.research',input)).research,[request]);
+ assert.deepEqual(JSON.parse((await mcp(writer,'list_research')).content[0].text),[request]);
+ assert.deepEqual(JSON.parse((await mcp(teammate,'list_research')).content[0].text),[]);
+ const result={request:request.id,summary:'참고 사례',details:'## 확인한 내용\n\n공식 문서에서 찾아 비교했습니다.',sources:['https://example.org/example']};
+ assert.ok((await mcp(teammate,'submit_research',result)).isError);
+ assert.ok((await mcp(writer,'submit_research',{...result,sources:['file:///private']})).isError);
+ assert.ok(!(await mcp(writer,'submit_research',result)).isError);
+ assert.ok((await mcp(writer,'submit_research',result)).isError);
+ const {opening:{work}}=await call(owner,'projects.get',{projectId});
+ assert.deepEqual(work.research,[]);
+ const [record]=work.records.filter(r=>r.topic===topicId);
+ assert.equal(record.research,true);assert.deepEqual(record.items,[]);assert.equal(record.details,result.details);
+ assert.deepEqual(record.artifacts,[{url:result.sources[0]}]);
+});

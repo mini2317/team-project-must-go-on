@@ -2,7 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다.
 ---
-<!-- tmgo-setup v6 -->
+<!-- tmgo-setup v7 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -59,3 +59,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 ## 설정을 최신으로
 
 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면, 사용자에게 알리고 허락을 받은 뒤 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로, AGENTS.md의 `tmgo:start`~`tmgo:end` 블록을 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
+
+## 맡겨진 자료조사
+
+프로젝트 작업을 시작할 때 `list_research`로 사용자가 맡긴 자료조사를 확인한다. 요청이 있으면 `get_topic`으로 안건을 파악하고, 실제 확인한 원문과 비교 결과·한계를 `submit_research`로 돌려준다. 검색할 수 없거나 출처를 찾지 못하면 그 사실을 적고 출처를 지어내지 않는다.
