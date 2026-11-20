@@ -2917,3 +2917,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* 팀 연결 (2026-11-20): a filled circle when used in the last 7 days, an empty ring otherwise. */
 .int-tokens li.is-idle .ai-connection-dot{background:none;border-color:#9aa3b5}
 .ai-connection-label{font-weight:400;color:var(--muted);margin-left:4px}
+.mcp-pair-line.is-done{border-top:0;width:44px;height:2px;background:#15803d;position:relative;display:grid;place-items:center}.mcp-pair-line.is-done .icon{position:absolute;width:20px;height:20px;padding:2px;border-radius:50%;background:#15803d;color:#fff}
+.mcp-done-lead{text-align:center;font-size:15px;line-height:1.7;color:#303a50;margin:0 0 22px}.mcp-actions.is-center{justify-content:center}.mcp-actions .button.primary{min-width:160px;text-align:center;text-decoration:none}
+.mcp-actions a.button.primary{display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;padding:11px 22px;border-radius:9px;background:#5367df;color:#fff;font-weight:600;font-size:15px}.mcp-actions a.button.primary:hover{background:#4256c9}
