@@ -1770,7 +1770,7 @@ test('an MCP sign-in request shows the consent page; approving sends the person 
  const rid='d'.repeat(32),seen=[];
  const f=await creationFixture(async input=>{seen.push(input);return input.projectId||input.deny?{redirect:'http://localhost:7777/cb?code=x'}:{client:'Claude Code',redirectHost:'localhost:7777',write:true};},false,undefined,[{id:'p'.repeat(32),name:'음성 주문'}],`?mcp_authorize=${rid}`);
  await new Promise(r=>setImmediate(r));
- assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<option value="p{32}">음성 주문/);
+ assert.match(f.app.innerHTML,/Claude Code/);assert.match(f.app.innerHTML,/localhost:7777/);assert.match(f.app.innerHTML,/<input type="radio" name="projectId" value="p{32}" checked>[^]*<strong>음성 주문<\/strong>/,'one card per project, the first picked');assert.match(f.app.innerHTML,/Claude Code를 팀 프로젝트에 연결할까요/);assert.match(f.app.innerHTML,/mcp-pair-mark is-claude/);assert.match(f.app.innerHTML,/작업 결과를 올려요/);
  await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'p'.repeat(32),write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
  assert.equal(JSON.stringify(seen.at(-1)),JSON.stringify({requestId:rid,projectId:'p'.repeat(32),write:true}));assert.equal(f.destinations.at(-1),'http://localhost:7777/cb?code=x');
 });

@@ -271,8 +271,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   // MCP 로그인 연결 (mcp-oauth.mjs): an MCP client asked to connect; the person picks one project and approves or declines.
   function renderMcpConsent(preview){
-    paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent"><h2>${t('{client} 연결을 허용할까요?',{client:esc(preview.client)})}</h2><p>${t('연결하면 이 AI가 고른 프로젝트의 지금 유효한 결정을 읽어요. 올린 작업은 팀이 AI 작업 탭에서 확인하기 전까지 제안이에요.')}</p><p class="mcp-return">${t('돌아갈 곳: {host}',{host:esc(preview.redirectHost)})}</p>${projects.length?`<form data-workspace-form="mcp-approve"><label for="mcp-project">${t('연결할 프로젝트')}</label><select id="mcp-project" name="projectId">${projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}<button type="submit" class="primary full">${t('연결하기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:`<p>${t('먼저 프로젝트에 참여해 주세요.')}</p>`}<div class="invite-secondary"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button></div></section>`);
+    // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
+    const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
+    const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구'),me=state?.user?.uid;
+    const cans=[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
+    const card=(p,i)=>`<label class="mcp-project"><input type="radio" name="projectId" value="${esc(p.id)}"${i===0?' checked':''}><span class="mcp-project-mark" aria-hidden="true">${esc([...String(p.name||'?').trim()][0]||'?')}</span><span class="mcp-project-text"><strong>${esc(p.name)}</strong><small>${t(p.ownerId===me?'내가 만든 프로젝트':'참여 중')}${p.updatedAt?`, ${t('최근 수정 {when}',{when:new Date(p.updatedAt).toLocaleDateString()})}`:''}</small></span></label>`;
+    paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent">
+      <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line"></span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
+      <h2>${t('{client}를 팀 프로젝트에 연결할까요?',{client:esc(tool)})}</h2>
+      <ul class="mcp-cans">${cans.map(([ic,text])=>`<li class="is-${ic}">${icon(ic)}<span>${text}</span></li>`).join('')}</ul>
+      ${projects.length?`<form data-workspace-form="mcp-approve"><fieldset class="mcp-projects"><legend>${t('연결할 프로젝트')}</legend>${projects.map(card).join('')}</fieldset>${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}<div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button><button type="submit" class="primary">${t('연결하기')}</button></div><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:`<p>${t('먼저 프로젝트에 참여해 주세요.')}</p><div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button></div>`}
+      <p class="mcp-return">${t('연결하면 {host}(으)로 돌아가요. 연결은 AI 작업 탭에서 언제든 끊을 수 있어요.',{host:esc(preview.redirectHost)})}</p></section>`);
   }
+
   // AI 작업 (mcp-work.mjs, wiki/mcp-design.md): what teammates' AI agents did with the team's decisions, the proposals that wait
   // for the team, and the person's own MCP connections. Every choice here goes through Functions (work.decide, mcp.tokens).
   const MCP_URL='https://team-project-must-go-on.web.app/mcp';
