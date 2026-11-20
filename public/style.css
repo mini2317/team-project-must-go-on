@@ -3018,3 +3018,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .deck-note{margin:6px 0 0;font-size:13px;color:#4c5870}
 .deck-previews{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}.deck-previews img{height:110px;border:1px solid var(--line);border-radius:6px;flex:none;background:#f6f7fa}
 .deck-hint{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 14px}.deck-hint .icon{width:15px;height:15px}
+.ai-work-head .ai-check{margin-left:auto}.ai-work-head .ai-check .handoff-note{position:absolute;max-width:320px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:4px;z-index:5}
+.record-original-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}

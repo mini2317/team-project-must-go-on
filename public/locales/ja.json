@@ -2630,5 +2630,11 @@
   "PPT 보기에서 프롬프트를 복사해 연결된 AI에게 주면, AI가 만든 발표 파일이 여기에 와요. 내려받거나 Canva로 열 수 있어요.": "PPT 表示でプロンプトをコピーして接続した AI に渡すと、AI が作った発表ファイルがここに届きます。ダウンロードや Canva で開けます。",
   "Canva 연결은 운영팀이 설정하면 쓸 수 있어요.": "運営チームが設定すると Canva 連携を使えます。",
   "Canva로 보내는 중이에요…": "Canva に送っています…",
-  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Build an actual .pptx file from this outline. Put charts and diagrams in as images, make a PNG preview per slide, then send title, type (application/vnd.openxmlformats-officedocument.presentationml.presentation), data (file as base64) and slides (list of PNG base64) with tmgo's submit_deck. If tmgo is not connected, just make the file."
+  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Build an actual .pptx file from this outline. Put charts and diagrams in as images, make a PNG preview per slide, then send title, type (application/vnd.openxmlformats-officedocument.presentationml.presentation), data (file as base64) and slides (list of PNG base64) with tmgo's submit_deck. If tmgo is not connected, just make the file.",
+  "맵 점검을 내 AI에게 맡기기": "マップ点検を自分の AI に任せる",
+  "이 회의 정리를 내 AI에게 맡기기": "この会議の整理を自分の AI に任せる",
+  "우리 팀 아이디어 맵을 점검해 줘. tmgo의 check_map을 먼저 읽고 그대로 따라 줘. 결정은 직접 바꾸지 말고 찾은 것만 제안으로 올려 줘.": "우리 팀 아이디어 맵을 점검해 줘. tmgo의 check_map을 먼저 읽고 그대로 따라 줘. 결정은 직접 바꾸지 말고 찾은 것만 제안으로 올려 줘.",
+  "팀 회의 기록을 정리해 줘. tmgo의 read_source로 meeting:{id}를 읽고, get_context로 지금 결정과 비교해 줘. 기록에서 정했다고 적혔는데 맵에 없는 것은 new_judgments로, 바뀐 결정은 claims(changes)로, 정하지 못하고 남은 것은 choices나 claims(questions)로 올려 줘. 새로 판단하지 말고 기록에 있는 것만 올리고, summary는 \"회의 기록 정리\"로 적어 줘.": "팀 회의 기록을 정리해 줘. tmgo의 read_source로 meeting:{id}를 읽고, get_context로 지금 결정과 비교해 줘. 기록에서 정했다고 적혔는데 맵에 없는 것은 new_judgments로, 바뀐 결정은 claims(changes)로, 정하지 못하고 남은 것은 choices나 claims(questions)로 올려 줘. 새로 판단하지 말고 기록에 있는 것만 올리고, summary는 \"회의 기록 정리\"로 적어 줘.",
+  "복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 원자료와 맵을 맞춰 보고 찾은 것을 제안으로 올려요.": "コピーしました。接続した AI のチャットに貼ると、原資料とマップを照らし合わせて見つけたことを提案として上げます。",
+  "복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.": "コピーしました。接続した AI のチャットに貼ると、この会議文書を読んでマップにない決定を提案として上げます。"
 }
