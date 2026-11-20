@@ -1516,7 +1516,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{await call('work.decide',{projectId:project.id,workId,index:Number(index),choice:'adopt',text});prepEditing=null;}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     // Canva로 보내기 (canva.mjs): connect first if needed, then import the deck and open the new design.
     if(action==='deck-canva'){if(busy)return;busy=true;const id=button.dataset.id,win=globalThis.open?.('','_blank');
-      try{const status=await call('canva.status',{});if(!status.configured){win?.close();message(t('Canva 연결은 운영팀이 설정하면 쓸 수 있어요.'));return;}
+      try{const status=await call('canva.status',{}).catch(()=>({configured:false}));if(!status.configured){win?.close();message(t('Canva 연결은 운영팀이 설정하면 쓸 수 있어요.'));return;}
         if(!status.connected){const {url}=await call('canva.start',{back:`?workspace=${project.id}&tab=outline`});if(win)win.location=url;else location.assign(url);return;}
         message(t('Canva로 보내는 중이에요…'),true);const {url}=await call('canva.import',{projectId:project.id,deckId:id});if(win)win.location=url;else location.assign(url);
         if(opening.decks?.[id])opening.decks[id].canva={url};renderProject();}catch(error){win?.close();message(errorText(error));}finally{busy=false;}return;}
