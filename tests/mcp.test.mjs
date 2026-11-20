@@ -289,3 +289,44 @@ test('the team can adopt a proposal after rewording it, and the record keeps the
   const rec=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`)||[...db.data].find(([k])=>k.endsWith(r.workId))?.[1];
   assert.equal(rec.items[0].text,'주문은 11시에 연다');assert.equal(rec.items[0].adoptedText,'주문은 11시 30분에 연다');
 });
+
+test('the review guide gives an AI the professor-feedback themes, and audience questions may name one',async()=>{
+  const {reviewGuideMarkdown,REVIEW_THEMES}=await import('../functions/review-guide.mjs'),{workItems}=await import('../functions/mcp-work.mjs');
+  const md=reviewGuideMarkdown();assert.equal(REVIEW_THEMES.length,10);for(const t of REVIEW_THEMES)assert.ok(md.includes(`\`${t.id}\``));assert.match(md,/공식 평가 기준이 아니다/);
+  assert.equal(workItems({audience_questions:[{question:'무엇이 다른가?',theme:'difference'}]},[])[0].theme,'difference');
+  assert.throws(()=>workItems({audience_questions:[{question:'q',theme:'nope'}]},[]),/theme/);
+});
+
+test('an AI sends the deck it made: the file and slide previews go to project storage and the project keeps the 10 latest',async()=>{
+  const {submitDeck}=await import('../functions/decks.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()}),saved=[],bucket={file:path=>({save:async(b,o)=>{saved.push([path,o.contentType]);}})};
+  const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation',data=Buffer.from('PK fake').toString('base64'),png=Buffer.from('89504e47','hex').toString('base64');
+  await assert.rejects(submitDeck(db,PID,'member',{title:'중간발표',type:'text/plain',data},{bucket}),/type/);
+  await assert.rejects(submitDeck(db,PID,'stranger',{title:'중간발표',type:pptx,data},{bucket}));
+  const r=await submitDeck(db,PID,'member',{title:'중간발표',type:pptx,data,slides:[png,png],agent:'Claude Code'},{bucket});
+  assert.equal(r.previews,2);assert.deepEqual(saved.map(s=>s[1]),[pptx,'image/png','image/png']);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/deck-${r.deckId}\\.pptx$`));
+  const deck=db.data.get(`tmgo_projects/${PID}`).decks[r.deckId];assert.equal(deck.title,'중간발표');assert.equal(deck.file.type,pptx);assert.equal(deck.previews.length,2);
+});
+
+test('Canva: each person connects with PKCE, and a deck is imported as a design whose edit link is kept for the team',async()=>{
+  const {handleCanva,handleCanvaCallback}=await import('../functions/canva.mjs'),{createHash}=await import('node:crypto');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),decks:{'1111111111111111':{title:'중간발표',file:{path:'p.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}}}}});
+  const credentials={clientId:'cid',clientSecret:'sec'},redirectUri='https://example.test/canvaOAuth',calls=[];
+  const fetcher=async(url,o={})=>{calls.push([url,o]);
+    if(url.endsWith('/oauth/token'))return {ok:true,json:async()=>({access_token:'at',refresh_token:'rt',expires_in:3600})};
+    if(url.endsWith('/imports')&&o.method==='POST')return {ok:true,status:200,json:async()=>({job:{id:'j1',status:'in_progress'}})};
+    if(url.endsWith('/imports/j1'))return {ok:true,status:200,json:async()=>({job:{id:'j1',status:'success',result:{designs:[{id:'D1',urls:{edit_url:'https://www.canva.com/design/D1/edit'}}]}}})};
+    return {ok:false,status:500};};
+  const call=(uid,action,input={})=>handleCanva({auth:{uid},data:{action,input}},db,{credentials,redirectUri,bucket:{file:()=>({download:async()=>[Buffer.from('PK')]})},fetcher,wait:async()=>{}});
+  assert.deepEqual(await handleCanva({auth:{uid:'member'},data:{action:'canva.status',input:{}}},db,{}),{configured:false,connected:false});
+  const {url}=await call('member','canva.start',{back:`?workspace=${PID}&tab=outline`}),u=new URL(url),state=u.searchParams.get('state');
+  assert.equal(u.origin+u.pathname,'https://www.canva.com/api/oauth/authorize');assert.equal(u.searchParams.get('code_challenge_method'),'S256');assert.match(u.searchParams.get('scope'),/design:content:write/);
+  const saved=db.data.get(`tmgo_oauth/${state}`);assert.equal(u.searchParams.get('code_challenge'),createHash('sha256').update(saved.verifier).digest('base64url'));
+  const back=await handleCanvaCallback({state,code:'c1'},db,{credentials,redirectUri,appOrigin:'https://app.test',fetcher});
+  assert.equal(back,`https://app.test/?workspace=${PID}&tab=outline&canva=connected`);assert.match(calls.at(-1)[1].body,/code_verifier=/);assert.match(calls.at(-1)[1].headers.authorization,/^Basic /);
+  assert.equal(db.data.get('tmgo_private/member').canva.accessToken,'at');
+  await assert.rejects(call('stranger','canva.import',{projectId:PID,deckId:'1111111111111111'}));
+  const out=await call('member','canva.import',{projectId:PID,deckId:'1111111111111111'});assert.equal(out.url,'https://www.canva.com/design/D1/edit');
+  const meta=JSON.parse(calls.find(c=>c[0].endsWith('/imports')&&c[1].method==='POST')[1].headers['import-metadata']);assert.equal(Buffer.from(meta.title_base64,'base64').toString(),'중간발표');
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).decks['1111111111111111'].canva.url,'https://www.canva.com/design/D1/edit');
+});

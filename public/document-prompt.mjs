@@ -5,7 +5,7 @@ import {scheduleOf} from '../functions/schedule.mjs';
 // the meaning of the team's work, the Markdown draft with each slide's purpose, materials and memos, never node IDs or
 // graph data, which mean nothing outside this app. Team choices and attached sources are not presented as proven facts.
 const block=(tag,text)=>`<${tag}>\n${String(text).replaceAll('<','‹').replaceAll('>','›').trim()}\n</${tag}>`;
-export function documentPrompt({format='ppt',markdown='',title='',constraints={},t=x=>x}={}){
+export function documentPrompt({format='ppt',markdown='',title='',constraints={},deliver=false,t=x=>x}={}){
   const report=format==='report',{events,conditions}=scheduleOf(constraints);
   const context=[title&&`${t('프로젝트')}: ${title}`,...events.map(e=>`${t('일정')}: ${e.date} ${t(e.title)}`),...conditions.map(c=>`${t('조건')}: ${c.text}`)].filter(Boolean).join('\n');
   return [
@@ -28,6 +28,8 @@ export function documentPrompt({format='ppt',markdown='',title='',constraints={}
       t('# 제목'),t('## 요약: 3~5문장으로 문제, 해결 방법, 기대효과를 요약'),t('## 본문: 초안의 장마다 소제목을 두고 2~4문단으로 서술'),t('## 결론: 핵심 주장과 다음 단계'),t('## 참고 자료: 초안의 번호를 유지'),t('## 추가로 확인할 것: [확인 필요]로 표시한 항목')
     ].join('\n'):[
       t('슬라이드마다 아래 형식으로 쓰세요.'),t('### 슬라이드 N. 제목 (15자 안팎)'),t('- 핵심 메시지: 청중이 기억할 한 문장'),t('- 본문: 한 줄짜리 요점 3~5개'),t('- 시각 자료: 넣을 도표, 사진, 다이어그램 제안'),t('- 발표자 노트: 말할 내용 2~3문장'),t('- 출처: 참고 번호'),t('제목 슬라이드는 제목과 한 줄 소개만, 마무리 슬라이드는 요약 세 줄과 다음 단계로 쓰세요.')
-    ].join('\n'))
+    ].join('\n')),
+    // The deck comes back to the team (2026-11-20): an AI connected to tmgo builds the file and sends it with submit_deck.
+    ...(deliver&&!report?[block('deliver',t('이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.'))]:[])
   ].join('\n\n');
 }

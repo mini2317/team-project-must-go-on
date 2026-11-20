@@ -276,3 +276,17 @@ test('slide markdown groups preview export and copy in a separate action row',as
  for(const fn of handlers.click||[])await fn({target:{closest:s=>s==='button'?{dataset:{composerMode:'markdown'},hasAttribute:()=>false}:null}});
  assert.match(root.innerHTML,/class="prompt-actions"[\s\S]*data-outline-preview-toggle[\s\S]*data-slide-notion[\s\S]*data-prompt-copy/);assert.equal(value.sections[0].memo,'문제와 해결 방향을 설명합니다.');c.dispose();
 });
+
+test('the slides tab lists decks AI made from the outline, with download and Canva, and the PPT prompt asks for the file back',async()=>{
+ const {mountSlideComposer}=await import('../public/slide-composer.mjs'),{documentPrompt}=await import('../public/document-prompt.mjs');
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
+ const value={revision:1,sections:[{id:'a',title:'제안',memo:'',nodeIds:[]}]},path='projects/'+'a'.repeat(32)+'/files/ai-u/deck-1.pptx';
+ const decks={'1111111111111111':{title:'중간발표',by:'u',agent:'Claude Code',createdAt:2,file:{path,name:'중간발표.pptx',size:10,type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'},previews:['p1.png','p2.png']},
+  '2222222222222222':{title:'예전 판',by:'u',createdAt:1,file:{path,name:'예전.pptx',size:10,type:'x'},previews:[],canva:{url:'https://www.canva.com/design/x/edit'}}};
+ const c=mountSlideComposer(root,{...ui,decks,members:[{uid:'u',name:'민지'}],value,graph:{nodes:[],edges:[]},save:async()=>{}});
+ assert.match(root.innerHTML,/AI가 만든 발표 자료[^]*중간발표[^]*민지, Claude Code[^<]*장/);
+ assert.match(root.innerHTML,/data-workspace-action="material-download" data-id="[^"]*deck-1\.pptx" data-tab="중간발표\.pptx"/);assert.match(root.innerHTML,/data-workspace-action="deck-canva" data-id="1111111111111111">Canva로 보내기/);
+ assert.match(root.innerHTML,/href="https:\/\/www\.canva\.com\/design\/x\/edit"[^>]*>Canva에서 열기/,'a deck already in Canva opens there');assert.ok(root.innerHTML.indexOf('중간발표')<root.innerHTML.indexOf('예전 판'),'newest first');
+ assert.match(root.innerHTML,/<img data-storage-src="p1\.png"/);c.dispose();
+ assert.match(documentPrompt({format:'ppt',markdown:'# x',deliver:true}),/<deliver>[^]*submit_deck/);assert.doesNotMatch(documentPrompt({format:'report',markdown:'# x',deliver:true}),/submit_deck/);
+});

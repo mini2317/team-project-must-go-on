@@ -59,9 +59,9 @@ export async function callWorkspace(action,input={}) {
   if(!functionsClient)functionsClient=import('./firebase-functions.js').then(sdk=>{
     const functions=sdk.getFunctions(client.app,'asia-northeast3');
     if(client.runtime.emulators)sdk.connectFunctionsEmulator(functions,'127.0.0.1',5001);
-    return {workspace:sdk.httpsCallable(functions,'workspace'+FUNCTION_SUFFIX,{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions'+FUNCTION_SUFFIX,{timeout:30000}),notion:sdk.httpsCallable(functions,'notion',{timeout:30000}),nodify:sdk.httpsCallable(functions,'nodify'+FUNCTION_SUFFIX,{timeout:1200000}),relations:sdk.httpsCallable(functions,'relations'+FUNCTION_SUFFIX,{timeout:300000})};
+    return {workspace:sdk.httpsCallable(functions,'workspace'+FUNCTION_SUFFIX,{timeout:30000}),memoSuggestions:sdk.httpsCallable(functions,'memoSuggestions'+FUNCTION_SUFFIX,{timeout:30000}),notion:sdk.httpsCallable(functions,'notion',{timeout:30000}),canva:sdk.httpsCallable(functions,'canva',{timeout:120000}),nodify:sdk.httpsCallable(functions,'nodify'+FUNCTION_SUFFIX,{timeout:1200000}),relations:sdk.httpsCallable(functions,'relations'+FUNCTION_SUFFIX,{timeout:300000})};
   });
-  const callable=(await functionsClient)[action.startsWith('nodify.')?'nodify':action==='relations.judge'?'relations':action.startsWith('notion.')?'notion':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(action)?'memoSuggestions':'workspace'];
+  const callable=(await functionsClient)[action.startsWith('nodify.')?'nodify':action==='relations.judge'?'relations':action.startsWith('notion.')?'notion':action.startsWith('canva.')?'canva':['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(action)?'memoSuggestions':'workspace'];
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
   const result=await callable({action,input,expectedUid:uid});
   if(accountState.user?.uid!==uid)throw new Error('계정이 변경되었습니다. 다시 열어 주세요.');
