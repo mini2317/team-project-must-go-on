@@ -1619,7 +1619,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       // (발표 구성, 해결법 고르기) stay in the meeting document only.
       if(busy)return;busy=true;
       try{if(NODE_TYPES.nodes[c.role]&&c.id!=='pick-solution'){const result=await call('map.decide',{projectId:project.id,expectedRevision:opening.map?.revision||0,topicId:c.id,text:decision});opening.map=result.map;meetingSelection=result.nodeId;}
-        await meetingNotes.append(`### ${topicLabel(c)}\n- ${t('정한 것')}: ${decision}${reason?`\n- ${t('이유')}: ${reason}`:''}`);}catch(error){message(errorText(error));return;}finally{busy=false;}
+        await meetingNotes.append(`### ${topicLabel(c)}\n- ${t('정한 것')}: ${decision}${reason?`\n- ${t('이유')}: ${reason}`:''}`);
+        // A decided topic leaves 준비할 안건 (2026-11-20, user: "고쳐봐"); what was prepared stays on its work records.
+        if(opening.prepTopics?.[c.id]){const marked=await call('topics.mark',{projectId:project.id,topicId:c.id,on:false});opening.prepTopics=marked.prepTopics;}}catch(error){message(errorText(error));return;}finally{busy=false;}
       meetingAi=null;renderProject();return;}
     if(action==='meeting-ai'){const id=button.dataset.id;meetingAi=meetingAi===id?null:id;const [workId,index]=id.split('|'),it=opening?.work?.records?.find(r=>r.id===workId)?.items?.[Number(index)];if(meetingAi&&(button.dataset.node||it?.decision))meetingSelection=button.dataset.node||it.decision;renderProject();return;}
     if(action==='upkeep-keep'){if(busy)return;busy=true;try{await call('upkeep.keep',{projectId:project.id,key:button.dataset.id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
