@@ -3150,3 +3150,11 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ppt-request p{margin:0 0 12px;color:var(--muted);line-height:1.5}
 .ppt-request-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#eef0fb;color:#344bb6}
 .ppt-request button{display:inline-flex;align-items:center;gap:6px}
+.github-copilot>summary::after{content:'';width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 12px;flex:none}
+.github-copilot[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.github-copilot summary strong{font-size:16px}
+.github-copilot summary small{font-size:14px}
+.slide-layout.is-ppt{grid-template-columns:var(--slide-nav-width,150px) minmax(0,1fr)}
+.slide-layout .slide-library[hidden]{display:none}
+.ppt-request{max-width:720px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:18px}
+@media(max-width:720px){.slide-layout.is-ppt{grid-template-columns:minmax(0,1fr)}}

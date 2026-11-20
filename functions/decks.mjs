@@ -1,5 +1,5 @@
 // 발표 자료 from a teammate's AI (2026-11-20, user: "슬라이드 탭 → AI한테 직접 이대로 뽑아달라고 보내고 결과를 보여줍니다. Canva와 연동").
-// The slides tab copies its outline as a prompt; the AI builds the deck and sends it back with submit_deck: the .pptx (or .pdf)
+// The AI gets the requested outline from MCP and sends it back with submit_deck: the .pptx (or .pdf)
 // and a PNG per slide for the preview. Files go to the project's storage under ai-{uid}; the project keeps the 10 latest.
 import {randomBytes} from 'node:crypto';
 import {error,joined,logged} from './workspace-common.mjs';
