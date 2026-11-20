@@ -1876,6 +1876,15 @@ test('the meeting room lists AI 작업 proposals under 정할 것; picking one s
  await f.click('meeting-ai',undefined,'w'.repeat(24)+'|0');
  const box=f.app.innerHTML.slice(f.app.innerHTML.indexOf('meeting-ai-compare'));assert.match(box,/음성으로 주문한다/);assert.match(box,/버튼으로 주문한다/);assert.match(box,/data-id="w{24}\|0\|adopt"/);assert.match(box,/href="https:\/\/example.test\/pr\/3"/);
 });
+test('in the meeting room an AI proposal opens in the middle pane, not squeezed into the list: question in full, options as buttons, who sent it',async()=>{
+ const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
+ const opening={schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:t':{role:'solution',content:'음성으로 주문한다',from:[],to:[],by:'owner'}}},
+  work:{records:[{id:'w'.repeat(24),by:'owner',agent:'Claude Code',summary:'주문 화면',createdAt:1,artifacts:[],items:[{type:'choice',text:'받을 시간 범위는 몇 시부터 몇 시까지인가?',reason:'결정에 범위가 없다',options:['11:00~14:00','11:30~13:30'],status:'open'}]}],conflicts:{},summary:{},tokens:[]}};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ await f.click('meeting-ai',undefined,'w'.repeat(24)+'|0');
+ const focus=f.app.innerHTML.slice(f.app.innerHTML.indexOf('proposal-focus'));assert.match(focus,/<h3>받을 시간 범위는 몇 시부터 몇 시까지인가\?<\/h3>/);assert.match(focus,/data-id="w{24}\|0\|adopt\|1">11:30~13:30/);assert.match(focus,/결정에 범위가 없다/);assert.match(focus,/Claude Code/);
+ assert.doesNotMatch(f.app.innerHTML,/meeting-ai-compare/,'nothing opens inside the narrow list');
+});
 test('during a meeting, a live activity change re-reads the project (no empty form controller stops the refresh)',async()=>{
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const opening={schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,map:{revision:0,edits:{},memos:{},removals:{},nodes:{}},work:{revision:1,records:[],conflicts:{},summary:{},tokens:[]}};
