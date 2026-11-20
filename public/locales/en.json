@@ -2636,5 +2636,17 @@
   "우리 팀 아이디어 맵을 점검해 줘. tmgo의 check_map을 먼저 읽고 그대로 따라 줘. 결정은 직접 바꾸지 말고 찾은 것만 제안으로 올려 줘.": "우리 팀 아이디어 맵을 점검해 줘. tmgo의 check_map을 먼저 읽고 그대로 따라 줘. 결정은 직접 바꾸지 말고 찾은 것만 제안으로 올려 줘.",
   "팀 회의 기록을 정리해 줘. tmgo의 read_source로 meeting:{id}를 읽고, get_context로 지금 결정과 비교해 줘. 기록에서 정했다고 적혔는데 맵에 없는 것은 new_judgments로, 바뀐 결정은 claims(changes)로, 정하지 못하고 남은 것은 choices나 claims(questions)로 올려 줘. 새로 판단하지 말고 기록에 있는 것만 올리고, summary는 \"회의 기록 정리\"로 적어 줘.": "팀 회의 기록을 정리해 줘. tmgo의 read_source로 meeting:{id}를 읽고, get_context로 지금 결정과 비교해 줘. 기록에서 정했다고 적혔는데 맵에 없는 것은 new_judgments로, 바뀐 결정은 claims(changes)로, 정하지 못하고 남은 것은 choices나 claims(questions)로 올려 줘. 새로 판단하지 말고 기록에 있는 것만 올리고, summary는 \"회의 기록 정리\"로 적어 줘.",
   "복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 원자료와 맵을 맞춰 보고 찾은 것을 제안으로 올려요.": "Copied. Paste it into your connected AI chat; it compares the raw sources with the map and posts what it finds as proposals.",
-  "복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.": "Copied. Paste it into your connected AI chat; it reads this meeting document and posts decisions missing from the map as proposals."
+  "복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.": "Copied. Paste it into your connected AI chat; it reads this meeting document and posts decisions missing from the map as proposals.",
+  "준비할 안건으로": "Mark to prepare",
+  "회의 전에 준비해 오세요. 준비한 것은 회의에서 이 안건을 열면 함께 봐요.": "Prepare these before the meeting. What you prepare shows when the topic is opened in the meeting.",
+  "준비된 것": "Prepared",
+  "{n}개": "{n}",
+  "직접 쓰기": "Write",
+  "AI에게 맡기기": "Hand to AI",
+  "준비할 안건에서 빼기": "Remove from topics to prepare",
+  "회의에서 함께 볼 자료, 생각, 보기를 적어요. Markdown을 쓸 수 있어요.": "Write material, thoughts, or options to look at together. Markdown works.",
+  "올리기": "Post",
+  "준비한 글을 적거나 파일을 올려 주세요.": "Write something or upload a file.",
+  "파일은 20MB까지 올릴 수 있어요.": "Files can be up to 20MB.",
+  "아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 적거나, 파일을 올리거나, AI에게 맡기면 여기에 와요.": "Nothing prepared yet. Write, upload a file, or hand it to AI from Topics to prepare on the agenda screen, and it shows here."
 }

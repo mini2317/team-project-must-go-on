@@ -10,7 +10,7 @@ import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 
-export const WORK_ACTIONS=['mcp.tokens','work.decide'];
+export const WORK_ACTIONS=['mcp.tokens','work.decide','topics.mark','topics.prepare'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -153,6 +153,27 @@ export async function workAction(action,input,{db,uid}){
     if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t||t.uid!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
       await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});return {ok:true};}
     error('invalid-argument','연결 동작을 확인해 주세요.');
+  }
+  // 준비할 안건 (2026-11-20, user: "회의 준비할 안건은 ... 표같은 걸로 구분을 지어서 확실히 준비를 하라고 ... 직접 적건 문서를 올리건 AI한테
+  // 던져보건"). Marking a topic puts it in the 준비할 안건 table; a person's own preparation (text, a file, or both) is kept like an
+  // AI's, as a work record on that topic, so the meeting shows both the same way.
+  if(action==='topics.mark'||action==='topics.prepare'){
+    const project=(await ref.get()).data();joined(project,uid);
+    if(typeof input.topicId!=='string'||input.topicId!=='pick-solution'&&!topics(project).some(c=>c.id===input.topicId))error('failed-precondition','이 안건이 지금 없어요. 새로고침해 주세요.');
+    const now=Date.now();
+    if(action==='topics.mark'){
+      if(typeof input.on!=='boolean')error('invalid-argument','준비할 안건 표시를 확인해 주세요.');
+      const marks={...project.prepTopics};if(input.on){if(Object.keys(marks).length>=20&&!marks[input.topicId])error('resource-exhausted','준비할 안건은 20개까지예요.');marks[input.topicId]={by:uid,at:now};}else delete marks[input.topicId];
+      await ref.update({prepTopics:marks,workRevision:(project.workRevision||0)+1,updatedAt:now});return {prepTopics:marks};
+    }
+    const text=typeof input.text==='string'?input.text.trim():'',file=input.file??null;
+    if(text.length>20000)error('invalid-argument','준비한 글은 20,000자까지예요.');
+    if(file!=null&&(typeof file!=='object'||typeof file.path!=='string'||!file.path.startsWith(`projects/${ref.id}/files/${uid}/`)||!/^[^/]+$/.test(file.path.slice(`projects/${ref.id}/files/${uid}/`.length))||!str(file.name,200)||!Number.isSafeInteger(file.size)||file.size<=0||file.size>20*1024*1024||typeof file.type!=='string'||file.type.length>100))error('invalid-argument','올린 파일을 확인해 주세요.');
+    if(!text&&!file)error('invalid-argument','준비한 글을 적거나 파일을 올려 주세요.');
+    const record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
+    await record.set({by:uid,agent:'',human:true,summary:(text.split('\n').find(l=>l.trim())||file?.name||'').replace(/^#+\s*/,'').slice(0,120),details:text,items:[],artifacts:[],...(file?{files:[{path:file.path,name:file.name,size:file.size,type:file.type}]}:{}),topic:input.topicId,createdAt:now});
+    await ref.update({workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'topic.prepare',workId:record.id,summary:input.topicId})});
+    return {workId:record.id};
   }
   if(action==='work.decide'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index)||!['adopt','exclude','discuss'].includes(input.choice))error('invalid-argument','작업 제안을 확인해 주세요.');

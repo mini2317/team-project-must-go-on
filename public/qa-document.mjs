@@ -6,7 +6,7 @@ import {exportToNotion} from './notion.mjs';
 // the same list and are answered in place; the first keystroke makes one part of the document. A question a session answers
 // is queued as a session topic (owner) and opens the session tab at it. Ignored questions fold away and can be brought back. Typing saves on its own; a teammate's save
 // arrives live. Two people editing the same question: the later save wins for that question (no CRDT).
-export function mountQaDocument(root,{aiPrompt='',value,capacity='',suggestions=[],dismissed=[],save,dismiss,restore,locate,startSession,owner=false,t,esc,icon}){
+export function mountQaDocument(root,{aiPrompt='',value,suggestions=[],dismissed=[],save,dismiss,restore,locate,startSession,owner=false,t,esc,icon}){
  let draft={revision:value?.revision||0,items:structuredClone(value?.items||[])},baseline=structuredClone(draft.items),edits=0,timer=null,saving=null,error='',writers=null,disposed=false;
  const open=()=>suggestions.filter(q=>!dismissed.includes(q.id)&&!draft.items.some(i=>i.from===q.id));
  // The claim a question tests is shown as a large icon and its name beside the question, not as a chip.
@@ -22,7 +22,7 @@ export function mountQaDocument(root,{aiPrompt='',value,capacity='',suggestions=
   root.innerHTML=`<section class="qa-page"><header class="data-page-heading"><h2>${t('예상 질문')}</h2>${aiPrompt?`<div class="qa-ai"><button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-handoff="questions" data-value="${esc(aiPrompt)}" title="${t('내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('spark')}</span>${t('교수 피드백 관점으로 AI에게 질문 맡기기')}</button></div>`:''}${draft.items.length?`<button type="button" class="text notion-action" data-qa-notion>${icon('notion')} ${t('노션으로 보내기')}</button>`:''}</header>${error?`<p role="alert">${esc(error)}</p>`:''}
    ${saved||found?`<ol class="qa-list">${saved}${found}</ol>`:`<p class="qa-empty">${t('아직 질문이 없어요. 직접 추가하거나 맵을 채우면 질문이 생겨요.')}</p>`}
    <button type="button" class="text qa-add" data-qa-add ${full?'disabled':''}>${icon('plus')} ${t('질문 직접 추가')}</button>
-   ${capacity}${ignored.length?`<details class="qa-ignored"><summary>${icon('next')}<span>${t('무시한 질문 {n}개',{n:ignored.length})}</span></summary><ul>${ignored.map(q=>`<li>${kind(q.claim,q.label)}<p data-content-text>${esc(q.question)}</p><button type="button" class="text qa-restore" data-qa-restore="${esc(q.id)}">${icon('refresh')}${t('되살리기')}</button></li>`).join('')}</ul></details>`:''}</section>`;
+   ${ignored.length?`<details class="qa-ignored"><summary>${icon('next')}<span>${t('무시한 질문 {n}개',{n:ignored.length})}</span></summary><ul>${ignored.map(q=>`<li>${kind(q.claim,q.label)}<p data-content-text>${esc(q.question)}</p><button type="button" class="text qa-restore" data-qa-restore="${esc(q.id)}">${icon('refresh')}${t('되살리기')}</button></li>`).join('')}</ul></details>`:''}</section>`;
   writers=mountDocumentWriters(root,{t,esc,icon,selector:'textarea[data-qa-answer]'});
   for(const area of root.querySelectorAll('[data-qa-question]'))fit(area);
   if(item){const host=root.querySelector(`[data-qa-id="${CSS.escape(item)}"]`);if(field==='answer'&&writer)focusWriting(host?.querySelector('textarea[data-qa-answer]'),writer.from,writer.to);else if(field==='question'){const area=host?.querySelector('[data-qa-question]');area?.focus();area?.setSelectionRange?.(...plain);}}
