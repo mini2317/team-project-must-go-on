@@ -1685,8 +1685,8 @@ test('first problem discussions open with the default scope, and the schedule of
  const sent=f.inputs.at(-1);assert.equal(sent.action,'projects.start');assert.equal(sent.input.expectedRevision,2);assert.equal(sent.input.method,'form');for(const [id,mode] of Object.entries(sent.input.items))assert.equal(mode,items[id],id);assert.ok(!f.calls.some(a=>a==='agendas.start'));assert.match(f.app.innerHTML,/data-first-session/);
 });
 
-test('future discussions are optional map projections again and toggling them does not write data',async()=>{
- const f=await projectFixture({schema:'purpose-v1',answers:[],map:{nodes:{'added:p':{role:'problem',content:'팀원이 결정을 놓친다',from:[],to:[],by:'owner'}}}});assert.match(f.app.innerHTML,/future-toggle/);await f.click('future-toggle');assert.match(f.app.innerHTML,/aria-checked="true"/);await f.click('future-toggle');assert.match(f.app.innerHTML,/aria-checked="false"/);assert.deepEqual(f.calls,['account','projects.get']);
+test('the 향후 논의 보기 switch is out of the idea map (2026-11-21, user: "향후 논의 보기가 지금은 별 의미 없어졌으니 일단 빼놓자")',async()=>{
+ const f=await projectFixture({schema:'purpose-v1',answers:[],map:{nodes:{'added:p':{role:'problem',content:'팀원이 결정을 놓친다',from:[],to:[],by:'owner'}}}});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="future-toggle"|향후 논의 보기/);
 });
 
 test('PDF import buttons and week/date guidance are localized in every supported interface language',()=>{
@@ -1929,11 +1929,12 @@ test('editing the preparation scope keeps a single save as the main button',asyn
 test('outside a meeting the 논의 tab is one list of what to settle now with one start button, and the topics follow into the meeting',async()=>{
  const work={revision:1,records:[{id:'w'.repeat(24),by:'owner',summary:'작업',createdAt:1,artifacts:[],items:[{type:'new',kind:'feature',text:'알림 기능',status:'open'}]}],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- const html=f.app.innerHTML;assert.match(html,/class="meeting-lobby"/);assert.match(html,/<h2>회의 안건<\/h2>/);assert.match(html,/이야기할 주제/);assert.match(html,/문제정의/);assert.match(html,/<h3>AI 작업 제안<\/h3>/);
+ const html=f.app.innerHTML;assert.match(html,/class="meeting-lobby"/);assert.match(html,/<h2>회의 안건<\/h2>/);assert.match(html,/이야기할 주제/);assert.match(html,/문제정의/);assert.doesNotMatch(html,/<h3>AI 작업 제안<\/h3>/,'AI proposals are not a list of their own');
+ const list=html.slice(html.indexOf('<h3>이야기할 주제</h3>'));assert.ok(list.indexOf('알림 기능')>=0&&list.indexOf('알림 기능')<list.indexOf('문제정의'),'the AI\'s proposal leads the same 이야기할 주제 list');
  assert.match(html,/class="primary" data-workspace-action="meeting-start">회의 시작하기/);assert.doesNotMatch(html,/data-discussion-flow|data-agenda-deck/,'no 안건 정하기 or 준비하기 steps');
  const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');
- assert.match(g.app.innerHTML,/class="meeting-ai meeting-topics"><h4>이야기할 주제/);
+ assert.match(g.app.innerHTML,/class="meeting-ai meeting-topics"><h4>이야기할 주제 <span>\d+<\/span><\/h4><div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="false" data-workspace-action="meeting-ai" data-id="w{24}\|0"/,'in the meeting too, one list with the AI proposal first');assert.doesNotMatch(g.app.innerHTML,/<h4>AI 작업 제안/);
 });
 test('several 해결법 are a topic to settle in 논의, not a notice on the idea map',async()=>{
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:a':{role:'solution',content:'앱으로 주문',from:[],to:[],by:'owner'},'added:b':{role:'solution',content:'전화 대행',from:[],to:[],by:'owner'}}}};
