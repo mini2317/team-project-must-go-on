@@ -3092,3 +3092,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 }
 
 .github-main h3>.icon{vertical-align:-2px;margin-right:4px}
+/* AI 작업 제안 in the meeting's middle pane (2026-11-20): the question large, current decision beside the proposal, options as buttons. */
+.proposal-focus h3{font-size:21px}
+.proposal-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;max-width:900px}
+.proposal-compare>div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}
+.proposal-compare small{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}.proposal-compare .is-proposed{border-color:#f0c48a;background:#fffaf2}.proposal-compare .is-proposed small{color:#b45309}
+.proposal-compare p{margin:0;font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.proposal-focus .work-reason{max-width:900px;font-size:15px}
+.proposal-focus .work-options{display:flex;flex-wrap:wrap;gap:8px;max-width:900px}.proposal-focus .work-options button{font-size:15px;padding:10px 16px;min-height:44px;border-radius:9px}
+.proposal-focus .work-actions{display:flex;gap:8px;flex-wrap:wrap}
+.proposal-from{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0;font-size:13px;color:var(--muted)}.proposal-from .icon{width:15px;height:15px}.proposal-from span{color:#35415a}.proposal-from a{color:#3546aa}
+.meeting-ai-item strong{white-space:normal;overflow-wrap:anywhere}

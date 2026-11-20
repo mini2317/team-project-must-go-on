@@ -386,7 +386,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function meetingTopicFocus(){
     const c=lobbyTopics().find(x=>'topic:'+x.id===meetingAi);
-    if(!c)return meetingAi?'':`<div class="meeting-focus is-empty"><p>${t('왼쪽 정할 것에서 주제를 고르면 회의 전에 준비된 자료를 여기서 함께 봐요.')}</p></div>`;
+    if(!c&&meetingAi)return meetingProposalFocus(meetingAi);
+    if(!c)return `<div class="meeting-focus is-empty"><p>${t('왼쪽 정할 것에서 주제를 고르면 회의 전에 준비된 자료를 여기서 함께 봐요.')}</p></div>`;
     const key='topic:'+c.id,map=NODE_TYPES.nodes[c.role]&&c.id!=='pick-solution',recs=topicResults(c),nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const prepared=recs.length?recs.map(r=>prepCard(r,nodes)).join(''):`<div class="prep-empty"><p>${t('아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 적거나, 파일을 올리거나, AI에게 맡기면 여기에 와요.')}</p></div>`;
     return `<div class="meeting-focus topic-decide"><small class="meeting-focus-kind">${topicMark(c)}${esc(t(c.title))}${c.source?` <span>${esc(nodeTitle(c.source))}</span>`:''}</small><h3>${esc(t(c.question||''))}</h3>
@@ -396,11 +397,28 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       <div class="work-actions"><button type="button" class="primary" data-workspace-action="topic-decide" data-id="${esc(key)}">${t('정하기')}</button></div>
       <p class="meeting-ai-from">${t(map?'정하면 아래 맵에 바로 생기고, 회의 문서에도 한 줄 남아요.':'이 주제는 회의 문서에만 남아요.')}</p></details></div>`;
   }
+  // An AI proposal or an upkeep card opens in the middle of the meeting room like a topic (2026-11-20, user: "이 화면이
+  // 최선이야...?" on a proposal squeezed into the narrow list): what the AI asks in full, the decision it touches beside it,
+  // why, what it attached, the options as large buttons, and who sent it.
+  function meetingProposalFocus(key){
+    const card=upkeepCards().find(c=>c.key===key);const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
+    if(card)return `<div class="meeting-focus proposal-focus"><small class="meeting-focus-kind">${upkeepMark}${t('정비')}</small><h3>${esc(nodeTitle(nodes.get(card.nodeId)?.content||'')||t('노드'))}</h3>${upkeepNote(card)}</div>`;
+    const found=openWork().find(({rec,i})=>`${rec.id}|${i}`===key);if(!found)return '';
+    const {rec,it,i}=found,id=`${rec.id}|${i}`,node=it.type==='claim'?nodes.get(it.decision):null,choice=it.type==='choice';
+    const kind=t(it.type==='claim'?REL[it.relation]:choice?'팀이 고를 것':'새 판단'),name=members.find(m=>m.uid===rec.by)?.name||t('팀원');
+    const links=(rec.artifacts||[]).filter(a=>/^https?:\/\//.test(a.url||''));
+    const head=choice?idRefs(it.text):it.type==='claim'?(nodeTitle(node?.content||'')||t('지금 맵에 없는 결정')):t(NODE_TYPES.nodes[it.kind]?.label||it.kind);
+    return `<div class="meeting-focus proposal-focus"><small class="meeting-focus-kind">${workMark}${t('AI 작업 제안')} <span>${esc(kind)}</span></small><h3>${esc(head)}</h3>
+      ${!choice&&(node||it.text)?`<div class="proposal-compare">${node?`<div><small>${t('지금 결정')}</small><p>${esc(node.content)}</p></div>`:''}${it.text?`<div class="is-proposed"><small>${esc(kind)}</small><p>${esc(idRefs(it.text))}</p></div>`:''}</div>`:''}
+      ${proposalExtras(it)}${choice?choiceButtons(id,it):''}
+      <div class="work-actions">${it.relation==='questions'||choice?'':`<button type="button" class="primary" data-workspace-action="work-decide" data-id="${esc(id)}|adopt">${t('채택')}</button>`}<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|discuss">${t('다음 회의로')}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(id)}|exclude">${t('빼기')}</button></div>
+      <p class="proposal-from">${icon('file')}<span>${esc(idRefs(rec.summary))}</span><small>${esc(name)}${rec.agent?`, ${esc(rec.agent)}`:''}</small>${links.map(a=>`<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.title||a.url)}</a>`).join('')}</p></div>`;
+  }
   function meetingUpkeepList(){
     const cards=upkeepCards();if(!cards.length)return '';
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     return `<section class="meeting-ai meeting-upkeep"><h4>${upkeepHead(cards.length)}</h4>${cards.map(c=>{const active=meetingAi===c.key;
-      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(c.key)}" data-node="${esc(c.nodeId)}">${upkeepMark}<span><strong>${esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드'))}</strong><small>${t(UPKEEP[c.kind][0])}</small></span></button>${active?`<div class="meeting-ai-compare">${upkeepNote(c)}</div>`:''}</div>`;}).join('')}</section>`;
+      return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(c.key)}" data-node="${esc(c.nodeId)}">${upkeepMark}<span><strong>${esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드'))}</strong><small>${t(UPKEEP[c.kind][0])}</small></span></button>${active&&!lobbyFlow()?`<div class="meeting-ai-compare">${upkeepNote(c)}</div>`:''}</div>`;}).join('')}</section>`;
   }
   // What an AI proposal carries besides its text (2026-11-20): why, and the images, tables and links it attached.
   const proposalExtras=it=>`${it.reason?`<p class="work-reason"><small>${t('이유')}</small>${esc(idRefs(it.reason))}</p>`:''}${it.material?.blocks?.length?`<div class="work-attachments">${renderMaterials(it.material,{t,esc,icon})}</div>`:''}`;
@@ -414,7 +432,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       const id=`${rec.id}|${i}`,node=it.type==='claim'?nodes.get(it.decision):null,active=meetingAi===id;
       const title=it.type==='claim'?nodeTitle(node?.content||'')||t('지금 맵에 없는 결정'):it.type==='choice'?nodeTitle(it.text):t(NODE_TYPES.nodes[it.kind]?.label||it.kind);
       const link=(rec.artifacts||[]).find(a=>/^https?:\/\//.test(a.url||''));
-      const compare=active?`<div class="meeting-ai-compare">${node?`<div><small>${t('지금 결정')}</small><p>${esc(node.content)}</p></div>`:''}${it.text?`<div class="is-proposed"><small>${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':'새 판단')}</small><p>${esc(idRefs(it.text))}</p></div>`:''}${proposalExtras(it)}${it.type==='choice'?choiceButtons(id,it):''}<p class="meeting-ai-from">${esc(rec.summary)}<small>${esc(nameOf(rec.by))}${rec.agent?`, ${esc(rec.agent)}`:''}</small>${link?`<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.title||link.url)}</a>`:''}</p><div class="work-actions">${it.relation==='questions'||it.type==='choice'?'':`<button type="button" class="primary" data-workspace-action="work-decide" data-id="${esc(id)}|adopt">${t('채택')}</button>`}<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|discuss">${t('다음 회의로')}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(id)}|exclude">${t('빼기')}</button></div></div>`:'';
+      const compare=active&&!lobbyFlow()?`<div class="meeting-ai-compare">${node?`<div><small>${t('지금 결정')}</small><p>${esc(node.content)}</p></div>`:''}${it.text?`<div class="is-proposed"><small>${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':'새 판단')}</small><p>${esc(idRefs(it.text))}</p></div>`:''}${proposalExtras(it)}${it.type==='choice'?choiceButtons(id,it):''}<p class="meeting-ai-from">${esc(rec.summary)}<small>${esc(nameOf(rec.by))}${rec.agent?`, ${esc(rec.agent)}`:''}</small>${link?`<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.title||link.url)}</a>`:''}</p><div class="work-actions">${it.relation==='questions'||it.type==='choice'?'':`<button type="button" class="primary" data-workspace-action="work-decide" data-id="${esc(id)}|adopt">${t('채택')}</button>`}<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|discuss">${t('다음 회의로')}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(id)}|exclude">${t('빼기')}</button></div></div>`:'';
       return `<div class="meeting-proposal"><button class="proposal-tab meeting-ai-item${clash.has(id)?' is-clash':''}" role="tab" aria-selected="${active}" data-workspace-action="meeting-ai" data-id="${esc(id)}">${workMark}<span><strong>${esc(title)}</strong><small>${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':'새 판단')}${clash.has(id)?`, ${t('충돌')}`:''}</small></span></button>${compare}</div>`;}).join('')}</section>`;
   }
   function renderAiWork(){
