@@ -2996,3 +2996,17 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}.work-options button{border:1px solid #b9c1d3;background:#fff;border-radius:9px;padding:8px 14px;font-size:14px;color:#1d2433}.work-options button:hover{border-color:var(--accent);color:#3346b8}
 .work-picked{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#15803d!important}.work-picked .icon{width:15px;height:15px}
 .work-rel.is-choice{color:#3346b8}
+/* Prepared material in the meeting's open topic (2026-11-20): read, then take, reword or drop. */
+.prep-list{display:grid;gap:12px;max-width:820px}
+.prep-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px 16px}
+.prep-card.is-stale{border-color:#fec84b}
+.prep-card>header{display:flex;gap:10px;align-items:flex-start}.prep-card>header strong{display:block;font-size:15px;line-height:1.5}.prep-card>header small{font-size:12px;color:var(--muted)}
+.prep-agent{width:28px;height:28px;border-radius:8px;background:#f1f3f8;display:grid;place-items:center;flex:none}.prep-agent .icon{width:16px;height:16px}
+.prep-details{margin:10px 0 0}.prep-details summary{cursor:pointer;font-size:13px;color:#4c5870}.prep-details .markdown-preview{margin-top:8px;font-size:14px;line-height:1.7;max-height:420px;overflow:auto}
+.prep-links{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 0;font-size:13px}.prep-links a{display:inline-flex;align-items:center;gap:4px;color:var(--accent)}.prep-links .icon{width:13px;height:13px}
+.prep-items{list-style:none;margin:12px 0 0;padding:0;display:grid}
+.prep-item{padding:12px 0;border-top:1px solid var(--line)}.prep-item .prep-kind{margin:0 0 2px;font-size:12px;font-weight:600;color:var(--muted)}.prep-item .prep-text{margin:0;font-size:15px;line-height:1.6;white-space:pre-wrap}
+.prep-item.is-done{opacity:.7}.prep-state{font-size:12px;color:#15803d}
+.prep-item .work-actions{margin-top:10px}.prep-edit textarea{width:100%;margin-top:10px;font-size:15px;line-height:1.55}
+.prep-empty{border:1px dashed #c3c9d6;border-radius:12px;padding:16px 18px;color:#4c5870;font-size:14px}.prep-empty p{margin:0 0 8px}
+.meeting-focus-manual summary{cursor:pointer;font-size:13px;color:#4c5870}.meeting-focus-manual[open]{display:grid;gap:10px}
