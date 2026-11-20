@@ -15,6 +15,7 @@
   "팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.": "Paste into the AI chat with your team repository open to set up the connection.",
   "팀원 연결": "Team connections",
   "AI 연결을 해제할까요?": "Disconnect this AI?",
+  "다시 쓰려면 이 도구를 연결해야 해요.": "You can reconnect this tool to use it again.",
   "PR 본문에 결정 번호 붙이기": "Paste the decision ID into the PR description",
   "결정 번호를 어디서 가져오나요?": "Where do I get the decision ID?",
   "PR에 붙일 문구 복사": "Copy text for the PR description",
