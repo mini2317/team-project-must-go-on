@@ -423,6 +423,9 @@ async function executeWorkspace(request,db,services={}) {
     object(input,['projectId','expectedRevision','topicId','text']);
     if(typeof input.topicId!=='string'||input.topicId.length>300||typeof input.text!=='string'||!input.text.trim()||input.text.length>4000)error('invalid-argument','정한 것을 적어 주세요.');
     const id=projectId(input.projectId),ref=db.doc(`tmgo_projects/${id}`);
+    // What was prepared for the topic (research, a teammate's notes or files, an AI's prep) goes with the decision as its
+    // 관련 자료 (2026-11-21, user: "맥락이 잘 그게 이어져야 하는건데"), so the map shows why it was decided. At most five.
+    const prepared=(await ref.collection('workRecords').where('topic','==',input.topicId).get()).docs.map(d=>({id:d.id,...d.data()})).slice(0,5);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
       if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision!==(project.mapRevision||0))error('failed-precondition','맵이 바뀌었어요. 새로고침 뒤 다시 정해 주세요.');
@@ -433,7 +436,11 @@ async function executeWorkspace(request,db,services={}) {
       if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
       const now=Date.now(),nodeId='added:'+randomBytes(12).toString('hex'),meetingId=project.openingMeeting?.phase==='active'?project.openingMeeting.id:null;
       const node={role:card.role,content:input.text.trim(),from:card.targetId?[card.targetId]:[],to:[],by:uid,createdAt:now,topic:card.id,...(meetingId?{meetingId}:{})};
-      const update={mapNodes:{...project.mapNodes,[nodeId]:node},mapRevision:(project.mapRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'node.add',mode:'decide',after:[{id:nodeId,label:card.role,content:node.content.slice(0,120)}]})};
+      const evidence=Object.fromEntries(prepared.map(r=>{const text=String(r.summary||'').trim().slice(0,2000)||'준비 자료';
+        const urls=[...new Set([...(r.artifacts||[]).map(a=>a?.url),...(r.pages||[]).flatMap(p=>p.sources||[])].filter(u=>typeof u==='string'&&/^https?:\/\//.test(u)&&u.length<=2000))].slice(0,10);
+        const body=String(r.details||'').trim().slice(0,2000),blocks=[...(body?[{kind:'text',text:body}]:[]),...(r.files||[]).map(f=>({kind:'file',file:f})),...urls.map(url=>({kind:'link',url}))];
+        return ['added:'+randomBytes(12).toString('hex'),{role:'evidence',content:text,material:{text,blocks},from:[],to:[nodeId],by:uid,createdAt:now,work:r.id,topic:card.id}];}));
+      const update={mapNodes:{...project.mapNodes,[nodeId]:node,...evidence},mapRevision:(project.mapRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'node.add',mode:'decide',after:[{id:nodeId,label:card.role,content:node.content.slice(0,120)}]})};
       tx.update(ref,update);return {map:mapState({...project,...update}),nodeId};
     });
   }

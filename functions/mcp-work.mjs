@@ -261,7 +261,11 @@ export async function workAction(action,input,{db,uid}){
         if(target&&activeTarget(project,target.id))error('failed-precondition','진행 중인 회의의 결정은 회의에서 정해 주세요.');
         const mapRevision=(project.mapRevision||0)+1;
         if(it.type==='new'||it.type==='choice'||it.relation==='refines'){
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(it.solution?[it.solution]:[]),content=edited||(it.type==='choice'?it.options[input.option]:it.text);
+          // Context stays with the answer (2026-11-21, user: "맥락이 잘 그게 이어져야 하는건데 지금 뭔가 다 따로 놀고"): a chosen option
+          // keeps its question ("받을 시간 범위는? → 11:30~13:30", not "11:30~13:30" alone), and a new node without a 해결법 goes
+          // under the 해결법 of a decision the same work dealt with, or the project's only 해결법, instead of floating free.
+          const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
+          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(solutionOf?[solutionOf]:[]),content=edited||(it.type==='choice'?`${it.text.trim()} → ${it.options[input.option]}`:it.text);
           if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
           update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
         }else{

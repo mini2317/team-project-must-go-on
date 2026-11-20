@@ -389,7 +389,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(!c&&meetingAi)return meetingProposalFocus(meetingAi);
     if(!c)return `<div class="meeting-focus is-empty"><p>${t('왼쪽 정할 것에서 주제를 고르면 회의 전에 준비된 자료를 여기서 함께 봐요.')}</p></div>`;
     const key='topic:'+c.id,map=NODE_TYPES.nodes[c.role]&&c.id!=='pick-solution',recs=topicResults(c),nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
-    const prepared=recs.length?recs.map(r=>prepCard(r,nodes)).join(''):`<div class="prep-empty"><p>${t('아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 적거나, 파일을 올리거나, AI에게 맡기면 여기에 와요.')}</p></div>`;
+    const prepared=recs.length?recs.map(r=>prepCard(r,nodes)).join(''):`<div class="prep-empty"><p>${t('아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 쓰거나, 파일을 올리거나, 자료조사를 맡기면 여기에 와요.')}</p></div>`;
     return `<div class="meeting-focus topic-decide"><small class="meeting-focus-kind">${topicMark(c)}${esc(t(c.title))}${c.source?` <span>${esc(nodeTitle(c.source))}</span>`:''}</small><h3>${esc(t(c.question||''))}</h3>
       <section class="prep-list" aria-label="${t('준비된 자료')}">${prepared}</section>
       <details class="meeting-focus-manual"><summary>${t('직접 적어서 정하기')}</summary><label class="meeting-focus-field">${t('정한 것')}<textarea data-topic-decision rows="2" maxlength="1000"></textarea></label>
@@ -698,7 +698,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     mountOpeningGraph(el.querySelector('[data-preview-map]'),model,{},{});
   }
   // The project-schema layout (PR #120, #121) is merged but off: ?map=schema turns it on until the team decides (D309).
-  const schemaMap=params.get('map')==='schema';
+  // Tried as the default on 2026-11-21 and kept off: its boxes drop the arrows and set 관련 자료 and a problem's 확인 방법 apart
+  // in '그 밖' boxes, while the arrow tree shows each one joined to what it is about.
+  const schemaMap=params.get('map')==='schema',judgeMap=schemaMap;
   // The idea tab's map with an empty card for each slot nothing fills (project-schema.mjs); the wrap-up preview shows only what is there.
   // Alternatives a meeting record kept among nodes now on the map always reach the schema, whether or not 제외와 대안 보기 is on.
   function schemaGraph(){const g=ideasGraph();if(projectTab!=='ideas'||meetingConfirming)return g;const ids=new Set(g.nodes.map(n=>n.id)),alts=[...(g.alts||[])];
@@ -979,7 +981,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(projectTab==='versions'){const history=opening?.history||[],meeting=history.find(m=>m.id===recordMeeting)||history[0],map=app.querySelector('[data-history-map]'),index=app.querySelector('.history-index ol'),active=index?.querySelector('[aria-pressed=true]');
       if(active&&index.scrollHeight>index.clientHeight)index.scrollTop=Math.max(0,active.offsetTop-index.clientHeight/3);
       if(meeting&&map)graphControllers.push(mountOpeningGraph(map,historyGraph(meeting,history),recordPositions[meeting.id]||=( {}),recordViews[meeting.id]||=( {}),()=>{if(recordSelection){recordSelection=null;renderProject();}}));}
-    if(schemaMap&&projectTab==='ideas'&&!meetingConfirming&&state.user&&opening)judgeRelations();
+    if(judgeMap&&projectTab==='ideas'&&!meetingConfirming&&state.user&&opening)judgeRelations();
     if(projectTab==='ideas'||projectTab==='sessions'&&meetingConfirming)graphControllers.push(mountOpeningGraph(app.querySelector('[data-cloud-map]'),schemaMap&&projectTab==='ideas'&&!meetingConfirming?{...schemaGraph(),schema:true}:ideasGraph(),graphPositions,graphView,()=>{if(!busy&&graphSelection&&!mapEditing){if(memoLinking)memoLinking=null;else graphSelection=null;memoPlanning=null;addMenu=false;renderProject();}}));
     const readableModels=[sharedGraph(opening,project.projectType),...(opening?.meeting?.phase==='active'?[meetingGraph(opening.meeting)]:[]),...(projectTab==='versions'&&opening?.history?.length?[historyGraph(opening.history.find(m=>m.id===recordMeeting)||opening.history[0],opening.history)]:[])];
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];

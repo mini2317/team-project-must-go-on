@@ -2701,5 +2701,6 @@
   "올리기": "Post",
   "준비한 글을 적거나 파일을 올려 주세요.": "Write something or upload a file.",
   "파일은 20MB까지 올릴 수 있어요.": "Files can be up to 20MB.",
-  "아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 적거나, 파일을 올리거나, AI에게 맡기면 여기에 와요.": "Nothing prepared yet. Write, upload a file, or hand it to AI from Topics to prepare on the agenda screen, and it shows here."
+  "아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 적거나, 파일을 올리거나, AI에게 맡기면 여기에 와요.": "Nothing prepared yet. Write, upload a file, or hand it to AI from Topics to prepare on the agenda screen, and it shows here.",
+  "아직 준비된 자료가 없어요. 회의 안건 화면의 준비할 안건에서 직접 쓰거나, 파일을 올리거나, 자료조사를 맡기면 여기에 와요.": "Nothing prepared yet. Write, upload a file, or request research from Topics to prepare on the agenda screen, and it shows here."
 }
