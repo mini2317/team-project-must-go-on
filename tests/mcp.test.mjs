@@ -348,3 +348,16 @@ test('an AI lists and reads the raw sources (meeting documents, AI work, materia
   {const r=(await tool('read_source',{id:'meeting:x'})).result;assert.equal(r.isError,true);assert.match(r.content[0].text,/list_sources/);}
   assert.match((await tool('check_map')).result.content[0].text,/# 맵 점검/);
 });
+
+test('준비할 안건: a member marks a topic and prepares it by hand (text or an own file); the meeting reads it as a work record on the topic', async () => {
+  const {topics}=await import('../functions/mcp-topic.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()}),topicId=topics(project())[0].id,act=(a,input,uid='member')=>workAction(a,{projectId:PID,topicId,...input},{db,uid});
+  assert.deepEqual(Object.keys((await act('topics.mark',{on:true})).prepTopics),[topicId]);
+  await assert.rejects(act('topics.mark',{topicId:'nope',on:true}),/안건/);await assert.rejects(act('topics.mark',{on:true},'stranger'),/팀원/);
+  await assert.rejects(act('topics.prepare',{text:'  '}),/적거나/);
+  await assert.rejects(act('topics.prepare',{file:{path:`projects/${PID}/files/owner/a.pdf`,name:'a.pdf',size:10,type:'application/pdf'}}),/파일/,'only one\'s own upload');
+  await act('topics.prepare',{text:'# 비교표\n| A | B |',file:{path:`projects/${PID}/files/member/x-a.pdf`,name:'a.pdf',size:10,type:'application/pdf'}});
+  const rec=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];
+  assert.equal(rec.human,true);assert.equal(rec.topic,topicId);assert.equal(rec.summary,'비교표');assert.equal(rec.files[0].name,'a.pdf');assert.deepEqual(rec.items,[]);
+  assert.deepEqual((await act('topics.mark',{on:false})).prepTopics,{});
+});
