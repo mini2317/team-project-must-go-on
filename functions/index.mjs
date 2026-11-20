@@ -12,6 +12,9 @@ import {translateTexts} from './text-translation.mjs';
 import {initializeApp,applicationDefault} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
 import {getDatabase,getDatabaseWithUrl} from 'firebase-admin/database';
+import {getStorage} from 'firebase-admin/storage';
+import {onSchedule} from 'firebase-functions/v2/scheduler';
+import {purgeDeleted} from './purge.mjs';
 import {liveMirror} from './live.mjs';
 import {onDocumentUpdated} from 'firebase-functions/v2/firestore';
 import {archiveLog,nodeLog} from './log-archive.mjs';
@@ -76,3 +79,10 @@ const relationsOptions={region:'asia-northeast3',maxInstances:2,minInstances:0,m
 const relationsHandler=request=>handleRelations(request,getFirestore(),relationsDeps({embedUrl:process.env.NODIFY_EMBED_URL||EMBED_URL,embedKey:()=>embedKey.value(),projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,accessToken:async()=>(await applicationDefault().getAccessToken()).access_token}));
 export const relations=onCall(relationsOptions,relationsHandler);
 export const relationsPreview=onCall(relationsOptions,relationsHandler);
+
+// Deleted projects are destroyed within 30 days (purge.mjs, 개인정보 처리방침 3항).
+export const purgeDeletedProjects=onSchedule({schedule:'every day 04:00',timeZone:'Asia/Seoul',region:'asia-northeast3',memory:'512MiB',timeoutSeconds:540},async()=>{
+  const db=getFirestore(),rtdb=emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase();
+  const done=await purgeDeleted(db,{bucket:getStorage().bucket(),live:id=>rtdb.ref(`live/${id}`).remove()});
+  if(done.length)console.log('purged deleted projects',done.length);
+});

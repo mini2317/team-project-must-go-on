@@ -2577,5 +2577,6 @@
   "회의에서 규칙을 정하면 저장소의 AGENTS.md를 고치는 PR이 열려요. 저장소에서 일하는 모든 AI가 같은 규칙을 읽어요.": "When a meeting sets a rule, a PR that updates AGENTS.md in the repository opens. Every AI working in the repository reads the same rules.",
   "코드 짜다 생긴 고민을 회의로 가져오기": "Bring coding questions to the meeting",
   "GitHub 이슈에 ‘결정 필요’ 라벨을 달면 회의의 정할 것에 올라와요. 개발 중 생긴 결정 거리를 놓치지 않아요.": "Label a GitHub issue ‘결정 필요’ and it appears in the meeting's list to decide. Nothing that comes up during development gets lost.",
-  "시작하면 이용약관에 동의하고, 개인정보 처리방침에 적힌 대로 정보를 처리하는 것에 동의하게 돼요. 선택 항목은 입력할 때만 저장해요.": "By continuing you agree to the Terms of Service and to your information being handled as the Privacy Policy describes. Optional items are saved only if you enter them."
+  "시작하면 이용약관에 동의하고, 개인정보 처리방침에 적힌 대로 정보를 처리하는 것에 동의하게 돼요. 선택 항목은 입력할 때만 저장해요.": "By continuing you agree to the Terms of Service and to your information being handled as the Privacy Policy describes. Optional items are saved only if you enter them.",
+  "삭제하면 모든 팀원이 바로 접근할 수 없고, 올린 파일까지 모든 내용이 30일이 되는 날 완전히 지워집니다. 되돌릴 수 없습니다.": "Once deleted, no teammate can open it, and all its content including uploaded files is permanently erased on the 30th day. This cannot be undone."
 }
