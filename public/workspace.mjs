@@ -270,7 +270,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     paint(()=>renderInvite(preview),t('프로젝트 초대'),`<section class="invite-preview"><h2>${esc(preview.project.name)}</h2><p>${t('공개한 항목만 같은 프로젝트 팀원에게 보여요.')}</p>${fields.length?`<dl class="shared-profile">${fields.map(([key,label])=>`<div><dt>${t(label)}</dt><dd>${key==='github'?'@':''}${esc(profile[key])}</dd></div>`).join('')}</dl>`:`<p>${t('공개할 프로필 정보가 없어요.')}</p>`}<form data-workspace-form="accept"><button type="submit" class="primary full">${t('프로젝트 참여하기')} ${icon('next')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form><div class="invite-secondary"><button class="text" data-workspace-action="profile">${t('프로필 수정')}</button><a href="./">${t('취소하고 메인으로')}</a></div></section>`);
   }
   // MCP 로그인 연결 (mcp-oauth.mjs): an MCP client asked to connect; the person picks one project and approves or declines.
+  let mcpPreview=null;
+  // After 연결하기: what happened, and the project one click away (2026-11-20, user: "고르고 나면 닫거나 해당 프로젝트로 가보자").
+  function renderMcpDone(projectId){
+    const p=projects.find(x=>x.id===projectId),preview=mcpPreview||{},tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구');
+    const kind=/codex/i.test(tool)?'codex':/antigravity/i.test(tool)?'antigravity':/claude/i.test(tool)?'claude':'other';
+    paint(()=>renderMcpDone(projectId),t('AI 연결'),`<section class="invite-preview mcp-consent mcp-done">
+      <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line is-done">${icon('check')}</span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
+      <h2>${t('{client}에 연결됐어요',{client:esc(tool)})}</h2>
+      <p class="mcp-done-lead">${t('{client}로 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말하면 {project}의 결정을 따라 일해요.',{client:esc(tool),project:`<strong>${esc(p?.name||'')}</strong>`})}</p>
+      <div class="mcp-actions is-center"><a class="button primary" href="?workspace=${esc(projectId)}&tab=ai">${t('프로젝트 열기')}</a></div>
+      <p class="mcp-return">${t('로그인 창은 닫아도 돼요. 연결은 AI 작업 탭에서 보고 끊을 수 있어요.')}</p></section>`);
+  }
   function renderMcpConsent(preview){
+    mcpPreview=preview;
     // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
     const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
     const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구'),me=state?.user?.uid;
@@ -1581,6 +1594,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   app.addEventListener('submit',async event=>{
     const form=event.target.closest('[data-workspace-form]');if(!form)return;event.preventDefault();if(busy||firstDraft?.busy)return;
     const kind=form.dataset.workspaceForm,data=Object.fromEntries(new FormData(form));
+    // The AI tool's sign-in page opens in its own window while the click still allows it, so this page can stay and say what happened.
+    const handoff=kind==='mcp-approve'?globalThis.open?.('','_blank'):null;
     if(kind==='create'){
       if(!creation||form.dataset.requestId!==creation.requestId)return;
       if(creation.step===2){location.assign(`?workspace=${creation.project.id}&tab=sessions`);return;}
@@ -1636,7 +1651,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         }
         return;
       }
-      if(kind==='mcp-approve'){const result=await call('mcp.approve',{requestId:mcpRequest,projectId:data.projectId,write:data.write==='on'});location.assign(result.redirect);return;}
+      if(kind==='mcp-approve'){let result;try{result=await call('mcp.approve',{requestId:mcpRequest,projectId:data.projectId,write:data.write==='on'});}catch(error){handoff?.close();throw error;}
+        if(!handoff){location.assign(result.redirect);return;}
+        handoff.location=result.redirect;
+        // A local callback (Claude Code, Codex) has the code as soon as the page is asked for; that window can go.
+        if(/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(result.redirect))setTimeout(()=>{try{handoff.close();}catch{}},4000);
+        renderMcpDone(data.projectId);return;}
       if(kind==='accept'){const result=await call('invites.accept',{code:invitation});if(state.user?.uid===uid)location.assign(`?workspace=${result.project.id}&tab=sessions`);}
     } catch(error){if(version===epoch){status.textContent=kind==='material-edit'&&!error.code?error.message:errorText(error);status.hidden=false;}}finally{busy=false;form.querySelectorAll('button,input,textarea,select').forEach(b=>b.disabled=false);if(kind==='requirements')app.querySelectorAll?.('[data-first-session] button,[data-first-session] textarea').forEach(el=>el.disabled=false);}
   });
