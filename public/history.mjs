@@ -145,7 +145,7 @@ function markdownPanel(md,preview,{t,esc,icon}){
 }
 export function renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel=()=>'',view='timeline',preview=false,nodes=[]}){
   const name=id=>members.find(m=>m.uid===id)?.name||t('팀원'),markdown=view==='markdown';
-  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['timeline','타임라인'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${(id==='markdown')===markdown}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
+  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['timeline','타임라인'],['markdown','Markdown']].map(([id,label])=>`<button role="tab" aria-selected="${(id==='markdown')===markdown}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   const body=markdown?markdownPanel(mapLogMarkdown(group,{members,t,dateLabel,timeLabel,nodes}),preview,{t,esc,icon}):`<ol class="map-log">${[...group.entries].reverse().map(e=>{const c=mapChange(e,{t,nodes});return `<li><p class="map-log-what">${esc(c.what)}</p>${c.detail?`<p class="map-log-detail" data-content-text>${esc(c.detail)}</p>`:''}<small>${esc(name(e.by))} · <time>${dateLabel(e.at)} ${timeLabel(e.at)}</time></small></li>`;}).join('')}</ol>`;
   return `<article class="history-sheet map-log-sheet"><header class="history-heading"><div><h3>${t('맵 변경 기록')}</h3><span>${t('{n}건',{n:group.entries.length})}</span></div></header>${views}${body}</article>`;
 }
@@ -165,16 +165,21 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
     ...groups.map(g=>({at:g.at,html:`<li><button type="button" class="map-log-entry" aria-pressed="${g===group}" data-workspace-action="history-meeting" data-id="${g.id}"><small>${dateLabel(g.at)} / ${t('{n}건',{n:g.entries.length})}</small><strong>${t('맵 변경 기록')}</strong></button></li>`}))].sort((a,b)=>b.at-a.at);
   const meetings=`<nav class="history-index" aria-label="${t('기록 목록')}"><h2>${t('기록')}</h2><ol>${items.map(i=>i.html).join('')}</ol></nav>`;
   if(group)return `<section class="decision-history">${meetings}${renderMapLog(group,{members,t,esc,icon,dateLabel,timeLabel,view,preview,nodes})}</section>`;
-  if(!['graph','minutes','markdown'].includes(view))view='minutes';
+  if(!['graph','minutes','markdown','document'].includes(view))view='minutes';
   const model=historyGraph(meeting,history),name=id=>members.find(m=>m.uid===id)?.name||t('팀원');
   const node=model.nodes.find(n=>n.id===selected),decision=node?.record?.decision;
   const candidate=node&&history.flatMap(m=>m.candidates).find(c=>c.id===node.candidateId),ordinal=candidate?meeting.candidates.findIndex(c=>c.id===candidate.id):-1;
   const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
   const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=[...Object.entries(statuses),['deferred','보류']].map(([status,label])=>{const count=judged.filter(n=>n.decision.status===status).length;return count?`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${count}</strong></li>`:'';}).join('');
   const reasons=[...new Set(meeting.candidates.map(c=>meeting.decisions['purpose:'+c.id]?.reason).filter(Boolean))];
-  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['minutes','회의록'],['graph','아이디어 맵'],['markdown','Markdown']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
+  if(view==='document'&&!meeting.document?.trim())view='minutes';
+  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[...(meeting.document?.trim()?[['document','원문']]:[]),['minutes','회의록'],['graph','아이디어 맵'],['markdown','Markdown']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   let body;
-  if(view==='markdown'){
+  // 원문 (2026-11-20, user: "기록 탭에서 원문도 그냥 보여주고, 거기서 다시 자료실에서 볼 수 있게"): the meeting document as the team wrote it,
+  // with the way to the same text on the 자료실 shelf.
+  if(view==='document'&&meeting.document?.trim()){
+    body=`<section class="record-original"><header><p>${t('회의 중에 함께 쓴 회의 문서를 넣은 그대로 보여요.')}</p><button type="button" class="text" data-workspace-action="open-material" data-id="raw:meeting:${esc(meeting.id)}">${icon('file')} ${t('자료실에서 보기')}</button></header><article class="markdown-preview">${renderMarkdown(meeting.document)}</article></section>`;
+  }else if(view==='markdown'){
     body=markdownPanel(meetingMarkdown(meeting,history,{members,t,dateLabel,timeLabel,current}),preview,{t,esc,icon});
   }else if(view==='minutes'){
     // Minutes: each proposal of this meeting in order, its items with their decisions and memos, then what to revisit.

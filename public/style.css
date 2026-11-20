@@ -2978,3 +2978,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .legal-links{margin:14px 0 0;font-size:12px;line-height:1.7;color:var(--muted)}.legal-links a{color:#4c5870;margin-right:10px}.legal-links strong{font-weight:700}
 .welcome-legal{position:fixed;right:24px;bottom:16px}.welcome-legal .legal-links{margin:0}
 @media(max-width:640px){.welcome-legal{position:static;padding:0 24px 20px}}
+/* 자료실 shelves (2026-11-20): team materials, meeting records, what AI sent back. */
+.library-shelves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:#eef1f6;margin-bottom:10px}
+.library-shelves button{border:0;background:none;border-radius:7px;padding:7px 6px;font-size:13px;color:#4c5870;white-space:nowrap}
+.library-shelves button[aria-selected=true]{background:#fff;color:#1d2433;font-weight:600;box-shadow:0 1px 2px #26314914}
+.library-shelves button span{color:var(--muted);font-weight:400;margin-left:2px}
+.raw-note .text{margin-left:6px;padding:0;font-size:13px}
+.raw-body{white-space:pre-wrap;font-size:14px;line-height:1.75}
+/* 기록 > 원문 (2026-11-20). */
+.record-original header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px;color:var(--muted);font-size:13px}.record-original header p{margin:0}
+.record-original header .text{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px}
+.record-original article{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 22px;font-size:15px;line-height:1.75}

@@ -1885,11 +1885,12 @@ test('an AI audience question shows among the 예상 질문 suggestions, not in 
  assert.match(f.app.innerHTML,/노인도 음성 주문을 쓸 수 있나요\?/);assert.match(f.app.innerHTML,/AI 제안/);
  await f.click('project-tab','ai');assert.match(f.app.innerHTML,/data-tab="questions">예상 질문 탭에서 정하기/);
 });
-test('자료실 shows meeting documents and AI work as read-only raw material with their own filters',async()=>{
+test('자료실 has its own shelves for meeting records and what AI sent back, read-only, linking back to where they came from',async()=>{
  const work={revision:1,records:[{id:'r'.repeat(24),by:'owner',summary:'음성 주문 구현',details:'Whisper로 받아쓰기를 붙였다.',createdAt:2,artifacts:[{url:'https://example.test/pr/9'}],items:[]}],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
- const html=f.app.innerHTML;assert.match(html,/data-source-filter="work"/);assert.match(html,/음성 주문 구현/);
- await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');
+ const html=f.app.innerHTML;assert.match(html,/data-source-section="work" aria-selected="false">AI가 올린 것 <span>1<\/span>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
+ await f.dataClick({sourceSection:'work'});assert.match(f.app.innerHTML,/음성 주문 구현/);
+ await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');assert.match(after,/data-workspace-action="project-tab" data-tab="ai">AI 작업에서 보기/);
 });
 test('editing the preparation scope keeps a single save as the main button',async()=>{
  const items=formPreparationItems(null,FORM_TOPOLOGY),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],sharedMappings:[],mappings:[]};
@@ -2028,4 +2029,14 @@ test('the terms and privacy policy ship with the app, are linked from the first 
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,mountNodePreviews,renderNodeDocument,mountContentTranslation,PREPARATION_MODES,mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
  run({classicDiscussion:true,app,icon:()=>'',esc:String,call:async()=>{},watch:next=>next({ready:true,configured:true,user:null})});
  assert.match(app.innerHTML,/class="welcome-legal"><p class="legal-links"><a href="\.\/terms\.html"[^>]*>이용약관<\/a> <a href="\.\/privacy\.html"[^>]*><strong>개인정보 처리방침<\/strong>/);
+});
+
+test('a record opens on its original meeting document, and the same text opens on the 자료실 meeting shelf',async()=>{
+ const meeting={id:'m1',phase:'completed',revision:2,completedAt:1,question:'첫 회의',candidates:[],decisions:{},notes:{},requirements:{items:formPreparationItems()},document:'### 문제정의\n- 정한 것: 학식 줄이 길다'};
+ const f=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[]},'member',{projectType:'problem-solving'});
+ await f.click('project-tab','versions');
+ assert.match(f.app.innerHTML,/data-id="document"[^>]*>원문/);assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="history-view" data-id="document"/);
+ assert.match(f.app.innerHTML,/class="record-original"[^]*정한 것: 학식 줄이 길다/);
+ await f.click('open-material',undefined,'raw:meeting:m1');
+ assert.match(f.app.innerHTML,/data-source-section="meeting" aria-selected="true"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/class="raw-body">### 문제정의/);assert.match(f.app.innerHTML,/기록에서 이 회의 보기/);
 });
