@@ -326,7 +326,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // the topic with get_topic and answers with topic and based_on. Results on a topic come back here, current or with a
   // changed basis (the decision they were built on has since changed).
   const handoffPrompt=c=>t('팀플 안건 「{title}」을 이어서 해 줘. tmgo의 get_topic으로 안건 {id}를 읽고 결정과 앞 작업을 따른 뒤, 끝나면 submit_work에 topic {id}와 based_on을 적어 줘.',{title:t(c.title),id:c.id});
-  const handoffButton=c=>`<button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-value="${esc(handoffPrompt(c))}" title="${t('AI에게 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('copy')}</span>${t('AI에게 넘기기')}</button>`;
+  // Says what it does (2026-11-20, user: "뭘 넘긴다는거고 아이콘은 왜 저거야?"): this topic goes to your own AI. The click copies
+  // the one line to paste; the message after it says where to paste and where the result comes back.
+  const handoffButton=c=>`<button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-handoff data-value="${esc(handoffPrompt(c))}" title="${t('내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('spark')}</span>${t('내 AI에게 맡기기')}</button>`;
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
   const idRefs=text=>{const ns=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));return String(text||'').replace(/\[([\w:.-]+)\]/g,(m,id)=>ns.has(id)?`「${nodeTitle(ns.get(id).content||'')}」`:m);};
   const topicResults=c=>(opening?.work?.records||[]).filter(r=>r.topic===c.id);
@@ -1581,7 +1583,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(action==='creation-invite'){const draft=creation;const result=await call('invites.create',{projectId:draft.project.id});if(creation===draft){draft.invite=result;renderCreation();}}
       if(action==='invite'){const result=await call('invites.get',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
       if(action==='issue-invite'){const result=await call('invites.create',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
-      if(action==='copy-code'||action==='copy-link')await copyValue(button,button.dataset.value);
+      if(action==='copy-code'||action==='copy-link'){await copyValue(button,button.dataset.value);if(button.dataset.handoff!==undefined){const host=button.closest?.('li, .meeting-focus'),doc=globalThis.document;if(host&&doc){host.querySelector('.handoff-note')?.remove();const note=doc.createElement('p');note.className='handoff-note';note.setAttribute('role','status');note.textContent=t('복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 주제를 맡아요. 결과는 이 주제 아래로 돌아와요.');host.append(note);}}}
     } catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
   });
   app.addEventListener('input',event=>{if(event.target.name==='projectName'&&event.target.closest('[data-workspace-form="project-name"]')){projectNameDraft=event.target.value;syncSettingsBar();return;}if(adding&&event.target.dataset?.addDraft!==undefined){adding.texts[+event.target.dataset.addDraft]=event.target.value;const save=app.querySelector('[data-workspace-action="node-add-save"]');if(save)save.disabled=!Array.from({length:adding.count||0},(_,i)=>adding.texts[i]?.trim()).every(Boolean);return;}const editorId=event.target.dataset?.meetingEditor;if(editorId&&opening?.meeting){const key=`${opening.meeting.id}:${editorId}`;meetingDrafts[key]={...meetingDrafts[key],text:event.target.value};}

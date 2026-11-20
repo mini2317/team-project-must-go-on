@@ -2967,3 +2967,5 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
 .ai-client-settings.is-single .ai-client-manual[open]>summary{margin-bottom:6px}
 .ai-clients{display:flex;flex-wrap:wrap;gap:8px}
+/* Right under 내 AI에게 맡기기 after the copy (2026-11-20): where to paste, where the result comes back. */
+.handoff-note{grid-column:2/-1;margin:6px 0 0;font-size:13px;line-height:1.55;color:#367058}
