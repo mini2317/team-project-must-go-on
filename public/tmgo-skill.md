@@ -2,6 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다.
 ---
+<!-- tmgo-setup v4 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -32,9 +33,18 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 - `audience_questions`: 지금 맵과 "예상 질문"을 보고 발표에서 받을 만한 질문이 빠져 있으면 `{question, about}`로 올린다. 없으면 생략한다.
 - 안건을 넘겨받았으면 `topic`(안건 id)과 `based_on`(따른 결정마다 `{decision: id, version: v}`, `get_topic`에 나온 값)을 함께 적는다. 다음 AI가 같은 안건에서 이 결과를 이어받고, 그 결정이 나중에 바뀌면 이 결과만 다시 확인 대상이 된다.
 - `new_judgments`: 결정에 없던 새 판단마다 `{kind, solution, text}`. kind는 노드 종류 이름(기능, 처리 방식, 기술 …), solution은 속한 해결법 id.
+- `choices`: 팀이 골라야 할 것이 생기면 직접 정하지 말고 `{question, kind, solution, options: [2~5개], reason}`로 올린다. 팀이 서비스에서 하나를 고르면 그 kind의 노드가 된다.
+- 각 claim, new_judgment, choice에 `reason`(왜 그렇게 보는지 한두 문장)과 `attachments`를 붙일 수 있다. 채택되면 그 노드의 관련 자료가 된다.
+  - `{kind: "image", title, type: "image/png", data: base64}`: 화면 캡처, 다이어그램, 그래프(그래프는 이미지로 그려서). 1.5MB까지.
+  - `{kind: "table", title, markdown: "| 열 | 열 |\n|---|---|\n| 값 | 값 |"}`: 비교표, 측정값.
+  - `{kind: "link", title, url}`: 근거 문서, PR, 이슈.
 
 올린 것은 팀이 서비스의 AI 작업 탭에서 확인하기 전까지 제안이다. 사용자에게 "팀이 확인하면 맵에 반영돼요"라고 알린다. 결정을 이미 바꿨다고 말하지 않는다.
 
 ## 연결이 안 될 때
 
 `tmgo` 도구가 보이지 않으면 사용자에게 Claude Code에서 `/mcp`를 열어 `tmgo`를 고르고 로그인하라고 안내한다. 브라우저에서 로그인하고 프로젝트를 고르면 연결된다.
+
+## 설정을 최신으로
+
+이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면, 사용자에게 알리고 허락을 받은 뒤 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로, AGENTS.md의 `tmgo:start`~`tmgo:end` 블록을 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.

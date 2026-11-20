@@ -67,7 +67,7 @@ import {handleMcp,AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA} from './mcp.mjs';
 import {gemini} from './nodify-v8d.mjs';
 // 영구 기록: copies each new map-log entry to tmgo_projects/{id}/log (log-archive.mjs).
 export const mapLogArchive=onDocumentUpdated({document:'tmgo_projects/{projectId}',region:'asia-northeast3',maxInstances:2,memory:'256MiB'},event=>archiveLog(getFirestore(),event.params.projectId,event.data?.before?.data(),event.data?.after?.data()));
-export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstances:3,minInstances:0,memory:'512MiB',timeoutSeconds:120},(req,res)=>handleMcp(req,res,getFirestore(),{live,nodeLog:(projectId,nodeId)=>nodeLog(getFirestore(),projectId,nodeId),
+export const mcp=onRequest({region:'asia-northeast3',invoker:'public',maxInstances:3,minInstances:0,memory:'512MiB',timeoutSeconds:120},(req,res)=>handleMcp(req,res,getFirestore(),{live,bucket:()=>getStorage().bucket(),nodeLog:(projectId,nodeId)=>nodeLog(getFirestore(),projectId,nodeId),
   autoClaims:async(details,list)=>gemini({projectId:process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,token:(await applicationDefault().getAccessToken()).access_token},AUTO_CLAIMS_PROMPT,AUTO_CLAIMS_SCHEMA,8192)(JSON.stringify({work:details,decisions:list}))}));
 // Preview only (2026-11-11): the preview build calls this, so nodification changes run there before production.
 export const nodifyPreview=onCall(nodifyOptions,nodifyHandler);

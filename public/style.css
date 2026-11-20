@@ -2989,3 +2989,10 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .record-original header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px;color:var(--muted);font-size:13px}.record-original header p{margin:0}
 .record-original header .text{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px}
 .record-original article{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 22px;font-size:15px;line-height:1.75}
+/* AI proposals: reason, attachments, and options to pick (2026-11-20). */
+.work-reason{display:flex;gap:8px;font-size:13px!important;color:#4c5870;margin:4px 0!important}.work-reason small{flex:none;font-weight:600;color:var(--muted)}
+.work-attachments{margin:8px 0 2px}.work-attachments .material-image img{max-height:220px}.material-table table{border-collapse:collapse;font-size:13px}.material-table th,.material-table td{border:1px solid var(--line);padding:4px 8px}
+.work-question{font-size:15px!important;font-weight:600;color:#1d2433}
+.work-options{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}.work-options button{border:1px solid #b9c1d3;background:#fff;border-radius:9px;padding:8px 14px;font-size:14px;color:#1d2433}.work-options button:hover{border-color:var(--accent);color:#3346b8}
+.work-picked{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#15803d!important}.work-picked .icon{width:15px;height:15px}
+.work-rel.is-choice{color:#3346b8}
