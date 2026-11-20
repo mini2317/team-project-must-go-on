@@ -286,7 +286,7 @@ function result(s,{t,esc,icon}){
   for(const n of orphans){s.model.nodes.unshift({id:'f:gap:'+n.id,kind:'gap',temporary:true,role:'problem',label:'해결할 문제',content:''});s.model.edges.push({from:'f:gap:'+n.id,to:fid(n.id),temporary:true});}
   // No 해결법 to hang one under: one gap alone, as on the server.
   const gapIds=orphans.length?orphans.map(n=>'f:gap:'+n.id):noProblem?['f:gap']:[];if(!orphans.length&&noProblem)s.model.nodes.unshift({id:'f:gap',kind:'gap',temporary:true,role:'problem',label:'해결할 문제',content:''});
-  const gapCard=gapIds.map(gid=>`<div class="cloud-map-node gap role-problem nodify-gap" data-cloud-node="${gid}"><span>${icon(NODE_TYPES.nodes.problem?.icon||'info')} ${t('해결할 문제')}</span><strong>${t('아직 없어요')}</strong><small>${t('회의를 마치면 맵에 빈 자리로 남고, 어떤 문제를 풀려는지 다음 논의로 담아요.')}</small></div>`).join('');
+  const gapCard=gapIds.map(gid=>`<div class="cloud-map-node gap role-problem nodify-gap" data-cloud-node="${gid}"><span>${icon(NODE_TYPES.nodes.problem?.icon||'info')} ${t('해결할 문제')}</span><strong>${t('아직 없어요')}</strong><small>${t('회의를 마치면 맵에 빈 자리로 남아요.')}</small></div>`).join('');
   const label=c=>{const top=N[c.top];return esc(String(s.edits?.[top.id]??top.text).slice(0,18));};
   const mapText=id=>{const m=base.nodes.find(n=>n.id===id);return m?esc(String(m.content||m.label||'').slice(0,24)):'';};
   // What to do here, in one line, with picking everything at once (2026-11-12, user: nobody would know what to do).

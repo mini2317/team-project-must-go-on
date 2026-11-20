@@ -2122,10 +2122,10 @@ test('in the meeting, a prepared proposal is taken as is, reworded first, or dro
  await f.click('prep-edit',undefined,`${'p'.repeat(24)}|0`);assert.match(f.app.innerHTML,/<textarea data-prep-text[^>]*>점심시간 학식 줄이 길다<\/textarea>[^]*data-workspace-action="prep-adopt"/,'rewording starts from the prepared text');
 });
 
-test('예상 질문 asks a connected AI for questions from the professor-feedback themes and labels them by theme',async()=>{
+test('예상 질문 shows only questions that arrived with AI work, labeled by theme; no rule-made list and no hand-off line (2026-11-21)',async()=>{
  const rec={id:'q'.repeat(24),by:'member',agent:'Codex',summary:'질문',createdAt:1,artifacts:[],items:[{type:'audience',text:'비슷한 서비스와 같은 항목으로 비교하면 무엇이 다른가요?',theme:'difference',status:'open'}]};
  const f=await projectFixture({question:'질문',answers:[],work:{revision:1,records:[rec],conflicts:{},summary:{},tokens:[]}});await f.click('project-tab','questions');
- assert.match(f.app.innerHTML,/data-handoff="questions" data-value="발표 예상 질문을 준비해 줘\. tmgo의 get_review_guide로/);assert.match(f.app.innerHTML,/교수 피드백 관점으로 AI에게 질문 맡기기/);
+ assert.doesNotMatch(f.app.innerHTML,/data-handoff="questions"|교수 피드백 관점으로 AI에게 질문 맡기기|세션 진행하기/);
  assert.match(f.app.innerHTML,/AI 제안: 기존 서비스와 차별점/);
 });
 

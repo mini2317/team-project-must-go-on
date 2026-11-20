@@ -237,8 +237,8 @@ test('expected questions are asked as an audience would, and the team document m
  // A session's question opens that session; a template question goes into the document. Unanswered ones are counted.
  const {unansweredQuestions}=await import('../public/presentation-questions.mjs'),{mountQaDocument}=await import('../public/qa-document.mjs');
  assert.ok(list.filter(q=>q.id.startsWith('verify:')).every(q=>q.cardId===q.id));assert.ok(list.filter(q=>q.id.startsWith('extra:')).every(q=>!q.cardId));
- assert.equal(unansweredQuestions(opening,'problem-solving',{t}),list.length);
- assert.equal(unansweredQuestions({...opening,dismissedQuestions:[list[0].id],qa:{revision:1,items:[{id:'qa:1',question:'남은 질문',answer:'',from:list[1].id}]}},'problem-solving',{t}),list.length-2+1);
+ assert.equal(unansweredQuestions(opening,list),list.length,'the badge counts the suggestions it is given (only AI ones in the app since 2026-11-21)');assert.equal(unansweredQuestions(opening),0);
+ assert.equal(unansweredQuestions({...opening,dismissedQuestions:[list[0].id],qa:{revision:1,items:[{id:'qa:1',question:'남은 질문',answer:'',from:list[1].id}]}},list),list.length-2+1);
  const qaRoot={innerHTML:'',ownerDocument:null,querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){}};
  mountQaDocument(qaRoot,{value:{revision:0,items:[]},suggestions:list,startSession(){},t,esc:String,icon:x=>x});
  assert.match(qaRoot.innerHTML,new RegExp(`data-qa-session="${list.find(q=>q.cardId).id}"`));assert.match(qaRoot.innerHTML,/data-qa-suggestion="extra:[^"]*">[\s\S]*?data-qa-answer/,'template questions are answered in place');assert.match(qaRoot.innerHTML,/무시하기/);
