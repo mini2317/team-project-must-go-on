@@ -272,7 +272,7 @@ test('settings is a page with visibility controls and four language options, ret
   await f.click('settings-reset');assert.match(f.app.innerHTML,/data-settings-unsaved[^>]*hidden>/,'reset returns to the saved language');assert.match(f.app.innerHTML,/<strong>이름<\/strong>/);
   // Without a saved choice, contacts default to private.
   assert.doesNotMatch(f.app.innerHTML,/name="public-email" checked/);f.locale.setLanguage('en');assert.match(f.app.innerHTML,/Profile information/);
-  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls,['account','projects.get']);
+  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/번역하면 안 되는 초안/);assert.match(f.app.innerHTML,/What are you trying to solve or achieve/);assert.deepEqual(f.calls.filter(c=>c!=='mcp.mine'),['account','projects.get'],'settings also asks for my AI connections (D329)');
 });
 test('signing out from a project clears the settings contents and private draft',async()=>{
   const f=await projectFixture();await f.click('project-tab','sessions');f.input('비공개 초안');await f.click('settings');
@@ -1783,7 +1783,10 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  const html=f.app.innerHTML;
  assert.match(html,/class="ai-nav"[\s\S]*data-id="tools" aria-current="page"[\s\S]*data-id="github"/);
  assert.doesNotMatch(html,/data-id="work"|ai-tally|ai-setup-dialog|아직 올라온 작업이 없어요/);
- assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,5);
+ assert.match(html,/팀 AI 연결[\s\S]*class="primary" data-workspace-action="open-ai-settings">설정에서 연결하기/,'the project shows team connections and sends me to settings (D329)');
+ assert.doesNotMatch(html,/data-workspace-action="ai-client"/,'tools are not set up in the project');
+ await f.click('open-ai-settings');{const html=f.app.innerHTML;
+ assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,4,'Copilot is set with GitHub, not in personal settings');
  assert.match(html,/data-workspace-action="ai-client" data-id="claude" aria-pressed="true"/);
  assert.match(html,/연결 프롬프트 복사/);
  assert.doesNotMatch(html,/설정 최신으로 맞추기|업데이트 프롬프트 복사/);
@@ -1802,31 +1805,30 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>직접 설정하기<\/summary>\s*<ol/);
  assert.match(f.app.innerHTML,/"serverUrl": "https:\/\/team-project-must-go-on.web.app\/mcp"/);
  assert.match(f.app.innerHTML,/연결 프롬프트 복사<\/button>[\s\S]*<pre>[^<]*\.agents\/mcp_config\.json/);
-});
+ }});
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});
- await f.click('project-tab','ai');await f.click('ai-client',undefined,'other');
+ await f.click('project-tab','ai');await f.click('open-ai-settings');await f.click('ai-client',undefined,'other');
  assert.match(f.app.innerHTML,/data-value="https:\/\/team-project-must-go-on\.web\.app\/mcp"[^>]*>.*주소 복사/);
+ assert.match(f.app.innerHTML,/<select id="mcp-connection-project" name="projectId" required>/,'a token in settings names its project');
  assert.match(f.app.innerHTML,/data-value="[^"]*Streamable HTTP[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-workspace-form="mcp-token-create"/);
- await f.submitProject('mcp-token-create',{label:'Cursor'});
+ await f.submitProject('mcp-token-create',{label:'Cursor',where:'settings',projectId:'p'.repeat(32)});
  const request=f.inputs.find(x=>x.action==='mcp.tokens');
- assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);
+ assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);assert.equal(request.input.projectId,'p'.repeat(32));
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-value="Bearer tmgo_fixture"/);
  assert.match(f.app.innerHTML,/<summary>GitHub Actions<\/summary>[^]*data-value="tmgo_fixture">.*토큰만 복사/);
- await f.click('ai-panel',undefined,'github');await f.click('ai-panel',undefined,'tools');
- assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/);
+ await f.click('ai-client',undefined,'claude');await f.click('ai-client',undefined,'other');
+ assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/,'the one-time value goes away once I look elsewhere');
 });
-test('GitHub Copilot is an AI tool and issues a read-only token there',async()=>{
+test('GitHub Copilot is set with GitHub in the project and issues a read-only token there',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
- await f.click('project-tab','ai');await f.click('ai-client',undefined,'copilot');
+ await f.click('project-tab','ai');await f.click('ai-panel',undefined,'github');
  assert.match(f.app.innerHTML,/이슈를 맡은 Copilot이 팀 결정과 규칙/);
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>[^]*설정 JSON 복사/);
  assert.match(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
- assert.match(f.app.innerHTML,/data-id="copilot"[^>]*>[^]*?ai-verified[^]*?연결 프롬프트 복사/);
- assert.doesNotMatch(f.app.innerHTML,/data-id="codex"[^>]*>[^<]*<span>Codex<\/span><span class="ai-verified"/);
  assert.doesNotMatch(f.app.innerHTML,/name="write"|submit_work|id="mcp-connection-name"/);
- await f.submitProject('mcp-token-create',{label:'custom',write:'on'});
+ await f.submitProject('mcp-token-create',{label:'custom',write:'on',client:'copilot'});
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.label,'GitHub Copilot');
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.write,false);
  assert.match(f.app.innerHTML,/Bearer tmgo_copilot_fixture/);
@@ -1844,8 +1846,7 @@ test('GitHub setup leads with merged PRs, distinguishes credential issuance and 
  assert.equal((f.app.innerHTML.match(/설정 프롬프트 복사/g)||[]).length,3);
  assert.equal((f.app.innerHTML.match(/class="copy-field ai-manual-value"><code>mkdir -p/g)||[]).length,3);
  assert.doesNotMatch(f.app.innerHTML,/<details class="ai-shell">/);
- assert.doesNotMatch(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
- assert.doesNotMatch(f.app.innerHTML,/data-client="copilot"|GitHub Copilot 연결은 AI 도구에서 보기/);
+ assert.match(f.app.innerHTML,/class="github-main github-copilot"/,'Copilot sits with GitHub (D329)');
  assert.match(f.app.innerHTML,/data-token="read"/);assert.match(f.app.innerHTML,/data-token="write"/);
  await f.click('github-hook',undefined,undefined,{op:'create'});
  assert.match(f.app.innerHTML,/Payload URL[\s\S]*https:\/\/example.test\/hook[\s\S]*Secret[\s\S]*fixture-only/);
