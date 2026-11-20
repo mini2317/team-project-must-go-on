@@ -2974,3 +2974,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .mcp-project.is-follow .mcp-project-mark{background:#5367df;color:#fff}.mcp-project.is-follow .mcp-project-mark .icon{width:18px;height:18px}
 .mcp-project-text em{font-style:normal;font-size:11px;font-weight:600;color:#3346b8;margin-left:4px}
 .mcp-projects-or{font-size:12px;color:var(--muted);margin:8px 0 0}
+/* Terms and privacy links (2026-11-20). */
+.legal-links{margin:14px 0 0;font-size:12px;line-height:1.7;color:var(--muted)}.legal-links a{color:#4c5870;margin-right:10px}.legal-links strong{font-weight:700}
+.welcome-legal{position:fixed;right:24px;bottom:16px}.welcome-legal .legal-links{margin:0}
+@media(max-width:640px){.welcome-legal{position:static;padding:0 24px 20px}}
