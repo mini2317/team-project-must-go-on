@@ -1224,6 +1224,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const row=(mark,head,sub,context='',tail='')=>`<li>${mark}<div>${context?`<small class="lobby-context">${esc(context)}</small>`:''}<strong>${head}</strong>${sub?`<p>${sub}</p>`:''}</div>${tail}</li>`;
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const lastTopic=last&&(nodeTitle(last.question||'')||t(last.candidates?.find(c=>c.agenda?.title)?.agenda.title||''));
+    // What that meeting put on the map, from the meeting record or decided in the room (2026-11-21): the line from 안건 and
+    // 회의 to the map, which also closed the topics those decisions answer.
+    const lastDecided=last?Object.entries(opening.map?.nodes||{}).filter(([,n])=>n.meetingId===last.id&&n.role!=='evidence').map(([id,n])=>({...n,content:opening.map?.edits?.[id]?.content??n.content})):[];
     // 시작하기 (2026-11-20, user: "처음 화면 보고, 아 뭐해야하는구나가 보이겠니?"): what the service does in one line and the
     // three first steps, each with one button (Notion/Asana checklists, Linear's one-line empty states). It goes away once the
     // team has met and has more than one member; connecting an AI stays optional.
@@ -1241,7 +1244,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${group('AI 작업 제안',work.slice(0,6).map(({rec,it})=>row(`<span class="discussion-mark lobby-mark" aria-hidden="true">${icon('file')}</span>`,esc(it.type==='claim'?nodeTitle(nodes.get(it.decision)?.content||'')||t('결정'):t(NODE_TYPES.nodes[it.kind]?.label||it.kind)),esc(it.text||rec.summary))).join(''))}
         ${group('다시 볼 결정',upkeep.slice(0,6).map(c=>row(upkeepMark,esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드')),esc(t(UPKEEP[c.kind][0])))).join(''))}
         ${!topics.length&&!work.length&&!upkeep.length?`<p class="lobby-empty">${t('올라온 안건이 없어요. 안건 없이도 회의를 시작할 수 있어요.')}</p>`:''}
-      </div>${last?`<aside class="lobby-recent"><h3>${t('최근 회의')}</h3><time>${esc(dateLabel(last.completedAt))}</time>${lastTopic?`<p>${esc(lastTopic)}</p>`:''}
+      </div>${last?`<aside class="lobby-recent"><h3>${t('최근 회의')}</h3><time>${esc(dateLabel(last.completedAt))}</time>${lastTopic?`<p>${esc(lastTopic)}</p>`:''}${lastDecided.length?`<div class="lobby-decided"><small>${t('이 회의에서 정해 맵에 들어간 것 {n}개',{n:lastDecided.length})}</small><ul>${lastDecided.slice(0,6).map(n=>`<li><span>${esc(t(NODE_TYPES.nodes[n.role]?.label||''))}</span>${esc(nodeTitle(n.content||''))}</li>`).join('')}</ul></div>`:''}
         <button type="button" data-workspace-action="node-record" data-id="${esc(last.id)}">${t('지난 회의 기록 보기')}</button></aside>`:''}</div></section>`;
   }
   function renderDiscussion(){

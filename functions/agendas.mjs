@@ -90,10 +90,15 @@ export function structuralAgenda(card,graph,opening){
 export function agendaCards(opening,projectType){
   opening={...opening,today:opening.today||scheduleDate()};
   const graph=preparationGraph(opening,projectType),cards=[],handled=new Set(),gaps=[];
+  // A topic about one node is answered once the map holds a node of the topic's kind under it (2026-11-21, user: "회의록에서는
+  // 무슨 안건들이 논의되었는지는 연결지을 수 있지 않나? 그러라고 지금 관계를 막 파악하고"): a decision made in the meeting (map.decide)
+  // and a judgment the meeting record put there (회의록 정리, attached by the relation judgment) both close it. Answered topics
+  // leave the list; reopening goes through 재논의.
+  const answered=(targetId,role)=>graph.edges.some(e=>!e.memo&&e.from===targetId&&graph.nodes.some(n=>n.id===e.to&&!n.temporary&&nodeRole(n)===role));
   if(opening.questionSuggestions?.mapRevision===(opening.map?.revision||0)&&opening.questionSuggestions?.boardRevision===(opening.board?.revision||0))cards.push(...opening.questionSuggestions.cards);
   if(projectType==='problem-solving'){
     for(const definition of DISCUSSION_CATALOG.main){const anchors=definition.anchorRole?graph.nodes.filter(n=>!n.temporary&&nodeRole(n)===definition.anchorRole):[null];for(const anchor of anchors)cards.push({...definition,definitionId:definition.id,definitionVersion:DISCUSSION_CATALOG.version,id:`main:${definition.id}${anchor?':'+anchor.id:''}`,main:true,role:definition.roles[0],targetId:anchor?.id||null,source:anchor?.content||'',context:anchor?graph.edges.filter(e=>e.to===anchor.id).map(e=>graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='problem')).find(Boolean)?.content||'':'',question:definition.question||definition.title,reason:'',recommended:false});}
-    for(const node of graph.nodes.filter(n=>!n.temporary&&DISCUSSION_CATALOG.validation.targets[nodeRole(n)])){const target=DISCUSSION_CATALOG.validation.targets[nodeRole(node)];cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
+    for(const node of graph.nodes.filter(n=>!n.temporary&&DISCUSSION_CATALOG.validation.targets[nodeRole(n)]&&!answered(n.id,'verification'))){const target=DISCUSSION_CATALOG.validation.targets[nodeRole(node)];cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,...target,id:`verify:${node.id}`,role:'verification',targetId:node.id,source:node.content,constraints:opening.board?scheduleOf(opening.board):null,reason:'',directOnly:true,recommended:false,prompts:{verification:{text:target.question,values:{}}}});}
   }
   // A rebuttal raised on the map: the member's own question, asked about one node. A follow-up (kind 'followup') is the same
   // record opened by a meeting for what it left for later (다음에 정하기, 다시 이야기할 것; functions/meetings.mjs). Each member prepares how the node should
@@ -120,7 +125,7 @@ export function agendaCards(opening,projectType){
     for(const edge of graph.edges.filter(e=>e.to===technology.id&&graph.nodes.find(n=>n.id===e.from&&nodeRole(n)==='solution'))){
       const solution=graph.nodes.find(n=>n.id===edge.from);
       for(const [role,title,question,semanticCheck] of [['dataPlan','데이터 확보 계획','필요한 데이터를 어디서 어떻게 확보하나요?','training'],['contribution','새롭게 제공하는 가치','기존 기술을 활용해 무엇을 새롭게 제공하나요?','reuse']])
-        if(!cards.some(c=>c.id===`question:${solution.id}:${technology.id}:${role}`))cards.push({id:`question:${solution.id}:${technology.id}:${role}`,role,targetId:technology.id,scopeId:solution.id,title,question,source:technology.content,sourceLabel:'사용 기술',context:solution.content,semanticCheck,directOnly:true,recommended:false});
+        if(!answered(technology.id,role)&&!cards.some(c=>c.id===`question:${solution.id}:${technology.id}:${role}`))cards.push({id:`question:${solution.id}:${technology.id}:${role}`,role,targetId:technology.id,scopeId:solution.id,title,question,source:technology.content,sourceLabel:'사용 기술',context:solution.content,semanticCheck,directOnly:true,recommended:false});
     }
   }
   for(const node of graph.nodes){

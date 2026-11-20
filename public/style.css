@@ -3103,3 +3103,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .proposal-focus .work-actions{display:flex;gap:8px;flex-wrap:wrap}
 .proposal-from{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0;font-size:13px;color:var(--muted)}.proposal-from .icon{width:15px;height:15px}.proposal-from span{color:#35415a}.proposal-from a{color:#3546aa}
 .meeting-ai-item strong{white-space:normal;overflow-wrap:anywhere}
+.lobby-decided{margin-top:12px}.lobby-decided small{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.lobby-decided ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}.lobby-decided li{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.lobby-decided li span{display:inline-block;font-size:12px;font-weight:700;color:#4c5870;background:#eef1f6;border-radius:5px;padding:0 6px;margin-right:6px}
