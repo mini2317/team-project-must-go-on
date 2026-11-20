@@ -463,7 +463,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const copyCommand=(value,action='명령 복사')=>`<div class="copy-field ai-manual-value"><code>${esc(value)}</code>${copyButton(action,value)}</div>`;
     const tokenRow=k=>`<li><span class="ai-connection-dot" aria-hidden="true"></span><div><strong>${esc(k.label)}</strong><small>${t(k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}</small></div><button type="button" class="text" data-workspace-action="mcp-token-revoke" data-id="${esc(k.id)}">${t('끊기')}</button></li>`;
     const token=mcpNewToken?.projectId===project.id&&mcpNewToken.uid===state.user.uid?mcpNewToken.value:null;
-    const fresh=token?`<div class="mcp-new-token"><p>${t(aiClient==='copilot'?'이 값은 지금만 복사할 수 있어요. 아래 1번에 나온 GitHub 비밀값에 붙여 넣으세요.':'아래 값을 도구의 Authorization 헤더에 붙여 넣으세요. 이 값은 한 번만 표시됩니다.')}</p>${copy('Authorization 값',`Bearer ${token}`,'값 복사',true)}${aiClient==='copilot'?'':`<details class="ai-token-raw"><summary>GitHub Actions</summary>${copyButton('토큰만 복사',token)}</details>`}</div>`:'';
+    const fresh=token?`<div class="mcp-new-token"><p>${t(aiClient==='copilot'?'이 값은 한 번만 보여요. GitHub의 COPILOT_MCP_TMGO_AUTH에 직접 붙여 넣으세요.':'아래 값을 도구의 Authorization 헤더에 붙여 넣으세요. 이 값은 한 번만 표시됩니다.')}</p>${copy('Authorization 값',`Bearer ${token}`,'값 복사',true)}${aiClient==='copilot'?'':`<details class="ai-token-raw"><summary>GitHub Actions</summary>${copyButton('토큰만 복사',token)}</details>`}</div>`:'';
     const SETUP=MCP_URL.replace(/\/mcp$/,'');
     // Copilot cloud agent reads MCP servers from repository settings; OAuth servers are not supported there, so it uses a
     // personal token through a COPILOT_MCP_ secret (D292, wiki/github-integration.md stage 1).
@@ -522,11 +522,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const tokenList=team.length?`<h3 class="ai-connection-heading">${t('팀 연결')}</h3><ul class="int-tokens">${team.map(teamRow).join('')}</ul>`:'';
     const toolToken=`<div class="ai-token-options">
       <h4>${t('토큰으로 연결')}</h4>
-      <p class="ai-setup-lead">${t(aiClient==='copilot'?'GitHub에 넣을 읽기 전용 토큰을 만들어요.':'도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
+      <p class="ai-setup-lead">${t('도구가 로그인을 지원하지 않거나 GitHub 설정에 토큰이 필요할 때 사용하세요.')}</p>
       ${fresh||`<form class="ai-connect-form" data-workspace-form="mcp-token-create">
         <label for="mcp-connection-name">${t('연결 이름')}</label>
-        <input id="mcp-connection-name" name="label" maxlength="40" placeholder="Cursor"${aiClient==='copilot'?' value="GitHub Copilot"':''} required>
-        ${aiClient==='copilot'?'':`<label class="ai-connect-permission"><input type="checkbox" name="write" checked> <span>${t('작업 올리기 허용')}</span></label>`}
+        <input id="mcp-connection-name" name="label" maxlength="40" placeholder="Cursor" required>
+        <label class="ai-connect-permission"><input type="checkbox" name="write" checked> <span>${t('작업 올리기 허용')}</span></label>
         <button type="submit">${t('토큰 만들기')}</button>
         <p class="workspace-status" data-workspace-status role="status" hidden></p>
       </form>`}
@@ -562,31 +562,29 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       t('Settings → Copilot → MCP servers에서 다음 JSON의 tmgo 항목을 기존 설정에 합쳐 줘. 화면을 조작할 수 없으면 다음 한 단계만 알려 줘. 저장 후 이슈를 맡은 Copilot이 팀 결정을 읽는지 확인하는 방법을 알려 줘.'),
       copilotJson].join('\n\n');
     const tools=Object.entries(aiClients).map(([id,name])=>`<button type="button" data-workspace-action="ai-client" data-id="${id}" aria-pressed="${aiClient===id}">${clientIcon(id)}<span>${t(name)}</span>${connected.has(id)?`<span class="ai-verified" role="img" aria-label="${t('연결 확인됨')}" title="${t('연결 확인됨')}">${icon('check')}</span>`:''}</button>`).join('');
-    // One column, one action (2026-11-20, user: "정신없는데"): pick the tool, copy one prompt; the manual setup folds away
-    // (open for 다른 AI 도구, which needs a token).
     return `<header class="ai-setup-title"><h2>${t('AI 도구 연결')}</h2><p>${t('팀원이 쓰는 Claude Code나 Codex가 팀이 정한 것을 읽고 일해요. 가져온 결과는 회의에서 채택하거나 빼요.')}</p></header>
       <div class="ai-clients" role="group" aria-label="${t('연결할 도구')}">${tools}</div>
-      ${aiClient==='copilot'?`<section class="github-main">
-        <h3>${clientIcon('copilot')} ${t('GitHub에서 이슈를 맡는 Copilot 연결')}</h3>
-        <p>${t('GitHub에서 이슈를 Copilot에게 맡기면, 이 저장소에서 PR을 준비하는 Copilot이 팀플의 결정과 규칙을 조회할 수 있어요.')}</p>
-        <p>${t('이 연결은 GitHub 저장소 관리자가 한 번 등록해요. VS Code의 Copilot 채팅은 그 도구의 MCP 설정을 사용해요.')}</p>
-        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',copilotPrompt,true)}</div>
-        <p>${t('팀 저장소를 연 AI 채팅에 붙여 넣으세요. 비밀값은 아래에서 만든 뒤 GitHub에 직접 입력하세요.')}</p>
-        ${toolToken}
-        <ol class="ai-github-steps">
-          <li>${t('GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.')}</li>
-          <li>${t('Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.')}</li>
-        </ol>
-        <div class="ai-setup-actions">${copyButton('설정 JSON 복사',copilotJson)}</div>
-        <div class="ai-prompt"><pre>${esc(copilotJson)}</pre></div>
-        <p class="github-note">${t('첫 이슈에 “tmgo에서 관련 팀 결정을 읽고 적용한 결정을 PR에 알려줘”라고 적어 연결을 확인하세요.')}</p>
-      </section>`:`<div class="ai-client-settings is-single">
+      <div class="ai-client-settings is-single">
+      ${aiClient==='copilot'?`
+        <p class="ai-client-lead">${t('GitHub 저장소 관리자가 연결하면, 이슈를 맡은 Copilot이 팀 결정과 규칙을 읽을 수 있어요.')} ${t('프롬프트는 팀 저장소를 연 AI 채팅에 붙여 넣으세요.')}</p>
+        <div class="ai-setup-actions">
+          ${copyButton('연결 프롬프트 복사',copilotPrompt,true)}
+          ${fresh?'':`<form data-workspace-form="mcp-token-create"><button type="submit">${t('GitHub 비밀값 만들기')}</button><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`}
+        </div>
+        ${fresh}
+        <details class="ai-client-manual"><summary>${t('직접 설정하기')}</summary>
+          <ol class="ai-github-steps">
+            <li>${t('GitHub 저장소의 Settings → Secrets and variables → Agents에 COPILOT_MCP_TMGO_AUTH를 만들고 Bearer로 시작하는 값을 넣으세요.')}</li>
+            <li>${t('Settings → Copilot → MCP servers에서 아래 JSON의 tmgo 항목을 추가하세요. 기존 서버 설정은 그대로 두세요.')}</li>
+          </ol>
+          <div class="ai-setup-actions">${copyButton('설정 JSON 복사',copilotJson)}</div>
+          <div class="ai-prompt"><pre>${esc(copilotJson)}</pre></div>
+        </details>`:`
         <p class="ai-client-lead">${t('프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으면 AI가 알아서 설정해요. 로그인을 물으면 브라우저에서 이 프로젝트만 고르면 돼요.')}</p>
         <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompt,true)}</div>
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompt)}</pre></div></details>
-        <details class="ai-shell ai-refresh"><summary>${t('이미 연결했다면: 설정 최신으로 맞추기')}</summary><p class="ai-setup-lead">${t('서비스가 새 기능을 알려 주면 연결된 AI가 먼저 업데이트를 물어봐요. 직접 맞추려면 이 한 줄을 AI 채팅에 붙여 넣으세요.')}</p>${copyButton('업데이트 프롬프트 복사',t('tmgo 설정을 최신으로 맞춰 줘. .claude/skills/team-decisions/SKILL.md가 있으면 {origin}/tmgo-skill.md 내용으로 바꾸고, AGENTS.md의 tmgo:start부터 tmgo:end까지를 {origin}/tmgo-agents.md 내용으로 바꿔 줘. 블록 밖은 건드리지 말고, 바꾼 파일을 알려 줘. 커밋은 내가 정할게.',{origin:'https://team-project-must-go-on.web.app'}))}</details>
         <details class="ai-client-manual"${aiClient==='other'?' open':''}><summary>${t('직접 설정하기')}</summary>${manual[aiClient]}${aiClient==='other'?toolToken:''}</details>
-      </div>`}${tokenList}`;
+      `}</div>${tokenList}`;
   }
   function renderTeam(){
     const owner=project.ownerId===state.user.uid;
@@ -1908,7 +1906,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(kind==='opening'){const result=await call('projects.answer',{projectId:project.id,roundId:opening.roundId||null,answer:data.answer,expectedRevision:Number(form.dataset.revision)});if(version===epoch){opening.answers=opening.answers.filter(a=>a.uid!==uid).concat({uid,...result.answer});answerDraft=null;renderProject();message(t('첫 답변을 저장했어요.'),true);}}
       if(kind==='join')location.assign(`?invite=${encodeURIComponent(data.code.trim())}`);
       if(kind==='mcp-token-create'){
-        const projectId=project.id,client=aiClient,result=await call('mcp.tokens',{projectId,op:'create',label:data.label,write:data.write==='on'});
+        const projectId=project.id,client=aiClient,result=await call('mcp.tokens',{projectId,op:'create',label:client==='copilot'?'GitHub Copilot':data.label,write:client!=='copilot'&&data.write==='on'});
         if(project?.id===projectId&&state.user?.uid===uid&&projectTab==='ai'&&aiPanel==='tools'&&aiClient===client&&['copilot','other'].includes(client)){
           mcpNewToken={projectId,uid,value:result.token};
           await refresh();

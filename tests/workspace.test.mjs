@@ -1786,6 +1786,7 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,5);
  assert.match(html,/data-workspace-action="ai-client" data-id="claude" aria-pressed="true"/);
  assert.match(html,/연결 프롬프트 복사/);
+ assert.doesNotMatch(html,/설정 최신으로 맞추기|업데이트 프롬프트 복사/);
  assert.match(html,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>\s*<p/,'manual setup is folded away for a tool that signs in');assert.doesNotMatch(html,/ai-setup-steps/);
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);
  assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);
@@ -1819,12 +1820,14 @@ test('other AI tools copy the server address first and receive a one-time author
 test('GitHub Copilot is an AI tool and issues a read-only token there',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
  await f.click('project-tab','ai');await f.click('ai-client',undefined,'copilot');
- assert.match(f.app.innerHTML,/GitHub에서 이슈를 맡는 Copilot 연결/);
+ assert.match(f.app.innerHTML,/이슈를 맡은 Copilot이 팀 결정과 규칙/);
+ assert.match(f.app.innerHTML,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>[^]*설정 JSON 복사/);
  assert.match(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
  assert.match(f.app.innerHTML,/data-id="copilot"[^>]*>[^]*?ai-verified[^]*?연결 프롬프트 복사/);
  assert.doesNotMatch(f.app.innerHTML,/data-id="codex"[^>]*>[^<]*<span>Codex<\/span><span class="ai-verified"/);
- assert.doesNotMatch(f.app.innerHTML,/name="write"|submit_work/);
- await f.submitProject('mcp-token-create',{label:'GitHub Copilot'});
+ assert.doesNotMatch(f.app.innerHTML,/name="write"|submit_work|id="mcp-connection-name"/);
+ await f.submitProject('mcp-token-create',{label:'custom',write:'on'});
+ assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.label,'GitHub Copilot');
  assert.equal(f.inputs.find(x=>x.action==='mcp.tokens').input.write,false);
  assert.match(f.app.innerHTML,/Bearer tmgo_copilot_fixture/);
 });
