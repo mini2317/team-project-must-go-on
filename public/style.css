@@ -3020,20 +3020,35 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .deck-hint{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 14px}.deck-hint .icon{width:15px;height:15px}
 .ai-work-head .ai-check{margin-left:auto}.ai-work-head .ai-check .handoff-note{position:absolute;max-width:320px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:4px;z-index:5}
 .record-original-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-/* 준비할 안건 (2026-11-20): the topics the team marked to prepare, as a table with three ways to prepare each. */
 .lobby-group li:has(>.topic-mark){grid-template-columns:23px minmax(0,1fr) auto}
 .topic-mark{display:inline-flex;align-items:center;gap:5px;font-size:14px;white-space:nowrap}.topic-mark .icon{width:15px;height:15px}
-.prep-table-group h3 span{color:var(--accent);margin-left:4px}
-.prep-table-lead{margin:6px 22px 12px;font-size:15px;color:var(--muted)}
-.prep-table{width:calc(100% - 44px);margin:0 22px 18px;border-collapse:collapse;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:15px}
-.prep-table th{text-align:left;font-size:13px;font-weight:600;color:var(--muted);background:#f6f7fa;padding:9px 14px;border-bottom:1px solid var(--line)}
-.prep-table td{padding:13px 14px;vertical-align:top;border-bottom:1px solid var(--line)}.prep-table tr:last-child td{border-bottom:0}
-.prep-table td:first-child{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start}
-.prep-table td:first-child strong{font-size:16px;font-weight:650;line-height:1.5;word-break:keep-all}.prep-table td small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
-.prep-count{white-space:nowrap;width:1%}.prep-count .is-prepared{display:inline-flex;align-items:center;gap:4px;color:#1d6b46;font-weight:650}.prep-count .is-prepared .icon{width:15px;height:15px}.prep-count .is-waiting{color:#b54708;font-weight:600}
-.prep-ways{width:1%;white-space:nowrap}.prep-ways{text-align:right}.prep-ways>*{margin-left:6px}
-.prep-ways button,.prep-ways .button{display:inline-flex;align-items:center;gap:5px;font-size:14px}.prep-ways .icon{width:15px;height:15px}
-.prep-ways .button,.prep-ways .topic-handoff{cursor:pointer;background:#fff;border:1px solid #d7deea;border-radius:6px;padding:9px 13px;font-weight:500;color:#35415a;line-height:1.2}.prep-ways .topic-handoff{color:var(--accent)}.prep-ways .button:has(input:disabled){opacity:.5;pointer-events:none}
-.prep-unmark{padding:4px;color:var(--muted)}
-.prep-write-row td{display:block;background:#fff}.prep-write-row textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
-@media(max-width:900px){.prep-table,.prep-table tbody,.prep-table tr,.prep-table td{display:block;width:auto}.prep-table thead{display:none}.prep-table{width:auto}.prep-table tr{border-bottom:1px solid var(--line)}.prep-table td{border:0;padding:8px 14px}.prep-ways{text-align:left;white-space:normal}.prep-ways>*{margin:0 6px 6px 0}}
+/* Marked questions appear before the rest of the meeting topics. */
+.prep-agenda-group{background:#f7f8fd;border-radius:9px 9px 0 0}
+.prep-agenda-group h3{color:#25334d}
+.prep-agenda-lead{margin:6px 22px 14px;font-size:14px;color:var(--muted);line-height:1.6}
+.lobby-group .prep-agenda-list{display:grid;gap:8px;padding-bottom:18px}
+.lobby-group .prep-agenda{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.prep-agenda-head{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:start;gap:10px}
+.lobby-group .prep-agenda-head .lobby-mark{width:28px;height:28px;background:var(--look-bg,#eef0f9);color:var(--look-ink,#455471)}
+.prep-agenda-question strong{font-size:17px}
+.lobby-group .prep-agenda-question p{font-size:14px}
+.lobby-group .prep-agenda-status{color:#226143;font-weight:650}
+.prep-agenda-status span{color:var(--muted);font-weight:400;margin-inline-start:6px}
+.prep-agenda-add{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:14px}
+.prep-agenda-editor{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.prep-agenda-editor label:not(.button){display:block;margin-bottom:6px;color:var(--muted);font-size:14px;font-weight:600}
+.prep-agenda-editor textarea{width:100%;margin:0;font:inherit;resize:vertical}
+.prep-agenda-editor .work-actions,.prep-agenda-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.prep-agenda-options .button,.prep-agenda-options button{display:inline-flex;align-items:center;gap:5px;font-size:14px}
+.prep-agenda-options .button{position:relative;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:8px 11px}
+.lobby-group .prep-agenda-options .topic-handoff{margin-left:0;white-space:normal;text-align:left;max-width:100%}
+.prep-agenda-options .topic-handoff.is-copied{color:#16613b!important}
+.prep-agenda-options .button:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.prep-agenda-options .button:has(input:disabled){opacity:.5;pointer-events:none}
+.prep-agenda-options .prep-unmark{margin-left:auto;color:var(--muted)}
+@media(max-width:700px){
+  .prep-agenda-lead{margin-left:16px;margin-right:16px}
+  .prep-agenda-head{grid-template-columns:28px minmax(0,1fr)}
+  .prep-agenda-add{grid-column:2;justify-self:start}
+  .prep-agenda-options .prep-unmark{margin-left:0}
+}
