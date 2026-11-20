@@ -2620,5 +2620,15 @@
   "시연, 배포, 실행 방법": "演示、部署、运行方法",
   "협업 기록과 방향 변화": "协作记录与方向变化",
   "사업성과 비용": "商业性与成本",
-  "대상, 문제, 방법, 효과의 연결": "对象、问题、方法、效果的联系"
+  "대상, 문제, 방법, 효과의 연결": "对象、问题、方法、效果的联系",
+  "AI가 만든 발표 자료": "AI 制作的演示资料",
+  "{n}장": "{n} 页",
+  "내려받기": "下载",
+  "Canva에서 열기": "在 Canva 中打开",
+  "Canva로 보내기": "发送到 Canva",
+  "{n}번째 장": "第 {n} 页",
+  "PPT 보기에서 프롬프트를 복사해 연결된 AI에게 주면, AI가 만든 발표 파일이 여기에 와요. 내려받거나 Canva로 열 수 있어요.": "在 PPT 视图复制提示词交给已连接的 AI，AI 做好的演示文件会出现在这里，可以下载或在 Canva 中打开。",
+  "Canva 연결은 운영팀이 설정하면 쓸 수 있어요.": "服务运营方完成设置后即可使用 Canva 连接。",
+  "Canva로 보내는 중이에요…": "正在发送到 Canva…",
+  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Build an actual .pptx file from this outline. Put charts and diagrams in as images, make a PNG preview per slide, then send title, type (application/vnd.openxmlformats-officedocument.presentationml.presentation), data (file as base64) and slides (list of PNG base64) with tmgo's submit_deck. If tmgo is not connected, just make the file."
 }

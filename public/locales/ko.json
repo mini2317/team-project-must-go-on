@@ -2620,5 +2620,15 @@
   "시연, 배포, 실행 방법": "시연, 배포, 실행 방법",
   "협업 기록과 방향 변화": "협업 기록과 방향 변화",
   "사업성과 비용": "사업성과 비용",
-  "대상, 문제, 방법, 효과의 연결": "대상, 문제, 방법, 효과의 연결"
+  "대상, 문제, 방법, 효과의 연결": "대상, 문제, 방법, 효과의 연결",
+  "AI가 만든 발표 자료": "AI가 만든 발표 자료",
+  "{n}장": "{n}장",
+  "내려받기": "내려받기",
+  "Canva에서 열기": "Canva에서 열기",
+  "Canva로 보내기": "Canva로 보내기",
+  "{n}번째 장": "{n}번째 장",
+  "PPT 보기에서 프롬프트를 복사해 연결된 AI에게 주면, AI가 만든 발표 파일이 여기에 와요. 내려받거나 Canva로 열 수 있어요.": "PPT 보기에서 프롬프트를 복사해 연결된 AI에게 주면, AI가 만든 발표 파일이 여기에 와요. 내려받거나 Canva로 열 수 있어요.",
+  "Canva 연결은 운영팀이 설정하면 쓸 수 있어요.": "Canva 연결은 운영팀이 설정하면 쓸 수 있어요.",
+  "Canva로 보내는 중이에요…": "Canva로 보내는 중이에요…",
+  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "이 구성대로 실제 .pptx 파일을 만들어 주세요. 그래프와 도표는 이미지로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요."
 }

@@ -15,6 +15,7 @@ import {getDatabase,getDatabaseWithUrl} from 'firebase-admin/database';
 import {getStorage} from 'firebase-admin/storage';
 import {onSchedule} from 'firebase-functions/v2/scheduler';
 import {purgeDeleted} from './purge.mjs';
+import {handleCanva,handleCanvaCallback} from './canva.mjs';
 import {liveMirror} from './live.mjs';
 import {onDocumentUpdated} from 'firebase-functions/v2/firestore';
 import {archiveLog,nodeLog} from './log-archive.mjs';
@@ -85,4 +86,15 @@ export const purgeDeletedProjects=onSchedule({schedule:'every day 04:00',timeZon
   const db=getFirestore(),rtdb=emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase();
   const done=await purgeDeleted(db,{bucket:getStorage().bucket(),live:id=>rtdb.ref(`live/${id}`).remove()});
   if(done.length)console.log('purged deleted projects',done.length);
+});
+
+// Canva (canva.mjs): its own functions so only they hold the Canva credentials. Set CANVA_CLIENT_ID and CANVA_CLIENT_SECRET
+// (firebase functions:secrets:set) before deploying them; the redirect URL to register in Canva is canvaOAuth's address.
+const canvaClientId=defineSecret('CANVA_CLIENT_ID'),canvaClientSecret=defineSecret('CANVA_CLIENT_SECRET');
+const canvaRedirect=`https://asia-northeast3-${process.env.GCLOUD_PROJECT||'teamprojectmustgoon'}.cloudfunctions.net/canvaOAuth`;
+const canvaCredentials=()=>({clientId:canvaClientId.value(),clientSecret:canvaClientSecret.value()});
+export const canva=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'512MiB',timeoutSeconds:120,secrets:[canvaClientId,canvaClientSecret]},request=>handleCanva(request,getFirestore(),{credentials:canvaCredentials(),redirectUri:canvaRedirect,bucket:getStorage().bucket()}));
+export const canvaOAuth=onRequest({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[canvaClientId,canvaClientSecret]},async(req,res)=>{
+  if(req.method!=='GET'){res.status(405).end();return;}
+  res.set('Cache-Control','no-store').redirect(302,await handleCanvaCallback(req.query||{},getFirestore(),{credentials:canvaCredentials(),redirectUri:canvaRedirect,appOrigin:APP_ORIGIN}));
 });

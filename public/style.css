@@ -3010,3 +3010,11 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .prep-item .work-actions{margin-top:10px}.prep-edit textarea{width:100%;margin-top:10px;font-size:15px;line-height:1.55}
 .prep-empty{border:1px dashed #c3c9d6;border-radius:12px;padding:16px 18px;color:#4c5870;font-size:14px}.prep-empty p{margin:0 0 8px}
 .meeting-focus-manual summary{cursor:pointer;font-size:13px;color:#4c5870}.meeting-focus-manual[open]{display:grid;gap:10px}
+/* AI-made decks in the slides tab (2026-11-20). */
+.deck-list{margin:0 0 18px;display:grid;gap:10px}.deck-list h3{margin:0;font-size:14px;color:#4c5870}
+.deck-item{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 14px}
+.deck-item header{display:flex;justify-content:space-between;align-items:center;gap:12px}.deck-item header strong{display:block;font-size:15px}.deck-item header small{font-size:12px;color:var(--muted)}
+.deck-actions{display:flex;gap:8px;flex:none}.deck-actions .icon{width:15px;height:15px}.deck-actions a.button{display:inline-flex;align-items:center;padding:7px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:#25304a;font-size:13px}
+.deck-note{margin:6px 0 0;font-size:13px;color:#4c5870}
+.deck-previews{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}.deck-previews img{height:110px;border:1px solid var(--line);border-radius:6px;flex:none;background:#f6f7fa}
+.deck-hint{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 14px}.deck-hint .icon{width:15px;height:15px}
