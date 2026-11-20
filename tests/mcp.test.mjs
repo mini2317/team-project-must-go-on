@@ -14,7 +14,7 @@ const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','mem
 function fakeDb(seed){
   const data=new Map(Object.entries(seed));
   const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))}),
-    set:async v=>{data.set(path,structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const ks=k.split('.');let o=cur;for(const key of ks.slice(0,-1)){o[key]={...o[key]};o=o[key];}o[ks.at(-1)]=x;}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
+    set:async (v,o)=>{const merge=(a,b)=>{const out={...a};for(const [k,x] of Object.entries(b))out[k]=x&&typeof x==='object'&&!Array.isArray(x)&&a?.[k]&&typeof a[k]==='object'?merge(a[k],x):x;return out;};data.set(path,o?.merge?merge(data.get(path)||{},structuredClone(v)):structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const ks=k.split('.');let o=cur;for(const key of ks.slice(0,-1)){o[key]={...o[key]};o=o[key];}o[ks.at(-1)]=x;}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
     collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
   return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v)=>data.set(r.path,structuredClone(v)),update:(r,v)=>data.set(r.path,{...data.get(r.path),...structuredClone(v)})})};
 }
@@ -225,4 +225,25 @@ test('a connection records its last use at most hourly, and the whole team sees 
   assert.deepEqual(view.tokens.map(t=>t.id),['k2'],'own connections stay as they were');
   assert.deepEqual(view.team.map(t=>[t.id,t.uid,!!t.lastUsedAt]),[['k1','member',true],['k2','owner',false]],'recently used first');
   assert.ok(view.team.every(t=>!('hash' in t)),'no secret leaves the server');
+});
+
+test('a person\'s own AI connection reads whichever project they opened last, and shows in that project once used', async () => {
+  const {createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs'),{workView}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+  const http=async(method,path,{body,query,auth}={})=>{const out={status:0,body:null,headers:{}};const res={set(k,v){out.headers[k]=v;return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:()=>auth?`Bearer ${auth}`:''},res,db,{});return out;};
+  const redirect='http://localhost:7777/callback',client=(await http('POST','/mcp/register',{body:{client_name:'Claude Code',redirect_uris:[redirect]}})).body.client_id;
+  const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
+  const auth=await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256'}});
+  const code=new URL((await oauthAction('mcp.approve',{requestId:new URL(auth.location).searchParams.get('mcp_authorize'),projectId:'follow',write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+  const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
+  assert.equal(tok.token_type,'Bearer');assert.ok(db.data.get('tmgo_private/member').mcpTokens,'the connection is the person\'s own');assert.ok(!Object.keys(db.data.get(`tmgo_projects/${PID}`).mcpTokens||{}).length,'no project holds it yet');
+  const ask=()=>http('POST','/mcp',{auth:tok.access_token,body:{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'get_context',arguments:{}}}});
+  assert.match((await ask()).body.error.message,/프로젝트를 하나 열면/,'before any project is opened it says what to do');
+  await db.doc('tmgo_private/member').set({activeProject:PID},{merge:true});
+  assert.match((await ask()).body.result.content[0].text,/Whisper/,'after opening a project it reads that project');
+  await new Promise(r=>setTimeout(r,5));
+  const entry=Object.entries(db.data.get(`tmgo_projects/${PID}`).mcpTokens||{}).find(([k])=>k.startsWith('u:'));assert.ok(entry&&entry[1].follow&&entry[1].uid==='member'&&entry[1].lastUsedAt,'once used it shows in that project');
+  const view=await workView(db,PID,db.data.get(`tmgo_projects/${PID}`),'member',db.data.get('tmgo_private/member'));assert.equal(view.me,true);assert.equal(view.team.filter(t=>t.follow).length,1,'listed once');
+  const next=(await http('POST','/mcp/token',{body:{grant_type:'refresh_token',refresh_token:tok.refresh_token,client_id:client}})).body;assert.ok(next.access_token,'it refreshes without a project');
 });

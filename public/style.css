@@ -786,7 +786,7 @@ input[readonly]{background:#f3f5f9;color:#5d6880;cursor:default}.field-note{disp
 .history-index ol{position:relative;list-style:none;margin:0;padding:0 3px 3px;max-height:72dvh;overflow:auto;display:grid;gap:4px}
 .history-index button{display:grid;justify-content:stretch;align-items:start;text-align:left;gap:3px;min-width:0;width:100%;border:1px solid transparent;padding:10px 11px;background:none;line-height:1.5;overflow-wrap:anywhere;word-break:keep-all}
 .history-index button[aria-pressed=true],.history-index button:hover{border-color:var(--line);background:#fff}
-.history-index button[aria-pressed=true]{border-left-color:var(--accent)}
+.history-index button[aria-pressed=true]{border-color:#b9c1d3;box-shadow:0 1px 2px #2631490d}
 .history-index button strong{font-size:15px;color:#263149;font-weight:650}
 .history-index button small{font-size:13px;color:var(--muted)}
 .history-sheet{min-width:0}
@@ -2970,3 +2970,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* Right under 내 AI에게 맡기기 after the copy (2026-11-20): where to paste, where the result comes back. */
 .handoff-note{grid-column:2/-1;margin:6px 0 0;font-size:13px;line-height:1.55;color:#367058}
 .inspector-handoff{margin:2px 0 8px}.inspector-handoff .topic-handoff{padding-left:0}.inspector-handoff .handoff-note{margin:6px 0 0}
+.wrap-more h4{margin:4px 0 4px;font-size:15px}.nodify-form-actions .handoff-note{flex-basis:100%;text-align:right}
+.mcp-project.is-follow .mcp-project-mark{background:#5367df;color:#fff}.mcp-project.is-follow .mcp-project-mark .icon{width:18px;height:18px}
+.mcp-project-text em{font-style:normal;font-size:11px;font-weight:600;color:#3346b8;margin-left:4px}
+.mcp-projects-or{font-size:12px;color:var(--muted);margin:8px 0 0}

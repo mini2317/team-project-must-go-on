@@ -32,13 +32,16 @@ const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라
 
 const text=t=>({content:[{type:'text',text:t}]});
 const HOUR_MS=3600000;
-async function markUsed(db,tok,tokenRef,h){const now=Date.now();await tokenRef.update({usedAt:now});
+async function markUsed(db,tok,tokenRef,h,own=null){const now=Date.now();await tokenRef.update({usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
+  // A person's own connection shows in the project it is reading now, under u:{grant}, so the team list has it.
+  if(tok.follow){const e=own?.mcpTokens?.[tok.grant];await db.doc(`tmgo_private/${tok.uid}`).set({mcpTokens:{[tok.grant]:{lastUsedAt:now}}},{merge:true});
+    if(e&&tok.projectId)await db.doc(`tmgo_projects/${tok.projectId}`).update({[`mcpTokens.u:${tok.grant}`]:{uid:tok.uid,label:e.label,write:e.write,createdAt:e.createdAt,oauth:true,follow:true,lastUsedAt:now}});return;}
   const ref=db.doc(`tmgo_projects/${tok.projectId}`),tokens=(await ref.get()).data()?.mcpTokens||{},id=tok.grant&&tokens[tok.grant]?tok.grant:Object.keys(tokens).find(k=>tokens[k].hash===h);
   if(id)await ref.update({[`mcpTokens.${id}.lastUsedAt`]:now});}
 
 export async function mcpCall(msg,ctx){
-  const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
-    if(token.grant&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
+  const {db,token,deps}=ctx,project=async()=>{if(!token.projectId)throw Object.assign(Error('서비스에서 프로젝트를 하나 열면 그 프로젝트의 결정을 읽어요.'),{code:-32001});const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
+    if(token.grant&&!token.follow&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
   const p=msg.params||{};
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
@@ -84,10 +87,12 @@ export async function handleMcp(req,res,db,deps={}){
   if(req.method!=='POST'){res.status(405).set('Allow','POST').send('');return;}
   const m=String(req.get('authorization')||'').match(/^Bearer\s+(tmgo_[a-f\d]{48})$/);
   const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),found=tokenRef&&(await tokenRef.get()).data();
-  const tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
+  let tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
+  // A person's own connection reads the project they last opened in the service (tmgo_private/{uid}.activeProject).
+  let own=null;if(tok?.follow){own=(await db.doc(`tmgo_private/${tok.uid}`).get()).data()||{};tok=own.mcpTokens?.[tok.grant]?{...tok,projectId:own.activeProject||null}:null;}
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
   // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
-  if(!tok.usedAt||Date.now()-tok.usedAt>HOUR_MS)markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
+  if(!tok.usedAt||Date.now()-tok.usedAt>HOUR_MS||tok.follow&&tok.usedProject!==tok.projectId)markUsed(db,tok,tokenRef,hash(m[1]),own).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer

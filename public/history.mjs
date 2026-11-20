@@ -172,7 +172,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
   const letter=i=>i<26?String.fromCharCode(65+i):String(i+1);
   const judged=model.nodes.filter(n=>!n.context&&!n.temporary&&n.kind!=='memo'&&!n.removed&&n.decision),tally=[...Object.entries(statuses),['deferred','보류']].map(([status,label])=>{const count=judged.filter(n=>n.decision.status===status).length;return count?`<li>${decisionMark(status,t,icon)} ${t(label)} <strong>${count}</strong></li>`:'';}).join('');
   const reasons=[...new Set(meeting.candidates.map(c=>meeting.decisions['purpose:'+c.id]?.reason).filter(Boolean))];
-  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['minutes','회의록'],['graph','연결 그래프'],['markdown','마크다운']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
+  const views=`<div class="history-views" role="tablist" aria-label="${t('기록 보기 방식')}">${[['minutes','회의록'],['graph','아이디어 맵'],['markdown','Markdown']].map(([id,label])=>`<button role="tab" aria-selected="${view===id}" data-workspace-action="history-view" data-id="${id}">${t(label)}</button>`).join('')}</div>`;
   let body;
   if(view==='markdown'){
     body=markdownPanel(meetingMarkdown(meeting,history,{members,t,dateLabel,timeLabel,current}),preview,{t,esc,icon});

@@ -60,7 +60,7 @@ export function renderMeeting({meeting,members,uid,owner,selected,board=null,pro
     const list=decided.length?`<ul class="wrap-decided">${decided.map(d=>`<li><small>${esc(d.label)}</small><p>${esc(d.content)}</p></li>`).join('')}</ul>`:`<p class="wrap-step-note">${t('이번 회의에서 정한 것이 없어요. 회의 문서만 기록에 남아요.')}</p>`;
     return `<section class="meeting-wrap-step lobby-wrap"><header><h3>${t('회의 마무리')}</h3></header>
       ${decided.length?`<p class="wrap-step-note">${t('이번 회의에서 정한 것 {n}개는 이미 아이디어 맵에 있어요. 마치면 회의 문서가 기록에 남고, 팀원 AI는 다음 작업부터 이 결정을 따라요.',{n:decided.length})}</p>`:''}${list}
-      <details class="wrap-more"><summary>${t('회의록에서 더 찾기 (선택)')}</summary><p class="wrap-step-note">${t('다른 곳에 적은 회의록이 있으면 넣어 보세요. 정한 것과 남은 것을 찾아 고를 수 있어요.')}</p><div class="nodify-host" data-nodify-host data-nodify-stage="record"></div></details>
+      <section class="wrap-more"><h4>${t('따로 적은 회의 내용 (선택)')}</h4><p class="wrap-step-note">${t('카톡, 노션, 메모장에 따로 적은 내용이 있으면 붙여 넣으세요. 그 안에서 정한 것을 찾아 맵에 더할 수 있어요. 없으면 바로 마치면 돼요.')}</p><div class="nodify-host" data-nodify-host data-nodify-stage="record"></div></section>
       <form data-workspace-form="meeting-finish" data-meeting-id="${esc(meeting.id)}" data-revision="${meeting.revision}"><p class="workspace-status" data-workspace-status role="status" hidden></p><footer class="meeting-actions"><button type="button" data-workspace-action="meeting-wrap-cancel">← ${t('회의로 돌아가기')}</button><button type="submit" class="primary">${t('회의 마치기')} ${icon('next')}</button></footer></form></section>`;
   }
   if(confirming&&owner){
