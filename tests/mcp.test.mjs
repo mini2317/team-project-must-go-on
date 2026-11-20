@@ -371,3 +371,10 @@ test('a chosen answer the AI did not tie to a 해결법 goes under the 해결법
   const node=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).find(n=>n.content==='받을 시간 범위는? → 11:30~13:30');
   assert.ok(node,'the node keeps the question');assert.deepEqual(node.from,['added:s'],'and hangs under the 해결법 of [added:f]');
 });
+
+test('자료실: a 관련 자료 added on the map is listed as used by the node it supports, not by its own card', async () => {
+  const {graphResources}=await import('../functions/preparation-graph.mjs');
+  const material={text:'직접 재 본 줄',blocks:[]};
+  const graph={nodes:[{id:'added:v',role:'verification',label:'확인 방법',content:'현장 측정'},{id:'added:e',role:'evidence',label:'자료',content:'직접 재 본 줄',material}],edges:[{from:'added:e',to:'added:v'}]};
+  assert.deepEqual(graphResources(graph)[0].uses.map(u=>u.nodeId),['added:v']);
+});

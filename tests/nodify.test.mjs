@@ -461,7 +461,7 @@ test('map.decide puts a meeting decision on the map as the topic\'s kind under i
   assert.deepEqual([node.role, node.content, node.from, node.meetingId, node.topic], ['feature', '메뉴와 받을 시간을 고른다', ['added:s'], 'm1', 'main:solution-detail:added:s']);
   assert.equal(saved.mapRevision, 1);assert.equal(saved.mapLog.at(-1).mode, 'decide');
   const ev = Object.values(saved.mapNodes).find(n => n.role === 'evidence');
-  assert.deepEqual([ev.content, ev.to, ev.work, ev.material.blocks], ['학식 대기 기사 5개', [out.nodeId], 'r1', [{kind: 'text', text: '대기 30분 기사'}, {kind: 'link', url: 'https://news.example/a'}]], 'what was prepared for the topic is linked to the decision as its material');
+  assert.deepEqual([ev.content, ev.to, ev.work, ev.material.blocks], ['학식 대기 기사 5개', [out.nodeId], 'r1', [{kind: 'quote', quote: '대기 30분 기사', source: '자료조사'}, {kind: 'link', url: 'https://news.example/a'}]], 'what was prepared for the topic is linked to the decision as its material');
   await assert.rejects(handleWorkspace({auth: {uid: 'member'}, data: {expectedUid: 'member', action: 'map.decide', input: {projectId: id, expectedRevision: 0, topicId: 'main:problem-definition', text: 'x'}}}, db), /맵이 바뀌었어요/, 'a stale revision is refused');
   await assert.rejects(call('member', {topicId: 'compose:outline', text: '순서'}), /회의 문서/, 'a topic that is not a node kind stays in the notes');
 });
