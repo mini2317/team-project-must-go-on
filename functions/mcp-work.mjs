@@ -144,9 +144,10 @@ function preparationPages(pages,research=false){
 const preparationMarkdown=pages=>pages.map(p=>[p.title?'## '+p.title:'',p.text,...(p.sources?.length?['출처',...p.sources.map(url=>'- <'+url+'>')]:[])].filter(Boolean).join('\n\n')).join('\n\n---\n\n');
 
 export async function submitResearch(db,projectId,uid,input,agent){
+  if(!str(input.summary,120))error('invalid-argument','summary에는 120자 이내의 결과 제목을 적고, 요약 문단은 페이지 본문에 넣어 주세요.');
   const pages=preparationPages(input.pages,true),urls=input.sources??[];
-  if(typeof input.request!=='string'||!(/^[a-f0-9]{24}$/).test(input.request)||!str(input.summary,120)
-    ||!pages&&(!str(input.details,20000)||!sourceUrls(urls)))error('invalid-argument','요청 ID, 제목, 조사 내용과 출처 주소를 확인해 주세요.');
+  if(typeof input.request!=='string'||!(/^[a-f0-9]{24}$/).test(input.request)
+    ||!pages&&(!str(input.details,20000)||!sourceUrls(urls)))error('invalid-argument','요청 ID, 조사 내용과 출처 주소를 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(input.request),now=Date.now();
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
