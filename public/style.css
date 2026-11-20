@@ -2920,3 +2920,41 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .mcp-pair-line.is-done{border-top:0;width:44px;height:2px;background:#15803d;position:relative;display:grid;place-items:center}.mcp-pair-line.is-done .icon{position:absolute;width:20px;height:20px;padding:2px;border-radius:50%;background:#15803d;color:#fff}
 .mcp-done-lead{text-align:center;font-size:15px;line-height:1.7;color:#303a50;margin:0 0 22px}.mcp-actions.is-center{justify-content:center}.mcp-actions .button.primary{min-width:160px;text-align:center;text-decoration:none}
 .mcp-actions a.button.primary{display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;padding:11px 22px;border-radius:9px;background:#5367df;color:#fff;font-weight:600;font-size:15px}.mcp-actions a.button.primary:hover{background:#4256c9}
+/* Lobby wrap-up (2026-11-20): what this meeting decided, then finish. */
+.lobby-wrap{max-width:720px}.wrap-decided{list-style:none;margin:6px 0 16px;padding:0;display:grid;gap:8px}.wrap-decided li{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}.wrap-decided small{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}.wrap-decided p{margin:0;font-size:15px;line-height:1.55}
+.wrap-more{margin:4px 0 18px}.wrap-more summary{cursor:pointer;font-size:13px;color:#4c5870}.wrap-more[open] summary{margin-bottom:8px}
+/* The open topic in the middle of the meeting room, above the map (2026-11-20). */
+.meeting-board.has-focus{grid-template-rows:auto minmax(0,1fr)}
+.meeting-board.has-focus>.meeting-focus{grid-column:1;grid-row:1}.meeting-board.has-focus>.cloud-map-frame{grid-column:1;grid-row:2;min-height:260px}.meeting-board.has-focus>.meeting-document-panel{grid-column:2;grid-row:1/3}
+.meeting-focus{padding:22px 28px 18px;border-bottom:1px solid var(--line);background:#fff;display:grid;gap:10px;max-height:58vh;overflow:auto}
+.meeting-focus.is-empty{padding:16px 28px}.meeting-focus.is-empty p{margin:0;color:var(--muted);font-size:14px}
+.meeting-focus-kind{display:flex;align-items:center;gap:8px;font-size:13px;color:#4c5870;font-weight:600}.meeting-focus-kind .lobby-mark{width:24px;height:24px}.meeting-focus-kind span{font-weight:400;color:var(--muted)}
+.meeting-focus h3{margin:0;font-size:20px;line-height:1.45;letter-spacing:-.3px;max-width:760px}
+.meeting-focus-field{display:grid;gap:6px;font-size:13px;font-weight:600;color:#4c5870;max-width:760px}.meeting-focus-field textarea{font-size:15px;line-height:1.55;padding:10px 12px;font-weight:400}
+.meeting-focus-reason{max-width:760px}.meeting-focus-reason summary{cursor:pointer;font-size:13px;color:#4c5870}.meeting-focus-reason textarea{width:100%;margin-top:6px}
+.meeting-focus .work-actions{margin-top:2px}.meeting-focus .meeting-ai-from{margin:0;font-size:12px!important}
+/* 시작하기 on a new project's 논의 (2026-11-20): one line on what the service does, then three steps with one button each. */
+.lobby-start{margin:0 0 22px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.lobby-start-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
+.lobby-start ol{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.lobby-start li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lobby-start li strong{display:block;font-size:15px;font-weight:600}.lobby-start li p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.start-step-mark{width:26px;height:26px;border-radius:50%;border:2px solid #9aa3b5;display:grid;place-items:center;font-size:12px;font-weight:700;color:#4c5870}
+.lobby-start li.is-done .start-step-mark{background:#15803d;border-color:#15803d;color:#fff}.lobby-start li.is-done .start-step-mark .icon{width:15px;height:15px}.lobby-start li.is-done strong{color:var(--muted);text-decoration:line-through;text-decoration-color:#c3c9d6}
+.lobby-start .button,.lobby-start button{white-space:nowrap;margin:0;width:auto}.lobby-start a.button{display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--line);border-radius:8px;color:#25304a;text-decoration:none;font-size:14px;background:#fff}
+@media(max-width:640px){.lobby-start li{grid-template-columns:28px minmax(0,1fr)}.lobby-start li>a,.lobby-start li>button{grid-column:2;justify-self:start}}
+/* First screen: how the service is used, in four steps (2026-11-20). */
+.welcome-loop{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:980px}
+.welcome-loop li{position:relative;border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px;background:#fff}
+.welcome-loop li+li::before{content:'';position:absolute;left:-12px;top:34px;width:12px;border-top:2px solid #c3c9d6}
+.welcome-loop-mark{width:36px;height:36px;border-radius:10px;background:#eef1fc;color:#5367df;display:grid;place-items:center;margin-bottom:10px}.welcome-loop-mark .icon{width:20px;height:20px}
+.welcome-loop small{position:absolute;top:16px;right:16px;font-size:12px;color:var(--muted);font-weight:700}
+.welcome-loop strong{display:block;font-size:15px;margin-bottom:4px}.welcome-loop p{margin:0;font-size:13px;line-height:1.55;color:#4c5870}
+@media(max-width:760px){.welcome-loop{grid-template-columns:1fr 1fr}.welcome-loop li+li::before{display:none}}
+.ai-setup-steps{list-style:none;counter-reset:s;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ai-setup-steps li{counter-increment:s;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;display:grid;gap:2px}
+.ai-setup-steps li::before{content:counter(s);width:20px;height:20px;border-radius:50%;background:#eef1fc;color:#3346b8;font-size:11px;font-weight:700;display:grid;place-items:center;margin-bottom:4px}
+.ai-setup-steps strong{font-size:14px}.ai-setup-steps span{font-size:12px;color:var(--muted);line-height:1.5}
+.ai-setup-steps li:last-child{border-color:#5367df}
+@media(max-width:760px){.ai-setup-steps{grid-template-columns:1fr}}
+.creation-track.is-two .creation-pill{width:calc((100% - 16px)/2)}.creation-track.is-two .creation-progress{grid-template-columns:repeat(2,minmax(0,1fr))}
