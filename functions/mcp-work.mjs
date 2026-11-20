@@ -10,7 +10,7 @@ import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 
-export const WORK_ACTIONS=['mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -164,6 +164,28 @@ export async function submitResearch(db,projectId,uid,input,agent){
 // The team's choice on one proposal, in the service. adopt applies it to the map (new node, rewrite or rebuttal); discuss
 // opens a follow-up on the decision for the next meeting; exclude closes it. The decision before a rewrite stays in the map log.
 export async function workAction(action,input,{db,uid}){
+  // 내 AI 연결 (D329, user: "MCP는 사람마다 각자 설정에서 설정하고"): the account settings list every connection a person made,
+  // their own login connection that follows the open project and the tokens they made in each project. Cutting one here uses
+  // the same path as the project screen, so the project's team list loses it too.
+  if(action==='mcp.mine'){
+    const own=(await db.doc(`tmgo_private/${uid}`).get()).data()||{},snap=await db.collection('tmgo_projects').where('memberIds','array-contains',uid).get();
+    const live=snap.docs.filter(d=>!d.data().deletedAt);
+    if(input?.op==='revoke'){
+      const id=typeof input.id==='string'?input.id:'';
+      if(id.startsWith('u:')){
+        const grant=id.slice(2),e=own.mcpTokens?.[grant];if(!e)error('invalid-argument','연결을 찾지 못했어요.');
+        if(e.hash){const r=(await db.doc(`tmgo_mcp_tokens/${e.hash}`).get()).data();await db.doc(`tmgo_mcp_tokens/${e.hash}`).delete();if(r?.access)await db.doc(`tmgo_mcp_tokens/${r.access}`).delete();}
+        const {FieldValue}=await import('firebase-admin/firestore');await db.doc(`tmgo_private/${uid}`).set({mcpTokens:{[grant]:FieldValue.delete()}},{merge:true});
+        for(const d of live)if(d.data().mcpTokens?.[id]){const rest={...d.data().mcpTokens};delete rest[id];await d.ref.update({mcpTokens:rest});}
+        return {ok:true};
+      }
+      const home=live.find(d=>d.id===input.projectId&&d.data().mcpTokens?.[id]?.uid===uid);if(!home)error('invalid-argument','연결을 찾지 못했어요.');
+      return workAction('mcp.tokens',{projectId:home.id,op:'revoke',id},{db,uid});
+    }
+    const personal=Object.entries(own.mcpTokens||{}).map(([g,t])=>({...connection('u:'+g,t),projectId:null,projectName:null}));
+    const inProjects=live.flatMap(d=>Object.entries(d.data().mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow).map(([id,t])=>({...connection(id,t),projectId:d.id,projectName:String(d.data().name||'')})));
+    return {connections:[...personal,...inProjects].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)),projects:live.map(d=>({id:d.id,name:String(d.data().name||'')}))};
+  }
   const ref=db.doc(`tmgo_projects/${typeof input?.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 확인해 주세요.')}`);
   if(action==='mcp.tokens'){
     const project=(await ref.get()).data();joined(project,uid);
