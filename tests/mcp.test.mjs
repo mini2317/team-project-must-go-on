@@ -330,3 +330,21 @@ test('Canva: each person connects with PKCE, and a deck is imported as a design 
   const meta=JSON.parse(calls.find(c=>c[0].endsWith('/imports')&&c[1].method==='POST')[1].headers['import-metadata']);assert.equal(Buffer.from(meta.title_base64,'base64').toString(),'중간발표');
   assert.equal(db.data.get(`tmgo_projects/${PID}`).decks['1111111111111111'].canva.url,'https://www.canva.com/design/D1/edit');
 });
+
+test('an AI lists and reads the raw sources (meeting documents, AI work, materials) and gets a map check to follow',async()=>{
+  const {sourceList,sourceMarkdown,checkMarkdown}=await import('../functions/mcp-sources.mjs');
+  const p={...project(),openingMeetings:{m1:{id:'m1',question:'문제정의 회의',completedAt:Date.UTC(2026,10,20),document:'### 문제정의\n- 정한 것: 학식 줄'},m2:{id:'m2',completedAt:1}}};
+  const records=[{id:'w'.repeat(24),summary:'구현',details:'음성 주문을 붙였다',createdAt:2,agent:'Codex',items:[{type:'new',kind:'feature',text:'말로 주문',status:'adopted',adoptedText:'말로 메뉴 주문'}],artifacts:[{url:'https://example.test/pr/1'}]}];
+  const list=sourceList(p,records);assert.deepEqual(list.filter(x=>x.kind!=='팀 자료').map(x=>x.id),['meeting:m1','work:'+'w'.repeat(24)],'a meeting without a document is not a source');
+  assert.match(sourceMarkdown(p,records,'meeting:m1'),/# 회의 문서: 문제정의 회의[^]*2026-11-20[^]*정한 것: 학식 줄/);
+  assert.match(sourceMarkdown(p,records,'work:'+'w'.repeat(24)),/음성 주문을 붙였다[^]*새 feature: 말로 주문 → adopted \(채택한 글: 말로 메뉴 주문\)[^]*pr\/1/);
+  assert.equal(sourceMarkdown(p,records,'meeting:nope'),null);
+  const check=checkMarkdown(p,records);assert.match(check,/## 규칙이 이미 찾은 것/);assert.match(check,/결정을 직접 바꾸지 않는다/);
+  const token='tmgo_'+'f'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:p,[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:false}});
+  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+  const tool=async(name,args={})=>{await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{});return out;};
+  assert.match((await tool('list_sources',{kind:'회의 문서'})).result.content[0].text,/meeting:m1/);
+  assert.match((await tool('read_source',{id:'meeting:m1'})).result.content[0].text,/학식 줄/,'a read-only connection can read sources');
+  {const r=(await tool('read_source',{id:'meeting:x'})).result;assert.equal(r.isError,true);assert.match(r.content[0].text,/list_sources/);}
+  assert.match((await tool('check_map')).result.content[0].text,/# 맵 점검/);
+});

@@ -178,7 +178,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
   // 원문 (2026-11-20, user: "기록 탭에서 원문도 그냥 보여주고, 거기서 다시 자료실에서 볼 수 있게"): the meeting document as the team wrote it,
   // with the way to the same text on the 자료실 shelf.
   if(view==='document'&&meeting.document?.trim()){
-    body=`<section class="record-original"><header><p>${t('회의 중에 함께 쓴 회의 문서를 넣은 그대로 보여요.')}</p><button type="button" class="text" data-workspace-action="open-material" data-id="raw:meeting:${esc(meeting.id)}">${icon('file')} ${t('자료실에서 보기')}</button></header><article class="markdown-preview">${renderMarkdown(meeting.document)}</article></section>`;
+    body=`<section class="record-original"><header><p>${t('회의 중에 함께 쓴 회의 문서를 넣은 그대로 보여요.')}</p><span class="record-original-actions"><button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-handoff="ingest" data-value="${esc(t('팀 회의 기록을 정리해 줘. tmgo의 read_source로 meeting:{id}를 읽고, get_context로 지금 결정과 비교해 줘. 기록에서 정했다고 적혔는데 맵에 없는 것은 new_judgments로, 바뀐 결정은 claims(changes)로, 정하지 못하고 남은 것은 choices나 claims(questions)로 올려 줘. 새로 판단하지 말고 기록에 있는 것만 올리고, summary는 "회의 기록 정리"로 적어 줘.',{id:meeting.id}))}" title="${t('내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('spark')}</span>${t('이 회의 정리를 내 AI에게 맡기기')}</button><button type="button" class="text" data-workspace-action="open-material" data-id="raw:meeting:${esc(meeting.id)}">${icon('file')} ${t('자료실에서 보기')}</button></span></header><article class="markdown-preview">${renderMarkdown(meeting.document)}</article></section>`;
   }else if(view==='markdown'){
     body=markdownPanel(meetingMarkdown(meeting,history,{members,t,dateLabel,timeLabel,current}),preview,{t,esc,icon});
   }else if(view==='minutes'){
