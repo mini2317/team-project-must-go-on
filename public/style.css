@@ -2897,3 +2897,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .cloud-map-stage svg .schema-box.is-plus{fill:none;stroke:#1d8a55;stroke-width:1.5}
 .cloud-map-stage svg .schema-box.is-minus{fill:none;stroke:#7c3aed;stroke-width:1.5;stroke-dasharray:6 4}
 .cloud-map-stage svg path.alt-edge.is-system{stroke-dasharray:6 4}
+/* 팀 연결 (2026-11-20): a filled circle when used in the last 7 days, an empty ring otherwise. */
+.int-tokens li.is-idle .ai-connection-dot{background:none;border-color:#9aa3b5}
+.ai-connection-label{font-weight:400;color:var(--muted);margin-left:4px}

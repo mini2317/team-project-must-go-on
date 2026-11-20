@@ -2473,5 +2473,8 @@
   "이어지는 칸": "Next slots",
   "이미 있는 노드와 잇기": "Link to an existing node",
   "맵에서 이을 노드를 고르세요.": "Pick a node on the map to link.",
-  "해결법이 정해지지 않은 노드": "Nodes with no solution yet"
+  "해결법이 정해지지 않은 노드": "Nodes with no solution yet",
+  "팀 연결": "Team connections",
+  "마지막 사용 {when}": "last used {when}",
+  "아직 쓰지 않음": "not used yet"
 }

@@ -31,6 +31,11 @@ const RESOURCE='tmgo://project/context.md';
 const PROMPTS=[{name:'work_on',description:'해결법 하나의 결정을 따라 작업을 시작하는 문장',arguments:[{name:'solution',required:false},{name:'task',required:true}]}];
 
 const text=t=>({content:[{type:'text',text:t}]});
+const HOUR_MS=3600000;
+async function markUsed(db,tok,tokenRef,h){const now=Date.now();await tokenRef.update({usedAt:now});
+  const ref=db.doc(`tmgo_projects/${tok.projectId}`),tokens=(await ref.get()).data()?.mcpTokens||{},id=tok.grant&&tokens[tok.grant]?tok.grant:Object.keys(tokens).find(k=>tokens[k].hash===h);
+  if(id)await ref.update({[`mcpTokens.${id}.lastUsedAt`]:now});}
+
 export async function mcpCall(msg,ctx){
   const {db,token,deps}=ctx,project=async()=>{const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
     if(token.grant&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
@@ -81,6 +86,8 @@ export async function handleMcp(req,res,db,deps={}){
   const tokenRef=m&&db.doc(`tmgo_mcp_tokens/${hash(m[1])}`),found=tokenRef&&(await tokenRef.get()).data();
   const tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
+  // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
+  if(!tok.usedAt||Date.now()-tok.usedAt>HOUR_MS)markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
