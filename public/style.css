@@ -2658,7 +2658,24 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.work-state{color:var(--muted);font-size:13px!important}
 .ai-empty{color:var(--muted);font-size:14px;margin:0}
 .ai-work-marks{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ai-work-marks p{margin:0}.ai-work-marks a{font-size:12px;color:var(--accent);word-break:break-all}
-.mcp-consent .mcp-return{font-size:13px;color:var(--muted);margin:6px 0 22px}.mcp-consent select{width:100%;margin:8px 0 14px}.mcp-consent .mcp-write{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;margin:0 0 18px;font-size:14px;font-weight:400}.mcp-consent .mcp-write input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent)}
+/* AI 연결 동의 화면 (2026-11-20): the tool's mark beside ours, what it may do, one card per project. */
+.mcp-consent{max-width:520px}.mcp-consent h2{font-size:24px;line-height:1.4;letter-spacing:-.4px;margin:18px 0 14px;text-align:center}
+.mcp-pair{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+.mcp-pair-mark{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:#25304a}
+.mcp-pair-mark .icon,.mcp-pair-mark img{width:28px;height:28px}.mcp-pair-mark.is-claude{color:#d97757}.mcp-pair-mark.is-us{background:#eef1fc;border-color:#eef1fc;color:#5367df}
+.mcp-pair-line{width:44px;border-top:2px dashed #c3c9d6}
+.mcp-cans{list-style:none;margin:0 0 22px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;display:grid;gap:10px}
+.mcp-cans li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:#303a50}.mcp-cans .icon{width:18px;height:18px;flex:none;margin-top:1px}
+.mcp-cans .is-check .icon{color:#15803d}.mcp-cans .is-share .icon{color:#5367df}.mcp-cans .is-close .icon{color:#8a93a6}
+.mcp-projects{border:0;margin:0 0 14px;padding:0;display:grid;gap:8px}.mcp-projects legend{font-size:13px;font-weight:650;color:#4c5870;margin-bottom:8px;padding:0}
+.mcp-project{display:flex!important;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;cursor:pointer;margin:0;font-weight:400}
+.mcp-project:hover{border-color:#b9c1d3}.mcp-project:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.mcp-project input{position:absolute;opacity:0;pointer-events:none}.mcp-project:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.mcp-project-mark{width:36px;height:36px;border-radius:10px;background:#eef1fc;color:#3346b8;display:grid;place-items:center;font-weight:700;font-size:15px;flex:none}
+.mcp-project-text{display:grid;gap:2px;min-width:0}.mcp-project-text strong{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcp-project-text small{font-size:12px;color:var(--muted)}
+.mcp-consent .mcp-write{display:flex!important;gap:8px;align-items:center;justify-content:flex-start;margin:0 0 18px;font-size:14px;font-weight:400}.mcp-consent .mcp-write input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent)}
+.mcp-actions{display:flex;justify-content:flex-end;gap:8px}.mcp-actions .primary{min-width:120px}
+.mcp-consent .mcp-return{font-size:12px;color:var(--muted);margin:20px 0 0;text-align:center}
 /* 회의실의 정할 것 (D279): agendas, then AI 작업 proposals with the decision now beside the proposal. */
 .meeting-list-head{font-size:12px;font-weight:650;color:var(--muted);margin:0 0 2px 10px;letter-spacing:.2px}
 .meeting-ai{display:grid;gap:6px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}

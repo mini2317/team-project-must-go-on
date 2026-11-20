@@ -2476,5 +2476,13 @@
   "해결법이 정해지지 않은 노드": "Nodes with no solution yet",
   "팀 연결": "Team connections",
   "마지막 사용 {when}": "last used {when}",
-  "아직 쓰지 않음": "not used yet"
+  "아직 쓰지 않음": "not used yet",
+  "{client}를 팀 프로젝트에 연결할까요?": "Connect {client} to a team project?",
+  "팀이 정한 결정과 규칙을 읽어요": "Reads the decisions and rules your team made",
+  "작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요": "Posts its work. It stays a proposal until the team reviews it",
+  "맵의 결정을 직접 바꾸지는 못해요": "Cannot change decisions on the map itself",
+  "내가 만든 프로젝트": "Created by you",
+  "참여 중": "Member",
+  "최근 수정 {when}": "updated {when}",
+  "연결하면 {host}(으)로 돌아가요. 연결은 AI 작업 탭에서 언제든 끊을 수 있어요.": "After connecting you return to {host}. You can disconnect anytime in the AI work tab."
 }
