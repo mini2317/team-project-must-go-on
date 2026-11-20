@@ -1,5 +1,5 @@
 
-<!-- tmgo:start v7 -->
+<!-- tmgo:start v8 -->
 ## 팀 결정 (팀플은 계속되어야 한다)
 
 이 팀의 결정은 `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)에 있다.
@@ -9,7 +9,7 @@
 - 팀이 골라야 할 것은 직접 정하지 말고 `choices`(질문과 보기 2~5개)로 올린다. 표, 이미지(그래프 포함), 링크는 `attachments`로 붙인다.
 - 원자료(회의 문서, AI 작업, 팀 자료)는 `list_sources`와 `read_source`로 읽는다. 맵 점검은 `check_map`부터.
 - 발표 파일을 만들면 `submit_deck`으로, 예상 질문은 `get_review_guide`를 읽고 `audience_questions`로 올린다.
-- 프로젝트 작업을 시작할 때 `list_research`로 사용자가 맡긴 자료조사를 확인한다. 요청이 있으면 `get_topic`으로 안건을 파악하고, 실제 확인한 원문과 비교 결과·한계를 `submit_research`로 돌려준다. 검색할 수 없거나 출처를 찾지 못하면 그 사실을 적고 출처를 지어내지 않는다.
+- 프로젝트 작업을 시작할 때 `list_research`로 사용자가 맡긴 자료조사를 확인한다. 요청의 안건 맥락과 조사 지침을 읽고, 실제 확인한 원문과 비교 결과·한계를 `submit_research`의 페이지 제목·본문·출처로 돌려준다. 검색할 수 없거나 출처를 찾지 못하면 그 사실을 적고 출처를 지어내지 않는다.
 - 안건을 넘겨받았으면 `get_topic`으로 읽고, `submit_work`에 `topic`과 `based_on`(따른 결정 id와 v)을 함께 적는다.
 - PR 본문에는 다룬 결정 id를 `결정: [id] [id]`로 적는다.
 <!-- tmgo:end -->

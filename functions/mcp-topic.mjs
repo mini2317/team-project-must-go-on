@@ -38,20 +38,23 @@ export function basisInput(list,project){
 
 export function topicList(project){return topics(project).map(c=>({id:c.id,title:c.title,question:c.question||'',target:c.targetId||null}));}
 
-export function topicMarkdown(project,topicId,records=[]){
-  const card=topics(project).find(c=>c.id===topicId);if(!card)return null;
+export function topicMarkdown(project,topicId,records=[],{research=false}={}){
+  const card=research&&topicId==='pick-solution'?{title:'해결법 고르기',question:'지금 팀이 검토 중인 해결법들은 어떤 차이와 제약이 있나요?'}:topics(project).find(c=>c.id===topicId);if(!card)return null;
   const all=decisions(project),here=topicDecisions(project,card),target=card.targetId&&all.find(d=>d.id===card.targetId);
   const line=d=>`- [${d.id}] (v:${version(d.text)}) ${d.label}: ${oneLine(d.text)}`;
   const out=[`# 안건: ${card.title}`,'',card.question||'',''];
+  if(research&&project.name)out.push(`프로젝트: ${oneLine(project.name)}`,'');
+  if(research&&card.source&&!target)out.push(`관련 내용: ${oneLine(card.source)}`,'');
   if(target)out.push(`대상: [${target.id}] ${oneLine(target.text)}`,'');
   const rules=all.filter(d=>d.kind==='rule');if(rules.length)out.push('## 팀 규칙 (모든 작업에서 따른다)',...rules.map(line),'');
   out.push('## 이 안건의 결정',...(here.length?here.filter(d=>d.kind!=='rule').map(line):['(아직 정한 것 없음)']),'');
   const mine=records.filter(r=>r.topic===topicId).sort((a,b)=>a.createdAt-b.createdAt);
   if(mine.length){out.push('## 이 안건에서 돌아온 결과 (앞 작업)');
-    for(const r of mine){const stale=staleBasis(r,project);out.push(`- ${oneLine(r.summary)}${r.agent?` (${r.agent})`:''}${(r.artifacts||[]).length?` ${r.artifacts.map(a=>a.url).join(' ')}`:''}`);
+    for(const r of (research?mine.slice(-8):mine)){const stale=staleBasis(r,project);out.push(`- ${oneLine(r.summary)}${r.agent?` (${r.agent})`:''}${(r.artifacts||[]).length?` ${r.artifacts.map(a=>a.url).join(' ')}`:''}`);
+      if(research&&r.pages?.length)out.push(`  페이지: ${r.pages.map(p=>oneLine(p.title||p.text).slice(0,90)).join(' / ')}`);
       if(r.details)out.push(`  ${oneLine(r.details).slice(0,400)}`);
       if(stale.length)out.push(`  ⚠ 기준이 바뀜: ${stale.map(s=>`[${s.id}] ${s.text?`지금 "${oneLine(s.text).slice(0,80)}"`:'맵에서 빠짐'}`).join(', ')}. 이 결과는 다시 확인이 필요하다.`);}
     out.push('');}
-  out.push('## 할 일','위 결정과 팀 규칙을 따르고, 앞 작업의 결과가 있으면 이어서 한다.',`마치면 submit_work에 topic: "${topicId}"와 based_on(위에서 따른 결정의 [id]와 v)을 함께 적는다.`);
+  if(!research)out.push('## 할 일','위 결정과 팀 규칙을 따르고, 앞 작업의 결과가 있으면 이어서 한다.',`마치면 submit_work에 topic: "${topicId}"와 based_on(위에서 따른 결정의 [id]와 v)을 함께 적는다.`);
   return out.join('\n').trim()+'\n';
 }
