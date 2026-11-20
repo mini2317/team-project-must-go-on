@@ -1133,11 +1133,13 @@ test('a verified MCP connection picks up its user’s topic research and returns
  const [queued]=JSON.parse((await mcp(writer,'list_research')).content[0].text);
  assert.equal(queued.id,request.id);assert.equal(queued.topic,topicId);
  assert.match(queued.context,/문제정의/);assert.match(queued.context,/조사를 맡길 프로젝트/);assert.match(queued.context,/우리 범위/);
- assert.match(queued.instructions,/공식 문서/);assert.doesNotMatch(queued.context,/submit_work/);
+ assert.match(queued.instructions,/공식 문서/);assert.match(queued.instructions,/120자/);assert.doesNotMatch(queued.context,/submit_work/);
  assert.deepEqual(queued.preparation,[{title:written[0].title,source:'work:'+human.workId}]);
  assert.deepEqual(JSON.parse((await mcp(teammate,'list_research')).content[0].text),[]);
  const result={request:request.id,summary:'참고 사례',pages:[{title:'비교 요약',text:'공식 문서에서 찾아 비교했습니다.',sources:['https://example.org/example']},{title:'한계',text:'대학생 팀에서 확인이 필요합니다.',sources:[]}]};
  assert.ok((await mcp(teammate,'submit_research',result)).isError);
+ const excessive=await mcp(writer,'submit_research',{...result,summary:'가'.repeat(121)});
+ assert.ok(excessive.isError);assert.match(excessive.content[0].text,/120자/);
  assert.ok((await mcp(writer,'submit_research',{...result,pages:[{...result.pages[0],sources:['file:///private']}]})).isError);
  assert.ok(!(await mcp(writer,'submit_research',result)).isError);
  assert.ok((await mcp(writer,'submit_research',result)).isError);
