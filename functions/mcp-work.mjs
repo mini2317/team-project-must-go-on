@@ -150,10 +150,15 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
   if(input.details!=null&&!str(input.details,20000))error('invalid-argument','details는 20,000자 이내로 적어 주세요.');
+  const evidenceOnly=input.evidence_only===true;
+  if(input.evidence_only!=null&&typeof input.evidence_only!=='boolean')error('invalid-argument','evidence_only는 true 또는 false예요.');
+  if(evidenceOnly&&(!str(input.topic,200)||(!input.details&&!artifacts.length)||
+    [input.claims,input.new_judgments,input.audience_questions].some(list=>list!=null&&(!Array.isArray(list)||list.length))))
+    error('invalid-argument','확인 결과에는 안건과 결과 설명 또는 링크를 넣어 주세요. 결정 변경은 별도로 제안하세요.');
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
+  if(!evidenceOnly&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
