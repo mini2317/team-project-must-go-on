@@ -423,7 +423,7 @@ test('a team rule is not a validity judgment, so a review status never takes it 
  assert.match(contextMarkdown(p),/## 팀 규칙[^\n]*\n[^#]*PR마다 결정 id를 적는다/);
 });
 
-test('구현 끝: only the worker (or the owner) marks a work finished, which queues one 구현 확인 card; a recorded item is theirs to place', async () => {
+test('구현 끝: only the worker (or the owner) marks a work finished; a discussion opens only for 개발 중 이슈; a recorded item is theirs to place', async () => {
   const {submitWork}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
   const r=await submitWork(db,PID,'member',{summary:'음성 주문 화면',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기능',solution:'added:s',text:'주문을 다시 말하면 고친다'}]});
@@ -437,19 +437,22 @@ test('구현 끝: only the worker (or the owner) marks a work finished, which qu
   const done=on=>workAction('work.done',{projectId:PID,workId:r.workId,done:on},{db,uid:'member'});
   await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'}),/담당자/);
   const out=await done(true);p=db.data.get(`tmgo_projects/${PID}`);
-  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done.by,'member');
-  assert.equal(p.mapChecks[out.check].nodeId,'added:f','the check is on what the work implemented');assert.equal(p.agendaPlan.choices[`check:${out.check}`],'queued');
-  assert.match(p.mapChecks[out.check].question,/음성 주문 화면/);assert.ok(p.mapLog.some(e=>e.type==='work.done'));
-  assert.equal((await done(true)).check,out.check,'marking twice keeps one card');assert.equal(Object.keys(db.data.get(`tmgo_projects/${PID}`).mapChecks).length,1);
-  await done(false);p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapChecks[out.check],undefined);assert.equal(p.agendaPlan.choices[`check:${out.check}`],undefined);
-  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done,null);
-  await done(true);db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),agendaPlan:{revision:9,choices:{[`check:${out.check}`]:'chosen'}}});
-  await assert.rejects(done(false),/이미 시작/,'once the team took the card up, the mark stays');
-  const owner=await workAction('work.done',{projectId:PID,workId:(await submitWork(db,PID,'member',{summary:'정리만',details:'x',claims:[{decision:'added:t',relation:'questions',text:'더 빠른 엔진?'}]})).workId,done:true},{db,uid:'owner'});
-  assert.equal(owner.check,null,'nothing implemented, nothing to check: the mark alone');
-  const refined=await submitWork(db,PID,'member',{summary:'메뉴 맞추기 다듬기',claims:[{decision:'added:t',relation:'refines',text:'Whisper small로 받아쓴다'}]});
+  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done.by,'member');assert.ok(p.mapLog.some(e=>e.type==='work.done'));
+  assert.equal(out.issue,null,'no 개발 중 이슈, no follow-up: the mark alone');assert.equal(p.mapRebuttals,undefined);
+  await done(false);assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done,null);
+  // A work that left 개발 중 이슈: they stay the worker's record until 구현 끝, which opens one 구현 이슈 discussion.
+  const hard=await submitWork(db,PID,'member',{summary:'메뉴 맞추기',claims:[{decision:'added:t',relation:'implements'}],new_judgments:[{kind:'개발 중 이슈',solution:'added:s',text:'사투리 메뉴 이름을 못 알아듣는다'}]});
+  assert.deepEqual(hard.items.map(i=>i.status),['applied','recorded'],'an issue is the worker\'s record while they work');
+  const finish=on=>workAction('work.done',{projectId:PID,workId:hard.workId,done:on},{db,uid:'member'});
+  const opened=await finish(true);p=db.data.get(`tmgo_projects/${PID}`);
+  const rb=p.mapRebuttals[opened.issue];assert.equal(rb.kind,'issue');assert.equal(rb.nodeId,'added:t');assert.match(rb.question,/사투리 메뉴 이름/);assert.equal(p.agendaPlan.choices[`rebut:${opened.issue}`],'queued');
+  assert.equal((await finish(true)).issue,opened.issue,'marking twice keeps one discussion');
+  await finish(false);p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapRebuttals[opened.issue],undefined);assert.equal(p.agendaPlan.choices[`rebut:${opened.issue}`],undefined);
+  await finish(true);db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),agendaPlan:{revision:9,choices:{[`rebut:${opened.issue}`]:'chosen'}}});
+  await assert.rejects(finish(false),/이미 시작/,'once the team took the discussion up, the mark stays');
+  const refined=await submitWork(db,PID,'member',{summary:'메뉴 맞추기 다듬기',claims:[{decision:'added:t',relation:'refines',text:'Whisper small로 받아쓴다'}],new_judgments:[{kind:'개발 중 이슈',solution:'added:s',text:'small은 느리다'}]});
   const c=await workAction('work.done',{projectId:PID,workId:refined.workId,done:true},{db,uid:'member'});
-  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapChecks[c.check].nodeId,'added:t','a work that only refined a decision is checked on that decision');
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapRebuttals[c.issue].nodeId,'added:t','a work that only refined a decision raises its issue on that decision');
 });
 
 test('only the requester’s writable connection marks research and generated document requests as read',async()=>{
@@ -487,6 +490,6 @@ test('담당 바꾸기: the 담당자, the sender or the owner hands a work to a
   assert.ok(db.data.get(`tmgo_projects/${PID}`).mapLog.some(e=>e.type==='work.assign'&&e.to==='other'));
   await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'member'}),/담당자가 표시/,'the sender handed it on');
   await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'});
-  const out=await workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'});assert.ok(out.check);
+  const out=await workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'});assert.ok(out.done);
   await assign('member','member');assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'member','the sender can take it back');
 });

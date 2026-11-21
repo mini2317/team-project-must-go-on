@@ -2183,11 +2183,11 @@ test('the idea workspace opens on validity, saves the selected row status and op
  assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-idea-tab="validity"/);
  assert.match(f.app.innerHTML,/<table[^>]*타당성 판단/);
  assert.match(f.app.innerHTML,/data-judgment-row="added:problem"[^]*주문 대기 시간이 길다/);
- const target={value:'excluded',dataset:{id,judgmentState:''}};
- f.handlers.change({target});await new Promise(r=>setImmediate(r));
+ assert.match(f.app.innerHTML,/role="switch" aria-checked="true"[^>]*data-workspace-action="map-judgment" data-id="added:problem" data-status="pending"/,'a confirmed judgment is a switch that is on');
+ await f.click('map-judgment',undefined,id,{status:'excluded'});
  const sent=f.inputs.find(c=>c.action==='map.judgment').input;
  assert.equal(sent.expectedRevision,2);assert.equal(sent.nodeId,id);assert.equal(sent.status,'excluded');
- assert.match(f.app.innerHTML,/idea-status-control is-excluded/);
+ assert.match(f.app.innerHTML,/idea-state is-excluded/);assert.match(f.app.innerHTML,/role="switch" aria-checked="false"[^>]*disabled/,'an excluded judgment cannot be toggled until it is reviewed again');
  const tabs={querySelectorAll:()=>[{getAttribute:()=> 'true'}]};
  await f.handlers.click({target:{closest:selector=>selector==='[data-idea-tab]'?{dataset:{ideaTab:'implementation'},parentElement:tabs}:null}});
  assert.match(f.app.innerHTML,/class="impl-tree"[^]*href="https:\/\/github.com\/team\/app\/issues\/21"/,'a work no decision links to still shows, with its issue');
