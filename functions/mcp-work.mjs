@@ -389,7 +389,7 @@ export async function workAction(action,input,{db,uid}){
       if(work.done)return {done:work.done,check:checks[id]?id:null};
       // The node to check: what the work said it implemented, else what the team adopted from it, else the topic it answered.
       const ids=new Set(decisions(project).map(d=>d.id)),items=work.items||[];
-      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted').map(x=>x.adoptedNode||x.decision),
+      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted').map(x=>x.adoptedNode||x.decision),...items.filter(x=>x.type==='claim'&&x.status==='recorded').map(x=>x.decision),
         topics(project).find(c=>c.id===work.topic)?.targetId].find(x=>x&&ids.has(x))||null;
       const done={by:uid,at:now};let check=null;
       if(nodeId&&Object.values(checks).filter(x=>x.outcome==='open').length<50){

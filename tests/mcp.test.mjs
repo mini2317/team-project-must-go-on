@@ -447,4 +447,7 @@ test('구현 끝: only the worker (or the owner) marks a work finished, which qu
   await assert.rejects(done(false),/이미 시작/,'once the team took the card up, the mark stays');
   const owner=await workAction('work.done',{projectId:PID,workId:(await submitWork(db,PID,'member',{summary:'정리만',details:'x',claims:[{decision:'added:t',relation:'questions',text:'더 빠른 엔진?'}]})).workId,done:true},{db,uid:'owner'});
   assert.equal(owner.check,null,'nothing implemented, nothing to check: the mark alone');
+  const refined=await submitWork(db,PID,'member',{summary:'메뉴 맞추기 다듬기',claims:[{decision:'added:t',relation:'refines',text:'Whisper small로 받아쓴다'}]});
+  const c=await workAction('work.done',{projectId:PID,workId:refined.workId,done:true},{db,uid:'member'});
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapChecks[c.check].nodeId,'added:t','a work that only refined a decision is checked on that decision');
 });
