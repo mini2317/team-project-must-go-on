@@ -60,8 +60,11 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  const html=renderValidityTable(graph,opening,'all',ui);
  assert.deepEqual([...html.matchAll(/class="idea-group-name">[^]*?<span>([^<]+)<\/span>/g)].map(m=>m[1]),['해결할 문제','기대효과']);
  assert.match(html,/1\/2 확정/);
- assert.match(html,/role="checkbox" aria-checked="true" data-workspace-action="map-judgment" data-id="e" data-status="pending"/,'unchecking a confirmed one puts it back to review');
- assert.match(html,/role="checkbox" aria-checked="false" data-workspace-action="map-judgment" data-id="e2" data-status="confirmed"/);
+ assert.match(html,/data-judgment-state data-id="e"[^>]*><option value="confirmed" selected/);
+ assert.match(html,/data-judgment-state data-id="e2"[^>]*><option value="confirmed">[^]*?<option value="pending" selected/);
+ assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
+ const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
+ assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
  assert.match(html,/뒷받침 1[^]*반박·한계 1/);assert.match(html,/논의 중 1/);
  assert.doesNotMatch(html,/work-decide/,'AI proposals are in the 논의 tab, not here');
  assert.doesNotMatch(renderValidityTable(graph,opening,'pending',ui),/data-judgment-row="e"/);

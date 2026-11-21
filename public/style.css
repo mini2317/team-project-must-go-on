@@ -2974,10 +2974,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .welcome-legal{position:fixed;right:24px;bottom:16px}.welcome-legal .legal-links{margin:0}
 @media(max-width:640px){.welcome-legal{position:static;padding:0 24px 20px}}
 /* 자료실 shelves (2026-11-20): team materials, meeting records, what AI sent back. */
-.library-shelves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:#eef1f6;margin-bottom:10px}
-.library-shelves button{border:0;background:none;border-radius:7px;padding:7px 6px;font-size:13px;color:#4c5870;white-space:nowrap}
-.library-shelves button[aria-selected=true]{background:#fff;color:#1d2433;font-weight:600;box-shadow:0 1px 2px #26314914}
-.library-shelves button span{color:var(--muted);font-weight:400;margin-left:2px}
 .raw-note .text{margin-left:6px;padding:0;font-size:13px}
 .raw-body{white-space:pre-wrap;font-size:14px;line-height:1.75}
 /* 기록 > 원문 (2026-11-20). */
@@ -3220,7 +3216,6 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 
 
 .idea-context{max-width:1100px;min-width:0;margin:0 auto}
-.idea-context .map-view-switch{position:static;display:inline-flex;max-width:100%;margin:0 0 22px;box-shadow:none}
 .idea-context-heading{margin-bottom:16px}
 .idea-context-heading h2{font-size:24px;font-weight:750;line-height:1.35}
 .idea-context-heading p{margin:6px 0 0;color:#526078;font-size:15px;line-height:1.6;word-break:keep-all}
@@ -3416,4 +3411,48 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
  .idea-table-wrap tr.idea-group th{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px}
  .idea-group small{float:none;margin:0}
  .idea-table-wrap td.idea-check-cell{align-self:start}
+}
+
+/* The workspace tabs stay in the same place when the panel changes. */
+.workspace-tabs{position:relative;display:grid;grid-template-columns:repeat(var(--tab-count),minmax(0,1fr));width:min(100%,420px);padding:4px;border:1px solid var(--line);border-radius:12px;background:#e9edf3;isolation:isolate;margin-bottom:20px}
+.workspace-tab-pill{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / var(--tab-count));transform:translateX(calc(var(--tab-index) * 100%));border-radius:8px;background:#fff;box-shadow:0 1px 3px #1524421a}
+.project-home .workspace-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:39px;min-width:0;padding:5px 8px;background:transparent;border:0;border-radius:8px;box-shadow:none;white-space:nowrap;color:#4c5870;font-size:14px}
+.project-home .workspace-tabs button[aria-selected=true]{color:#192337;font-weight:700}
+.workspace-tabs button small{font-size:12px;color:#526078}
+.workspace-tabs .icon{width:17px;height:17px;flex:none}
+.idea-filter-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.idea-filter-bar .idea-segments{margin:0}
+.idea-filter-bar select,.idea-status-control select{font:inherit;min-height:36px;color:inherit}
+.idea-filter-bar select{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 8px}
+.idea-judgment-text{display:flex;align-items:flex-start;gap:10px 16px}
+.idea-judgment-text .markdown-body{min-width:0;flex:1}
+.idea-judgment-text .markdown-body>:first-child{margin-top:2px}
+.idea-judgment-text .markdown-body>:last-child{margin-bottom:2px}
+.idea-judgment-text .idea-node-link{white-space:nowrap}
+.idea-status-control{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:8px;padding-left:8px;background:#fff;white-space:nowrap;color:#48576c;font-size:13px}
+.idea-status-control.is-confirmed{color:#166b45}
+.idea-status-control.is-pending{color:#925314}
+.idea-status-control select{border:0;border-radius:8px;padding:3px 4px;background:transparent}
+.idea-status-control strong{padding:7px 8px 7px 0}
+.idea-markdown{padding:18px clamp(14px,3vw,32px);border:1px solid var(--line);border-radius:12px;background:#fff}
+.idea-markdown .map-markdown-actions{position:static;justify-content:flex-end;margin-bottom:10px}
+.idea-markdown .markdown-preview{padding:0;max-width:100%;overflow-wrap:anywhere}
+#workspace-dialog.idea-editor{width:min(760px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:0;border:1px solid var(--line);border-radius:16px;background:#fff;color:#182338}
+.idea-editor form{display:grid;gap:14px;padding:clamp(16px,3.5vw,30px)}
+.idea-editor header,.idea-editor footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.idea-editor footer{justify-content:flex-end}
+.idea-editor h2{font-size:22px;margin:0}
+.idea-editor textarea{width:100%}
+.idea-editor-sources summary{cursor:pointer}
+.ai-request-status{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;color:#485872}
+.ai-request-status p{margin:0;flex:1 1 230px;line-height:1.55}
+.ai-request-status button{min-height:34px}
+.github-copilot .copilot-use-case{color:#485872;line-height:1.6}
+@media(max-width:660px){
+  .project-home .workspace-tabs button{padding-inline:3px;gap:4px;font-size:12px}
+  .workspace-tabs .icon{width:14px;height:14px}
+  .workspace-tabs button small{font-size:10px}
+  .idea-judgment-text{flex-wrap:wrap;gap:2px 10px}
+  .idea-judgment-text .markdown-body{flex-basis:100%}
+  .idea-table-wrap tbody td.idea-state-cell{justify-content:flex-start}
 }

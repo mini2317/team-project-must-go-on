@@ -1,3 +1,5 @@
+import {activateWorkspaceTab,tabKey,workspaceTabs} from '../public/workspace-tabs.mjs';
+import {kindLabel} from '../public/idea-context.mjs';
 import {renderValidityTable,renderImplementationTree,statusMark} from '../public/idea-context.mjs';
 import {isValidityJudgment,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
 import {withSlots,SLOTS,owners} from '../functions/project-schema.mjs';
@@ -57,7 +59,7 @@ const setAccountProfile=()=>{};
 const code=(await readFile(new URL('../public/workspace.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(new URL(`../public/locales/${lang}.json`,import.meta.url),'utf8'))])));
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
-const localeFixture=()=>runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})');
+const localeFixture=()=>({...runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})'),activateWorkspaceTab,tabKey,workspaceTabs,kindLabel});
 const fields=runInNewContext(code+'\nprofileFields');
 const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,mountNodePreviews,renderNodeDocument,clearTimeout,setTimeout,connectLiveProject:()=>({render(){},dispose(){}}),renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,URL,URLSearchParams,location:{search:''}});
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
@@ -1859,7 +1861,7 @@ test('team setup shows how to apply the current catalog and distinguishes waitin
 test('GitHub Copilot is set with GitHub in the project and issues a read-only token there',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
  await f.click('project-tab','ai');await f.click('ai-panel',undefined,'github');
- assert.match(f.app.innerHTML,/Copilot이 PR을 만들기 전에 팀 결정 읽기/);
+ assert.match(f.app.innerHTML,/GitHub Copilot에 팀 맥락 연결/);
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>[^]*설정 JSON 복사/);
  assert.match(f.app.innerHTML,/COPILOT_MCP_TMGO_AUTH/);
  assert.doesNotMatch(f.app.innerHTML,/submit_work|id="mcp-connection-name"/);
@@ -1953,7 +1955,7 @@ test('an AI audience question shows among the 예상 질문 suggestions, not in 
 test('자료실 has its own shelves for meeting records and what AI sent back, read-only, linking back to where they came from',async()=>{
  const work={revision:1,records:[{id:'r'.repeat(24),by:'owner',summary:'음성 주문 구현',details:'Whisper로 받아쓰기를 붙였다.',createdAt:2,artifacts:[{url:'https://example.test/pr/9'}],items:[]}],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
- const html=f.app.innerHTML;assert.match(html,/data-source-section="work" aria-selected="false">AI가 올린 것 <span>1<\/span>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
+ const html=f.app.innerHTML;assert.match(html,/aria-selected="false"[^>]*data-source-section="work"[^]*?AI가 올린 것<\/span><small>1<\/small>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
  await f.dataClick({sourceSection:'work'});assert.match(f.app.innerHTML,/음성 주문 구현/);
  await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');assert.match(after,/data-workspace-action="project-tab" data-tab="ai">AI 작업에서 보기/);
 });
@@ -2015,7 +2017,7 @@ test('a verified writable AI receives research without a clipboard handoff',asyn
  await f.click('prep-research',undefined,topic);
  assert.deepEqual(f.calls.slice(-1),['topics.research']);
  await f.click('prep-write',undefined,'');
- assert.match(f.app.innerHTML,/AI가 조사 요청을 가져가면 시작돼요/);
+ assert.match(f.app.innerHTML,/조사 요청을 보냈어요/);
 });
 
 test('원문 보기 opens the record a map node came from at its place, reading only',async()=>{
@@ -2132,7 +2134,7 @@ test('a record opens on its original meeting document, and the same text opens o
  assert.match(f.app.innerHTML,/data-id="document"[^>]*>원문/);assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="history-view" data-id="document"/);
  assert.match(f.app.innerHTML,/class="record-original"[^]*정한 것: 학식 줄이 길다/);
  await f.click('open-material',undefined,'raw:meeting:m1');
- assert.match(f.app.innerHTML,/data-source-section="meeting" aria-selected="true"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/class="raw-body">### 문제정의/);assert.match(f.app.innerHTML,/기록에서 이 회의 보기/);
+ assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/class="raw-body">### 문제정의/);assert.match(f.app.innerHTML,/기록에서 이 회의 보기/);
 });
 
 test('an AI choice shows its question, reason, attached table and one button per option; picking sends the option',async()=>{
@@ -2178,13 +2180,15 @@ test('a record\'s original hands its organizing to my AI, and AI 작업 hands a 
 test('the idea workspace opens on validity, saves the selected row status and opens the implementation tree',async()=>{
  const id='added:problem',map={revision:2,nodes:{[id]:{role:'problem',content:'주문 대기 시간이 길다',from:[],to:[],by:'owner'}}};
  const f=await projectFixture({schema:'purpose-v1',answers:[],map,work:{records:[{id:'w',summary:'PR 자료',artifacts:[{url:'https://github.com/team/app/issues/21'}],items:[]}]}},'owner',{defaultMap:true,projectType:'problem-solving',call:(action,input)=>action==='map.judgment'?{map:{...map,revision:3,judgments:{[id]:{status:input.status}}}}:undefined});
- assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="map-view" data-id="validity"/);
+ assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-idea-tab="validity"/);
  assert.match(f.app.innerHTML,/<table[^>]*타당성 판단/);
  assert.match(f.app.innerHTML,/data-judgment-row="added:problem"[^]*주문 대기 시간이 길다/);
- await f.click('map-judgment',undefined,id,{status:'excluded'});
+ const target={value:'excluded',dataset:{id,judgmentState:''}};
+ f.handlers.change({target});await new Promise(r=>setImmediate(r));
  const sent=f.inputs.find(c=>c.action==='map.judgment').input;
  assert.equal(sent.expectedRevision,2);assert.equal(sent.nodeId,id);assert.equal(sent.status,'excluded');
- assert.match(f.app.innerHTML,/idea-state is-excluded/);
- await f.click('map-view',undefined,'implementation');
+ assert.match(f.app.innerHTML,/idea-status-control is-excluded/);
+ const tabs={querySelectorAll:()=>[{getAttribute:()=> 'true'}]};
+ await f.handlers.click({target:{closest:selector=>selector==='[data-idea-tab]'?{dataset:{ideaTab:'implementation'},parentElement:tabs}:null}});
  assert.match(f.app.innerHTML,/class="impl-tree"[^]*href="https:\/\/github.com\/team\/app\/issues\/21"/,'a work no decision links to still shows, with its issue');
 });
