@@ -91,7 +91,9 @@ export function implementationTree(graph,opening){
       links:(r.artifacts||[]).filter(a=>webUrl(a.url)&&!githubRef(a.url,'issues')&&!githubRef(a.url,'pull')),nodes:new Set(),
       recorded:items.filter(({item})=>item.status==='recorded'),team:items.filter(({item})=>item.status==='open').length,merged:pull.length>0&&pull.every(p=>p.merged)};
     w.state=w.done?'done':w.merged?'merged':'progress';
-    for(const {item} of items)if(item.relation==='implements'||item.status==='adopted')attach(item.adoptedNode||item.decision,w);
+    // A work sits under what it built: what it said it implemented, what the team adopted from it, and a decision the worker
+    // refined in their own record (Codex reported its work that way, 2026-11-21).
+    for(const {item} of items)if(item.relation==='implements'||item.status==='adopted'||item.type==='claim'&&item.status==='recorded')attach(item.adoptedNode||item.decision,w);
     for(const {id,mark} of marks)if(mark.workId===r.id)attach(id,w);
     works.push(w);
   }

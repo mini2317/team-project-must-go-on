@@ -39,6 +39,8 @@ test('the implementation tree nests what a 해결법 is built from and shows who
  assert.equal(root.items[0].children[0].state,'merged','a merge the hook saw, with no work behind it');assert.equal(root.items[0].children[0].children[0].state,'done');
  const a=root.items[0].works[0];assert.equal(a.by,'u1');assert.equal(a.recorded.length,1);assert.equal(a.team,1,'what the team decides is counted, not listed here');
  assert.deepEqual(tree.detached.map(w=>w.record.id),['c']);
+ const refinedOnly=implementationTree(graph,{work:{records:[{id:'r',by:'u1',summary:'다듬기',artifacts:[],items:[{type:'claim',decision:'x',relation:'refines',text:'문자 본문',status:'recorded'}]}]}});
+ assert.equal(refinedOnly.solutions[0].items.find(i=>i.node.id==='x').works[0].record.id,'r','a work that refined a decision sits under it');
  assert.deepEqual(tree.counts,{all:5,progress:2,done:2,todo:1});
  const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>'',nodeButton:(node,label)=>`<b>${label}</b>`,member:uid=>({name:uid==='u1'?'민지':'서준',color:'#123456'}),canMark:r=>r.by==='u1'};
  const html=renderImplementationTree(graph,opening,ui);
