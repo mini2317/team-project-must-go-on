@@ -3145,8 +3145,10 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .deck-brief-numbers,.deck-reference-input{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .deck-reference-input{grid-template-columns:minmax(0,1fr) max-content}
 .deck-brief .deck-brief-help{font-size:13px;margin-top:6px}
-.deck-brief-check{display:flex;gap:6px;align-items:center;font-size:14px}
+.ppt-request .deck-brief label.deck-brief-check{display:flex;gap:8px;align-items:center;font-size:14px}
+.ppt-request .deck-brief .deck-brief-check input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent)}
 .deck-brief-attachment{display:grid;gap:8px;justify-items:start;font-size:14px}
+.deck-brief .deck-brief-attachment details{width:100%;margin:0}
 .deck-brief-file{display:flex;gap:7px;align-items:center;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .deck-brief-file .icon{flex:none}
 .deck-file-picker{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:#fff}
