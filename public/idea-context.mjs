@@ -88,7 +88,7 @@ export function implementationTree(graph,opening){
   for(const r of recordsOf(opening)){
     const items=(r.items||[]).map((item,index)=>({item,index})).filter(({item})=>item.type!=='audience');
     const pull=(r.artifacts||[]).flatMap(a=>{const ref=githubRef(a.url,'pull');return ref?[{...ref,merged:merged.has(ref.url)}]:[];});
-    const w={record:r,by:r.by||null,done:r.done||null,pull,issues:(r.artifacts||[]).map(a=>githubRef(a.url,'issues')).filter(Boolean),
+    const w={record:r,by:r.assignee||r.by||null,done:r.done||null,pull,issues:(r.artifacts||[]).map(a=>githubRef(a.url,'issues')).filter(Boolean),
       links:(r.artifacts||[]).filter(a=>webUrl(a.url)&&!githubRef(a.url,'issues')&&!githubRef(a.url,'pull')),nodes:new Set(),
       recorded:items.filter(({item})=>item.status==='recorded'),team:items.filter(({item})=>item.status==='open').length,merged:pull.length>0&&pull.every(p=>p.merged)};
     w.state=w.done?'done':w.merged?'merged':'progress';
@@ -135,7 +135,12 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
     const mark=mine?w.done?`<button type="button" class="text impl-undo" data-workspace-action="work-done" data-id="${esc(r.id)}" data-done="false">${esc(t('구현 끝 취소'))}</button>`:
       `<button type="button" class="impl-done-button" data-workspace-action="work-done" data-id="${esc(r.id)}" data-done="true">${icon('check')}<span>${esc(t('구현 끝'))}</span></button>`:'';
     const recorded=w.recorded.length?`<details class="impl-records"><summary>${icon('file')}${esc(t('구현 기록 {n}',{n:w.recorded.length}))}</summary><ul>${w.recorded.map(({item,index})=>`<li>${kindChip(item.kind||'feature',icon)}<p>${esc(item.text)}</p>${mine?`<span class="impl-record-actions"><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${r.id}|${index}|adopt`)}">${icon('plus')}${esc(t('맵에 넣기'))}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${r.id}|${index}|exclude`)}">${esc(t('빼기'))}</button></span>`:''}</li>`).join('')}</ul></details>`:'';
-    return `<li class="impl-work is-${w.state}"><div class="impl-work-head">${who?`<span class="impl-owner" title="${esc(t('담당'))}">${avatar(who,esc)}<span>${esc(who.name)}</span></span>`:`<span class="impl-owner is-hook">${icon('github')}<span>GitHub</span></span>`}
+    // 담당 바꾸기: whoever may hand the work on opens the name as a menu of the project's members.
+    const team=!w.hook&&ui.canAssign?.(r)?(ui.members?.()||[]):[];
+    const owner=!who?`<span class="impl-owner is-hook">${icon('github')}<span>GitHub</span></span>`:team.length>1?`<details class="impl-owner impl-assign"><summary title="${esc(t('담당 바꾸기'))}">${avatar(who,esc)}<span>${esc(who.name)}</span><svg class="impl-caret" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></summary>
+        <div class="impl-assign-menu" role="menu"><small>${esc(t('담당 바꾸기'))}</small>${team.map(m=>`<button type="button" role="menuitemradio" aria-checked="${m.uid===w.by}" data-workspace-action="work-assign" data-id="${esc(`${r.id}|${m.uid}`)}">${avatar(m,esc)}<span>${esc(m.name)}</span>${m.uid===w.by?icon('check'):''}</button>`).join('')}</div></details>`:
+      `<span class="impl-owner" title="${esc(t('담당'))}">${avatar(who,esc)}<span>${esc(who.name)}</span></span>`;
+    return `<li class="impl-work is-${w.state}"><div class="impl-work-head">${owner}
         <strong class="impl-work-title">${esc(r.summary||t('작업'))}</strong>${state(w.state)}${mark}</div>
       ${w.pull.length||w.issues.length||w.links.length?`<p class="impl-links">${w.pull.map(p=>link(p.url,p.label,p.merged?'git-merge':'git-pull-request')).join('')}${w.issues.map(i=>link(i.url,i.label,'git-issue')).join('')}${w.links.map(a=>link(a.url,a.title||t('작업 링크'),'link')).join('')}</p>`:''}
       ${w.done?`<p class="impl-note is-done">${statusMark('done')}<span>${esc(t('{name}님이 구현 끝을 표시했어요.',{name:member(w.done.by).name}))}</span>${checkOpen?`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('구현 확인 논의 보기'))}${icon('next')}</button>`:''}</p>`:''}

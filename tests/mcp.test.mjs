@@ -474,3 +474,19 @@ test('only the requester’s writable connection marks research and generated do
     assert.equal(db.data.get(ref).workRevision,saved.workRevision);
   }
 });
+
+test('담당 바꾸기: the 담당자, the sender or the owner hands a work to another member, who then finishes it',async()=>{
+  const {submitWork}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),memberIds:['owner','member','other']}});
+  const r=await submitWork(db,PID,'member',{summary:'문자 확인',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기술',solution:'added:s',text:'알리고 API'}]});
+  const assign=(to,uid)=>workAction('work.assign',{projectId:PID,workId:r.workId,uid:to},{db,uid});
+  await assert.rejects(assign('other','other'),/담당자, 작업을 올린 사람, 소유자/,'someone the work is not with cannot take it');
+  await assert.rejects(assign('stranger','member'),/팀원에게만/);
+  await assign('other','member');
+  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'other');
+  assert.ok(db.data.get(`tmgo_projects/${PID}`).mapLog.some(e=>e.type==='work.assign'&&e.to==='other'));
+  await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'member'}),/담당자가 표시/,'the sender handed it on');
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'});
+  const out=await workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'});assert.ok(out.check);
+  await assign('member','member');assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'member','the sender can take it back');
+});

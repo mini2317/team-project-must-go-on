@@ -12,7 +12,7 @@ import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','work.assign','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -61,6 +61,8 @@ const roleFrom=k=>NODE_TYPES.nodes[k]?k:Object.entries(NODE_TYPES.nodes).find(([
 // kept as that person's implementation record ('recorded'), not put to the team. What the team decides stays 'open' and goes to
 // the 논의 tab: a choice, a change or replacement of a decision, a question, and anything on the validity side.
 export const teamDecides=role=>!IMPLEMENTATION_ROLES.includes(role);
+// 담당자: who a work is with. The person who sent it, until someone hands it on (work.assign, 2026-11-21).
+export const assigneeOf=work=>work?.assignee||work?.by||null;
 export function workItems(input,current){
   const ids=new Set(current.map(d=>d.id)),sols=new Set(current.filter(d=>d.kind==='solution').map(d=>d.id)),items=[];
   const claims=input.claims??[],fresh=input.new_judgments??[],asks=input.audience_questions??[];
@@ -387,13 +389,30 @@ export async function workAction(action,input,{db,uid}){
   // (its 담당자) or the project owner marks it finished. That, not an AI's implements or a merge, opens the follow-up: one
   // 구현 확인 card (a mapChecks check, prepared and closed like D201's) on the node the work implemented, queued in 논의.
   // Taking the mark back removes the card while nobody has started on it.
+  // 담당 바꾸기 (2026-11-21, user chose "만들기"): the 담당자, the person who sent the work, or the owner hands it to another
+  // member of the project. From then on that member marks it 구현 끝 and places its records.
+  if(action==='work.assign'){
+    if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||typeof input.uid!=='string'||!input.uid)error('invalid-argument','담당자를 확인해 주세요.');
+    const wref=ref.collection('workRecords').doc(input.workId);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data();
+      if(!work||work.research)error('failed-precondition','담당자를 바꿀 작업이 없어요.');
+      if(![assigneeOf(work),work.by,project.ownerId].includes(uid))error('permission-denied','담당자, 작업을 올린 사람, 소유자만 담당을 바꿔요.');
+      if(!(project.memberIds||[]).includes(input.uid))error('invalid-argument','이 프로젝트 팀원에게만 맡길 수 있어요.');
+      if(assigneeOf(work)===input.uid)return {assignee:input.uid};
+      const now=Date.now();
+      tx.update(wref,{assignee:input.uid,assignedBy:uid,assignedAt:now});
+      tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.assign',workId:input.workId,to:input.uid,summary:String(work.summary||'').slice(0,120)})});
+      return {assignee:input.uid};
+    });
+  }
   if(action==='work.done'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||typeof input.done!=='boolean')error('invalid-argument','구현 끝 표시를 확인해 주세요.');
     const wref=ref.collection('workRecords').doc(input.workId);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data();
       if(!work||work.research)error('failed-precondition','구현 끝을 표시할 작업이 없어요.');
-      if(work.by!==uid&&project.ownerId!==uid)error('permission-denied','구현 끝은 작업을 올린 담당자가 표시해요.');
+      if(assigneeOf(work)!==uid&&project.ownerId!==uid)error('permission-denied','구현 끝은 담당자가 표시해요.');
       const now=Date.now(),id='ck'+hash(`work:${input.workId}`).slice(0,16),checks={...project.mapChecks},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};
       if(!input.done){
         if(!work.done)return {done:null,check:null};
@@ -428,7 +447,7 @@ export async function workAction(action,input,{db,uid}){
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
       if(!it||!['open','recorded'].includes(it.status))error('failed-precondition','이미 정했거나 없는 제안이에요.');
       // An implementation record is the worker's own: they (or the project owner) put it on the map or drop it, no team step.
-      if(it.status==='recorded'&&(work.by!==uid&&project.ownerId!==uid||input.choice==='discuss'))error('permission-denied','구현 기록은 담당자가 맵에 넣거나 빼요.');
+      if(it.status==='recorded'&&(assigneeOf(work)!==uid&&project.ownerId!==uid||input.choice==='discuss'))error('permission-denied','구현 기록은 담당자가 맵에 넣거나 빼요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
       if(it.type==='claim'&&!target&&input.choice!=='exclude')error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
       if(it.type==='choice'&&input.choice==='adopt'&&!edited&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
