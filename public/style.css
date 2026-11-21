@@ -3469,3 +3469,22 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 .impl-assign-menu .idea-avatar{width:22px;height:22px;border:0;font-size:11px}
 .impl-assign-menu button>span:not(.idea-avatar){flex:1}
 .impl-assign-menu .icon{width:15px;height:15px;color:#1f8a52}
+/* 확정 토글과 한 줄 필터 (2026-11-21, user: "드롭다운 말고 토글로", "필터도 너무 이상하게 들어가 있는"): the status tabs and the kind
+   filter share one strip that sits on the table; each row has a switch for 확정 and a quiet 제외. */
+.idea-filter-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin:0;padding:5px 5px 0;background:#e9edf3;border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0}
+.idea-filter-bar .idea-segments{margin:0;padding:0;border:0;border-radius:0;background:none}
+label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4px 6px auto;color:#526078;font-size:13px;font-weight:600}
+.idea-filter-bar .idea-kind-filter select{width:auto;min-height:32px;padding:3px 8px;border:1px solid #cfd7e3;border-radius:7px;background:#fff;color:#1f2a40;font-size:13px}
+.idea-toggle{display:flex;align-items:center;gap:9px}
+.project-home .idea-toggle button.ai-switch[aria-checked=true]{background:#1f8a52}
+.idea-toggle .ai-switch:disabled{opacity:.45;cursor:default}
+.idea-toggle .idea-state{font-size:13.5px}
+.project-home .idea-exclude{display:inline-flex;align-items:center;gap:4px;min-height:28px;margin-top:6px;padding:2px 0;border:0;background:none;color:#526078;font-size:13px}
+.idea-exclude .icon{width:14px;height:14px}
+@media(max-width:660px){
+ label.idea-kind-filter{margin:0 6px 6px}
+ .idea-table-wrap .idea-state-cell{display:flex;align-items:center;justify-content:space-between;gap:6px 12px}
+ .project-home .idea-exclude{margin:0}
+}
+.impl-note.is-issue>.icon{color:#b4441c}
+.impl-note.is-issue>.icon{color:#b4441c}

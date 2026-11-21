@@ -385,10 +385,6 @@ export async function workAction(action,input,{db,uid}){
     });
     return {workId:record.id};
   }
-  // 구현 끝 (2026-11-21, user: "담당자가 구현을 끝냈다고 플래그를 내걸면 그 때 다음 후속 논의를 던져야"): the person who sent the work
-  // (its 담당자) or the project owner marks it finished. That, not an AI's implements or a merge, opens the follow-up: one
-  // 구현 확인 card (a mapChecks check, prepared and closed like D201's) on the node the work implemented, queued in 논의.
-  // Taking the mark back removes the card while nobody has started on it.
   // 담당 바꾸기 (2026-11-21, user chose "만들기"): the 담당자, the person who sent the work, or the owner hands it to another
   // member of the project. From then on that member marks it 구현 끝 and places its records.
   if(action==='work.assign'){
@@ -406,6 +402,11 @@ export async function workAction(action,input,{db,uid}){
       return {assignee:input.uid};
     });
   }
+  // 구현 끝 (2026-11-21, user: "담당자가 구현을 끝냈다고 플래그를 내걸면 그 때 다음 후속 논의를 던져야"): the work's 담당자 or the
+  // project owner marks it finished. A follow-up opens only when the work leaves 개발 중 이슈 (user chose "이슈가 있을 때만"): one
+  // 구현 이슈 discussion (a rebuttal-style follow-up, kind 'issue') on the node the work built, queued in 논의, asking the team
+  // whether to fix it, narrow the scope or keep it. No issue, no discussion: the mark alone. Taking the mark back removes the
+  // discussion while nobody has started on it (and the 구현 확인 card the first version of this opened).
   if(action==='work.done'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||typeof input.done!=='boolean')error('invalid-argument','구현 끝 표시를 확인해 주세요.');
     const wref=ref.collection('workRecords').doc(input.workId);
@@ -413,27 +414,32 @@ export async function workAction(action,input,{db,uid}){
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data();
       if(!work||work.research)error('failed-precondition','구현 끝을 표시할 작업이 없어요.');
       if(assigneeOf(work)!==uid&&project.ownerId!==uid)error('permission-denied','구현 끝은 담당자가 표시해요.');
-      const now=Date.now(),id='ck'+hash(`work:${input.workId}`).slice(0,16),checks={...project.mapChecks},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};
+      const now=Date.now(),key=hash(`work:${input.workId}`).slice(0,16),rid='rb'+key,cid='ck'+key;
+      const rebuttals={...project.mapRebuttals},checks={...project.mapChecks},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};
+      const started=(card,open)=>open&&choices[card]&&choices[card]!=='queued';
       if(!input.done){
-        if(!work.done)return {done:null,check:null};
-        if(checks[id]&&(checks[id].outcome!=='open'||choices[`check:${id}`]&&choices[`check:${id}`]!=='queued'))error('failed-precondition','구현 확인 논의가 이미 시작됐어요. 논의에서 정해 주세요.');
-        delete checks[id];delete choices[`check:${id}`];
-        tx.update(wref,{done:null});tx.update(ref,{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices},workRevision:(project.workRevision||0)+1,updatedAt:now});
-        return {done:null,check:null};
+        if(!work.done)return {done:null,issue:null};
+        if(rebuttals[rid]&&(rebuttals[rid].outcome!=='discuss'||started(`rebut:${rid}`,true))||checks[cid]&&(checks[cid].outcome!=='open'||started(`check:${cid}`,true)))
+          error('failed-precondition','이 작업의 후속 논의가 이미 시작됐어요. 논의에서 정해 주세요.');
+        delete rebuttals[rid];delete checks[cid];delete choices[`rebut:${rid}`];delete choices[`check:${cid}`];
+        tx.update(wref,{done:null});tx.update(ref,{mapRebuttals:rebuttals,mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices},workRevision:(project.workRevision||0)+1,updatedAt:now});
+        return {done:null,issue:null};
       }
-      if(work.done)return {done:work.done,check:checks[id]?id:null};
-      // The node to check: what the work said it implemented, else what the team adopted from it, else the topic it answered.
-      const ids=new Set(decisions(project).map(d=>d.id)),items=work.items||[];
-      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted').map(x=>x.adoptedNode||x.decision),...items.filter(x=>x.type==='claim'&&x.status==='recorded').map(x=>x.decision),
+      if(work.done)return {done:work.done,issue:rebuttals[rid]?rid:null};
+      const items=work.items||[],issues=items.filter(x=>x.type==='new'&&x.kind==='issue'&&['recorded','open','adopted'].includes(x.status)).map(x=>String(x.text||'').trim()).filter(Boolean);
+      // The node the issue is about: what the work built, else what the team adopted from it, else what it refined or answered.
+      const ids=new Set(decisions(project).map(d=>d.id));
+      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted'&&x.kind!=='issue').map(x=>x.adoptedNode||x.decision),...items.filter(x=>x.type==='claim'&&x.status==='recorded').map(x=>x.decision),
         topics(project).find(c=>c.id===work.topic)?.targetId].find(x=>x&&ids.has(x))||null;
-      const done={by:uid,at:now};let check=null;
-      if(nodeId&&Object.values(checks).filter(x=>x.outcome==='open').length<50){
-        checks[id]={nodeId,question:`「${String(work.summary||'').slice(0,120)}」 구현이 끝났어요. 정한 기준대로 되었는지 무엇으로 확인할까요?`,outcome:'open',work:input.workId,by:uid,createdAt:now,updatedAt:now};
-        if(Object.values(choices).filter(v=>v==='queued').length<20)choices[`check:${id}`]='queued';check=id;
+      const done={by:uid,at:now};let issue=null;
+      if(issues.length&&nodeId&&openRebuttals(rebuttals).length<50){
+        const list=issues.slice(0,3).map(x=>x.slice(0,160)).join(' / ');
+        rebuttals[rid]={nodeId,question:`「${String(work.summary||'').slice(0,80)}」에 남은 이슈: ${list}. 고칠까요, 범위를 줄일까요, 그대로 둘까요?`.slice(0,500),outcome:'discuss',kind:'issue',work:input.workId,sources:[],by:uid,createdAt:now,updatedAt:now};
+        if(Object.values(choices).filter(v=>v==='queued').length<20)choices[`rebut:${rid}`]='queued';issue=rid;
       }
       tx.update(wref,{done});
-      tx.update(ref,{...(check?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.done',workId:input.workId,summary:String(work.summary||'').slice(0,120)})});
-      return {done,check};
+      tx.update(ref,{...(issue?{mapRebuttals:rebuttals,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.done',workId:input.workId,summary:String(work.summary||'').slice(0,120)})});
+      return {done,issue};
     });
   }
   if(action==='work.decide'){

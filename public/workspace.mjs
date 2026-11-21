@@ -104,7 +104,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const scopeModes=PREPARATION_MODES.filter(m=>m.id!=='later');
   const scopeItems=items=>({...items});
   // Open rebuttals and follow-ups share one record (map.rebuttals); follow-ups are opened by a meeting (kind 'followup').
-  const rebutsOf=id=>openRebuttals(opening?.map?.rebuttals,id).filter(r=>r.kind!=='followup'),followUpsOf=id=>openRebuttals(opening?.map?.rebuttals,id).filter(r=>r.kind==='followup');
+  // A 구현 이슈 (kind 'issue', opened by a 담당자's 구현 끝) is a follow-up too.
+  const followUp=r=>['followup','issue'].includes(r.kind),rebutsOf=id=>openRebuttals(opening?.map?.rebuttals,id).filter(r=>!followUp(r)),followUpsOf=id=>openRebuttals(opening?.map?.rebuttals,id).filter(followUp);
   // First preparation scope: 필수/권장/제외, ordered by how often each element appears in final READMEs (59 projects,
   // output/p-readme-given-meeting.xlsx: 만들 것 92%, 좋아지는 것 44%, 범위 39%, 불편 31%, 누구 29%, 기존과 다른 점 19%;
   // reality has no node type there). The first SCOPE_SHOWN stay open, the rest fold.
@@ -1617,16 +1618,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(event.target.dataset?.validityKind!==undefined){
       validityKind=event.target.value;renderProject();app.querySelector('[data-validity-kind]')?.focus({preventScroll:true});return;
     }
-    if(event.target.dataset?.judgmentState!==undefined){
-      const select=event.target,id=select.dataset.id,status=select.value,version=epoch;
-      if(busy){select.value=select.querySelector('option[selected]')?.value||status;return;}
-      busy=true;select.disabled=true;
-      void call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0})
-        .then(result=>{if(version===epoch){opening.map=result.map;renderProject();(ideaRow(id)?.querySelector('[data-judgment-state]')||app.querySelector('.idea-segments [aria-pressed=true]'))?.focus({preventScroll:true});}})
-        .catch(error=>{if(version===epoch){select.value=select.querySelector('option[selected]')?.value||status;message(errorText(error));}})
-        .finally(()=>{busy=false;select.disabled=false;});
-      return;
-    }
     if(event.target.dataset?.prepFile){const box=event.target,file=box.files?.[0],topicId=box.dataset.prepFile;if(!file||busy)return;if(file.size>20*1024*1024){message(t('파일은 20MB까지 올릴 수 있어요.'));box.value='';return;}busy=true;box.disabled=true;
       const projectId=project.id,version=epoch;
       void uploadProjectFile(projectId,file).then(saved=>call('topics.prepare',{projectId,topicId,file:saved})).then(()=>{if(version===epoch)message(t('파일을 올렸어요.'),true);}).catch(error=>{if(version===epoch)message(errorText(error));}).finally(()=>{busy=false;box.disabled=false;box.value='';});return;}
@@ -1709,10 +1700,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='meeting-prepare'){if(planning()){renderProject();return;}meetingPreparing=true;meetingConfirming=false;renderProject();return;}
     if(action==='validity-filter'){validityFilter=button.dataset.id;renderProject();app.querySelector('.idea-segments [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
     if(action==='implementation-filter'){implementationFilter=button.dataset.id;renderProject();app.querySelector('.idea-segments [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
+    // 확정 토글 (2026-11-21, user: "확정 표시 저렇게 드롭다운 말고 토글로"): the switch moves a judgment between 확정 and 검토 필요;
+    // 제외 and 다시 검토 are the quiet buttons beside it. All go through map.judgment.
+    if(action==='map-judgment'){if(busy)return;const id=button.dataset.id,status=button.dataset.status,version=epoch;busy=true;button.disabled=true;
+      try{const result=await call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
+        if(version===epoch){opening.map=result.map;renderProject();(ideaRow(id)?.querySelector('[role=switch]')||app.querySelector('.idea-segments [aria-pressed=true]'))?.focus({preventScroll:true});}}
+      catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-assign'){if(busy)return;const [workId,uid]=button.dataset.id.split('|');busy=true;
       try{await call('work.assign',{projectId:project.id,workId,uid});message(t('담당을 {name}님에게 넘겼어요.',{name:members.find(m=>m.uid===uid)?.name||t('팀원')}),true);}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='work-done'){if(busy)return;busy=true;
-      try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.check?t('구현 끝으로 표시했어요. 논의 탭에 구현 확인 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
+      try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.issue?t('구현 끝으로 표시했어요. 남은 이슈로 논의 탭에 구현 이슈 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='map-markdown-copy'){await copyValue(button,mapDocument());return;}
     if(action==='map-markdown-notion'){await exportToNotion({kind:'map',markdown:mapDocument(),title:t('아이디어 맵'),t,esc,icon});return;}

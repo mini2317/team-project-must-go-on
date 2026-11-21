@@ -30,7 +30,7 @@ test('the implementation tree nests what a 해결법 is built from and shows who
  const base='https://github.com/team/app/',work=(id,by,decision,extra={})=>({id,by,summary:id,artifacts:[],items:[{type:'claim',decision,relation:'implements',status:'applied'}],...extra});
  const opening={work:{records:[work('a','u1','f',{items:[{type:'claim',decision:'f',relation:'implements',status:'applied'},{type:'new',kind:'data',text:'못 알아들은 말 모으기',status:'recorded'},{type:'choice',kind:'rule',text:'고를 것',options:['1','2'],status:'open'}]}),
    work('b','u2','t',{done:{by:'u2',at:2}}),{id:'c',by:'u1',summary:'배포 정리',items:[],artifacts:[{url:base+'issues/3'}]}]},
-  map:{implemented:{m:[{url:base+'pull/9',merged:true}]},checks:{k:{work:'b',nodeId:'t',outcome:'open'}}}};
+  map:{implemented:{m:[{url:base+'pull/9',merged:true}]},rebuttals:{k:{work:'b',nodeId:'t',outcome:'discuss',kind:'issue'}}}};
  const tree=implementationTree(graph,opening),[root]=tree.solutions;
  assert.equal(root.node.id,'s');
  assert.deepEqual(root.items.map(i=>i.node.id),['f','x'],'only what hangs right under the 해결법 is at the top');
@@ -45,7 +45,7 @@ test('the implementation tree nests what a 해결법 is built from and shows who
  const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>'',nodeButton:(node,label)=>`<b>${label}</b>`,member:uid=>({name:uid==='u1'?'민지':'서준',color:'#123456'}),canMark:r=>r.by==='u1'};
  const html=renderImplementationTree(graph,opening,ui);
  assert.match(html,/data-workspace-action="work-done" data-id="a" data-done="true"/,'the 담당자 marks it finished');assert.doesNotMatch(html,/work-done" data-id="b"/,'not someone else\'s');
- assert.match(html,/서준님이 구현 끝을 표시했어요[^]*구현 확인 논의 보기/);assert.match(html,/data-workspace-action="work-decide" data-id="a\|1\|adopt"/,'the worker places their record');
+ assert.match(html,/서준님이 구현 끝을 표시했어요[^]*구현 이슈 논의 보기/);assert.match(html,/data-workspace-action="work-decide" data-id="a\|1\|adopt"/,'the worker places their record');
  const progress=renderImplementationTree(graph,opening,ui,'progress');assert.doesNotMatch(progress,/data-id="b"/);assert.match(progress,/data-id="a"/);assert.match(progress,/배포 정리/);
  assert.match(renderImplementationTree(graph,opening,ui,'todo'),/문자 확인/);
 });
@@ -60,8 +60,9 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  const html=renderValidityTable(graph,opening,'all',ui);
  assert.deepEqual([...html.matchAll(/class="idea-group-name">[^]*?<span>([^<]+)<\/span>/g)].map(m=>m[1]),['해결할 문제','기대효과']);
  assert.match(html,/1\/2 확정/);
- assert.match(html,/data-judgment-state data-id="e"[^>]*><option value="confirmed" selected/);
- assert.match(html,/data-judgment-state data-id="e2"[^>]*><option value="confirmed">[^]*?<option value="pending" selected/);
+ assert.match(html,/role="switch" aria-checked="true"[^>]*data-id="e" data-status="pending"/,'switching a confirmed one off puts it back to review');
+ assert.match(html,/role="switch" aria-checked="false"[^>]*data-id="e2" data-status="confirmed"/);
+ assert.match(html,/data-id="e2" data-status="excluded">\[close\]제외/);
  assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
  const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
  assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
