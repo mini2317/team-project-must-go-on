@@ -3134,6 +3134,31 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ppt-request p{margin:0 0 12px;color:var(--muted);line-height:1.5}
 .ppt-request-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#eef0fb;color:#344bb6}
 .ppt-request button{display:inline-flex;align-items:center;gap:6px}
+.deck-brief{min-width:0;border:0;margin:14px 0 16px;padding:0;display:grid;gap:10px}
+.deck-brief label:not(.deck-file-picker,.deck-brief-check){display:grid;gap:5px;color:var(--ink);font-size:14px;font-weight:600;min-width:0}
+.deck-brief .deck-brief-format{grid-template-columns:max-content minmax(100px,160px);align-items:center;gap:12px}
+.deck-brief details{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#f7f8fb}
+.deck-brief details>summary{cursor:pointer;font-size:14px;font-weight:600;color:#34415b}
+.deck-brief details[open]>summary{margin-bottom:12px}
+.deck-brief details>label,.deck-brief-attachment{margin-bottom:12px}
+.deck-brief input:not([type=checkbox],[type=file]),.deck-brief textarea,.deck-brief select{width:100%;min-width:0;font-size:14px}
+.deck-brief-numbers,.deck-reference-input{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.deck-reference-input{grid-template-columns:minmax(0,1fr) max-content}
+.deck-brief .deck-brief-help{font-size:13px;margin-top:6px}
+.ppt-request .deck-brief label.deck-brief-check{display:flex;gap:8px;align-items:center;font-size:14px}
+.ppt-request .deck-brief .deck-brief-check input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--accent)}
+.deck-brief-attachment{display:grid;gap:8px;justify-items:start;font-size:14px}
+.deck-brief .deck-brief-attachment details{width:100%;margin:0}
+.deck-brief-file{display:flex;gap:7px;align-items:center;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.deck-brief-file .icon{flex:none}
+.deck-file-picker{display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:7px 10px;background:#fff}
+.deck-file-picker:focus-within{outline:2px solid #6275e8;outline-offset:2px}
+.deck-brief pre{max-width:100%;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.ppt-request .deck-brief-error{color:#a43437}
+.deck-count{font-size:13px;color:var(--muted)}
+.deck-count.is-outside{color:#a45210;font-weight:600}
+@media(max-width:560px){.ppt-request{grid-template-columns:minmax(0,1fr)}.ppt-request-icon{display:none}.deck-brief .deck-brief-format{grid-template-columns:1fr}.deck-brief-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.deck-brief-numbers>label:first-child{grid-column:1/-1}}
+
 .github-copilot>summary::after{content:'';width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 12px;flex:none}
 .github-copilot[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
 .github-copilot summary strong{font-size:16px}

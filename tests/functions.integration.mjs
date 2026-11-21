@@ -7,6 +7,7 @@ import {preparationGraph,cardTargets} from '../functions/preparation-graph.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {purposeAnalysis} from '../public/first-session.mjs';
 import {formDraft as currentFormDraft,formSubmission} from '../public/preparation-form.mjs';
 import {ideaPreparation,methodPayload} from '../public/method-preparation.mjs';
@@ -1216,6 +1217,55 @@ test('a personal AI observes per-project access and sends one requested presenta
  assert.ok((await request('submit_deck',file)).result.isError);
  const read=(await call(owner,'projects.get',{projectId})).opening;
  assert.equal(read.work.deckRequest,null);assert.equal(read.work.reportRequest,null);assert.ok(Object.values(read.decks).some(d=>d.kind==='report'&&d.title==='시험 보고서'));assert.ok(Object.values(read.decks).some(d=>d.title==='시험 발표'));
+
+ const require=createRequire(new URL('../functions/package.json',import.meta.url));
+ const {markdownToHwpx}=await import(require.resolve('kordoc'));
+ const template=Buffer.from(await markdownToHwpx('# 한글 제출 양식\n\n팀 프로젝트 개요와 검증 결과'));
+ const admin=require('firebase-admin/app'),{getStorage}=require('firebase-admin/storage');
+ const storage=admin.initializeApp({projectId:project,storageBucket:project+'.appspot.com'},'deck-brief-tests');
+ try{
+  const templatePath=`projects/${projectId}/files/${owner.uid}/양식.hwpx`;
+  await getStorage(storage).bucket().file(templatePath).save(template,{contentType:'application/hwp+zip'});
+  const scan=async who=>{
+   const res=await fetch(callable.replace(/workspace$/,'templates'),{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${who.token}`},
+    body:JSON.stringify({data:{action:'templates.read',input:{projectId,path:templatePath},expectedUid:who.uid}})});
+   return res.json();
+  };
+  const parsed=(await scan(owner)).result;assert.match(parsed?.markdown||'',/팀 프로젝트 개요와 검증 결과/);
+  assert.equal((await scan(await savedUser('deckoutsider'))).error.status,'PERMISSION_DENIED');
+  const {deckBrief}=await call(owner,'decks.brief',{projectId,kind:'report',revision:0,brief:{format:'hwpx',audience:'팀원',
+    template:{path:templatePath,name:'양식.hwpx',size:template.length}}});
+  await rejects(call(member,'decks.brief',{projectId,kind:'ppt',revision:0,brief:{format:'pptx'}}),'FAILED_PRECONDITION');
+  const brief=(await call(member,'decks.brief',{projectId,kind:'ppt',revision:deckBrief.revision,brief:{
+    format:'pptx',minutes:12,slides:{min:3,max:5},notes:true,references:[{url:'https://example.org/design'}]
+  }})).deckBrief;
+  await rejects(call(owner,'decks.request',{...draft,kind:'report',briefRevision:0}),'FAILED_PRECONDITION');
+  const nextReport=(await call(owner,'decks.request',{...draft,kind:'report',briefRevision:brief.revision})).id;
+  const nextPpt=(await call(owner,'decks.request',{...draft,kind:'ppt',briefRevision:brief.revision})).id;
+  await call(member,'decks.brief',{projectId,kind:'report',revision:brief.revision,brief:{format:'docx'}});
+  const pending=JSON.parse((await request('list_deck_requests')).result.content[0].text),h=pending.find(r=>r.id===nextReport),ppt=pending.find(r=>r.id===nextPpt);
+  assert.equal(h.brief.format,'hwpx','the pending request retains its selected format');
+  assert.match(h.brief.template.markdown,/개요와 검증 결과/);
+  assert.equal(ppt.brief.minutes,12);assert.equal(ppt.brief.notes,true);assert.equal(ppt.brief.references[0].url,'https://example.org/design');
+  const link=new URL(h.files[0].url);
+  const download=()=>fetch(callable.replace(/workspace$/,'mcp')+link.pathname.slice('/mcp'.length));
+  const response=await download();assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),template);
+  await call(owner,'mcp.access',{projectId,enabled:false});assert.equal((await download()).status,404);
+  await call(owner,'mcp.access',{projectId,enabled:true});await call(owner,'projects.get',{projectId});
+  assert.match((await request('submit_deck',{request:nextReport,title:'다른 형식',type:'text/markdown',data:markdown})).result.content[0].text,/HWPX/);
+  assert.ok((await request('submit_deck',{request:nextReport,title:'깨진 한글 파일',type:'application/hwp+zip',data:markdown})).result.isError);
+  assert.equal((await request('submit_deck',{request:nextReport,title:'한글 최종 보고서',type:'application/hwp+zip',data:template.toString('base64')})).result.isError,undefined);
+  const JSZip=require('jszip'),zip=new JSZip();
+  zip.file('ppt/presentation.xml','<p:presentation/>').file('ppt/slides/slide1.xml','<p:sld/>').file('ppt/slides/slide2.xml','<p:sld/>');
+  const type='application/vnd.openxmlformats-officedocument.presentationml.presentation',data=await zip.generateAsync({type:'base64'});
+  assert.match((await request('submit_deck',{request:nextPpt,title:'PPT 장 수 검증',type,data})).result.content[0].text,/3~5장.*2장/);
+  const final=(await call(owner,'projects.get',{projectId})).opening;
+  assert.equal(final.work.deckRequest,null);assert.equal(final.work.reportRequest,null);
+  assert.match(final.deckFiles[templatePath].markdown,/검증 결과/);
+  assert.equal(Object.values(final.decks).find(d=>d.title==='한글 최종 보고서').file.type,'application/hwp+zip');
+  const returned=Object.values(final.decks).find(d=>d.title==='PPT 장 수 검증');assert.equal(returned.slideCount,2);assert.deepEqual(returned.asked,{min:3,max:5});
+ }finally{await admin.deleteApp(storage);}
+
 });
 
 test('project members review shared validity judgments with revisions and MCP reads the resulting status',async()=>{
