@@ -20,3 +20,13 @@ export function mergeOutline(base=[],mine=[],theirs=[]){
  second.forEach((id,i)=>{if(order.includes(id))return;const before=second.slice(0,i).reverse().find(x=>order.includes(x));order.splice(before?order.indexOf(before)+1:0,0,id);});
  return order.map(pick).filter(Boolean);
 }
+
+
+// Old projects keep their first document in sections. Extra documents have independent draft revisions.
+export function outlineDocument(outline,id=''){
+ if(!outline)return null;
+ if(id)return Object.hasOwn(outline.documents||{},id)?outline.documents[id]:null;
+ const {sections=[],name,revision=0,defaultRevision=revision}=outline;
+ return {sections,revision:defaultRevision,...(name?{name}:{})};
+}
+export const validOutlineId=id=>typeof id==='string'&&/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/.test(id);

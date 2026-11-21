@@ -1,3 +1,4 @@
+import {validDocumentProvider} from './document-models.mjs';
 // MCP v3 (wiki/mcp-design.md §4): OAuth 2.1 so a standard MCP client connects with a browser sign-in instead of a pasted token.
 // The app's Hosting origin is the issuer and the resource (Hosting rewrites /mcp and /.well-known to the mcp function).
 // - Discovery: protected resource metadata (RFC 9728) and authorization server metadata (RFC 8414).
@@ -42,7 +43,8 @@ export async function authorize(db,q){
   if(q.response_type!=='code')return {redirect:back(q.redirect_uri,{error:'unsupported_response_type',state})};
   if(q.code_challenge_method!=='S256'||!/^[A-Za-z\d._~-]{43,128}$/.test(q.code_challenge||''))return {redirect:back(q.redirect_uri,{error:'invalid_request',error_description:'PKCE S256이 필요해요.',state})};
   const requestId=id(),scope=typeof q.scope==='string'?q.scope.split(/\s+/):[];
-  await db.doc(`tmgo_mcp_requests/${requestId}`).set({clientId:q.client_id,name:client.name,redirectUri:q.redirect_uri,challenge:q.code_challenge,state,write:!scope.length||scope.includes('write'),createdAt:Date.now()});
+  const runner=validDocumentProvider(q.document_runner)&&/^127\.0\.0\.1:\d+$/.test(new URL(q.redirect_uri).host)?q.document_runner:null;
+  await db.doc(`tmgo_mcp_requests/${requestId}`).set({clientId:q.client_id,name:client.name,redirectUri:q.redirect_uri,challenge:q.code_challenge,state,...(runner?{runner}:{}),write:!scope.length||scope.includes('write'),createdAt:Date.now()});
   return {redirect:`${ORIGIN}/?mcp_authorize=${requestId}`};
 }
 
@@ -52,7 +54,8 @@ export async function oauthAction(action,input,{db,uid}){
   const rid=typeof input?.requestId==='string'&&/^[a-f\d]{32}$/.test(input.requestId)?input.requestId:error('invalid-argument','연결 요청을 확인해 주세요.');
   const reqRef=db.doc(`tmgo_mcp_requests/${rid}`),req=(await reqRef.get()).data();
   if(!req||Date.now()-req.createdAt>TEN_MINUTES)error('not-found','연결 요청이 없거나 시간이 지났어요. AI 쪽에서 다시 연결해 주세요.');
-  if(action==='mcp.request')return {client:req.name,redirectHost:new URL(req.redirectUri).host||new URL(req.redirectUri).protocol,write:req.write};
+  if(action==='mcp.request')return {client:req.name,redirectHost:new URL(req.redirectUri).host||new URL(req.redirectUri).protocol,write:req.write,...(req.runner?{runner:req.runner}:{})};
+  if(req.runner&&!input.deny&&(input.projectId==='follow'||!input.write))error('invalid-argument','자동 실행에는 프로젝트와 결과 제출 권한을 선택해 주세요.');
   await reqRef.delete();
   if(input.deny)return {redirect:back(req.redirectUri,{error:'access_denied',state:req.state,iss:ORIGIN})};
   // 'follow' (2026-11-20, user: "노션처럼 MCP도 그냥 일단 사용자가 각자 연결해두면 프로젝트 들어갔을 때 연결되게"): the connection is the
@@ -61,16 +64,16 @@ export async function oauthAction(action,input,{db,uid}){
   const pid=follow?null:typeof input.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 골라 주세요.');
   if(!follow)joined((await db.doc(`tmgo_projects/${pid}`).get()).data(),uid);
   const code=secret();
-  await db.doc(`tmgo_mcp_codes/${hash(code)}`).set({uid,projectId:pid,...(follow?{follow:true}:{}),write:!!input.write&&req.write,clientId:req.clientId,label:req.name,redirectUri:req.redirectUri,challenge:req.challenge,createdAt:Date.now()});
+  await db.doc(`tmgo_mcp_codes/${hash(code)}`).set({uid,projectId:pid,...(follow?{follow:true}:{}),write:!!input.write&&req.write,...(req.runner?{runner:req.runner}:{}),clientId:req.clientId,label:req.name,redirectUri:req.redirectUri,challenge:req.challenge,createdAt:Date.now()});
   return {redirect:back(req.redirectUri,{code,state:req.state,iss:ORIGIN})};
 }
 
 // A new access token for a grant; the one it replaces is deleted.
-async function issue(db,grant,{uid,projectId,write,clientId,follow=false},old){
+async function issue(db,grant,{uid,projectId,write,clientId,follow=false,runner},old){
   const access=secret(),refresh=secret(),now=Date.now(),ah=hash(access),rh=hash(refresh);
   if(old){await db.doc(`tmgo_mcp_tokens/${old.hash}`).delete();if(old.access)await db.doc(`tmgo_mcp_tokens/${old.access}`).delete();}
-  await db.doc(`tmgo_mcp_tokens/${ah}`).set({uid,projectId,write,grant,expiresAt:now+HOUR,createdAt:now,...(follow?{follow:true}:{})});
-  await db.doc(`tmgo_mcp_tokens/${rh}`).set({uid,projectId,write,grant,clientId,refresh:true,access:ah,createdAt:now,...(follow?{follow:true}:{})});
+  await db.doc(`tmgo_mcp_tokens/${ah}`).set({uid,projectId,write,grant,expiresAt:now+HOUR,createdAt:now,...(follow?{follow:true}:{}),...(runner?{runner}:{})});
+  await db.doc(`tmgo_mcp_tokens/${rh}`).set({uid,projectId,write,grant,clientId,refresh:true,access:ah,createdAt:now,...(follow?{follow:true}:{}),...(runner?{runner}:{})});
   return {hash:rh,body:{access_token:access,token_type:'Bearer',expires_in:HOUR/1000,refresh_token:refresh,scope:write?'read write':'read'}};
 }
 
@@ -83,11 +86,11 @@ export async function token(db,b){
     const pref=c.follow?db.doc(`tmgo_private/${c.uid}`):db.doc(`tmgo_projects/${c.projectId}`),project=(await pref.get()).data()||(c.follow?{}:null);
     if(!c.follow&&(!project||!(project.memberIds||[]).includes(c.uid)))return fail(400,'invalid_grant','이 프로젝트의 팀원이 아니에요.');
     // One grant per person and client: connecting again replaces it. Five connections per person, as with personal tokens.
-    const tokens={...project.mcpTokens},same=Object.entries(tokens).find(([,t])=>t.oauth&&t.uid===c.uid&&t.clientId===c.clientId);
+    const tokens={...project.mcpTokens},same=Object.entries(tokens).find(([,t])=>t.oauth&&t.uid===c.uid&&(c.runner?t.runner===c.runner:t.clientId===c.clientId));
     if(!same&&Object.values(tokens).filter(t=>t.uid===c.uid).length>=5)return fail(400,'invalid_grant','연결은 한 사람당 5개까지예요. AI 작업 탭에서 쓰지 않는 연결을 끊어 주세요.');
     const grant=same?.[0]||hash(id()).slice(0,12),old=same&&(await db.doc(`tmgo_mcp_tokens/${same[1].hash}`).get()).data();
     const out=await issue(db,grant,c,old&&{hash:same[1].hash,access:old.access});
-    const entry={uid:c.uid,label:c.label,write:c.write,createdAt:Date.now(),hash:out.hash,oauth:true,clientId:c.clientId,...(c.follow?{follow:true}:{})};
+    const entry={uid:c.uid,label:c.label,write:c.write,createdAt:Date.now(),hash:out.hash,oauth:true,clientId:c.clientId,...(c.follow?{follow:true}:{}),...(c.runner?{runner:c.runner}:{})};
     if(c.follow)await pref.set({mcpTokens:{[grant]:entry}},{merge:true});else await pref.update({[`mcpTokens.${grant}`]:entry});
     return {status:200,body:out.body};
   }

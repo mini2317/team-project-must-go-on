@@ -63,7 +63,7 @@ export function renderValidityTable(graph,opening,filter,ui){
     const toggle=editable&&status!=='excluded'?`<span class="idea-toggle"><button type="button" class="ai-switch" role="switch" aria-checked="${status==='confirmed'}" aria-label="${esc(name)}" data-workspace-action="map-judgment" data-id="${esc(n.id)}" data-status="${status==='confirmed'?'pending':'confirmed'}"></button><span class="idea-state is-${status}">${esc(t(JUDGMENT_STATUS[status]))}</span></span>`:mark;
     const control=`<div class="idea-row-controls">${toggle}${editable?`<details class="idea-row-menu"><summary aria-label="${esc(t('판단 메뉴'))}" title="${esc(t('판단 메뉴'))}"><span aria-hidden="true">···</span></summary><button type="button" class="text idea-exclude" data-workspace-action="map-judgment" data-id="${esc(n.id)}" data-status="${status==='excluded'?'pending':'excluded'}">${icon(status==='excluded'?'refresh':'close')}${esc(t(status==='excluded'?'다시 검토':'이 판단 제외'))}</button></details>`:''}</div>`;
     return `<tr class="is-${status}" data-judgment-row="${esc(n.id)}"><td>
-      <div class="idea-judgment-text"><article class="markdown-body">${markdown(n.content)}</article>${nodeButton(n,t(editable?'판단 편집':'판단 보기'))}</div>
+      <div class="idea-judgment-text">${editable?`<textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${esc(t('판단 내용'))}" hidden>${esc(n.content||'')}</textarea>`:`<article class="markdown-body">${markdown(n.content)}</article>`}</div>
       ${meta?`<div class="idea-meta">${meta}</div>`:''}</td>
       <td class="idea-state-cell">${control}</td></tr>`;
   };
