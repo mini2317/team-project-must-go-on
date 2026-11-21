@@ -34,8 +34,10 @@ test('a submission keeps known decisions and kinds only; conflicts group differe
   const ds=decisions(project());
   assert.throws(()=>workItems({claims:[{decision:'added:x',relation:'implements'}]},ds),/decision/);
   assert.throws(()=>workItems({claims:[{decision:'added:t',relation:'changes'}]},ds),/text/);
-  const items=workItems({claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'}],new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},ds);
-  assert.deepEqual(items.map(i=>[i.type,i.status]),[['claim','applied'],['claim','open'],['new','open']]);
+  const items=workItems({claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:t',relation:'refines',text:'Whisper small을 쓴다'},{decision:'added:s',relation:'refines',text:'노인도 쓰는 음성 주문 앱'}],
+    new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'},{kind:'기대효과',solution:'added:s',text:'주문 시간이 준다'}],choices:[{question:'인식 엔진은?',kind:'기술',options:['Whisper','Clova']}]},ds);
+  assert.deepEqual(items.map(i=>[i.type,i.status]),[['claim','applied'],['claim','open'],['claim','recorded'],['claim','open'],['new','recorded'],['new','open'],['choice','open']],
+    'how it is built stays the worker\'s record; a replacement, a validity judgment and a choice go to the team');
   const c=conflicts([{id:'a',items:[{type:'claim',decision:'added:t',relation:'replaces',text:'Google STT',status:'open'}]},{id:'b',items:[{type:'claim',decision:'added:t',relation:'changes',text:'Naver Clova',status:'open'}]}]);
   assert.deepEqual(Object.keys(c),['d:added:t']);
   assert.deepEqual(conflicts([{id:'a',items:[{type:'new',kind:'feature',solution:'added:s',text:'진동 알림',status:'open'},{type:'new',kind:'feature',solution:'added:s',text:'음성 안내',status:'open'}]}]),{},'two new 기능 under one 해결법 are not a conflict');
@@ -76,7 +78,7 @@ test('work without claims: the system reads the details once and keeps what it f
   await assert.rejects(submitWork(db,PID,'member',{summary:'정리'},{autoClaims}),/details/);
   const r=await submitWork(db,PID,'member',{summary:'음성 인식 바꿈',details:'Whisper가 느려서 Clova로 바꿨다. 주문 기록도 남기게 했다.'},{autoClaims});
   assert.ok(seen.some(d=>d.id==='added:t'),'the system sees the decisions that hold now');
-  assert.deepEqual(r.items.map(i=>[i.type,i.status,!!i.auto]),[['claim','open',true],['new','open',true]]);
+  assert.deepEqual(r.items.map(i=>[i.type,i.status,!!i.auto]),[['claim','open',true],['new','recorded',true]]);
   assert.equal(db.data.get(`tmgo_projects/${PID}`).mapEdits,undefined,'still only proposals');
 });
 
@@ -419,4 +421,30 @@ test('a team rule is not a validity judgment, so a review status never takes it 
  p.mapJudgments={[id]:{status:'excluded'}};
  assert.equal(isValidityJudgment({role:'rule',content:'x'}),false);
  assert.match(contextMarkdown(p),/## 팀 규칙[^\n]*\n[^#]*PR마다 결정 id를 적는다/);
+});
+
+test('구현 끝: only the worker (or the owner) marks a work finished, which queues one 구현 확인 card; a recorded item is theirs to place', async () => {
+  const {submitWork}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+  const r=await submitWork(db,PID,'member',{summary:'음성 주문 화면',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기능',solution:'added:s',text:'주문을 다시 말하면 고친다'}]});
+  assert.deepEqual(r.items.map(i=>i.status),['applied','recorded']);
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'}),/팀원/);
+  db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),memberIds:['owner','member','other']});
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'}),/담당자/,'another member does not place someone else\'s record');
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'discuss'},{db,uid:'member'}),/담당자/,'a record is not sent to the team');
+  await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'member'});
+  let p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='주문을 다시 말하면 고친다'&&n.role==='feature'&&n.from[0]==='added:f'),'a record goes under what its work implemented');
+  const done=on=>workAction('work.done',{projectId:PID,workId:r.workId,done:on},{db,uid:'member'});
+  await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'}),/담당자/);
+  const out=await done(true);p=db.data.get(`tmgo_projects/${PID}`);
+  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done.by,'member');
+  assert.equal(p.mapChecks[out.check].nodeId,'added:f','the check is on what the work implemented');assert.equal(p.agendaPlan.choices[`check:${out.check}`],'queued');
+  assert.match(p.mapChecks[out.check].question,/음성 주문 화면/);assert.ok(p.mapLog.some(e=>e.type==='work.done'));
+  assert.equal((await done(true)).check,out.check,'marking twice keeps one card');assert.equal(Object.keys(db.data.get(`tmgo_projects/${PID}`).mapChecks).length,1);
+  await done(false);p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapChecks[out.check],undefined);assert.equal(p.agendaPlan.choices[`check:${out.check}`],undefined);
+  assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).done,null);
+  await done(true);db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),agendaPlan:{revision:9,choices:{[`check:${out.check}`]:'chosen'}}});
+  await assert.rejects(done(false),/이미 시작/,'once the team took the card up, the mark stays');
+  const owner=await workAction('work.done',{projectId:PID,workId:(await submitWork(db,PID,'member',{summary:'정리만',details:'x',claims:[{decision:'added:t',relation:'questions',text:'더 빠른 엔진?'}]})).workId,done:true},{db,uid:'owner'});
+  assert.equal(owner.check,null,'nothing implemented, nothing to check: the mark alone');
 });

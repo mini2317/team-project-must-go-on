@@ -10,8 +10,9 @@ import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
+import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -55,6 +56,11 @@ const extras=x=>({...(typeof x?.reason==='string'&&x.reason.trim()?{reason:x.rea
 const roleFrom=k=>NODE_TYPES.nodes[k]?k:Object.entries(NODE_TYPES.nodes).find(([,v])=>v.label===k)?.[0]||null;
 
 // A submission checked against the decisions that hold now. Returns the items a work record keeps.
+// Who decides what (2026-11-21, user: "AI가 아무거나 다 공동 판단으로 올리는 건 되려 안 좋은데", "AI가 올린 건 논의 탭으로"): how a thing
+// is built is the person doing the work's call, so a refinement of an implementation decision or a new 기능, 기술, 처리 방식 … is
+// kept as that person's implementation record ('recorded'), not put to the team. What the team decides stays 'open' and goes to
+// the 논의 tab: a choice, a change or replacement of a decision, a question, and anything on the validity side.
+export const teamDecides=role=>!IMPLEMENTATION_ROLES.includes(role);
 export function workItems(input,current){
   const ids=new Set(current.map(d=>d.id)),sols=new Set(current.filter(d=>d.kind==='solution').map(d=>d.id)),items=[];
   const claims=input.claims??[],fresh=input.new_judgments??[],asks=input.audience_questions??[];
@@ -62,12 +68,13 @@ export function workItems(input,current){
   for(const c of claims){
     if(!c||!ids.has(c.decision)||!RELATIONS.includes(c.relation))error('invalid-argument',`claims의 decision(지금 유효한 결정 id)과 relation(${RELATIONS.join(', ')})을 확인해 주세요.`);
     if(c.relation!=='implements'&&!str(c.text,2000))error('invalid-argument','implements가 아닌 claim에는 text(2,000자 이내)가 필요해요.');
-    items.push({type:'claim',decision:c.decision,relation:c.relation,text:typeof c.text==='string'?c.text.trim().slice(0,2000):'',status:c.relation==='implements'?'applied':'open',...(c.auto?{auto:true}:{}),...extras(c)});
+    const kind=current.find(d=>d.id===c.decision)?.kind,status=c.relation==='implements'?'applied':c.relation==='refines'&&!teamDecides(kind)?'recorded':'open';
+    items.push({type:'claim',decision:c.decision,relation:c.relation,text:typeof c.text==='string'?c.text.trim().slice(0,2000):'',status,...(c.auto?{auto:true}:{}),...extras(c)});
   }
   for(const n of fresh){
     const role=roleFrom(n?.kind);
     if(!role||role==='solution'&&n.solution||!str(n?.text,2000)||n.solution!=null&&!sols.has(n.solution))error('invalid-argument','new_judgments의 kind(노드 종류), text, solution(해결법 id 또는 null)을 확인해 주세요.');
-    items.push({type:'new',solution:n.solution??null,kind:role,text:n.text.trim(),status:'open',...(n.auto?{auto:true}:{}),...extras(n)});
+    items.push({type:'new',solution:n.solution??null,kind:role,text:n.text.trim(),status:teamDecides(role)?'open':'recorded',...(n.auto?{auto:true}:{}),...extras(n)});
   }
   // A decision the AI asks the team to make (2026-11-20, user: "AI가 뭐 결정하라고 하는 거는 UI를 잘 깎아서"): a question with 2-5
   // options; the team picks one and it becomes a node of that kind. The AI never picks.
@@ -360,6 +367,40 @@ export async function workAction(action,input,{db,uid}){
     });
     return {workId:record.id};
   }
+  // 구현 끝 (2026-11-21, user: "담당자가 구현을 끝냈다고 플래그를 내걸면 그 때 다음 후속 논의를 던져야"): the person who sent the work
+  // (its 담당자) or the project owner marks it finished. That, not an AI's implements or a merge, opens the follow-up: one
+  // 구현 확인 card (a mapChecks check, prepared and closed like D201's) on the node the work implemented, queued in 논의.
+  // Taking the mark back removes the card while nobody has started on it.
+  if(action==='work.done'){
+    if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||typeof input.done!=='boolean')error('invalid-argument','구현 끝 표시를 확인해 주세요.');
+    const wref=ref.collection('workRecords').doc(input.workId);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data();
+      if(!work||work.research)error('failed-precondition','구현 끝을 표시할 작업이 없어요.');
+      if(work.by!==uid&&project.ownerId!==uid)error('permission-denied','구현 끝은 작업을 올린 담당자가 표시해요.');
+      const now=Date.now(),id='ck'+hash(`work:${input.workId}`).slice(0,16),checks={...project.mapChecks},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};
+      if(!input.done){
+        if(!work.done)return {done:null,check:null};
+        if(checks[id]&&(checks[id].outcome!=='open'||choices[`check:${id}`]&&choices[`check:${id}`]!=='queued'))error('failed-precondition','구현 확인 논의가 이미 시작됐어요. 논의에서 정해 주세요.');
+        delete checks[id];delete choices[`check:${id}`];
+        tx.update(wref,{done:null});tx.update(ref,{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices},workRevision:(project.workRevision||0)+1,updatedAt:now});
+        return {done:null,check:null};
+      }
+      if(work.done)return {done:work.done,check:checks[id]?id:null};
+      // The node to check: what the work said it implemented, else what the team adopted from it, else the topic it answered.
+      const ids=new Set(decisions(project).map(d=>d.id)),items=work.items||[];
+      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted').map(x=>x.adoptedNode||x.decision),
+        topics(project).find(c=>c.id===work.topic)?.targetId].find(x=>x&&ids.has(x))||null;
+      const done={by:uid,at:now};let check=null;
+      if(nodeId&&Object.values(checks).filter(x=>x.outcome==='open').length<50){
+        checks[id]={nodeId,question:`「${String(work.summary||'').slice(0,120)}」 구현이 끝났어요. 정한 기준대로 되었는지 무엇으로 확인할까요?`,outcome:'open',work:input.workId,by:uid,createdAt:now,updatedAt:now};
+        if(Object.values(choices).filter(v=>v==='queued').length<20)choices[`check:${id}`]='queued';check=id;
+      }
+      tx.update(wref,{done});
+      tx.update(ref,{...(check?{mapChecks:checks,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.done',workId:input.workId,summary:String(work.summary||'').slice(0,120)})});
+      return {done,check};
+    });
+  }
   if(action==='work.decide'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index)||!['adopt','exclude','discuss'].includes(input.choice))error('invalid-argument','작업 제안을 확인해 주세요.');
     if(input.option!=null&&!Number.isSafeInteger(input.option))error('invalid-argument','고른 답을 확인해 주세요.');
@@ -369,7 +410,9 @@ export async function workAction(action,input,{db,uid}){
     const wref=ref.collection('workRecords').doc(input.workId);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
-      if(!it||it.status!=='open')error('failed-precondition','이미 정했거나 없는 제안이에요.');
+      if(!it||!['open','recorded'].includes(it.status))error('failed-precondition','이미 정했거나 없는 제안이에요.');
+      // An implementation record is the worker's own: they (or the project owner) put it on the map or drop it, no team step.
+      if(it.status==='recorded'&&(work.by!==uid&&project.ownerId!==uid||input.choice==='discuss'))error('permission-denied','구현 기록은 담당자가 맵에 넣거나 빼요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
       if(it.type==='claim'&&!target&&input.choice!=='exclude')error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
       if(it.type==='choice'&&input.choice==='adopt'&&!edited&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
@@ -389,7 +432,9 @@ export async function workAction(action,input,{db,uid}){
           // keeps its question ("받을 시간 범위는? → 11:30~13:30", not "11:30~13:30" alone), and a new node without a 해결법 goes
           // under the 해결법 of a decision the same work dealt with, or the project's only 해결법, instead of floating free.
           const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:(solutionOf?[solutionOf]:[]),content=edited||(it.type==='choice'?`${it.text.trim()} → ${it.options[input.option]}`:it.text);
+          // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
+          const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
+          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=edited||(it.type==='choice'?`${it.text.trim()} → ${it.options[input.option]}`:it.text);
           if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
           update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
         }else{
@@ -401,7 +446,7 @@ export async function workAction(action,input,{db,uid}){
           update.mapNodes={...(update.mapNodes||project.mapNodes),[eid]:{role:'evidence',content:material.text||material.blocks.map(b=>b.text||b.file?.name||b.url||'').filter(Boolean).join('\n')||'AI 자료',material,from:[],to:[adopted],by:uid,createdAt:now,work:input.workId}};}
         status='adopted';
       }
-      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(it.type==='choice'&&input.choice==='adopt'&&Number.isSafeInteger(input.option)?{option:input.option}:{}),...(edited&&input.choice==='adopt'?{adoptedText:edited}:{})}:x);
+      const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(adopted?{adoptedNode:adopted}:{}),...(it.type==='choice'&&input.choice==='adopt'&&Number.isSafeInteger(input.option)?{option:input.option}:{}),...(edited&&input.choice==='adopt'?{adoptedText:edited}:{})}:x);
       tx.update(wref,{items});tx.update(ref,{...update,workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {status};
     });

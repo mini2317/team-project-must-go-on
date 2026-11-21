@@ -112,7 +112,7 @@ export function agendaCards(opening,projectType){
   // with the team's own question, and adopting a proposal for it closes the check (functions/meetings.mjs).
   if(projectType==='problem-solving')for(const [id,c] of Object.entries(opening.map?.checks||{})){
     if(c.outcome!=='open')continue;const node=graph.nodes.find(n=>n.id===c.nodeId&&!n.temporary);if(!node)continue;
-    cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,title:'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
+    cards.push({...DISCUSSION_CATALOG.validation,definitionId:'verification',definitionVersion:DISCUSSION_CATALOG.version,title:c.work?'구현 확인':'확인 필요',id:`check:${id}`,checkId:id,role:'verification',targetId:node.id,source:node.content,question:c.question,constraints:opening.board?scheduleOf(opening.board):null,reason:c.work?'담당자가 구현을 끝냈다고 표시했어요.':'회의에서 채택하면서 확인이 필요하다고 남긴 내용이에요.',recommended:false,prompts:{verification:{text:c.question,values:{}}}});
   }
   // 관계 검토 (D214): a relation between past decisions that needs another look. Prepared like a rebuttal (a rewrite of the node
   // below, starting from its current text); the meeting keeps, revises or drops that node (functions/meetings.mjs).
