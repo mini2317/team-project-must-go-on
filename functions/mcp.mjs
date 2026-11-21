@@ -98,10 +98,10 @@ export async function mcpCall(msg,ctx){
       return {messages:[{role:'user',content:{type:'text',text:`${INSTRUCTIONS}\n\n할 일: ${a.task||''}\n\n${ctxText}`}}]};}
     case 'tools/call':{const a=p.arguments||{},pr=await project();
       try{
-        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request'].includes(p.name))
+        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name))
           return {...text('이 연결은 문서 자동 실행에만 사용해요.'),isError:true};
-        if(p.name==='claim_deck_request'||p.name==='fail_deck_request'){
-          const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':'fail');
+        if(['claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name)){
+          const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':p.name==='fail_deck_request'?'fail':'progress');
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify({run}));
         }
