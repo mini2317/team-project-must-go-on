@@ -3515,3 +3515,56 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 }
 .impl-note.is-issue>.icon{color:#b4441c}
 .impl-note.is-issue>.icon{color:#b4441c}
+
+/* Slide pages sit above the editor and scroll independently of the workspace. */
+.slide-layout,.slide-layout.is-empty{grid-template-columns:minmax(0,1fr) 280px}
+.slide-layout.is-ppt{grid-template-columns:minmax(0,1fr)}
+.slide-layout .slide-library{grid-column:2}
+.slide-page-nav{display:flex;gap:8px;align-items:center;margin:0 0 16px;min-width:0}
+.slide-page-tabs{display:flex;flex:1;gap:3px;overflow-x:auto;min-width:0;padding:4px;background:#e9edf3;border-radius:10px}
+.slide-page-tab{display:flex;align-items:center;flex:none;max-width:200px;border-radius:7px}
+.slide-page-tab:has([aria-current=page]){background:#fff;box-shadow:0 1px 3px #23314a19}
+.slide-page-tab>button,.slide-page-nav>.slide-page-add{display:flex;align-items:center;gap:7px;background:none;border:0;min-height:36px;color:#44516a;font-size:14px;white-space:nowrap}
+.slide-page-tab>button{min-width:0;padding:0 10px 0 3px}
+.slide-page-tab>button[aria-current=page]{color:var(--ink)}
+.slide-page-tab>button>strong{overflow:hidden;text-overflow:ellipsis}
+.slide-page-tab>.order-grip{flex:none;width:22px}
+.slide-page-nav>.slide-page-add{flex:none;padding:4px 8px}
+.slide-page-add .icon{width:17px;height:17px}
+.slide-composer .ppt-request{max-width:1020px}
+.deck-brief-fields,.deck-brief-main,.deck-brief-files{display:grid;gap:12px;min-width:0;align-content:start}
+.deck-brief-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.65fr);gap:24px}
+.deck-brief-files{border-left:1px solid var(--line);padding-left:20px}
+.deck-brief .deck-brief-fields :is(input,textarea){margin:0}
+.deck-brief-fields>[data-brief-save]{justify-self:start}
+.deck-brief-fields h4{margin:0;font-size:16px}
+.deck-brief-fields .deck-brief-help{margin:0}
+.deck-brief-fields .deck-brief-attachment{margin:0}
+.deck-advanced-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.library-results{padding:16px 0}
+.library-minutes{overflow-wrap:anywhere}
+.idea-table-wrap.idea-panel:has(.idea-row-menu[open]){overflow:visible}
+.idea-row-controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.idea-row-menu{position:relative;flex:none}
+.idea-row-menu>summary{list-style:none;cursor:pointer;border-radius:6px;width:36px;min-height:36px;display:grid;place-items:center;color:#526078;font-size:22px;letter-spacing:1px;line-height:1}
+.idea-row-menu>summary::-webkit-details-marker{display:none}
+.idea-row-menu>summary:hover,.idea-row-menu[open]>summary{background:#e9edf3}
+.project-home .idea-row-menu .idea-exclude{position:absolute;z-index:3;right:0;top:100%;margin:4px 0 0;padding:8px 12px;min-height:36px;white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 3px 12px #23314a20}
+.project-home .idea-row-menu .idea-exclude:hover{background:#f2f4f8}
+.meeting-diff{list-style:none;margin:0;padding:0 clamp(12px,3vw,28px) 24px;display:grid;gap:14px}
+.meeting-diff-entry{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.meeting-diff-entry[aria-current=true]{border-color:var(--accent)}
+.meeting-diff-entry>header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.meeting-diff-entry>header>span{font-size:13px;color:#526078}
+.meeting-diff-line{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding:8px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.meeting-diff-line>span,.meeting-diff-note{font-size:13px;color:#526078}
+.meeting-diff-line.is-before{background:#fff1ef;color:#872b30}
+.meeting-diff-line.is-after{background:#edf8f1;color:#1b633f}
+@media(max-width:980px){
+ .slide-layout,.slide-layout.is-empty{grid-template-columns:minmax(0,1fr)}
+ .slide-layout .slide-library{grid-column:1}
+}
+@media(max-width:760px){.deck-brief-columns{grid-template-columns:minmax(0,1fr);gap:16px}.deck-brief-files{border-left:0;padding-left:0}.deck-advanced-fields{grid-template-columns:minmax(0,1fr)}.slide-page-tab{max-width:150px}}
+
+.history-minutes>.topic-handoff{justify-self:start;margin-bottom:10px}
+.meeting-diff-entry>header .icon{width:15px;height:15px;vertical-align:middle}

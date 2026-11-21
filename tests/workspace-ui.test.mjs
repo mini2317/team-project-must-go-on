@@ -59,13 +59,13 @@ test('PPT and report requests save the chosen format and presentation settings b
  const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
  const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
  assert.match(root.innerHTML,/받을 파일 형식[\s\S]*PPTX[\s\S]*PDF/);
- assert.match(root.innerHTML,/발표 시간\(분\)/);
+ assert.match(root.innerHTML,/<section class="deck-brief-fields">[\s\S]*발표 시간\(분\)/);assert.doesNotMatch(root.innerHTML,/data-brief-details/);
  input('format','pdf');input('minutes','12');input('slideMin','6');input('slideMax','8');input('notes','',true);
  await click(['data-deck-request']);
  assert.deepEqual(saved[0],{kind:'ppt',revision:0,brief:{format:'pdf',minutes:12,slides:{min:6,max:8},notes:true}});
  assert.equal(sent[0].briefRevision,1);
  await click([],{composerMode:'report'});
- assert.match(root.innerHTML,/보고서 양식과 작성 조건/);assert.match(root.innerHTML,/>HWPX<\/option>/);
+ assert.match(root.innerHTML,/보고서 조건/);assert.match(root.innerHTML,/>HWPX<\/option>/);
  assert.doesNotMatch(root.innerHTML,/발표 시간\(분\)/);
  input('format','hwpx');await click(['data-deck-request']);
  assert.equal(saved[1].brief.format,'hwpx');
@@ -147,7 +147,7 @@ test('slides get a kind by rules, Jev only for slides the rules cannot place, an
  const value={revision:1,sections:[{id:'section:00000000-0000-0000-0000-000000000001',title:'문제',nodeIds:['p']},{id:'section:00000000-0000-0000-0000-000000000002',title:'핵심',nodeIds:['s','e']}]},handlers={},saved=[],asked=[];
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
  const controller=mountProjectData(root,{...ui,kind:'outline',value,graph,sources,classifySlide:async slide=>{asked.push(slide);return {kind:'solution'};},imageUrl:async()=>'',save:async input=>{saved.push(structuredClone(input));return {outline:{...input.value,revision:input.expectedRevision+1}};}});
- assert.match(root.innerHTML,/slide-kind-chip slide-kind-problem/,'the rules name the first slide');
+ assert.match(root.innerHTML,/slide-kind slide-kind-problem/,'the rules name the first slide');
  t.mock.timers.tick(1000);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
  assert.equal(asked.length,1,'only the slide the rules cannot place is asked');assert.deepEqual(asked[0].nodes.map(n=>n.role),['solution','effect']);
  t.mock.timers.tick(1000);await new Promise(r=>setImmediate(r));assert.equal(asked.length,1,'the same content is not asked twice');
@@ -306,8 +306,8 @@ test('the slides tab lists decks AI made from the outline, with download and Can
   '2222222222222222':{title:'예전 판',by:'u',createdAt:1,file:{path,name:'예전.pptx',size:10,type:'x'},previews:[],canva:{url:'https://www.canva.com/design/x/edit'}}};
  const c=mountSlideComposer(root,{...ui,decks,members:[{uid:'u',name:'민지'}],value,graph:{nodes:[],edges:[]},save:async()=>{}});
  assert.match(root.innerHTML,/AI가 만든 발표 자료[^]*중간발표[^]*민지, Claude Code[^<]*장/);
- assert.match(root.innerHTML,/data-workspace-action="material-download" data-id="[^"]*deck-1\.pptx" data-tab="중간발표\.pptx"/);assert.match(root.innerHTML,/data-workspace-action="deck-canva" data-id="1111111111111111">Canva로 보내기/);
- assert.match(root.innerHTML,/href="https:\/\/www\.canva\.com\/design\/x\/edit"[^>]*>Canva에서 열기/,'a deck already in Canva opens there');assert.ok(root.innerHTML.indexOf('중간발표')<root.innerHTML.indexOf('예전 판'),'newest first');
+ assert.match(root.innerHTML,/data-workspace-action="material-download" data-id="[^"]*deck-1\.pptx" data-tab="중간발표\.pptx"/);assert.match(root.innerHTML,/data-workspace-action="deck-canva" data-id="1111111111111111"[^>]*>Canva에서 편집/);
+ assert.doesNotMatch(root.innerHTML,/https:\/\/www\.canva\.com\/design\/x\/edit/,'a legacy account-specific URL is not rendered to other teammates');assert.ok(root.innerHTML.indexOf('중간발표')<root.innerHTML.indexOf('예전 판'),'newest first');
  assert.match(root.innerHTML,/<img data-storage-src="p1\.png"/);c.dispose();
  assert.match(documentPrompt({format:'ppt',markdown:'# x',deliver:true}),/<deliver>[^]*submit_deck/);assert.doesNotMatch(documentPrompt({format:'report',markdown:'# x',deliver:true}),/submit_deck/);
 });

@@ -62,7 +62,7 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  assert.match(html,/1\/2 확정/);
  assert.match(html,/role="switch" aria-checked="true"[^>]*data-id="e" data-status="pending"/,'switching a confirmed one off puts it back to review');
  assert.match(html,/role="switch" aria-checked="false"[^>]*data-id="e2" data-status="confirmed"/);
- assert.match(html,/data-id="e2" data-status="excluded">\[close\]제외/);
+ assert.match(html,/idea-row-menu[\s\S]*data-id="e2" data-status="excluded">\[close\]이 판단 제외/);
  assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
  const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
  assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
