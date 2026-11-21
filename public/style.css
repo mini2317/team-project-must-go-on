@@ -3163,7 +3163,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-segments>button:focus-visible{outline-offset:-4px;z-index:1}
 .ai-segments .icon{width:17px;height:17px}
 .ai-segments .decision-mark .icon{width:12px;height:12px}
-.settings-ai .ai-client-settings.is-single{max-width:none;margin:0;border:0;border-radius:0}
+.ai-tab-frame .ai-client-settings.is-single{max-width:none;margin:0;border:0;border-radius:0}
 .settings-ai :is(h2, h3, summary, button, .ai-access-projects),.settings-language-section{user-select:none;-webkit-user-select:none}
 .settings-legal{margin-top:28px;padding-top:14px;border-top:1px solid var(--line)}
 .ai-connect-hint{display:flex;align-items:center;gap:7px;color:#516078;font-size:14px;margin:0 0 12px;line-height:1.5}
@@ -3198,10 +3198,14 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 .ai-disconnect-dialog footer button{min-height:42px}
 .ai-disconnect-dialog button.danger{background:#b72d37;border-color:#b72d37;color:#fff;font-weight:650}
 .ai-disconnect-dialog button.danger:hover{background:#9d222c;border-color:#9d222c}
-.team-ai-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.team-ai-header h2{margin-top:0}
-.team-ai-update-status{font-size:14px;color:#405776}
-.team-ai-header>[data-team-setup-action]:empty{display:none}
+.ai-personal-setup h3{font-size:16px;margin:0 0 8px}
+.team-ai-apply{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:850px;margin:0 0 12px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:#edf1f6}
+.team-ai-apply-copy{flex:1 1 290px;min-width:0}
+.team-ai-apply-copy strong{font-size:15px}
+.team-ai-apply-copy p{color:#516078;font-size:14px;line-height:1.55}
+.team-ai-apply-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.team-ai-apply-actions button{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.team-ai-apply-actions .icon{width:16px;height:16px}
 .team-agents-file{padding:18px}
 .team-agents-file label{display:flex;align-items:center;gap:8px}
 .team-agents-file p,.team-ai-catalog p{font-size:14px;color:var(--muted);margin:5px 0;line-height:1.5}
@@ -3212,8 +3216,9 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 .team-ai-catalog li+li{border-top:1px solid var(--line)}
 .team-ai-catalog a{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:#455a8a}
 .team-ai-catalog a .icon{width:14px;height:14px}
-.team-ai-catalog strong{margin-right:8px}
-.team-ai-catalog small{color:var(--muted)}
+.team-ai-catalog header{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px}
+.team-ai-keywords{display:inline-flex;flex-wrap:wrap;gap:4px 9px;font-size:12px;color:#546581}
+.team-agents-file .team-ai-keywords{margin-top:4px}
 @media(max-width:660px){
  .ai-work .ai-mine-card{grid-template-columns:auto minmax(0,1fr)}
  .ai-mine-actions{grid-column:2;justify-content:flex-start}

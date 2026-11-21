@@ -1,4 +1,5 @@
 import {withSlots,SLOTS,owners} from '../functions/project-schema.mjs';
+import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
 import {REVIEW_THEMES} from '../functions/review-guide.mjs';
 import {isDiscussion} from '../functions/discussion-results.mjs';
 import {discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from '../public/discussion-workspace.mjs';
@@ -224,10 +225,11 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const openingResponse=openingOverride&&new Proxy(openingOverride,{get:(o,key)=>key==='resources'?o.resources||graphResources(sharedGraph(o,'problem-solving')):o[key]});
   const scopeSummary={innerHTML:''},goalRoot={};
   const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
-  const aiPanel={set innerHTML(value){html=html.replace(/(data-ai-client-panel>)[\s\S]*?(<\/div><\/div><div class="settings-ai-mine")/,(_match,open,close)=>open+value+close);}};
-  const app={addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:selector=>selector==='[data-ai-client-panel]'&&html.includes('data-ai-client-panel')?aiPanel:['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:selector==='[data-goal-planner]'&&options.onGoals&&html.includes('data-goal-planner')?goalRoot:null};
+  const aiPanel={set innerHTML(value){html=html.replace(/(data-ai-client-panel>)[\s\S]*?(<\/div><\/div>(?:<div class="settings-ai-mine"|<\/section>))/,(_match,open,close)=>open+value+close);}};
+  const teamPanel={set innerHTML(value){html=html.replace(/(data-team-setup-panel>)[\s\S]*?(<\/div><\/div>\s*<p class="workspace-status")/,(_match,open,close)=>open+value+close);}};
+  const app={querySelectorAll:()=>[],addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:selector=>selector==='[data-team-setup-panel]'&&html.includes('data-team-setup-panel')?teamPanel:selector==='[data-ai-client-panel]'&&html.includes('data-ai-client-panel')?aiPanel:['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:selector==='[data-goal-planner]'&&options.onGoals&&html.includes('data-goal-planner')?goalRoot:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html.replace('<div data-project-data></div>',dataRoot.innerHTML),set:value=>{options.onPaint?.(handlers);html=value;dataRoot.innerHTML='';settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,REVIEW_THEMES,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project'+(options.search||''),pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,TEAM_AI_CATALOG,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,REVIEW_THEMES,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project'+(options.search||''),pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({classicDiscussion:!options.lobby,app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:options.projectType||'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingResponse};
@@ -1786,8 +1788,11 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  const html=f.app.innerHTML;
  assert.match(html,/class="ai-nav"[\s\S]*data-id="tools" aria-current="page"[\s\S]*data-id="github"/);
  assert.doesNotMatch(html,/data-id="work"|ai-tally|ai-setup-dialog|아직 올라온 작업이 없어요/);
- assert.match(html,/팀 AI 연결[\s\S]*class="text" data-workspace-action="open-ai-settings">설정에서 연결하기/,'the project shows team connections and sends me to settings (D329)');
- assert.doesNotMatch(html,/data-workspace-action="ai-client"/,'tools are not set up in the project');
+ assert.match(html,/팀 AI 연결[\s\S]*내 AI 연결하기/);
+ assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,4,'personal setup is available in the project');
+ await f.click('ai-client',undefined,'codex');
+ assert.match(f.app.innerHTML,/codex mcp login tmgo/);
+ await f.click('ai-client',undefined,'claude');
  await f.click('open-ai-settings');{const html=f.app.innerHTML;
  assert.equal((html.match(/data-workspace-action="ai-client"/g)||[]).length,4,'Copilot is set with GitHub, not in personal settings');
  assert.match(html,/data-workspace-action="ai-client" data-id="claude" aria-pressed="true"/);
@@ -1816,18 +1821,36 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  }});
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});
- await f.click('project-tab','ai');await f.click('open-ai-settings');await f.click('ai-client',undefined,'other');
+ await f.click('project-tab','ai');await f.click('ai-client',undefined,'other');
  assert.match(f.app.innerHTML,/data-value="https:\/\/team-project-must-go-on\.web\.app\/mcp"[^>]*>.*주소 복사/);
  assert.doesNotMatch(f.app.innerHTML,/id="mcp-connection-project"/,'a personal token does not require choosing a project');
  assert.match(f.app.innerHTML,/data-value="[^"]*Streamable HTTP[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-workspace-form="mcp-token-create"/);
- await f.submitProject('mcp-token-create',{label:'Cursor',where:'settings',projectId:'p'.repeat(32)});
+ await f.submitProject('mcp-token-create',{label:'Cursor',where:'personal',projectId:'p'.repeat(32)});
  const request=f.inputs.find(x=>x.action==='mcp.mine'&&x.input.op==='create');
  assert.equal(request.input.label,'Cursor');assert.equal(request.input.write,false);assert.equal(request.input.projectId,undefined);
  assert.match(f.app.innerHTML,/<div class="ai-token-options">[\s\S]*data-value="Bearer tmgo_fixture"/);
  assert.match(f.app.innerHTML,/<summary>GitHub Actions<\/summary>[^]*data-value="tmgo_fixture">.*토큰만 복사/);
  await f.click('ai-client',undefined,'claude');await f.click('ai-client',undefined,'other');
  assert.doesNotMatch(f.app.innerHTML,/tmgo_fixture/,'the one-time value goes away once I look elsewhere');
+});
+test('team setup shows how to apply the current catalog and distinguishes waiting from confirmed',async()=>{
+ const work={records:[],tokens:[],aiAllowed:false,canSend:false,setupUpdate:{selected:[],applied:false}};
+ const f=await projectFixture({question:'질문',answers:[],work},'owner',{call:()=>({connections:[],projects:[]})});
+ await f.click('project-tab','ai');await f.click('ai-panel',undefined,'team-setup');
+ assert.match(f.app.innerHTML,/disabled>적용하기<\/button>/);
+ assert.match(f.app.innerHTML,/내 AI 접근을 켜야 적용할 수 있어요/);
+ await f.click('team-setup-tab',undefined,'harness');
+ assert.match(f.app.innerHTML,/MCP Inspector[\s\S]*#MCP[\s\S]*#호출검사[\s\S]*연결 오류/);
+ work.aiAllowed=work.canSend=true;
+ const open=async()=>{await f.click('ai-panel',undefined,'github');await f.click('ai-panel',undefined,'team-setup');};
+ await open();assert.match(f.app.innerHTML,/data-workspace-action="team-setup-update">적용하기/);
+ work.setupUpdate.changes={rules:false,added:['inspector'],removed:[],updated:[]};
+ await open();assert.match(f.app.innerHTML,/변경 적용하기/);assert.match(f.app.innerHTML,/추가된 도구 MCP Inspector/);
+ work.setupUpdate.pending=true;
+ await open();assert.match(f.app.innerHTML,/팀플 설정을 적용해 줘/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="team-setup-update"/);
+ work.setupUpdate.pending=false;work.setupUpdate.applied=true;
+ await open();assert.match(f.app.innerHTML,/이 버전 적용 확인됨/);assert.match(f.app.innerHTML,/다시 적용하기/);
 });
 test('GitHub Copilot is set with GitHub in the project and issues a read-only token there',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[{label:'GitHub Copilot',write:false,lastUsedAt:1},{label:'Codex',write:true}]}},'owner',{call:()=>({token:'tmgo_copilot_fixture'})});
