@@ -1217,3 +1217,32 @@ test('a personal AI observes per-project access and sends one requested presenta
  const read=(await call(owner,'projects.get',{projectId})).opening;
  assert.equal(read.work.deckRequest,null);assert.equal(read.work.reportRequest,null);assert.ok(Object.values(read.decks).some(d=>d.kind==='report'&&d.title==='시험 보고서'));assert.ok(Object.values(read.decks).some(d=>d.title==='시험 발표'));
 });
+
+test('project members review shared validity judgments with revisions and MCP reads the resulting status',async()=>{
+ const owner=await savedUser('validityowner'),member=await savedUser('validitymember'),other=await savedUser('validityoutsider');
+ const {project:{id:projectId}}=await call(owner,'projects.create',{name:'타당성 표',projectType:'problem-solving',requestId:randomUUID()});
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ const first=await call(owner,'map.decide',{projectId,expectedRevision:0,topicId:'main:problem-definition',text:'점심 주문을 기다리는 시간이 길다'});
+ const input={projectId,nodeId:first.nodeId,expectedRevision:first.map.revision,expectedMeetingRevision:0,status:'pending'};
+ await rejects(call(other,'map.judgment',input),'PERMISSION_DENIED');
+ await rejects(call(member,'map.judgment',{...input,status:['confirmed']}),'INVALID_ARGUMENT');
+ const {token}=await call(member,'mcp.tokens',{projectId,op:'create',label:'판단 확인',write:false});
+ const rpc=async(name,args={})=>{
+   const url=`http://127.0.0.1:5001/${project}/asia-northeast3/mcp`;
+   const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${token}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})});
+   return (await response.json()).result.content[0].text;
+ };
+ assert.match(await rpc('get_context'),/현재|지금 유효한 결정/);
+ let {map}=await call(member,'map.judgment',input);
+ assert.equal(map.judgments[first.nodeId].by,member.uid);
+ assert.match(await rpc('get_context'),/검토할 판단[^]*점심 주문을 기다리는 시간이 길다/);
+ await rejects(call(owner,'map.judgment',{...input,status:'excluded'}),'FAILED_PRECONDITION');
+ ({map}=await call(member,'map.judgment',{...input,expectedRevision:map.revision,status:'excluded'}));
+ const read=(await call(owner,'projects.get',{projectId})).opening;
+ assert.equal(read.map.nodes[first.nodeId].content,'점심 주문을 기다리는 시간이 길다');
+ assert.equal(read.map.log.at(-1).type,'node.judgment');
+ assert.match(await rpc('get_context'),/버리거나 대안으로 둔 것[^]*점심 주문을 기다리는 시간이 길다/);
+ ({map}=await call(member,'map.judgment',{...input,expectedRevision:map.revision,status:'confirmed'}));
+ assert.equal(map.judgments[first.nodeId].status,'confirmed');
+ assert.doesNotMatch(await rpc('get_context'),/검토할 판단|버리거나 대안으로 둔 것/);
+});

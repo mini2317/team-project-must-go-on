@@ -1,5 +1,5 @@
 import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
-import {renderSolutionTable} from './solution-table.mjs';
+import {renderValidityTable,renderImplementationTree} from './idea-context.mjs';
 import {isDiscussion} from '../functions/discussion-results.mjs';
 import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
 import {nodeProse,nodeTitle} from './node-preview.mjs';
@@ -33,7 +33,7 @@ import {meetingMappings,memoParents,cardTargets,addable,linkPlan,nextRoles,previ
 import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
-import {withSlots,owners} from '../functions/project-schema.mjs';
+import {withSlots,owners,isValidityJudgment,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
@@ -123,7 +123,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let recordMeeting=params.get('meeting'),recordSelection=params.get('node'),recordPreview=false,recordView=recordSelection?'graph':'document',recordPositions={},recordViews={},recordSource=null;
   let rebutting=null,agendaIndex=0,agendaBrowseAll=false,weightsOpen=false,meetingNotes=null,meetingWorkbench=null,discussionResults=null,agendaRecommending=null,agendaDropping=null,materialEditing=null,adding=null,addMenu=false,pressed=null,clicked=false,mapEditing=null,mapDrafts={},dataDrafts={},mapRemoving=null,memoPlanning=null,planningAgenda=false,removeMember='';
   let projectSort='updated';try{const saved=globalThis.localStorage?.getItem('tmgo.projectSort');if(['updated','name','created'].includes(saved))projectSort=saved;}catch{}
-  let futureVisible=false,rejectedVisible=false,navOpen=false,mapView='nodes',mapViewSwitched=false,originalsVisible=false,originalEditing=null;
+  let futureVisible=false,rejectedVisible=false,navOpen=false,mapView=['nodes','schema'].includes(params.get('map'))?'nodes':'validity',validityFilter='all',mapViewSwitched=false,originalsVisible=false,originalEditing=null;
   const navMedia=globalThis.matchMedia?.('(max-width:700px)');
   let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null,transferTarget='';
   let liveProject=null,liveProjectKey='',liveRefresh=null,goalController=null,projectDataController=null,evidenceController=null,graphControllers=[],translationFragments=[],painting=false,translationEnabled=false,translationDraft=null;
@@ -758,7 +758,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const meetingBoard=()=>({board:sharedGraph(opening,project.projectType),proposal:meetingProposal});
   const roleLabel=role=>FORM_ITEMS.find(item=>item.id===role)?.label||NODE_TYPES.nodes[role]?.label||role;
   // While adding, the nodes to be written sit on the map half-transparent with their links; nothing is saved until 추가하기.
-  function ideasGraph(){
+  function ideasGraph(showExcluded=rejectedVisible){
     // Judgments picked from a record (D234) show on the wrap-up map as dashed previews, built the way meetings.finish saves them.
     const picks=meetingConfirming&&nodifyPicks(project.id),gapSet=new Set(picks?(picks.result.clusters||[]).flatMap(c=>(c.anchors||[]).filter(a=>a.fill&&picks.anchors[c.id]===a.mapId).map(a=>a.mapId)):[]),added=picks&&nodifyAdditions(picks.result,picks.picks,(kind,id)=>(kind==='memo'?'memo:nodify-':'nodify:')+id,picks.anchors,picks.links,gapSet);
     let graph=meetingConfirming?sharedGraph({...opening,...(added?{map:{...opening.map,nodes:{...opening.map?.nodes,...added.nodes},memos:{...opening.map?.memos,...added.memos}}}:{}),sharedMappings:[...(opening.sharedMappings||[]),...meetingMappings(opening.meeting)]},project.projectType):sharedGraph(opening,project.projectType);
@@ -767,8 +767,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // (2026-11-18, user: "제외한 노드들도 볼 수 있으니, 다시 선택을 바꿀 수도 있겠지").
     if(projectTab==='ideas'&&!meetingConfirming){const out=new Set([...altSets(opening).flatMap(st=>st.members.filter(m=>m.status==='exclude'&&m.nodeId).map(m=>m.nodeId)),...Object.values(opening?.map?.alternatives?.solutions||{}).filter(c=>c.status==='exclude').map(c=>c.nodeId)]);
       for(const id of [...out])for(const e of graph.edges)if(out.has(e.from)&&!e.extra&&!e.memo)out.add(e.to);
-      if(out.size)graph=rejectedVisible?{...graph,nodes:graph.nodes.map(n=>out.has(n.id)?{...n,rejectedPreview:true,decision:{status:'alternative'},record:{decision:{status:'alternative'},whole:false}}:n)}:{...graph,nodes:graph.nodes.filter(n=>!out.has(n.id)),edges:graph.edges.filter(e=>!out.has(e.from)&&!out.has(e.to))};}
-    if(rejectedVisible&&projectTab==='ideas'&&!meetingConfirming){const nodes=[...graph.nodes],edges=[...graph.edges],ids=new Set(nodes.map(n=>n.id));for(const meeting of opening.history||[]){const past=historyGraph(meeting,opening.history||[]);for(const n of past.nodes)if(['rejected','alternative'].includes(n.decision?.status)&&!n.context&&!n.temporary&&!ids.has(n.id)){nodes.push({...n,rejectedPreview:true,meetingId:meeting.id});ids.add(n.id);}for(const e of past.edges)if(ids.has(e.from)&&ids.has(e.to)&&nodes.some(n=>n.rejectedPreview&&(n.id===e.from||n.id===e.to))&&!edges.some(x=>x.from===e.from&&x.to===e.to))edges.push({...e,rejected:true});}
+      if(out.size)graph=showExcluded?{...graph,nodes:graph.nodes.map(n=>out.has(n.id)?{...n,rejectedPreview:true,decision:{status:'alternative'},record:{decision:{status:'alternative'},whole:false}}:n)}:{...graph,nodes:graph.nodes.filter(n=>!out.has(n.id)),edges:graph.edges.filter(e=>!out.has(e.from)&&!out.has(e.to))};}
+    if(showExcluded&&projectTab==='ideas'&&!meetingConfirming){const nodes=[...graph.nodes],edges=[...graph.edges],ids=new Set(nodes.map(n=>n.id));for(const meeting of opening.history||[]){const past=historyGraph(meeting,opening.history||[]);for(const n of past.nodes)if(['rejected','alternative'].includes(n.decision?.status)&&!n.context&&!n.temporary&&!ids.has(n.id)){nodes.push({...n,rejectedPreview:true,meetingId:meeting.id});ids.add(n.id);}for(const e of past.edges)if(ids.has(e.from)&&ids.has(e.to)&&nodes.some(n=>n.rejectedPreview&&(n.id===e.from||n.id===e.to))&&!edges.some(x=>x.from===e.from&&x.to===e.to))edges.push({...e,rejected:true});}
       // 대안 sets from meeting records: members not on the map show as 대안 cards under the same upper node as a member that is,
       // and neighbours in a set are joined by a two-way line (graph.alts, not part of the tree) (2026-11-16).
       const alts=[];for(const set of altSets(opening)){const on=set.members.find(m=>m.nodeId&&ids.has(m.nodeId)),up=on&&edges.find(e=>e.to===on.nodeId&&!e.extra)?.from;
@@ -865,16 +865,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // The idea map written out as Markdown (read only), for reading the team's state or pasting it into a prompt.
   function mapDocument(){
     const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open')),graph=sharedGraph(opening,project.projectType),relations=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[];
-    return mapMarkdown(graph,{title:project.name,rebuttalsOf:id=>shared?openRebuttals(opening?.map?.rebuttals,id):[],checksOf:id=>shared?openChecks(opening?.map?.checks,id):[],relationsOf:id=>relations.filter(c=>c.targetId===id),mergesOf:id=>shared?(opening?.map?.implemented?.[id]||[]).filter(m=>m.merged&&m.url):[],t});
+    return mapMarkdown(graph,{title:project.name,rebuttalsOf:id=>shared?openRebuttals(opening?.map?.rebuttals,id):[],checksOf:id=>shared?openChecks(opening?.map?.checks,id):[],relationsOf:id=>relations.filter(c=>c.targetId===id),mergesOf:id=>shared?(opening?.map?.implemented?.[id]||[]).filter(m=>m.merged&&m.url):[],statusOf:n=>isValidityJudgment(n)?JUDGMENT_STATUS[judgmentStatus(n,opening?.map?.judgments?.[n.id])]:null,t});
   }
   function renderIdeas(){
+    const documentView=projectTab==='ideas'&&!meetingConfirming&&!mapPreview,switched=documentView&&mapViewSwitched;mapViewSwitched=false;
+    const viewSwitch=documentView?`<div class="map-view-switch${switched?` is-switching to-${mapView}`:''}" data-view="${mapView}" role="tablist" aria-label="${t('맵 보기 방식')}">${[['validity','checklist','타당성'],['implementation','branch','구현'],['nodes','map','노드'],['markdown','file','Markdown']].map(([id,symbol,label])=>`<button type="button" role="tab" aria-selected="${mapView===id}" data-workspace-action="map-view" data-id="${id}">${icon(symbol)} ${t(label)}</button>`).join('')}</div>`:'';
+    if(documentView&&['validity','implementation'].includes(mapView)){
+      const ui={t,esc,icon,markdown:renderMarkdown,canReview:()=>!!state.user,nodeButton:(n,label)=>`<button type="button" class="idea-node-link" data-workspace-action="${n.rejectedPreview?'rejected-node':'node-locate'}" data-id="${esc(n.id)}">${esc(label)}</button>`};
+      const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui);
+      return `<div class="idea-context">${viewSwitch}${body}<p class="workspace-status" data-workspace-status role="status" hidden></p></div>`;
+    }
     // Judgments checked as 다시 이야기할 것 in the wrap-up show the 후속 논의 badge on the map preview before the meeting ends.
     const followSoon=new Set(meetingConfirming?(nodifyPicks(project.id)?.followUps||[]).map(id=>'nodify:'+id):[]);
     const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open'))&&!mapPreview,drawn=schemaMap?schemaGraph():ideasGraph(),graph=originalsVisible?{...drawn,nodes:drawn.nodes.map(n=>n.original?{...n,summary:n.content,content:n.original}:n)}:drawn,selected=graph.nodes.find(n=>n.id===graphSelection),owner=!!state.user&&!meetingConfirming;
     const addMemo=owner?`<button type="button" class="map-add-memo" data-workspace-action="map-memo-add">${icon('plus')} ${t('메모 추가')}</button>`:'';
-    const documentView=projectTab==='ideas'&&!meetingConfirming&&!mapPreview,switched=documentView&&mapViewSwitched;mapViewSwitched=false;
-    const viewSwitch=documentView?`<div class="map-view-switch${switched?` is-switching to-${mapView}`:''}" data-view="${mapView}" role="tablist" aria-label="${t('맵 보기 방식')}">${[['nodes','map','노드'],['markdown','file','Markdown']].map(([id,symbol,label])=>`<button type="button" role="tab" aria-selected="${mapView===id}" data-workspace-action="map-view" data-id="${id}">${icon(symbol)} ${t(label)}</button>`).join('')}</div>`:'';
-    if(documentView&&mapView==='table')return `<section class="cloud-ideas figma-canvas map-markdown-view"><div class="cloud-map-layout"><section class="cloud-map-frame">${viewSwitch}<div class="map-markdown"><button type="button" class="text" data-workspace-action="rejected-toggle" aria-pressed="${rejectedVisible}">${t('제외와 대안 보기')}</button>${renderSolutionTable(graph,{t,esc})}</div></section></div></section>`;
     if(documentView&&mapView==='markdown')return `<section class="cloud-ideas figma-canvas map-markdown-view"><div class="cloud-map-layout"><section class="cloud-map-frame">${viewSwitch}<div class="map-markdown${switched?' is-entering':''}"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></div></section></div></section>`;
     if(!graph.nodes.some(n=>n.kind!=='question'&&!n.temporary))return `<section class="project-empty-view cloud-ideas-empty">${viewSwitch}<div class="project-empty-content">${icon('map')}<h3>${t(shared?'이번 회의에서 채택하거나 보류한 방향이 없어요.':'아직 아이디어 맵에 반영된 내용이 없어요.')}</h3>${meetingConfirming?'':`<p>${t('회의에서 주제를 정하면 정한 것이 여기 쌓여요.')}</p><div class="empty-map-actions"><button class="primary" data-workspace-action="project-tab" data-tab="sessions">${t('논의에서 시작하기')} ${icon('next')}</button>${addMemo}${(opening?.history||[]).length?`<button type="button" class="text" data-workspace-action="rejected-toggle">${t('제외와 대안 보기')}</button>`:''}</div>`}</div></section>`;
     // Relations between past decisions that need another look (D214), computed once per map render.
@@ -901,7 +905,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       // An empty slot can be written into right here, or handed to a later meeting as an agenda.
       // An empty slot is mainly handed to the next meeting; writing into it directly is the quieter option.
       const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p><p>${esc(t(selected.question))}</p>${shared&&!!state.user&&card?`<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`:''}${owner&&shared?`<button type="button" class="gap-fill" data-workspace-action="map-fill" data-id="${esc(selected.id)}">${icon('edit')} ${t('이 칸 채우기')}</button>`:''}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:''}`:renderNodeContent(selected,{t,esc,icon,editable:owner&&shared&&!!selected.material,editableEvidence:owner&&shared});
-      const judgment='';
+      const judgment=isValidityJudgment(selected)?`<section class="inspector-section"><h4>${t('타당성 판단')}</h4><p>${t(JUDGMENT_STATUS[judgmentStatus(selected,opening.map?.judgments?.[selected.id])])}</p></section>`:'';
       const recorded=(opening.history||[]).some(m=>m.id===selected.meetingId),recordLink=selected.meetingId?`<button type="button" class="node-record-link" data-workspace-action="node-record" data-id="${esc(selected.meetingId)}" data-node-id="${esc(selected.id)}" ${recorded?'':`disabled title="${t('회의를 마치면 기록을 볼 수 있어요.')}"`}>${icon('history')} ${t(recorded?'회의 기록 보기':'진행 중 회의')} ${icon('next')}</button>`:'';
       // 원문 보기 (2026-11-18): a node added from a meeting record opens that record on the 기록 tab at the place it came from.
       const sourceMeeting=selected.source?.nodifyRun&&(opening.history||[]).find(m=>m.nodified?.runId===selected.source.nodifyRun),sourceLink=sourceMeeting?`<button type="button" class="node-record-link" data-workspace-action="node-source" data-id="${esc(selected.id)}">${icon('file')} ${t('회의록 원문 보기')} ${icon('next')}</button>`:'';
@@ -1084,12 +1088,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         finish:async input=>{await call('discussions.finish',{projectId:project.id,...input});await refresh();}});
     }
     const dataTab=projectTab;
-    if(projectTab==='questions')projectDataController=mountQaDocument(app.querySelector('[data-project-data]'),{value:opening?.qa,suggestions:aiQuestions(),dismissed:[...(opening?.dismissedQuestions||[])],save:input=>saveProjectData('project-data.save',input),dismiss:id=>saveProjectData('sources.dismissQuestion',{id}),restore:id=>saveProjectData('sources.dismissQuestion',{id,restore:true}),locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},owner:!!state.user,startSession:async id=>{
+    if(projectTab==='questions')projectDataController=mountQaDocument(app.querySelector('[data-project-data]'),{value:opening?.qa,suggestions:aiQuestions(),dismissed:[...(opening?.dismissedQuestions||[])],save:input=>saveProjectData('project-data.save',input),dismiss:id=>saveProjectData('sources.dismissQuestion',{id}),restore:id=>saveProjectData('sources.dismissQuestion',{id,restore:true}),locate:id=>{mapView='nodes';graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},owner:!!state.user,startSession:async id=>{
       // The owner's press puts the topic in 고른 주제 (the next step is 팀원들과 준비하기); a member sees where the card is.
       const owner=project.ownerId===state.user.uid;
       if(owner&&opening.plan?.choices?.[id]!=='queued'){const result=await call('agendas.choose',{projectId:project.id,meetingId:opening.meeting?.id||null,mapRevision:opening.map?.revision||0,expectedRevision:opening.plan?.revision||0,cardId:id,choice:'queued'}).catch(error=>{throw Error(errorText(error));});opening.plan=result.plan;}
       agendaBrowseAll=!owner;agendaIndex=owner?0:Math.max(0,deckCards({cards:preparationCards(opening,project.projectType),choices:opening.plan?.choices,browsing:true}).findIndex(c=>c.id===id));projectTab='sessions';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=sessions`);renderProject();if(owner)app.querySelector('.agenda-queue')?.scrollIntoView?.({block:'start'});},t,esc,icon});
-    if(['materials','board','outline'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{decks:opening?.decks||{},aiCanSend:!!opening?.work?.canSend,deckPending:!!opening?.work?.deckRequest,reportPending:!!opening?.work?.reportRequest,outlineMode,rememberOutlineMode:mode=>{outlineMode=mode;},requestDeck:async(input)=>{const result=await call('decks.request',{projectId:project.id,...input});opening.work[input.kind==='report'?'reportRequest':'deckRequest']=result.id;},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:project.name,kind:projectTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:opening?.[projectTab],cached:dataDrafts[projectTab],remember:d=>{dataDrafts[dataTab]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:id=>{graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},save:async input=>{const result=await saveProjectData('project-data.save',input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision'])opening[key]=fresh[key];return {outline:fresh.outline,graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
+    if(['materials','board','outline'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{decks:opening?.decks||{},aiCanSend:!!opening?.work?.canSend,deckPending:!!opening?.work?.deckRequest,reportPending:!!opening?.work?.reportRequest,outlineMode,rememberOutlineMode:mode=>{outlineMode=mode;},requestDeck:async(input)=>{const result=await call('decks.request',{projectId:project.id,...input});opening.work[input.kind==='report'?'reportRequest':'deckRequest']=result.id;},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:project.name,kind:projectTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:opening?.[projectTab],cached:dataDrafts[projectTab],remember:d=>{dataDrafts[dataTab]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:id=>{mapView='nodes';graphSelection=id;graphView.revealId=id;graphView.focusId=id;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();},save:async input=>{const result=await saveProjectData('project-data.save',input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision'])opening[key]=fresh[key];return {outline:fresh.outline,graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
     const goalHost=app.querySelector('[data-goal-planner]');
     if(goalHost)goalController=mountRoutePlanner(goalHost,{opening,projectType:project.projectType,owner:project.ownerId===state.user.uid&&opening.meeting?.phase!=='active',t,esc,icon,
       save:async input=>{if(projectDataController?.dirty())throw Error(t('일정의 변경 사항을 먼저 저장해 주세요.'));const result=await saveProjectData('project-data.save',input);renderProject();return result;}});
@@ -1585,7 +1589,23 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='meeting-agendas'){planningAgenda=true;renderProject();return;}
     if(action==='agenda-edit-cancel'){planningAgenda=false;renderProject();return;}
     if(action==='meeting-prepare'){if(planning()){renderProject();return;}meetingPreparing=true;meetingConfirming=false;renderProject();return;}
-    if(action==='map-view'){const next=['markdown'].includes(button.dataset.id)?button.dataset.id:'nodes';if(next===mapView)return;mapView=next;mapViewSwitched=true;graphSelection=null;renderProject();return;}
+    if(action==='map-view'){const next=button.dataset.id;if(!['validity','implementation','nodes','markdown'].includes(next)||next===mapView)return;endAdding();mapView=next;mapViewSwitched=true;graphSelection=null;renderProject();app.querySelector('.map-view-switch [aria-selected=true]')?.focus?.({preventScroll:true});return;}
+    if(action==='validity-filter'){validityFilter=button.dataset.id;renderProject();app.querySelector('.idea-filters [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
+    if(action==='map-judgment'){
+      if(busy)return;
+      const {id,status}=button.dataset,version=epoch;
+      busy=true;button.disabled=true;
+      try{
+        const result=await call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
+        if(version===epoch){
+          opening.map=result.map;renderProject();
+          const row=[...(app.querySelectorAll?.('[data-judgment-row]')||[])].find(item=>item.dataset.judgmentRow===id);
+          (row?.querySelector('[data-workspace-action="map-judgment"]')||app.querySelector('.idea-filters [aria-pressed=true]'))?.focus?.({preventScroll:true});
+        }
+      }catch(error){if(version===epoch)message(errorText(error));}
+      finally{busy=false;button.disabled=false;}
+      return;
+    }
     if(action==='map-markdown-copy'){await copyValue(button,mapDocument());return;}
     if(action==='map-markdown-notion'){await exportToNotion({kind:'map',markdown:mapDocument(),title:t('아이디어 맵'),t,esc,icon});return;}
     if(action==='original-edit'){originalEditing=button.dataset.id;renderProject();return;}
@@ -1594,7 +1614,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='originals-toggle'){originalsVisible=!originalsVisible;renderProject();return;}
     if(action==='future-toggle'){futureVisible=!futureVisible;graphSelection=null;renderProject();return;}
     if(action==='rejected-toggle'){rejectedVisible=!rejectedVisible;graphSelection=null;renderProject();return;}
-    if(action==='rejected-node'){graphSelection=button.dataset.id;renderProject();return;}
+    if(action==='rejected-node'){mapView='nodes';rejectedVisible=true;graphSelection=button.dataset.id;renderProject();return;}
     if(action==='future-node'){graphSelection=button.dataset.id;renderProject();return;}
     if(action==='translation-setting'){translationDraft=!(translationDraft??savedTranslation());button.setAttribute('aria-checked',String(translationDraft));syncSettingsBar();return;}
     if(action==='nav-toggle'||action==='nav-close'){setNavigation(action==='nav-toggle'&&!navOpen);return;}
@@ -1716,7 +1736,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='memo-link-target'){const graph=projectTab==='sessions'?meetingGraph(opening.meeting):sharedGraph(opening,project.projectType);if(!memoLinking||!memoParents(graph,memoLinking).some(n=>n.id===button.dataset.id))return;}
     if(['rebuttal-start','rebuttal-edit','rebuttal-cancel'].includes(action)){rebutting=action==='rebuttal-cancel'?null:{nodeId:button.dataset.node||button.dataset.id,id:action==='rebuttal-edit'?button.dataset.id:null};renderProject();app.querySelector('[data-rebuttal-question]')?.focus();return;}
     if(action==='ai-filter'){aiFilter=aiFilter==='open'?null:'open';renderProject();return;}
-    if(action==='ai-open-node'){graphSelection=button.dataset.id;view='projects';endAdding();projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();return;}
+    if(action==='ai-open-node'){mapView='nodes';graphSelection=button.dataset.id;view='projects';endAdding();projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);renderProject();return;}
     if(action==='ai-panel'){
       const id=button.dataset.id;
       if(aiPanel===id)return;
@@ -1901,7 +1921,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='node-locate'||action==='graph-neighbor'){
       const id=button.dataset.id;if(!sharedGraph(opening,project.projectType).nodes.some(n=>n.id===id))return;
       endAdding();mapEditing=null;const shown=ideasGraph().nodes.find(n=>n.futureAgenda?.fills&&(n.futureAgenda.targetIds||[n.futureAgenda.targetId]).includes(id))?.id||id;graphSelection=shown;memoPlanning=null;addMenu=false;graphView.revealId=shown;graphView.focusId=shown;
-      if(action==='node-locate'){meetingConfirming=false;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);}
+      if(action==='node-locate'){mapView='nodes';meetingConfirming=false;projectTab='ideas';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=ideas`);}
       renderProject();return;
     }
     if(action==='graph-node'&&adding?.mode==='retarget'){const id=button.dataset.id;if(retargetable(sharedGraph(opening,project.projectType),adding.edge,adding.keep,id))await mapLink({op:'retarget',...adding.edge,newId:id});return;}

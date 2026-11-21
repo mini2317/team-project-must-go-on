@@ -51,7 +51,7 @@ export async function githubWebhook(req,res,db){
   const ref=db.doc(`tmgo_projects/${id}`),now=Date.now();
   const done=await db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();if(!project?.github)return [];
-    const known=new Set(decisions(project).map(d=>d.id)),merge={merged:true,pr:pr.number,sha:String(pr.merge_commit_sha||''),url:pr.html_url};
+    const known=new Set(decisions(project,undefined,{includeReview:true}).map(d=>d.id)),merge={merged:true,pr:pr.number,sha:String(pr.merge_commit_sha||''),url:pr.html_url};
     const marks={...project.mapImplemented},hit=new Set();
     for(const [k,list] of Object.entries(marks))marks[k]=list.map(m=>m.url===pr.html_url?(hit.add(k),{...m,...merge}):m);
     for(const d of decisionIds(pr.body))if(known.has(d)&&!hit.has(d)){marks[d]=[...(marks[d]||[]),{...merge,summary:String(pr.title||'').slice(0,200),by:'github',at:now}].slice(-20);hit.add(d);}
