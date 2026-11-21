@@ -15,7 +15,7 @@ const githubRef=(url,type)=>{
 };
 const webUrl=url=>typeof url==='string'&&/^https?:\/\//i.test(url)&&URL.canParse(url);
 const title=n=>nodeTitle(n.content)||n.label;
-const kindLabel=r=>NODE_TYPES.nodes[r]?.label||'판단';
+export const kindLabel=r=>NODE_TYPES.nodes[r]?.label||'판단';
 const openTalks=(map,id)=>[...Object.values(map?.rebuttals||{}).filter(q=>q.outcome==='discuss'&&q.nodeId===id),...Object.values(map?.questions||{}).filter(q=>q.status==='open'&&(q.nodeId||q.targetId)===id),
   ...Object.values(map?.checks||{}).filter(c=>c.outcome==='open'&&c.nodeId===id)];
 
@@ -40,39 +40,40 @@ function sourcesOf(n,graph,nodes){
   return [...(n.evidence||[]),...attached.map(s=>({material:s.material,usage:s.usage||s.content}))].map(e=>({text:e.usage||e.material?.text||'',against:e.material?.category?.kind==='limitation'}));
 }
 export function renderValidityTable(graph,opening,filter,ui){
-  const {t,esc,icon,markdown,nodeButton}=ui,saved=opening.map?.judgments||{},nodes=new Map(graph.nodes.map(n=>[n.id,n]));
+  const {t,esc,icon,markdown,nodeButton,kindFilter='all'}=ui,saved=opening.map?.judgments||{},nodes=new Map(graph.nodes.map(n=>[n.id,n]));
   const statusOf=n=>judgmentStatus(n,saved[n.id]);
   const judgments=graph.nodes.filter(isValidityJudgment).sort((a,b)=>VALIDITY_ROLES.indexOf(role(a))-VALIDITY_ROLES.indexOf(role(b)));
   const counts={all:judgments.length,pending:0,confirmed:0,excluded:0};
-  for(const n of judgments)counts[statusOf(n)]++;
+  const kinds=[...new Set(judgments.map(role))],matching=judgments.filter(n=>!kinds.includes(kindFilter)||role(n)===kindFilter);
+  counts.all=matching.length;
+  for(const n of matching)counts[statusOf(n)]++;
   const segment=(key,label,state)=>`<button type="button" aria-pressed="${filter===key}" data-workspace-action="validity-filter" data-id="${key}">${state?statusMark(state):icon('checklist')}<span>${esc(t(label))}</span><span class="idea-count">${counts[key]}</span></button>`;
   const row=n=>{
-    const status=statusOf(n),editable=!n.rejectedPreview&&ui.canReview(n),checked=status==='confirmed';
+    const status=statusOf(n),editable=!n.rejectedPreview&&ui.canReview(n);
     const sources=sourcesOf(n,graph,nodes),support=sources.filter(s=>!s.against).length,against=sources.length-support;
     const relations=[...new Map(graph.edges.filter(e=>!e.memo&&!e.alt&&(e.to===n.id||e.from===n.id)).map(e=>nodes.get(e.to===n.id?e.from:e.to))
       .filter(o=>o&&isValidityJudgment(o)&&!o.rejectedPreview).map(o=>[o.id,o])).values()].slice(0,3);
-    const talks=openTalks(opening.map,n.id).length,label=action=>esc(t('{title} · {action}',{title:title(n),action:t(action)}));
-    const box=`<button type="button" class="idea-check" role="checkbox" aria-checked="${checked}" ${editable&&status!=='excluded'?`data-workspace-action="map-judgment" data-id="${esc(n.id)}" data-status="${checked?'pending':'confirmed'}"`:'disabled'} aria-label="${label(checked?'확정 풀기':'맞다고 확정')}">${icon('check')}</button>`;
+    const talks=openTalks(opening.map,n.id).length;
     const evidence=sources.length||n.reason?`<details class="idea-evidence"><summary>${support?`<span class="idea-ev is-support">${icon('evidence')}${esc(t('뒷받침 {n}',{n:support}))}</span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박·한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
       ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<ul>${sources.map(s=>`<li class="${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}<span>${esc(s.text||t('관련 자료'))}</span></li>`).join('')}</ul>`:''}</details>`:'';
     const meta=[evidence,relations.length?`<span class="idea-related">${icon('link')}${relations.map(o=>nodeButton(o,title(o))).join('')}</span>`:'',
       talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:''].filter(Boolean).join('');
-    const action=editable?status==='excluded'?`<button type="button" class="text" data-workspace-action="map-judgment" data-id="${esc(n.id)}" data-status="pending" aria-label="${label('다시 검토')}">${icon('refresh')}${esc(t('다시 검토'))}</button>`:
-      `<button type="button" class="text" data-workspace-action="map-judgment" data-id="${esc(n.id)}" data-status="excluded" aria-label="${label('제외')}">${icon('close')}${esc(t('제외'))}</button>`:'';
-    return `<tr class="is-${status}" data-judgment-row="${esc(n.id)}"><td class="idea-check-cell">${box}</td>
-      <td><article class="markdown-body">${markdown(n.content)}</article>${meta?`<div class="idea-meta">${meta}</div>`:''}</td>
-      <td class="idea-state-cell"><strong class="idea-state is-${status}">${statusMark(status)}${esc(t(JUDGMENT_STATUS[status]))}</strong><div class="idea-row-actions">${action}${nodeButton(n,t('맵에서 보기'))}</div></td></tr>`;
+    const control=editable?`<select data-judgment-state data-id="${esc(n.id)}" aria-label="${esc(t('{title} 상태',{title:title(n)}))}">${Object.entries(JUDGMENT_STATUS).map(([value,label])=>`<option value="${value}"${value===status?' selected':''}>${esc(t(label))}</option>`).join('')}</select>`:`<strong>${esc(t(JUDGMENT_STATUS[status]))}</strong>`;
+    return `<tr class="is-${status}" data-judgment-row="${esc(n.id)}"><td>
+      <div class="idea-judgment-text"><article class="markdown-body">${markdown(n.content)}</article>${nodeButton(n,t(editable?'판단 편집':'판단 보기'))}</div>
+      ${meta?`<div class="idea-meta">${meta}</div>`:''}</td>
+      <td class="idea-state-cell"><div class="idea-status-control is-${status}">${statusMark(status)}${control}</div></td></tr>`;
   };
-  const shown=judgments.filter(n=>filter==='all'||statusOf(n)===filter),groups=[];
+  const shown=matching.filter(n=>filter==='all'||statusOf(n)===filter),groups=[];
   for(const n of shown){const r=role(n),last=groups.at(-1);if(last?.role===r)last.rows.push(n);else groups.push({role:r,rows:[n]});}
   const body=groups.map(g=>{const all=judgments.filter(n=>role(n)===g.role),done=all.filter(n=>statusOf(n)==='confirmed').length;
-    return `<tbody><tr class="idea-group"><th colspan="3" scope="rowgroup"><span class="idea-group-name">${kindChip(g.role,icon)}<span>${esc(t(kindLabel(g.role)))}</span></span><small>${esc(t('{done}/{all} 확정',{done,all:all.length}))}</small></th></tr>${g.rows.map(row).join('')}</tbody>`;}).join('');
-  const intro=counts.all?t('맞는 판단에 체크하세요. 체크를 풀면 검토 필요가 되고, 검토 중이거나 제외한 판단은 AI가 읽는 확정 맥락에서 빠져요.'):t('회의에서 정한 문제, 기대효과, 검증 기준이 여기에 쌓여요.');
+    return `<tbody><tr class="idea-group"><th colspan="2" scope="rowgroup"><span class="idea-group-name">${kindChip(g.role,icon)}<span>${esc(t(kindLabel(g.role)))}</span></span><small>${esc(t('{done}/{all} 확정',{done,all:all.length}))}</small></th></tr>${g.rows.map(row).join('')}</tbody>`;}).join('');
+  const intro=counts.all?t('AI는 확정된 판단을 팀의 기준으로 읽어요.'):t('회의에서 정한 문제, 기대효과, 검증 기준이 여기에 쌓여요.');
   const pct=counts.all?Math.round(counts.confirmed/counts.all*100):0;
   return `<section class="idea-validity"><header class="idea-context-heading"><div><h2>${esc(t('타당성 판단'))}</h2><p>${esc(intro)}</p></div>
       ${counts.all?`<p class="idea-progress"><span class="idea-progress-bar" style="--done:${pct}%"></span><span><strong>${counts.confirmed}</strong>/${counts.all} ${esc(t('확정'))}</span></p>`:''}</header>
-    ${counts.all?`<div class="ai-segments idea-segments" role="group" aria-label="${esc(t('판단 상태'))}">${segment('all','전체')}${segment('pending','검토 필요','pending')}${segment('confirmed','확정','confirmed')}${segment('excluded','제외','excluded')}</div>`:''}
-    ${shown.length?`<div class="idea-table-wrap idea-panel"><table aria-label="${esc(t('타당성 판단'))}"><colgroup><col class="idea-col-check"><col><col class="idea-col-state"></colgroup>${body}</table></div>`:
+    ${counts.all?`<div class="idea-filter-bar"><label><span class="sr-only">${esc(t('판단 종류'))}</span><select data-validity-kind><option value="all">${esc(t('모든 종류'))}</option>${kinds.map(key=>`<option value="${key}"${key===kindFilter?' selected':''}>${esc(t(kindLabel(key)))}</option>`).join('')}</select></label><div class="ai-segments idea-segments" role="group" aria-label="${esc(t('판단 상태'))}">${segment('all','전체')}${segment('pending','검토 필요','pending')}${segment('confirmed','확정','confirmed')}${segment('excluded','제외','excluded')}</div></div>`:''}
+    ${shown.length?`<div class="idea-table-wrap idea-panel"><table aria-label="${esc(t('타당성 판단'))}"><colgroup><col><col class="idea-col-state"></colgroup>${body}</table></div>`:
       `<div class="idea-context-empty${counts.all?' idea-panel':''}"><p>${esc(t(counts.all?'이 상태의 판단이 없어요.':'아직 팀이 기록한 타당성 판단이 없어요.'))}</p>${counts.all?'':`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의에서 시작하기'))} ${icon('next')}</button>`}</div>`}</section>`;
 }
 

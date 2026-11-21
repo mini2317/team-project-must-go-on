@@ -5,7 +5,7 @@
 import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
 import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
-import {submitWork,researchRequests,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
+import {submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {sourceList,sourceMarkdown,checkMarkdown} from './mcp-sources.mjs';
@@ -81,6 +81,10 @@ export async function mcpCall(msg,ctx){
   const {db,token,deps}=ctx,project=async()=>{if(!token.projectId)throw Object.assign(Error('서비스에서 프로젝트를 하나 열면 그 프로젝트의 결정을 읽어요.'),{code:-32001});const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||p.deletedAt||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
     if(!aiAllowed(ctx.own??(await db.doc(`tmgo_private/${token.uid}`).get()).data(),token.projectId))throw Object.assign(Error('이 프로젝트의 내 AI 접근이 꺼져 있어요.'),{code:-32001});
     if(token.grant&&!token.follow&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
+  const seen=async(field,ids)=>{
+    if(ids.length&&await markRequestsSeen(db,token.projectId,token.uid,field,ids)&&deps.live)
+      await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
+  };
   const p=msg.params||{};
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
@@ -113,16 +117,22 @@ export async function mcpCall(msg,ctx){
           return text(JSON.stringify(result));
         }
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
-        if(p.name==='list_deck_requests')return text(JSON.stringify(deckRequests(pr,token.uid),null,1));
+        if(p.name==='list_deck_requests'){
+          const requests=deckRequests(pr,token.uid);
+          await seen('deckRequests',requests.filter(r=>!pr.deckRequests?.[r.id]?.seenAt).map(r=>r.id));
+          return text(JSON.stringify(requests,null,1));
+        }
         if(p.name==='list_research'){
           const requests=researchRequests(pr,token.uid);
           if(!requests.length)return text('[]');
           const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
           const records=snap.docs.map(d=>({id:d.id,...d.data()}));
-          return text(JSON.stringify(requests.map(request=>({...request,instructions:RESEARCH_GUIDE,
+          const result=requests.map(request=>({...request,instructions:RESEARCH_GUIDE,
             context:topicMarkdown(pr,request.topic,records,{research:true})||request.question,
             preparation:records.filter(r=>r.topic===request.topic).slice(0,8).map(r=>({source:'work:'+r.id,title:r.summary}))
-          })),null,1));
+          }));
+          await seen('prepResearch',requests.filter(r=>!r.seenAt).map(r=>r.id));
+          return text(JSON.stringify(result,null,1));
         }
         if(p.name==='submit_research'){
           const agent=token.label||pr.mcpTokens?.[token.follow?'u:'+token.grant:token.grant]?.label;

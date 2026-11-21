@@ -175,7 +175,23 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
 }
 
 export function researchRequests(project,uid){
-  return Object.entries(project.prepResearch||{}).filter(([,r])=>r.uid===uid).map(([id,{topic,question}])=>({id,topic,question}));
+  return Object.entries(project.prepResearch||{}).filter(([,r])=>r.uid===uid).map(([id,{topic,question,seenAt}])=>({id,topic,question,...(seenAt?{seenAt}:{})}));
+}
+
+// Only mark requests included in the tool response, and only for their requester.
+export async function markRequestsSeen(db,projectId,uid,field,ids){
+  const ref=db.doc(`tmgo_projects/${projectId}`);
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();
+    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data();
+    if(!project||project.deletedAt||!project.memberIds?.includes(uid)||!aiAllowed(own,projectId))return false;
+    const requests=project[field]||{},pending=ids.filter(id=>requests[id]?.uid===uid&&!requests[id].seenAt);
+    if(!pending.length)return false;
+    const now=Date.now();
+    const update=Object.fromEntries(pending.map(id=>[`${field}.${id}.seenAt`,now]));
+    tx.update(ref,{...update,workRevision:(project.workRevision||0)+1});
+    return true;
+  });
 }
 
 const sourceUrls=urls=>Array.isArray(urls)&&urls.length<=10&&urls.every(url=>typeof url==='string'&&url.length<=500&&URL.canParse(url)&&/^https?:\/\//i.test(url));
@@ -470,6 +486,7 @@ export async function workView(db,id,project,uid,own={}){
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
+  const pending=deckRequests(project,uid),deck=pending.find(r=>r.kind!=='report'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckRequest:deckRequests(project,uid).find(r=>r.kind!=='report')?.id||null,reportRequest:deckRequests(project,uid).find(r=>r.kind==='report')?.id||null,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

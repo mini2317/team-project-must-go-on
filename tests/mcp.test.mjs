@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {decisions,contextMarkdown,findDecisions,explainDecision} from '../functions/mcp-context.mjs';
 import {isValidityJudgment} from '../functions/project-schema.mjs';
 import {workItems,conflicts,workAction} from '../functions/mcp-work.mjs';
-import {handleMcp} from '../functions/mcp.mjs';
+import {handleMcp,mcpCall} from '../functions/mcp.mjs';
 import {hash} from '../functions/workspace-common.mjs';
 
 const PID='c'.repeat(32);
@@ -450,4 +450,27 @@ test('구현 끝: only the worker (or the owner) marks a work finished, which qu
   const refined=await submitWork(db,PID,'member',{summary:'메뉴 맞추기 다듬기',claims:[{decision:'added:t',relation:'refines',text:'Whisper small로 받아쓴다'}]});
   const c=await workAction('work.done',{projectId:PID,workId:refined.workId,done:true},{db,uid:'member'});
   assert.equal(db.data.get(`tmgo_projects/${PID}`).mapChecks[c.check].nodeId,'added:t','a work that only refined a decision is checked on that decision');
+});
+
+test('only the requester’s writable connection marks research and generated document requests as read',async()=>{
+  const ref=`tmgo_projects/${PID}`;
+  const db=fakeDb({[ref]:{...project(),prepResearch:{
+    r1:{uid:'owner',topic:'pick-solution',question:'우리 해결법은?'},
+    r2:{uid:'member',topic:'pick-solution',question:'다른 사람 요청'}
+  },deckRequests:{
+    d1:{id:'d1',uid:'owner',title:'보고서',outline:'본문',kind:'report'},
+    d2:{id:'d2',uid:'member',title:'다른 사람 발표',outline:'내용'}
+  }}});
+  const call=(name,write=true)=>mcpCall({method:'tools/call',params:{name}},{db,token:{uid:'owner',projectId:PID,write},deps:{}});
+  assert.equal((await call('list_deck_requests',false)).isError,true);
+  assert.equal(db.data.get(ref).deckRequests.d1.seenAt,undefined);
+  for(const [tool,field,id,other] of [['list_research','prepResearch','r1','r2'],['list_deck_requests','deckRequests','d1','d2']]){
+    const response=JSON.parse((await call(tool)).content[0].text);
+    assert.deepEqual(response.map(r=>r.id),[id]);
+    const saved=db.data.get(ref);
+    assert.ok(saved[field][id].seenAt);
+    assert.equal(saved[field][other].seenAt,undefined);
+    await call(tool);
+    assert.equal(db.data.get(ref).workRevision,saved.workRevision);
+  }
 });
