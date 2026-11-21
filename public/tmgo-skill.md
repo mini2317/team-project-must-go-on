@@ -2,7 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다.
 ---
-<!-- tmgo-setup v8 -->
+<!-- tmgo-setup v9 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -58,7 +58,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 설정을 최신으로
 
-이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면, 사용자에게 알리고 허락을 받은 뒤 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로, AGENTS.md의 `tmgo:start`~`tmgo:end` 블록을 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
+Claude Code는 이 스킬을 tmgo 플러그인(마켓플레이스 `tmgo`)으로 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. 플러그인이면 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
 
 ## 맡겨진 자료조사
 
