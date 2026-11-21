@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {decisions,contextMarkdown,findDecisions,explainDecision} from '../functions/mcp-context.mjs';
+import {isValidityJudgment} from '../functions/project-schema.mjs';
 import {workItems,conflicts,workAction} from '../functions/mcp-work.mjs';
 import {handleMcp} from '../functions/mcp.mjs';
 import {hash} from '../functions/workspace-common.mjs';
@@ -410,4 +411,12 @@ test('validity review moves only the selected judgment between confirmed, pendin
  assert.ok(decisions(p).some(d=>d.id==='added:f'));
  p.mapJudgments[id].status='confirmed';
  assert.ok(decisions(p).some(d=>d.id===id));
+});
+
+test('a team rule is not a validity judgment, so a review status never takes it out of 팀 규칙',()=>{
+ const p=project(),id='added:rule';
+ p.mapNodes[id]={role:'rule',content:'PR마다 결정 id를 적는다',from:[],to:[],by:'owner'};
+ p.mapJudgments={[id]:{status:'excluded'}};
+ assert.equal(isValidityJudgment({role:'rule',content:'x'}),false);
+ assert.match(contextMarkdown(p),/## 팀 규칙[^\n]*\n[^#]*PR마다 결정 id를 적는다/);
 });

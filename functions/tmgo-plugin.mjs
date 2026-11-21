@@ -1,0 +1,48 @@
+// Claude Code gets the team setup as plugins (2026-11-21, user: "플러그인으로 바꾸고", wiki/team-setup-distribution.md).
+// One public marketplace on our site lists the tmgo plugin (the MCP server and the team decisions skill, served as a zip
+// because the service repository is private) and every catalog skill or plugin pinned to its commit. A team turns on what
+// its owner picked with enabledPlugins in the repository's .claude/settings.json; the selection itself stays private.
+import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
+
+// The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
+export const SETUP_VERSION='v9',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
+const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
+// Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the
+// manifest. Naming the folder in skills from the repository root is not enough: the repository's skills/ loads too (tried
+// 2026-11-21: docx brought all 19 anthropics/skills skills).
+const ENTRY_MANIFEST=new Set(['anthropics/skills']);
+
+export const isPlugin=p=>['skill','plugins'].includes(p.category);
+
+// The tmgo plugin's files, by path inside the zip.
+export function pluginFiles(skill){
+  return {
+    '.claude-plugin/plugin.json':JSON.stringify({name:'tmgo',version:PLUGIN_VERSION,description:'팀플은 계속되어야 한다: 팀 결정을 읽고 작업을 돌려주는 MCP 서버와 팀 결정 스킬',homepage:ORIGIN_URL},null,2)+'\n',
+    '.mcp.json':JSON.stringify({mcpServers:{tmgo:{type:'http',url:`${ORIGIN_URL}/mcp`}}},null,2)+'\n',
+    'skills/team-decisions/SKILL.md':skill
+  };
+}
+
+export function marketplace(zipSha256){
+  const entry=p=>ENTRY_MANIFEST.has(p.repo)
+    ?{name:p.id,description:p.description,source:{source:'git-subdir',url:`https://github.com/${p.repo}.git`,path:p.path,sha:p.ref},strict:false,skills:['./']}
+    :{name:p.id,description:p.description,source:{source:'github',repo:p.repo,sha:p.ref}};
+  return {name:MARKETPLACE,owner:{name:'팀플은 계속되어야 한다',url:ORIGIN_URL},metadata:{description:'팀플은 계속되어야 한다의 팀 결정 연결과 팀 AI 카탈로그'},
+    plugins:[{name:'tmgo',description:'팀 결정 MCP 서버와 팀 결정 스킬',version:PLUGIN_VERSION,source:{source:'archive',url:PLUGIN_ZIP,sha256:zipSha256}},
+      ...Object.values(TEAM_AI_CATALOG).filter(isPlugin).map(entry)]};
+}
+
+// What get_setup_update tells Claude Code for this project's picks: the settings to merge and the same as commands.
+export function claudeSetup(packages,previous=[]){
+  const picked=packages.filter(isPlugin).map(p=>p.id),dropped=previous.filter(id=>!picked.includes(id)&&isPlugin(TEAM_AI_CATALOG[id]||{}));
+  const scope='--scope project';
+  return {
+    settings:{extraKnownMarketplaces:{[MARKETPLACE]:{source:{source:'url',url:MARKETPLACE_URL}}},
+      enabledPlugins:Object.fromEntries(['tmgo',...picked].map(id=>[`${id}@${MARKETPLACE}`,true]))},
+    commands:[`claude plugin marketplace add ${MARKETPLACE_URL} ${scope}`,`claude plugin marketplace update ${MARKETPLACE}`,
+      ...['tmgo',...picked].map(id=>`claude plugin install ${id}@${MARKETPLACE} ${scope}`),
+      ...dropped.map(id=>`claude plugin uninstall ${id}@${MARKETPLACE} ${scope}`)],
+    other:packages.filter(p=>!isPlugin(p)).map(p=>p.id)
+  };
+}

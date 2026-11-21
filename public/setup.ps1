@@ -1,5 +1,5 @@
 # Team Project Must Go On: set up teammates' AI connection in this folder (the team repository).
-# MCP server tmgo (.mcp.json, project scope), Claude Code skill, AGENTS.md note (added, or its block replaced when older),
+# Claude Code: the tmgo plugin (MCP server and team skill, project .claude/settings.json; .mcp.json and the skill file without the claude command), AGENTS.md note (added, or its block replaced when older),
 # and .gitignore lines for personal settings and secrets (the GITIGNORE list in public/workspace.mjs).
 # No token is written; each person signs in.
 $ErrorActionPreference = 'Stop'
@@ -7,18 +7,25 @@ $base = if ($env:TMGO_BASE) { $env:TMGO_BASE } else { 'https://team-project-must
 $skill = '.claude/skills/team-decisions'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $here = Get-Location
-New-Item -ItemType Directory -Force $skill | Out-Null
-Invoke-WebRequest "$base/tmgo-skill.md" -OutFile "$skill/SKILL.md" -UseBasicParsing
-Write-Host "OK skill: $skill/SKILL.md"
 if (Get-Command claude -ErrorAction SilentlyContinue) {
+  # Claude Code: the tmgo plugin brings the MCP server and the team skill (marketplace tmgo, .claude/settings.json).
   try { claude mcp remove --scope project tmgo *> $null } catch {}
-  claude mcp add --transport http --scope project tmgo "$base/mcp" | Out-Null
-  Write-Host 'OK MCP: tmgo in .mcp.json'
-} elseif (-not (Test-Path .mcp.json)) {
-  [IO.File]::WriteAllText((Join-Path $here '.mcp.json'), "{`n  `"mcpServers`": {`n    `"tmgo`": { `"type`": `"http`", `"url`": `"$base/mcp`" }`n  }`n}`n", $utf8)
-  Write-Host 'OK MCP: created .mcp.json'
-} elseif (-not (Select-String -Quiet -Pattern '"tmgo"' -Path .mcp.json)) {
-  Write-Host "! .mcp.json exists. Add `"tmgo`": {`"type`": `"http`", `"url`": `"$base/mcp`"} under mcpServers."
+  if ((Test-Path "$skill/SKILL.md") -and (Select-String -Quiet -Pattern 'tmgo-setup' -Path "$skill/SKILL.md")) { Remove-Item -Recurse -Force $skill }
+  claude plugin marketplace add "$base/marketplace.json" --scope project *> $null
+  if ($LASTEXITCODE -ne 0) { claude plugin marketplace update tmgo | Out-Null }
+  claude plugin install tmgo@tmgo --scope project *> $null
+  if ($LASTEXITCODE -ne 0) { claude plugin update tmgo@tmgo --scope project | Out-Null }
+  Write-Host 'OK Claude Code: tmgo plugin (.claude/settings.json)'
+} else {
+  New-Item -ItemType Directory -Force $skill | Out-Null
+  Invoke-WebRequest "$base/tmgo-skill.md" -OutFile "$skill/SKILL.md" -UseBasicParsing
+  Write-Host "OK skill: $skill/SKILL.md"
+  if (-not (Test-Path .mcp.json)) {
+    [IO.File]::WriteAllText((Join-Path $here '.mcp.json'), "{`n  `"mcpServers`": {`n    `"tmgo`": { `"type`": `"http`", `"url`": `"$base/mcp`" }`n  }`n}`n", $utf8)
+    Write-Host 'OK MCP: created .mcp.json'
+  } elseif (-not (Select-String -Quiet -Pattern '"tmgo"' -Path .mcp.json)) {
+    Write-Host "! .mcp.json exists. Add `"tmgo`": {`"type`": `"http`", `"url`": `"$base/mcp`"} under mcpServers."
+  }
 }
 
 $tmp = New-TemporaryFile
@@ -45,13 +52,13 @@ if ($missing) {
   Write-Host 'OK .gitignore: personal settings and secrets'
 }
 if ((Get-Command git -ErrorAction SilentlyContinue) -and (git rev-parse --is-inside-work-tree 2>$null)) {
-  foreach ($f in @('AGENTS.md', '.mcp.json', "$skill/SKILL.md")) {
+  foreach ($f in @('AGENTS.md', '.claude/settings.json', '.mcp.json')) {
     git check-ignore -q $f 2>$null
     if ($LASTEXITCODE -eq 0) { Write-Host "! $f is ignored by .gitignore, so teammates will not get it." }
   }
 }
 
 Write-Host ''
-Write-Host 'Next: open claude, allow the tmgo server, then /mcp -> tmgo -> sign in in the browser.'
+Write-Host 'Next: reopen claude, then /mcp -> plugin:tmgo:tmgo -> sign in in the browser.'
 Write-Host 'Then say "팀플 설정을 적용해 줘" to apply the skills and plugins the team picked.'
-Write-Host 'Commit .mcp.json, .claude/skills, AGENTS.md and .gitignore so teammates only need to sign in.'
+Write-Host 'Commit .claude/settings.json, AGENTS.md and .gitignore so teammates only need to trust the folder and sign in.'

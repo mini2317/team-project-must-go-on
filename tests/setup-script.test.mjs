@@ -6,6 +6,22 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SETUP_VERSION} from '../functions/mcp.mjs';
+import {marketplace,claudeSetup,pluginFiles} from '../functions/tmgo-plugin.mjs';
+import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
+
+test('the marketplace pins every catalog skill and plugin, and a single anthropics skill is its own plugin root',()=>{
+  const m=marketplace('a'.repeat(64)),byName=Object.fromEntries(m.plugins.map(p=>[p.name,p]));
+  assert.equal(byName.tmgo.source.source,'archive');assert.equal(byName.tmgo.version,`${SETUP_VERSION.slice(1)}.0.0`);
+  assert.deepEqual(byName.docx.source,{source:'git-subdir',url:'https://github.com/anthropics/skills.git',path:'skills/docx',sha:TEAM_AI_CATALOG.docx.ref});
+  assert.deepEqual(byName.docx.skills,['./'],'naming the folder from the repo root also loads the repo\'s skills/ (19 skills)');
+  assert.deepEqual(byName.ponytail.source,{source:'github',repo:'DietrichGebert/ponytail',sha:TEAM_AI_CATALOG.ponytail.ref});
+  assert.equal(byName.inspector,undefined,'a harness tool is not a plugin');
+  const files=pluginFiles('# skill');assert.equal(JSON.parse(files['.mcp.json']).mcpServers.tmgo.url,'https://team-project-must-go-on.web.app/mcp');
+  const s=claudeSetup([TEAM_AI_CATALOG.docx,TEAM_AI_CATALOG.inspector],['docx','unslop']);
+  assert.deepEqual(Object.keys(s.settings.enabledPlugins),['tmgo@tmgo','docx@tmgo']);
+  assert.ok(s.commands.includes('claude plugin uninstall unslop@tmgo --scope project'));
+  assert.deepEqual(s.other,['inspector']);
+});
 
 const pub=fileURLToPath(new URL('../public',import.meta.url)),script=join(pub,'setup.sh');
 const run=cwd=>execFileSync('sh',[script],{cwd,env:{PATH:'/usr/bin:/bin',TMGO_BASE:`file://${pub}`},encoding:'utf8'});

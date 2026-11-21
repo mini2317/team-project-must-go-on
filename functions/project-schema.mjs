@@ -10,7 +10,8 @@ export const SLOTS=CHAINS.flat(),PROJECT=['problem','audience'],IMPLEMENTATION=S
 const role=n=>n.span?.label||n.role,label=r=>NODE_TYPES.nodes[r]?.label||r;
 const slotted=n=>!['memo','question','future-discussion'].includes(n.kind)&&(role(n)==='solution'||SLOTS.includes(role(n)));
 
-export const VALIDITY_ROLES=['problem','goal','audience','importance','reality','solution','difference','effect','benefit','feasibility','rule','criterion','verification','result','contribution'];
+// 팀 규칙 is not here (2026-11-21): a review status would take it out of get_context's 팀 규칙, which every agent must follow.
+export const VALIDITY_ROLES=['problem','goal','audience','importance','reality','solution','difference','effect','benefit','feasibility','criterion','verification','result','contribution'];
 export const IMPLEMENTATION_ROLES=['issue','feature','mechanism','technology','technologyReason','data','dataPlan','screen','flow'];
 export const JUDGMENT_STATUS={confirmed:'확정',pending:'검토 필요',excluded:'제외'};
 export const isValidityJudgment=n=>!n.temporary&&!n.removed&&!['memo','question','draft'].includes(n.kind)&&VALIDITY_ROLES.includes(role(n))&&!!n.content?.trim();

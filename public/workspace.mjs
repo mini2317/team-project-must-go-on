@@ -694,24 +694,25 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       </form>`}
     </div>`;
     const serverAddress=copyCommand(MCP_URL,'주소 복사');
-    const addClaude=`claude mcp add --transport http --scope project tmgo ${MCP_URL}`;
+    // Claude Code connects through the tmgo plugin from our marketplace (functions/tmgo-plugin.mjs): the server and the team skill in one.
+    const addClaude=[`claude plugin marketplace add ${SETUP}/marketplace.json --scope project`,'claude plugin install tmgo@tmgo --scope project'].join('\n');
     const addCodex=`codex mcp add tmgo --url ${MCP_URL}`;
     const antigravityJson=JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2);
     const promptIntro=t('이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.');
     // A repository gets the whole team setup, not only the server (2026-11-21, user: "안내도 단순 MCP가 아니라 좀 바꿔보고",
     // "문제 될 법한 거 .gitignore에 박도록"): the AGENTS.md block replaced when older, personal and secret files kept out of
     // Git, and the team's catalog applied through get_setup_update once signed in. The same list is in setup.sh and setup.ps1.
-    const repoIntro=t('이 팀 저장소를 팀플은 계속되어야 한다에 맞게 세팅해 줘. MCP 서버 tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
+    const repoIntro=t('이 팀 저장소를 팀플은 계속되어야 한다에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
     const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
-    const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md, .mcp.json, .claude/skills를 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
+    const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
     const teamStep=t('다시 연 뒤 내가 “팀플 설정을 적용해 줘”라고 하면 tmgo의 get_setup_update로 팀이 고른 스킬과 플러그인을 적용하고, 모두 적용했을 때만 complete_setup_update를 보낸다고 알려 줘. 설치에 내 승인이 필요하면 먼저 물어봐 줘.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
     const browserStep=t('로그인 화면에서 내가 프로젝트를 고를 수 있게 다음 단계를 알려 줘. 토큰은 채팅이나 파일에 넣지 마.');
     const prompts={
-      claude:[repoIntro,t('팀 저장소에서 다음 명령으로 등록해 줘. 이미 tmgo가 있으면 주소를 확인하고 다른 주소는 덮어쓰지 마.'),addClaude,
-        t('아래 주소의 파일을 .claude/skills/team-decisions/SKILL.md에 저장해 줘. 이미 있으면 맨 위 tmgo-setup 버전을 비교해 더 낮을 때만 바꿔 줘.'),`${SETUP}/tmgo-skill.md`,
+      claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
+        t('예전 방식으로 넣은 .mcp.json의 tmgo 항목과 맨 위에 tmgo-setup 표시가 있는 .claude/skills/team-decisions는 플러그인과 겹치니 지워 줘. 다른 내용은 건드리지 마.'),
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('Claude Code를 다시 열어 tmgo 서버를 허용하고 /mcp에서 tmgo를 인증하도록 안내해 줘.'),browserStep,teamStep],
+        t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하도록 안내해 줘.'),browserStep,teamStep],
       codex:[repoIntro,t('이 Codex와 같은 컴퓨터에서 CLI를 실행할 수 있으면 다음 명령으로 등록해 줘. 먼저 codex mcp list로 확인하고 기존 tmgo 설정은 덮어쓰지 마.'),addCodex,
         t('CLI를 실행할 수 없으면 Settings → MCP servers → Add server에서 tmgo를 Streamable HTTP로 추가하는 방법을 알려 줘.'),
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
@@ -722,7 +723,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep]
     };
     const manual={
-      claude:`<p class="ai-guide-text">${t('서버, 팀 결정 스킬, AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}`,
+      claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(addClaude)}`,
       codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 눌러 프로젝트를 선택하세요.')}</li></ol>${serverAddress}<p class="ai-setup-os">Codex CLI</p>${copyCommand(addCodex)}${copyCommand('codex mcp login tmgo')}`,
       antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
       other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`

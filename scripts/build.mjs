@@ -5,6 +5,8 @@ import {mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {loadFirebaseConfig} from './firebase-config.mjs';
 import {build as bundle} from 'esbuild';
+import {execFileSync} from 'node:child_process';
+import {pluginFiles,marketplace} from '../functions/tmgo-plugin.mjs';
 export const assets=['team-ai-catalog.mjs','codex-mark.png','antigravity-mark.svg','inspector-mark.svg','promptfoo-mark.svg','spec-kit-mark.webp','ponytail-mark.png','setup.sh','setup.ps1','tmgo-skill.md','tmgo-agents.md','tmgo-pr-check.yml','tmgo-rules-sync.yml','tmgo-issue-topic.yml','solution-table.mjs','solution-table.css','idea-context.mjs','anonymize.mjs','meetmap-view.mjs','coach-marks.mjs','discussion-workspace.mjs','discussion-results.mjs','editor-kit.mjs','editor.LICENSE.txt','node-preview.mjs','document-writer.mjs','notion.mjs','index.html','review-guide.mjs','privacy.html','terms.html','app.js','style.css','account.mjs','workspace.mjs','project-schema.mjs','project-data.mjs','document-prompt.mjs','outline-markdown.mjs','method-preparation.mjs','meeting-workbench.mjs','map-markdown.mjs','nodify-view.mjs','nodify-map.mjs','slide-composer.mjs','shared-preparation.mjs','draft-merge.mjs','problem-choice.mjs','live-project.mjs','live-slides.mjs','outline-merge.mjs','workspace-graph.mjs','first-session.mjs','spans.mjs','preparation-form.mjs','evidence.mjs','evidence-types.mjs','slide-kinds.mjs','image-editor.mjs','reorder.mjs','meeting.mjs','history.mjs','markdown-preview.mjs','marked.mjs','marked.LICENSE.txt','schedule-import.mjs','pdf.mjs','pdf.worker.mjs','pdf.LICENSE.txt','agenda-deck.mjs','presentation-questions.mjs','weight-triangle.mjs','qa-document.mjs','meeting-notes.mjs','content-translation.mjs','goal-planner.mjs','route-planner.mjs','route-plan.mjs','goal-planning.mjs','dagre.mjs','dagre.LICENSE.txt','qrcode.mjs','locale.mjs','project-types.mjs','preparation-graph.mjs','agendas.mjs','relation-reviews.mjs','mindmap-method.mjs','workbench-ops.mjs','graph-rules.mjs','schedule.mjs','firebase-config.mjs','firebase-app.js','firebase-auth.js','firebase-functions.js','firebase-storage.js','firebase-database.js'];
 const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','ja'].map(async lang=>[lang,JSON.parse(await readFile(`public/locales/${lang}.json`,'utf8'))])));
 const emulators=!process.argv.includes('--production')&&process.env.FIREBASE_EMULATORS==='1';
@@ -46,4 +48,10 @@ for(const [index,file] of assets.entries()){
   await writeFile(`dist/${file}`,source);
 }
 await writeFile('dist/.nojekyll','');
+// The tmgo plugin as a zip and the marketplace that lists it with the catalog plugins (functions/tmgo-plugin.mjs).
+const stage='dist/plugins/tmgo';
+for(const [path,text] of Object.entries(pluginFiles(await readFile('public/tmgo-skill.md','utf8')))){await mkdir(`${stage}/${path}`.replace(/\/[^/]+$/,''),{recursive:true});await writeFile(`${stage}/${path}`,text);}
+execFileSync('zip',['-q','-X','-r','../tmgo.zip','.'],{cwd:stage});
+await rm(stage,{recursive:true});
+await writeFile('dist/marketplace.json',JSON.stringify(marketplace(createHash('sha256').update(await readFile('dist/plugins/tmgo.zip')).digest('hex')),null,2)+'\n');
 console.log(`정적 앱 빌드 완료: dist/ / Firebase 로그인 ${config?'설정됨':'미설정'}`);
