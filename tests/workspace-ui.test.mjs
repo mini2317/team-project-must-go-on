@@ -51,6 +51,27 @@ test('slides show roles and related problems, keep references, and save addition
  await click({slideNode:'s'});assert.equal(value.sections.length,0);assert.deepEqual(remembered.at(-1).sections[0].nodeIds,['s']);assert.match(root.innerHTML,/slide-node[\s\S]*비교 기준을 공유한다/);
  await click({slideNode:'p'});await click({composerMode:'report'});for(const fn of handlers.input||[])fn({target:{dataset:{sectionTitle:'0'},value:'정리한 논리',hasAttribute:()=>false}});assert.match(root.innerHTML,/data-composer-mode="report" aria-pressed="true"/);assert.match(root.innerHTML,/data-composer-mode="markdown"/);assert.match(preview.value,/정리한 논리/);await click({slideRemoveNode:'s'});await controller.flush();assert.deepEqual(saved[0].value.sections[0].nodeIds,['p']);assert.equal(saved[0].expectedRevision,4);assert.deepEqual(Object.keys(saved[0].value.sections[0]).sort(),['id','nodeIds','title']);assert.equal(remembered.at(-1),null);
 });
+test('PPT and report requests save the chosen format and presentation settings before sending',async()=>{
+ const handlers={},saved=[],sent=[],value={revision:4,sections:[{id:'section:a',title:'발표 흐름',nodeIds:[]}]};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const controller=mountProjectData(root,{...ui,kind:'outline',value,graph:{nodes:[],edges:[]},
+  outlineMode:'ppt',aiCanSend:true,saveBrief:async input=>{saved.push(input);return {revision:input.revision+1,[input.kind]:input.brief};},requestDeck:async input=>sent.push(input)});
+ const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
+ const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
+ assert.match(root.innerHTML,/받을 파일 형식[\s\S]*PPTX[\s\S]*PDF/);
+ assert.match(root.innerHTML,/발표 시간\(분\)/);
+ input('format','pdf');input('minutes','12');input('slideMin','6');input('slideMax','8');input('notes','',true);
+ await click(['data-deck-request']);
+ assert.deepEqual(saved[0],{kind:'ppt',revision:0,brief:{format:'pdf',minutes:12,slides:{min:6,max:8},notes:true}});
+ assert.equal(sent[0].briefRevision,1);
+ await click([],{composerMode:'report'});
+ assert.match(root.innerHTML,/보고서 양식과 작성 조건/);assert.match(root.innerHTML,/>HWPX<\/option>/);
+ assert.doesNotMatch(root.innerHTML,/발표 시간\(분\)/);
+ input('format','hwpx');await click(['data-deck-request']);
+ assert.equal(saved[1].brief.format,'hwpx');
+ assert.equal(sent[1].kind,'report');assert.equal(sent[1].briefRevision,2);
+ controller.dispose();
+});
 test('text-only and attached evidence stays visibly separated from the claim and source previews preserve metadata safely',()=>{
  const material={text:'설문 요약',blocks:[{kind:'file',file:{name:'survey.pdf',path:'projects/p/f.pdf'}},{kind:'quote',quote:'비교하기 어렵다',source:'참여자 인터뷰'}]},node={id:'p',content:'문제',evidence:[{id:'source',material},{id:'text',material:{text:'현장에서 관찰한 내용',blocks:[]}}]};
  const rendered=renderNodeAssets(node,ui);assert.match(rendered,/node-supports[\s\S]*관련 자료[\s\S]*설문 요약[\s\S]*survey.pdf[\s\S]*현장에서 관찰한 내용/);assert.doesNotMatch(rendered,/<button|<a/);

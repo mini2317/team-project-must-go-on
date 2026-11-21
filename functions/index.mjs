@@ -25,6 +25,7 @@ import {recommendMemo} from './memo-suggestions.mjs';
 import {onCall,onRequest,HttpsError} from 'firebase-functions/v2/https';
 import {handleNotion,handleNotionCallback} from './notion.mjs';
 import {handleWorkspace} from './workspace.mjs';
+import {readTemplate} from './templates.mjs';
 import {handleNodify,nodifyDeps} from './nodify-handler.mjs';
 
 initializeApp();
@@ -44,6 +45,15 @@ const memoHandler=request=>{
 };
 export const memoSuggestions=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},memoHandler);
 export const memoSuggestionsPreview=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},memoHandler);
+
+// 양식 읽기 (functions/templates.mjs): kordoc loads only in this function, with room for larger files.
+export const templates=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'1GiB',timeoutSeconds:120},request=>{
+  const uid=request.auth?.uid;if(!uid)throw new HttpsError('unauthenticated','Google 로그인이 필요합니다.');
+  const {action,input,expectedUid}=request.data||{};
+  if(action!=='templates.read')throw new HttpsError('invalid-argument','지원하지 않는 요청입니다.');
+  if(expectedUid!==uid)throw new HttpsError('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
+  return readTemplate({db:getFirestore(),bucket:getStorage().bucket(),uid,input});
+});
 
 // Notion (D208): separate functions so the workspace function never holds Notion credentials. Both secrets must be set
 // (firebase functions:secrets:set NOTION_CLIENT_ID / NOTION_CLIENT_SECRET) before these deploy.

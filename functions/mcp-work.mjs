@@ -11,8 +11,9 @@ import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
+import {briefInput,briefSnapshot} from './deck-brief.mjs';
 
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','work.assign','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -48,7 +49,7 @@ export async function completeSetupUpdate(db,projectId,uid,version){
 }
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
-export const deckRequests=(project,uid)=>Object.values(project.deckRequests||{}).filter(r=>r.uid===uid).map(({id,title,outline,kind})=>({id,title,outline,...(kind==='report'?{kind}:{})}));
+export const deckRequests=(project,uid)=>Object.values(project.deckRequests||{}).filter(r=>r.uid===uid).map(({id,title,outline,kind,brief})=>({id,title,outline,...(kind==='report'?{kind}:{}),...(brief?{brief}:{})}));
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -313,9 +314,11 @@ export async function workAction(action,input,{db,uid}){
       if(!['ppt','report'].includes(kind))error('invalid-argument','문서 종류를 확인해 주세요.');
       const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&(r.kind||'ppt')===kind);
       if(previous)return {id:previous.id};
+      if(input.briefRevision!==undefined&&input.briefRevision!==(project.deckBrief?.revision||0))error('failed-precondition','팀원이 요청 조건을 바꿨어요. 최신 조건을 불러와 다시 확인해 주세요.');
       if(Object.keys(current).length>=12||Object.values(current).reduce((n,r)=>n+Buffer.byteLength(r.outline),Buffer.byteLength(input.outline))>192*1024)error('resource-exhausted','기존 발표 요청의 결과를 받은 뒤 다시 요청해 주세요.');
       const id=randomBytes(12).toString('hex');
-      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,createdAt:Date.now()}});
+      const brief=briefSnapshot(kind,project.deckBrief);
+      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,...(brief?{brief}:{}),createdAt:Date.now()}});
       return {id};
     });
   }
@@ -445,6 +448,18 @@ export async function workAction(action,input,{db,uid}){
       tx.update(wref,{done});
       tx.update(ref,{...(issue?{mapRebuttals:rebuttals,agendaPlan:{...plan,revision:plan.revision+1,choices}}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.done',workId:input.workId,summary:String(work.summary||'').slice(0,120)})});
       return {done,issue};
+    });
+  }
+  // 발표 조건 (functions/deck-brief.mjs): any member sets the team's brief for a kind; a revision guards two people editing.
+  if(action==='decks.brief'){
+    const kind=input.kind;
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      const saved=project.deckBrief||{};
+      if(input.revision!==(saved.revision||0))error('failed-precondition','다른 팀원이 발표 조건을 바꿨어요. 새로고침한 뒤 다시 저장해 주세요.');
+      const now=Date.now(),deckBrief={...saved,[kind]:briefInput(kind,input.brief,saved[kind],ref.id),revision:(saved.revision||0)+1,updatedBy:uid,updatedAt:now};
+      tx.update(ref,{deckBrief,workRevision:(project.workRevision||0)+1,updatedAt:now});
+      return {deckBrief};
     });
   }
   if(action==='work.decide'){
