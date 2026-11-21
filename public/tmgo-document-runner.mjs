@@ -40,7 +40,8 @@ async function authorize(origin,provider){
     const url=new URL(req.url,'http://127.0.0.1');
     if(url.pathname!=='/tmgo' || url.searchParams.get('state')!==state){res.writeHead(404).end();return;}
     const approved=url.searchParams.get('code');
-    res.writeHead(200,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}).end(approved?'팀플 문서 자동 실행을 연결했어요. 이 창을 닫으세요.':'연결이 취소됐어요.');
+    // The approval tab closes itself, or goes back to the project, instead of leaving a page that asks to be closed.
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}).end(`<!doctype html><meta charset="utf-8"><title>팀플</title><body style="font:16px system-ui;padding:40px"><p>${approved?'문서 자동 실행을 연결했어요.':'연결이 취소됐어요.'}</p><script>window.close();setTimeout(()=>location.replace(${JSON.stringify(origin)}),400)</script></body>`);
     finish(approved);
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));

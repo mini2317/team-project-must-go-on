@@ -2976,5 +2976,15 @@
   "만든 문서를 올리고 있어요": "Uploading the document",
   "방금 시작": "just started",
   "{n}분째": "{n} min",
-  "오래 걸리고 있어요. 실행기 창을 확인해 주세요.": "This is taking long. Check the runner window."
+  "오래 걸리고 있어요. 실행기 창을 확인해 주세요.": "This is taking long. Check the runner window.",
+  "요청 보냄": "Request sent",
+  "실행기가 가져감": "Runner picked it up",
+  "요청과 팀 결정 읽기": "Reading the request and decisions",
+  "문서 만들기": "Making the document",
+  "자료실에 올리기": "Uploading to Materials",
+  "‘{name}’의 문서 요청을 이 컴퓨터의 AI가 만들어요.": "The AI on this computer makes document requests for ‘{name}’.",
+  "새 결과물 {n}개": "{n} new results",
+  "팀원 AI가 만든 발표 자료와 보고서예요.": "Slides and reports your teammates' AI made.",
+  "이 개요로 만든 결과물 {n}개": "{n} results made from this outline",
+  "결과물에서 보기": "View in Results"
 }
