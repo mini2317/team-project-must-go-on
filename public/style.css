@@ -3567,3 +3567,34 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .idea-judgment-text .ProseMirror{min-height:0!important;font-size:15.5px;line-height:1.6}
 .idea-judgment-text .ProseMirror p{margin:0}
 .idea-judgment-text .writing-handles{left:2px}
+/* 문서 실행 타임라인 (2026-11-22): 작업 목록처럼 단계마다 완료·진행·대기를 보인다. */
+.run-timeline{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.run-timeline li{display:flex;align-items:center;gap:9px;font-size:14px;color:#8a94a6}
+.run-timeline li>span{width:16px;height:16px;border-radius:50%;border:1.5px solid #c5ccd8;flex:none;position:relative}
+.run-timeline li.is-done{color:#35415a}.run-timeline li.is-done>span{background:#1d7a4d;border-color:#1d7a4d}
+.run-timeline li.is-done>span::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.run-timeline li.is-active{color:#1d2433;font-weight:600}.run-timeline li.is-active>span{border-color:#4356c9;border-top-color:transparent;animation:run-spin 1s linear infinite}
+.run-timeline li.is-failed{color:#b42318;font-weight:600}.run-timeline li.is-failed>span{background:#b42318;border-color:#b42318}
+.run-timeline small{font-weight:400;color:#5f6b80}
+@keyframes run-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.run-timeline li.is-active>span{animation:none}}
+/* 결과물 미리보기 (2026-11-22): PDF를 서비스 안에서 연다. */
+.deck-preview-dialog{display:grid;grid-template-rows:auto 1fr;width:min(1100px,92vw);height:86vh;gap:10px}
+.deck-preview-dialog header{display:flex;justify-content:space-between;align-items:center}.deck-preview-dialog h2{margin:0;font-size:17px}
+.deck-preview-dialog iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+.results-page .data-page-heading p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.mcp-runner-project{margin:0 0 14px;font-size:15px;line-height:1.6}
+/* 개요의 요청 화면 정리 (2026-11-22, user: "디자인들이 지금 너무 너저분하다"): Linear처럼 한 열, 같은 간격, 묶음마다 가는 선.
+   아이콘 칸과 오른쪽 열을 없애고, 결과물은 결과물 탭으로 보낸다. */
+.ppt-request{grid-template-columns:minmax(0,1fr);max-width:780px;padding:28px 28px 24px}
+.ppt-request-icon{display:none}
+.ppt-request h3{font-size:18px}
+.deck-brief-columns{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:18px!important}
+.deck-brief-columns>*{border:0!important;padding:0!important;margin:0!important}
+.deck-brief-columns>*+*{border-top:1px solid var(--line)!important;padding-top:18px!important}
+.deck-brief label>span,.deck-brief legend,.deck-brief h4{font-size:13px;font-weight:600;color:#4c5870}
+.deck-brief input:not([type=checkbox]),.deck-brief select,.deck-brief textarea{font-size:15px;border-radius:7px}
+.ppt-request-actions{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
+.ppt-request-actions .ai-request-status{flex:1}
+.deck-results-link{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;color:#35415a}
+.deck-results-link .icon{width:16px;height:16px;color:#5f6b80}.deck-results-link button{margin-left:auto}

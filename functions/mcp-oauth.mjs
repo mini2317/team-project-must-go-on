@@ -54,7 +54,10 @@ export async function oauthAction(action,input,{db,uid}){
   const rid=typeof input?.requestId==='string'&&/^[a-f\d]{32}$/.test(input.requestId)?input.requestId:error('invalid-argument','연결 요청을 확인해 주세요.');
   const reqRef=db.doc(`tmgo_mcp_requests/${rid}`),req=(await reqRef.get()).data();
   if(!req||Date.now()-req.createdAt>TEN_MINUTES)error('not-found','연결 요청이 없거나 시간이 지났어요. AI 쪽에서 다시 연결해 주세요.');
-  if(action==='mcp.request')return {client:req.name,redirectHost:new URL(req.redirectUri).host||new URL(req.redirectUri).protocol,write:req.write,...(req.runner?{runner:req.runner}:{})};
+  // A runner works for the project the person last opened, so the approval page names it instead of asking (2026-11-22,
+  // user: "연결할 때 프로젝트 선택하는 게 왜 필요함?").
+  if(action==='mcp.request'){const active=req.runner?(await db.doc(`tmgo_private/${uid}`).get()).data()?.activeProject||null:null;
+    return {client:req.name,redirectHost:new URL(req.redirectUri).host||new URL(req.redirectUri).protocol,write:req.write,...(req.runner?{runner:req.runner,...(active?{activeProject:active}:{})}:{})};}
   if(req.runner&&!input.deny&&(input.projectId==='follow'||!input.write))error('invalid-argument','자동 실행에는 프로젝트와 결과 제출 권한을 선택해 주세요.');
   await reqRef.delete();
   if(input.deny)return {redirect:back(req.redirectUri,{error:'access_denied',state:req.state,iss:ORIGIN})};

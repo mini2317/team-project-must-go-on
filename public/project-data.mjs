@@ -11,7 +11,7 @@ import {mountScheduleImport} from './schedule-import.mjs';
 import {pickNotionPage} from './notion.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 
-export function mountProjectData(root,{decks={},deckBrief,deckFiles,saveBrief,readTemplate,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,loadDecks,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,outlineMode,rememberOutlineMode,members=[],materialSection,rememberMaterialSection=()=>{},projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],raw=[],select=null,graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
+export function mountProjectData(root,{decks={},deckBrief,deckFiles,saveBrief,readTemplate,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,loadDecks,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,outlineMode,rememberOutlineMode,members=[],materialSection,resultsOnly=false,rememberMaterialSection=()=>{},projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],raw=[],select=null,graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
  if(kind==='outline')return mountSlideComposer(root,{decks,deckBrief,deckFiles,saveBrief,readTemplate,upload,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,aiCanSend,deckPending,reportPending,deckSeen,reportSeen,requestDeck,outlineMode,rememberOutlineMode,members,value,cached,graph,sources,questions,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
  let draft=structuredClone(cached||initial(value)),dirty=!!cached,busy=false,error='',editing=null,selectedSource=select||sources[0]?.id,query='',filter='all',section=materialSection||(select?.startsWith('raw:meeting:')?'meeting':select?.startsWith('raw:work:')?'work':'team'),scheduleEditor=null,disposed=false;
@@ -42,7 +42,7 @@ export function mountProjectData(root,{decks={},deckBrief,deckFiles,saveBrief,re
    const tabs=workspaceTabs(SECTIONS.map(([id,title,test])=>({id,title:t(title),symbol:symbols[id],...(id==='results'?{}:{count:all.filter(test).length})})),section,{esc,icon,label:t('자료 묶음'),attribute:'data-source-section',panel:'source-panel'});
    if(section==='results'){
     const items=archive.loaded?archive.items:decks;
-    root.innerHTML=`<section class="source-library"><header class="data-page-heading"><h2>${t('자료실')}</h2></header>${tabs}
+    root.innerHTML=`<section class="source-library${resultsOnly?' results-page':''}"><header class="data-page-heading"><h2>${t(resultsOnly?'결과물':'자료실')}</h2>${resultsOnly?`<p>${t('팀원 AI가 만든 발표 자료와 보고서예요.')}</p>`:''}</header>${resultsOnly?'':tabs}
      <section id="source-panel" role="tabpanel" aria-labelledby="source-panel-results" class="deck-list library-results">
       <p class="workspace-status" data-deck-canva-status role="status" hidden></p>
       ${deckResultCards(items,{members,t,esc,icon})}
