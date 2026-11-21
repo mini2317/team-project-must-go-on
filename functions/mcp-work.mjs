@@ -52,12 +52,15 @@ export async function completeSetupUpdate(db,projectId,uid,version){
 }
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
-export const deckRequests=(project,uid,recipient,runner=false)=>Object.values(project.deckRequests||{})
- .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now()):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
- .map(({id,title,outline,kind,brief,execution,outlineId})=>({id,title,outline,...(outlineId?{outlineId}:{}),...(kind==='report'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{})}));
+// A runner names the kinds it takes (record, fix: ai-jobs.mjs); an older runner that names none takes documents only.
+export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','report'])=>Object.values(project.deckRequests||{})
+ .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
+ .map(({id,title,outline,kind,brief,execution,outlineId,runId,issue})=>({id,title,outline,...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
+// A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
+export const jobView=({id,outlineId,kind,seenAt,run,runner,failure,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{})}:{}),automatic:!!runner,failure:failure||null,...(kind==='fix'?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','uploading'];
-export async function documentRun(db,token,{request,run,failure,stage},action){
+export async function documentRun(db,token,{request,run,failure,stage,detail},action){
   if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
@@ -70,7 +73,7 @@ export async function documentRun(db,token,{request,run,failure,stage},action){
     if((action==='fail'||action==='progress')&&(!job.run||job.run.id!==run))return null;
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
-    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:now,until:Math.max(job.run.until,now+5*60000)}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed'};
+    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:now,until:Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed'};
     tx.update(ref,{[`deckRequests.${request}`]:next,workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;
   });
@@ -171,7 +174,7 @@ export async function attachmentsFor(input,{projectId,uid,workId,bucket}){
   return out;
 }
 
-export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null}={}){
+export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null,allowEmpty=false}={}){
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
@@ -184,7 +187,7 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!evidenceOnly&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
+  if(!evidenceOnly&&!allowEmpty&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
@@ -580,7 +583,7 @@ export async function workAction(action,input,{db,uid}){
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
 const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,...(t.runner?{runner:t.runner}:{}),follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
 
-function mineConnections(project,uid,own={}){
+export function mineConnections(project,uid,own={}){
   return [...Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow),
     ...Object.entries(own?.mcpTokens||{}).map(([id,t])=>['u:'+id,t])].map(([id,t])=>connection(id,t));
 }
@@ -593,7 +596,7 @@ export async function workView(db,id,project,uid,own={}){
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
-  const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>r.kind!=='report'),report=pending.find(r=>r.kind==='report');
+  const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(({id,outlineId,kind,seenAt,run,runner,failure})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null}:{}),automatic:!!runner,failure:failure||null})),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

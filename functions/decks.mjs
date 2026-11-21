@@ -19,6 +19,7 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient,runner
     joined(project,uid);
     if(request!=null&&(typeof request!=='string'||!/^[a-f0-9]{24}$/.test(request)||project.deckRequests?.[request]?.uid!==uid))error('failed-precondition','내 발표 자료 요청을 확인해 주세요.');
     const job=project.deckRequests?.[request],assigned=job?.recipient;
+    if(['record','fix'].includes(job?.kind))error('failed-precondition','문서 요청이 아니에요.');
     if(runner&&!job?.runner)error('permission-denied','자동 실행 요청을 확인해 주세요.');
     if(job?.runner&&(!job.run||job.run.id!==input.run||job.run.until<=Date.now()))error('failed-precondition','실행 중인 자동 요청을 다시 확인해 주세요.');
     if(assigned&&assigned!==recipient)error('permission-denied','이 요청에 선택한 AI 연결에서 결과를 올려 주세요.');

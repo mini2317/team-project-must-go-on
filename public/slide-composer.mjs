@@ -1,12 +1,13 @@
 import {DOCUMENT_MODELS,documentProvider} from '../functions/document-models.mjs';
 // The run as a timeline, like a task list (2026-11-22, user: "작업같은 건 너가 하는 것처럼 타임차트로 보여주면 좋을 거 같은데"):
 // sent → picked up → reading → writing (minutes) → uploading; the current step turns, failure marks the step it stopped at.
-export function runTimeline(job,t,now=Date.now()){
+// labels: the same steps under other names (회의록 정리, 이슈 고치기: functions/ai-jobs.mjs); detail: what the runner runs.
+export function runTimeline(job,t,now=Date.now(),labels={}){
   const order=['sent','claimed','reading','writing','uploading'],at=job.failure?Math.max(1,order.indexOf(job.stage||'writing')):job.running?order.indexOf(job.stage||'writing'):job.seen?1:0;
   const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
-  const label={sent:'요청 보냄',claimed:'실행기가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기'};
+  const label={sent:'요청 보냄',claimed:'실행기가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels};
   return `<ol class="run-timeline">${order.map((k,i)=>{const state=i<at||(i===at&&k==='sent')?'done':i===at?(job.failure?'failed':'active'):'todo';
-    return `<li class="is-${state}"><span aria-hidden="true"></span>${t(label[k])}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}</li>`;}).join('')}</ol>`;
+    return `<li class="is-${state}"><span aria-hidden="true"></span>${t(label[k])}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}</li>`;}).join('')}</ol>${job.detail?`<p class="run-detail">${String(job.detail).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])}</p>`:''}`;
 }
 // Where a running document is (2026-11-22, user: "어디까지 했는지 못 보나?"): the runner's stage and how long ago it began.
 export function runningStatus(job,t,now=Date.now()){
