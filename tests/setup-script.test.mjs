@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SETUP_VERSION} from '../functions/mcp.mjs';
-import {marketplace,claudeSetup,pluginFiles} from '../functions/tmgo-plugin.mjs';
+import {marketplace,claudeSetup,pluginFiles,codexPluginFiles} from '../functions/tmgo-plugin.mjs';
 import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
 
 test('the marketplace pins every catalog skill and plugin, and a single anthropics skill is its own plugin root',()=>{
@@ -21,6 +21,17 @@ test('the marketplace pins every catalog skill and plugin, and a single anthropi
   assert.deepEqual(Object.keys(s.settings.enabledPlugins),['tmgo@tmgo','docx@tmgo']);
   assert.ok(s.commands.includes('claude plugin uninstall unslop@tmgo --scope project'));
   assert.deepEqual(s.other,['inspector']);
+});
+
+test('the Codex marketplace resolves the packaged skill and MCP from the installed plugin root',()=>{
+  const files=codexPluginFiles('# skill');
+  const catalog=JSON.parse(files['.agents/plugins/marketplace.json']);
+  assert.equal(catalog.name,'tmgo-codex');
+  const [entry]=catalog.plugins,root=entry.source.path.slice(2);
+  const plugin=JSON.parse(files[root+'/.codex-plugin/plugin.json']);
+  assert.equal(plugin.name,entry.name);
+  assert.equal(files[root+'/'+plugin.skills.slice(2)+'team-decisions/SKILL.md'],'# skill');
+  assert.equal(files[root+'/'+plugin.mcpServers.slice(2)],pluginFiles('# skill')['.mcp.json']);
 });
 
 const pub=fileURLToPath(new URL('../public',import.meta.url)),script=join(pub,'setup.sh');

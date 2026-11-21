@@ -2956,6 +2956,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-settings.is-single{display:block;max-width:760px;padding:20px 22px}
 .ai-client-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
 .ai-client-settings.is-single .ai-setup-actions{margin:0}
+.ai-client-settings.is-single .ai-setup-actions .button-link{padding:8px 14px;min-height:42px;color:#25304a}
+.ai-client-settings.is-single .ai-setup-actions .button-link:hover{background:#f3f5fa}
 .ai-client-settings.is-single details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .ai-client-settings.is-single details>summary{cursor:pointer;font-size:14px;color:#4c5870}
 .ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
