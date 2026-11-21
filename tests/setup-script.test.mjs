@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {SETUP_VERSION} from '../functions/mcp.mjs';
+
+const pub=fileURLToPath(new URL('../public',import.meta.url)),script=join(pub,'setup.sh');
+const run=cwd=>execFileSync('sh',[script],{cwd,env:{PATH:'/usr/bin:/bin',TMGO_BASE:`file://${pub}`},encoding:'utf8'});
+
+test('setup.sh replaces an older tmgo block, keeps the rest, and adds the .gitignore lines once',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tmgo-setup-'));
+  await writeFile(join(dir,'AGENTS.md'),'# 우리 규칙\n\n<!-- tmgo:start v6 -->\n옛 안내\n<!-- tmgo:end -->\n\n<!-- tmgo:team:start x -->\n팀 설정\n<!-- tmgo:team:end -->\n\n끝 문단\n');
+  await writeFile(join(dir,'.gitignore'),'node_modules\n.env\n');
+  run(dir);run(dir);
+  const agents=await readFile(join(dir,'AGENTS.md'),'utf8'),ignore=await readFile(join(dir,'.gitignore'),'utf8');
+  assert.match(agents,new RegExp(`<!-- tmgo:start ${SETUP_VERSION} -->`));
+  assert.doesNotMatch(agents,/옛 안내|tmgo:start v6/);
+  assert.equal(agents.match(/<!-- tmgo:start/g).length,1);
+  assert.match(agents,/^# 우리 규칙[\s\S]*팀 설정[\s\S]*끝 문단\n$/,'outside the block stays, the team block too');
+  for(const line of ['.claude/settings.local.json','CLAUDE.local.md','.env','.env.*','!.env.example'])assert.equal(ignore.split('\n').filter(l=>l===line).length,1,line);
+  assert.match(await readFile(join(dir,'.claude/skills/team-decisions/SKILL.md'),'utf8'),new RegExp(`tmgo-setup ${SETUP_VERSION}`));
+  assert.match(await readFile(join(dir,'.mcp.json'),'utf8'),/"tmgo"/);
+});

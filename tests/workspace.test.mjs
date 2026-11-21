@@ -1805,6 +1805,7 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  assert.match(html,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>\s*<p/,'manual setup is folded away for a tool that signs in');assert.doesNotMatch(html,/ai-setup-steps/);
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);
  assert.match(html,/class="ai-prompt"><pre>[^<]*claude mcp add --transport http --scope project tmgo https:\/\/team-project-must-go-on.web.app\/mcp/);
+ assert.match(html,/class="ai-prompt"><pre>[^<]*버전이 더 낮을 때만[^<]*\.claude\/settings\.local\.json\n[^<]*팀플 설정을 적용해 줘/,'the prompt sets up the whole repository, not only the server');
  assert.match(html,/<img class="ai-tool-mark" src="\.\/codex-mark\.png" alt=""/);
  assert.match(html,/<img class="ai-tool-mark" src="\.\/antigravity-mark\.svg" alt=""/);
  assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);

@@ -2,10 +2,11 @@
 # 팀플은 계속되어야 한다: 이 폴더(팀 저장소)에 팀원 AI 연결을 세팅한다.
 # - Claude Code MCP 서버 tmgo (.mcp.json, 프로젝트 범위)
 # - Claude Code 스킬 .claude/skills/team-decisions/SKILL.md
-# - 다른 AI 도구를 위한 AGENTS.md 안내 (한 번만 덧붙임)
+# - 다른 AI 도구를 위한 AGENTS.md 안내 (없으면 덧붙이고, 버전이 낮으면 블록 안만 바꿈)
+# - .gitignore에 개인 설정과 비밀값 (없는 줄만 추가, public/workspace.mjs GITIGNORE와 같은 목록)
 # 토큰은 파일에 넣지 않는다. 처음 쓸 때 브라우저에서 각자 로그인한다.
 set -e
-BASE=https://team-project-must-go-on.web.app
+BASE=${TMGO_BASE:-https://team-project-must-go-on.web.app}
 SKILL=.claude/skills/team-decisions
 mkdir -p "$SKILL"
 curl -fsSL "$BASE/tmgo-skill.md" -o "$SKILL/SKILL.md"
@@ -22,11 +23,41 @@ elif grep -q '"tmgo"' .mcp.json; then
 else
   echo "! .mcp.json이 이미 있어요. mcpServers에 \"tmgo\": {\"type\": \"http\", \"url\": \"$BASE/mcp\"}를 넣어 주세요."
 fi
-if ! grep -q 'tmgo:start' AGENTS.md 2>/dev/null; then
-  curl -fsSL "$BASE/tmgo-agents.md" >> AGENTS.md
+
+NEW=$(mktemp)
+curl -fsSL "$BASE/tmgo-agents.md" -o "$NEW"
+version() { sed -n 's/.*<!-- tmgo:start v\([0-9][0-9]*\) -->.*/\1/p' "$1" | head -n 1; }
+if ! grep -q '<!-- tmgo:start' AGENTS.md 2>/dev/null; then
+  cat "$NEW" >> AGENTS.md
   echo "✓ AGENTS.md에 안내를 덧붙였어요"
+else
+  cur=$(version AGENTS.md); new=$(version "$NEW")
+  if [ "${cur:-0}" -lt "$new" ]; then
+    # Only the tmgo:start ~ tmgo:end block changes; tmgo:team:start and everything else stay.
+    awk -v f="$NEW" 'BEGIN{while((getline l<f)>0){if(l~/<!-- tmgo:start/)p=1;if(p)b=b l "\n";if(l~/<!-- tmgo:end -->/)p=0}}
+      /<!-- tmgo:start/{printf "%s",b;skip=1;next} skip{if(/<!-- tmgo:end -->/)skip=0;next} {print}' AGENTS.md > AGENTS.md.tmgo
+    mv AGENTS.md.tmgo AGENTS.md
+    echo "✓ AGENTS.md 안내를 v$new로 바꿨어요 (블록 밖은 그대로)"
+  fi
 fi
+rm -f "$NEW"
+
+added=0
+for line in .claude/settings.local.json CLAUDE.local.md .env '.env.*' '!.env.example'; do
+  if ! grep -qxF -- "$line" .gitignore 2>/dev/null; then
+    if [ "$added" = 0 ]; then printf '\n# tmgo: 개인 설정과 비밀값은 커밋하지 않아요\n' >> .gitignore; fi
+    printf '%s\n' "$line" >> .gitignore; added=1
+  fi
+done
+if [ "$added" = 1 ]; then echo "✓ .gitignore에 개인 설정과 비밀값을 넣었어요"; fi
+if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  for f in AGENTS.md .mcp.json "$SKILL/SKILL.md"; do
+    if git check-ignore -q "$f"; then echo "! $f 는 .gitignore에 막혀 있어 팀원에게 공유되지 않아요."; fi
+  done
+fi
+
 echo
 echo "다음:"
 echo "  1. claude 를 열면 tmgo 서버를 쓸지 묻습니다. 허용하고, /mcp 에서 tmgo 를 골라 로그인하세요."
-echo "  2. .mcp.json, .claude/skills, AGENTS.md 를 커밋하면 팀원은 로그인만 하면 됩니다."
+echo "  2. 로그인 뒤 \"팀플 설정을 적용해 줘\"라고 하면 팀이 고른 스킬과 플러그인까지 적용해요."
+echo "  3. .mcp.json, .claude/skills, AGENTS.md, .gitignore 를 커밋하면 팀원은 로그인만 하면 됩니다."
