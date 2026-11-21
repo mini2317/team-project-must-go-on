@@ -55,7 +55,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],ques
   const slideLabel=r=>({problem:'문제',solution:'해결 방법',effect:'기대효과'})[r];
   outline.sections.forEach((section,i)=>{
     const kind=slideKind(kinds[i]);
-    lines.push('',`## ${i+1}. ${section.title.trim()||t('제목 없음')}${kind?` (${t(kind.label)})`:''}`);
+    lines.push('',`## ${i+1}. ${section.title?.trim()||t('제목 없음')}${kind?` (${t(kind.label)})`:''}`);
     const nodes=section.nodeIds.map(node).filter(Boolean),attached=(section.sourceIds||[]).map(id=>sources.find(s=>s.id===id)).filter(Boolean);
     // Materials put on the slide itself follow its text, each with what it is linked to.
     // A material already quoted under one of this slide's nodes is not repeated.
