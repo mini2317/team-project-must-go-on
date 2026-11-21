@@ -729,8 +729,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
       antigravity:[repoIntro,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,browserStep,verifyStep,teamStep],
-      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,verifyStep]
+        t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep],
+      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
     };
     const manual={
       claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(addClaude)}<p class="ai-guide-text">${claudeAuth}</p>`,
