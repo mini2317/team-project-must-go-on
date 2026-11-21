@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SETUP_VERSION} from '../functions/mcp.mjs';
-import {marketplace,claudeSetup,pluginFiles,codexPluginFiles} from '../functions/tmgo-plugin.mjs';
+import {marketplace,claudeSetup,pluginFiles,codexPluginFiles,antigravityPluginFiles} from '../functions/tmgo-plugin.mjs';
 import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
 
 test('the marketplace pins every catalog skill and plugin, and a single anthropics skill is its own plugin root',()=>{
@@ -32,6 +32,13 @@ test('the Codex marketplace resolves the packaged skill and MCP from the install
   assert.equal(plugin.name,entry.name);
   assert.equal(files[root+'/'+plugin.skills.slice(2)+'team-decisions/SKILL.md'],'# skill');
   assert.equal(files[root+'/'+plugin.mcpServers.slice(2)],pluginFiles('# skill')['.mcp.json']);
+});
+
+test('the Antigravity package contains its own manifest, remote MCP and shared skill',()=>{
+  const files=antigravityPluginFiles('# skill');
+  assert.equal(JSON.parse(files['plugin.json']).name,'tmgo');
+  assert.deepEqual(JSON.parse(files['mcp_config.json']).mcpServers,{team:{serverUrl:'https://team-project-must-go-on.web.app/mcp'}});
+  assert.equal(files['skills/team-decisions/SKILL.md'],'# skill');
 });
 
 const pub=fileURLToPath(new URL('../public',import.meta.url)),script=join(pub,'setup.sh');

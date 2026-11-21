@@ -235,9 +235,10 @@ test('a person\'s own AI connection reads whichever project they opened last, an
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
   const http=async(method,path,{body,query,auth}={})=>{const out={status:0,body:null,headers:{}};const res={set(k,v){out.headers[k]=v;return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
     await handleMcp({method,path,body,query,get:()=>auth?`Bearer ${auth}`:''},res,db,{});return out;};
-  const redirect='http://localhost:7777/callback',client=(await http('POST','/mcp/register',{body:{client_name:'Claude Code',redirect_uris:[redirect]}})).body.client_id;
+  const redirect='https://antigravity.google/oauth-callback',client=(await http('POST','/mcp/register',{body:{client_name:'Antigravity',redirect_uris:[redirect]}})).body.client_id;
   const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
   const auth=await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256'}});
+  assert.equal((await oauthAction('mcp.request',{requestId:new URL(auth.location).searchParams.get('mcp_authorize')},{db,uid:'member'})).client,'Antigravity');
   const code=new URL((await oauthAction('mcp.approve',{requestId:new URL(auth.location).searchParams.get('mcp_authorize'),projectId:'follow',write:true},{db,uid:'member'})).redirect).searchParams.get('code');
   const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
   assert.equal(tok.token_type,'Bearer');assert.ok(db.data.get('tmgo_private/member').mcpTokens,'the connection is the person\'s own');assert.ok(!Object.keys(db.data.get(`tmgo_projects/${PID}`).mcpTokens||{}).length,'no project holds it yet');

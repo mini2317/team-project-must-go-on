@@ -10,15 +10,17 @@ BASE=${TMGO_BASE:-https://team-project-must-go-on.web.app}
 SKILL=.claude/skills/team-decisions
 if command -v claude >/dev/null 2>&1; then
   # Claude Code: the tmgo plugin brings the MCP server and the team skill (marketplace tmgo, .claude/settings.json).
-  claude mcp remove --scope project tmgo >/dev/null 2>&1 || true
-  if grep -q 'tmgo-setup' "$SKILL/SKILL.md" 2>/dev/null; then rm -rf "$SKILL"; fi
+  MCP_NAME=plugin:tmgo:tmgo
   claude plugin marketplace add "$BASE/marketplace.json" --scope project >/dev/null 2>&1 || claude plugin marketplace update tmgo >/dev/null
   claude plugin install tmgo@tmgo --scope project >/dev/null 2>&1 || claude plugin update tmgo@tmgo --scope project >/dev/null
   echo "✓ Claude Code: tmgo 플러그인 (.claude/settings.json)"
 else
-  mkdir -p "$SKILL"
-  curl -fsSL "$BASE/tmgo-skill.md" -o "$SKILL/SKILL.md"
-  echo "✓ 스킬: $SKILL/SKILL.md"
+  MCP_NAME=tmgo
+  if [ ! -f "$SKILL/SKILL.md" ]; then
+    mkdir -p "$SKILL"
+    curl -fsSL "$BASE/tmgo-skill.md" -o "$SKILL/SKILL.md"
+    echo "✓ 스킬: $SKILL/SKILL.md"
+  fi
   if [ ! -f .mcp.json ]; then
     printf '{\n  "mcpServers": {\n    "tmgo": { "type": "http", "url": "%s/mcp" }\n  }\n}\n' "$BASE" > .mcp.json
     echo "✓ MCP: .mcp.json을 만들었어요"
@@ -63,6 +65,6 @@ fi
 
 echo
 echo "다음:"
-echo "  1. claude 를 다시 열고 /mcp 에서 plugin:tmgo:tmgo 를 골라 로그인하세요."
-echo "  2. 로그인 뒤 \"팀플 설정을 적용해 줘\"라고 하면 팀이 고른 스킬과 플러그인까지 적용해요."
+echo "  1. claude 를 다시 열고 /mcp 에서 $MCP_NAME 를 골라 직접 로그인하세요."
+echo "  2. 팀플에서 작업할 프로젝트를 연 뒤 \"팀플 연결을 확인해 줘\"라고 하세요."
 echo "  3. .claude/settings.json, AGENTS.md, .gitignore 를 커밋하면 팀원은 폴더를 신뢰하고 로그인하면 됩니다."

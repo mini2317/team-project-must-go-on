@@ -2,7 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {assets} from './build.mjs';
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png',webp:'image/webp',svg:'image/svg+xml',bcmap:'application/octet-stream',zip:'application/zip',json:'application/json'};
-const hostedAssets=new Set([...assets,'marketplace.json','plugins/tmgo.zip','plugins/tmgo-codex.zip']);
+const hostedAssets=new Set([...assets,'marketplace.json','plugins/tmgo.zip','plugins/tmgo-codex.zip','plugins/tmgo-antigravity.zip']);
 const port=Number(process.env.PORT||4317);
 http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');

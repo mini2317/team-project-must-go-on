@@ -39,6 +39,16 @@ export function codexPluginFiles(skill){
   };
 }
 
+export function antigravityPluginFiles(skill){
+  const manifest={$schema:'https://antigravity.google/schemas/v1/plugin.json',name:'tmgo',displayName:'팀플은 계속되어야 한다',version:PLUGIN_VERSION,
+    description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL};
+  return {
+    'plugin.json':JSON.stringify(manifest,null,2)+'\n',
+    'mcp_config.json':JSON.stringify({mcpServers:{team:{serverUrl:`${ORIGIN_URL}/mcp`}}},null,2)+'\n',
+    'skills/team-decisions/SKILL.md':skill
+  };
+}
+
 export function marketplace(zipSha256){
   const entry=p=>ENTRY_MANIFEST.has(p.repo)
     ?{name:p.id,description:p.description,source:{source:'git-subdir',url:`https://github.com/${p.repo}.git`,path:p.path,sha:p.ref},strict:false,skills:['./']}

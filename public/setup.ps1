@@ -9,17 +9,20 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $here = Get-Location
 if (Get-Command claude -ErrorAction SilentlyContinue) {
   # Claude Code: the tmgo plugin brings the MCP server and the team skill (marketplace tmgo, .claude/settings.json).
-  try { claude mcp remove --scope project tmgo *> $null } catch {}
-  if ((Test-Path "$skill/SKILL.md") -and (Select-String -Quiet -Pattern 'tmgo-setup' -Path "$skill/SKILL.md")) { Remove-Item -Recurse -Force $skill }
+  $mcpName = 'plugin:tmgo:tmgo'
   claude plugin marketplace add "$base/marketplace.json" --scope project *> $null
   if ($LASTEXITCODE -ne 0) { claude plugin marketplace update tmgo | Out-Null }
   claude plugin install tmgo@tmgo --scope project *> $null
   if ($LASTEXITCODE -ne 0) { claude plugin update tmgo@tmgo --scope project | Out-Null }
+  if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not install the tmgo plugin.' }
   Write-Host 'OK Claude Code: tmgo plugin (.claude/settings.json)'
 } else {
-  New-Item -ItemType Directory -Force $skill | Out-Null
-  Invoke-WebRequest "$base/tmgo-skill.md" -OutFile "$skill/SKILL.md" -UseBasicParsing
-  Write-Host "OK skill: $skill/SKILL.md"
+  $mcpName = 'tmgo'
+  if (-not (Test-Path "$skill/SKILL.md")) {
+    New-Item -ItemType Directory -Force $skill | Out-Null
+    Invoke-WebRequest "$base/tmgo-skill.md" -OutFile "$skill/SKILL.md" -UseBasicParsing
+    Write-Host "OK skill: $skill/SKILL.md"
+  }
   if (-not (Test-Path .mcp.json)) {
     [IO.File]::WriteAllText((Join-Path $here '.mcp.json'), "{`n  `"mcpServers`": {`n    `"tmgo`": { `"type`": `"http`", `"url`": `"$base/mcp`" }`n  }`n}`n", $utf8)
     Write-Host 'OK MCP: created .mcp.json'
@@ -59,6 +62,6 @@ if ((Get-Command git -ErrorAction SilentlyContinue) -and (git rev-parse --is-ins
 }
 
 Write-Host ''
-Write-Host 'Next: reopen claude, then /mcp -> plugin:tmgo:tmgo -> sign in in the browser.'
-Write-Host 'Then say "팀플 설정을 적용해 줘" to apply the skills and plugins the team picked.'
+Write-Host "Next: reopen Claude Code, open /mcp, and sign in to ${mcpName} in the browser."
+Write-Host 'Open your project in Teamflow, then ask Claude Code to verify the connection.'
 Write-Host 'Commit .claude/settings.json, AGENTS.md and .gitignore so teammates only need to trust the folder and sign in.'

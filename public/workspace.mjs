@@ -354,10 +354,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const kind=/codex/i.test(tool)?'codex':/antigravity/i.test(tool)?'antigravity':/claude/i.test(tool)?'claude':'other';
     paint(()=>renderMcpDone(projectId),t('AI 연결'),`<section class="invite-preview mcp-consent mcp-done">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line is-done">${icon('check')}</span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
-      <h2>${t('{client}에 연결됐어요',{client:esc(tool)})}</h2>
+      <h2>${t('{client} 연결을 승인했어요',{client:esc(tool)})}</h2>
       <p class="mcp-done-lead">${following?t('서비스에서 프로젝트를 열면 {client}가 그 프로젝트의 결정을 읽어요. 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말해 보세요.',{client:esc(tool)}):t('{client}로 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말하면 {project}의 결정을 따라 일해요.',{client:esc(tool),project:`<strong>${esc(p?.name||'')}</strong>`})}</p>
       <div class="mcp-actions is-center"><a class="button primary" href="${following?'./':`?workspace=${esc(projectId)}&tab=ai`}">${t(following?'프로젝트 고르기':'프로젝트 열기')}</a></div>
-      <p class="mcp-return">${t('로그인 창은 닫아도 돼요. 연결은 AI 작업 탭에서 보고 끊을 수 있어요.')}</p></section>`);
+      <p class="mcp-return">${t('AI 도구에서 인증을 마치고 연결을 확인하세요.')}</p></section>`);
   }
   function renderMcpConsent(preview){
     mcpPreview=preview;
@@ -704,6 +704,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const codexZip=`${SETUP}/plugins/tmgo-codex.zip`;
     const installCodex='codex plugin marketplace add .\ncodex plugin add tmgo@tmgo-codex';
     const addCodex=`codex mcp add tmgo --url ${MCP_URL}`;
+    const antigravityZip=`${SETUP}/plugins/tmgo-antigravity.zip`;
     const antigravityJson=JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2);
     const promptIntro=t('이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.');
     // A repository gets the whole team setup, not only the server (2026-11-21, user: "안내도 단순 MCP가 아니라 좀 바꿔보고",
@@ -714,33 +715,36 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
     const teamStep=t('다시 연 뒤 내가 “팀플 설정을 적용해 줘”라고 하면 tmgo의 get_setup_update로 팀이 고른 스킬과 플러그인을 적용하고, 모두 적용했을 때만 complete_setup_update를 보낸다고 알려 줘. 설치에 내 승인이 필요하면 먼저 물어봐 줘.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
-    const browserStep=t('로그인 화면에서 내가 프로젝트를 고를 수 있게 다음 단계를 알려 줘. 토큰은 채팅이나 파일에 넣지 마.');
+    const browserStep=t('브라우저 로그인과 연결 승인은 내가 직접 할게. 자료나 결과를 올리려면 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
+    const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 열린 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
+    const claudeAuth=t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하세요.');
+    const antigravityAuth=t('Antigravity의 MCP 서버 목록에서 tmgo_team을 인증하세요. 승인 코드를 요청하면 Antigravity의 인증 입력칸에 붙여 넣으세요.');
     const prompts={
       claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
-        t('예전 방식으로 넣은 .mcp.json의 tmgo 항목과 맨 위에 tmgo-setup 표시가 있는 .claude/skills/team-decisions는 플러그인과 겹치니 지워 줘. 다른 내용은 건드리지 마.'),
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하도록 안내해 줘.'),browserStep,teamStep],
+        t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,claudeAuth,browserStep,verifyStep,teamStep],
       codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
-        t('CLI로 플러그인을 설치할 수 없으면 Settings → MCP servers → Add server에서 tmgo를 Streamable HTTP로 추가하는 방법을 알려 줘.'),MCP_URL,
+        t('codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘. 결과를 올릴 수 있도록 작업 올리기를 허용하고, 연결한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰은 채팅이나 파일에 넣지 마.'),teamStep],
-      antigravity:[repoIntro,t('IDE에서 연 저장소의 .agents/mcp_config.json을 확인해 줘. 기존 서버를 보존하고 mcpServers에 아래 tmgo 항목만 합쳐 줘. 같은 이름이 다른 주소를 쓰고 있으면 나에게 알려 줘.'),antigravityJson,
+        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
+      antigravity:[repoIntro,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('MCP Servers에서 tmgo를 새로고침하고 인증하는 방법을 알려 줘.'),browserStep,teamStep],
-      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep]
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,browserStep,verifyStep,teamStep],
+      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,verifyStep]
     };
     const manual={
-      claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(addClaude)}`,
+      claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(addClaude)}<p class="ai-guide-text">${claudeAuth}</p>`,
       codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 누르세요.')}</li></ol>${serverAddress}<p class="ai-setup-os">Codex CLI</p>${copyCommand(addCodex)}${copyCommand('codex mcp login tmgo')}`,
-      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo 인증을 시작하고 프로젝트를 선택하세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
+      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo를 인증하고 팀플에서 작업할 프로젝트를 여세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
       other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`
     };
     const client=aiClient;
     const panel=`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p>
-        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}</div>
+        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>
         ${client==='codex'?`<p class="ai-guide-text">${t('직접 설치하려면 ZIP을 풀고 그 폴더에서 아래 명령을 실행하세요.')}</p>${copyCommand(installCodex)}<p class="ai-guide-text">${t('설치한 뒤 Codex를 다시 열고 MCP 서버 설정에서 tmgo를 인증하세요.')}</p>`:''}
+        ${client==='antigravity'?`<p class="ai-guide-text">${t('ZIP을 프로젝트의 .agents/plugins/tmgo에 풀고 프로젝트를 다시 여세요.')}</p><p class="ai-guide-text">${antigravityAuth}</p>`:''}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
-        <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(client==='codex'?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
+        <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
     `;
     if(panelOnly)return panel;
     const connected=accountClients();
