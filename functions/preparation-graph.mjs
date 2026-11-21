@@ -114,7 +114,7 @@ export function asTree(model){const placed=new Set();for(const e of model.edges)
 export function preparationGraph(opening,projectType,viewerUid,preview=false){
   if(!opening)return {nodes:[],edges:[]};
   const shared=!preview&&(opening.sharedMappings?.length||Object.keys(opening.map?.memos||{}).length);
-  if(shared){const accepted=d=>d?.status==='deferred'?{...d,status:'accepted'}:d;opening={...opening,mappings:(opening.sharedMappings||[]).map(m=>({...m,decision:accepted(m.decision),nodeDecisions:Object.fromEntries(Object.entries(m.nodeDecisions||{}).map(([id,d])=>[id,accepted(d)]))})),answers:[]};}
+  if(shared){const accepted=d=>d?.status==='deferred'?{...d,status:'accepted',sourceStatus:'deferred'}:d;opening={...opening,mappings:(opening.sharedMappings||[]).map(m=>({...m,decision:accepted(m.decision),nodeDecisions:Object.fromEntries(Object.entries(m.nodeDecisions||{}).map(([id,d])=>[id,accepted(d)]))})),answers:[]};}
   else if(viewerUid){
     const mine=(opening.answers||[]).filter(a=>a.uid===viewerUid&&a.preparation&&!['write','paused'].includes(a.preparation.stage)).map(a=>({...a,id:a.proposalId?`mine:${a.proposalId}`:'mine',preview:true,...((a.agenda||opening.agenda)?{agenda:a.agenda||opening.agenda,roundId:opening.roundId}:{})}));
     opening={...opening,mappings:mine,answers:(opening.answers||[]).filter(a=>a.uid===viewerUid)};

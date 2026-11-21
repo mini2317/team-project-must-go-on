@@ -371,7 +371,7 @@ export async function workAction(action,input,{db,uid}){
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
       if(!it||it.status!=='open')error('failed-precondition','이미 정했거나 없는 제안이에요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
-      if(it.type==='claim'&&!target)error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
+      if(it.type==='claim'&&!target&&input.choice!=='exclude')error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
       if(it.type==='choice'&&input.choice==='adopt'&&!edited&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
       let update={},status='excluded',adopted=null;
       const discuss=question=>{const rebuttals={...project.mapRebuttals},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices},nodeId=target?.id||it.solution;

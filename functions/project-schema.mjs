@@ -10,6 +10,15 @@ export const SLOTS=CHAINS.flat(),PROJECT=['problem','audience'],IMPLEMENTATION=S
 const role=n=>n.span?.label||n.role,label=r=>NODE_TYPES.nodes[r]?.label||r;
 const slotted=n=>!['memo','question','future-discussion'].includes(n.kind)&&(role(n)==='solution'||SLOTS.includes(role(n)));
 
+export const VALIDITY_ROLES=['problem','goal','audience','importance','reality','solution','difference','effect','benefit','feasibility','rule','criterion','verification','result','contribution'];
+export const IMPLEMENTATION_ROLES=['issue','feature','mechanism','technology','technologyReason','data','dataPlan','screen','flow'];
+export const JUDGMENT_STATUS={confirmed:'확정',pending:'검토 필요',excluded:'제외'};
+export const isValidityJudgment=n=>!n.temporary&&!n.removed&&!['memo','question','draft'].includes(n.kind)&&VALIDITY_ROLES.includes(role(n))&&!!n.content?.trim();
+export function judgmentStatus(node,review){
+  if(node.rejectedPreview||['rejected','alternative'].includes(node.decision?.status))return 'excluded';
+  return review?.status||(node.decision?.sourceStatus==='deferred'||node.decision?.status==='deferred'?'pending':'confirmed');
+}
+
 // 해결법 that say the same thing share one box (2026-11-18, user: "카드는 둘 다 남기고 같은 상자에 넣게 하는거지 중요한 건 같은
 // 상자냐 아니냐고"): the same text once spaces and punctuation are set aside. Both cards stay; nothing is merged or saved.
 // Returns each 해결법's box: the id of the first 해결법 with its text.

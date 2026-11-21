@@ -396,3 +396,18 @@ test('the context lists what the team dropped or kept as an alternative, apart f
   assert.doesNotMatch(md.split('## 버리거나')[0],/진동 알림/,'a dropped option is not shown as a decision');
   assert.equal(contextMarkdown(project(),{solution:'added:s'}).includes('버리거나'),false,'narrowed to one 해결법, the list stays out');
 });
+
+test('validity review moves only the selected judgment between confirmed, pending and excluded context',()=>{
+ const p=project(),id='added:problem';
+ p.mapNodes[id]={role:'problem',content:'주문 대기 시간이 길다',from:[],to:[],by:'owner'};
+ assert.ok(decisions(p).some(d=>d.id===id));
+ p.mapJudgments={[id]:{status:'pending'}};
+ assert.ok(!decisions(p).some(d=>d.id===id));
+ assert.match(contextMarkdown(p),/## 검토할 판단[^\n]*\n- \[added:problem\][^\n]*주문 대기 시간이 길다/);
+ p.mapJudgments[id].status='excluded';
+ assert.ok(!decisions(p).some(d=>d.id===id));
+ assert.match(contextMarkdown(p),/## 버리거나[^\n]*\n[^]*\[added:problem\][^\n]*주문 대기 시간이 길다/);
+ assert.ok(decisions(p).some(d=>d.id==='added:f'));
+ p.mapJudgments[id].status='confirmed';
+ assert.ok(decisions(p).some(d=>d.id===id));
+});

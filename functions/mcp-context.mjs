@@ -4,6 +4,7 @@
 // not left out among alternatives (mapAlternatives exclude, with what hangs under it).
 import {NODE_TYPES} from './project-types.mjs';
 import {projectGraph} from './workspace-common.mjs';
+import {isValidityJudgment,judgmentStatus} from './project-schema.mjs';
 
 const roleOf=n=>n.span?.label||n.role;
 const label=r=>NODE_TYPES.nodes[r]?.label||r;
@@ -14,11 +15,11 @@ const PROJECT=['problem','audience','difference','effect','feasibility'];
 const REASONS=['importance','reality'];
 const evidenceOf=n=>(n.evidence||[]).slice(0,5).map(e=>({text:String(e.usage||e.material?.text||'').replace(/\s+/g,' ').trim().slice(0,200),url:(e.material?.blocks||[]).find(b=>/^https?:\/\//.test(b.url||''))?.url||'',against:e.material?.category?.kind==='limitation'})).filter(e=>e.text||e.url);
 
-export function decisions(project){
-  const graph=projectGraph(project),edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary);
+export function decisions(project,graph=projectGraph(project),{includeReview=false}={}){
+  const edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary);
   const out=new Set([...Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId)]);
   for(const id of [...out])for(const e of edges)if(out.has(e.from))out.add(e.to);
-  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id));
+  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id)&&(includeReview||!isValidityJudgment(n)||judgmentStatus(n,project.mapJudgments?.[n.id])==='confirmed'));
   const byId=new Map(nodes.map(n=>[n.id,n])),up=id=>edges.find(e=>e.to===id&&byId.has(e.from))?.from;
   const solutionOf=id=>{const seen=new Set();for(let x=up(id);x&&!seen.has(x);x=up(x)){seen.add(x);if(roleOf(byId.get(x))==='solution')return x;}return null;};
   const implemented=project.mapImplemented||{};
@@ -30,9 +31,9 @@ export function decisions(project){
 // Options the team set aside (wiki/pivot-record-driven-context.md: "버린 대안"): judgments a meeting rejected or kept as an
 // alternative, and 해결법 left out among alternatives. Only the option itself, not what hangs under it. An agent reads these
 // so it does not bring a dropped option back as if new.
-export function droppedOptions(project){
-  const graph=projectGraph(project),excluded=new Set(Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId));
-  return graph.nodes.filter(n=>!n.temporary&&typeof n.content==='string'&&n.content.trim()&&(excluded.has(n.id)||['rejected','alternative'].includes(n.decision?.status)))
+export function droppedOptions(project,graph=projectGraph(project)){
+  const excluded=new Set(Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId));
+  return graph.nodes.filter(n=>!n.temporary&&typeof n.content==='string'&&n.content.trim()&&(excluded.has(n.id)||judgmentStatus(n,project.mapJudgments?.[n.id])==='excluded'))
     .map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).replace(/\s+/g,' ').trim().slice(0,200),status:n.decision?.status==='alternative'?'alternative':'dropped',reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,200)})).slice(0,20);
 }
 
@@ -44,7 +45,7 @@ export function openItems(project){
 
 // The context as one Markdown document: project columns, then each 해결법 box with its kinds. Filters: one solution, some kinds.
 export function contextMarkdown(project,{solution=null,kinds=null}={}){
-  const all=decisions(project),pick=d=>!kinds||kinds.includes(d.kind)||kinds.includes(d.label);
+  const graph=projectGraph(project),all=decisions(project,graph),pick=d=>!kinds||kinds.includes(d.kind)||kinds.includes(d.label);
   const byId=new Map(all.map(d=>[d.id,d])),nested=new Set(all.flatMap(d=>d.reasons));
   const why=d=>[...d.reasons.map(id=>byId.get(id)).filter(Boolean).map(r=>`  - ${r.label} [${r.id}]: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`  - 정한 이유: ${d.reason}`]:[]),
     ...d.evidence.map(e=>`  - ${e.against?'반박 자료':'근거'}: ${e.text||e.url}${e.text&&e.url?` (${e.url})`:''}`)];
@@ -62,7 +63,11 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
     for(const k of kindsHere)out.push(`### ${label(k)}`,...inside.filter(d=>d.kind===k).map(line));
     if(!inside.length)out.push('(아직 정한 것 없음)');out.push('');}
   if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&!nested.has(d.id)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
-  if(!solution){const dropped=droppedOptions(project);if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다. 다시 꺼내려면 claims로 제안)',...dropped.map(d=>`- [${d.id}] (${d.label}, ${d.status==='alternative'?'대안으로 둠':'뺌'}) ${d.text}${d.reason?`\n  - 이유: ${d.reason}`:''}`),'');}
+  if(!solution){const dropped=droppedOptions(project,graph);if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다. 다시 꺼내려면 claims로 제안)',...dropped.map(d=>`- [${d.id}] (${d.label}, ${d.status==='alternative'?'대안으로 둠':'뺌'}) ${d.text}${d.reason?`\n  - 이유: ${d.reason}`:''}`),'');}
+  if(!solution){
+    const pending=graph.nodes.filter(n=>isValidityJudgment(n)&&judgmentStatus(n,project.mapJudgments?.[n.id])==='pending'&&pick({kind:roleOf(n),label:n.label}));
+    if(pending.length)out.push('## 검토할 판단 (확정이 아님)',...pending.map(n=>`- [${n.id}] (${label(roleOf(n))}) ${n.content.replace(/\n+/g,' ')}`),'');
+  }
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add
   // audience_questions with submit_work when it sees a question missing; it does not have to.
