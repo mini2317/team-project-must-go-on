@@ -2986,5 +2986,22 @@
   "새 결과물 {n}개": "{n} new results",
   "팀원 AI가 만든 발표 자료와 보고서예요.": "Slides and reports your teammates' AI made.",
   "이 개요로 만든 결과물 {n}개": "{n} results made from this outline",
-  "결과물에서 보기": "View in Results"
+  "결과물에서 보기": "View in Results",
+  "제목 (선택)": "Title (optional)",
+  "예: 10월 11일 주제 회의": "e.g. Oct 11 topic meeting",
+  "후속 논의로 담기": "Add as a follow-up",
+  "맵은 그대로 둬요": "Leave the map as is",
+  "맵의 빈 자리를 채워요": "Fills an empty slot on the map",
+  "이 중 할 것을 채택해요. 여러 개도 돼요": "Adopt the ones to do. Several is fine.",
+  "회의를 마치면 맵에 빈 자리로 남아요.": "After the meeting it stays an empty slot on the map.",
+  "대안 묶음마다 할 것을 채택하거나 제외해 주세요. 여러 개를 채택해도 돼요.": "For each set of alternatives, adopt or exclude. You may adopt several.",
+  "아직 다 고르지 않은 묶음 {n}개.": "{n} sets not decided yet.",
+  "나머지 판단은 모두 맵에 들어가요. 글은 눌러서 고칠 수 있어요.": "All other judgments go on the map. Click text to edit.",
+  "{count} / {total}개 고름": "{count} / {total} chosen",
+  "붙이지 않기": "Don't attach",
+  "팀원 AI는 다음 작업부터 이 결정을 따라요.": "Teammates' AI follow this decision from their next task.",
+  "아이디어 맵 보기": "View idea map",
+  "채택한 결정 {n}개는 팀원 AI가 다음 작업부터 따라요.": "{n} adopted decisions are followed by teammates' AI from their next task.",
+  "정할 것": "To decide",
+  "회의에서 비교할 노드": "Nodes to compare in the meeting"
 }

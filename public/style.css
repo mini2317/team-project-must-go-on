@@ -3598,3 +3598,6 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ppt-request-actions .ai-request-status{flex:1}
 .deck-results-link{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;color:#35415a}
 .deck-results-link .icon{width:16px;height:16px;color:#5f6b80}.deck-results-link button{margin-left:auto}
+/* 미리보기는 넓게: 슬라이드 한 장이 화면에 맞게 보이도록 (2026-11-22, user: "미리보기가 처참해"). */
+#workspace-dialog.deck-preview{width:min(1280px,94vw);max-width:none;height:min(860px,92dvh);padding:16px 18px;border:1px solid var(--line);border-radius:14px}
+#workspace-dialog.deck-preview .deck-preview-dialog{width:100%;height:100%}
