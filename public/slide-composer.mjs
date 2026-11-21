@@ -1,4 +1,11 @@
 import {DOCUMENT_MODELS,documentProvider} from '../functions/document-models.mjs';
+// Where a running document is (2026-11-22, user: "어디까지 했는지 못 보나?"): the runner's stage and how long ago it began.
+export function runningStatus(job,t,now=Date.now()){
+  const stage={reading:'요청과 팀 결정을 읽고 있어요',writing:'AI가 문서를 만들고 있어요',uploading:'만든 문서를 올리고 있어요'}[job.stage]||'AI가 문서를 만들고 있어요';
+  const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
+  const when=minutes===null?'':minutes<1?t('방금 시작'):t('{n}분째',{n:minutes});
+  return `${t(stage)}${when?` · ${when}`:''}${minutes>=8?` ${t('오래 걸리고 있어요. 실행기 창을 확인해 주세요.')}`:''}`;
+}
 import {nodeTitle} from './node-preview.mjs';
 import {mergeDraft,sameDraft} from './draft-merge.mjs';
 import {documentPrompt} from './document-prompt.mjs';
@@ -145,7 +152,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const attached=(slide?.sourceIds||[]).map(id=>{const s=source(id);return s?`<article class="slide-source" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" data-drop-index="${slide.sourceIds.indexOf(id)}"><header>${icon(s.material.question?'question':'file')}<strong>${esc(sourceTitle(s.material,t))}</strong>${evidenceType(s.material,{t,esc,icon})}<button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-source="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header>${renderMaterials({blocks:s.material.blocks||[]},{t,esc,icon})}${s.uses?.length?`<p class="slide-source-uses"><span>${t('연결')}</span>${uses(s)}</p>`:''}</article>`:'';}).join('');
   const report=mode==='report',pending=report?reportPending:deckPending,seen=report?reportSeen:deckSeen,job=report?reportJob:pptJob;
   const setup=`<div class="deck-runner-setup"><h4>${t('문서 자동 실행 연결')}</h4><p>${t('플러그인에 포함된 실행기를 켜고 브라우저에서 이 프로젝트를 연결하세요. 실행기가 켜져 있으면 요청한 문서가 자동으로 자료실에 돌아와요.')}</p><a href="./tmgo-document-runner.mjs" download>${t('실행기 내려받기')}</a><code>node tmgo-document-runner.mjs codex</code><small>${t('Claude Code는 claude, Antigravity는 antigravity를 입력하세요.')}</small><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('연결 확인')}</button></div>`;
-  const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 실행기에서 상태를 확인하세요.'):job?.running?t('AI가 문서를 만들고 있어요.'):job?.automatic||automaticRun&&!seen?t('자동 실행기가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');
+  const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 실행기에서 상태를 확인하세요.'):job?.running?runningStatus(job,t):job?.automatic||automaticRun&&!seen?t('자동 실행기가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');
   const documentRequest=`<section class="ppt-request"><span class="ppt-request-icon" aria-hidden="true">${icon(report?'report':'slides')}</span><div>
     <h3>${t(report?'보고서 만들기':'발표 자료 만들기')}</h3><p>${t(report?'지금 구성과 관련 자료로 보고서를 요청해요.':'지금 구성과 관련 자료로 발표 파일을 요청해요.')}</p>
     ${renderBrief(report?'report':'ppt')}

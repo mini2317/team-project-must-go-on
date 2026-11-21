@@ -2970,5 +2970,11 @@
   "이 프로젝트의 결정과 문서 요청을 읽어요": "Reads this project's decisions and document requests",
   "요청한 문서만 만들어 결과물에 올려요": "Makes only the requested document and posts it to results",
   "플러그인에 포함된 실행기를 켜고 브라우저에서 이 프로젝트를 연결하세요. 실행기가 켜져 있으면 요청한 문서가 자동으로 자료실에 돌아와요.": "Start the runner included in the plugin and connect this project in the browser. While it runs, requested documents return to Materials automatically.",
-  "Claude Code는 claude, Antigravity는 antigravity를 입력하세요.": "Type claude for Claude Code, antigravity for Antigravity."
+  "Claude Code는 claude, Antigravity는 antigravity를 입력하세요.": "Type claude for Claude Code, antigravity for Antigravity.",
+  "요청과 팀 결정을 읽고 있어요": "Reading the request and team decisions",
+  "AI가 문서를 만들고 있어요": "The AI is making the document",
+  "만든 문서를 올리고 있어요": "Uploading the document",
+  "방금 시작": "just started",
+  "{n}분째": "{n} min",
+  "오래 걸리고 있어요. 실행기 창을 확인해 주세요.": "This is taking long. Check the runner window."
 }

@@ -496,3 +496,13 @@ test('담당 바꾸기: the 담당자, the sender or the owner hands a work to a
   const out=await workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'});assert.ok(out.done);
   await assign('member','member');assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'member','the sender can take it back');
 });
+
+test('document runs report their stage and start, and the screen says where a run is', async () => {
+  const {runningStatus}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+  assert.equal(runningStatus({stage:'reading',startedAt:1},t,30000),'요청과 팀 결정을 읽고 있어요 · 방금 시작');
+  assert.equal(runningStatus({stage:'writing',startedAt:1},t,3*60000+1),'AI가 문서를 만들고 있어요 · 3분째');
+  assert.match(runningStatus({stage:'writing',startedAt:1},t,9*60000+1),/오래 걸리고 있어요/);
+  const {settledFile}=await import('../public/tmgo-document-runner.mjs');const {mkdtemp,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');const {tmpdir}=await import('node:os');
+  const dir=await mkdtemp(join(tmpdir(),'settle-'));await writeFile(join(dir,'r.pptx'),'abc');
+  assert.equal(await settledFile(join(dir,'r.pptx'),{every:5,stable:2}),3,'a file that stopped growing counts as done');
+});
