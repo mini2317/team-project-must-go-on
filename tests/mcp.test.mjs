@@ -312,9 +312,9 @@ test('an AI sends the deck it made: the file and slide previews go to project st
   const deck=db.data.get(`tmgo_projects/${PID}`).decks[r.deckId];assert.equal(deck.title,'중간발표');assert.equal(deck.file.type,pptx);assert.equal(deck.previews.length,2);
 });
 
-test('Canva: each person connects with PKCE, and a deck is imported as a design whose edit link is kept for the team',async()=>{
+test('Canva: each person connects with PKCE, and an archived deck is imported and its edit link belongs to the importing account',async()=>{
   const {handleCanva,handleCanvaCallback}=await import('../functions/canva.mjs'),{createHash}=await import('node:crypto');
-  const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),decks:{'1111111111111111':{title:'중간발표',file:{path:'p.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}}}}});
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_projects/${PID}/deckResults/1111111111111111`]:{title:'중간발표',file:{path:'p.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}}});
   const credentials={clientId:'cid',clientSecret:'sec'},redirectUri='https://example.test/canvaOAuth',calls=[];
   const fetcher=async(url,o={})=>{calls.push([url,o]);
     if(url.endsWith('/oauth/token'))return {ok:true,json:async()=>({access_token:'at',refresh_token:'rt',expires_in:3600})};
@@ -323,16 +323,18 @@ test('Canva: each person connects with PKCE, and a deck is imported as a design 
     return {ok:false,status:500};};
   const call=(uid,action,input={})=>handleCanva({auth:{uid},data:{action,input}},db,{credentials,redirectUri,bucket:{file:()=>({download:async()=>[Buffer.from('PK')]})},fetcher,wait:async()=>{}});
   assert.deepEqual(await handleCanva({auth:{uid:'member'},data:{action:'canva.status',input:{}}},db,{}),{configured:false,connected:false});
-  const {url}=await call('member','canva.start',{back:`?workspace=${PID}&tab=outline`}),u=new URL(url),state=u.searchParams.get('state');
+  const {url}=await call('member','canva.start',{back:`?workspace=${PID}&tab=materials`}),u=new URL(url),state=u.searchParams.get('state');
   assert.equal(u.origin+u.pathname,'https://www.canva.com/api/oauth/authorize');assert.equal(u.searchParams.get('code_challenge_method'),'S256');assert.match(u.searchParams.get('scope'),/design:content:write/);
   const saved=db.data.get(`tmgo_oauth/${state}`);assert.equal(u.searchParams.get('code_challenge'),createHash('sha256').update(saved.verifier).digest('base64url'));
   const back=await handleCanvaCallback({state,code:'c1'},db,{credentials,redirectUri,appOrigin:'https://app.test',fetcher});
-  assert.equal(back,`https://app.test/?workspace=${PID}&tab=outline&canva=connected`);assert.match(calls.at(-1)[1].body,/code_verifier=/);assert.match(calls.at(-1)[1].headers.authorization,/^Basic /);
+  assert.equal(back,`https://app.test/?workspace=${PID}&tab=materials&canva=connected`);assert.match(calls.at(-1)[1].body,/code_verifier=/);assert.match(calls.at(-1)[1].headers.authorization,/^Basic /);
   assert.equal(db.data.get('tmgo_private/member').canva.accessToken,'at');
   await assert.rejects(call('stranger','canva.import',{projectId:PID,deckId:'1111111111111111'}));
   const out=await call('member','canva.import',{projectId:PID,deckId:'1111111111111111'});assert.equal(out.url,'https://www.canva.com/design/D1/edit');
   const meta=JSON.parse(calls.find(c=>c[0].endsWith('/imports')&&c[1].method==='POST')[1].headers['import-metadata']);assert.equal(Buffer.from(meta.title_base64,'base64').toString(),'중간발표');
-  assert.equal(db.data.get(`tmgo_projects/${PID}`).decks['1111111111111111'].canva.url,'https://www.canva.com/design/D1/edit');
+  assert.equal(db.data.get('tmgo_private/member/canvaImports/1111111111111111').url,'https://www.canva.com/design/D1/edit');
+  const count=calls.length;assert.deepEqual(await call('member','canva.import',{projectId:PID,deckId:'1111111111111111'}),out);assert.equal(calls.length,count);
+  assert.equal(db.data.get('tmgo_private/owner/canvaImports/1111111111111111'),undefined);
 });
 
 test('an AI lists and reads the raw sources (meeting documents, AI work, materials) and gets a map check to follow',async()=>{

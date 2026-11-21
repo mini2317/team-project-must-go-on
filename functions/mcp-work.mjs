@@ -13,7 +13,8 @@ import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
 
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -49,7 +50,9 @@ export async function completeSetupUpdate(db,projectId,uid,version){
 }
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
-export const deckRequests=(project,uid)=>Object.values(project.deckRequests||{}).filter(r=>r.uid===uid).map(({id,title,outline,kind,brief})=>({id,title,outline,...(kind==='report'?{kind}:{}),...(brief?{brief}:{})}));
+export const deckRequests=(project,uid,recipient)=>Object.values(project.deckRequests||{})
+ .filter(r=>r.uid===uid&&(recipient===undefined||!r.recipient||r.recipient===recipient))
+ .map(({id,title,outline,kind,brief,execution})=>({id,title,outline,...(kind==='report'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{})}));
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -270,6 +273,29 @@ export async function workAction(action,input,{db,uid}){
     return {connections:[...personal,...inProjects].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)),projects:live.map(d=>({id:d.id,name:String(d.data().name||''),aiAllowed:aiAllowed(own,d.id)}))};
   }
   const ref=db.doc(`tmgo_projects/${typeof input?.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 확인해 주세요.')}`);
+  if(action==='decks.list'){
+    const project=(await ref.get()).data();joined(project,uid);
+    if(!project.deckArchiveReady)return {items:resultFiles(project.decks),next:null};
+    const archive=ref.collection('deckResults');
+    let page=archive.orderBy('createdAt','desc');
+    if(input.after!=null){
+      if(typeof input.after!=='string'||!/^[a-f\d]{16}$/.test(input.after))error('invalid-argument','결과물 목록을 확인해 주세요.');
+      const cursor=await archive.doc(input.after).get();
+      if(!cursor.exists)error('not-found','결과물을 찾지 못했어요.');
+      page=page.startAfter(cursor);
+    }
+    const {docs}=await page.limit(21).get(),items=Object.fromEntries(docs.slice(0,20).map(doc=>[doc.id,doc.data()]));
+    return {items:resultFiles(items),next:docs.length>20?docs[19].id:null};
+  }
+  if(action==='decks.cancel')return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();joined(project,uid);
+    if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
+    const pending=project.deckRequests||{},entry=pending[input.request];
+    if(entry?.uid!==uid)error('not-found','내 요청을 찾지 못했어요.');
+    const next={...pending};delete next[input.request];
+    tx.update(ref,{deckRequests:next,workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
+    return {cancelled:true};
+  });
   if(['mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request'].includes(action)){
     const ownRef=db.doc(`tmgo_private/${uid}`);
     return db.runTransaction(async tx=>{
@@ -317,8 +343,14 @@ export async function workAction(action,input,{db,uid}){
       if(input.briefRevision!==undefined&&input.briefRevision!==(project.deckBrief?.revision||0))error('failed-precondition','팀원이 요청 조건을 바꿨어요. 최신 조건을 불러와 다시 확인해 주세요.');
       if(Object.keys(current).length>=12||Object.values(current).reduce((n,r)=>n+Buffer.byteLength(r.outline),Buffer.byteLength(input.outline))>192*1024)error('resource-exhausted','기존 발표 요청의 결과를 받은 뒤 다시 요청해 주세요.');
       const id=randomBytes(12).toString('hex');
+      const recipient=input.recipient||'';
+      if(recipient&&!mineConnections(project,uid,own).some(t=>t.id===recipient&&t.write&&(t.oauth||t.lastUsedAt)))
+        error('failed-precondition','결과를 올릴 수 있는 내 AI 연결을 선택해 주세요.');
+      const model=typeof input.model==='string'?input.model.trim():'',effort=input.effort??'';
+      if(input.model!=null&&typeof input.model!=='string'||model.length>100||!['','low','medium','high'].includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
+      const execution=model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
       const brief=briefSnapshot(kind,project.deckBrief);
-      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,...(brief?{brief}:{}),createdAt:Date.now()}});
+      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
       return {id};
     });
   }
