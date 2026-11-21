@@ -1816,10 +1816,11 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  await f.click('ai-client',undefined,'codex');
  assert.equal(f.inputs.filter(x=>x.action==='mcp.mine').length,count);
  assert.match(f.app.innerHTML,/data-workspace-action="ai-client" data-id="codex" aria-pressed="true"/);
- assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>직접 설정하기<\/summary>\s*<ol/);
+ assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>MCP만 연결하기<\/summary>\s*<ol/);
  assert.match(f.app.innerHTML,/codex mcp add tmgo --url https:\/\/team-project-must-go-on.web.app\/mcp/);
  assert.match(f.app.innerHTML,/codex mcp login tmgo/);
- assert.match(f.app.innerHTML,/data-value="[^"]*codex mcp add tmgo[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
+ assert.match(f.app.innerHTML,/<a class="button-link" href="\.\/plugins\/tmgo-codex\.zip" download>/);
+ assert.match(f.app.innerHTML,/data-value="[^"]*codex plugin marketplace add \.\ncodex plugin add tmgo@tmgo-codex[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
  await f.click('ai-client',undefined,'antigravity');
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>직접 설정하기<\/summary>\s*<ol/);
  assert.match(f.app.innerHTML,/"serverUrl": "https:\/\/team-project-must-go-on.web.app\/mcp"/);

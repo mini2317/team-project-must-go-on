@@ -1,6 +1,6 @@
 ---
 name: team-decisions
-description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다.
+description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다. 팀플 슬라이드 탭의 PPT·보고서 요청을 받거나, 자료조사 요청을 맡았을 때도 쓴다.
 ---
 <!-- tmgo-setup v11 -->
 
@@ -47,7 +47,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 연결이 안 될 때
 
-`tmgo` 도구가 보이지 않으면 사용자에게 Claude Code에서 `/mcp`를 열어 `tmgo`를 고르고 로그인하라고 안내한다. 브라우저에서 로그인하고 프로젝트를 고르면 연결된다.
+`tmgo` 도구가 보이지 않으면 해당 클라이언트에서 로그인하도록 안내한다. Codex는 앱의 Settings → MCP servers에서 `tmgo` 옆 Authenticate를 누르거나 CLI에서 `codex mcp login tmgo`를 실행한다. Claude Code는 `/mcp`에서 `plugin:tmgo:tmgo`를 선택한다. 계정으로 연결했으면 팀플에서 작업할 프로젝트를 연다. 결과를 올리려면 연결에 ‘작업 올리기 허용’이 필요하다.
 
 ## 원자료 읽기와 맵 점검
 
@@ -57,12 +57,14 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 발표 자료와 예상 질문
 
-- 슬라이드 탭에서 복사한 발표 구성을 받으면 그대로 .pptx를 만들고(그래프와 도표는 이미지로), 장마다 PNG 미리보기와 함께 `submit_deck`으로 올린다. 팀이 슬라이드 탭에서 내려받거나 Canva로 연다.
+- 사용자가 팀플에서 요청한 PPT나 보고서를 만들어 달라고 하면 `list_deck_requests`를 호출한다. 사용자 요청과 일치하는 항목의 제목·구성·팀 결정·출처를 읽고, 일치하는 요청이 없거나 여러 건이 모호하면 확인한다.
+- PPT는 수정 가능한 .pptx로 만들고 가능한 경우 장마다 PNG 미리보기를 붙인다. 보고서는 요청 형식에 맞춰 .docx·.pdf·.md로 만든다. `submit_deck`의 `request`에 읽은 요청 ID를 넣어 올린다. 응답을 확인한 뒤 팀이 슬라이드 탭에서 내려받을 수 있다고 알린다.
+- 슬라이드 탭에서 복사한 발표 구성을 직접 받았다면 그 구성에 맞춰 .pptx를 만들어 올린다.
 - 예상 질문을 부탁받으면 `get_review_guide`로 교수 피드백에서 반복된 관점을 읽고, 이 팀의 맵에서 답이 약한 곳을 짚는 질문만 `audience_questions`에 `{question, about, theme}`로 올린다. 답은 쓰지 않는다.
 
 ## 설정을 최신으로
 
-Claude Code는 이 스킬을 tmgo 플러그인(마켓플레이스 `tmgo`)으로 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. 플러그인이면 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
+Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인으로 이 스킬을 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. Codex 플러그인은 AI 연결에서 최신 ZIP으로 다시 설치하는 방법을 안내한다. Claude Code 플러그인은 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
 
 ## 맡겨진 자료조사
 

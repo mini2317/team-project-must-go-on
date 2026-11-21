@@ -2867,7 +2867,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .work-item.is-excluded{opacity:.6}
 .ai-tally li>span svg{width:14px;height:14px}.ai-tally .is-open.has-value>span{color:#b45309}.ai-tally .is-implemented.has-value>span{color:#1a7f37}.ai-tally .is-merged.has-value>span{color:#8250df}.ai-tally .is-conflicts.has-value>span{color:#cf222e}
 
-.ai-manual-value code{min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f5f6f8;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.5;overflow-wrap:anywhere;word-break:normal}
+.ai-manual-value code{min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:#f5f6f8;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
 .ai-token-options{border-top:1px solid var(--line);margin-top:18px;padding-top:10px}
 .ai-token-options h4{margin:0 0 6px;font-size:14px}
 .ai-setup-lead{margin:0 0 12px;font-size:14px;color:var(--muted);line-height:1.6}
@@ -2956,6 +2956,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-settings.is-single{display:block;max-width:760px;padding:20px 22px}
 .ai-client-lead{margin:0 0 14px;font-size:15px;line-height:1.65;color:#303a50}
 .ai-client-settings.is-single .ai-setup-actions{margin:0}
+.ai-client-settings.is-single .ai-setup-actions .button-link{padding:8px 14px;min-height:42px;color:#25304a}
+.ai-client-settings.is-single .ai-setup-actions .button-link:hover{background:#f3f5fa}
 .ai-client-settings.is-single details{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .ai-client-settings.is-single details>summary{cursor:pointer;font-size:14px;color:#4c5870}
 .ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
