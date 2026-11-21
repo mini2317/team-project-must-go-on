@@ -506,3 +506,9 @@ test('document runs report their stage and start, and the screen says where a ru
   const dir=await mkdtemp(join(tmpdir(),'settle-'));await writeFile(join(dir,'r.pptx'),'abc');
   assert.equal(await settledFile(join(dir,'r.pptx'),{every:5,stable:2}),3,'a file that stopped growing counts as done');
 });
+
+test('a PPTX result with a PDF of itself gets an in-service preview', async () => {
+  const {deckResultCards}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+  const html=deckResultCards({a:{title:'중간',by:'u',createdAt:1,file:{path:'p/deck.pptx',name:'중간.pptx',type:'pptx'},previewPdf:'p/deck-preview.pdf',previews:[]},b:{title:'옛',by:'u',createdAt:0,file:{path:'p/old.pptx',name:'옛.pptx',type:'pptx'},previews:[]}},{t,esc:String,icon:()=>''});
+  assert.match(html,/data-workspace-action="deck-preview" data-file="p\/deck-preview\.pdf"/);assert.equal(html.match(/data-workspace-action="deck-preview"/g).length,1,'a PPTX without a PDF has no preview button');
+});

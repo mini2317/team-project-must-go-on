@@ -32,17 +32,21 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient,runner
   const slideCount=queued?.brief?.format||ext==='pptx'?
     await inspectDeckFile(file,ext,{strict:!!queued?.brief?.format,countPages:kind==='ppt'&&!!asked}):null;
   const pngs=slides.map((s,i)=>bytes(s,1.5*1024*1024,`${i+1}번째 미리보기`));
+  // A PPTX can come with a PDF of itself so the team reads it in the service (2026-11-22, user: "PPTX도 보이게").
+  const previewPdf=input.previewPdf==null?null:bytes(input.previewPdf,20*1024*1024,'PDF 미리보기');
+  if(previewPdf&&previewPdf.subarray(0,5).toString()!=='%PDF-')error('invalid-argument','PDF 미리보기를 확인해 주세요.');
   if(!bucket)error('failed-precondition','지금은 파일을 받을 수 없어요.');
   const id=randomBytes(8).toString('hex'),base=`projects/${projectId}/files/ai-${uid}/deck-${id}`,name=`${input.title.trim().slice(0,80)}.${ext}`;
   const previews=pngs.map((_,i)=>`${base}-${i+1}.png`),path=`${base}.${ext}`;
   try{
     await bucket.file(path).save(file,{contentType:input.type,resumable:false});
     for(const [i,png] of pngs.entries())await bucket.file(previews[i]).save(png,{contentType:'image/png',resumable:false});
+    if(previewPdf)await bucket.file(`${base}-preview.pdf`).save(previewPdf,{contentType:'application/pdf',resumable:false});
     const now=Date.now();
     return await db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();checkRequest(project);
       if(((await tx.get(db.doc(`tmgo_private/${uid}`))).data()?.aiDisabledProjects||[]).includes(projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
-      const deck={...(queued?.outlineId?{outlineId:queued.outlineId,outlineName:queued.title}:{}),...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews,...(slideCount!=null?{slideCount}:{}),...(asked?{asked}:{})};
+      const deck={...(queued?.outlineId?{outlineId:queued.outlineId,outlineName:queued.title}:{}),...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews,...(previewPdf?{previewPdf:`${base}-preview.pdf`}:{}),...(slideCount!=null?{slideCount}:{}),...(asked?{asked}:{})};
       const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
       const requests={...project.deckRequests};if(request)delete requests[request];
       const archive=ref.collection('deckResults');
@@ -51,5 +55,5 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient,runner
       tx.update(ref,{decks,deckArchiveReady:true,...(request?{deckRequests:requests}:{}),workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'deck.submit',deckId:id,summary:deck.title.slice(0,120)})});
       return {deckId:id,previews:previews.length,slideCount,asked};
     });
-  }catch(err){await Promise.allSettled([path,...previews].map(async p=>bucket.file(p).delete({ignoreNotFound:true})));throw err;}
+  }catch(err){await Promise.allSettled([path,...previews,`${base}-preview.pdf`].map(async p=>bucket.file(p).delete({ignoreNotFound:true})));throw err;}
 }

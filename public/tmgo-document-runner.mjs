@@ -73,6 +73,19 @@ export async function settledFile(path,{signal,every=2000,stable=3}={}){
   }
   return -1;
 }
+// A PDF of the PPTX so the team can read it in the service (2026-11-22, user: "PPTX도 보이게"). Uses LibreOffice when it is
+// installed (soffice on PATH or the macOS app); without it the file still goes up, only without the preview.
+async function pdfPreview(dir,out,signal){
+  const candidates=['soffice','libreoffice','/Applications/LibreOffice.app/Contents/MacOS/soffice'];
+  for(const command of candidates){
+    const ok=await new Promise(resolve=>{const child=spawn(command,['--headless','--convert-to','pdf','--outdir',dir,join(dir,out)],{stdio:'ignore',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(90000)]):AbortSignal.timeout(90000)});
+      child.once('error',()=>resolve(false));child.once('exit',code=>resolve(code===0));});
+    if(!ok)continue;
+    try{const pdf=await open(join(dir,out.replace(/\.pptx$/,'.pdf')),constants.O_RDONLY|constants.O_NOFOLLOW);try{const size=(await pdf.stat()).size;if(size>0&&size<=20*1024*1024)return (await pdf.readFile()).toString('base64');}finally{await pdf.close();}}catch{}
+    return null;
+  }
+  return null;
+}
 function invoke(provider,execution,cwd,prompt,signal,out){
   const [command,args]=documentCommand(provider,execution,cwd);
   return new Promise((resolve,reject)=>{
@@ -117,8 +130,9 @@ async function writeDocument(origin,provider,request,context,run,call,signal){
       const stat=await file.stat();
       if(!stat.isFile()||stat.size<1||stat.size>20*1024*1024)throw Error('반환 파일을 확인해 주세요.');
       const data=(await file.readFile()).toString('base64');
+      const previewPdf=format==='pptx'?await pdfPreview(dir,out,signal):null;
       await call('progress_deck_request',{request:request.id,run,stage:'uploading'}).catch(()=>{});
-      await call('submit_deck',{request:request.id,run,title:request.title.slice(0,100),agent:labels[provider],type:fileTypes[format],data});
+      await call('submit_deck',{request:request.id,run,title:request.title.slice(0,100),agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{})});
     }finally{await file.close();}
   }finally{await rm(dir,{recursive:true,force:true});}
 }

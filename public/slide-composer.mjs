@@ -53,7 +53,7 @@ export function deckResultCards(decks,{members=[],t,esc,icon}){
   const file=`data-file="${esc(d.file.path)}" data-name="${esc(d.file.name)}"`;
   return `<article class="deck-item"><header><div><strong>${esc(d.title)}</strong><small>${esc(who(d.by))}${d.agent?`, ${esc(d.agent)}`:''} · ${new Date(d.createdAt).toLocaleDateString()}${format?` · ${esc(format)}`:''}${count?` · ${t('{n}장',{n:count})}`:''}</small></div>
   <div class="deck-actions"><button type="button" data-workspace-action="material-download" data-id="${esc(d.file.path)}" data-tab="${esc(d.file.name)}">${icon('download')} ${t('내려받기')}</button>
-  ${/\.pdf$/i.test(d.file.name||'')||d.file.type==='application/pdf'?`<button type="button" data-workspace-action="deck-preview" ${file}>${icon('eye')} ${t('미리보기')}</button>`:''}
+  ${/\.pdf$/i.test(d.file.name||'')||d.file.type==='application/pdf'||d.previewPdf?`<button type="button" data-workspace-action="deck-preview" data-file="${esc(d.previewPdf||d.file.path)}" data-name="${esc(d.file.name)}">${icon('eye')} ${t('미리보기')}</button>`:''}
   ${canva&&canvaReady?`<button type="button" data-workspace-action="deck-canva" data-id="${esc(id)}" ${file}>${t('Canva에서 편집')}</button>`:''}</div></header>
   ${d.asked?`<p class="deck-count${d.slideCount!=null&&(d.slideCount<d.asked.min||d.slideCount>d.asked.max)?' is-outside':''}">${t('요청한 장 수 {min}~{max}장',{min:d.asked.min,max:d.asked.max})}${d.slideCount==null?` · ${t('장 수 미확인')}`:''}</p>`:''}
   ${d.note?`<p class="deck-note">${esc(d.note)}</p>`:''}
