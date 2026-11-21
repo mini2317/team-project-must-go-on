@@ -48,10 +48,11 @@ export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s){s.p
 // a file, the meeting document), at most once every 90 s per project; nothing on a timer, so an idle page wakes nothing.
 const lastWake=new Map();
 const wakeServer=(call,projectId,engine)=>{if(engine!=='qwen'||Date.now()-(lastWake.get(projectId)||0)<90000)return;lastWake.set(projectId,Date.now());call('nodify.wake',{projectId}).catch(()=>{});};
-export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record',mine=false}){
+export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record',mine=false,scope}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
-  const s=store.get(projectId)||{kind:'minutes',engine:'gemini',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(projectId,s);s.host=host;s.notes=notes;s.baseMap=baseMap;s.mine=mine;if(s.engine==='meetmap'||!mine&&s.engine==='mine')s.engine='gemini';
+  // Remembered per meeting, not per project (2026-11-22, user: "다음 회의 시작했을 때 이전 회의에서 정리한게 그대로 남아서 중복").
+  const key=scope||projectId,s=store.get(key)||{kind:'minutes',engine:'gemini',title:'',text:'',run:null,runs:null,busy:false,error:'',tab:'graph'};store.set(key,s);s.host=host;s.notes=notes;s.baseMap=baseMap;s.mine=mine;if(s.engine==='meetmap'||!mine&&s.engine==='mine')s.engine='gemini';
   // A re-render remounts into a new host; a run that finishes afterwards paints the newest one.
   // stage: the meeting wrap-up shows the record (record) and the 다시 이야기할 것 (follow) as separate steps.
   s.pick=pick;s.stage=stage;const picked=()=>host.dispatchEvent(new CustomEvent('nodify-picks',{bubbles:true}));
