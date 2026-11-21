@@ -69,3 +69,15 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  assert.doesNotMatch(html,/work-decide/,'AI proposals are in the 논의 tab, not here');
  assert.doesNotMatch(renderValidityTable(graph,opening,'pending',ui),/data-judgment-row="e"/);
 });
+
+test('a work handed on shows its new 담당자, and whoever may hand it on gets the member menu',async()=>{
+ const {renderImplementationTree}=await import('../public/idea-context.mjs');
+ const graph={nodes:[{id:'s',role:'solution',content:'앱'},{id:'f',role:'feature',content:'문자 확인'}],edges:[{from:'s',to:'f'}]};
+ const opening={work:{records:[{id:'w',by:'u1',assignee:'u2',summary:'문자',artifacts:[],items:[{type:'claim',decision:'f',relation:'implements',status:'applied'}]}]}};
+ const people={u1:{uid:'u1',name:'민지',color:'#111111'},u2:{uid:'u2',name:'서준',color:'#222222'}};
+ const ui=(canAssign)=>({t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:n=>`[${n}]`,nodeButton:(n,l)=>`<b>${l}</b>`,member:uid=>people[uid],members:()=>Object.values(people),canMark:r=>(r.assignee||r.by)==='u2',canAssign:()=>canAssign});
+ const html=renderImplementationTree(graph,opening,ui(true));
+ assert.match(html,/class="impl-owner impl-assign"><summary[^>]*>[^]*?서준/,'the menu opens on the new 담당자');
+ assert.match(html,/aria-checked="true" data-workspace-action="work-assign" data-id="w\|u2"/);assert.match(html,/data-workspace-action="work-assign" data-id="w\|u1"/);
+ assert.doesNotMatch(renderImplementationTree(graph,opening,ui(false)),/work-assign/,'others see the name only');
+});

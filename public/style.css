@@ -3456,3 +3456,16 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
   .idea-judgment-text .markdown-body{flex-basis:100%}
   .idea-table-wrap tbody td.idea-state-cell{justify-content:flex-start}
 }
+.impl-assign{position:relative}
+.impl-assign>summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;padding:2px 6px 2px 2px;margin:-2px -6px -2px -2px;border-radius:14px}
+.impl-assign>summary::-webkit-details-marker{display:none}
+.impl-assign>summary:hover{background:#eef1f6}
+.impl-assign>summary:focus-visible{outline:2px solid #6275e8;outline-offset:2px}
+.impl-caret{color:#6a768c}
+.impl-assign-menu{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:180px;display:grid;gap:2px;padding:6px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 8px 24px #24304b1f}
+.impl-assign-menu>small{padding:4px 8px 6px;color:#6a768c;font-size:12px;font-weight:650}
+.project-home .impl-assign-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:5px 8px;border:0;border-radius:7px;background:none;color:#1f2a40;font-size:13.5px;font-weight:600;text-align:left}
+.project-home .impl-assign-menu button:hover{background:#f1f3f8}
+.impl-assign-menu .idea-avatar{width:22px;height:22px;border:0;font-size:11px}
+.impl-assign-menu button>span:not(.idea-avatar){flex:1}
+.impl-assign-menu .icon{width:15px;height:15px;color:#1f8a52}
