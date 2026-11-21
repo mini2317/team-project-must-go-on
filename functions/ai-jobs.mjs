@@ -1,0 +1,125 @@
+// 내 AI에게 바로 맡기기 (2026-11-22, user: "모델을 내 AI로 하면 왜 복사를 자꾸하라고 하냐 그냥 AI한테 바로 시켜버려서 연결을 내 모델이
+// 짓게 하라고", "이슈가 있는데 AI한테 고치라고 해야할 거 아니야"): the document runner (public/tmgo-document-runner.mjs) takes two
+// more kinds of request beside PPT and report, through the same queue (project.deckRequests) and the same claim/progress/fail:
+//   record — organize a meeting record: the person's AI finds the judgments and hangs them on the map; they come back as a
+//            nodify run the wrap-up lists as 찾은 판단 (submit_record). The team still confirms each one (D311).
+//   fix    — fix an issue or a 기능 judgment in the team's repository: the runner works on a new branch in its own worktree
+//            and reports the branch and commits as a work record (submit_fix). The runner takes it only when it was started
+//            inside a git repository, and never writes to main.
+import {randomBytes} from 'node:crypto';
+import {error,joined,projectGraph} from './workspace-common.mjs';
+import {NODE_TYPES} from './project-types.mjs';
+import {ROLE_OF} from './nodify-map.mjs';
+import {aiAllowed,mineConnections,submitWork} from './mcp-work.mjs';
+import {decisions} from './mcp-context.mjs';
+
+export const JOB_KINDS=['record','fix'];
+// What an old runner can do: documents only. A runner says which kinds it takes when it lists requests.
+export const RUNNER_KINDS=['ppt','report','record','fix'];
+const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
+const labelOf=role=>NODE_TYPES.nodes[role]?.label||role;
+// Service names (nodify v8 labels) the AI may use for a judgment's kind.
+export const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','기존과 다른 점','기능','화면과 흐름','처리 방식','데이터','기술','지킬 조건','기대효과','범위','확인 방법','확인 결과','개발 중 이슈'];
+
+export const runnerConnection=(project,projectId,uid,own)=>aiAllowed(own,projectId)&&mineConnections(project,uid,own).find(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt))||null;
+// The map as the AI reads it: ids, kinds and texts of what is on it now.
+export const mapForAi=project=>projectGraph(project).nodes.filter(n=>!n.temporary&&n.kind!=='gap'&&n.kind!=='memo'&&typeof n.content==='string'&&n.content.trim())
+  .map(n=>({id:n.id,kind:labelOf(n.role||n.span?.label),text:n.content.slice(0,600)}));
+
+// Put a job on the person's runner. tx is the caller's transaction (project read in it).
+export function queueJob(tx,ref,project,job){
+  const current=project.deckRequests||{};
+  if(Object.keys(current).length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
+  const id=randomBytes(12).toString('hex'),now=Date.now();
+  tx.update(ref,{[`deckRequests.${id}`]:{id,outline:'',createdAt:now,...job},workRevision:(project.workRevision||0)+1,updatedAt:now});
+  return id;
+}
+
+// The AI's answer (judgments with a parent and an optional group of alternatives) as a nodify run result, so the wrap-up
+// lists it and meetings.finish adds it the same way as the system's runs. Each judgment hangs under one parent: another
+// found judgment (a link) or a map node (the group's anchor). A parent that would close a loop is dropped.
+export function recordResult(answer,mapNodes,seconds=0){
+  const list=Array.isArray(answer?.judgments)?answer.judgments:null;
+  if(!list?.length||list.length>60)error('invalid-argument','judgments(1~60개)를 확인해 주세요.');
+  const ids=new Map(),nodes=[];
+  for(const [i,j] of list.entries()){
+    if(!j||!str(j.id,40)||ids.has(j.id)||!RECORD_TYPES.includes(j.type)||!str(j.text,4000))error('invalid-argument',`judgments[${i}]의 id, type(${RECORD_TYPES.join(', ')}), text를 확인해 주세요.`);
+    ids.set(j.id,'n'+(i+1));nodes.push({id:'n'+(i+1),type:j.type,text:j.text.trim(),state:'제안'});
+  }
+  const onMap=new Set(mapNodes.map(n=>n.id)),parent={},anchor={};
+  for(const [i,j] of list.entries()){const id=nodes[i].id;
+    if(ids.has(j.parent)&&ids.get(j.parent)!==id)parent[id]=ids.get(j.parent);else if(onMap.has(j.parent))anchor[id]=j.parent;}
+  for(const n of nodes){const seen=new Set([n.id]);for(let x=parent[n.id];x;x=parent[x]){if(seen.has(x)){delete parent[n.id];break;}seen.add(x);}}
+  const links=Object.entries(parent).map(([to,from])=>({from,to}));
+  const proposals=list.map((j,i)=>onMap.has(j.updates)?{node:nodes[i].id,kind:'update',mapId:j.updates}:{node:nodes[i].id,kind:'add'});
+  const below=id=>[id,...links.filter(l=>l.from===id).flatMap(l=>below(l.to))];
+  const clusters=nodes.filter(n=>!parent[n.id]).map((n,k)=>({id:'c'+(k+1),top:n.id,nodes:below(n.id),anchors:anchor[n.id]?[{mapId:anchor[n.id]}]:[]}));
+  const groups={};for(const [i,j] of list.entries())if(str(j.alt,80))(groups[j.alt.trim()]??=[]).push(nodes[i].id);
+  const sets=Object.entries(groups).filter(([,g])=>g.length>1).map(([topic,g])=>({kind:'alt',nodes:g,topic}));
+  return {nodes,links,discussion:[],materials:[],followUps:[],proposals,clusters,...(sets.length?{sets}:{}),stats:{seconds,mapNodes:mapNodes.length,chunks:1,failedChunks:0}};
+}
+
+// The job a runner may answer: its own, of this kind, still running under the run id it claimed.
+function claimedJob(project,own,token,request,run,kind){
+  joined(project,token.uid);
+  const job=project.deckRequests?.[request];
+  if(!token.write||!token.runner||!aiAllowed(own,token.projectId)||!job?.runner||job.kind!==kind||job.uid!==token.uid||job.recipient!==token.grant)error('not-found','이 연결에 맡긴 요청을 찾지 못했어요.');
+  if(!job.run||job.run.id!==run||job.run.until<=Date.now())error('failed-precondition','실행 중인 자동 요청을 다시 확인해 주세요.');
+  return job;
+}
+const done=(project,request)=>{const next={...project.deckRequests};delete next[request];return next;};
+
+export async function submitRecord(db,token,{request,run,judgments}){
+  const ref=db.doc(`tmgo_projects/${token.projectId}`);
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data(),own=(await tx.get(db.doc(`tmgo_private/${token.uid}`))).data();
+    const job=claimedJob(project,own,token,request,run,'record'),runRef=ref.collection('nodifyRuns').doc(job.runId);
+    const stored=(await tx.get(runRef)).data();if(stored?.status!=='running')error('failed-precondition','이 정리는 이미 끝났거나 취소됐어요.');
+    const result=recordResult({judgments},mapForAi(project),Math.round((Date.now()-stored.at)/1000));
+    const now=Date.now();
+    tx.set(runRef,{...stored,status:'done',partial:null,result});
+    tx.update(ref,{deckRequests:done(project,request),workRevision:(project.workRevision||0)+1,updatedAt:now});
+    return {judgments:result.nodes.length};
+  });
+}
+
+// What to fix: a map node (개발 중 이슈 or a 기능 judgment) or a 개발 중 이슈 a worker recorded in a work.
+export async function fixTarget(db,ref,project,input){
+  if(typeof input.nodeId==='string'){
+    const n=projectGraph(project).nodes.find(x=>x.id===input.nodeId&&!x.temporary&&x.content?.trim());if(!n)error('not-found','고칠 판단을 찾지 못했어요.');
+    return {target:'node:'+n.id,issue:{kind:labelOf(n.role||n.span?.label),text:n.content.slice(0,4000),nodeId:n.id}};
+  }
+  const [workId,index]=String(input.work||'').split('|');
+  if(!/^[a-f\d]{24}$/.test(workId||'')||!/^\d{1,2}$/.test(index||''))error('invalid-argument','고칠 이슈를 확인해 주세요.');
+  const rec=(await ref.collection('workRecords').doc(workId).get()).data(),it=rec?.items?.[Number(index)];
+  if(!it?.text)error('not-found','고칠 이슈를 찾지 못했어요.');
+  return {target:`work:${workId}|${index}`,issue:{kind:labelOf(it.kind||'issue'),text:it.text.slice(0,4000),work:rec.summary?.slice(0,300)||'',...(it.decision?{nodeId:it.decision}:{})}};
+}
+
+// The runner's report of a fix: a work record that names the branch and commits; a claim on the judgment when it is a
+// decision that holds now (an implementation judgment's refine stays the worker's record, D336).
+export async function submitFix(db,token,{request,run,summary,details,branch,commits,agent}){
+  const ref=db.doc(`tmgo_projects/${token.projectId}`);
+  const project=(await ref.get()).data(),own=(await db.doc(`tmgo_private/${token.uid}`).get()).data();
+  const job=claimedJob(project,own,token,request,run,'fix');
+  if(!str(summary,500)||!/^tmgo\/fix-[\w-]{4,40}$/.test(branch||'')||!Array.isArray(commits)||commits.length>20||commits.some(c=>!str(c,300)))error('invalid-argument','summary, branch(tmgo/fix-…), commits를 확인해 주세요.');
+  const nodeId=job.issue?.nodeId,current=nodeId&&decisions(project).some(d=>d.id===nodeId);
+  const body=[`고친 것: ${job.issue?.kind||''} — ${job.issue?.text||''}`,`브랜치: ${branch} (main에는 쓰지 않았어요. 확인 뒤 PR로 올려 주세요.)`,commits.length?'커밋:\n'+commits.map(c=>'- '+c).join('\n'):'커밋: 없음',details?String(details).slice(0,12000):''].filter(Boolean).join('\n\n');
+  const r=await submitWork(db,token.projectId,token.uid,{summary:summary.trim(),details:body,agent:String(agent||'').slice(0,80),...(current?{claims:[{decision:nodeId,relation:'refines',text:summary.trim().slice(0,2000)}]}:{})},{allowEmpty:true});
+  await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();if(p.deckRequests?.[request])tx.update(ref,{deckRequests:done(p,request),workRevision:(p.workRevision||0)+1,updatedAt:Date.now()});});
+  return r;
+}
+
+// 내 AI에게 고치게 하기: one waiting fix per thing per person; the runner must be on.
+export async function fixRequest(db,uid,input){
+  const id=typeof input.projectId==='string'?input.projectId:'',ref=db.doc(`tmgo_projects/${id}`);
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();joined(project,uid);
+    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data()||{},route=runnerConnection(project,id,uid,own);
+    if(!route)error('failed-precondition','내 AI 실행기를 먼저 켜 주세요. 팀 저장소 폴더에서 실행기를 켜야 코드 수정을 받아요.');
+    const {target,issue}=await fixTarget(db,ref,project,input);
+    const previous=Object.values(project.deckRequests||{}).find(r=>r.uid===uid&&r.kind==='fix'&&r.target===target&&!r.failure);
+    if(previous)return {id:previous.id};
+    return {id:queueJob(tx,ref,project,{uid,kind:'fix',title:issue.text.split('\n').find(l=>l.trim())?.trim().slice(0,80)||'이슈 고치기',target,issue,recipient:route.id,runner:route.runner})};
+  });
+}

@@ -512,3 +512,14 @@ test('a PPTX result with a PDF of itself gets an in-service preview', async () =
   const html=deckResultCards({a:{title:'중간',by:'u',createdAt:1,file:{path:'p/deck.pptx',name:'중간.pptx',type:'pptx'},previewPdf:'p/deck-preview.pdf',previews:[]},b:{title:'옛',by:'u',createdAt:0,file:{path:'p/old.pptx',name:'옛.pptx',type:'pptx'},previews:[]}},{t,esc:String,icon:()=>''});
   assert.match(html,/data-workspace-action="deck-preview" data-file="p\/deck-preview\.pdf"/);assert.equal(html.match(/data-workspace-action="deck-preview"/g).length,1,'a PPTX without a PDF has no preview button');
 });
+
+test('a runner gets record and fix jobs only when it names them; an older runner still gets documents only', async () => {
+  const {deckRequests} = await import('../functions/mcp-work.mjs');
+  const job = (id, kind) => ({id, uid: 'u1', runner: 'claude', recipient: 'g1', outline: '', ...(kind ? {kind} : {})});
+  const project = {deckRequests: {a: job('a'), b: job('b', 'record'), c: job('c', 'fix')}};
+  assert.deepEqual(deckRequests(project, 'u1', 'g1', true).map(r => r.id), ['a']);
+  assert.deepEqual(deckRequests(project, 'u1', 'g1', true, ['ppt', 'report', 'record']).map(r => r.id), ['a', 'b']);
+  assert.deepEqual(deckRequests(project, 'u1', 'g1', true, ['record', 'fix']).map(r => r.kind), ['record', 'fix']);
+  // A connection that is not a runner never sees them.
+  assert.deepEqual(deckRequests(project, 'u1', 'g1', false), []);
+});

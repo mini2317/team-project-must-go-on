@@ -2920,6 +2920,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 /* The open topic in the middle of the meeting room, above the map (2026-11-20). */
 .meeting-board.has-focus{grid-template-rows:auto minmax(0,1fr)}
 .meeting-board.has-focus>.meeting-focus{grid-column:1;grid-row:1}.meeting-board.has-focus>.cloud-map-frame{grid-column:1;grid-row:2;min-height:260px}.meeting-board.has-focus>.meeting-document-panel{grid-column:2;grid-row:1/3}
+.meeting-board.is-graphless>.meeting-focus{grid-row:1/3;max-height:none;border-bottom:0;align-content:start}
 .meeting-focus{padding:22px 28px 18px;border-bottom:1px solid var(--line);background:#fff;display:grid;gap:10px;max-height:58vh;overflow:auto}
 .meeting-focus.is-empty{padding:16px 28px}.meeting-focus.is-empty p{margin:0;color:var(--muted);font-size:14px}
 .meeting-focus-kind{display:flex;align-items:center;gap:8px;font-size:13px;color:#4c5870;font-weight:600}.meeting-focus-kind .lobby-mark{width:24px;height:24px}.meeting-focus-kind span{font-weight:400;color:var(--muted)}
@@ -3601,3 +3602,30 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 /* 미리보기는 넓게: 슬라이드 한 장이 화면에 맞게 보이도록 (2026-11-22, user: "미리보기가 처참해"). */
 #workspace-dialog.deck-preview{width:min(1280px,94vw);max-width:none;height:min(860px,92dvh);padding:16px 18px;border:1px solid var(--line);border-radius:14px}
 #workspace-dialog.deck-preview .deck-preview-dialog{width:100%;height:100%}
+/* 찾은 판단: the wrap-up's record result as a list (no graph) */
+.found-list{list-style:none;margin:12px 0 0;padding:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.found-row{display:grid;grid-template-columns:132px minmax(0,1fr) auto;gap:14px;align-items:start;padding:13px 16px;border-top:1px solid var(--line)}
+.found-row:first-child{border-top:0}
+.found-row.is-gone{color:#8a94a6}.found-row.is-gone .found-body>p:first-child{text-decoration:line-through}
+.found-kind{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#35415a;padding-top:2px}
+.found-kind svg{width:16px;height:16px;flex:none}
+.found-body{display:grid;gap:7px;min-width:0}
+.found-body>p[data-nodify-text]{margin:0;font-size:14px;line-height:1.55;white-space:pre-wrap;cursor:text;border-radius:6px}
+.found-body>p[data-nodify-text]:hover{background:#f5f7fb}
+.found-note{margin:0;display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#5f6b80}
+.found-talk summary{font-size:12px;color:#5f6b80;cursor:pointer}
+.found-parent{display:flex;align-items:center;gap:8px;font-size:12px;color:#5f6b80;margin:0}
+.found-parent select{min-width:0;max-width:100%;flex:1;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.found-decide{display:flex;gap:6px}
+.found-decide button{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#35415a}
+.found-decide button svg{width:14px;height:14px}
+.found-decide [data-nodify-decide="adopt"][aria-pressed="true"]{background:#1d7a4d;border-color:#1d7a4d;color:#fff}
+.found-decide [data-nodify-decide="exclude"][aria-pressed="true"]{background:#5f6b80;border-color:#5f6b80;color:#fff}
+.found-row.is-editing-card textarea{width:100%}
+.found-gap{margin:10px 0 0;font-size:13px;color:#5f6b80;display:flex;gap:6px;align-items:center}
+.nodify-progress.is-mine{display:block;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.nodify-progress.is-mine p{margin:0;font-size:13px;color:#5f6b80}
+.run-detail{margin:0 0 8px;font-size:12px;color:#5f6b80;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.impl-fix{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.impl-fix-job{margin:6px 0 0 24px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+@media(max-width:700px){.found-row{grid-template-columns:minmax(0,1fr)}.found-decide{justify-content:flex-end}}

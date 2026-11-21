@@ -10,6 +10,8 @@ import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {anonymize,restoreText,cleanNames} from './anonymize.mjs';
+import {queueJob,runnerConnection} from './ai-jobs.mjs';
+import {jobView} from './mcp-work.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:restoreText(r.text,r.anonymized,r.anonymizedForms).split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
@@ -29,14 +31,17 @@ export async function handleNodify(request,db,deps){
   if(input.action==='nodify.get'){
     if(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId))fail('invalid-argument','기록을 확인해 주세요.');
     const d=await runs.doc(input.runId).get();if(!d.exists)fail('not-found','기록이 없어요.');
-    return {run:{id:d.id,...d.data()}};
+    // A run my AI is doing shows where the runner is (the same timeline as documents).
+    const job=d.data().status==='running'&&Object.values(project.deckRequests||{}).find(r=>r.runId===input.runId);
+    return {run:{id:d.id,...d.data(),...(job?{job:jobView(job)}:{})}};
   }
   // One knock on the GPU server so it starts booting before the record is run; the browser decides when (record step,
   // typing), at most every 90 s, never on a timer. A request Modal receives starts a container even if we stop waiting.
   // Cancel a run still working (the person went back): only the one who started it; the run checks this between steps.
   if(input.action==='nodify.cancel'){
     if(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId))fail('invalid-argument','기록을 확인해 주세요.');
-    const d=await runs.doc(input.runId).get();if(d.exists&&d.data().by===uid&&d.data().status==='running')await runs.doc(input.runId).update({status:'cancelled'});
+    const d=await runs.doc(input.runId).get();if(d.exists&&d.data().by===uid&&d.data().status==='running'){await runs.doc(input.runId).update({status:'cancelled'});
+      await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data(),next={...p.deckRequests};for(const [k,r] of Object.entries(next))if(r.runId===input.runId&&r.uid===uid)delete next[k];tx.update(ref,{deckRequests:next});});}
     return {ok:true};
   }
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
@@ -47,14 +52,17 @@ export async function handleNodify(request,db,deps){
   if(original.length>MAX_TEXT)fail('invalid-argument',`글은 ${MAX_TEXT.toLocaleString()}자까지 넣을 수 있어요.`);
   // 회의록, 채팅, AI 요약 구분은 모델이 쓰지 않아 묻지 않는다(2026-11-14). 옛 클라이언트가 보내면 그대로 남긴다.
   const kind=Object.hasOwn(KINDS,input.kind)?input.kind:'minutes';
-  if(!['qwen','gemini','meetmap'].includes(engineName))fail('invalid-argument','추출 모델을 골라 주세요.');
+  if(!['qwen','gemini','meetmap','mine'].includes(engineName))fail('invalid-argument','추출 모델을 골라 주세요.');
   const title=typeof input.title==='string'?input.title.trim().slice(0,80):'';
-  const engine=engineName==='meetmap'?await deps.meetmap():engineName==='qwen'?deps.qwen():await deps.v8d();
-  if(!engine)fail('failed-precondition','이 추출 모델은 아직 준비되지 않았어요.');
-  const judge=deps.judge();if(!judge)fail('failed-precondition','관계 판단 서버 키가 설정되지 않았어요.');
+  // 내 AI (ai-jobs.mjs): the run waits for the person's runner, which needs to be on.
+  const own=engineName==='mine'?(await db.doc(`tmgo_private/${uid}`).get()).data()||{}:null,route=own&&runnerConnection(project,id,uid,own);
+  if(own&&!route)fail('failed-precondition','내 AI 실행기를 먼저 켜 주세요. 켜 두면 복사 없이 내 AI가 바로 정리해요.');
+  const engine=own?null:engineName==='meetmap'?await deps.meetmap():engineName==='qwen'?deps.qwen():await deps.v8d();
+  if(!own&&!engine)fail('failed-precondition','이 추출 모델은 아직 준비되지 않았어요.');
+  const judge=own?null:deps.judge();if(!own&&!judge)fail('failed-precondition','관계 판단 서버 키가 설정되지 않았어요.');
   // The browser names the run (runId) so it can read the judgments found so far while this call is still working.
   if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
-  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=engineName==='qwen'?'Qwen3.5-4B + LoRA':engineName==='meetmap'?MEETMAP_MODEL:V8D_MODEL;
+  const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=own?route.runner:engineName==='qwen'?'Qwen3.5-4B + LoRA':engineName==='meetmap'?MEETMAP_MODEL:V8D_MODEL;
   // Personal details are masked before any model reads the record (anonymize.mjs): members' names, names the small detector
   // finds, links, e-mail addresses, phone numbers. The run keeps the masked text and the map; the browser and meetings.finish
   // put the originals back. A detector failure leaves names to the members' list and the rules.
@@ -63,6 +71,10 @@ export async function handleNodify(request,db,deps){
   const masked=anonymize(original,{names:[...members,...found]}),text=masked.text;
   const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original),anonymized:masked.map,anonymizedForms:masked.forms};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
+  if(own){
+    await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);queueJob(tx,ref,p,{uid,kind:'record',title:title||'회의록 정리',runId,recipient:route.id,runner:route.runner});});
+    return {run:{id:runId,...base,status:'running',job:{automatic:true,seen:false,running:false,failure:null}}};
+  }
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.
   let last=0,writing=Promise.resolve(),pending=null;
   const flush=()=>{const nodes=pending;pending=null;last=Date.now();writing=writing.then(()=>runRef.update({partial:{nodes}})).catch(()=>{});};

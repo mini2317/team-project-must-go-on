@@ -59,10 +59,36 @@ test('only the person who started a running record can cancel it', async () => {
   const {handleNodify} = await import('../functions/nodify-handler.mjs');
   const pid = 'a'.repeat(32), rid = 'b'.repeat(24), doc = {by: 'u1', status: 'running'};
   const runs = {doc: () => ({get: async () => ({exists: true, data: () => doc}), update: async x => Object.assign(doc, x)})};
-  const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => ({memberIds: ['u1', 'u2']})}), collection: () => runs})})};
+  const jobs = {j1: {runId: rid, uid: 'u1'}, j2: {runId: 'c'.repeat(24), uid: 'u1'}};
+  const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => ({memberIds: ['u1', 'u2']})}), collection: () => runs})}),
+    runTransaction: async fn => fn({get: async () => ({data: () => ({deckRequests: jobs})}), update: (_, x) => { Object.keys(jobs).forEach(k => { if (!x.deckRequests[k]) delete jobs[k]; }); }})};
   const call = uid => handleNodify({auth: {uid}, data: {action: 'nodify.cancel', input: {projectId: pid, runId: rid}, expectedUid: uid}}, db, {});
   await call('u2');assert.equal(doc.status, 'running');
   await call('u1');assert.equal(doc.status, 'cancelled');
+  // The runner's request for that record goes too (내 AI 정리), others stay.
+  assert.deepEqual(Object.keys(jobs), ['j2']);
+});
+
+test('my AI record answer becomes a run result the wrap-up lists and meetings.finish can add', async () => {
+  const {recordResult} = await import('../functions/ai-jobs.mjs');
+  const {nodifyAdditions, pickable} = await import('../functions/nodify-map.mjs');
+  const map = [{id: 'sol1', kind: '해결법', text: '회의록 정리'}];
+  const r = recordResult({judgments: [
+    {id: 'a', type: '기능', text: '회의록 업로드', parent: 'sol1'},
+    {id: 'b', type: '처리 방식', text: '파일을 나눠 읽기', parent: 'a', alt: '읽는 방식'},
+    {id: 'c', type: '처리 방식', text: '한 번에 읽기', parent: 'a', alt: '읽는 방식'},
+    {id: 'd', type: '기술', text: '돌고 도는 연결', parent: 'e'},
+    {id: 'e', type: '기술', text: '돌고 도는 연결 2', parent: 'd'},
+    {id: 'f', type: '기대효과', text: '정리 시간 단축', updates: 'sol1'}
+  ]}, map, 12);
+  assert.deepEqual(r.links, [{from: 'n1', to: 'n2'}, {from: 'n1', to: 'n3'}, {from: 'n4', to: 'n5'}]);
+  assert.deepEqual(r.clusters[0], {id: 'c1', top: 'n1', nodes: ['n1', 'n2', 'n3'], anchors: [{mapId: 'sol1'}]});
+  assert.deepEqual(r.sets, [{kind: 'alt', nodes: ['n2', 'n3'], topic: '읽는 방식'}]);
+  assert.ok(pickable(r, 'n1') && !pickable(r, 'n6'));
+  assert.equal(r.stats.seconds, 12);
+  const added = nodifyAdditions(r, ['n1', 'n2'], (kind, from) => 'added:' + from, {c1: 'sol1'});
+  assert.deepEqual([added.nodes['added:n1'].from, added.nodes['added:n2'].from], [['sol1'], ['added:n1']]);
+  assert.throws(() => recordResult({judgments: [{id: 'a', type: '없는 종류', text: 'x'}]}, map));
 });
 
 test('picked judgments become map nodes linked as in the record and to the map node their parent matched', async () => {

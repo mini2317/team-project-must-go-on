@@ -8,6 +8,7 @@ import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-con
 import {documentRun,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
+import {submitRecord,submitFix,mapForAi,RUNNER_KINDS} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
 import {sourceList,sourceMarkdown,checkMarkdown} from './mcp-sources.mjs';
 import {NODE_TYPES} from './project-types.mjs';
@@ -98,8 +99,15 @@ export async function mcpCall(msg,ctx){
       return {messages:[{role:'user',content:{type:'text',text:`${INSTRUCTIONS}\n\n할 일: ${a.task||''}\n\n${ctxText}`}}]};}
     case 'tools/call':{const a=p.arguments||{},pr=await project();
       try{
-        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name))
+        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request','progress_deck_request','submit_record','submit_fix'].includes(p.name))
           return {...text('이 연결은 문서 자동 실행에만 사용해요.'),isError:true};
+        // 내 AI에게 바로 맡기기 (ai-jobs.mjs): what the runner found in a record, and the fix it made on a branch.
+        if(['submit_record','submit_fix'].includes(p.name)){
+          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
+          const r=p.name==='submit_record'?await submitRecord(db,token,a):await submitFix(db,token,{...a,agent:pr.mcpTokens?.[token.grant]?.label||token.runner});
+          if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
+          return text(JSON.stringify(r));
+        }
         if(['claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name)){
           const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':p.name==='fail_deck_request'?'fail':'progress');
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
@@ -126,10 +134,13 @@ export async function mcpCall(msg,ctx){
         }
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
         if(p.name==='list_deck_requests'){
-          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).slice(0,token.runner?1:12);
+          const kinds=token.runner&&Array.isArray(a.kinds)&&a.kinds.every(k=>RUNNER_KINDS.includes(k))?a.kinds:undefined;
+          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,kinds).slice(0,token.runner?1:12);
           // 발표 조건 (deck-brief.mjs): the template as kordoc read it, and an hour-long link to each file the brief names.
           const files=db.doc(`tmgo_projects/${token.projectId}`).collection('deckFiles');
           const full=await Promise.all(requests.map(async r=>{
+            // A record to organize: the (masked) record text and the map it hangs on.
+            if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
             const b=r.brief;if(!b)return r;
             const out={...r,brief:{...b}},links=[];
             if(b.template){const d=(await files.doc(fileKey(b.template.path)).get()).data();if(d?.markdown)out.brief.template={...b.template,markdown:d.markdown.slice(0,12000),cut:!!d.cut||d.markdown.length>12000};}
