@@ -207,6 +207,7 @@
   "연결한 AI가 팀 결정과 규칙을 읽고, 팀에 작업 결과를 올릴 수 있어요.": "Connected AI tools can read team decisions and rules and share their work with the team.",
   "프롬프트를 복사해 팀 저장소를 연 AI 채팅에 붙여 넣으세요.": "Copy the prompt and paste it into the AI chat for your team repository.",
   "도구에서 tmgo 인증을 시작하고 브라우저에서 이 프로젝트를 선택하세요.": "Start authentication for tmgo in your tool, then choose this project in the browser.",
+  "설치한 뒤 Codex를 다시 열고 MCP 서버 설정에서 tmgo를 인증하세요.": "After installing, restart Codex and authenticate tmgo in the MCP server settings.",
   "Codex 플러그인 받기": "Download Codex plugin",
   "직접 설치하려면 ZIP을 풀고 그 폴더에서 아래 명령을 실행하세요.": "To install it yourself, extract the ZIP and run these commands from that folder.",
   "MCP만 연결하기": "Connect MCP only",

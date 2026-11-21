@@ -736,7 +736,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const client=aiClient;
     const panel=`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p>
         <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}</div>
-        ${client==='codex'?`<p class="ai-guide-text">${t('직접 설치하려면 ZIP을 풀고 그 폴더에서 아래 명령을 실행하세요.')}</p>${copyCommand(installCodex)}`:''}
+        ${client==='codex'?`<p class="ai-guide-text">${t('직접 설치하려면 ZIP을 풀고 그 폴더에서 아래 명령을 실행하세요.')}</p>${copyCommand(installCodex)}<p class="ai-guide-text">${t('설치한 뒤 Codex를 다시 열고 MCP 서버 설정에서 tmgo를 인증하세요.')}</p>`:''}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(client==='codex'?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
     `;
