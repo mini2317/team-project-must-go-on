@@ -1785,7 +1785,7 @@ test('approving in a window that can open another sends the code there and shows
  await new Promise(r=>setImmediate(r));
  await f.handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'mcp-approve'},values:{projectId:'p'.repeat(32),write:'on'},querySelector:()=>({}),querySelectorAll:()=>[]})}});
  assert.equal(opened[0].location,'http://localhost:7777/cb?code=x','the tool gets its code in the other window');assert.equal(f.destinations.length,0,'this page stays');
- assert.match(f.app.innerHTML,/Claude Code에 연결됐어요/);assert.match(f.app.innerHTML,/href="\?workspace=p{32}&amp;tab=ai"|href="\?workspace=p{32}&tab=ai"/);assert.match(f.app.innerHTML,/<strong>음성 주문<\/strong>/);
+ assert.match(f.app.innerHTML,/Claude Code 연결을 승인했어요/);assert.match(f.app.innerHTML,/href="\?workspace=p{32}&amp;tab=ai"|href="\?workspace=p{32}&tab=ai"/);assert.match(f.app.innerHTML,/<strong>음성 주문<\/strong>/);
  }finally{delete globalThis.open;}
 });
 test('empty AI work shows tools, GitHub, and visible commands for the selected tool',async()=>{
@@ -1822,9 +1822,10 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  assert.match(f.app.innerHTML,/<a class="button-link" href="\.\/plugins\/tmgo-codex\.zip" download>/);
  assert.match(f.app.innerHTML,/data-value="[^"]*codex plugin marketplace add \.\ncodex plugin add tmgo@tmgo-codex[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
  await f.click('ai-client',undefined,'antigravity');
- assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>직접 설정하기<\/summary>\s*<ol/);
+ assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>MCP만 연결하기<\/summary>\s*<ol/);
  assert.match(f.app.innerHTML,/"serverUrl": "https:\/\/team-project-must-go-on.web.app\/mcp"/);
- assert.match(f.app.innerHTML,/연결 프롬프트 복사<\/button>[\s\S]*<pre>[^<]*\.agents\/mcp_config\.json/);
+ assert.match(f.app.innerHTML,/data-value="[^"]*\.agents\/plugins\/tmgo[^"]*tmgo-antigravity\.zip[^"]*tmgo_team[^"]*get_context[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
+ assert.match(f.app.innerHTML,/<a class="button-link" href="\.\/plugins\/tmgo-antigravity\.zip" download>/);
  }});
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{
  const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}},'owner',{call:()=>({token:'tmgo_fixture',id:'fixture'})});

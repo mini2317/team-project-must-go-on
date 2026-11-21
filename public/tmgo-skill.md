@@ -47,7 +47,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 연결이 안 될 때
 
-`tmgo` 도구가 보이지 않으면 해당 클라이언트에서 로그인하도록 안내한다. Codex는 앱의 Settings → MCP servers에서 `tmgo` 옆 Authenticate를 누르거나 CLI에서 `codex mcp login tmgo`를 실행한다. Claude Code는 `/mcp`에서 `plugin:tmgo:tmgo`를 선택한다. 계정으로 연결했으면 팀플에서 작업할 프로젝트를 연다. 결과를 올리려면 연결에 ‘작업 올리기 허용’이 필요하다.
+`tmgo` 도구가 보이지 않으면 해당 클라이언트에서 로그인하도록 안내한다. Codex는 앱의 Settings → MCP servers에서 `tmgo` 옆 Authenticate를 누르거나 CLI에서 `codex mcp login tmgo`를 실행한다. Claude Code는 `/mcp`에서 `plugin:tmgo:tmgo`를 선택한다. Antigravity는 MCP 서버 목록의 `tmgo_team`에서 Authenticate를 누른 뒤 브라우저 인증을 마친다. 승인 코드를 요청하면 Antigravity 인증 입력칸에만 붙여 넣는다. 계정으로 연결했으면 팀플에서 작업할 프로젝트를 연다. 결과를 올리려면 연결에 ‘작업 올리기 허용’이 필요하다.
 
 ## 원자료 읽기와 맵 점검
 
@@ -64,7 +64,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 설정을 최신으로
 
-Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인으로 이 스킬을 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. Codex 플러그인은 AI 연결에서 최신 ZIP으로 다시 설치하는 방법을 안내한다. Claude Code 플러그인은 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
+Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인, Antigravity는 프로젝트의 `.agents/plugins/tmgo`로 이 스킬을 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. Codex와 Antigravity 플러그인은 AI 연결에서 최신 ZIP으로 다시 설치하는 방법을 안내한다. Claude Code 플러그인은 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
 
 ## 맡겨진 자료조사
 
