@@ -51,7 +51,7 @@ export function briefInput(kind,input,saved={},projectId){
     out.references=input.references.map(r=>referenceInput(r,projectId));
   }
   if(has('audience'))out.audience=text(input.audience,120);
-  if(has('note'))out.note=text(input.note,500);
+  if(has('note'))out.note=text(input.note,4000);
   if(kind==='ppt'){
     if(has('minutes')){if(input.minutes!=null&&!int(input.minutes,1,60))error('invalid-argument','발표 시간은 1~60분이에요.');out.minutes=input.minutes??null;}
     if(has('slides')){
@@ -60,6 +60,8 @@ export function briefInput(kind,input,saved={},projectId){
       out.slides=s?{min:s.min,max:s.max}:null;
     }
     if(has('notes')){if(typeof input.notes!=='boolean')error('invalid-argument','발표자 노트 여부를 확인해 주세요.');out.notes=input.notes;}
+    // 발표 대본 (2026-11-23, user: "PPT면 대본도 받을 수 있게"): the AI also writes the spoken script, returned beside the file.
+    if(has('script')){if(typeof input.script!=='boolean')error('invalid-argument','발표 대본 여부를 확인해 주세요.');out.script=input.script;}
   }
   if(!out.format)out.format=DECK_FORMATS[kind][0];
   return out;
@@ -71,7 +73,7 @@ export function briefSnapshot(kind,brief={}){
   const slides=b.slides||suggestedSlides(b.minutes);
   return {format:b.format||DECK_FORMATS[kind][0],...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
-    ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes}:{})};
+    ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};
 }
 
 // A link an AI can fetch a request's file from without the user's sign-in: one random key per file, valid for an hour,

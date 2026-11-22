@@ -3651,3 +3651,103 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ai-step-shot img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
 .ai-step-shot figcaption{margin-top:6px;font-size:13px;color:var(--muted)}
 .ai-guide-note{margin:8px 0 0;font-size:13px;color:#5f6b80;line-height:1.55}
+
+/* 맡기기 하나의 모양 (public/delegate-control.mjs): button, model and reasoning-effort menu, 이어서 대화하기 */
+.delegate{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative;vertical-align:middle}
+.delegate-go .icon,.delegate-resume .icon{width:16px;height:16px}
+.delegate-menu{position:relative}
+.delegate-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;color:#485872;white-space:nowrap}
+.delegate-menu>summary::-webkit-details-marker{display:none}
+.delegate-menu>summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
+.delegate-menu[open]>summary{border-color:#4356c9;color:#1d2433}
+.delegate-panel{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:260px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #1d243324;display:grid;gap:12px;text-align:left}
+.delegate-panel label{display:grid;gap:6px;font-size:13px;color:#35415a}
+.delegate-panel label>span{display:flex;justify-content:space-between;align-items:baseline}
+.delegate-panel output{font-weight:600;color:#1d2433}
+.delegate-panel select{min-height:34px}
+.delegate-panel input[type=range]{width:100%;accent-color:#4356c9;margin:0}
+.delegate-panel p{margin:0;font-size:12px;color:#5f6b80}
+.delegate-ticks{display:flex;justify-content:space-between;font-size:11px;color:#7a8496;margin-top:-2px}.delegate-ticks i{font-style:normal}
+.delegate-resume{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+@media(max-width:600px){
+  .delegate-menu{position:static}
+  .delegate-panel{left:0;right:auto;width:min(260px,calc(100vw - 48px))}
+}
+
+/* 맡기기 카드 (public/delegate-control.mjs, 2026-11-23): which AI, its model and effort, a note, all open. */
+.delegate{display:grid;gap:10px;justify-items:stretch;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;max-width:560px;text-align:left;vertical-align:top}
+.delegate-fields{display:grid;gap:10px;min-width:0}
+.delegate-to{display:flex;flex-wrap:wrap;gap:6px}
+.delegate-to button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#35415a;font-size:13px;font-weight:600}
+.delegate-to button[aria-checked=true]{border-color:#4356c9;color:#1d2433;box-shadow:inset 0 0 0 1px #4356c9}
+.delegate-to .icon,.delegate-to .ai-tool-mark{width:16px;height:16px;flex:none}
+.delegate-dot{width:7px;height:7px;border-radius:50%;background:#b8c0cc;flex:none}.delegate-dot.is-on{background:#1f9d55}
+.delegate-tune{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13px;color:#4c5870}
+.delegate-tune select{min-height:34px;font-size:13px;max-width:220px}
+.delegate-effort{display:inline-flex;align-items:center;gap:8px}.delegate-effort input[type=range]{width:120px;margin:0;accent-color:#4356c9}
+.delegate-effort output{min-width:28px;font-weight:600;color:#1d2433}
+.delegate-note{width:100%;min-height:58px;font-size:14px;resize:vertical}
+.delegate-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ppt-request-actions .delegate{margin-left:auto}
+.ai-job-owner{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:13px;font-weight:600;color:#35415a}.ai-job-owner .icon,.ai-job-owner .ai-tool-mark{width:16px;height:16px}
+.ai-working{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.ai-working li{display:flex;gap:9px;align-items:flex-start}
+.ai-working-text{display:grid;gap:2px;font-size:13px}.ai-working-text small{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}.ai-working-text .icon,.ai-working-text .ai-tool-mark{width:14px;height:14px}
+
+/* 발표와 보고서 요청 조건: 한 줄에 조건 하나, 왼쪽에 이름 (2026-11-23). */
+.deck-brief.brief-form{display:grid;gap:0;margin:14px 0 16px}
+.brief-row{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.brief-row:first-child{border-top:0;padding-top:0}
+.brief-label{font-size:14px;font-weight:600;color:#34415b;padding-top:8px}
+.brief-value{display:grid;gap:8px;min-width:0;justify-items:start}
+.brief-help{margin:0!important;font-size:13px!important;color:var(--muted)}
+.brief-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#4c5870}
+.brief-gap{width:10px}
+.deck-brief.brief-form .brief-number{width:76px;text-align:right}
+.deck-brief.brief-form select{width:auto;min-width:140px}
+.deck-brief.brief-form input[type=text]{max-width:420px}
+.brief-checks{display:flex;gap:8px 20px;flex-wrap:wrap}
+.deck-brief.brief-form label.brief-check{display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:400;color:#25304a}
+.brief-check input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.brief-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.brief-chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:3px 3px 3px 10px;font-size:13px;max-width:100%;overflow-wrap:anywhere;background:#fff}
+.brief-chip .icon{width:15px;height:15px;flex:none}
+.brief-link{width:100%}.deck-brief.brief-form .brief-link input{flex:1 1 220px;width:auto}
+.brief-template{width:100%}
+.brief-row-wide .brief-value{justify-items:stretch}
+.brief-note .document-writer{margin:0;border:1px solid var(--line);border-radius:8px}
+.brief-note .writing-page{padding:12px 14px 20px 52px}.brief-note .writing-page .ProseMirror{min-height:72px}
+.brief-footer{display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:640px){.brief-row{grid-template-columns:minmax(0,1fr);gap:6px}.brief-label{padding-top:0}.delegate{max-width:none}.ppt-request-actions .delegate{margin-left:0;width:100%}}
+
+/* 결과물 카드: 형식, 만든 사람, 쓴 도구 (2026-11-23). */
+.deck-item{padding:14px 16px}
+.deck-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.file-mark{display:block;flex:none}
+.deck-title{display:grid;gap:3px;min-width:0}.deck-title strong{font-size:15px;overflow-wrap:anywhere}
+.deck-facts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.deck-facts i{width:1px;height:11px;background:currentColor;opacity:.45}
+.deck-facts.is-outside{color:#a43437}
+.deck-byline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:#4c5870}
+.deck-person,.deck-tool{display:inline-flex;align-items:center;gap:7px}
+.deck-tool .icon,.deck-tool .ai-tool-mark{width:16px;height:16px}
+.deck-byline time{margin-left:auto;color:var(--muted);font-size:12px}
+.deck-avatar{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--avatar,#5f6b7f);color:#fff;font-size:11px;font-weight:700;flex:none}
+.deck-script .deck-preview-dialog header{display:flex;align-items:center;gap:8px}.deck-script .deck-preview-dialog header h2{flex:1}
+.deck-script-body{max-height:70vh;overflow:auto;padding:4px 4px 12px;line-height:1.7}
+@media(max-width:640px){.deck-head{grid-template-columns:auto minmax(0,1fr)}.deck-head .deck-actions{grid-column:1/-1;flex-wrap:wrap}}
+
+/* 팀 AI 설정: 용도 거르기와 팀이 넣은 도구 (2026-11-23). */
+.team-ai-purposes{display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px 4px}
+.team-ai-purposes button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;color:#35415a}
+.team-ai-purposes button[aria-pressed=true]{border-color:#4356c9;color:#1d2433;box-shadow:inset 0 0 0 1px #4356c9}
+.team-ai-purposes .icon{width:15px;height:15px}
+.team-ai-purpose{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:#4c5870}.team-ai-purpose .icon{width:14px;height:14px}
+.team-ai-catalog li.team-ai-divider{display:flex;align-items:center;gap:10px;padding:16px 14px 6px;border-top:0;font-size:12px;font-weight:700;color:#66738a}
+.team-ai-catalog li.team-ai-divider::after{content:"";flex:1;border-top:1px solid #c9cfd9}
+.team-ai-divider+li{border-top:0!important}
+.team-ai-remove{display:inline-flex;margin-left:12px;font-size:13px}
+.team-ai-add{display:flex;flex-wrap:wrap;gap:8px;padding:14px;border-top:1px solid var(--line)}
+.team-ai-add input{flex:1 1 260px;min-width:0}.team-ai-add select{min-height:36px}
+.team-ai-add button{display:inline-flex;align-items:center;gap:6px}
+.team-ai-add .workspace-status{flex-basis:100%;margin:0}

@@ -9,7 +9,24 @@ const entries=[
   ['unslop','skill','Unslop','디자인','edit','장식과 자주 반복되는 AI 디자인 패턴을 점검해요.','heydamir/unslop','620163eedb3529d9cd23a3994ed8d287d06f760d','skills/unslop'],
   ['ponytail','plugins','Ponytail','개발','link','필요한 변경과 검증에 집중하는 개발 플러그인이에요.','DietrichGebert/ponytail','96608e078b2d5ea607c5c3b8b5a54d1c1fba6846']
 ];
+// 어디에 쓰나 (2026-11-23, user: "필터별로 뭐 어디에 쓰는 애들인지 볼 수 있게"): the purposes the catalog tab filters by.
+export const AI_PURPOSES=['발표','보고서','디자인','개발','검사','조사','기타'];
+const PURPOSE={inspector:'검사',promptfoo:'검사','spec-kit':'개발',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
 export const TEAM_AI_CATALOG=Object.fromEntries(entries.map(([id,category,name,area,icon,description,repo,ref,path])=>[id,{
-  id,category,name,area,icon,description,repo,ref,
+  id,category,name,area,icon,description,repo,ref,purpose:PURPOSE[id]||'기타',
   url:`https://github.com/${repo}/tree/${ref}${path?'/'+path:''}`,...(path?{path}:{})
 }]));
+
+// 팀이 직접 넣은 도구 (2026-11-23, user: "Github 주소같은 거 넣으면 그것도 목록에 추가되는 걸로 하자"): a GitHub address, read as
+// owner/repo with an optional /tree/{ref}/{path}. The server pins it to the commit it points to when it is added.
+export const CUSTOM_LIMIT=20;
+export function parseGithubUrl(value){
+  let url;try{url=new URL(String(value||'').trim());}catch{return null;}
+  if(url.protocol!=='https:'||!['github.com','www.github.com'].includes(url.hostname))return null;
+  const [owner,repo,tree,ref,...path]=url.pathname.replace(/\/+$/,'').split('/').filter(Boolean);
+  const name=/^[\w.-]{1,100}$/;
+  if(!owner||!repo||!name.test(owner)||!name.test(repo.replace(/\.git$/,'')))return null;
+  if(tree&&(tree!=='tree'&&tree!=='blob'||!ref))return null;
+  if(path.some(p=>!/^[\w.@-]{1,100}$/.test(p)))return null;
+  return {repo:`${owner}/${repo.replace(/\.git$/,'')}`,ref:ref?decodeURIComponent(ref):'',path:path.join('/')};
+}

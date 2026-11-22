@@ -1,6 +1,6 @@
 import {DOCUMENT_MODELS,documentProvider} from './document-models.mjs';
 import {outlineDocument,validOutlineId} from './outline-merge.mjs';
-import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
+import {TEAM_AI_CATALOG,AI_PURPOSES,CUSTOM_LIMIT,parseGithubUrl} from './team-ai-catalog.mjs';
 // Teammates' AI agents and the team's decisions (wiki/mcp-design.md v0~v2, 2026-11-19, user: "v2까지 싹 다 해봐"). Three
 // things live here: personal access tokens for the MCP endpoint (only a hash is stored, in a collection no client can read),
 // work records an agent submits (stored as proposals, never applied to decisions on their own), and the team's choice on
@@ -14,7 +14,7 @@ import {topics,basisInput,staleBasis,version} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
-import {runnerConnection} from './ai-jobs.mjs';
+import {runnerConnection,execution} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
@@ -26,7 +26,8 @@ export const TEAM_SETUP={
 };
 export const teamSetup=project=>Object.fromEntries(Object.entries(TEAM_SETUP).map(([key,text])=>[key,project.aiTeamSetup?.[key]??{enabled:key!=='plugins',text}]));
 export function setupManifest(project){
-  const setup=teamSetup(project),packages=(project.aiTeamPackages||[]).filter(id=>Object.hasOwn(TEAM_AI_CATALOG,id)).sort().map(id=>TEAM_AI_CATALOG[id]);
+  const known=id=>TEAM_AI_CATALOG[id]||project.aiCustomPackages?.[id];
+  const setup=teamSetup(project),packages=(project.aiTeamPackages||[]).filter(id=>known(id)).sort().map(id=>{const p=known(id);return p.custom?{id:p.id,category:p.category,name:p.name,purpose:p.purpose,description:p.description,repo:p.repo,ref:p.ref,url:p.url,custom:true,...(p.path?{path:p.path}:{})}:p;});
   return {version:hash(JSON.stringify({setup,packages})).slice(0,16),setup,packages};
 }
 export function setupUpdate(project,own,id){
@@ -51,19 +52,37 @@ export async function completeSetupUpdate(db,projectId,uid,version){
     return {version};
   });
 }
+// A GitHub address a team adds to its tools, read from GitHub's public API and pinned to the commit it points to now.
+export async function resolveGithub(value,fetchImpl=globalThis.fetch){
+  const parsed=parseGithubUrl(value);if(!parsed)error('invalid-argument','https://github.com/소유자/저장소 형태의 주소를 넣어 주세요.');
+  const get=async url=>{let r;try{r=await fetchImpl(url,{headers:{accept:'application/vnd.github+json','user-agent':'tmgo-team-catalog'},signal:AbortSignal.timeout(5000)});}catch{error('unavailable','GitHub에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.');}
+    if(r.status===404)error('not-found','GitHub에서 찾지 못했어요. 공개 저장소의 주소인지 확인해 주세요.');if(!r.ok)error('unavailable','GitHub에서 정보를 받지 못했어요. 잠시 뒤 다시 해 주세요.');return r.json();};
+  const info=await get(`https://api.github.com/repos/${parsed.repo}`);
+  const commit=await get(`https://api.github.com/repos/${info.full_name}/commits/${encodeURIComponent(parsed.ref||info.default_branch)}`);
+  if(!/^[a-f\d]{40}$/.test(commit?.sha||''))error('unavailable','GitHub에서 커밋을 확인하지 못했어요.');
+  return {repo:info.full_name,ref:commit.sha,path:parsed.path,description:String(info.description||'').trim().slice(0,200)};
+}
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
 // A runner names the kinds it takes (record, fix: ai-jobs.mjs); an older runner that names none takes documents only.
 export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','report'])=>Object.values(project.deckRequests||{})
  .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
- .map(({id,title,outline,kind,brief,execution,outlineId,runId,issue})=>({id,title,outline,...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
+ .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note})=>({id,title,...(named?{named}:{}),outline,...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
-export const jobView=({id,outlineId,kind,seenAt,run,runner,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
+export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','uploading'];
 // A run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
 //없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
-export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason},action){
+// 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
+// session id; the person's last session per hand-off spot (kind:target) is kept, newest 20, for the 이어서 대화하기 command.
+// The folder is ~/.tmgo-work/{request}-{run}; the person's absolute machine path is never sent.
+export const sessionKey=job=>`${job.kind||'ppt'}:${job.target||job.outlineId||job.runId||''}`;
+export function keepSession(sessions={},job,provider,id,now){
+  const next={...sessions,[sessionKey(job)]:{provider,id,dir:`~/.tmgo-work/${job.id}${job.run?.id?'-'+job.run.id:''}`,title:String(job.title||'').slice(0,80),at:now}};
+  return Object.fromEntries(Object.entries(next).sort((a,b)=>b[1].at-a[1].at).slice(0,20));
+}
+export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason,session},action){
   if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
@@ -78,7 +97,8 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
     const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
-    tx.update(ref,{[`deckRequests.${request}`]:next,workRevision:(p.workRevision||0)+1,updatedAt:now});
+    const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
+    tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],job,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;
   });
 }
@@ -320,7 +340,7 @@ export async function submitResearch(db,projectId,uid,input,agent){
 
 // The team's choice on one proposal, in the service. adopt applies it to the map (new node, rewrite or rebuttal); discuss
 // opens a follow-up on the decision for the next meeting; exclude closes it. The decision before a rewrite stays in the map log.
-export async function workAction(action,input,{db,uid}){
+export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
   // 내 AI 연결 (D329, user: "MCP는 사람마다 각자 설정에서 설정하고"): the account settings list every connection a person made,
   // their own login connection that follows the open project and the tokens they made in each project. Cutting one here uses
   // the same path as the project screen, so the project's team list loses it too.
@@ -382,11 +402,28 @@ export async function workAction(action,input,{db,uid}){
   });
   if(['mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request'].includes(action)){
     const ownRef=db.doc(`tmgo_private/${uid}`);
+    const resolved=action==='mcp.teamCatalog'&&input.op==='add'?await resolveGithub(input.url,fetchImpl):null;
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
       if(action==='mcp.teamCatalog'){
         if(project.ownerId!==uid)error('permission-denied','프로젝트 소유자가 팀 AI 설정을 바꿀 수 있어요.');
-        if(!Object.hasOwn(TEAM_AI_CATALOG,input.id)||typeof input.enabled!=='boolean')error('invalid-argument','설정 항목을 확인해 주세요.');
+        const custom=project.aiCustomPackages||{},now=Date.now();
+        if(input.op==='add'){
+          if(!['harness','skill','plugins'].includes(input.category)||!AI_PURPOSES.includes(input.purpose))error('invalid-argument','분류와 용도를 골라 주세요.');
+          if(Object.keys(custom).length>=CUSTOM_LIMIT)error('resource-exhausted',`직접 넣은 도구는 ${CUSTOM_LIMIT}개까지예요.`);
+          if(Object.values(custom).some(c=>c.repo===resolved.repo&&(c.path||'')===resolved.path)||Object.values(TEAM_AI_CATALOG).some(c=>c.repo===resolved.repo&&(c.path||'')===resolved.path))error('already-exists','이미 목록에 있는 도구예요.');
+          const id='custom-'+randomBytes(4).toString('hex'),name=(resolved.path?resolved.path.split('/').at(-1):resolved.repo.split('/')[1]).slice(0,60);
+          const entry={id,category:input.category,name,purpose:input.purpose,description:resolved.description,repo:resolved.repo,ref:resolved.ref,...(resolved.path?{path:resolved.path}:{}),url:`https://github.com/${resolved.repo}/tree/${resolved.ref}${resolved.path?'/'+resolved.path:''}`,custom:true,by:uid,addedAt:now};
+          tx.update(ref,{[`aiCustomPackages.${id}`]:entry,workRevision:(project.workRevision||0)+1,updatedAt:now});
+          return {customTools:Object.values({...custom,[id]:entry})};
+        }
+        if(input.op==='remove'){
+          if(!Object.hasOwn(custom,input.id))error('not-found','지울 도구를 찾지 못했어요.');
+          const rest={...custom};delete rest[input.id];const aiTeamPackages=(project.aiTeamPackages||[]).filter(id=>id!==input.id),own=(await tx.get(ownRef)).data();
+          tx.update(ref,{aiCustomPackages:rest,aiTeamPackages,workRevision:(project.workRevision||0)+1,updatedAt:now});
+          return {customTools:Object.values(rest),setupUpdate:setupUpdate({...project,aiCustomPackages:rest,aiTeamPackages},own,ref.id)};
+        }
+        if(!(Object.hasOwn(TEAM_AI_CATALOG,input.id)||Object.hasOwn(custom,input.id))||typeof input.enabled!=='boolean')error('invalid-argument','설정 항목을 확인해 주세요.');
         const ids=new Set(project.aiTeamPackages||[]);
         if(input.enabled)ids.add(input.id);else ids.delete(input.id);
         const aiTeamPackages=[...ids],own=(await tx.get(ownRef)).data();
@@ -440,7 +477,7 @@ export async function workAction(action,input,{db,uid}){
       if(runner&&model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
       const execution=model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
       const brief=briefSnapshot(kind,savedBrief);
-      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:outline.name||project.name,outline:input.outline,...(outlineId?{outlineId}:{}),...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(runner?{runner}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
+      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:outline.name||project.name,...(outline.name?{named:true}:{}),outline:input.outline,...(outlineId?{outlineId}:{}),...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(runner?{runner}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
       return {id};
     });
   }
@@ -475,7 +512,7 @@ export async function workAction(action,input,{db,uid}){
       if(!card||!project.prepTopics?.[topic])error('failed-precondition','이 안건은 지금 조사할 수 없어요.');
       // With the person's runner on, the AI starts on it at once (ai-jobs.mjs AGENT_KINDS); asking again re-sends a request
       // that waits without a job (one made before the runner) or whose run failed (the failed job is reused).
-      const requests=researchRequests(project,uid),route=runnerConnection(project,ref.id,uid,own),jobs=Object.values(project.deckRequests||{});
+      const requests=researchRequests(project,uid),route=runnerConnection(project,ref.id,uid,own,input.recipient),jobs=Object.values(project.deckRequests||{});
       const existing=requests.find(r=>r.topic===topic),id=existing?.id||randomBytes(12).toString('hex'),question=existing?.question||card.question||card.title;
       const old=jobs.find(j=>j.uid===uid&&j.kind==='research'&&j.research===id);
       if(existing&&(!route||old&&!old.failure))return {research:requests,deckJobs:jobs.filter(r=>r.uid===uid).map(jobView)};
@@ -483,7 +520,7 @@ export async function workAction(action,input,{db,uid}){
       if(route&&!old&&jobs.length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
       const now=Date.now(),jobId=old?.id||randomBytes(12).toString('hex');
       const updated={...project,prepResearch:{...project.prepResearch,[id]:{...project.prepResearch?.[id],uid,topic,question}}};
-      const job=route&&{id:jobId,uid,kind:'research',title:question.slice(0,80),target:'research:'+id,research:id,outline:'',recipient:route.id,runner:route.runner,createdAt:now};
+      const job=route&&{id:jobId,uid,kind:'research',title:question.slice(0,80),target:'research:'+id,research:id,outline:'',recipient:route.id,runner:route.runner,...execution(input,route),createdAt:now};
       tx.update(ref,{prepResearch:updated.prepResearch,...(job?{[`deckRequests.${jobId}`]:job,workRevision:(project.workRevision||0)+1,updatedAt:now}:{})});
       // The requester's jobs with this one, so the timeline shows at once.
       return {research:researchRequests(updated,uid),deckJobs:Object.values({...project.deckRequests,...(job?{[jobId]:job}:{})}).filter(r=>r.uid===uid).map(jobView)};
@@ -665,5 +702,5 @@ export async function workView(db,id,project,uid,own={}){
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }
