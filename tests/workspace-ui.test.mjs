@@ -305,7 +305,7 @@ test('the slides tab lists decks AI made from the outline, with download and Can
  const decks={'1111111111111111':{title:'중간발표',by:'u',agent:'Claude Code',createdAt:2,file:{path,name:'중간발표.pptx',size:10,type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'},previews:['p1.png','p2.png']},
   '2222222222222222':{title:'예전 판',by:'u',createdAt:1,file:{path,name:'예전.pptx',size:10,type:'x'},previews:[],canva:{url:'https://www.canva.com/design/x/edit'}}};
  const c=mountSlideComposer(root,{...ui,decks,members:[{uid:'u',name:'민지'}],value,graph:{nodes:[],edges:[]},save:async()=>{}});
- assert.match(root.innerHTML,/이 개요로 만든 결과물[^]*data-tab="results"/,'the outline points to the 결과물 tab (2026-11-22)');c.dispose();
+ assert.doesNotMatch(root.innerHTML,/이 개요로 만든 결과물/,'the editor has no results card; the outline bar links to 결과물 (workspace.mjs)');c.dispose();
  assert.doesNotMatch(deckResultCards(decks,{members:[{uid:'u',name:'민지'}],...ui}),/deck-canva/,'no Canva button until it is set up');setCanvaReady(true);
  root.innerHTML=deckResultCards(decks,{members:[{uid:'u',name:'민지'}],...ui});
  assert.match(root.innerHTML,/중간발표[^]*민지, Claude Code[^<]*장/);

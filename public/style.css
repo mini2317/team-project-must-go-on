@@ -3522,6 +3522,10 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .document-outline-tabs>button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:9px 12px;border-radius:6px;white-space:nowrap}
 .document-outline-tabs>button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #23314a19}
 .document-outline-tabs .icon{width:17px;height:17px}
+.document-outline-tabs>.document-outline-add{padding:9px 10px;color:#5f6b80}
+.document-outline-tabs>.document-outline-add:hover{color:var(--ink);background:#ffffff99}
+.document-outline-results{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:14px;color:#485872}
+.document-outline-results .icon{width:15px;height:15px}
 .document-outline-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px}
 .document-outline-name input{max-width:min(100%,320px)}
 .slide-composer .ppt-request{max-width:1020px}
@@ -3602,8 +3606,6 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ppt-request-actions .ai-request-status{flex:1}
 .ai-request-status.is-automatic{align-items:flex-start;justify-content:space-between;flex-wrap:nowrap}
 .ai-request-status.is-automatic .run-timeline{margin:0}
-.deck-results-link{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;color:#35415a}
-.deck-results-link .icon{width:16px;height:16px;color:#5f6b80}.deck-results-link button{margin-left:auto}
 /* 미리보기는 넓게: 슬라이드 한 장이 화면에 맞게 보이도록 (2026-11-22, user: "미리보기가 처참해"). */
 #workspace-dialog.deck-preview{width:min(1280px,94vw);max-width:none;height:min(860px,92dvh);padding:16px 18px;border:1px solid var(--line);border-radius:14px}
 #workspace-dialog.deck-preview .deck-preview-dialog{width:100%;height:100%}
