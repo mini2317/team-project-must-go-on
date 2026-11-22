@@ -1828,7 +1828,9 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  await f.click('ai-client',undefined,'antigravity');
  assert.match(f.app.innerHTML,/<details class="ai-client-manual"[^>]*><summary>MCP만 연결하기<\/summary>\s*<ol/);
  assert.match(f.app.innerHTML,/"serverUrl": "https:\/\/team-project-must-go-on.web.app\/mcp"/);
- assert.match(f.app.innerHTML,/data-value="[^"]*\.agents\/plugins\/tmgo[^"]*tmgo-antigravity\.zip[^"]*tmgo_team[^"]*get_context[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
+ assert.match(f.app.innerHTML,/data-value="[^"]*\.agents\/plugins\/tmgo[^"]*tmgo-antigravity\.zip[^"]*get_context[^"]*">[^<]*<span data-copy-icon><\/span>연결 프롬프트 복사/);
+ assert.doesNotMatch(f.app.innerHTML,/tmgo_team을 인증|Installed에서 tmgo를 열고 Sign in/,'the chat uses the runner\'s approval: no second sign-in');
+ assert.match(f.app.innerHTML,/채팅에서도 같은 연결/);
  assert.match(f.app.innerHTML,/<a class="button-link" href="\.\/plugins\/tmgo-antigravity\.zip" download>/);
  }});
 test('other AI tools copy the server address first and receive a one-time authorization value',async()=>{

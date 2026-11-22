@@ -16,6 +16,11 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE -ne 0) { claude plugin update tmgo@tmgo --scope project | Out-Null }
   if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not install the tmgo plugin.' }
   Write-Host 'OK Claude Code: tmgo plugin (.claude/settings.json)'
+  # The plugin's MCP server is the connector in the runner file; it signs in once in the browser for chat and runner alike.
+  $runnerDir = Join-Path $HOME '.tmgo'
+  New-Item -ItemType Directory -Force $runnerDir | Out-Null
+  Invoke-WebRequest "$base/tmgo-document-runner.mjs" -OutFile (Join-Path $runnerDir 'tmgo-runner.mjs') -UseBasicParsing
+  Write-Host 'OK Teamflow connector: ~/.tmgo/tmgo-runner.mjs'
 } else {
   $mcpName = 'tmgo'
   if (-not (Test-Path "$skill/SKILL.md")) {
@@ -62,6 +67,7 @@ if ((Get-Command git -ErrorAction SilentlyContinue) -and (git rev-parse --is-ins
 }
 
 Write-Host ''
-Write-Host "Next: reopen Claude Code, open /mcp, and sign in to ${mcpName} in the browser."
+if ($mcpName -eq 'plugin:tmgo:tmgo') { Write-Host 'Next: reopen Claude Code; the first time, approve the Teamflow connection in the browser.' }
+else { Write-Host "Next: reopen Claude Code, open /mcp, and sign in to ${mcpName} in the browser." }
 Write-Host 'Open your project in Teamflow, then ask Claude Code to verify the connection.'
 Write-Host 'Commit .claude/settings.json, AGENTS.md and .gitignore so teammates only need to trust the folder and sign in.'

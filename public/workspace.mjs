@@ -220,13 +220,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const aiSwitch=(action,id,enabled,label,disabled=false)=>`<button type="button" class="ai-switch" role="switch" aria-checked="${enabled}" aria-label="${esc(label)}" data-workspace-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}></button>`;
   const aiStatus=connected=>`<span class="ai-client-status" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${connected?`<span class="decision-mark decision-accepted" aria-hidden="true">${icon('check')}</span>`:`<span class="ai-client-unlinked" aria-hidden="true"></span>`}</span>`;
   // A runner is the person's AI on their computer taking what they ask in the service; it checks in about every minute while on.
-  const runnerState=k=>`${t('내 AI 실행기')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('켜짐')}</span>`:t('꺼짐')}`;
+  const runnerState=k=>`${t('채팅과 내 AI 실행기')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('실행기 켜짐')}</span>`:t('실행기 꺼짐')}`;
+  // One connection serves the chat (the plugin's connector) and the runner; the last use is whichever came last.
+  const lastUse=k=>Math.max(k.lastUsedAt||0,k.chatUsedAt||0)||null;
   const accountClients=()=>new Set((aiMine?.connections||opening?.work?.tokens||[]).filter(k=>k.oauth||k.lastUsedAt).map(k=>connectedTool(k.label)));
   const disconnectAiButton=(k,account=false)=>`<button type="button" class="icon-button ai-disconnect" aria-label="${t('연결 해제')}" title="${t('연결 해제')}" data-workspace-action="${account?'mcp-mine-revoke':'mcp-token-revoke'}" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-project="${esc(k.projectId||'')}">${icon('close')}</button>`;
   function aiMineConnections(){
     const list=aiMine?.connections||[];
     if(!list.length)return '';
-    return `<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${k.lastUsedAt?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)}" aria-hidden="true">${clientIcon(connectedTool(k.label))}</span><div><strong>${esc(k.label)}</strong><small>${k.runner?runnerState(k):esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${disconnectAiButton(k,true)}</li>`).join('')}</ul>`;
+    return `<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${lastUse(k)?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)}" aria-hidden="true">${clientIcon(connectedTool(k.label))}</span><div><strong>${esc(k.label)}</strong><small>${k.runner?runnerState(k):esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${lastUse(k)?t('마지막 사용 {when}',{when:ago(lastUse(k))}):t('아직 쓰지 않음')}</small></div>${disconnectAiButton(k,true)}</li>`).join('')}</ul>`;
   }
   function aiMineProjects(){
     const projects=aiMine?.projects||[];
@@ -700,8 +702,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
     // Every teammate's connections, so the team sees who connected which AI and when it was last used (2026-11-20).
     // Disconnect is offered on one's own rows, and on every row for the project owner (as the server allows).
-    const tokens=w.tokens||[],me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!k.lastUsedAt||Date.now()-k.lastUsedAt>7*86400000;
-    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${k.runner?runnerState(k):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?disconnectAiButton(k):''}</li>`;
+    const tokens=w.tokens||[],me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!lastUse(k)||Date.now()-lastUse(k)>7*86400000;
+    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${k.runner?runnerState(k):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${lastUse(k)?t('마지막 사용 {when}',{when:ago(lastUse(k))}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?disconnectAiButton(k):''}</li>`;
     const tokenList=team.length?`<details class="ai-team-connections"><summary>${t('팀원 연결')} <span>${team.length}</span></summary><ul class="int-tokens">${team.map(teamRow).join('')}</ul></details>`:'';
     return `<header class="ai-setup-title"><h2>${t('팀 AI 연결')}</h2><p>${t('이 프로젝트에서 누가 어떤 AI를 사용하는지 볼 수 있어요.')}</p></header>
       <div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
@@ -742,8 +744,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // 작업 올리기 허용 is on the chat connection's approval only (the runner's has no choice); an AI applied it to the runner (2026-11-22).
     const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
     const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 열린 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
-    const claudeAuth=t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하세요.');
-    const antigravityAuth=t('Antigravity의 MCP 서버 목록에서 tmgo_team을 인증하세요. 승인 코드를 요청하면 Antigravity의 인증 입력칸에 붙여 넣으세요.');
+    // 연결 하나 (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's MCP server is the connector in the
+    // runner file and uses the runner's approval, so there is no second sign-in in the AI app (functions/tmgo-plugin.mjs MCP_LOADER).
+    const claudeAuth=t('Claude Code를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요.');
     // 연결 하나 (2026-11-22, user: "왜 문서 읽고 뭐 하는거랑 플러그인 연결을 따로 두는거야?"): the same prompt installs the plugin and starts
     // the runner (public/tmgo-document-runner.mjs) in the background; the runner signs in once in the browser and keeps it, and
     // then takes everything the person asks of their AI in the service. A runner already running is left as it is.
@@ -754,21 +757,21 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       t('실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘실행기가 켜졌어요’가 보이면 연결이 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
     // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
     // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
-    const chatStep=t('여기까지가 연결이야. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말해 줘. 아래는 이 채팅에서도 팀 결정을 읽고 싶을 때만 하는 선택 단계니까, 선택이라고 짧게 덧붙여 줘.');
+    const chatStep=t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 실행기와 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.');
     const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
-    const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)을 실행해도 되는지 나에게 먼저 물어봐 줘. 실행기가 이 CLI로 일을 처리해.'),AGY_UNIX,AGY_WINDOWS];
+    const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)으로 설치해 줘. 실행기가 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];
     const prompts={
       claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
         t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,claudeAuth,browserStep,verifyStep,teamStep],
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,verifyStep,teamStep],
       codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
         t('tmgo-codex 마켓플레이스가 이미 다른 위치로 등록돼 있으면 지우지 말고 그 마켓플레이스로 설치만 확인해 줘. codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        ...runnerStep('codex'),chatStep,t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
+        ...runnerStep('codex'),chatStep,verifyStep,teamStep],
       antigravity:[repoIntro,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('antigravity'),chatStep,
         t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
-        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep],
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),verifyStep,teamStep],
       other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
     };
     const manual={
@@ -783,21 +786,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const figure=(file,alt,vars={})=>`<figure class="ai-step-shot"><a href="./${file}" target="_blank" rel="noopener"><img src="./${file}" alt="${esc(t(alt,vars))}" loading="lazy"></a><figcaption>${t(alt,vars)}</figcaption></figure>`;
     const step=(title,body)=>`<li><strong>${title}</strong>${body}</li>`;
     const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
-    const chatAuth={
-      claude:`<p class="ai-guide-text">${t('Claude Code를 다시 열고 /mcp를 입력한 뒤 plugin:tmgo:tmgo를 골라 Authenticate를 누르세요. 브라우저에 3단계와 같은 승인 화면이 열려요.')}</p>${docsNote('https://code.claude.com/docs/en/mcp')}`,
-      codex:`<p class="ai-guide-text">${t('터미널에서 아래 명령을 실행하면 브라우저에 3단계와 같은 승인 화면이 열려요. Codex 앱에서는 Settings → MCP servers에서 tmgo의 Authenticate를 누르세요.')}</p>${copyCommand('codex mcp login tmgo')}${docsNote('https://developers.openai.com/codex/mcp')}`,
-      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity 앱의 Customizations 페이지 → Installed 탭 → MCP Servers에서 tmgo_team(직접 추가했다면 tmgo) 옆의 Authenticate를 누르세요.')}</li><li>${t('브라우저에 3단계와 같은 팀플 승인 화면이 열려요. 연결하기를 누르세요.')}</li><li>${t('Antigravity가 보여 주는 인증 코드를 복사해 앱의 Enter authorization code 칸에 붙여 넣고 Submit을 누르세요.')}</li></ol>${docsNote('https://antigravity.google/docs/mcp')}`
-    };
     const tool=aiClients[client]||'AI';
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
-        ${client==='antigravity'?step(t('Antigravity CLI(agy) 설치'),`<p class="ai-guide-text">${t('실행기는 Antigravity CLI로 일을 처리해요. 터미널에서 agy --version이 버전을 보여 주면 이 단계는 넘어가세요. Antigravity 앱만 설치했다면 CLI가 ~/.gemini/bin/agy에 있을 수 있어요. 실행기는 이 위치도 찾아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(AGY_UNIX)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(AGY_WINDOWS)}<p class="ai-guide-text">${t('설치한 뒤 agy를 처음 실행하면 브라우저에서 Google 계정으로 로그인해요.')}</p>${docsNote('https://antigravity.google/docs/getting-started',false)}`):''}
         ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 실행기를 켜요. 실행기가 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('실행기가 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 실행기 · 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 실행기 · 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','자료조사를 맡긴 뒤의 진행 표시')}`)}
-        ${step(t('(선택) {tool} 채팅에서도 팀 결정 읽기',{tool:esc(tool)}),`<p class="ai-guide-text">${t('실행기만으로 맡긴 일은 처리돼요. 팀 저장소에서 {tool}와 직접 이야기하며 팀 결정을 읽게 하려면 한 번 더 인증해요.',{tool:esc(tool)})}</p>${chatAuth[client]}`)}
+        ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 실행기와 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p>`)}
       </ol>
-      <details class="ai-client-manual"><summary>${t('실행기 직접 켜고 끄기')}</summary><p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 실행기를 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
+      <details class="ai-client-manual"><summary>${t('실행기 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 실행기를 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
     const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>

@@ -65,14 +65,16 @@ const writeTools=new Set(['submit_work','submit_deck','list_research','submit_re
 const text=t=>({content:[{type:'text',text:t}]});
 const HOUR_MS=3600000;
 async function markUsed(db,tok,tokenRef,h){
-  const now=Date.now(),pref=db.doc(`tmgo_private/${tok.uid}`),ref=tok.projectId&&db.doc(`tmgo_projects/${tok.projectId}`);
+  // A chat through the plugin's connector uses the runner's approval (tmgo-document-runner.mjs serveMcp). It is recorded as chat
+  // use, so the runner shows as on only while the runner itself checks in.
+  const now=Date.now(),pref=db.doc(`tmgo_private/${tok.uid}`),ref=tok.projectId&&db.doc(`tmgo_projects/${tok.projectId}`),field=tok.chat?'chatUsedAt':'lastUsedAt';
   await db.runTransaction(async tx=>{
     const own=(await tx.get(pref)).data()||{},project=ref&&(await tx.get(ref)).data(),entry=tok.follow&&own.mcpTokens?.[tok.grant];
     if(!aiAllowed(own,tok.projectId)||tok.follow&&!entry||ref&&(!project||project.deletedAt||!project.memberIds?.includes(tok.uid)))return;
-    tx.update(tokenRef,{usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
+    tx.update(tokenRef,tok.chat?{chatUsedAt:now,chatProject:tok.projectId||null}:{usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
     if(entry){
-      tx.set(pref,{mcpTokens:{[tok.grant]:{lastUsedAt:now}}},{merge:true});
-      if(ref)tx.update(ref,{[`mcpTokens.u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,...(entry.runner?{runner:entry.runner}:{}),lastUsedAt:now}});
+      tx.set(pref,{mcpTokens:{[tok.grant]:{[field]:now}}},{merge:true});
+      if(ref)tx.set(ref,{mcpTokens:{[`u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,...(entry.runner?{runner:entry.runner}:{}),[field]:now}}},{merge:true});
     }else if(ref){
       const tokens=project.mcpTokens||{},id=tok.grant||Object.keys(tokens).find(k=>tokens[k].hash===h);
       if(tokens[id])tx.update(ref,{[`mcpTokens.${id}.lastUsedAt`]:now});
@@ -273,10 +275,13 @@ export async function handleMcp(req,res,db,deps={}){
   const own=tok?(await db.doc(`tmgo_private/${tok.uid}`).get()).data()||{}:null;if(tok?.follow){tok=own.mcpTokens?.[tok.grant]?{...tok,projectId:own.activeProject||null}:null;}
   // A runner (and the AI it starts) works in the project of the job it took, whichever project the person has open.
   const pin=String(req.get('x-tmgo-project')||''),pinned=!!(tok?.follow&&tok.runner&&/^[a-f\d]{32}$/.test(pin));if(pinned)tok={...tok,projectId:pin};
+  // The same approval in a chat (the plugin's connector says x-tmgo-client: chat): an ordinary connection that follows the open
+  // project, without the runner's job tools.
+  if(!pinned&&tok?.runner&&req.get('x-tmgo-client')==='chat'){const {runner,...rest}=tok;tok={...rest,chat:runner};}
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
   // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
   // A runner's last use is kept to the minute: the service shows whether it is on.
-  if(aiAllowed(own,tok.projectId)&&(!tok.usedAt||Date.now()-tok.usedAt>(tok.runner?60000:HOUR_MS)||tok.follow&&!tok.runner&&tok.usedProject!==tok.projectId))markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
+  if(aiAllowed(own,tok.projectId)&&(tok.chat?!tok.chatUsedAt||Date.now()-tok.chatUsedAt>HOUR_MS||tok.chatProject!==tok.projectId:!tok.usedAt||Date.now()-tok.usedAt>(tok.runner?60000:HOUR_MS)||tok.follow&&!tok.runner&&tok.usedProject!==tok.projectId))markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer

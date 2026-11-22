@@ -3028,7 +3028,6 @@
   "내 모든 프로젝트에서 내 AI에 맡긴 일을 이 컴퓨터의 AI가 처리해요.": "The AI on this computer handles what you hand to your AI in all your projects.",
   "마지막으로 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.": "Finally, start the team runner on this computer. The runner takes what I hand to my AI in the service (documents, meeting notes, research, map checks, meeting record cleanup, code fixes) and handles it with this AI right away. Run the command below in the team repository folder; on Windows use the second, PowerShell command. It needs Node.js 24 or later.",
   "맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요": "Sends the results of what you hand off. They stay proposals until the team checks them",
-  "먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)을 실행해도 되는지 나에게 먼저 물어봐 줘. 실행기가 이 CLI로 일을 처리해.": "First check with agy --version whether the Antigravity CLI (agy) is installed. If the command is missing, look for ~/.local/bin/agy or ~/.gemini/bin/agy; if neither exists, ask me before running the official install command below (macOS/Linux, then Windows PowerShell). The runner does its work with this CLI.",
   "브라우저에 3단계와 같은 팀플 승인 화면이 열려요. 연결하기를 누르세요.": "The same approval screen as step 3 opens in your browser. Press Connect.",
   "브라우저에서 팀플 연결 승인": "Approve the connection in your browser",
   "설치한 뒤 agy를 처음 실행하면 브라우저에서 Google 계정으로 로그인해요.": "The first time you run agy after installing, you sign in with your Google account in the browser.",
@@ -3078,5 +3077,13 @@
   "이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.": "Now start the team runner on this computer. The runner takes what I hand to my AI in the service (documents, meeting notes, research, meeting record cleanup, code fixes) and handles it with this AI right away. Run the command below in the team repository folder; on Windows use the second, PowerShell command. It needs Node.js 24 or later.",
   "PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.": "When you hand off a PPT, research, meeting record cleanup or a fix, the runner takes it with nothing more to type, and its progress shows where you asked. What the AI is doing and the last signal update every 20 seconds.",
   "자료조사를 맡긴 뒤의 진행 표시": "Progress after handing off research",
-  "결과물 {n}개": "{n} results"
+  "결과물 {n}개": "{n} results",
+  "채팅과 내 AI 실행기": "Chat and my AI runner",
+  "실행기 켜짐": "runner on",
+  "실행기 꺼짐": "runner off",
+  "Claude Code를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요.": "When you reopen Claude Code, the Teamflow approval page opens in the browser the first time. Click Connect.",
+  "여기까지가 연결이야. 이 채팅의 tmgo 도구도 실행기와 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.": "That completes the connection. The tmgo tools in this chat use the same approval as the runner, so no separate sign-in is needed. When you report, first say whether the runner is on and which files you changed, and mention that the tmgo tools appear in chat after reopening this app.",
+  "{tool} 채팅에서도 같은 연결": "The same connection in {tool} chat",
+  "{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 실행기와 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.": "Reopen {tool} and the chat can also read team decisions and submit work with the tmgo tools. It uses the same approval as the runner, so there is no separate sign-in, and it shows as one line in the team connection list.",
+  "먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)으로 설치해 줘. 실행기가 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.": "First check whether the Antigravity CLI (agy) is there with agy --version. If the command is missing, look for ~/.local/bin/agy or ~/.gemini/bin/agy, and if neither exists, install it with the official command below (macOS/Linux, then Windows PowerShell). The runner does its work with this CLI. When agy runs for the first time after installing, I will do the Google sign-in in the browser."
 }

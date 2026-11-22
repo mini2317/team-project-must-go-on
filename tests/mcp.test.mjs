@@ -594,6 +594,68 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   assert.equal(runnerConnection({},PID,'member',{mcpTokens:{a:{runner:'codex',write:true,oauth:true,createdAt:now,lastUsedAt:now-3600000},b:{runner:'claude',write:true,oauth:true,createdAt:now-86400000,lastUsedAt:now-30000}}}).runner,'claude');
 });
 
+test('the chat and the runner share one approval: one refresh under the lock, a 401 retried, chat named as chat', async () => {
+  const {credentialStore,serveMcp,statePath}=await import('../public/tmgo-document-runner.mjs');
+  const {mkdtemp,writeFile,readFile}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os'),{Readable}=await import('node:stream');
+  const dir=await mkdtemp(join(tmpdir(),'tmgo-cred-')),origin='https://x.test';
+  await writeFile(statePath('claude',dir),JSON.stringify({origin,repos:{p:'/r'},clientId:'c1',refresh_token:'tmgo_'+'1'.repeat(48)}));
+  // Two processes asking at once refresh once: the second finds the file already refreshed and takes that token.
+  let refreshes=0;const real=globalThis.fetch;
+  globalThis.fetch=async(url,init)=>{const b=JSON.parse(init.body);assert.equal(b.grant_type,'refresh_token');refreshes++;await new Promise(r=>setTimeout(r,30));
+    return new Response(JSON.stringify({access_token:'tmgo_'+'a'.repeat(48),refresh_token:'tmgo_'+'2'.repeat(48),expires_in:3600}),{status:200});};
+  try{
+    const [a,b]=await Promise.all([credentialStore({provider:'claude',origin,dir}).token(),credentialStore({provider:'claude',origin,dir}).token()]);
+    assert.equal(refreshes,1);assert.equal(a,b);
+    const saved=JSON.parse(await readFile(statePath('claude',dir),'utf8'));
+    assert.equal(saved.refresh_token,'tmgo_'+'2'.repeat(48));assert.deepEqual(saved.repos,{p:'/r'},'what the runner remembered stays');
+    // A refused refresh asks for the browser approval again instead of looping.
+    globalThis.fetch=async()=>new Response(JSON.stringify({error:'invalid_grant'}),{status:400});
+    await assert.rejects(credentialStore({provider:'claude',origin,dir}).token({force:true}),e=>e.approval===true);
+  }finally{globalThis.fetch=real;}
+  // The connector: each line goes to the service with the shared token; a 401 gets one fresh token; replies come back as lines.
+  await writeFile(statePath('codex',dir),JSON.stringify({origin,clientId:'c2',refresh_token:'tmgo_'+'3'.repeat(48),access_token:'tmgo_'+'o'.repeat(48),expires_at:Date.now()+3600000}));
+  const seen=[];let first=true;
+  const fetcher=async(url,init)=>{
+    if(url.endsWith('/mcp/token'))return new Response(JSON.stringify({access_token:'tmgo_'+'n'.repeat(48),refresh_token:'tmgo_'+'4'.repeat(48),expires_in:3600}),{status:200});
+    seen.push({auth:init.headers.authorization,client:init.headers['x-tmgo-client'],pin:init.headers['x-tmgo-project']});
+    if(first){first=false;return new Response('',{status:401});}
+    const m=JSON.parse(init.body);return new Response(m.id===undefined?'':JSON.stringify({jsonrpc:'2.0',id:m.id,result:{ok:true}}),{status:m.id===undefined?202:200});};
+  globalThis.fetch=fetcher;let out='';
+  try{
+    await serveMcp('codex',{origin,dir,fetcher,env:{},input:Readable.from(['{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n']),output:{write:t=>{out+=t;}},log:()=>{}});
+  }finally{globalThis.fetch=real;}
+  assert.deepEqual(out.trim().split('\n').map(l=>JSON.parse(l).id),[1],'a notification gets no reply');
+  assert.equal(seen[0].auth,'Bearer tmgo_'+'o'.repeat(48));assert.equal(seen.at(-1).auth,'Bearer tmgo_'+'n'.repeat(48),'after the 401 the fresh token');
+  assert.ok(seen.every(r=>r.client==='chat'&&!r.pin));
+  // Inside a job the runner started, the connector names the job's project instead.
+  const pinned=[];await serveMcp('codex',{origin,dir,env:{TMGO_PROJECT:'a'.repeat(32)},fetcher:async(u,i)=>{pinned.push(i.headers);return new Response(JSON.stringify({jsonrpc:'2.0',id:2,result:{}}));},input:Readable.from(['{"jsonrpc":"2.0","id":2,"method":"ping"}\n']),output:{write(){}},log:()=>{}});
+  assert.equal(pinned[0]['x-tmgo-project'],'a'.repeat(32));assert.equal(pinned[0]['x-tmgo-client'],undefined);
+});
+
+test('a chat on the runner\'s approval follows the open project, without the runner\'s job tools or its on light', async () => {
+  const {createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs'),{mineConnections}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),'tmgo_private/member':{activeProject:PID}});
+  const http=async(method,path,{body,query,auth,chat}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-client'?(chat?'chat':''):''},res,db,{});return out;};
+  const redirect='http://127.0.0.1:5555/tmgo',client=(await http('POST','/mcp/register',{body:{client_name:'Codex',redirect_uris:[redirect]}})).body.client_id;
+  const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
+  const id=new URL((await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',scope:'read write',document_runner:'codex'}})).location).searchParams.get('mcp_authorize');
+  const code=new URL((await oauthAction('mcp.approve',{requestId:id,projectId:'follow',write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+  const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
+  const call=async(name,chat=true)=>(await http('POST','/mcp',{auth:tok.access_token,chat,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}}})).body;
+  assert.match((await call('get_context')).result.content[0].text,/./,'the chat reads the open project');
+  const job=await call('runner_project');assert.ok(job.error||job.result?.isError,'job tools stay the runner\'s');
+  await new Promise(r=>setTimeout(r,20));
+  const [grant,entry]=Object.entries(db.data.get('tmgo_private/member').mcpTokens)[0];
+  assert.ok(entry.chatUsedAt);assert.equal(entry.lastUsedAt,undefined,'a chat does not light the runner');
+  assert.ok(db.data.get(`tmgo_projects/${PID}`).mcpTokens['u:'+grant].chatUsedAt);
+  const mine=mineConnections(db.data.get(`tmgo_projects/${PID}`),'member',db.data.get('tmgo_private/member'));
+  assert.equal(mine.length,1,'one connection');assert.equal(mine[0].runner,'codex');assert.equal(mine[0].label,'Codex');
+  // The runner's own check-in still lights it.
+  await call('runner_project',false);await new Promise(r=>setTimeout(r,20));
+  assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt);assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].chatUsedAt,'chat use kept');
+});
+
 test('the runner starts each AI with the job\'s tmgo connection, finds the Antigravity CLI off PATH, and reads tool calls as steps', async () => {
   const {documentCommand,agyCommand,aiEvent}=await import('../public/tmgo-document-runner.mjs');
   const tmgo={url:'https://x.test/mcp',token:'tmgo_secret',project:'p'.repeat(32),config:'/tmp/conn/mcp.json',dir:'/tmp/conn'};
@@ -624,7 +686,7 @@ test('the runner keeps its sign-in in ~/.tmgo (this account only) and starts aga
     await runDocumentQueue({provider:'claude',origin,once:true,cwd,stateDir:dir});
     assert.deepEqual(seen[0].slice(0,2),['/mcp/token','refresh_token'],'a saved sign-in is refreshed, no browser');
     assert.equal(seen[1][2],'Bearer tmgo_new');
-    const saved=JSON.parse(await readFile(statePath('claude',dir),'utf8'));assert.equal(saved.refresh_token,'tmgo_r2','the rotated refresh token replaces the used one');assert.equal(saved.access_token,undefined,'access tokens are not kept');
+    const saved=JSON.parse(await readFile(statePath('claude',dir),'utf8'));assert.equal(saved.refresh_token,'tmgo_r2','the rotated refresh token replaces the used one');assert.equal(saved.access_token,'tmgo_new','the access token is shared with the chat connector (same file, 0600)');
     assert.equal((await stat(statePath('claude',dir))).mode&0o777,0o600);
   }finally{server.close();}
 });

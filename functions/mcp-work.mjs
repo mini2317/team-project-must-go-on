@@ -592,7 +592,7 @@ export async function workAction(action,input,{db,uid}){
 }
 
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
-const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,...(t.runner?{runner:t.runner}:{}),follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
+const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,...(t.runner?{runner:t.runner}:{}),follow:!!t.follow,lastUsedAt:t.lastUsedAt||null,chatUsedAt:t.chatUsedAt||null});
 
 export function mineConnections(project,uid,own={}){
   return [...Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow),

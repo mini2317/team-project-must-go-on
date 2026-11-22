@@ -5,7 +5,7 @@
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 
 // The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
-export const SETUP_VERSION='v13',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const SETUP_VERSION='v14',ORIGIN_URL='https://team-project-must-go-on.web.app';
 export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
 const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
 // Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the
@@ -15,11 +15,19 @@ const ENTRY_MANIFEST=new Set(['anthropics/skills']);
 
 export const isPlugin=p=>['skill','plugins'].includes(p.category);
 
+// One connection per person and AI (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's MCP server is
+// the connector in the runner file the setup puts at ~/.tmgo/tmgo-runner.mjs (public/tmgo-document-runner.mjs serveMcp). It uses
+// the runner's browser approval, so the AI app does not sign in on its own and the person's connection list shows one line.
+// node -e finds the file from the home folder on every system without the app expanding ~ or $HOME.
+export const MCP_LOADER="const p=require('path').join(require('os').homedir(),'.tmgo','tmgo-runner.mjs');if(!require('fs').existsSync(p)){console.error('팀플 실행기가 없어요. 팀플의 AI 연결 프롬프트를 다시 실행해 주세요.');process.exit(1)}import(require('url').pathToFileURL(p).href).then(m=>m.serveMcp(process.argv[1])).catch(e=>{console.error(e.message);process.exit(1)})";
+export const mcpServer=provider=>({command:'node',args:['-e',MCP_LOADER,provider]});
+const mcpJson=(provider,name='tmgo')=>JSON.stringify({mcpServers:{[name]:mcpServer(provider)}},null,2)+'\n';
+
 // The tmgo plugin's files, by path inside the zip.
 export function pluginFiles(skill,runner){
   return {
     '.claude-plugin/plugin.json':JSON.stringify({name:'tmgo',version:PLUGIN_VERSION,description:'팀플은 계속되어야 한다: 팀 결정을 읽고 작업을 돌려주는 MCP 서버와 팀 결정 스킬',homepage:ORIGIN_URL},null,2)+'\n',
-    '.mcp.json':JSON.stringify({mcpServers:{tmgo:{type:'http',url:`${ORIGIN_URL}/mcp`}}},null,2)+'\n',
+    '.mcp.json':mcpJson('claude'),
     'skills/team-decisions/SKILL.md':skill,
     ...(runner?{'scripts/tmgo-document-runner.mjs':runner}:{})
   };
@@ -35,7 +43,7 @@ export function codexPluginFiles(skill,runner){
   return {
     '.agents/plugins/marketplace.json':JSON.stringify(catalog,null,2)+'\n',
     [root+'/.codex-plugin/plugin.json']:JSON.stringify(manifest,null,2)+'\n',
-    [root+'/.mcp.json']:shared['.mcp.json'],
+    [root+'/.mcp.json']:mcpJson('codex'),
     [root+'/skills/team-decisions/SKILL.md']:shared['skills/team-decisions/SKILL.md'],
     ...(runner?{[root+'/scripts/tmgo-document-runner.mjs']:runner}:{})
   };
@@ -46,7 +54,7 @@ export function antigravityPluginFiles(skill,runner){
     description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL};
   return {
     'plugin.json':JSON.stringify(manifest,null,2)+'\n',
-    'mcp_config.json':JSON.stringify({mcpServers:{team:{serverUrl:`${ORIGIN_URL}/mcp`}}},null,2)+'\n',
+    'mcp_config.json':mcpJson('antigravity','team'),
     'skills/team-decisions/SKILL.md':skill,
     ...(runner?{'scripts/tmgo-document-runner.mjs':runner}:{})
   };

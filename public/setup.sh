@@ -14,6 +14,9 @@ if command -v claude >/dev/null 2>&1; then
   claude plugin marketplace add "$BASE/marketplace.json" --scope project >/dev/null 2>&1 || claude plugin marketplace update tmgo >/dev/null
   claude plugin install tmgo@tmgo --scope project >/dev/null 2>&1 || claude plugin update tmgo@tmgo --scope project >/dev/null
   echo "✓ Claude Code: tmgo 플러그인 (.claude/settings.json)"
+  # The plugin's MCP server is the connector in the runner file; it signs in once in the browser for chat and runner alike.
+  mkdir -p "$HOME/.tmgo" && curl -fsSL "$BASE/tmgo-document-runner.mjs" -o "$HOME/.tmgo/tmgo-runner.mjs"
+  echo "✓ 팀플 연결 프로그램: ~/.tmgo/tmgo-runner.mjs"
 else
   MCP_NAME=tmgo
   if [ ! -f "$SKILL/SKILL.md" ]; then
@@ -65,6 +68,10 @@ fi
 
 echo
 echo "다음:"
-echo "  1. claude 를 다시 열고 /mcp 에서 $MCP_NAME 를 골라 직접 로그인하세요."
+if [ "$MCP_NAME" = plugin:tmgo:tmgo ]; then
+  echo "  1. claude 를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요."
+else
+  echo "  1. claude 를 다시 열고 /mcp 에서 $MCP_NAME 를 골라 직접 로그인하세요."
+fi
 echo "  2. 팀플에서 작업할 프로젝트를 연 뒤 \"팀플 연결을 확인해 줘\"라고 하세요."
 echo "  3. .claude/settings.json, AGENTS.md, .gitignore 를 커밋하면 팀원은 폴더를 신뢰하고 로그인하면 됩니다."
