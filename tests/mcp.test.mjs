@@ -599,6 +599,8 @@ test('the runner starts each AI with the job\'s tmgo connection, finds the Antig
   const [codex,cargs,env]=documentCommand('codex',{},'/tmp/w',{tmgo,web:false});
   assert.equal(codex,'codex');assert.equal(env.TMGO_RUNNER_TOKEN,'tmgo_secret');assert.ok(!cargs.join(' ').includes('tmgo_secret'));assert.ok(cargs.includes('mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"'));assert.ok(cargs.includes('mcp_servers.tmgo.default_tools_approval_mode="approve"'),'codex exec rejects MCP calls that wait for approval');assert.ok(!cargs.includes('--search'));
   assert.deepEqual(documentCommand('claude',{},'/tmp/w')[1].slice(-0).includes('--allowedTools'),false,'a document run has no tmgo or web');
+  const [,aargs]=documentCommand('antigravity',{},'/tmp/w',{tmgo,prompt:'맵 점검 지시'});
+  assert.equal(aargs[aargs.indexOf('-p')+1],'맵 점검 지시','agy gets its instructions in -p, not stdin');assert.ok(!aargs.includes('--mode'),'--mode auto is not offered to every account');
   assert.equal(agyCommand('/home/me',path=>path==='/home/me/.gemini/bin/agy'),'/home/me/.gemini/bin/agy');assert.equal(agyCommand('/home/me',()=>false),'agy');
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'mcp__tmgo__submit_research',input:{}}]}})),{action:'조사 결과 올리기',submit:true});
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch',input:{query:'음성 주문 앱'}}]}})),{action:'웹 검색: 음성 주문 앱'});

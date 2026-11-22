@@ -19,7 +19,7 @@ const key=()=>randomBytes(32).toString('base64url');
 export const agyCommand=(home=homedir(),exists=existsSync)=>[join(home,'.local','bin','agy'),join(home,'.gemini','bin','agy')].find(path=>exists(path))||'agy';
 // tmgo: the job's own tmgo connection ({url, token, project, config}) for the requests the AI answers with the plugin's tools
 // (자료조사, 맵 점검, 회의 기록 정리); web: web search for 자료조사. Without them the AI only has its work folder.
-export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,web=false}={}){
+export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,web=false,prompt=''}={}){
   const modelArgs=model?['--model',model]:[];
   if(provider==='codex')return ['codex',[...(web?['--search']:[]),'--ask-for-approval','never','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--ephemeral','--ignore-user-config','--cd',cwd,...modelArgs,...(effort?['-c',`model_reasoning_effort=${JSON.stringify(effort)}`]:[]),
     ...(tmgo?['-c',`mcp_servers.tmgo.url=${JSON.stringify(tmgo.url)}`,'-c','mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"','-c','mcp_servers.tmgo.default_tools_approval_mode="approve"','-c',`mcp_servers.tmgo.http_headers={"x-tmgo-project"=${JSON.stringify(tmgo.project)}}`]:[]),'-'],tmgo?{TMGO_RUNNER_TOKEN:tmgo.token}:{}];
@@ -30,7 +30,10 @@ export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,
     const allowed=[...(tmgo?['mcp__tmgo']:[]),...(web?['WebSearch','WebFetch']:[])];
     return ['claude',['-p','--output-format','stream-json','--verbose','--disable-slash-commands','--no-session-persistence','--strict-mcp-config','--mcp-config',tmgo?tmgo.config:'{"mcpServers":{}}','--setting-sources','','--tools',['Read','Write','Edit','Bash',...(web?['WebSearch','WebFetch']:[])].join(','),...(allowed.length?['--allowedTools',allowed.join(',')]:[]),'--permission-mode','acceptEdits','--settings',JSON.stringify(settings),...modelArgs,...(effort?['--effort',effort]:[])],{}];
   }
-  if(provider==='antigravity')return [agyCommand(),['--sandbox','--mode','auto',...(tmgo?['--dangerously-skip-permissions']:[]),'-p',tmgo?'Do the task sent on stdin with the tmgo tools.':'Create only the requested document from the instructions sent on stdin.','--input-format','text','--print-timeout','20m',...modelArgs,...(effort?['--effort',effort]:[])],{}];
+  // --mode auto is not offered to every account (2026-11-22: "not available for this account; continuing in the default mode"),
+  // and print mode cannot ask, so tool use is approved inside the terminal sandbox instead.
+  // agy -p does not take its instructions from stdin (2026-11-22: given them there, it wandered the tmgo tools), so they go in -p.
+  if(provider==='antigravity')return [agyCommand(),['--sandbox','--dangerously-skip-permissions','-p',prompt,'--print-timeout','20m',...modelArgs,...(effort?['--effort',effort]:[])],{}];
   throw Error('codex, claude, antigravity 중에서 골라 주세요.');
 }
 
@@ -146,18 +149,20 @@ export function aiEvent(provider,line){
 }
 // said: the AI's final answer (the report of a fix). live.action: its last step, for the beat.
 function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
-  const [command,args,env]=documentCommand(provider,execution,cwd,tools);
+  const [command,args,env]=documentCommand(provider,execution,cwd,{...tools,prompt});
   return new Promise((resolve,reject)=>{
     const watch=new AbortController(),stop=()=>watch.abort();signal?.addEventListener('abort',stop,{once:true});
-    const child=spawn(command,args,{cwd,stdio:['pipe','pipe','ignore'],signal,env:{...process.env,...env}});
-    let done=false,said='',rest='';const finish=fn=>{if(done)return;done=true;stop();fn();};
+    const child=spawn(command,args,{cwd,stdio:['pipe','pipe','pipe'],signal,env:{...process.env,...env}});
+    // The AI's last error line becomes the reason the requester reads (e.g. a used-up quota), not just an exit code.
+    let done=false,said='',rest='',err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});const finish=fn=>{if(done)return;done=true;stop();fn();};
     child.stdout.on('data',d=>{
       if(provider==='antigravity'){said=(said+d).slice(-20000);return;}
       const lines=(rest+d).split('\n');rest=lines.pop().slice(-1000000);
       for(const line of lines){const e=aiEvent(provider,line);if(e?.said!==undefined)said=e.said.slice(-20000);if(e?.action&&live){live.action=e.action;if(e.submit)live.stage='uploading';}}
     });
     child.once('error',error=>finish(()=>reject(error)));
-    child.once('exit',code=>finish(()=>code===0||code===null?resolve(said):reject(Error(`${labels[provider]} 실행 종료 코드 ${code}`))));
+    const lastError=()=>err.split('\n').map(l=>l.replace(/^[A-Z_]+:\s*\{.*$/,'').trim()).filter(Boolean).at(-1)?.slice(0,150)||'';
+    child.once('exit',code=>finish(()=>code===0||code===null?resolve(said):reject(Error(`${labels[provider]} 실행 종료 코드 ${code}${lastError()?`: ${lastError()}`:''}`))));
     if(out)settledFile(join(cwd,out),{signal:watch.signal}).then(size=>{if(size>0)finish(()=>{child.kill('SIGTERM');resolve(said);});});
     child.stdin.on('error',()=>{});
     child.stdin.end(prompt);
@@ -361,7 +366,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(other){console.log(`${labels[provider]} 실행기가 이미 켜져 있어요(pid ${other}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
   await mkdir(home(),{recursive:true,mode:0o700});
   if(flag==='--background'){
-    const log=join(home(),`runner-${provider}.log`),out=openSync(log,'a',0o600);
+    // A fresh log each start: an old approval address left in it misled the AI reading it (2026-11-22, found following the guide).
+    const log=join(home(),`runner-${provider}.log`),out=openSync(log,'w',0o600);
     const child=spawn(process.execPath,[process.argv[1],provider],{cwd:process.cwd(),detached:true,stdio:['ignore',out,out]});child.unref();
     console.log(`${labels[provider]} 실행기를 백그라운드로 켰어요. 처음이면 브라우저에서 연결을 승인하세요. 기록: ${log}`);
     process.exit(0);
