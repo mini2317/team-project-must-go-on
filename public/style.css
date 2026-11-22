@@ -3636,7 +3636,7 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .impl-fix{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .impl-fix-job{margin:6px 0 0 24px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 @media(max-width:700px){.found-row{grid-template-columns:minmax(0,1fr)}.found-decide{justify-content:flex-end}}
-/* 내 AI에 맡긴 다른 요청 (2026-11-22): 자료조사, 맵 점검, 회의 기록 정리, 결정대로 작업도 PPT와 같은 타임라인. */
+/* 내 AI에 맡긴 다른 요청 (2026-11-22): 자료조사, 회의 기록 정리, 결정대로 작업도 PPT와 같은 타임라인. */
 .ai-job{margin-left:0}
 .ai-job .run-timeline{margin-bottom:6px}
 .ai-job-actions{display:flex;gap:12px;flex-wrap:wrap}.ai-job-actions:empty{display:none}

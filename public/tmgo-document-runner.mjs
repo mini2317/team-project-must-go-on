@@ -129,7 +129,7 @@ const toolAction=(name,input={})=>{
   return {Bash:`명령 실행: ${command}`,Write:`파일 쓰기: ${file}`,Edit:`파일 고치기: ${file}`,Read:`읽기: ${file}`,WebSearch:query?`웹 검색: ${query}`:'웹 검색',WebFetch:`웹 페이지 읽기: ${host}`}[name]||name;
 };
 // The plugin's tools as the requester reads them on the timeline.
-const TMGO_ACTIONS={get_context:'팀 결정 읽기',list_research:'조사 요청 읽기',read_source:'원자료 읽기',list_sources:'원자료 목록 보기',check_map:'맵 점검 기준 읽기',find_decisions:'관련 결정 찾기',get_topic:'안건 읽기',explain:'결정 내력 읽기',submit_research:'조사 결과 올리기',submit_work:'찾은 것 올리기'};
+const TMGO_ACTIONS={get_context:'팀 결정 읽기',list_research:'조사 요청 읽기',read_source:'원자료 읽기',list_sources:'원자료 목록 보기',find_decisions:'관련 결정 찾기',get_topic:'안건 읽기',explain:'결정 내력 읽기',submit_research:'조사 결과 올리기',submit_work:'찾은 것 올리기'};
 const submitting=name=>/^mcp__tmgo__submit_/.test(name)||/^submit_/.test(name);
 export function aiEvent(provider,line){
   let ev;try{ev=JSON.parse(line);}catch{return null;}
