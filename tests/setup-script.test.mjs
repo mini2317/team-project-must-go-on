@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {SETUP_VERSION} from '../functions/mcp.mjs';
-import {marketplace,claudeSetup,pluginFiles,codexPluginFiles,antigravityPluginFiles} from '../functions/tmgo-plugin.mjs';
+import {marketplace,claudeSetup,pluginFiles,codexPluginFiles,antigravityPluginFiles,MCP_LOADER} from '../functions/tmgo-plugin.mjs';
 import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
 
 test('the marketplace pins every catalog skill and plugin, and a single anthropics skill is its own plugin root',()=>{
@@ -16,7 +16,9 @@ test('the marketplace pins every catalog skill and plugin, and a single anthropi
   assert.deepEqual(byName.docx.skills,['./'],'naming the folder from the repo root also loads the repo\'s skills/ (19 skills)');
   assert.deepEqual(byName.ponytail.source,{source:'github',repo:'DietrichGebert/ponytail',sha:TEAM_AI_CATALOG.ponytail.ref});
   assert.equal(byName.inspector,undefined,'a harness tool is not a plugin');
-  const files=pluginFiles('# skill');assert.equal(JSON.parse(files['.mcp.json']).mcpServers.tmgo.url,'https://team-project-must-go-on.web.app/mcp');
+  // The plugin's MCP server is the local connector that uses the runner's approval (one connection per person and AI).
+  const files=pluginFiles('# skill'),server=JSON.parse(files['.mcp.json']).mcpServers.tmgo;
+  assert.equal(server.command,'node');assert.deepEqual(server.args.slice(-1),['claude']);assert.match(server.args[1],/\.tmgo.*tmgo-runner\.mjs.*serveMcp/);
   const s=claudeSetup([TEAM_AI_CATALOG.docx,TEAM_AI_CATALOG.inspector],['docx','unslop']);
   assert.deepEqual(Object.keys(s.settings.enabledPlugins),['tmgo@tmgo','docx@tmgo']);
   assert.ok(s.commands.includes('claude plugin uninstall unslop@tmgo --scope project'));
@@ -31,13 +33,13 @@ test('the Codex marketplace resolves the packaged skill and MCP from the install
   const plugin=JSON.parse(files[root+'/.codex-plugin/plugin.json']);
   assert.equal(plugin.name,entry.name);
   assert.equal(files[root+'/'+plugin.skills.slice(2)+'team-decisions/SKILL.md'],'# skill');
-  assert.equal(files[root+'/'+plugin.mcpServers.slice(2)],pluginFiles('# skill')['.mcp.json']);
+  assert.deepEqual(JSON.parse(files[root+'/'+plugin.mcpServers.slice(2)]).mcpServers.tmgo.args.slice(-1),['codex']);
 });
 
 test('the Antigravity package contains its own manifest, remote MCP and shared skill',()=>{
   const files=antigravityPluginFiles('# skill');
   assert.equal(JSON.parse(files['plugin.json']).name,'tmgo');
-  assert.deepEqual(JSON.parse(files['mcp_config.json']).mcpServers,{team:{serverUrl:'https://team-project-must-go-on.web.app/mcp'}});
+  assert.deepEqual(Object.keys(JSON.parse(files['mcp_config.json']).mcpServers),['team'],'the tool keeps its name (tmgo_team)');
   assert.equal(files['skills/team-decisions/SKILL.md'],'# skill');
 });
 
@@ -57,4 +59,13 @@ test('setup.sh replaces an older tmgo block, keeps the rest, and adds the .gitig
   for(const line of ['.claude/settings.local.json','CLAUDE.local.md','.env','.env.*','!.env.example'])assert.equal(ignore.split('\n').filter(l=>l===line).length,1,line);
   assert.match(await readFile(join(dir,'.claude/skills/team-decisions/SKILL.md'),'utf8'),new RegExp(`tmgo-setup ${SETUP_VERSION}`));
   assert.match(await readFile(join(dir,'.mcp.json'),'utf8'),/"tmgo"/);
+});
+
+test('the plugin loader starts the connector from ~/.tmgo on any system, and Antigravity names its own AI', async()=>{
+  const ag=JSON.parse(antigravityPluginFiles('# skill')['mcp_config.json']).mcpServers.team;
+  assert.deepEqual(ag.args,['-e',MCP_LOADER,'antigravity']);
+  // Without the runner file it says what to do instead of hanging (stdout stays clean for the MCP channel).
+  const home=await mkdtemp(join(tmpdir(),'tmgo-home-'));
+  let err='';try{execFileSync(process.execPath,['-e',MCP_LOADER,'claude'],{env:{HOME:home,USERPROFILE:home},encoding:'utf8',stdio:['ignore','pipe','pipe']});}catch(e){err=e.stderr;assert.equal(e.stdout,'');}
+  assert.match(err,/연결 프롬프트를 다시 실행/);
 });

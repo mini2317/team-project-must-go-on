@@ -39,12 +39,12 @@ export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,
 
 async function json(url,body,token,signal,project){
   const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{}),...(project?{'x-tmgo-project':project}:{})},body:JSON.stringify(body),signal:signal||AbortSignal.timeout(40000)});
-  const data=await response.json();
-  if(!response.ok)throw Error(data.error_description||data.error||'자동 실행 서버에 연결하지 못했어요.');
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Object.assign(Error(data.error_description||data.error||'자동 실행 서버에 연결하지 못했어요.'),{status:response.status});
   return data;
 }
 
-async function authorize(origin,provider){
+async function authorize(origin,provider,log=console.log){
   const verifier=key(),state=key();
   let finish;
   const code=new Promise(resolve=>{finish=resolve;});
@@ -60,12 +60,12 @@ async function authorize(origin,provider){
   let timeout;
   try{
     const redirect=`http://127.0.0.1:${server.address().port}/tmgo`;
-    const {client_id}=await json(origin+'/mcp/register',{client_name:`${labels[provider]} · 내 AI 실행기`,redirect_uris:[redirect]});
+    const {client_id}=await json(origin+'/mcp/register',{client_name:labels[provider],redirect_uris:[redirect]});
     const url=new URL(origin+'/mcp/authorize');
     for(const [k,v] of Object.entries({client_id,response_type:'code',scope:'read write',redirect_uri:redirect,state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256',document_runner:provider}))url.searchParams.set(k,v);
     const opener=process.platform==='darwin'?'open':process.platform==='linux'?'xdg-open':null;
     if(opener){const run=spawn(opener,[url.href],{stdio:'ignore'});run.on('error',()=>{});}
-    console.log('브라우저에서 팀플 연결을 승인하세요. 창이 열리지 않으면 이 주소를 여세요.\n'+url.href);
+    log('브라우저에서 팀플 연결을 승인하세요. 창이 열리지 않으면 이 주소를 여세요.\n'+url.href);
     timeout=setTimeout(()=>finish(null),600000);
     const approved=await code;
     if(!approved)throw Error('브라우저 연결을 완료하지 못했어요.');
@@ -152,7 +152,7 @@ function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
   const [command,args,env]=documentCommand(provider,execution,cwd,{...tools,prompt});
   return new Promise((resolve,reject)=>{
     const watch=new AbortController(),stop=()=>watch.abort();signal?.addEventListener('abort',stop,{once:true});
-    const child=spawn(command,args,{cwd,stdio:['pipe','pipe','pipe'],signal,env:{...process.env,...env}});
+    const child=spawn(command,args,{cwd,stdio:['pipe','pipe','pipe'],signal,env:{...process.env,...env,...(tools.tmgo?.project?{TMGO_PROJECT:tools.tmgo.project}:{})}});
     // The AI's last error line becomes the reason the requester reads (e.g. a used-up quota), not just an exit code.
     let done=false,said='',rest='',err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});const finish=fn=>{if(done)return;done=true;stop();fn();};
     child.stdout.on('data',d=>{
@@ -278,39 +278,115 @@ async function agentTask(provider,request,run,call,signal,live,tmgo){
 }
 
 // One connection, kept (2026-11-22, user: "프롬프트 하나로 연결이 다 끝나거나 최소한의 인증만"): the runner signs in once in the browser
-// and keeps its refresh token in ~/.tmgo (this account only), so restarting it does not ask again. It also remembers which team
+// and keeps it in ~/.tmgo (this account only), so restarting it does not ask again. It also remembers which team
 // repository goes with which project, so code fixes land in the right one whichever folder it starts in.
 const home=()=>join(homedir(),'.tmgo');
 export const statePath=(provider,dir=home())=>join(dir,`runner-${provider}.json`);
 async function loadState(provider,dir){try{return JSON.parse(await readFile(statePath(provider,dir),'utf8'));}catch{return {};}}
 async function saveState(provider,state,dir){await mkdir(dir,{recursive:true,mode:0o700});const path=statePath(provider,dir);await writeFile(path,JSON.stringify(state,null,1),{mode:0o600});await chmod(path,0o600);}
+// Only one process changes the file at a time. A lock older than 30 seconds is from a process that died.
+async function withLock(provider,dir,fn){
+  await mkdir(dir,{recursive:true,mode:0o700});
+  const path=statePath(provider,dir)+'.lock';
+  for(let tries=0;;tries++){
+    try{await (await open(path,'wx',0o600)).close();break;}
+    catch(error){
+      if(error.code!=='EEXIST')throw error;
+      const s=await stat(path).catch(()=>null);
+      if(s&&Date.now()-s.mtimeMs>30000){await rm(path,{force:true});continue;}
+      if(tries>=300)throw Error('연결 정보를 잠그지 못했어요. 잠시 뒤 다시 해 주세요.');
+      await delay(100);
+    }
+  }
+  try{return await fn();}finally{await rm(path,{force:true});}
+}
+
+// One approval for the runner and the chat (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's
+// MCP server is the connector below, and it uses the runner's approval instead of the AI app signing in on its own. Both read
+// the access token from the same file and refresh it under the lock; the server rotates both tokens on a refresh, so whoever
+// finds the file already refreshed by the other takes that one. A test passes auth and nothing is written.
+export function credentialStore({provider,origin,dir=home(),auth=null,log=console.log}){
+  let memory=auth?{origin,repos:{},clientId:auth.clientId,refresh_token:auth.refresh_token,access_token:auth.access_token,expires_at:Date.now()+(auth.expires_in||3600)*1000}:null;
+  const read=async()=>{if(memory)return memory;const s=await loadState(provider,dir);return s.origin===origin?s:{origin,repos:{}};};
+  const write=async state=>{if(memory)memory=state;else await saveState(provider,state,dir);};
+  const locked=fn=>memory?fn():withLock(provider,dir,fn);
+  const valid=(s,min)=>s.access_token&&s.expires_at-Date.now()>min;
+  const keep=(state,body)=>({...state,refresh_token:body.refresh_token,access_token:body.access_token,expires_at:Date.now()+(body.expires_in||3600)*1000});
+  return {
+    read,
+    update:patch=>locked(async()=>{const s={...await read(),...patch};await write(s);return s;}),
+    // An access token good for at least min ms; force asks for a new one (the server said the old one is gone).
+    async token({min=60000,force=false}={}){
+      const seen=await read();
+      if(!force&&valid(seen,min))return seen.access_token;
+      return locked(async()=>{
+        const s=await read();
+        if(s.access_token!==seen.access_token&&valid(s,min))return s.access_token;
+        if(!s.refresh_token)throw Object.assign(Error('팀플 연결 승인이 필요해요.'),{approval:true});
+        try{const body=await json(origin+'/mcp/token',{grant_type:'refresh_token',client_id:s.clientId,refresh_token:s.refresh_token});await write(keep(s,body));return body.access_token;}
+        catch(error){if(error.status===400){await write({...s,refresh_token:null,access_token:null});throw Object.assign(Error('저장된 연결이 끊겼어요. 다시 승인해 주세요.'),{approval:true});}throw error;}
+      });
+    },
+    // The browser approval, once for both.
+    async approve(){
+      const body=await authorize(origin,provider,log);
+      return locked(async()=>{await write({...keep(await read(),body),clientId:body.clientId});return body.access_token;});
+    }
+  };
+}
+
+// The plugin's MCP server (stdio): every message goes to the service with the shared approval. In a chat it says so
+// (x-tmgo-client: chat), which the service shows as use, not as the runner being on. Inside a job the runner started, the AI's
+// connector names the job's project instead (TMGO_PROJECT).
+export async function serveMcp(provider,{origin=site,dir=home(),input=process.stdin,output=process.stdout,env=process.env,fetcher=fetch,log=m=>process.stderr.write(m+'\n')}={}){
+  if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
+  const store=credentialStore({provider,origin,dir,log}),pin=/^[a-f\d]{32}$/.test(env.TMGO_PROJECT||'')?env.TMGO_PROJECT:null;
+  let approving=null;
+  const token=async force=>{
+    try{return await store.token({force});}
+    catch(error){if(!error.approval)throw error;log(error.message);return approving??=store.approve().finally(()=>{approving=null;});}
+  };
+  const send=async(message,force=false)=>{
+    const response=await fetcher(origin+'/mcp',{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',authorization:'Bearer '+await token(force),...(pin?{'x-tmgo-project':pin}:{'x-tmgo-client':'chat'})},body:JSON.stringify(message),signal:AbortSignal.timeout(120000)});
+    if(response.status===401&&!force)return send(message,true);
+    const text=await response.text();
+    if(!response.ok&&!text.trim().startsWith('{'))throw Error(`팀플 서버 응답 ${response.status}`);
+    return text.trim()?JSON.parse(text):null;
+  };
+  const handle=async line=>{
+    let message;try{message=JSON.parse(line);}catch{return;}
+    const reply=await send(message).catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null);
+    if(reply)output.write(JSON.stringify(reply)+'\n');
+  };
+  const pending=new Set();let rest='';
+  for await(const chunk of input){
+    const lines=(rest+chunk).split('\n');rest=lines.pop();
+    for(const line of lines)if(line.trim()){const job=handle(line);pending.add(job);job.finally(()=>pending.delete(job));}
+  }
+  if(rest.trim())pending.add(handle(rest));
+  await Promise.all(pending);
+}
 
 export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home()}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const root=new URL(origin);
   if(root.origin!==origin||root.protocol!=='https:'&&!(root.protocol==='http:'&&root.hostname==='127.0.0.1'))throw Error('연결 주소를 확인해 주세요.');
   // Saved credentials are per site; a test passes its own and nothing is written.
-  const saved=auth?null:await loadState(provider,stateDir),keep=!auth;
-  const state=saved?.origin===origin?saved:{origin,repos:{}};
-  let credentials=auth||null,expires=0,refreshing=null;
-  const store=async()=>{if(keep)await saveState(provider,{...state,clientId:credentials.clientId,refresh_token:credentials.refresh_token},stateDir);};
-  const refresh=()=>refreshing??=(async()=>{
-    try{credentials={clientId:credentials.clientId,...await json(origin+'/mcp/token',{grant_type:'refresh_token',client_id:credentials.clientId,refresh_token:credentials.refresh_token})};
-      expires=Date.now()+credentials.expires_in*1000;await store();}finally{refreshing=null;}})();
-  if(credentials)expires=Date.now()+(credentials.expires_in||3600)*1000;
-  else if(state.refresh_token){credentials={clientId:state.clientId,refresh_token:state.refresh_token};
-    try{await refresh();}catch{credentials=null;console.log('저장된 연결이 끊겼어요. 다시 승인해 주세요.');}}
-  if(!credentials){credentials=await authorize(origin,provider);expires=Date.now()+(credentials.expires_in||3600)*1000;await store();}
-  const call=async(name,args={},project=null)=>{
-    if(Date.now()+60000>=expires&&credentials.refresh_token)await refresh();
-    const data=await json(origin+'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},credentials.access_token,undefined,project);
+  const store=credentialStore({provider,origin,dir:stateDir,auth});
+  const ready=async(min)=>{try{return await store.token({min});}catch(error){if(!error.approval)throw error;console.log(error.message);return store.approve();}};
+  await ready();
+  let state=await store.read();
+  const call=async(name,args={},project=null,retry=true)=>{
+    let data;
+    try{data=await json(origin+'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},await store.token(),undefined,project);}
+    catch(error){if(error.status===401&&retry){await store.token({force:true}).catch(()=>ready());return call(name,args,project,false);}throw error;}
     if(data.error||data.result?.isError)throw Error(data.error?.message||data.result?.content?.[0]?.text||'요청을 확인해 주세요.');
     return data.result.content[0].text;
   };
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
   if(repo){const active=JSON.parse(await call('runner_project').catch(()=>'null'));
-    if(active?.id&&state.repos[active.id]!==repo){state.repos={...state.repos,[active.id]:repo};await store();console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 코드 고치기를 받아요.`);}}
+    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 코드 고치기를 받아요.`);}}
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
   const kinds=['ppt','report','record','research','ingest','fix'];
   console.log(`${labels[provider]} 실행기가 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
@@ -331,9 +407,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
           if(['research','ingest'].includes(request.kind)){
-            // A fresh access token for the AI: the runner's own calls will not refresh (and so end) it during the job.
-            if(credentials.refresh_token&&expires-Date.now()<(minutes+5)*60000)await refresh();
-            await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:credentials.access_token});
+            // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
+            await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})});
           }else{
             const context=await jobCall('get_context');
             if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live);
@@ -354,16 +429,23 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 
 // Background (--background): the setup prompt starts the runner once and it keeps running after the AI chat ends; its log is
 // ~/.tmgo/runner-{provider}.log. One runner per AI: a second start, or --stop, finds the first by its pid file.
+// The pid file also names the runner's version: starting a newer runner stops an older one still running, which would otherwise
+// keep its old way of signing in (2026-11-22: the shared approval came with v2).
+export const RUNNER_VERSION='2';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
-async function running(provider){const pid=Number(await readFile(pidPath(provider),'utf8').catch(()=>''));return pid&&pid!==process.pid&&alive(pid)?pid:0;}
+async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [provider,flag]=process.argv.slice(2);
-  if(!Object.hasOwn(labels,provider)){console.error('사용법: node tmgo-runner.mjs claude|codex|antigravity [--background|--stop]');process.exit(1);}
-  const other=await running(provider);
-  if(flag==='--stop'){if(other){process.kill(other,'SIGTERM');console.log(`${labels[provider]} 실행기를 껐어요.`);}else console.log('켜진 실행기가 없어요.');process.exit(0);}
-  if(other){console.log(`${labels[provider]} 실행기가 이미 켜져 있어요(pid ${other}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
+  if(!Object.hasOwn(labels,provider)){console.error('사용법: node tmgo-runner.mjs claude|codex|antigravity [--background|--stop|--mcp]');process.exit(1);}
+  // TMGO_ORIGIN / TMGO_STATE_DIR point a trial at a local server and a scratch folder; the address is checked like the runner's.
+  if(flag==='--mcp'){const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
+    await serveMcp(provider,{origin,dir:process.env.TMGO_STATE_DIR||home()});process.exit(0);}
+  let other=await running(provider);
+  if(flag==='--stop'){if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 실행기를 껐어요.`);}else console.log('켜진 실행기가 없어요.');process.exit(0);}
+  if(other&&!other.current){process.kill(other.pid,'SIGTERM');for(let i=0;i<50&&alive(other.pid);i++)await delay(100);console.log('이전 버전의 실행기를 끄고 새로 켜요.');other=null;}
+  if(other){console.log(`${labels[provider]} 실행기가 이미 켜져 있어요(pid ${other.pid}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
   await mkdir(home(),{recursive:true,mode:0o700});
   if(flag==='--background'){
     // A fresh log each start: an old approval address left in it misled the AI reading it (2026-11-22, found following the guide).
@@ -372,7 +454,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     console.log(`${labels[provider]} 실행기를 백그라운드로 켰어요. 처음이면 브라우저에서 연결을 승인하세요. 기록: ${log}`);
     process.exit(0);
   }
-  await writeFile(pidPath(provider),String(process.pid),{mode:0o600});
+  await writeFile(pidPath(provider),`${process.pid} ${RUNNER_VERSION}`,{mode:0o600});
   const controller=new AbortController();
   process.once('SIGINT',()=>controller.abort());
   process.once('SIGTERM',()=>controller.abort());

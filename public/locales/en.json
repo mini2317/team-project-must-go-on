@@ -3078,5 +3078,12 @@
   "이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.": "Now start the team runner on this computer. The runner takes what I hand to my AI in the service (documents, meeting notes, research, meeting record cleanup, code fixes) and handles it with this AI right away. Run the command below in the team repository folder; on Windows use the second, PowerShell command. It needs Node.js 24 or later.",
   "PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.": "When you hand off a PPT, research, meeting record cleanup or a fix, the runner takes it with nothing more to type, and its progress shows where you asked. What the AI is doing and the last signal update every 20 seconds.",
   "자료조사를 맡긴 뒤의 진행 표시": "Progress after handing off research",
-  "결과물 {n}개": "{n} results"
+  "결과물 {n}개": "{n} results",
+  "채팅과 내 AI 실행기": "Chat and my AI runner",
+  "실행기 켜짐": "runner on",
+  "실행기 꺼짐": "runner off",
+  "Claude Code를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요.": "When you reopen Claude Code, the Teamflow approval page opens in the browser the first time. Click Connect.",
+  "여기까지가 연결이야. 이 채팅의 tmgo 도구도 실행기와 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.": "That completes the connection. The tmgo tools in this chat use the same approval as the runner, so no separate sign-in is needed. When you report, first say whether the runner is on and which files you changed, and mention that the tmgo tools appear in chat after reopening this app.",
+  "{tool} 채팅에서도 같은 연결": "The same connection in {tool} chat",
+  "{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 실행기와 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.": "Reopen {tool} and the chat can also read team decisions and submit work with the tmgo tools. It uses the same approval as the runner, so there is no separate sign-in, and it shows as one line in the team connection list."
 }
