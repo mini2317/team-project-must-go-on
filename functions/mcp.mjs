@@ -8,7 +8,7 @@ import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-con
 import {documentRun,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
-import {submitRecord,submitFix,mapForAi,RUNNER_KINDS} from './ai-jobs.mjs';
+import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
 import {sourceList,sourceMarkdown,checkMarkdown} from './mcp-sources.mjs';
 import {NODE_TYPES} from './project-types.mjs';
@@ -71,7 +71,7 @@ async function markUsed(db,tok,tokenRef,h){
     tx.update(tokenRef,{usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
     if(entry){
       tx.set(pref,{mcpTokens:{[tok.grant]:{lastUsedAt:now}}},{merge:true});
-      if(ref)tx.update(ref,{[`mcpTokens.u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,lastUsedAt:now}});
+      if(ref)tx.update(ref,{[`mcpTokens.u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,...(entry.runner?{runner:entry.runner}:{}),lastUsedAt:now}});
     }else if(ref){
       const tokens=project.mcpTokens||{},id=tok.grant||Object.keys(tokens).find(k=>tokens[k].hash===h);
       if(tokens[id])tx.update(ref,{[`mcpTokens.${id}.lastUsedAt`]:now});
@@ -79,8 +79,23 @@ async function markUsed(db,tok,tokenRef,h){
   });
 }
 
+// What a runner takes: the kinds it names; code fixes only in the projects whose repository it was started in (fix_projects).
+function runnerKinds(kinds,a,token){
+  if(!kinds||!token.follow||!kinds.includes('fix'))return kinds;
+  return Array.isArray(a.fix_projects)&&a.fix_projects.includes(token.projectId)?kinds:kinds.filter(k=>k!=='fix');
+}
+// The project with the oldest job waiting for this runner among the person's projects (their AI access on).
+async function runnerProject(db,token,a,own){
+  const kinds=Array.isArray(a.kinds)&&a.kinds.every(k=>RUNNER_KINDS.includes(k))?a.kinds:undefined;
+  const snap=await db.collection('tmgo_projects').where('memberIds','array-contains',token.uid).get();
+  let best=null;
+  for(const d of snap.docs){const p=d.data();if(p.deletedAt||!aiAllowed(own,d.id))continue;
+    const job=deckRequests(p,token.uid,recipientOf(token),true,runnerKinds(kinds,a,{...token,projectId:d.id}))[0],at=job&&p.deckRequests[job.id].createdAt||0;
+    if(job&&(!best||at<best.at))best={id:d.id,at};}
+  return best?.id||null;
+}
 export async function mcpCall(msg,ctx){
-  const {db,token,deps}=ctx,project=async()=>{if(!token.projectId)throw Object.assign(Error('서비스에서 프로젝트를 하나 열면 그 프로젝트의 결정을 읽어요.'),{code:-32001});const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||p.deletedAt||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
+  const {db,deps}=ctx;let {token}=ctx;const project=async()=>{if(!token.projectId)throw Object.assign(Error('서비스에서 프로젝트를 하나 열면 그 프로젝트의 결정을 읽어요.'),{code:-32001});const p=(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();if(!p||p.deletedAt||!(p.memberIds||[]).includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
     if(!aiAllowed(ctx.own??(await db.doc(`tmgo_private/${token.uid}`).get()).data(),token.projectId))throw Object.assign(Error('이 프로젝트의 내 AI 접근이 꺼져 있어요.'),{code:-32001});
     if(token.grant&&!token.follow&&!p.mcpTokens?.[token.grant])throw Object.assign(Error('연결이 끊겼어요. 다시 연결해 주세요.'),{code:-32001});return p;};
   const seen=async(field,ids)=>{
@@ -91,16 +106,28 @@ export async function mcpCall(msg,ctx){
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
     case 'ping':return {};
-    case 'tools/list':return {tools:token.runner?TOOLS.filter(t=>['get_context','list_deck_requests','submit_deck'].includes(t.name)):token.write?TOOLS:TOOLS.filter(t=>!writeTools.has(t.name))};
+    case 'tools/list':return {tools:token.write?TOOLS:TOOLS.filter(t=>!writeTools.has(t.name))};
     case 'resources/list':return {resources:[{uri:RESOURCE,name:'지금 유효한 결정',mimeType:'text/markdown'}]};
     case 'resources/read':if(p.uri!==RESOURCE)throw Object.assign(Error('없는 리소스예요.'),{code:-32002});return {contents:[{uri:RESOURCE,mimeType:'text/markdown',text:contextMarkdown(await project())}]};
     case 'prompts/list':return {prompts:PROMPTS};
     case 'prompts/get':{const a=p.arguments||{},ctxText=contextMarkdown(await project(),{solution:a.solution||null});
       return {messages:[{role:'user',content:{type:'text',text:`${INSTRUCTIONS}\n\n할 일: ${a.task||''}\n\n${ctxText}`}}]};}
-    case 'tools/call':{const a=p.arguments||{},pr=await project();
+    case 'tools/call':{const a=p.arguments||{};
+      // 하나로 합친 연결 (2026-11-22, user: "왜 문서 읽고 뭐 하는거랑 플러그인 연결을 따로 두는거야?"): a runner is the person's own
+      // connection for every project. Not pinned to one (x-tmgo-project), it looks for its next job across their projects.
+      if(token.runner&&token.follow&&!ctx.pinned){
+        if(p.name==='runner_project'){const active=token.projectId&&(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();
+          return text(JSON.stringify(active&&!active.deletedAt&&active.memberIds?.includes(token.uid)?{id:token.projectId,name:String(active.name||'')}:null));}
+        if(p.name==='list_deck_requests'){const found=await runnerProject(db,token,a,ctx.own);if(!found)return text('[]');token={...token,projectId:found};}
+      }
+      const pr=await project();
       try{
-        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request','progress_deck_request','submit_record','submit_fix'].includes(p.name))
-          return {...text('이 연결은 문서 자동 실행에만 사용해요.'),isError:true};
+        if(p.name==='finish_deck_request'){
+          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
+          const r=await finishAgent(db,token,a);
+          if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
+          return text(JSON.stringify(r));
+        }
         // 내 AI에게 바로 맡기기 (ai-jobs.mjs): what the runner found in a record, and the fix it made on a branch.
         if(['submit_record','submit_fix'].includes(p.name)){
           if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
@@ -109,6 +136,7 @@ export async function mcpCall(msg,ctx){
           return text(JSON.stringify(r));
         }
         if(['claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name)){
+          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
           const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':p.name==='fail_deck_request'?'fail':'progress');
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify({run}));
@@ -135,11 +163,13 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
         if(p.name==='list_deck_requests'){
           const kinds=token.runner&&Array.isArray(a.kinds)&&a.kinds.every(k=>RUNNER_KINDS.includes(k))?a.kinds:undefined;
-          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,kinds).slice(0,token.runner?1:12);
+          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,runnerKinds(kinds,a,token)).slice(0,token.runner?1:12);
           // 발표 조건 (deck-brief.mjs): the template as kordoc read it, and an hour-long link to each file the brief names.
           const files=db.doc(`tmgo_projects/${token.projectId}`).collection('deckFiles');
           const full=await Promise.all(requests.map(async r=>{
             // A record to organize: the (masked) record text and the map it hangs on.
+            // The AI's instructions for the other requests, and the project the runner pins for the job.
+            if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id])};
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
             const b=r.brief;if(!b)return r;
             const out={...r,brief:{...b}},links=[];
@@ -152,7 +182,7 @@ export async function mcpCall(msg,ctx){
             return out;
           }));
           if(!token.runner)await seen('deckRequests',requests.filter(r=>!pr.deckRequests?.[r.id]?.seenAt).map(r=>r.id));
-          return text(JSON.stringify(full,null,1));
+          return text(JSON.stringify(token.runner?full.map(r=>({...r,project:token.projectId})):full,null,1));
         }
         if(p.name==='list_research'){
           const requests=researchRequests(pr,token.uid);
@@ -169,6 +199,7 @@ export async function mcpCall(msg,ctx){
         if(p.name==='submit_research'){
           const agent=token.label||pr.mcpTokens?.[token.follow?'u:'+token.grant:token.grant]?.label;
           const id=await submitResearch(db,token.projectId,token.uid,a,agent);
+          if(token.runner)await agentResult(db,token,'research:'+id);
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(`조사 결과를 안건 준비에 올렸어요 (${id}).`);
         }
@@ -194,6 +225,7 @@ export async function mcpCall(msg,ctx){
           const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
           if(ctx.tokenRef)await ctx.tokenRef.update({submits:[...recent,now]});
           const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims,bucket:deps.bucket?.()||null});
+          if(token.runner)await agentResult(db,token,'work:'+r.workId);
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(`올렸어요(작업 ${r.workId}). 구현 기록은 담당자 기록으로 남고, 팀이 정할 것만 논의 탭에 올라가요. 구현을 끝냈는지는 담당자가 서비스에서 표시해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':i.type==='choice'?`팀이 고를 것(${i.options.length}개 보기)`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':i.status==='recorded'?'담당자 구현 기록(팀 확인 없음)':'팀 논의 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
@@ -237,13 +269,16 @@ export async function handleMcp(req,res,db,deps={}){
   let tok=found&&!found.refresh&&!(found.expiresAt&&found.expiresAt<Date.now())?found:null;
   // A person's own connection reads the project they last opened in the service (tmgo_private/{uid}.activeProject).
   const own=tok?(await db.doc(`tmgo_private/${tok.uid}`).get()).data()||{}:null;if(tok?.follow){tok=own.mcpTokens?.[tok.grant]?{...tok,projectId:own.activeProject||null}:null;}
+  // A runner (and the AI it starts) works in the project of the job it took, whichever project the person has open.
+  const pin=String(req.get('x-tmgo-project')||''),pinned=!!(tok?.follow&&tok.runner&&/^[a-f\d]{32}$/.test(pin));if(pinned)tok={...tok,projectId:pin};
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
   // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
-  if(aiAllowed(own,tok.projectId)&&(!tok.usedAt||Date.now()-tok.usedAt>HOUR_MS||tok.follow&&tok.usedProject!==tok.projectId))markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
+  // A runner's last use is kept to the minute: the service shows whether it is on.
+  if(aiAllowed(own,tok.projectId)&&(!tok.usedAt||Date.now()-tok.usedAt>(tok.runner?60000:HOUR_MS)||tok.follow&&!tok.runner&&tok.usedProject!==tok.projectId))markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
-    try{return {jsonrpc:'2.0',id:msg.id,result:await mcpCall(msg,{db,token:tok,tokenRef,deps,own})};}
+    try{return {jsonrpc:'2.0',id:msg.id,result:await mcpCall(msg,{db,token:tok,tokenRef,deps,own,pinned})};}
     catch(err){return {jsonrpc:'2.0',id:msg.id,error:{code:Number.isInteger(err.code)?err.code:-32603,message:err.message||'오류'}};}
   };
   const out=Array.isArray(body)?(await Promise.all(body.map(one))).filter(Boolean):await one(body);

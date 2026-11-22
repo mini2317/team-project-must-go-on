@@ -3634,3 +3634,18 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .impl-fix{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .impl-fix-job{margin:6px 0 0 24px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 @media(max-width:700px){.found-row{grid-template-columns:minmax(0,1fr)}.found-decide{justify-content:flex-end}}
+/* 내 AI에 맡긴 다른 요청 (2026-11-22): 자료조사, 맵 점검, 회의 기록 정리, 결정대로 작업도 PPT와 같은 타임라인. */
+.ai-job{margin-left:0}
+.ai-job .run-timeline{margin-bottom:6px}
+.ai-job-actions{display:flex;gap:12px;flex-wrap:wrap}.ai-job-actions:empty{display:none}
+.ai-request-status .ai-job{flex:1 1 100%}
+.minutes-ai{margin:0 0 12px}
+.runner-on{color:#1d7a4d;font-weight:600}
+/* 연결 단계 안내: 번호 순서, 단계마다 실제 화면. */
+.ai-connect-steps{margin:4px 0 14px;padding-left:22px;display:grid;gap:18px}
+.ai-connect-steps>li{padding-left:4px}.ai-connect-steps>li>strong{display:block;font-size:15px;margin-bottom:6px;color:#1d2433}
+.ai-connect-steps .ai-setup-actions{margin-top:10px}
+.ai-step-shot{margin:10px 0 0;max-width:544px}
+.ai-step-shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
+.ai-step-shot figcaption{margin-top:6px;font-size:13px;color:var(--muted)}
+.ai-guide-note{margin:8px 0 0;font-size:13px;color:#5f6b80;line-height:1.55}

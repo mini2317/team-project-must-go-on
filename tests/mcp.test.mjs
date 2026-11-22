@@ -17,7 +17,9 @@ function fakeDb(seed){
   const doc=path=>({path,id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:data.has(path),data:()=>structuredClone(data.get(path))}),
     set:async (v,o)=>{const merge=(a,b)=>{const out={...a};for(const [k,x] of Object.entries(b))out[k]=x&&typeof x==='object'&&!Array.isArray(x)&&a?.[k]&&typeof a[k]==='object'?merge(a[k],x):x;return out;};data.set(path,o?.merge?merge(data.get(path)||{},structuredClone(v)):structuredClone(v));},update:async v=>{const cur={...data.get(path)};for(const [k,x] of Object.entries(v)){if(k.includes('.')){const ks=k.split('.');let o=cur;for(const key of ks.slice(0,-1)){o[key]={...o[key]};o=o[key];}o[ks.at(-1)]=x;}else cur[k]=x;}data.set(path,cur);},delete:async()=>{data.delete(path);},
     collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
-  return {data,doc,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v,o)=>r.set(v,o),update:(r,v)=>r.update(v)})};
+  // Top-level queries by membership (a runner looks for its next job across the person's projects).
+  const collection=name=>({where:(field,_op,value)=>({get:async()=>({docs:[...data.keys()].filter(k=>k.split('/').length===2&&k.startsWith(name+'/')&&(data.get(k)[field]||[]).includes(value)).map(k=>({id:k.split('/')[1],data:()=>structuredClone(data.get(k)),ref:doc(k)}))})})});
+  return {data,doc,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v,o)=>r.set(v,o),update:(r,v)=>r.update(v)})};
 }
 
 test('the context an AI reads holds only decisions that stand, by 해결법 and kind, with ids', () => {
@@ -545,4 +547,77 @@ test('a runner gets record and fix jobs only when it names them; an older runner
   assert.deepEqual(deckRequests(project, 'u1', 'g1', true, ['record', 'fix']).map(r => r.kind), ['record', 'fix']);
   // A connection that is not a runner never sees them.
   assert.deepEqual(deckRequests(project, 'u1', 'g1', false), []);
+});
+
+test('one runner connection takes what I ask in any of my projects; what its AI submits finishes the job', async () => {
+  const {agentRequest}=await import('../functions/ai-jobs.mjs'),{createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs');
+  const P2='b'.repeat(32),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_projects/${P2}`]:{...project(),name:'두 번째'},'tmgo_private/member':{activeProject:PID}});
+  const http=async(method,path,{body,query,auth,pin}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-project'?pin||'':''},res,db,{});return out;};
+  const redirect='http://127.0.0.1:5555/tmgo',client=(await http('POST','/mcp/register',{body:{client_name:'Claude Code · 내 AI 실행기',redirect_uris:[redirect]}})).body.client_id;
+  const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
+  const ask=async()=>new URL((await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',scope:'read write',document_runner:'claude'}})).location).searchParams.get('mcp_authorize');
+  const first=await ask(),preview=await oauthAction('mcp.request',{requestId:first},{db,uid:'member'});
+  assert.equal(preview.runner,'claude');assert.equal(preview.activeProject,undefined,'no project to pick');
+  await assert.rejects(oauthAction('mcp.approve',{requestId:first,projectId:PID,write:true},{db,uid:'member'}),/결과 제출/,'a runner is not tied to one project');
+  const code=new URL((await oauthAction('mcp.approve',{requestId:await ask(),projectId:'follow',write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+  const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
+  const [grant,entry]=Object.entries(db.data.get('tmgo_private/member').mcpTokens)[0];assert.equal(entry.runner,'claude');assert.equal(entry.follow,true);
+  const tool=async(name,args={},pin)=>{const r=(await http('POST','/mcp',{auth:tok.access_token,pin,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}})).body;if(r.error||r.result.isError)throw Error(r.error?.message||r.result.content[0].text);return r.result.content[0].text;};
+  assert.ok((await http('POST','/mcp',{auth:tok.access_token,body:{jsonrpc:'2.0',id:1,method:'tools/list'}})).body.result.tools.length>10,'the runner (and the AI it starts) has the plugin\'s tools');
+  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['check']})),[]);
+  // A request in the second project (not the one open) still reaches the runner, with the AI's instructions.
+  const {id}=await agentRequest(db,'member',{projectId:P2,kind:'check'});
+  assert.equal((await agentRequest(db,'member',{projectId:P2,kind:'check'})).id,id,'one waiting map check per person');
+  const [job]=JSON.parse(await tool('list_deck_requests',{kinds:['ppt','check']}));
+  assert.equal(job.id,id);assert.equal(job.project,P2);assert.match(job.prompt,/check_map을 먼저 읽고/);
+  const {run}=JSON.parse(await tool('claim_deck_request',{request:id},P2));assert.ok(run);
+  await tool('progress_deck_request',{request:id,run,stage:'writing',activity:'팀 결정 읽기'},P2);
+  await tool('submit_work',{summary:'맵 점검',new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},P2);
+  assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.results.length,1,'what the AI sent is counted on its job');
+  assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.stage,'uploading');
+  assert.deepEqual(JSON.parse(await tool('finish_deck_request',{request:id,run},P2)).done,true);
+  assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id],undefined,'a finished job leaves the queue');
+  // The AI stopped without sending anything: the requester sees why.
+  const again=(await agentRequest(db,'member',{projectId:P2,kind:'check'})).id,second=JSON.parse(await tool('claim_deck_request',{request:again},P2)).run;
+  assert.equal(JSON.parse(await tool('finish_deck_request',{request:again,run:second},P2)).done,false);
+  const failed=db.data.get(`tmgo_projects/${P2}`).deckRequests[again];assert.equal(failed.failure,'no-result');assert.match(failed.failureReason,/결과를 올리지 않고/);
+  // Code fixes only where the runner was started in the project's repository.
+  db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),deckRequests:{f:{id:'f',uid:'member',kind:'fix',runner:'claude',recipient:'u:'+grant,outline:'',createdAt:1}}});
+  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['fix']})),[]);
+  assert.equal(JSON.parse(await tool('list_deck_requests',{kinds:['fix'],fix_projects:[PID]}))[0].id,'f');
+  assert.equal(JSON.parse(await tool('runner_project')).id,PID,'the project open now, for binding a repository');
+});
+
+test('the runner starts each AI with the job\'s tmgo connection, finds the Antigravity CLI off PATH, and reads tool calls as steps', async () => {
+  const {documentCommand,agyCommand,aiEvent}=await import('../public/tmgo-document-runner.mjs');
+  const tmgo={url:'https://x.test/mcp',token:'tmgo_secret',project:'p'.repeat(32),config:'/tmp/conn/mcp.json',dir:'/tmp/conn'};
+  const [claude,args]=documentCommand('claude',{},'/tmp/w',{tmgo,web:true});
+  assert.equal(claude,'claude');assert.equal(args[args.indexOf('--mcp-config')+1],tmgo.config,'the token is in a file, not on the command line');
+  assert.match(args[args.indexOf('--tools')+1],/WebSearch,WebFetch/);assert.match(args[args.indexOf('--allowedTools')+1],/mcp__tmgo/);
+  assert.ok(!args.join(' ').includes('tmgo_secret'));assert.ok(JSON.parse(args[args.indexOf('--settings')+1]).sandbox.filesystem.denyRead.includes('/tmp/conn'),'the AI\'s shell may not read the connection file');
+  const [codex,cargs,env]=documentCommand('codex',{},'/tmp/w',{tmgo,web:false});
+  assert.equal(codex,'codex');assert.equal(env.TMGO_RUNNER_TOKEN,'tmgo_secret');assert.ok(!cargs.join(' ').includes('tmgo_secret'));assert.ok(cargs.includes('mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"'));assert.ok(cargs.includes('mcp_servers.tmgo.default_tools_approval_mode="approve"'),'codex exec rejects MCP calls that wait for approval');assert.ok(!cargs.includes('--search'));
+  assert.deepEqual(documentCommand('claude',{},'/tmp/w')[1].slice(-0).includes('--allowedTools'),false,'a document run has no tmgo or web');
+  assert.equal(agyCommand('/home/me',path=>path==='/home/me/.gemini/bin/agy'),'/home/me/.gemini/bin/agy');assert.equal(agyCommand('/home/me',()=>false),'agy');
+  assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'mcp__tmgo__submit_research',input:{}}]}})),{action:'조사 결과 올리기',submit:true});
+  assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch',input:{query:'음성 주문 앱'}}]}})),{action:'웹 검색: 음성 주문 앱'});
+  assert.deepEqual(aiEvent('codex',JSON.stringify({type:'item.started',item:{type:'mcp_tool_call',server:'tmgo',tool:'check_map'}})),{action:'맵 점검 기준 읽기'});
+});
+
+test('the runner keeps its sign-in in ~/.tmgo (this account only) and starts again without asking', async () => {
+  const {runDocumentQueue,statePath}=await import('../public/tmgo-document-runner.mjs');
+  const {createServer}=await import('node:http'),{mkdtemp,readFile,writeFile,stat}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+  const seen=[],server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw||'{}');seen.push([req.url,body.grant_type||body.params?.name,req.headers.authorization||'']);
+    res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(req.url==='/mcp/token'?{access_token:'tmgo_new',refresh_token:'tmgo_r2',expires_in:3600}:{jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:'[]'}]}}));});});
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  try{
+    const origin=`http://127.0.0.1:${server.address().port}`,dir=await mkdtemp(join(tmpdir(),'tmgo-state-')),cwd=await mkdtemp(join(tmpdir(),'tmgo-cwd-'));
+    await writeFile(statePath('claude',dir),JSON.stringify({origin,clientId:'c1',refresh_token:'tmgo_r1',repos:{}}));
+    await runDocumentQueue({provider:'claude',origin,once:true,cwd,stateDir:dir});
+    assert.deepEqual(seen[0].slice(0,2),['/mcp/token','refresh_token'],'a saved sign-in is refreshed, no browser');
+    assert.equal(seen[1][2],'Bearer tmgo_new');
+    const saved=JSON.parse(await readFile(statePath('claude',dir),'utf8'));assert.equal(saved.refresh_token,'tmgo_r2','the rotated refresh token replaces the used one');assert.equal(saved.access_token,undefined,'access tokens are not kept');
+    assert.equal((await stat(statePath('claude',dir))).mode&0o777,0o600);
+  }finally{server.close();}
 });
