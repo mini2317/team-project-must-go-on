@@ -108,15 +108,18 @@ export async function fixTarget(db,ref,project,input){
 
 // The runner's report of a fix: a work record that names the branch and commits; a claim on the judgment when it is a
 // decision that holds now (an implementation judgment's refine stays the worker's record, D336).
-export async function submitFix(db,token,{request,run,summary,details,branch,commits,agent}){
+export async function submitFix(db,token,{request,run,summary,details,branch,commits=[],agent,work_id,outcomes}){
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   const project=(await ref.get()).data(),own=(await db.doc(`tmgo_private/${token.uid}`).get()).data();
   const job=claimedJob(project,own,token,request,run,'fix');
-  if(!str(summary,500)||!/^tmgo\/fix-[\w-]{4,40}$/.test(branch||'')||!Array.isArray(commits)||commits.length>20||commits.some(c=>!str(c,300)))error('invalid-argument','summary, branch(tmgo/fix-…), commits를 확인해 주세요.');
+  if(work_id!=null&&work_id!==request)error('invalid-argument','이 요청을 시작한 work_id를 확인해 주세요.');
+  const previous=work_id&&(await ref.collection('workRecords').doc(work_id).get()).data();
+  if(work_id&&(!previous?.startedAt||previous.by!==token.uid))error('not-found','시작한 작업을 찾지 못했어요.');
+  if(!previous?.submittedAt&&(!str(summary,500)||!/^tmgo\/fix-[\w-]{4,40}$/.test(branch||'')||!Array.isArray(commits)||commits.length>20||commits.some(c=>!str(c,300))))error('invalid-argument','summary, branch(tmgo/fix-…), commits를 확인해 주세요.');
   const nodeId=job.issue?.nodeId,current=nodeId&&decisions(project).some(d=>d.id===nodeId);
   const body=[`${job.issue?.implement?'구현한 결정':'고친 것'}: ${job.issue?.kind||''} — ${job.issue?.text||''}`,`브랜치: ${branch} (main에는 쓰지 않았어요. 확인 뒤 PR로 올려 주세요.)`,commits.length?'커밋:\n'+commits.map(c=>'- '+c).join('\n'):'커밋: 없음',details?String(details).slice(0,12000):''].filter(Boolean).join('\n\n');
-  const r=await submitWork(db,token.projectId,token.uid,{summary:summary.trim(),details:body,agent:String(agent||'').slice(0,80),...(current?{claims:[{decision:nodeId,relation:job.issue?.implement?'implements':'refines',text:summary.trim().slice(0,2000)}]}:{})},{allowEmpty:true});
-  await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();if(p.deckRequests?.[request])tx.update(ref,{deckRequests:done(p,request),workRevision:(p.workRevision||0)+1,updatedAt:Date.now()});});
+  const r=previous?.submittedAt?{workId:work_id}:await submitWork(db,token.projectId,token.uid,{...(work_id?{work_id,outcomes}:{}),summary:summary.trim(),details:body,agent:String(agent||'').slice(0,80),...(!work_id&&current?{claims:[{decision:nodeId,relation:job.issue?.implement?'implements':'refines',text:summary.trim().slice(0,2000)}]}:{})},{allowEmpty:true});
+  await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();claimedJob(p,own,token,request,run,'fix');tx.update(ref,{deckRequests:done(p,request),workRevision:(p.workRevision||0)+1,updatedAt:Date.now()});});
   return r;
 }
 

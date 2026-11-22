@@ -119,6 +119,7 @@ function mapChange(e,{t,nodes=[]}){
  const say=(text,v={})=>{const values={...v};for(const [k,w] of Object.entries(v))if(typeof w==='string'){values[k+'Eul']=josa(w,'을','를');values[k+'Wa']=josa(w,'과','와');}return t(text,values);};
  const linkDetail=l=>l?`${quote(l.from)} → ${quote(l.to)}`:'';
  if(e.type==='work.assign')return {what:t('작업 담당을 바꿨어요.'),detail:e.summary||''};
+ if(e.type==='work.start')return {what:t('AI가 작업을 시작했어요.'),detail:e.summary||''};
  if(e.type==='work.done')return {what:t('구현을 끝냈다고 표시했어요.'),detail:e.summary||''};
  if(e.type==='node.judgment')return {what:t('타당성 판단 상태를 바꿨어요.'),detail:[e.before?.content,`${t(JUDGMENT_STATUS[e.previous])} → ${t(JUDGMENT_STATUS[e.status])}`].filter(Boolean).join(' / ')};
  if(e.type==='node.add'){const first=e.after[0]||{},a=t(roleLabel(first.label));return {what:say(e.after.length>1?'{a}{aEul} 포함해 노드 {n}개를 새로 적었어요':'{a}{aEul} 새로 적었어요',{a,n:String(e.after.length)}),detail:e.after.map(n=>quote(n)).join(', ')};}

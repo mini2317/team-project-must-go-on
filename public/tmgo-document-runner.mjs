@@ -236,6 +236,9 @@ async function fixIssue(provider,request,context,run,call,signal,repo,live){
   const branch=`tmgo/fix-${request.id.slice(0,8)}-${Date.now().toString(36)}`,dir=await mkdtemp(join(tmpdir(),'tmgo-fix-'));
   await git(repo,['worktree','add','-b',branch,dir,'HEAD']);Object.assign(live,{dir,repo:true});
   try{
+    const declaration=request.issue?.nodeId?JSON.parse(await call('start_work',{decisions:[request.issue.nodeId],plan:`${request.issue.implement?'구현':'수정'}: ${request.issue.text||request.title}`.slice(0,500),request_id:request.id})):null;
+    if(declaration?.submitted){await call('submit_fix',{request:request.id,run,work_id:declaration.work_id});return;}
+    const resultFile=`.tmgo-result-${request.id}.json`;
     const base=await git(dir,['rev-parse','HEAD']);
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]} · ${basename(repo)} · 새 브랜치 ${branch}`}).catch(()=>{});
     const report=await invoke(provider,request.execution,dir,`팀플에서 맡긴 ${request.issue?.implement?'구현':'고치기'} 요청입니다. 이 폴더는 팀 저장소의 새 브랜치(${branch}) 작업 폴더입니다.
@@ -245,16 +248,24 @@ ${request.issue?.work?`이 이슈가 나온 작업: ${request.issue.work}
 아래 팀 결정과 규칙을 따르세요. 결정과 다르게 해야 하면 고치지 말고 그 이유를 보고에 적으세요.
 필요한 만큼만 코드를 고치고, 가능하면 테스트를 실행하세요. git commit, push, 브랜치 변경은 하지 마세요(실행기가 이 브랜치에 커밋합니다). 이 폴더 밖의 파일과 자격 증명에 접근하지 마세요.
 마지막 답에는 첫 줄에 사람이 읽을 한 줄 요약(결정 id는 쓰지 않음), 다음 줄부터 바꾼 것과 확인한 것(실행한 테스트와 결과), 확인하지 못한 것을 한국어로 적으세요.
+${declaration?`작업은 이미 start_work로 선언했습니다(work_id ${declaration.work_id}). start_work나 submit_work를 따로 부르지 마세요. 마치면 ${resultFile}에 JSON {"summary":"한 줄 요약","details":"바꾼 것, 테스트 결과, 확인하지 못한 것","outcomes":[{"decision":${JSON.stringify(request.issue.nodeId)},"result":"as_decided 또는 differs","text":"실제로 한 일, 달랐다면 무엇이 왜 달랐는지"}]}을 저장하세요. 결정대로 끝내지 못했으면 differs로 보고하세요. 실행기가 이 파일을 읽어 같은 작업에 결과를 올립니다.`:''}
 
 ## 팀 결정
 ${context}`,signal,null,live);
+    let answer;
+    if(declaration){
+      try{answer=JSON.parse(await readFile(join(dir,resultFile),'utf8'));}
+      catch{throw Error('AI가 결정별 작업 결과를 남기지 못했어요. 실행 기록을 확인한 뒤 다시 요청해 주세요.');}
+      finally{await rm(join(dir,resultFile),{force:true});}
+      if(typeof answer.summary!=='string'||!answer.summary.trim()||!Array.isArray(answer.outcomes))throw Error('AI가 남긴 작업 요약과 결정별 결과를 확인해 주세요.');
+    }
     await call('progress_deck_request',{request:request.id,run,stage:'uploading',detail:`${basename(repo)} · ${branch}에 커밋`}).catch(()=>{});
     await git(dir,['add','-A']);
     if(await git(dir,['status','--porcelain']))await git(dir,['commit','-m',`tmgo: ${request.title}`.slice(0,72),'-m',`팀플 고치기 요청 ${request.id}`]);
     const commits=(await git(dir,['log','--format=%h %s',`${base}..HEAD`])).split('\n').filter(Boolean).slice(0,20);
     const stat=commits.length?await git(dir,['diff','--stat',`${base}..HEAD`]):'';
     const lines=String(report||'').trim().split('\n'),summary=(lines[0]||'').replace(/^[#*\s]+/,'').trim().slice(0,200)||`고치기: ${request.title}`;
-    await call('submit_fix',{request:request.id,run,summary,details:[lines.slice(1).join('\n').trim(),stat?'```\n'+stat+'\n```':''].filter(Boolean).join('\n\n').slice(0,12000),branch,commits});
+    await call('submit_fix',{request:request.id,run,summary:answer?.summary||summary,details:[answer?.details||lines.slice(1).join('\n').trim(),stat?'```\n'+stat+'\n```':''].filter(Boolean).join('\n\n').slice(0,12000),branch,commits,...(declaration?{work_id:declaration.work_id,outcomes:answer.outcomes}:{})});
     console.log(`고친 내용을 브랜치 ${branch}에 남겼어요(커밋 ${commits.length}개). main은 그대로예요.`);
   }finally{await git(repo,['worktree','remove','--force',dir]).catch(()=>{});await rm(dir,{recursive:true,force:true});}
 }
