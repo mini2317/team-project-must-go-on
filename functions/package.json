@@ -12,5 +12,8 @@
     "firebase-functions": "7.4.0",
     "jszip": "3.10.1",
     "kordoc": "4.25.3"
+  },
+  "overrides": {
+    "onnxruntime-node": "1.21.0"
   }
 }
