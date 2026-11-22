@@ -35,7 +35,7 @@ export function pluginFiles(skill,runner){
 
 export function codexPluginFiles(skill,runner){
   const name='tmgo',displayName='팀플은 계속되어야 한다',root='plugins/tmgo';
-  const manifest={name,version:'1.1.0',description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL,
+  const manifest={name,version:PLUGIN_VERSION,description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL,
     skills:'./skills/',mcpServers:'./.mcp.json',interface:{displayName}};
   const catalog={name:'tmgo-codex',interface:{displayName},
     plugins:[{name,source:{source:'local',path:'./'+root},policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'},category:'Productivity'}]};
