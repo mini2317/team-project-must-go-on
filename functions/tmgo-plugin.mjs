@@ -5,7 +5,7 @@
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 
 // The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
-export const SETUP_VERSION='v16',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const SETUP_VERSION='v18',ORIGIN_URL='https://team-project-must-go-on.web.app';
 export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
 const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
 // Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the
@@ -19,7 +19,7 @@ export const isPlugin=p=>['skill','plugins'].includes(p.category);
 // the connector in the runner file the setup puts at ~/.tmgo/tmgo-runner.mjs (public/tmgo-document-runner.mjs serveMcp). It uses
 // the runner's browser approval, so the AI app does not sign in on its own and the person's connection list shows one line.
 // node -e finds the file from the home folder on every system without the app expanding ~ or $HOME.
-export const MCP_LOADER="const p=require('path').join(require('os').homedir(),'.tmgo','tmgo-runner.mjs');if(!require('fs').existsSync(p)){console.error('팀플 실행기가 없어요. 팀플의 AI 연결 프롬프트를 다시 실행해 주세요.');process.exit(1)}import(require('url').pathToFileURL(p).href).then(m=>m.serveMcp(process.argv[1])).catch(e=>{console.error(e.message);process.exit(1)})";
+export const MCP_LOADER="const p=require('path').join(require('os').homedir(),'.tmgo','tmgo-runner.mjs');if(!require('fs').existsSync(p)){console.error('내 AI 연결이 없어요. 팀플의 AI 연결 프롬프트를 다시 실행해 주세요.');process.exit(1)}import(require('url').pathToFileURL(p).href).then(m=>m.serveMcp(process.argv[1])).catch(e=>{console.error(e.message);process.exit(1)})";
 export const mcpServer=provider=>({command:'node',args:['-e',MCP_LOADER,provider]});
 const mcpJson=(provider,name='tmgo')=>JSON.stringify({mcpServers:{[name]:mcpServer(provider)}},null,2)+'\n';
 
@@ -71,7 +71,8 @@ export function marketplace(zipSha256){
 
 // What get_setup_update tells Claude Code for this project's picks: the settings to merge and the same as commands.
 export function claudeSetup(packages,previous=[]){
-  const picked=packages.filter(isPlugin).map(p=>p.id),dropped=previous.filter(id=>!picked.includes(id)&&isPlugin(TEAM_AI_CATALOG[id]||{}));
+  // A tool the team added by its GitHub address is not in the marketplace; the AI applies it from its pinned source (other).
+  const picked=packages.filter(p=>isPlugin(p)&&!p.custom).map(p=>p.id),dropped=previous.filter(id=>!picked.includes(id)&&isPlugin(TEAM_AI_CATALOG[id]||{}));
   const scope='--scope project';
   return {
     settings:{extraKnownMarketplaces:{[MARKETPLACE]:{source:{source:'url',url:MARKETPLACE_URL}}},
@@ -79,6 +80,6 @@ export function claudeSetup(packages,previous=[]){
     commands:[`claude plugin marketplace add ${MARKETPLACE_URL} ${scope}`,`claude plugin marketplace update ${MARKETPLACE}`,
       ...['tmgo',...picked].map(id=>`claude plugin install ${id}@${MARKETPLACE} ${scope}`),
       ...dropped.map(id=>`claude plugin uninstall ${id}@${MARKETPLACE} ${scope}`)],
-    other:packages.filter(p=>!isPlugin(p)).map(p=>p.id)
+    other:packages.filter(p=>!isPlugin(p)||p.custom).map(p=>p.id)
   };
 }

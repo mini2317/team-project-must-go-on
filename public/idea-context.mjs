@@ -158,7 +158,7 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
   const people=ws=>{const ids=[...new Set(ws.map(w=>w.by).filter(Boolean))];return ids.length?`<span class="impl-avatars" aria-label="${esc(t('담당'))}">${ids.slice(0,4).map(id=>avatar(member(id),esc)).join('')}</span>`:'';};
   // A work that built a 기능 and its 화면 too shows once, under the 기능; the 화면 keeps its state and who is on it.
   const itemRow=(i,above=new Set())=>{const ws=i.works.filter(w=>workPasses(w)&&!above.has(w)),r=role(i.node),kids=i.children.filter(itemPasses),seen=new Set([...above,...i.works]);
-    return `<li class="impl-node is-${i.state}${passesSelf(i)?'':' is-context'}"><div class="impl-node-head">${statusMark(i.state)}${kindChip(r,icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(r)))}</small>${nodeButton(i.node,title(i.node))}</span>${people(i.works)}</div>${['issue','feature'].includes(r)&&ui.fix?ui.fix('node:'+i.node.id):''}
+    return `<li class="impl-node is-${i.state}${passesSelf(i)?'':' is-context'}"><div class="impl-node-head">${statusMark(i.state)}${kindChip(r,icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(r)))}</small>${nodeButton(i.node,title(i.node))}</span>${people(i.works)}</div>${['issue','feature'].includes(r)&&ui.fix?ui.fix('node:'+i.node.id,r):''}
       ${ws.length?`<ul class="impl-works">${ws.map(workRow).join('')}</ul>`:''}${kids.length?`<ul class="impl-branches">${kids.map(k=>itemRow(k,seen)).join('')}</ul>`:''}</li>`;};
   const branch=(heading,items)=>{const shown=items.filter(itemPasses);if(!shown.length)return '';
     const every=flat(items),done=every.filter(i=>i.state==='done'||i.state==='merged').length;

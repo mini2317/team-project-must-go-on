@@ -58,14 +58,14 @@ test('PPT and report requests save the chosen format and presentation settings b
   outlineMode:'ppt',aiCanSend:true,saveBrief:async input=>{saved.push(input);return {revision:input.revision+1,[input.kind]:input.brief};},requestDeck:async input=>sent.push(input)});
  const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
  const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
- assert.match(root.innerHTML,/받을 파일 형식[\s\S]*PPTX[\s\S]*PDF/);
- assert.match(root.innerHTML,/<section class="deck-brief-fields">[\s\S]*발표 시간\(분\)/);assert.doesNotMatch(root.innerHTML,/data-brief-details/);
+ assert.match(root.innerHTML,/받을 형식[\s\S]*PPTX[\s\S]*PDF/);
+ assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*발표 대본/);assert.doesNotMatch(root.innerHTML,/data-brief-details/);
  input('format','pdf');input('minutes','12');input('slideMin','6');input('slideMax','8');input('notes','',true);
  await click(['data-deck-request']);
  assert.deepEqual(saved[0],{kind:'ppt',revision:0,brief:{format:'pdf',minutes:12,slides:{min:6,max:8},notes:true}});
  assert.equal(sent[0].briefRevision,1);
  await click([],{composerMode:'report'});
- assert.match(root.innerHTML,/보고서 조건/);assert.match(root.innerHTML,/>HWPX<\/option>/);
+ assert.match(root.innerHTML,/보고서 대상/);assert.doesNotMatch(root.innerHTML,/발표 대본/);assert.match(root.innerHTML,/>HWPX<\/option>/);
  assert.doesNotMatch(root.innerHTML,/발표 시간\(분\)/);
  input('format','hwpx');await click(['data-deck-request']);
  assert.equal(saved[1].brief.format,'hwpx');
@@ -308,7 +308,8 @@ test('the slides tab lists decks AI made from the outline, with download and Can
  assert.doesNotMatch(root.innerHTML,/이 개요로 만든 결과물/,'the editor has no results card; the outline bar links to 결과물 (workspace.mjs)');c.dispose();
  assert.doesNotMatch(deckResultCards(decks,{members:[{uid:'u',name:'민지'}],...ui}),/deck-canva/,'no Canva button until it is set up');setCanvaReady(true);
  root.innerHTML=deckResultCards(decks,{members:[{uid:'u',name:'민지'}],...ui});
- assert.match(root.innerHTML,/중간발표[^]*민지, Claude Code[^<]*장/);
+ assert.match(root.innerHTML,/file-mark[^]*>PPT<\/text>[^]*중간발표[^]*PPTX/,'the file kind, title and page count lead the card');
+ assert.match(root.innerHTML,/class="deck-avatar"[^>]*>민<\/span>민지<\/span><span class="deck-tool">[^]*Claude Code/,'who made it and with which AI');
  assert.match(root.innerHTML,/data-workspace-action="material-download" data-id="[^"]*deck-1\.pptx" data-tab="중간발표\.pptx"/);assert.match(root.innerHTML,/data-workspace-action="deck-canva" data-id="1111111111111111"[^>]*>Canva에서 편집/);
  assert.doesNotMatch(root.innerHTML,/https:\/\/www\.canva\.com\/design\/x\/edit/,'a legacy account-specific URL is not rendered to other teammates');assert.ok(root.innerHTML.indexOf('중간발표')<root.innerHTML.indexOf('예전 판'),'newest first');
  assert.match(root.innerHTML,/<img data-storage-src="p1\.png"/);

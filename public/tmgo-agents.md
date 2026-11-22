@@ -1,5 +1,5 @@
 
-<!-- tmgo:start v16 -->
+<!-- tmgo:start v18 -->
 ## 팀 결정 (팀플은 계속되어야 한다)
 
 이 팀의 결정은 `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)에 있다.
