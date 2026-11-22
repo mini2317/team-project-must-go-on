@@ -42,7 +42,7 @@ export async function handleCanva(request,db,{credentials,redirectUri,bucket,fet
   if(!configured)error('failed-precondition','Canva 연결이 아직 준비되지 않았어요.');
   if(action==='canva.start'){
     object(input,['back']);const state=randomBytes(24).toString('hex'),verifier=b64url(randomBytes(48)),now=Date.now();
-    const back=typeof input.back==='string'&&/^\?workspace=[a-f\d]{32}&tab=(outline|materials)$/.test(input.back)?input.back:'';
+    const back=typeof input.back==='string'&&/^\?workspace=[a-f\d]{32}&tab=(outline(?:&outline=[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})?|materials)$/.test(input.back)?input.back:'';
     await db.doc(`tmgo_oauth/${state}`).set({uid,verifier,back,provider:'canva',expiresAt:now+10*60000,cleanupAt:Timestamp.fromMillis(now+24*3600000)});
     return {url:canvaAuthorizeUrl({clientId:credentials.clientId,redirectUri,state,challenge:b64url(createHash('sha256').update(verifier).digest())})};
   }

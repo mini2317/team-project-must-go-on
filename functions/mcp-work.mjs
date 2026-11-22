@@ -1,3 +1,5 @@
+import {DOCUMENT_MODELS,documentProvider} from './document-models.mjs';
+import {outlineDocument,validOutlineId} from './outline-merge.mjs';
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 // Teammates' AI agents and the team's decisions (wiki/mcp-design.md v0~v2, 2026-11-19, user: "v2까지 싹 다 해봐"). Three
 // things live here: personal access tokens for the MCP endpoint (only a hash is stored, in a collection no client can read),
@@ -50,9 +52,26 @@ export async function completeSetupUpdate(db,projectId,uid,version){
 }
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
-export const deckRequests=(project,uid,recipient)=>Object.values(project.deckRequests||{})
- .filter(r=>r.uid===uid&&(recipient===undefined||!r.recipient||r.recipient===recipient))
- .map(({id,title,outline,kind,brief,execution})=>({id,title,outline,...(kind==='report'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{})}));
+export const deckRequests=(project,uid,recipient,runner=false)=>Object.values(project.deckRequests||{})
+ .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now()):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
+ .map(({id,title,outline,kind,brief,execution,outlineId})=>({id,title,outline,...(outlineId?{outlineId}:{}),...(kind==='report'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{})}));
+export async function documentRun(db,token,{request,run,failure},action){
+  if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
+  const ref=db.doc(`tmgo_projects/${token.projectId}`);
+  return db.runTransaction(async tx=>{
+    const p=(await tx.get(ref)).data(),own=(await tx.get(db.doc(`tmgo_private/${token.uid}`))).data();joined(p,token.uid);
+    const job=p.deckRequests?.[request],grant=p.mcpTokens?.[token.grant];
+    if(!aiAllowed(own,token.projectId)||grant?.runner!==token.runner||!job?.runner||job.recipient!==token.grant||job.uid!==token.uid)
+      error('not-found','이 연결에 맡긴 요청을 찾지 못했어요.');
+    const now=Date.now();
+    if(action==='claim'&&(job.failure||job.run?.until>now))return null;
+    if(action==='fail'&&(!job.run||job.run.id!==run))return null;
+    const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000}:null;
+    const next=action==='claim'?{...job,run:claimed,seenAt:now}:{...job,run:null,failure:['no-file','quota','login'].includes(failure)?failure:'run-failed'};
+    tx.update(ref,{[`deckRequests.${request}`]:next,workRevision:(p.workRevision||0)+1,updatedAt:now});
+    return claimed?.id||null;
+  });
+}
 export const RELATIONS=['implements','refines','changes','replaces','questions'];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
@@ -334,23 +353,29 @@ export async function workAction(action,input,{db,uid}){
         tx.set(ownRef,{aiDisabledProjects:[...disabled]},{merge:true});return {enabled:input.enabled};
       }
       if(!canSend(project,uid,own,ref.id))error('failed-precondition','이 프로젝트에 작업을 올릴 수 있는 AI를 연결해 주세요.');
-      if(!project.outline?.sections?.length||!str(input.outline,80000))error('invalid-argument','발표 구성을 확인해 주세요.');
-      if(input.revision!==project.outline.revision)error('failed-precondition','최신 발표 구성을 불러온 뒤 다시 보내 주세요.');
+      const outlineId=input.outlineId||'',outline=outlineDocument(project.outline,outlineId);
+      if(outlineId&&!validOutlineId(outlineId)||!outline?.sections?.length||!str(input.outline,80000))error('invalid-argument','문서 개요를 확인해 주세요.');
+      const savedBrief=(outlineId?project.outlineBriefs?.[outlineId]:project.deckBrief)||{};
+      if(input.revision!==outline.revision)error('failed-precondition','최신 발표 구성을 불러온 뒤 다시 보내 주세요.');
       const kind=input.kind??'ppt';
       if(!['ppt','report'].includes(kind))error('invalid-argument','문서 종류를 확인해 주세요.');
-      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&(r.kind||'ppt')===kind);
+      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&(r.kind||'ppt')===kind&&(r.outlineId||'')===outlineId);
       if(previous)return {id:previous.id};
-      if(input.briefRevision!==undefined&&input.briefRevision!==(project.deckBrief?.revision||0))error('failed-precondition','팀원이 요청 조건을 바꿨어요. 최신 조건을 불러와 다시 확인해 주세요.');
+      if(input.briefRevision!==undefined&&input.briefRevision!==(savedBrief.revision||0))error('failed-precondition','팀원이 요청 조건을 바꿨어요. 최신 조건을 불러와 다시 확인해 주세요.');
       if(Object.keys(current).length>=12||Object.values(current).reduce((n,r)=>n+Buffer.byteLength(r.outline),Buffer.byteLength(input.outline))>192*1024)error('resource-exhausted','기존 발표 요청의 결과를 받은 뒤 다시 요청해 주세요.');
       const id=randomBytes(12).toString('hex');
-      const recipient=input.recipient||'';
-      if(recipient&&!mineConnections(project,uid,own).some(t=>t.id===recipient&&t.write&&(t.oauth||t.lastUsedAt)))
-        error('failed-precondition','결과를 올릴 수 있는 내 AI 연결을 선택해 주세요.');
+      if(input.automatic!==undefined&&typeof input.automatic!=='boolean')error('invalid-argument','자동 실행 설정을 확인해 주세요.');
+      const connections=mineConnections(project,uid,own).filter(t=>t.write&&(t.oauth||t.lastUsedAt));
+      const route=input.recipient?connections.find(t=>t.id===input.recipient):input.automatic?connections.find(t=>t.runner):null;
+      if((input.recipient&&!route)||(input.automatic&&!route?.runner))error('failed-precondition','문서 자동 실행 연결을 먼저 켜 주세요.');
+      const recipient=route?.id||'',runner=!!route?.runner;
       const model=typeof input.model==='string'?input.model.trim():'',effort=input.effort??'';
       if(input.model!=null&&typeof input.model!=='string'||model.length>100||!['','low','medium','high'].includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
+      const provider=route?.runner||documentProvider(route?.label);
+      if(runner&&model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
       const execution=model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
-      const brief=briefSnapshot(kind,project.deckBrief);
-      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:project.name,outline:input.outline,...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
+      const brief=briefSnapshot(kind,savedBrief);
+      tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:outline.name||project.name,outline:input.outline,...(outlineId?{outlineId}:{}),...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(runner?{runner}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
       return {id};
     });
   }
@@ -487,10 +512,12 @@ export async function workAction(action,input,{db,uid}){
     const kind=input.kind;
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
-      const saved=project.deckBrief||{};
+      const outlineId=input.outlineId||'';
+      if(outlineId&&(!validOutlineId(outlineId)||!outlineDocument(project.outline,outlineId)))error('not-found','개요를 찾지 못했어요.');
+      const saved=(outlineId?project.outlineBriefs?.[outlineId]:project.deckBrief)||{};
       if(input.revision!==(saved.revision||0))error('failed-precondition','다른 팀원이 발표 조건을 바꿨어요. 새로고침한 뒤 다시 저장해 주세요.');
       const now=Date.now(),deckBrief={...saved,[kind]:briefInput(kind,input.brief,saved[kind],ref.id),revision:(saved.revision||0)+1,updatedBy:uid,updatedAt:now};
-      tx.update(ref,{deckBrief,workRevision:(project.workRevision||0)+1,updatedAt:now});
+      tx.update(ref,{[outlineId?'outlineBriefs.'+outlineId:'deckBrief']:deckBrief,workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {deckBrief};
     });
   }
@@ -548,7 +575,7 @@ export async function workAction(action,input,{db,uid}){
 }
 
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).
-const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
+const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,oauth:!!t.oauth,...(t.runner?{runner:t.runner}:{}),follow:!!t.follow,lastUsedAt:t.lastUsedAt||null});
 
 function mineConnections(project,uid,own={}){
   return [...Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow),
@@ -563,7 +590,7 @@ export async function workView(db,id,project,uid,own={}){
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
-  const pending=deckRequests(project,uid),deck=pending.find(r=>r.kind!=='report'),report=pending.find(r=>r.kind==='report');
+  const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>r.kind!=='report'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(({id,outlineId,kind,seenAt,run,runner,failure})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),automatic:!!runner,failure:failure||null})),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

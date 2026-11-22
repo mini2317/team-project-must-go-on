@@ -9,7 +9,7 @@ const DECK_TYPES={'application/vnd.openxmlformats-officedocument.presentationml.
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 const bytes=(data,max,what)=>{if(typeof data!=='string'||data.length>Math.ceil(max*4/3)+16)error('invalid-argument',`${what}이 너무 커요.`);const b=Buffer.from(data.replace(/^data:[^,]*,/,''),'base64');if(!b.length||b.length>max)error('invalid-argument',`${what}을 확인해 주세요.`);return b;};
 
-export async function submitDeck(db,projectId,uid,input,{bucket,recipient}){
+export async function submitDeck(db,projectId,uid,input,{bucket,recipient,runner=false}){
   if(!str(input?.title,120))error('invalid-argument','title(120자 이내)을 적어 주세요.');
   const ext=DECK_TYPES[input.type];if(!ext)error('invalid-argument','PPTX, PDF, DOCX, HWPX 또는 Markdown 파일을 올려 주세요.');
   const file=bytes(input.data,20*1024*1024,'발표 파일');
@@ -18,7 +18,9 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient}){
   const checkRequest=project=>{
     joined(project,uid);
     if(request!=null&&(typeof request!=='string'||!/^[a-f0-9]{24}$/.test(request)||project.deckRequests?.[request]?.uid!==uid))error('failed-precondition','내 발표 자료 요청을 확인해 주세요.');
-    const assigned=project.deckRequests?.[request]?.recipient;
+    const job=project.deckRequests?.[request],assigned=job?.recipient;
+    if(runner&&!job?.runner)error('permission-denied','자동 실행 요청을 확인해 주세요.');
+    if(job?.runner&&(!job.run||job.run.id!==input.run||job.run.until<=Date.now()))error('failed-precondition','실행 중인 자동 요청을 다시 확인해 주세요.');
     if(assigned&&assigned!==recipient)error('permission-denied','이 요청에 선택한 AI 연결에서 결과를 올려 주세요.');
   };
   const project=(await ref.get()).data();checkRequest(project);
@@ -40,7 +42,7 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient}){
     return await db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();checkRequest(project);
       if(((await tx.get(db.doc(`tmgo_private/${uid}`))).data()?.aiDisabledProjects||[]).includes(projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
-      const deck={...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews,...(slideCount!=null?{slideCount}:{}),...(asked?{asked}:{})};
+      const deck={...(queued?.outlineId?{outlineId:queued.outlineId,outlineName:queued.title}:{}),...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews,...(slideCount!=null?{slideCount}:{}),...(asked?{asked}:{})};
       const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
       const requests={...project.deckRequests};if(request)delete requests[request];
       const archive=ref.collection('deckResults');

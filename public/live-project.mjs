@@ -37,7 +37,7 @@ export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,
  const escape=e=>{if(e.key==='Escape'){menu=null;if(following)stopFollowing();else paint();}};
  root.addEventListener('click',peerAction);root.addEventListener('pointerdown',leaveFollow);root.addEventListener('input',leaveFollow);root.addEventListener('wheel',leaveFollow,{passive:true});root.ownerDocument?.addEventListener('keydown',escape);
  function position(peer){
-  if(peer.tab!==ui.tab||!Number.isFinite(peer.x)||!Number.isFinite(peer.y))return;
+  if(peer.tab!==ui.tab||peer.tab==='outline'&&peer.slide&&ui.outline?.hasSlide?.(peer.slide)===false||!Number.isFinite(peer.x)||!Number.isFinite(peer.y))return;
   let element;if(peer.anchor==='graph')element=graphs()[peer.key]?.root?.querySelector('[data-cloud-stage]');
   else if(peer.anchor==='action'){if(!ownerActions.has(peer.key))return;element=[...root.querySelectorAll('[data-workspace-action]')].filter(el=>el.dataset.workspaceAction===peer.key)[peer.index||0];}
   else if(peer.anchor==='section'){const [key,id]=peer.key.split('|');if(!Object.hasOwn(sections,key))return;if(id&&!([...root.querySelectorAll('[data-cloud-node][aria-pressed=true]')].some(n=>n.dataset.cloudNode===id)))return;element=root.querySelectorAll(sections[key])[peer.index||0];}
@@ -82,7 +82,7 @@ export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,
  const move=e=>pointer(e);root.addEventListener('pointermove',move);root.addEventListener('input',typed,true);root.ownerDocument?.addEventListener('scroll',viewport,true);
  load().then(async client=>{if(stopped||!client)return;({sdk,db}=client);
   const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{others=[];paint();}));
-  listen('outline',v=>{if(v)try{outline?.({revision:v.revision,sections:JSON.parse(v.sections)});}catch{}});
+  listen('outline',v=>{if(v)try{outline?.({...v,sections:JSON.parse(v.sections),...(v.documents?{documents:JSON.parse(v.documents)}:{})});}catch{}});
   listen('notes',v=>{if(v)notes?.(v);});
   listen('workbench',v=>{if(v)try{workbench?.({...v,nodes:JSON.parse(v.nodes)});}catch{}});
   listen('qa',v=>{if(v)try{qa?.({revision:v.revision,items:JSON.parse(v.items)});}catch{}});

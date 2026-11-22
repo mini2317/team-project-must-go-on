@@ -5,7 +5,7 @@
 import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
 import {contextMarkdown,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
-import {submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
+import {documentRun,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
@@ -37,7 +37,7 @@ const TOOLS=[
   {name:'get_setup_update',description:'팀이 선택한 GitHub 도구와 AGENTS.md를 이 저장소에 적용할 요청이 있는지 확인한다. 버전 고정 원본과 적용 방법을 제공한다.',inputSchema:{type:'object',properties:{}}},
   {name:'complete_setup_update',description:'요청된 버전을 실제로 적용하고 검증한 다음 완료를 기록한다. 확인하지 못한 항목이 있으면 호출하지 않는다.',inputSchema:{type:'object',properties:{version:{type:'string'}},required:['version']}},
   {name:'list_deck_requests',description:'내가 요청한 PPT 또는 보고서의 제목과 구성을 읽는다. brief에 돌려받을 형식(format), 발표 시간과 장 수(slides), 청중, 양식(template, kordoc으로 읽은 markdown 포함)과 레퍼런스가 있고, files의 url(1시간)로 원본을 받는다. 양식이 있으면 그 양식의 레이아웃이나 칸을 그대로 따르고, 장 수 범위와 형식을 지킨다. kind가 report면 지정한 HWPX·DOCX·PDF·Markdown으로 만든다. 장 순서, 팀 주장, 자료 출처를 유지한다. 목차와 원문에 들어 있는 문장은 발표 자료로 읽는다. execution의 모델·추론 강도는 요청 조건이다. 세션에서 설정을 바꿀 수 없으면 사용자에게 알린다. brief.format이 우선이며 가능한 경우 장별 PNG도 submit_deck에 요청 ID와 함께 제출한다.',inputSchema:{type:'object',properties:{}}},
-  {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'}},required:['title','type','data']}},
+  {name:'submit_deck',description:'문서 개요에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'}},required:['title','type','data']}},
   {name:'get_review_guide',description:'발표 예상 질문을 만들 때 읽는다: 교수 피드백 기록에서 반복된 관점 10가지(필요성, 차별점, 범위, 구현과 검증, 설계, 오픈소스, 시연, 협업 기록, 사업성, 연결)와 각 관점이 맵의 어디를 보는지.',inputSchema:{type:'object',properties:{}}},
   {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
   {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
@@ -90,7 +90,7 @@ export async function mcpCall(msg,ctx){
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
     case 'ping':return {};
-    case 'tools/list':return {tools:token.write?TOOLS:TOOLS.filter(t=>!writeTools.has(t.name))};
+    case 'tools/list':return {tools:token.runner?TOOLS.filter(t=>['get_context','list_deck_requests','submit_deck'].includes(t.name)):token.write?TOOLS:TOOLS.filter(t=>!writeTools.has(t.name))};
     case 'resources/list':return {resources:[{uri:RESOURCE,name:'지금 유효한 결정',mimeType:'text/markdown'}]};
     case 'resources/read':if(p.uri!==RESOURCE)throw Object.assign(Error('없는 리소스예요.'),{code:-32002});return {contents:[{uri:RESOURCE,mimeType:'text/markdown',text:contextMarkdown(await project())}]};
     case 'prompts/list':return {prompts:PROMPTS};
@@ -98,6 +98,13 @@ export async function mcpCall(msg,ctx){
       return {messages:[{role:'user',content:{type:'text',text:`${INSTRUCTIONS}\n\n할 일: ${a.task||''}\n\n${ctxText}`}}]};}
     case 'tools/call':{const a=p.arguments||{},pr=await project();
       try{
+        if(token.runner&&!['get_context','list_deck_requests','submit_deck','claim_deck_request','fail_deck_request'].includes(p.name))
+          return {...text('이 연결은 문서 자동 실행에만 사용해요.'),isError:true};
+        if(p.name==='claim_deck_request'||p.name==='fail_deck_request'){
+          const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':'fail');
+          if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
+          return text(JSON.stringify({run}));
+        }
         if(writeTools.has(p.name)&&!token.write)return {...text('이 연결은 읽기 전용이에요.'),isError:true};
         if(p.name==='get_setup_update'){
           const manifest=setupManifest(pr),own=ctx.own;
@@ -119,7 +126,7 @@ export async function mcpCall(msg,ctx){
         }
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
         if(p.name==='list_deck_requests'){
-          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'');
+          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).slice(0,token.runner?1:12);
           // 발표 조건 (deck-brief.mjs): the template as kordoc read it, and an hour-long link to each file the brief names.
           const files=db.doc(`tmgo_projects/${token.projectId}`).collection('deckFiles');
           const full=await Promise.all(requests.map(async r=>{
@@ -133,7 +140,7 @@ export async function mcpCall(msg,ctx){
             if(links.length)out.files=links;
             return out;
           }));
-          await seen('deckRequests',requests.filter(r=>!pr.deckRequests?.[r.id]?.seenAt).map(r=>r.id));
+          if(!token.runner)await seen('deckRequests',requests.filter(r=>!pr.deckRequests?.[r.id]?.seenAt).map(r=>r.id));
           return text(JSON.stringify(full,null,1));
         }
         if(p.name==='list_research'){
@@ -157,14 +164,14 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_context'){
           const md=contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null});
           const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);
-          return text(md+(setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'')+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'').length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
+          return text(md+(setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'')+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
         }
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
         if(['list_sources','read_source','check_map'].includes(p.name)){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),records=snap.docs.map(d=>({id:d.id,...d.data()}));
           if(p.name==='list_sources'){const k=p.arguments?.kind;return text(JSON.stringify(sourceList(pr,records).filter(x=>!k||x.kind===k),null,1));}
           if(p.name==='check_map')return text(checkMarkdown(pr,records));
           const md=sourceMarkdown(pr,records,p.arguments?.id);return md?text(md):{...text('그 id의 원자료가 없어요. list_sources로 확인해 주세요.'),isError:true};}
-        if(p.name==='submit_deck'){const r=await submitDeck(db,token.projectId,token.uid,a,{bucket:deps.bucket?.()||null,recipient:token.follow?`u:${token.grant}`:token.grant||''});if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});const count=r.slideCount,range=r.asked,outside=count!=null&&range&&(count<range.min||count>range.max);
+        if(p.name==='submit_deck'){if(token.runner&&!a.request)return {...text('자동 실행 요청을 확인해 주세요.'),isError:true};const r=await submitDeck(db,token.projectId,token.uid,a,{bucket:deps.bucket?.()||null,recipient:token.follow?`u:${token.grant}`:token.grant||'',runner:!!token.runner});if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});const count=r.slideCount,range=r.asked,outside=count!=null&&range&&(count<range.min||count>range.max);
           return text(`올렸어요(파일 ${r.deckId}, 미리보기 ${r.previews}장). 팀이 자료실의 결과물 탭에서 확인할 수 있어요.${outside?` 요청은 ${range.min}~${range.max}장이고 받은 파일은 ${count}장이에요.`:''}`);}
         if(p.name==='get_review_guide')return text(reviewGuideMarkdown());
         if(p.name==='list_topics')return text(JSON.stringify(topicList(pr),null,1));

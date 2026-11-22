@@ -3516,21 +3516,14 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .impl-note.is-issue>.icon{color:#b4441c}
 .impl-note.is-issue>.icon{color:#b4441c}
 
-/* Slide pages sit above the editor and scroll independently of the workspace. */
-.slide-layout,.slide-layout.is-empty{grid-template-columns:minmax(0,1fr) 280px}
 .slide-layout.is-ppt{grid-template-columns:minmax(0,1fr)}
-.slide-layout .slide-library{grid-column:2}
-.slide-page-nav{display:flex;gap:8px;align-items:center;margin:0 0 16px;min-width:0}
-.slide-page-tabs{display:flex;flex:1;gap:3px;overflow-x:auto;min-width:0;padding:4px;background:#e9edf3;border-radius:10px}
-.slide-page-tab{display:flex;align-items:center;flex:none;max-width:200px;border-radius:7px}
-.slide-page-tab:has([aria-current=page]){background:#fff;box-shadow:0 1px 3px #23314a19}
-.slide-page-tab>button,.slide-page-nav>.slide-page-add{display:flex;align-items:center;gap:7px;background:none;border:0;min-height:36px;color:#44516a;font-size:14px;white-space:nowrap}
-.slide-page-tab>button{min-width:0;padding:0 10px 0 3px}
-.slide-page-tab>button[aria-current=page]{color:var(--ink)}
-.slide-page-tab>button>strong{overflow:hidden;text-overflow:ellipsis}
-.slide-page-tab>.order-grip{flex:none;width:22px}
-.slide-page-nav>.slide-page-add{flex:none;padding:4px 8px}
-.slide-page-add .icon{width:17px;height:17px}
+.document-outline-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px}
+.document-outline-tabs{display:flex;max-width:100%;min-width:0;overflow-x:auto;gap:4px;padding:4px;background:#e9edf3;border-radius:10px}
+.document-outline-tabs>button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:9px 12px;border-radius:6px;white-space:nowrap}
+.document-outline-tabs>button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #23314a19}
+.document-outline-tabs .icon{width:17px;height:17px}
+.document-outline-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 18px}
+.document-outline-name input{max-width:min(100%,320px)}
 .slide-composer .ppt-request{max-width:1020px}
 .deck-brief-fields,.deck-brief-main,.deck-brief-files{display:grid;gap:12px;min-width:0;align-content:start}
 .deck-brief-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.65fr);gap:24px}
@@ -3560,11 +3553,9 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .meeting-diff-line>span,.meeting-diff-note{font-size:13px;color:#526078}
 .meeting-diff-line.is-before{background:#fff1ef;color:#872b30}
 .meeting-diff-line.is-after{background:#edf8f1;color:#1b633f}
-@media(max-width:980px){
- .slide-layout,.slide-layout.is-empty{grid-template-columns:minmax(0,1fr)}
- .slide-layout .slide-library{grid-column:1}
-}
-@media(max-width:760px){.deck-brief-columns{grid-template-columns:minmax(0,1fr);gap:16px}.deck-brief-files{border-left:0;padding-left:0}.deck-advanced-fields{grid-template-columns:minmax(0,1fr)}.slide-page-tab{max-width:150px}}
+@media(max-width:760px){.deck-brief-columns{grid-template-columns:minmax(0,1fr);gap:16px}.deck-brief-files{border-left:0;padding-left:0}.deck-advanced-fields{grid-template-columns:minmax(0,1fr)}}
 
 .history-minutes>.topic-handoff{justify-self:start;margin-bottom:10px}
 .meeting-diff-entry>header .icon{width:15px;height:15px;vertical-align:middle}
+
+.deck-runner-setup{display:grid;justify-items:start;gap:8px}.deck-runner-setup h4,.deck-runner-setup p{margin:0}.deck-runner-setup code{padding:8px;background:#f3f5f9;border-radius:5px}.deck-runner-setup button{margin-top:4px}
