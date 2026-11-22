@@ -743,7 +743,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
     const teamStep=t('다시 연 뒤 내가 “팀플 설정을 적용해 줘”라고 하면 tmgo의 get_setup_update로 팀이 고른 스킬과 플러그인을 적용하고, 모두 적용했을 때만 complete_setup_update를 보낸다고 알려 줘. 설치에 내 승인이 필요하면 먼저 물어봐 줘.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
-    const browserStep=t('브라우저 로그인과 연결 승인은 내가 직접 할게. 자료나 결과를 올리려면 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
+    // 작업 올리기 허용 is on the chat connection's approval only (the runner's has no choice); an AI applied it to the runner (2026-11-22).
+    const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
     const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 열린 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
     const claudeAuth=t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하세요.');
     const antigravityAuth=t('Antigravity의 MCP 서버 목록에서 tmgo_team을 인증하세요. 승인 코드를 요청하면 Antigravity의 인증 입력칸에 붙여 넣으세요.');
@@ -765,7 +766,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,claudeAuth,browserStep,verifyStep,teamStep],
       codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
-        t('codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
+        t('tmgo-codex 마켓플레이스가 이미 다른 위치로 등록돼 있으면 지우지 말고 그 마켓플레이스로 설치만 확인해 줘. codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
         ...runnerStep('codex'),chatStep,t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
       antigravity:[repoIntro,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
@@ -783,7 +784,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const client=aiClient;
     // The steps one by one, with what each screen looks like (2026-11-22, user: "사진 같은 걸로 찍어서 인증은 어떻게 하는지 좀 더 친절하게").
     // Pictures are of screens we could open ourselves; steps in another app's window follow its official guide and say so.
-    const figure=(file,alt)=>`<figure class="ai-step-shot"><img src="./${file}" alt="${esc(t(alt))}" loading="lazy" width="544" height="500"><figcaption>${t(alt)}</figcaption></figure>`;
+    const figure=(file,alt,vars={})=>`<figure class="ai-step-shot"><img src="./${file}" alt="${esc(t(alt,vars))}" loading="lazy"><figcaption>${t(alt,vars)}</figcaption></figure>`;
     const step=(title,body)=>`<li><strong>${title}</strong>${body}</li>`;
     const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
     const chatAuth={
@@ -794,10 +795,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const tool=aiClients[client]||'AI';
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
         ${client==='antigravity'?step(t('Antigravity CLI(agy) 설치'),`<p class="ai-guide-text">${t('실행기는 Antigravity CLI로 일을 처리해요. 터미널에서 agy --version이 버전을 보여 주면 이 단계는 넘어가세요. Antigravity 앱만 설치했다면 CLI가 ~/.gemini/bin/agy에 있을 수 있어요. 실행기는 이 위치도 찾아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(AGY_UNIX)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(AGY_WINDOWS)}<p class="ai-guide-text">${t('설치한 뒤 agy를 처음 실행하면 브라우저에서 Google 계정으로 로그인해요.')}</p>${docsNote('https://antigravity.google/docs/getting-started',false)}`):''}
-        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 실행기를 켜요. 실행기가 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
+        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 실행기를 켜요. 실행기가 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('실행기가 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
-        ${step(t('{tool} 채팅에서도 팀 결정 읽기',{tool:esc(tool)}),chatAuth[client])}
-        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 실행기 · 켜짐’이 보이면 끝이에요. 이제 PPT, 자료조사, 맵 점검, 회의 기록 정리, 고치기를 맡기면 요청한 자리에 진행 과정이 보여요.')}</p>`)}
+        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 실행기 · 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 실행기 · 켜짐')}`)}
+        ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 맵 점검, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','AI 작업 탭에서 맵 점검을 맡긴 직후')}`)}
+        ${step(t('(선택) {tool} 채팅에서도 팀 결정 읽기',{tool:esc(tool)}),`<p class="ai-guide-text">${t('실행기만으로 맡긴 일은 처리돼요. 팀 저장소에서 {tool}와 직접 이야기하며 팀 결정을 읽게 하려면 한 번 더 인증해요.',{tool:esc(tool)})}</p>${chatAuth[client]}`)}
       </ol>
       <details class="ai-client-manual"><summary>${t('실행기 직접 켜고 끄기')}</summary><p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 실행기를 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
     const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}

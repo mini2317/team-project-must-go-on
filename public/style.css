@@ -3645,7 +3645,7 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ai-connect-steps{margin:4px 0 14px;padding-left:22px;display:grid;gap:18px}
 .ai-connect-steps>li{padding-left:4px}.ai-connect-steps>li>strong{display:block;font-size:15px;margin-bottom:6px;color:#1d2433}
 .ai-connect-steps .ai-setup-actions{margin-top:10px}
-.ai-step-shot{margin:10px 0 0;max-width:544px}
-.ai-step-shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
+.ai-step-shot{margin:10px 0 0;max-width:680px}
+.ai-step-shot img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
 .ai-step-shot figcaption{margin-top:6px;font-size:13px;color:var(--muted)}
 .ai-guide-note{margin:8px 0 0;font-size:13px;color:#5f6b80;line-height:1.55}
