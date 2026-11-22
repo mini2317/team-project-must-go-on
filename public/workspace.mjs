@@ -538,7 +538,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return inner?items:`<section class="meeting-ai"><h4>${t('AI 작업 제안')} <span>${open.length}</span></h4>${items}</section>`;
   }
   function renderAiWork(){
-    const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0;
+    // With my runner on, the 올라온 작업 panel is there before any work (2026-11-22, found following the guide: its 맵 점검
+    // button was out of reach in a project with no AI work yet).
+    const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0||!!myRunner();
     if(!aiPanel||aiPanel==='work'&&!hasWork)aiPanel=hasWork?'work':'tools';
     const tab=(id,name,symbol)=>`<button type="button" data-workspace-action="ai-panel" data-id="${id}" aria-current="${aiPanel===id?'page':'false'}">${icon(symbol)}<span>${t(name)}</span></button>`;
     return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('team-setup','팀 AI 설정','settings')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
@@ -751,22 +753,25 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
     const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
     const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('마지막으로 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
-      t('실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 그 뒤 ~/.tmgo/runner-{p}.log에 ‘실행기가 켜졌어요’가 보이면 켜진 거야. 브라우저가 열리지 않으면 그 기록에 있는 주소를 알려 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
+    const runnerStep=p=>[t('이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+      t('실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘실행기가 켜졌어요’가 보이면 연결이 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
+    // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
+    // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
+    const chatStep=t('여기까지가 연결이야. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말해 줘. 아래는 이 채팅에서도 팀 결정을 읽고 싶을 때만 하는 선택 단계니까, 선택이라고 짧게 덧붙여 줘.');
     const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
     const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)을 실행해도 되는지 나에게 먼저 물어봐 줘. 실행기가 이 CLI로 일을 처리해.'),AGY_UNIX,AGY_WINDOWS];
     const prompts={
       claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
         t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,claudeAuth,browserStep,verifyStep,teamStep,...runnerStep('claude')],
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,claudeAuth,browserStep,verifyStep,teamStep],
       codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
         t('codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep,...runnerStep('codex')],
+        ...runnerStep('codex'),chatStep,t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
       antigravity:[repoIntro,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('antigravity'),chatStep,
         t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
-        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep,...runnerStep('antigravity')],
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep],
       other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
     };
     const manual={

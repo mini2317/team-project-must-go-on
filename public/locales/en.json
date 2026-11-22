@@ -3060,5 +3060,8 @@
   "회의 기록 정리를 내 AI에게 맡기기": "Hand meeting record cleanup to my AI",
   "내 AI에게 고치게 하기": "Have my AI fix it",
   "다시 맡기기": "Hand it off again",
-  "팀플 승인 화면: 연결하기를 누르세요": "The approval screen: press Connect"
+  "팀플 승인 화면: 연결하기를 누르세요": "The approval screen: press Connect",
+  "이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.": "Now start the team runner on this computer. The runner takes what I hand to my AI in the service (documents, meeting notes, research, map checks, meeting record cleanup, code fixes) and handles it with this AI right away. Run the command below in the team repository folder; on Windows use the second, PowerShell command. It needs Node.js 24 or later.",
+  "실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘실행기가 켜졌어요’가 보이면 연결이 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.": "When the runner opens the approval screen in the browser, I will press Connect. After running the command, check ~/.tmgo/runner-{p}.log every 10 seconds for up to 3 minutes and tell me the connection is done once it says the runner is on. If the browser did not open, show me the approval address in that log. If it says it is already running, leave it as it is.",
+  "여기까지가 연결이야. 결과를 알려 줄 때는 실행기가 켜졌는지와 바꾼 파일을 먼저 말해 줘. 아래는 이 채팅에서도 팀 결정을 읽고 싶을 때만 하는 선택 단계니까, 선택이라고 짧게 덧붙여 줘.": "That is the whole connection. When you report, first say whether the runner is on and which files you changed. What follows is optional, only for reading team decisions in this chat too; add it briefly and say it is optional."
 }
