@@ -83,6 +83,7 @@ test('an AI declares the decisions it works on before coding; the work hangs und
   const started=await call('start_work',{decisions:['added:f','added:t'],plan:'말로 메뉴를 주문하는 화면과 받아쓰기를 붙인다',agent:'Codex'});
   assert.ok(!started.isError,started.content[0].text);
   const workId=JSON.parse(started.content[0].text).work_id,path=`tmgo_projects/${PID}/workRecords/${workId}`;
+  assert.match((await call('finish_work',{work_id:workId})).content[0].text,/결과를 올린 뒤/,'not 구현 끝 before the results are in');
   assert.deepEqual(db.data.get(path).items.map(i=>[i.decision,i.relation,i.declared]),[['added:f','implements',true],['added:t','implements',true]]);
   assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined,'declaring is not having done it');
   // The implementation tree shows it under both decisions at once, in progress.
@@ -102,6 +103,10 @@ test('an AI declares the decisions it works on before coding; the work hangs und
   assert.deepEqual(rec.items.map(i=>[i.decision,i.relation,i.status]),[['added:f','implements','applied'],['added:t','implements','recorded'],['added:t','changes','open']]);
   assert.deepEqual(Object.keys(db.data.get(`tmgo_projects/${PID}`).mapImplemented).sort(),['added:f'],'what it built is marked when it is sent');
   assert.match((await call('submit_work',{work_id:workId,summary:'다시',outcomes:[]})).content[0].text,/이미 올린 작업/);
+  // 구현 끝 from the AI session when the person says so (finish_work): only the 담당자's own connection, and it shows at once.
+  const fin=await call('finish_work',{work_id:workId});
+  assert.ok(!fin.isError,fin.content[0].text);assert.equal(JSON.parse(fin.content[0].text).done,true);
+  assert.ok(db.data.get(path).done?.at,'the work is marked 구현 끝');
 });
 
 test('declarations preserve the original basis, reject premature completion, and keep retries on the same work', async () => {
