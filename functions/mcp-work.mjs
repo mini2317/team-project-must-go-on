@@ -198,7 +198,7 @@ export async function startWork(db,projectId,uid,input){
     if(missing.length)error('invalid-argument',`지금 유효한 결정이 아니에요: ${missing.join(', ')}. get_context로 id를 확인해 주세요.`);
     if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
     const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.plan.trim(),details:'',artifacts:[],
-      items:ids.map(id=>({type:'claim',decision:id,relation:'implements',text:'',status:'working',declared:true})),
+      items:ids.map(id=>({type:'claim',decision:id,decisionText:current.get(id).text,relation:'implements',text:'',status:'working',declared:true})),
       basis:Object.fromEntries(ids.map(id=>[id,version(current.get(id).text)])),createdAt:now,startedAt:now,...(input.topic?{topic:input.topic}:{})};
     tx.set(record,doc);
     tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.start',workId:record.id,summary:doc.summary.slice(0,120)})});
