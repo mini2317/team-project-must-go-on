@@ -3651,3 +3651,25 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ai-step-shot img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
 .ai-step-shot figcaption{margin-top:6px;font-size:13px;color:var(--muted)}
 .ai-guide-note{margin:8px 0 0;font-size:13px;color:#5f6b80;line-height:1.55}
+
+/* 맡기기 하나의 모양 (public/delegate-control.mjs): button, model and reasoning-effort menu, 이어서 대화하기 */
+.delegate{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative;vertical-align:middle}
+.delegate-go .icon,.delegate-resume .icon{width:16px;height:16px}
+.delegate-menu{position:relative}
+.delegate-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;color:#485872;white-space:nowrap}
+.delegate-menu>summary::-webkit-details-marker{display:none}
+.delegate-menu>summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-top:-3px}
+.delegate-menu[open]>summary{border-color:#4356c9;color:#1d2433}
+.delegate-panel{position:absolute;z-index:40;top:calc(100% + 6px);right:0;width:260px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #1d243324;display:grid;gap:12px;text-align:left}
+.delegate-panel label{display:grid;gap:6px;font-size:13px;color:#35415a}
+.delegate-panel label>span{display:flex;justify-content:space-between;align-items:baseline}
+.delegate-panel output{font-weight:600;color:#1d2433}
+.delegate-panel select{min-height:34px}
+.delegate-panel input[type=range]{width:100%;accent-color:#4356c9;margin:0}
+.delegate-panel p{margin:0;font-size:12px;color:#5f6b80}
+.delegate-ticks{display:flex;justify-content:space-between;font-size:11px;color:#7a8496;margin-top:-2px}.delegate-ticks i{font-style:normal}
+.delegate-resume{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+@media(max-width:600px){
+  .delegate-menu{position:static}
+  .delegate-panel{left:0;right:auto;width:min(260px,calc(100vw - 48px))}
+}

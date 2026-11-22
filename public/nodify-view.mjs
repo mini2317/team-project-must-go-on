@@ -50,7 +50,8 @@ export const clearNodifyPicks=projectId=>{const s=store.get(projectId);if(s){s.p
 // a file, the meeting document), at most once every 90 s per project; nothing on a timer, so an idle page wakes nothing.
 const lastWake=new Map();
 const wakeServer=(call,projectId,engine)=>{if(engine!=='qwen'||Date.now()-(lastWake.get(projectId)||0)<90000)return;lastWake.set(projectId,Date.now());call('nodify.wake',{projectId}).catch(()=>{});};
-export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record',mine=false,scope}){
+// delegate: the shared hand-off menu (public/delegate-control.mjs) — {options():html, input():{model,effort}} for the person's AI.
+export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=null,baseMap=null,stage='record',mine=false,scope,delegate=null}){
   // The workspace may run its mount hook again on the same host; listeners must be attached once or a click toggles twice.
   if(host.nodifyMounted)return;host.nodifyMounted=true;
   // Remembered per meeting, not per project (2026-11-22, user: "다음 회의 시작했을 때 이전 회의에서 정리한게 그대로 남아서 중복").
@@ -147,10 +148,10 @@ export function mountNodify(host,{call,projectId,t,esc,icon,pick=false,notes=nul
           if(s.run?.id===runId&&s.run.pending&&nodes.length>s.run.result.nodes.length){s.run.result.nodes=nodes.map(n=>({...n,state:'제안'}));render();}}catch{}
         if(s.run?.id===runId&&s.run.pending)setTimeout(poll,1000);};
       if(s.engine!=='mine')setTimeout(poll,1500);
-      try{let done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title})).run;
+      try{let done=(await call('nodify.run',{projectId,runId,text:s.text,kind:s.kind,engine:s.engine,title:s.title,...(s.engine==='mine'&&delegate?delegate.input():{})})).run;
         // 내 AI: the runner takes the request; its steps show as a timeline until the judgments come back.
         while(done.status==='running'&&s.run?.id===runId){
-          if(done.job?.failure)throw Error(t(done.job.failure==='no-file'?'내 AI가 정리 결과를 만들지 못했어요. 다시 맡겨 주세요.':'내 AI 실행이 멈췄어요. 실행기 창을 확인해 주세요.'));
+          if(done.job?.failure)throw Error(t(done.job.failure==='no-file'?'내 AI가 정리 결과를 만들지 못했어요. 다시 맡겨 주세요.':'내 AI 실행이 멈췄어요. 내 AI 연결 창을 확인해 주세요.'));
           if(JSON.stringify(done.job||null)!==JSON.stringify(s.run.job||null)){s.run.job=done.job;render();}
           await new Promise(r=>setTimeout(r,3000));if(s.run?.id!==runId)break;done=(await call('nodify.get',{projectId,runId})).run;}
         if(s.run?.id===runId&&done.status!=='done')throw Error(t('정리가 끝나지 않았어요.'));
@@ -193,7 +194,7 @@ function view(s,{t,esc,icon}){
     <label class="nodify-field"><span class="nodify-label">${t('제목 (선택)')}</span><input name="nodify-title" maxlength="80" value="${esc(s.title)}" placeholder="${t('예: 10월 11일 주제 회의')}"></label>
     ${s.mine?toggle('정리','engine',ENGINES,s.engine):''}
     <div class="nodify-text" data-nodify-drop><div class="nodify-text-head"><span class="nodify-label">${t('글')}</span><div class="nodify-sources">${s.notes?`<button type="button" class="nodify-source" data-nodify="notes">${icon('edit')} ${t('회의 문서 가져오기')}</button>`:''}<div class="nodify-split"><label class="nodify-source">${icon('file')} ${t('파일 올리기')}<input type="file" name="nodify-file" accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label><button type="button" class="nodify-source nodify-caret" data-nodify="more" aria-haspopup="menu" aria-expanded="${!!s.more}" aria-label="${t('다른 곳에서 가져오기')}">${icon('down')}</button>${s.more?`<div class="nodify-menu" role="menu"><button type="button" role="menuitem" data-nodify="notion">${icon('notion')} ${t('노션에서 가져오기')}</button></div>`:''}</div></div></div><textarea name="nodify-text" rows="12" maxlength="30000" aria-label="${t('글')}" placeholder="${t('회의록, 채팅, AI 요약을 붙여 넣어 주세요.')}">${esc(s.text)}</textarea></div>
-    <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span><button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):s.engine==='mine'?`${icon('spark')} ${t('내 AI에게 맡기기')}`:t('정리하기')}</button></div>
+    <div class="nodify-form-actions"><span data-nodify-count>${s.text.length.toLocaleString()} / 30,000</span>${s.engine==='mine'&&delegate?`<span class="delegate">${delegate.options()}</span>`:''}<button type="button" class="primary" data-nodify="run" ${s.busy||!s.text.trim()?'disabled':''}>${s.busy?t('정리하는 중…'):s.engine==='mine'?`${icon('spark')} ${t('내 AI에게 맡기기')}`:t('정리하기')}</button></div>
     ${s.error?`<p class="nodify-error" role="alert">${esc(s.error)}</p>`:''}
   </form>`;
   if(s.stage==='follow')return `<div class="nodify nodify-follow-step">${followStep(s,{t,esc,icon})}</div>`;
@@ -290,7 +291,8 @@ function result(s,{t,esc,icon}){
   const mine=s.run.pending&&s.run.engine==='mine';
   const status=mine?`<div class="nodify-progress is-mine" role="status">${runTimeline({automatic:true,...s.run.job},t,Date.now(),{writing:MINE_STEPS.writing,uploading:MINE_STEPS.uploading,reading:MINE_STEPS.reading})}${s.run.job?.running?`<p>${t('내 AI가 회의록을 정리하고 있어요. 끝나면 찾은 판단이 여기에 나와요.')}</p>`:''}</div>`
     :s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`:'';
-  return head+guide+status+(nodes.length?`<ol class="found-list" aria-label="${esc(t('찾은 판단'))}">${nodes.map(row).join('')}</ol>`:s.run.pending?'':`<p class="nodify-follow-empty">${t('이 기록에서 찾은 판단이 없어요.')}</p>`)
+  const resume=s.run?.engine==='mine'&&delegate?.resume?delegate.resume(s.run.id):'';
+  return head+guide+status+resume+(nodes.length?`<ol class="found-list" aria-label="${esc(t('찾은 판단'))}">${nodes.map(row).join('')}</ol>`:s.run.pending?'':`<p class="nodify-follow-empty">${t('이 기록에서 찾은 판단이 없어요.')}</p>`)
     +(noProblem?`<p class="found-gap">${icon(NODE_TYPES.nodes.problem?.icon||'info')} ${t('해결할 문제가 아직 없어요. 회의를 마치면 맵에 빈 자리로 남아요.')}</p>`:'');
 }
 // Groups for runs saved before the server grouped them: the parts the links join, no places on the map.

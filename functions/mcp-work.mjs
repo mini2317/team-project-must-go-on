@@ -14,7 +14,7 @@ import {topics,basisInput,staleBasis,version} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
-import {runnerConnection} from './ai-jobs.mjs';
+import {runnerConnection,execution} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
@@ -63,7 +63,15 @@ export const jobView=({id,outlineId,kind,seenAt,run,runner,failure,failureReason
 export const RUN_STAGES=['reading','writing','uploading'];
 // A run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
 //없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
-export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason},action){
+// 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
+// session id; the person's last session per hand-off spot (kind:target) is kept, newest 20, for the 이어서 대화하기 command.
+// The folder is ~/.tmgo-work/{request}-{run}; the person's absolute machine path is never sent.
+export const sessionKey=job=>`${job.kind||'ppt'}:${job.target||job.outlineId||job.runId||''}`;
+export function keepSession(sessions={},job,provider,id,now){
+  const next={...sessions,[sessionKey(job)]:{provider,id,dir:`~/.tmgo-work/${job.id}${job.run?.id?'-'+job.run.id:''}`,title:String(job.title||'').slice(0,80),at:now}};
+  return Object.fromEntries(Object.entries(next).sort((a,b)=>b[1].at-a[1].at).slice(0,20));
+}
+export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason,session},action){
   if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
@@ -78,7 +86,8 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
     const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
-    tx.update(ref,{[`deckRequests.${request}`]:next,workRevision:(p.workRevision||0)+1,updatedAt:now});
+    const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
+    tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],job,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;
   });
 }
@@ -475,7 +484,7 @@ export async function workAction(action,input,{db,uid}){
       if(!card||!project.prepTopics?.[topic])error('failed-precondition','이 안건은 지금 조사할 수 없어요.');
       // With the person's runner on, the AI starts on it at once (ai-jobs.mjs AGENT_KINDS); asking again re-sends a request
       // that waits without a job (one made before the runner) or whose run failed (the failed job is reused).
-      const requests=researchRequests(project,uid),route=runnerConnection(project,ref.id,uid,own),jobs=Object.values(project.deckRequests||{});
+      const requests=researchRequests(project,uid),route=runnerConnection(project,ref.id,uid,own,input.recipient),jobs=Object.values(project.deckRequests||{});
       const existing=requests.find(r=>r.topic===topic),id=existing?.id||randomBytes(12).toString('hex'),question=existing?.question||card.question||card.title;
       const old=jobs.find(j=>j.uid===uid&&j.kind==='research'&&j.research===id);
       if(existing&&(!route||old&&!old.failure))return {research:requests,deckJobs:jobs.filter(r=>r.uid===uid).map(jobView)};
@@ -483,7 +492,7 @@ export async function workAction(action,input,{db,uid}){
       if(route&&!old&&jobs.length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
       const now=Date.now(),jobId=old?.id||randomBytes(12).toString('hex');
       const updated={...project,prepResearch:{...project.prepResearch,[id]:{...project.prepResearch?.[id],uid,topic,question}}};
-      const job=route&&{id:jobId,uid,kind:'research',title:question.slice(0,80),target:'research:'+id,research:id,outline:'',recipient:route.id,runner:route.runner,createdAt:now};
+      const job=route&&{id:jobId,uid,kind:'research',title:question.slice(0,80),target:'research:'+id,research:id,outline:'',recipient:route.id,runner:route.runner,...execution(input,route),createdAt:now};
       tx.update(ref,{prepResearch:updated.prepResearch,...(job?{[`deckRequests.${jobId}`]:job,workRevision:(project.workRevision||0)+1,updatedAt:now}:{})});
       // The requester's jobs with this one, so the timeline shows at once.
       return {research:researchRequests(updated,uid),deckJobs:Object.values({...project.deckRequests,...(job?{[jobId]:job}:{})}).filter(r=>r.uid===uid).map(jobView)};
@@ -665,5 +674,5 @@ export async function workView(db,id,project,uid,own={}){
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

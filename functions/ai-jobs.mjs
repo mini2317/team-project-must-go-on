@@ -12,8 +12,18 @@ import {NODE_TYPES} from './project-types.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {aiAllowed,mineConnections,submitWork} from './mcp-work.mjs';
 import {decisions} from './mcp-context.mjs';
+import {DOCUMENT_MODELS} from './document-models.mjs';
 
 export const JOB_KINDS=['record','fix'];
+// 맡길 때 고른 모델과 추론 강도 (public/delegate-control.mjs; 2026-11-22, user: "어떤 모델로, 어떤 추론 강도로 맡길지"): checked
+// against the AI that takes the job and kept on it as execution, which the runner passes to that AI's CLI.
+export const EFFORTS=['','low','medium','high'];
+export function executionInput(input,provider){
+  const model=typeof input?.model==='string'?input.model.trim():'',effort=input?.effort??'';
+  if(input?.model!=null&&typeof input.model!=='string'||model.length>100||!EFFORTS.includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
+  if(model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
+  return model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
+}
 // 다른 요청도 내 AI가 바로 (2026-11-22, user: "다른 요청들도 그냥 AI가 플러그인으로 다 해줘야지", "설마 그냥 다시 사용자가 프롬프트를 치라고
 // 하는 거 아니지?"): 자료조사와 회의 기록 정리 go to the runner like the rest. The runner starts the person's AI with the
 // tmgo server on its own connection and the prompt below; the AI works with the same tools as the plugin (list_research,
@@ -29,7 +39,7 @@ export const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','�
 
 // The runner that checked in last wins (a running one beats about every minute), then the newest: a stopped runner does not
 // keep jobs from one that is on (2026-11-22, found with Claude Code, Codex and Antigravity connected and one of them off).
-export const runnerConnection=(project,projectId,uid,own)=>aiAllowed(own,projectId)&&mineConnections(project,uid,own).filter(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt)).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||(b.createdAt||0)-(a.createdAt||0))[0]||null;
+export const runnerConnection=(project,projectId,uid,own,recipient)=>aiAllowed(own,projectId)&&mineConnections(project,uid,own).filter(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt)&&(!recipient||t.id===recipient)).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||(b.createdAt||0)-(a.createdAt||0))[0]||null;
 // The job's recipient as the runner's token names it: a person's own connection is u:{grant}.
 export const recipientOf=token=>token.follow?'u:'+token.grant:token.grant;
 // The map as the AI reads it: ids, kinds and texts of what is on it now.
@@ -37,6 +47,7 @@ export const mapForAi=project=>projectGraph(project).nodes.filter(n=>!n.temporar
   .map(n=>({id:n.id,kind:labelOf(n.role||n.span?.label),text:n.content.slice(0,600)}));
 
 // Put a job on the person's runner. tx is the caller's transaction (project read in it).
+export const execution=(input,route)=>{const e=executionInput(input,route.runner);return e?{execution:e}:{};};
 export function queueJob(tx,ref,project,job){
   const current=project.deckRequests||{};
   if(Object.keys(current).length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
@@ -128,14 +139,14 @@ export async function fixRequest(db,uid,input){
   const id=typeof input.projectId==='string'?input.projectId:'',ref=db.doc(`tmgo_projects/${id}`);
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
-    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data()||{},route=runnerConnection(project,id,uid,own);
-    if(!route)error('failed-precondition','내 AI 실행기를 먼저 켜 주세요. 팀 저장소 폴더에서 실행기를 켜야 코드 수정을 받아요.');
+    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data()||{},route=runnerConnection(project,id,uid,own,input.recipient);
+    if(!route)error('failed-precondition','내 AI 연결을 먼저 켜 주세요. 팀 저장소 폴더에서 내 AI 연결을 켜야 코드 수정을 받아요.');
     const {target,issue}=await fixTarget(db,ref,project,input);
     // 이 결정대로 내 AI에게 맡기기: the same run on a branch, asked to build the decision rather than fix it.
     if(input.implement===true)issue.implement=true;
     const previous=Object.values(project.deckRequests||{}).find(r=>r.uid===uid&&r.kind==='fix'&&r.target===target&&!r.failure);
     if(previous)return {id:previous.id};
-    return {id:queueJob(tx,ref,project,{uid,kind:'fix',title:issue.text.split('\n').find(l=>l.trim())?.trim().slice(0,80)||'이슈 고치기',target,issue,recipient:route.id,runner:route.runner})};
+    return {id:queueJob(tx,ref,project,{uid,kind:'fix',title:issue.text.split('\n').find(l=>l.trim())?.trim().slice(0,80)||'이슈 고치기',target,issue,recipient:route.id,runner:route.runner,...execution(input,route)})};
   });
 }
 
@@ -155,14 +166,14 @@ export async function agentRequest(db,uid,input){
   if(input?.kind!=='ingest')error('invalid-argument','맡길 일을 확인해 주세요.');
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
-    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data()||{},route=runnerConnection(project,id,uid,own);
+    const own=(await tx.get(db.doc(`tmgo_private/${uid}`))).data()||{},route=runnerConnection(project,id,uid,own,input.recipient);
     if(!route)error('failed-precondition','AI 연결 설정에서 내 AI를 먼저 연결해 주세요.');
     const meeting=typeof input.meetingId==='string'&&project.openingMeetings?.[input.meetingId]?.completedAt?project.openingMeetings[input.meetingId]:null;
     if(!meeting?.document?.trim())error('not-found','정리할 회의 문서를 찾지 못했어요.');
     const target='meeting:'+meeting.id,source=target,title='회의 기록 정리';
     const previous=Object.values(project.deckRequests||{}).find(r=>r.uid===uid&&r.kind===input.kind&&r.target===target&&!r.failure);
     if(previous)return {id:previous.id};
-    return {id:queueJob(tx,ref,project,{uid,kind:input.kind,title,target,source,recipient:route.id,runner:route.runner})};
+    return {id:queueJob(tx,ref,project,{uid,kind:input.kind,title,target,source,recipient:route.id,runner:route.runner,...execution(input,route)})};
   });
 }
 

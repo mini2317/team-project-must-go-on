@@ -129,20 +129,20 @@ export async function mcpCall(msg,ctx){
       const pr=await project();
       try{
         if(p.name==='finish_deck_request'){
-          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
+          if(!token.runner)return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
           const r=await finishAgent(db,token,a);
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify(r));
         }
         // 내 AI에게 바로 맡기기 (ai-jobs.mjs): what the runner found in a record, and the fix it made on a branch.
         if(['submit_record','submit_fix'].includes(p.name)){
-          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
+          if(!token.runner)return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
           const r=p.name==='submit_record'?await submitRecord(db,token,a):await submitFix(db,token,{...a,agent:pr.mcpTokens?.[token.grant]?.label||RUNNER_LABELS[token.runner]||token.runner});
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify(r));
         }
         if(['claim_deck_request','fail_deck_request','progress_deck_request'].includes(p.name)){
-          if(!token.runner)return {...text('실행기 연결에서만 쓰는 도구예요.'),isError:true};
+          if(!token.runner)return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
           const run=await documentRun(db,token,a,p.name==='claim_deck_request'?'claim':p.name==='fail_deck_request'?'fail':'progress');
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify({run}));

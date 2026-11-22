@@ -21,19 +21,19 @@ export const agyCommand=(home=homedir(),exists=existsSync)=>[join(home,'.local',
 // (자료조사, 회의 기록 정리); web: web search for 자료조사. Without them the AI only has its work folder.
 export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,web=false,prompt=''}={}){
   const modelArgs=model?['--model',model]:[];
-  if(provider==='codex')return ['codex',[...(web?['--search']:[]),'--ask-for-approval','never','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--ephemeral','--ignore-user-config','--cd',cwd,...modelArgs,...(effort?['-c',`model_reasoning_effort=${JSON.stringify(effort)}`]:[]),
+  if(provider==='codex')return ['codex',[...(web?['--search']:[]),'--ask-for-approval','never','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--ignore-user-config','--cd',cwd,...modelArgs,...(effort?['-c',`model_reasoning_effort=${JSON.stringify(effort)}`]:[]),
     ...(tmgo?['-c',`mcp_servers.tmgo.url=${JSON.stringify(tmgo.url)}`,'-c','mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"','-c','mcp_servers.tmgo.default_tools_approval_mode="approve"','-c',`mcp_servers.tmgo.http_headers={"x-tmgo-project"=${JSON.stringify(tmgo.project)}}`]:[]),'-'],tmgo?{TMGO_RUNNER_TOKEN:tmgo.token}:{}];
   if(provider==='claude'){
     // The connection file sits outside the work folder and the sandbox may not read it.
     const denyRead=['.ssh','.aws','.codex','.claude','.config/gcloud','.gemini','.tmgo'].map(name=>join(homedir(),name)).concat(tmgo?[tmgo.dir]:[]);
     const settings={sandbox:{enabled:true,failIfUnavailable:true,allowUnsandboxedCommands:false,filesystem:{denyRead},network:{allowedDomains:[]}}};
     const allowed=[...(tmgo?['mcp__tmgo']:[]),...(web?['WebSearch','WebFetch']:[])];
-    return ['claude',['-p','--output-format','stream-json','--verbose','--disable-slash-commands','--no-session-persistence','--strict-mcp-config','--mcp-config',tmgo?tmgo.config:'{"mcpServers":{}}','--setting-sources','','--tools',['Read','Write','Edit','Bash',...(web?['WebSearch','WebFetch']:[])].join(','),...(allowed.length?['--allowedTools',allowed.join(',')]:[]),'--permission-mode','acceptEdits','--settings',JSON.stringify(settings),...modelArgs,...(effort?['--effort',effort]:[])],{}];
+    return ['claude',['-p','--output-format','stream-json','--verbose','--disable-slash-commands','--strict-mcp-config','--mcp-config',tmgo?tmgo.config:'{"mcpServers":{}}','--setting-sources','','--tools',['Read','Write','Edit','Bash',...(web?['WebSearch','WebFetch']:[])].join(','),...(allowed.length?['--allowedTools',allowed.join(',')]:[]),'--permission-mode','acceptEdits','--settings',JSON.stringify(settings),...modelArgs,...(effort?['--effort',effort]:[])],{}];
   }
   // --mode auto is not offered to every account (2026-11-22: "not available for this account; continuing in the default mode"),
   // and print mode cannot ask, so tool use is approved inside the terminal sandbox instead.
   // agy -p does not take its instructions from stdin (2026-11-22: given them there, it wandered the tmgo tools), so they go in -p.
-  if(provider==='antigravity')return [agyCommand(),['--sandbox','--dangerously-skip-permissions','-p',prompt,'--print-timeout','20m',...modelArgs,...(effort?['--effort',effort]:[])],{}];
+  if(provider==='antigravity')return [agyCommand(),['--sandbox','--dangerously-skip-permissions','--output-format','stream-json','-p',prompt,'--print-timeout','20m',...modelArgs,...(effort?['--effort',effort]:[])],{}];
   throw Error('codex, claude, antigravity 중에서 골라 주세요.');
 }
 
@@ -114,13 +114,13 @@ export async function workActivity(dir,repo=false){
 }
 // Why a run stopped, in words the requester can act on (shown under the step it stopped at).
 export function failureReason(error,provider,{timedOut=false,stopped=false,limit=0}={}){
-  if(stopped)return '실행기를 멈췄어요.';
+  if(stopped)return '내 AI 연결을 멈췄어요.';
   if(timedOut)return `${limit}분 안에 끝나지 않아 멈췄어요.`;
   if(error?.code==='ENOENT')return `${labels[provider]} 명령을 찾지 못했어요. 이 컴퓨터에 설치됐는지 확인해 주세요.`;
   return String(error?.message||'').slice(0,200)||'실행 중 오류가 났어요.';
 }
 // One line of the AI's event stream (Claude stream-json, Codex --json) → what it is doing now ({action}, sent with the beat)
-// or its final answer ({said}); folders are cut to the last name (paths are long and the person's own). Antigravity prints plain text: no actions, its output is the answer.
+// or its final answer ({said}); folders are cut to the last name. Antigravity's stream includes the conversation id and result.
 const toolAction=(name,input={})=>{
   const file=basename(String(input.file_path||input.path||'')),command=String(input.command||'').replace(/^\/bin\/(z|ba)?sh -lc /,'').replace(/^["']|["']$/g,'').replace(/\S*\/(?=[^\s/]+)/g,'').replace(/\s+/g,' ').trim().slice(0,70);
   const host=(()=>{try{return new URL(input.url).host;}catch{return '';}})(),query=String(input.query||'').slice(0,60);
@@ -134,9 +134,15 @@ const submitting=name=>/^mcp__tmgo__submit_/.test(name)||/^submit_/.test(name);
 export function aiEvent(provider,line){
   let ev;try{ev=JSON.parse(line);}catch{return null;}
   if(provider==='claude'){
+    if(ev.type==='system'&&ev.session_id)return {session:String(ev.session_id)};
     if(ev.type==='result')return {said:String(ev.result||'')};
     const use=ev.type==='assistant'&&(ev.message?.content||[]).findLast(c=>c.type==='tool_use');
     return use?{action:toolAction(use.name,use.input),...(submitting(use.name)?{submit:true}:{})}:null;
+  }
+  if(provider==='codex'&&ev.type==='thread.started'&&ev.thread_id)return {session:String(ev.thread_id)};
+  if(provider==='antigravity'){
+    if(ev.event==='init'&&ev.conversation_id)return {session:String(ev.conversation_id)};
+    return ev.event==='result'?{said:String(ev.result?.response||'')}:null;
   }
   const it=ev.item;
   if(provider!=='codex'||!it)return null;
@@ -147,6 +153,13 @@ export function aiEvent(provider,line){
   if(it.type==='file_change')return {action:toolAction('Write',{path:it.changes?.[0]?.path})};
   return null;
 }
+// Keep every attempt's folder: users may continue editing there after the automated job ends.
+export const workRoot=(home=homedir())=>join(home,'.tmgo-work');
+export async function workDir(id,{run,root=workRoot()}={}){
+  if(!/^[a-f\d]{24}$/.test(id)||!/^[a-f\d]{24}$/.test(run||''))throw Error('작업과 실행 ID를 확인해 주세요.');
+  await mkdir(root,{recursive:true,mode:0o700});
+  return join(root,`${id}-${run}`);
+}
 // said: the AI's final answer (the report of a fix). live.action: its last step, for the beat.
 function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
   const [command,args,env]=documentCommand(provider,execution,cwd,{...tools,prompt});
@@ -156,9 +169,8 @@ function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
     // The AI's last error line becomes the reason the requester reads (e.g. a used-up quota), not just an exit code.
     let done=false,said='',rest='',err='';child.stderr.on('data',d=>{err=(err+d).slice(-4000);});const finish=fn=>{if(done)return;done=true;stop();fn();};
     child.stdout.on('data',d=>{
-      if(provider==='antigravity'){said=(said+d).slice(-20000);return;}
       const lines=(rest+d).split('\n');rest=lines.pop().slice(-1000000);
-      for(const line of lines){const e=aiEvent(provider,line);if(e?.said!==undefined)said=e.said.slice(-20000);if(e?.action&&live){live.action=e.action;if(e.submit)live.stage='uploading';}}
+      for(const line of lines){const e=aiEvent(provider,line);if(e?.said!==undefined)said=e.said.slice(-20000);if(e?.session&&live&&live.session!==e.session){live.session=e.session;live.report?.();}if(e?.action&&live){live.action=e.action;if(e.submit)live.stage='uploading';}}
     });
     child.once('error',error=>finish(()=>reject(error)));
     const lastError=()=>err.split('\n').map(l=>l.replace(/^[A-Z_]+:\s*\{.*$/,'').trim()).filter(Boolean).at(-1)?.slice(0,150)||'';
@@ -172,8 +184,7 @@ function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
 async function writeDocument(origin,provider,request,context,run,call,signal,live){
   const format=request.brief?.format||(request.kind==='report'?'docx':'pptx');
   if(!Object.hasOwn(fileTypes,format))throw Error('지원하는 파일 형식을 확인해 주세요.');
-  const dir=await mkdtemp(join(tmpdir(),'tmgo-document-')),out='result.'+format;live.dir=dir;
-  try{
+  const dir=await workDir(request.id,{run}),out='result.'+format;await mkdir(dir,{mode:0o700});live.dir=dir;
     const files=[];
     for(const [i,file] of (request.files||[]).entries()){
       const url=new URL(file.url),ext=String(file.name).match(/\.[a-z0-9]{1,6}$/i)?.[0]||'';
@@ -203,15 +214,13 @@ async function writeDocument(origin,provider,request,context,run,call,signal,liv
       await call('progress_deck_request',{request:request.id,run,stage:'uploading'}).catch(()=>{});
       await call('submit_deck',{request:request.id,run,title:request.title.slice(0,100),agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{})});
     }finally{await file.close();}
-  }finally{await rm(dir,{recursive:true,force:true});}
 }
 
 // 회의록 정리 (ai-jobs.mjs record): the AI reads the record and the map and writes the judgments it finds, each hung under a
 // found judgment or a map node. They go back as proposals; the team confirms them in the meeting wrap-up.
 const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','기존과 다른 점','기능','화면과 흐름','처리 방식','데이터','기술','지킬 조건','기대효과','범위','확인 방법','확인 결과','개발 중 이슈'];
 async function organizeRecord(provider,request,context,run,call,signal,live){
-  const dir=await mkdtemp(join(tmpdir(),'tmgo-record-')),out='result.json';live.dir=dir;
-  try{
+  const dir=await workDir(request.id,{run}),out='result.json';await mkdir(dir,{mode:0o700});live.dir=dir;
     await writeFile(join(dir,'request.json'),JSON.stringify({title:request.title,record:request.text,map:request.map,types:RECORD_TYPES,context},null,2));
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''} · 회의록 ${request.text.length.toLocaleString()}자 읽기`}).catch(()=>{});
     await invoke(provider,request.execution,dir,`팀플 회의록 정리 요청입니다. 작업 폴더의 request.json을 읽으세요. record는 팀 회의 기록(이름은 가려져 있음), map은 지금 아이디어 맵의 판단(id, kind, text)입니다.
@@ -224,7 +233,6 @@ async function organizeRecord(provider,request,context,run,call,signal,live){
     await call('progress_deck_request',{request:request.id,run,stage:'uploading'}).catch(()=>{});
     const r=JSON.parse(await call('submit_record',{request:request.id,run,judgments:answer.judgments}));
     console.log(`회의록에서 판단 ${r.judgments}개를 찾아 회의 마무리에 보냈어요.`);
-  }finally{await rm(dir,{recursive:true,force:true});}
 }
 
 // 이슈 고치기 (ai-jobs.mjs fix): only when the runner runs in a git repository. The AI works in a worktree on a new branch
@@ -233,9 +241,9 @@ async function organizeRecord(provider,request,context,run,call,signal,live){
 const git=(cwd,args)=>new Promise((resolve,reject)=>{const child=spawn('git',args,{cwd,stdio:['ignore','pipe','pipe']});let out='',err='';child.stdout.on('data',d=>out+=d);child.stderr.on('data',d=>err+=d);child.once('error',reject);child.once('exit',code=>code===0?resolve(out.trim()):reject(Error(`git ${args[0]}: ${err.trim()||code}`)));});
 export const gitRoot=cwd=>git(cwd,['rev-parse','--show-toplevel']).catch(()=>null);
 async function fixIssue(provider,request,context,run,call,signal,repo,live){
-  const branch=`tmgo/fix-${request.id.slice(0,8)}-${Date.now().toString(36)}`,dir=await mkdtemp(join(tmpdir(),'tmgo-fix-'));
+  const branch=`tmgo/fix-${request.id.slice(0,8)}-${Date.now().toString(36)}`,dir=await workDir(request.id,{run});
+  await git(repo,['worktree','prune']).catch(()=>{});
   await git(repo,['worktree','add','-b',branch,dir,'HEAD']);Object.assign(live,{dir,repo:true});
-  try{
     const declaration=request.issue?.nodeId?JSON.parse(await call('start_work',{decisions:[request.issue.nodeId],plan:`${request.issue.implement?'구현':'수정'}: ${request.issue.text||request.title}`.slice(0,500),request_id:request.id})):null;
     if(declaration?.submitted){await call('submit_fix',{request:request.id,run,work_id:declaration.work_id});return;}
     const resultFile=`.tmgo-result-${request.id}.json`;
@@ -246,9 +254,9 @@ ${request.issue?.implement?'팀이 정한 결정대로 구현할 것':'고칠 �
 ${request.issue?.work?`이 이슈가 나온 작업: ${request.issue.work}
 `:''}
 아래 팀 결정과 규칙을 따르세요. 결정과 다르게 해야 하면 고치지 말고 그 이유를 보고에 적으세요.
-필요한 만큼만 코드를 고치고, 가능하면 테스트를 실행하세요. git commit, push, 브랜치 변경은 하지 마세요(실행기가 이 브랜치에 커밋합니다). 이 폴더 밖의 파일과 자격 증명에 접근하지 마세요.
+필요한 만큼만 코드를 고치고, 가능하면 테스트를 실행하세요. git commit, push, 브랜치 변경은 하지 마세요(내 AI 연결이 이 브랜치에 커밋합니다). 이 폴더 밖의 파일과 자격 증명에 접근하지 마세요.
 마지막 답에는 첫 줄에 사람이 읽을 한 줄 요약(결정 id는 쓰지 않음), 다음 줄부터 바꾼 것과 확인한 것(실행한 테스트와 결과), 확인하지 못한 것을 한국어로 적으세요.
-${declaration?`작업은 이미 start_work로 선언했습니다(work_id ${declaration.work_id}). start_work나 submit_work를 따로 부르지 마세요. 마치면 ${resultFile}에 JSON {"summary":"한 줄 요약","details":"바꾼 것, 테스트 결과, 확인하지 못한 것","outcomes":[{"decision":${JSON.stringify(request.issue.nodeId)},"result":"as_decided 또는 differs","text":"실제로 한 일, 달랐다면 무엇이 왜 달랐는지"}]}을 저장하세요. 결정대로 끝내지 못했으면 differs로 보고하세요. 실행기가 이 파일을 읽어 같은 작업에 결과를 올립니다.`:''}
+${declaration?`작업은 이미 start_work로 선언했습니다(work_id ${declaration.work_id}). start_work나 submit_work를 따로 부르지 마세요. 마치면 ${resultFile}에 JSON {"summary":"한 줄 요약","details":"바꾼 것, 테스트 결과, 확인하지 못한 것","outcomes":[{"decision":${JSON.stringify(request.issue.nodeId)},"result":"as_decided 또는 differs","text":"실제로 한 일, 달랐다면 무엇이 왜 달랐는지"}]}을 저장하세요. 결정대로 끝내지 못했으면 differs로 보고하세요. 내 AI 연결이 이 파일을 읽어 같은 작업에 결과를 올립니다.`:''}
 
 ## 팀 결정
 ${context}`,signal,null,live);
@@ -267,14 +275,13 @@ ${context}`,signal,null,live);
     const lines=String(report||'').trim().split('\n'),summary=(lines[0]||'').replace(/^[#*\s]+/,'').trim().slice(0,200)||`고치기: ${request.title}`;
     await call('submit_fix',{request:request.id,run,summary:answer?.summary||summary,details:[answer?.details||lines.slice(1).join('\n').trim(),stat?'```\n'+stat+'\n```':''].filter(Boolean).join('\n\n').slice(0,12000),branch,commits,...(declaration?{work_id:declaration.work_id,outcomes:answer.outcomes}:{})});
     console.log(`고친 내용을 브랜치 ${branch}에 남겼어요(커밋 ${commits.length}개). main은 그대로예요.`);
-  }finally{await git(repo,['worktree','remove','--force',dir]).catch(()=>{});await rm(dir,{recursive:true,force:true});}
 }
 
 // 자료조사, 회의 기록 정리 (functions/ai-jobs.mjs AGENT_KINDS): the AI gets the job's project through its own tmgo
 // connection (an access token fresh for the job, never the refresh token) and answers with the plugin's tools. The runner then
 // asks the service whether anything came back; a run where the AI sent nothing shows as failed.
 async function agentTask(provider,request,run,call,signal,live,tmgo){
-  const dir=await mkdtemp(join(tmpdir(),'tmgo-agent-')),conf=await mkdtemp(join(tmpdir(),'tmgo-conn-'));live.dir=dir;
+  const dir=await workDir(request.id,{run}),conf=await mkdtemp(join(tmpdir(),'tmgo-conn-'));await mkdir(dir,{mode:0o700});live.dir=dir;
   try{
     const config=join(conf,'mcp.json'),headers={authorization:'Bearer '+tmgo.token,'x-tmgo-project':request.project};
     await writeFile(config,JSON.stringify({mcpServers:{tmgo:{type:'http',url:tmgo.url,headers}}}),{mode:0o600});
@@ -285,7 +292,7 @@ async function agentTask(provider,request,run,call,signal,live,tmgo){
     const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
     if(!r.done)throw Object.assign(Error('AI가 결과를 올리지 않고 끝났어요.'),{reported:true});
     console.log(`${{research:'자료조사',ingest:'회의 기록 정리'}[request.kind]}: ${String(said||'').trim().split('\n')[0].slice(0,120)||'결과를 올렸어요.'}`);
-  }finally{await rm(dir,{recursive:true,force:true});await rm(conf,{recursive:true,force:true});}
+  }finally{await rm(join(dir,'.agents','mcp_config.json'),{force:true});await rm(conf,{recursive:true,force:true});}
 }
 
 // One connection, kept (2026-11-22, user: "프롬프트 하나로 연결이 다 끝나거나 최소한의 인증만"): the runner signs in once in the browser
@@ -400,8 +407,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
     if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 코드 고치기를 받아요.`);}}
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
   const kinds=['ppt','report','record','research','ingest','fix'];
-  console.log(`${labels[provider]} 실행기가 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
-  if(!Object.keys(repos()).length)console.log('코드 고치기도 받으려면 팀 저장소 폴더에서 실행기를 한 번 켜 주세요.');
+  console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
+  if(!Object.keys(repos()).length)console.log('코드 고치기도 받으려면 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
   do{
     const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
     if(request){
@@ -412,8 +419,10 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         // The run beats every 20 seconds with its stage and what the AI is doing, so the requester sees it is alive
         // (and the claim does not lapse). The tasks name their work folder in live.dir; their stage calls go through tracked.
         const live={stage:'reading',dir:null,repo:false,action:''};
-        const tracked=(name,args)=>{if(name==='progress_deck_request')live.stage=args.stage;return jobCall(name,args);};
-        const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity}).catch(()=>{});};
+        const tracked=async(name,args)=>{if(name==='progress_deck_request')live.stage=args.stage;if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
+        const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity,...(live.session?{session:live.session}:{})}).catch(()=>{});};
+        // The AI's session id goes up as soon as it starts, so 이어서 대화하기 works even for a job shorter than a beat.
+        live.report=()=>live.reporting=pulse();
         const beat=setInterval(pulse,20000);void pulse();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
@@ -428,6 +437,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
           }
         }catch(error){
           clearInterval(beat);
+          await live.reporting;
           if(!error.reported)await jobCall('fail_deck_request',{request:request.id,run,failure:error.noFile?'no-file':'run-failed',reason:failureReason(error,provider,{stopped:!!signal?.aborted,timedOut:timer.aborted,limit:minutes})}).catch(()=>{});
           console.error(error.message);
           if(once)throw error;
@@ -442,7 +452,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // ~/.tmgo/runner-{provider}.log. One runner per AI: a second start, or --stop, finds the first by its pid file.
 // The pid file also names the runner's version: starting a newer runner stops an older one still running, which would otherwise
 // keep its old way of signing in (2026-11-22: the shared approval came with v2).
-export const RUNNER_VERSION='2';
+export const RUNNER_VERSION='3';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
@@ -454,15 +464,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(flag==='--mcp'){const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
     await serveMcp(provider,{origin,dir:process.env.TMGO_STATE_DIR||home()});process.exit(0);}
   let other=await running(provider);
-  if(flag==='--stop'){if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 실행기를 껐어요.`);}else console.log('켜진 실행기가 없어요.');process.exit(0);}
-  if(other&&!other.current){process.kill(other.pid,'SIGTERM');for(let i=0;i<50&&alive(other.pid);i++)await delay(100);console.log('이전 버전의 실행기를 끄고 새로 켜요.');other=null;}
-  if(other){console.log(`${labels[provider]} 실행기가 이미 켜져 있어요(pid ${other.pid}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
+  if(flag==='--stop'){if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 내 AI 연결을 껐어요.`);}else console.log('켜진 내 AI 연결이 없어요.');process.exit(0);}
+  if(other&&!other.current){process.kill(other.pid,'SIGTERM');for(let i=0;i<50&&alive(other.pid);i++)await delay(100);console.log('이전 버전의 내 AI 연결을 끄고 새로 켜요.');other=null;}
+  if(other){console.log(`${labels[provider]} 내 AI 연결이 이미 켜져 있어요(pid ${other.pid}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
   await mkdir(home(),{recursive:true,mode:0o700});
   if(flag==='--background'){
     // A fresh log each start: an old approval address left in it misled the AI reading it (2026-11-22, found following the guide).
     const log=join(home(),`runner-${provider}.log`),out=openSync(log,'w',0o600);
     const child=spawn(process.execPath,[process.argv[1],provider],{cwd:process.cwd(),detached:true,stdio:['ignore',out,out]});child.unref();
-    console.log(`${labels[provider]} 실행기를 백그라운드로 켰어요. 처음이면 브라우저에서 연결을 승인하세요. 기록: ${log}`);
+    console.log(`${labels[provider]} 내 AI 연결을 백그라운드로 켰어요. 처음이면 브라우저에서 연결을 승인하세요. 기록: ${log}`);
     process.exit(0);
   }
   await writeFile(pidPath(provider),`${process.pid} ${RUNNER_VERSION}`,{mode:0o600});

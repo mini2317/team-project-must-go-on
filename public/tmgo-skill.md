@@ -2,7 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다. 팀플 슬라이드 탭의 PPT·보고서 요청을 받거나, 자료조사 요청을 맡았을 때도 쓴다.
 ---
-<!-- tmgo-setup v16 -->
+<!-- tmgo-setup v17 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -52,7 +52,7 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 
 ## 연결이 안 될 때
 
-플러그인의 `tmgo` 도구는 이 컴퓨터의 팀플 연결 프로그램(`~/.tmgo/tmgo-runner.mjs`)이 내 AI 실행기와 같은 승인 하나로 연결한다. AI 앱에서 따로 로그인하지 않는다. 도구가 보이지 않거나 연결 오류가 나면, 서비스의 AI 연결 설정에서 연결 프롬프트를 다시 실행하게 하거나 `node ~/.tmgo/tmgo-runner.mjs <claude|codex|antigravity> --background`를 실행해 브라우저에서 연결하기를 누르게 안내한다. 연결한 뒤 팀플에서 작업할 프로젝트를 연다. 플러그인 없이 MCP 주소만 직접 넣은 도구는 그 도구에서 로그인한다.
+플러그인의 `tmgo` 도구는 이 컴퓨터의 팀플 연결 프로그램(`~/.tmgo/tmgo-runner.mjs`)이 내 AI 연결과 같은 승인 하나로 연결한다. AI 앱에서 따로 로그인하지 않는다. 도구가 보이지 않거나 연결 오류가 나면, 서비스의 AI 연결 설정에서 연결 프롬프트를 다시 실행하게 하거나 `node ~/.tmgo/tmgo-runner.mjs <claude|codex|antigravity> --background`를 실행해 브라우저에서 연결하기를 누르게 안내한다. 연결한 뒤 팀플에서 작업할 프로젝트를 연다. 플러그인 없이 MCP 주소만 직접 넣은 도구는 그 도구에서 로그인한다.
 
 ## 원자료 읽기
 
@@ -78,4 +78,4 @@ Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인, Antigravity
 
 ## 문서 자동 실행 켜기
 
-사용자가 문서 자동 실행을 켜 달라고 하면, `node ~/.tmgo/tmgo-runner.mjs <AI> --background`로 실행기를 켜는 방법을 안내한다. Codex는 `codex`, Claude Code는 `claude`, Antigravity는 `antigravity`를 인자로 사용한다. 이 채팅의 tmgo 도구와 같은 승인을 쓰므로, 이미 연결했으면 다시 묻지 않는다. 실행기가 켜져 있는 동안 서비스에서 맡긴 요청을 가져가 새 CLI 작업을 열고 결과를 올린다. 토큰을 채팅이나 설정 파일에 복사하지 않는다. 사용자가 승인하기 전에 임의로 실행하거나 바탕 프로그램을 설치하지 않는다.
+사용자가 문서 자동 실행을 켜 달라고 하면, `node ~/.tmgo/tmgo-runner.mjs <AI> --background`로 내 AI 연결을 켜는 방법을 안내한다. Codex는 `codex`, Claude Code는 `claude`, Antigravity는 `antigravity`를 인자로 사용한다. 이 채팅의 tmgo 도구와 같은 승인을 쓰므로, 이미 연결했으면 다시 묻지 않는다. 내 AI 연결이 켜져 있는 동안 서비스에서 맡긴 요청을 가져가 새 CLI 작업을 열고 결과를 올린다. 토큰을 채팅이나 설정 파일에 복사하지 않는다. 사용자가 승인하기 전에 임의로 실행하거나 바탕 프로그램을 설치하지 않는다.

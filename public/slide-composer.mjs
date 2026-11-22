@@ -1,15 +1,16 @@
 import {DOCUMENT_MODELS,documentProvider} from '../functions/document-models.mjs';
+import {delegateInput,delegateOptions,resumeButton} from './delegate-control.mjs';
 // The run as a timeline, like a task list (2026-11-22, user: "작업같은 건 너가 하는 것처럼 타임차트로 보여주면 좋을 거 같은데"):
 // sent → picked up → reading → writing (minutes) → uploading; the current step turns, failure marks the step it stopped at.
 // labels: the same steps under other names (회의록 정리, 이슈 고치기: functions/ai-jobs.mjs); detail: what the runner runs.
 export function runTimeline(job,t,now=Date.now(),labels={}){
   const order=['sent','claimed','reading','writing','uploading'],at=job.failure?Math.max(1,order.indexOf(job.stage||'writing')):job.running?order.indexOf(job.stage||'writing'):1;
   const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
-  const label={sent:'요청 보냄',claimed:'실행기가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels};
+  const label={sent:'요청 보냄',claimed:'내 AI가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels};
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   // Under the step it is on: what the AI has written so far and when the runner last beat; under a failed step, why.
-  const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'실행기 창에서 오류를 확인해 주세요.'))}</p>`
-    :state==='active'&&!job.running?`<p class="run-now">${labels.waiting?esc(labels.waiting):t(job.seen?'실행기가 다시 가져가기를 기다리고 있어요.':'켜 둔 실행기가 가져가기를 기다리고 있어요.')}</p>`
+  const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'내 AI 연결 창에서 오류를 확인해 주세요.'))}</p>`
+    :state==='active'&&!job.running?`<p class="run-now">${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
     :state==='active'&&job.activity?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)} · <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
   return `<ol class="run-timeline">${order.map((k,i)=>{const state=i<at||(i===at&&k==='sent')?'done':i===at?(job.failure?'failed':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
@@ -17,7 +18,7 @@ export function runTimeline(job,t,now=Date.now(),labels={}){
 // How fresh the runner's last beat is (it beats every 20 seconds): past a minute and a half it has probably stopped.
 export function beatText(at,t,now=Date.now()){
   const s=Math.max(0,Math.round((now-(Number(at)||now))/1000));
-  return s>=90?t('실행기 신호가 {n}분째 없어요. 실행기 창을 확인해 주세요.',{n:Math.max(1,Math.floor(s/60))}):s<5?t('방금 신호'):t('{n}초 전 신호',{n:s});
+  return s>=90?t('내 AI 연결 신호가 {n}분째 없어요. 내 AI 연결 창을 확인해 주세요.',{n:Math.max(1,Math.floor(s/60))}):s<5?t('방금 신호'):t('{n}초 전 신호',{n:s});
 }
 // The beat ages on screen between refreshes.
 export function tickBeats(root,t,now=Date.now()){
@@ -28,7 +29,7 @@ export function runningStatus(job,t,now=Date.now()){
   const stage={reading:'요청과 팀 결정을 읽고 있어요',writing:'AI가 문서를 만들고 있어요',uploading:'만든 문서를 올리고 있어요'}[job.stage]||'AI가 문서를 만들고 있어요';
   const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
   const when=minutes===null?'':minutes<1?t('방금 시작'):t('{n}분째',{n:minutes});
-  return `${t(stage)}${when?` · ${when}`:''}${minutes>=8?` ${t('오래 걸리고 있어요. 실행기 창을 확인해 주세요.')}`:''}`;
+  return `${t(stage)}${when?` · ${when}`:''}${minutes>=8?` ${t('오래 걸리고 있어요. 내 AI 연결 창을 확인해 주세요.')}`:''}`;
 }
 import {nodeTitle} from './node-preview.mjs';
 import {mergeDraft,sameDraft} from './draft-merge.mjs';
@@ -75,7 +76,7 @@ export function deckResultCards(decks,{members=[],t,esc,icon}){
   ${d.previews?.length?`<div class="deck-previews">${d.previews.map((p,i)=>`<img data-storage-src="${esc(p)}" alt="${esc(t('{n}번째 장',{n:i+1}))}">`).join('')}</div>`:''}</article>`;
  }).join('');
 }
-export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},saveBrief,readTemplate,upload,aiConnections=[],automaticRun=false,pptJob,reportJob,cancelDeck,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,outlineMode='nodes',rememberOutlineMode=()=>{},members=[],questions=[],value,cached,graph,sources=[],classifySlide,remember=()=>{},save,reload,copy,imageUrl,constraints={},title='',t,esc,icon}){
+export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},saveBrief,readTemplate,upload,aiConnections=[],automaticRun=false,pptJob,reportJob,cancelDeck,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,sessionFor=()=>null,outlineMode='nodes',rememberOutlineMode=()=>{},members=[],questions=[],value,cached,graph,sources=[],classifySlide,remember=()=>{},save,reload,copy,imageUrl,constraints={},title='',t,esc,icon}){
  let baseline=structuredClone(cached?.baseline||value||{revision:0,sections:[]}),incoming=null,refreshing=false,remoteStamp,requestingDeck=false,deckError='';
  let draft=structuredClone(cached||value||{revision:0,sections:[]}),dirty=!!cached,current=0,query='',mode=outlineMode,shelf='nodes',preview=false,error='',asking=new Set(),asked=new Map(),kindTimer=null,timer=null,saving=null,pendingSave=null,disposed=false,drag=null,ignoreClickUntil=0;
  delete draft.baseline;
@@ -85,6 +86,8 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  let briefBusy=false,briefStatus='',briefError='',advancedOpen=false;
  const receivers=automaticRun?aiConnections.filter(ai=>ai.runner):aiConnections;
  const receiver=kind=>receivers.find(ai=>ai.id===execution[kind].recipient)||(automaticRun?receivers[0]:null);
+ // The AI that makes the file, for the shared model and reasoning-effort menu (public/delegate-control.mjs).
+ const provider=kind=>receiver(kind)?.runner||documentProvider(receiver(kind)?.label||'');
  const readyToSend=aiCanSend&&(!automaticRun||receivers.length>0);
  const formats={ppt:['pptx','pdf'],report:['docx','hwpx','pdf','md']};
  const briefFor=kind=>briefDrafts[kind]??=structuredClone(deckBrief[kind]||{});
@@ -125,12 +128,10 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
     </div></div>
     <button type="button" data-brief-save>${t('요청 조건 저장')}</button>
    </section>
-   ${receivers.length||!automaticRun?`<details data-deck-advanced ${advancedOpen?'open':''}><summary>${t('AI 고급 설정')}</summary>
+   ${receivers.length>1?`<details data-deck-advanced ${advancedOpen?'open':''}><summary>${t('받을 AI')}</summary>
     <div class="deck-advanced-fields">
      <label><span>${t('요청을 받을 AI')}</span><select data-deck-execution="recipient">${!automaticRun?`<option value="">${t('연결한 AI에서 받기')}</option>`:''}${receivers.map(ai=>`<option value="${esc(ai.id)}" ${receiver(kind)?.id===ai.id?'selected':''}>${esc(ai.label)}</option>`).join('')}</select></label>
-     <label><span>${t('모델')}</span><select data-deck-execution="model"><option value="">${t('AI 기본값')}</option>${(DOCUMENT_MODELS[receiver(kind)?.runner||documentProvider(receiver(kind)?.label)]||[]).map(([id,label])=>`<option value="${id}" ${execution[kind].model===id?'selected':''}>${label}</option>`).join('')}</select></label>
-     <label><span>${t('추론 강도')}</span><select data-deck-execution="effort">${[['','AI 기본값'],['low','낮음'],['medium','보통'],['high','높음']].map(([value,label])=>`<option value="${value}" ${(execution[kind].effort||'')===value?'selected':''}>${t(label)}</option>`).join('')}</select></label>
-    </div><p class="deck-brief-help">${t(automaticRun?'선택한 모델과 추론 강도로 문서를 만들어요.':'모델과 추론 강도는 요청에 함께 전해요. AI에서 적용 여부를 확인하세요.')}</p>
+    </div>
    </details>`:''}
   </fieldset>`;
  }
@@ -179,13 +180,14 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const cards=slide?.nodeIds.map((id,i)=>{const n=node(id);return `<article class="slide-node" data-slide-drag="${esc(id)}" data-from="${current}" data-drop-index="${i}"><header>${n?symbol(n):icon('info')}<strong>${t(n?.label||'대상 없음')}</strong>${n&&claim(n)?`<small class="slide-node-claim">${esc(t(claim(n).label))}</small>`:''}<button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-node="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header><p>${esc(n?.content||t('대상 없음'))}</p>${n?renderNodeAssets(n,{t,esc,icon}):''}</article>`;}).join('');
   const attached=(slide?.sourceIds||[]).map(id=>{const s=source(id);return s?`<article class="slide-source" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" data-drop-index="${slide.sourceIds.indexOf(id)}"><header>${icon(s.material.question?'question':'file')}<strong>${esc(sourceTitle(s.material,t))}</strong>${evidenceType(s.material,{t,esc,icon})}<button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-source="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header>${renderMaterials({blocks:s.material.blocks||[]},{t,esc,icon})}${s.uses?.length?`<p class="slide-source-uses"><span>${t('연결')}</span>${uses(s)}</p>`:''}</article>`:'';}).join('');
   const report=mode==='report',pending=report?reportPending:deckPending,seen=report?reportSeen:deckSeen,job=report?reportJob:pptJob;
+  const deckKind=report?'report':'ppt';
   const setup=`<div class="deck-runner-setup"><h4>${t('내 AI 연결')}</h4><p>${t('AI 연결 설정에서 내 AI를 한 번 연결하면, 여기서 요청한 문서를 이 컴퓨터의 AI가 바로 만들어 자료실에 돌려줘요.')}</p><button type="button" class="primary" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('연결 확인')}</button></div>`;
-  const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 실행기에서 상태를 확인하세요.'):job?.running?runningStatus(job,t):job?.automatic||automaticRun&&!seen?t('자동 실행기가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');
+  const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 내 AI 연결에서 상태를 확인하세요.'):job?.running?runningStatus(job,t):job?.automatic||automaticRun&&!seen?t('내 AI가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');
   const documentRequest=`<section class="ppt-request"><span class="ppt-request-icon" aria-hidden="true">${icon(report?'report':'slides')}</span><div>
     <h3>${t(report?'보고서 만들기':'발표 자료 만들기')}</h3><p>${t(report?'지금 구성과 관련 자료로 보고서를 요청해요.':'지금 구성과 관련 자료로 발표 파일을 요청해요.')}</p>
     ${renderBrief(report?'report':'ppt')}
     ${briefStatus?`<p role="status">${esc(briefStatus)}</p>`:''}${briefError?`<p class="deck-brief-error" role="alert">${esc(briefError)}</p>`:''}
-    <div class="ppt-request-actions">${pending?`<div class="ai-request-status${job?.automatic?' is-automatic':''}">${job?.automatic?runTimeline(job,t):`<p role="status"><strong>${requestStatus}</strong> ${automaticRun?'':t(seen?'파일이 오면 자료실의 결과물 탭에도 쌓여요.':report?'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 보고서 만들어 줘”라고 말해 보세요.':'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 PPT 만들어 줘”라고 말해 보세요.')}</p><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`}${typeof pending==='string'&&cancelDeck?`<button type="button" data-deck-cancel="${esc(pending)}">${t(job?.failure?'요청 지우기':'요청 취소')}</button>`:''}</div>`:readyToSend&&requestDeck?`<button type="button" class="primary" data-deck-request ${requestingDeck?'disabled':''}>${icon('spark')} ${t(automaticRun?(report?'보고서 만들기':'PPT 만들기'):(report?'내 AI에 보고서 맡기기':'내 AI에 PPT 만들기 맡기기'))}</button>`:automaticRun?setup:`<button type="button" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button>`}</div>
+    <div class="ppt-request-actions">${pending?`<div class="ai-request-status${job?.automatic?' is-automatic':''}">${job?.automatic?runTimeline(job,t):`<p role="status"><strong>${requestStatus}</strong> ${automaticRun?'':t(seen?'파일이 오면 자료실의 결과물 탭에도 쌓여요.':report?'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 보고서 만들어 줘”라고 말해 보세요.':'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 PPT 만들어 줘”라고 말해 보세요.')}</p><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`}${resumeButton(sessionFor(deckKind),{t,esc,icon})}${typeof pending==='string'&&cancelDeck?`<button type="button" data-deck-cancel="${esc(pending)}">${t(job?.failure?'요청 지우기':'요청 취소')}</button>`:''}</div>`:readyToSend&&requestDeck?`<span class="delegate"><button type="button" class="primary delegate-go" data-deck-request ${requestingDeck?'disabled':''}>${icon('spark')} ${t(automaticRun?(report?'보고서 만들기':'PPT 만들기'):(report?'내 AI에 보고서 맡기기':'내 AI에 PPT 만들기 맡기기'))}</button>${delegateOptions(provider(deckKind),{t,esc})}${resumeButton(sessionFor(deckKind),{t,esc,icon})}</span>`:automaticRun?setup:`<button type="button" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button>`}</div>
     ${deckError?`<p class="workspace-status" role="alert">${esc(deckError)}</p>`:''}</div></section>`;
   const editor=slide?`<section class="slide-composer"><div class="slide-composer-toolbar">${tabs('composer-mode',[['nodes','장 편집','slides'],['markdown','마크다운','file'],['report','보고서','report'],['ppt','PPT','slides']],mode,'구성 보기')}${reload?`<button type="button" class="icon-button" data-slide-refresh aria-label="${t('팀원 변경 불러오기')}" title="${t('팀원 변경 불러오기')}">${icon('refresh')}</button>`:''}${mode==='nodes'?`<button type="button" class="icon-button" data-section-remove="${current}" aria-label="${t('슬라이드 지우기')}">${icon('trash')}</button>`:''}</div>${mode==='nodes'?`<div class="slide-canvas" data-slide-drop="${current}"><div class="slide-peers" data-slide-peers aria-hidden="true"></div><span class="slide-peer-typing" data-peer-typing="title"></span>${kindMenu(slide,current)}<textarea class="slide-direct-title" data-section-title="${current}" aria-label="${t('슬라이드 제목')}" maxlength="100" rows="1" placeholder="${esc(t('제목 없이 작성할 수 있어요.'))}">${esc(slide.title||'')}</textarea><label class="slide-memo"><span>${t('본문')}</span><span class="slide-peer-typing" data-peer-typing="memo"></span><textarea data-section-memo="${current}" maxlength="4000" rows="6" placeholder="${t('이 장에서 할 이야기를 자유롭게 적어 주세요.')}">${esc(slide.memo||'')}</textarea></label><div class="slide-canvas-nodes">${cards||(attached?'':`<div class="slide-canvas-empty">${icon('slides')}<p>${t('노드나 자료를 이 장에 담으세요.')}</p></div>`)}</div>${attached?`<section class="slide-sources"><h4>${t('자료')}</h4>${attached}</section>`:''}</div>`:['ppt','report'].includes(mode)?documentRequest:`<section class="document-prompt"><header><p>${t(mode==='markdown'?'장 순서와 본문, 판단의 맥락과 자료를 글로 이었어요. 고치려면 장 구성을 바꾸세요.':'위 마크다운 초안을 바탕으로 보고서를 쓰게 하는 프롬프트예요.')}</p><div class="prompt-actions">${mode==='markdown'?`<button type="button" class="markdown-toggle" role="switch" aria-checked="${preview}" data-outline-preview-toggle>${t('미리보기')}<span aria-hidden="true"></span></button>`:''}${mode==='markdown'?`<button type="button" class="text notion-action" data-slide-notion>${icon('notion')} ${t('노션으로 보내기')}</button>`:''}<button type="button" data-prompt-copy aria-label="${t(mode==='markdown'?'마크다운 복사':'프롬프트 복사')}"><span data-copy-icon>${icon('copy')}</span></button></div></header>${mode==='markdown'?(preview?`<article class="outline-document markdown-body" data-outline-preview>${renderMarkdown(markdown())}</article>`:`<textarea class="outline-text" data-outline-text readonly aria-label="${t('마크다운')}" rows="22">${esc(markdown())}</textarea>`):`<textarea data-prompt-text readonly aria-label="${t('생성할 문서의 프롬프트')}" rows="22">${esc(output())}</textarea>`}</section>`}</section>`:`<section class="slide-start slide-canvas-empty">${icon('slides')}<h2>${t('발표와 보고서의 흐름을 만들어 보세요.')}</h2><p>${t('팀원들과 발표 논리와 흐름을 정리해보세요.')}</p><button type="button" class="primary" data-section-add>${icon('plus')} ${t('첫 장 만들기')}</button></section>`;
   // Results live in their own tab (2026-11-22); the outline bar links there (workspace.mjs documentOutlineBar).
@@ -319,7 +321,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
       await flush();
       if(dirty||incoming)throw Error(t('발표 구성 저장을 끝낸 뒤 다시 보내 주세요.'));
       await persistBrief(kind);
-      const request=await requestDeck({kind,revision:baseline.revision,outline:markdown(),...execution[kind],...(automaticRun?{automatic:true,recipient:receiver(kind).id}:{}),...(saveBrief?{briefRevision:deckBrief.revision||0}:{})});
+      const request=await requestDeck({kind,revision:baseline.revision,outline:markdown(),...(execution[kind].recipient?{recipient:execution[kind].recipient}:{}),...delegateInput(provider(kind)),...(automaticRun?{automatic:true,recipient:receiver(kind).id}:{}),...(saveBrief?{briefRevision:deckBrief.revision||0}:{})});
       if(kind==='report')reportPending=request||true;else deckPending=request||true;
     }catch(err){deckError=err?.message||t('발표 자료 요청을 보내지 못했어요.');}
     finally{requestingDeck=false;if(alive())render();}
