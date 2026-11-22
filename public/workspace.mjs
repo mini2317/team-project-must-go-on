@@ -374,7 +374,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
     const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
     const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구');
-    const cans=preview.runner?[['check',t('팀 결정과 내가 맡긴 요청(문서, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 읽어요')],['share',t('맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')],['close',t('맵의 결정을 직접 바꾸지는 못해요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
+    const cans=preview.runner?[['check',t('팀 결정과 내가 맡긴 요청(문서, 자료조사, 회의 기록 정리, 코드 고치기)을 읽어요')],['share',t('맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')],['close',t('맵의 결정을 직접 바꾸지는 못해요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
     paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line"></span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
       <h2>${t('{client}를 팀 프로젝트에 연결할까요?',{client:esc(tool)})}</h2>
@@ -420,14 +420,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 결정대로 내 AI에게 맡기기 (2026-11-20, user: "판단을 AI가 하게 하는 게 아니라 판단을 팀이 내리면 AI들이 작업을 한다는건데"):
   // a topic is the team's judgment and is not handed to an AI; a decision the team made is. The line names the decision and
   // asks the AI to read the team's decisions first and to report back with implements, proposing (not making) any change.
-  // 맵 점검 and 회의 정리 by the person's AI (2026-11-20): the AI reads the raw sources through MCP (list_sources, read_source,
-  // check_map) and sends what it finds as proposals.
   // 내 AI에게 바로 맡기기 (2026-11-22, user: "설마 그냥 다시 사용자가 프롬프트를 치라고 하는 거 아니지?", "타임라인같은 UI도 없으니까"):
   // every request goes to the person's runner (functions/ai-jobs.mjs) and shows the same timeline as a PPT while it runs, with
   // what the AI is doing every 20 seconds, the last signal and, when it stops, why. Without a runner: the way to connect one.
-  const JOB_STEPS={research:{reading:'안건과 조사 지침 읽기',writing:'자료 찾고 비교하기',uploading:'조사 결과 올리기'},check:{reading:'요청 읽기',writing:'원자료와 맵 맞춰 보기',uploading:'찾은 것 올리기'},
+  const JOB_STEPS={research:{reading:'안건과 조사 지침 읽기',writing:'자료 찾고 비교하기',uploading:'조사 결과 올리기'},
     ingest:{reading:'요청 읽기',writing:'회의 기록과 결정 비교하기',uploading:'찾은 것 올리기'},fix:{reading:'요청과 팀 결정 읽기',writing:'새 브랜치에서 작업하기',uploading:'커밋하고 결과 보고'}};
-  const myRunner=()=>(opening?.work?.tokens||[]).filter(k=>k.runner&&k.write).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0]||null;
+  // The runner jobs go to (functions/ai-jobs.mjs runnerConnection): the one that checked in last, then the newest.
+  const myRunner=()=>(opening?.work?.tokens||[]).filter(k=>k.runner&&k.write).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||(b.createdAt||0)-(a.createdAt||0))[0]||null;
   // The runner beats about every minute while it is on (functions/mcp.mjs); past three minutes it is probably off.
   const runnerOff=()=>{const r=myRunner();return !r||!r.lastUsedAt||Date.now()-r.lastUsedAt>180000;};
   const runnerStart=()=>{const r=myRunner();return `node ~/.tmgo/tmgo-runner.mjs ${r?.runner||'claude'} --background`;};
@@ -439,7 +438,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const waiting=!job.running&&!job.failure&&runnerOff()?t('이 컴퓨터의 실행기가 꺼져 있어요. 터미널에서 {command}로 켜면 바로 가져가요.',{command:runnerStart()}):'';
     return `<div class="impl-fix-job ai-job">${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(waiting?{waiting}:{})})}<div class="ai-job-actions">${job.failure?button('다시 맡기기'):''}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
   }
-  const checkButton=()=>aiJob('check','map',{ask:'맵 점검을 내 AI에게 맡기기',action:'ai-job',data:' data-kind="check"'});
   const workButton=n=>aiJob('fix','node:'+n.id,{ask:'이 결정대로 내 AI에게 맡기기',action:'fix-request',data:' data-implement="true"'});
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
   const idRefs=text=>{const ns=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));return String(text||'').replace(/\[([\w:.-]+)\]/g,(m,id)=>ns.has(id)?`「${nodeTitle(ns.get(id).content||'')}」`:m);};
@@ -538,9 +536,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     return inner?items:`<section class="meeting-ai"><h4>${t('AI 작업 제안')} <span>${open.length}</span></h4>${items}</section>`;
   }
   function renderAiWork(){
-    // With my runner on, the 올라온 작업 panel is there before any work (2026-11-22, found following the guide: its 맵 점검
-    // button was out of reach in a project with no AI work yet).
-    const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0||!!myRunner();
+    const w=opening?.work||{records:[],tokens:[]},hasWork=w.records.length>0;
     if(!aiPanel||aiPanel==='work'&&!hasWork)aiPanel=hasWork?'work':'tools';
     const tab=(id,name,symbol)=>`<button type="button" data-workspace-action="ai-panel" data-id="${id}" aria-current="${aiPanel===id?'page':'false'}">${icon(symbol)}<span>${t(name)}</span></button>`;
     return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('team-setup','팀 AI 설정','settings')}${tab('github','GitHub','github')}${hasWork?tab('work','올라온 작업','file'):''}</nav>
@@ -567,7 +563,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const s=w.summary||{};
     const merges=Object.values(opening?.map?.implemented||{}).filter(l=>l.some(m=>m.merged)).length;
     const tally=[['open','확인 대기',(s.open||0)+w.records.filter(r=>r.stale?.length&&!(r.items||[]).some(i=>i.status==='open')).length,'question'],['implemented','구현됨',s.implemented,'check'],['merged','병합 확인',merges,'git-merge'],['conflicts','충돌',s.conflicts,'warning']].filter(([k,,n])=>n||k==='open').map(([k,label,n,ic])=>`<li class="is-${k}${n?' has-value':''}">${k==='open'&&n?`<button type="button" class="ai-tally-filter" data-workspace-action="ai-filter" aria-pressed="${aiFilter==='open'}" title="${t(aiFilter==='open'?'모든 작업 보기':'확인할 작업만 보기')}">`:''}<strong>${n||0}</strong><span>${icon(ic)}${t(label)}</span>${k==='open'&&n?'</button>':''}</li>`).join('');
-    return `<header class="ai-work-head"><h2>${t('올라온 작업')}</h2><div class="ai-check">${checkButton()}</div><ul class="ai-tally">${tally}</ul></header>
+    return `<header class="ai-work-head"><h2>${t('올라온 작업')}</h2><ul class="ai-tally">${tally}</ul></header>
       <section class="ai-records">${aiFilter==='open'?`<div class="ai-records-filter"><h3>${t('확인할 작업')}</h3><button type="button" class="text ai-filter-clear" data-workspace-action="ai-filter">${t('모두 보기')}</button></div>`:''}
       ${records?`<ul class="work-feed">${records}</ul>`:`<p>${t('확인할 작업이 없어요.')}</p>`}</section>`;
   }
@@ -754,7 +750,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
     const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
     const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+    const runnerStep=p=>[t('이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
       t('실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘실행기가 켜졌어요’가 보이면 연결이 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
     // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
     // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
@@ -798,7 +794,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 실행기를 켜요. 실행기가 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('실행기가 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 실행기 · 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 실행기 · 켜짐')}`)}
-        ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 맵 점검, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','AI 작업 탭에서 맵 점검을 맡긴 직후')}`)}
+        ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','자료조사를 맡긴 뒤의 진행 표시')}`)}
         ${step(t('(선택) {tool} 채팅에서도 팀 결정 읽기',{tool:esc(tool)}),`<p class="ai-guide-text">${t('실행기만으로 맡긴 일은 처리돼요. 팀 저장소에서 {tool}와 직접 이야기하며 팀 결정을 읽게 하려면 한 번 더 인증해요.',{tool:esc(tool)})}</p>${chatAuth[client]}`)}
       </ol>
       <details class="ai-client-manual"><summary>${t('실행기 직접 켜고 끄기')}</summary><p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 실행기를 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
@@ -2317,7 +2313,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(action==='creation-invite'){const draft=creation;const result=await call('invites.create',{projectId:draft.project.id});if(creation===draft){draft.invite=result;renderCreation();}}
       if(action==='invite'){const result=await call('invites.get',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
       if(action==='issue-invite'){const result=await call('invites.create',{projectId:project.id});if(version===epoch){inviteResult=result;renderInviteTools();}}
-      if(action==='copy-code'||action==='copy-link'){await copyValue(button,button.dataset.value);if(button.dataset.handoff!==undefined){const host=button.closest?.('li, .meeting-focus, .inspector-handoff, .nodify-form-actions, .qa-ai, .ai-check, .record-original header'),doc=globalThis.document;if(host&&doc){host.querySelector('.handoff-note')?.remove();const note=doc.createElement('p');note.className='handoff-note';note.setAttribute('role','status');note.textContent=t(button.dataset.handoff==='check'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 원자료와 맵을 맞춰 보고 찾은 것을 제안으로 올려요.':button.dataset.handoff==='ingest'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.':button.dataset.handoff==='questions'?'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 교수 피드백 관점으로 질문을 골라 이 탭에 올려요. 넣거나 무시하는 건 팀이 해요.':button.dataset.handoff==='record'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 기록에서 찾은 결정을 제안으로 올려요. AI 작업 탭이나 다음 회의에서 채택하거나 빼요.':'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 결정대로 작업해요. 결과는 AI 작업 탭과 다음 회의의 정할 것으로 와요.');host.append(note);}}}
+      if(action==='copy-code'||action==='copy-link'){await copyValue(button,button.dataset.value);if(button.dataset.handoff!==undefined){const host=button.closest?.('li, .meeting-focus, .inspector-handoff, .nodify-form-actions, .qa-ai, .record-original header'),doc=globalThis.document;if(host&&doc){host.querySelector('.handoff-note')?.remove();const note=doc.createElement('p');note.className='handoff-note';note.setAttribute('role','status');note.textContent=t(button.dataset.handoff==='ingest'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.':button.dataset.handoff==='questions'?'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 교수 피드백 관점으로 질문을 골라 이 탭에 올려요. 넣거나 무시하는 건 팀이 해요.':button.dataset.handoff==='record'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 기록에서 찾은 결정을 제안으로 올려요. AI 작업 탭이나 다음 회의에서 채택하거나 빼요.':'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 결정대로 작업해요. 결과는 AI 작업 탭과 다음 회의의 정할 것으로 와요.');host.append(note);}}}
     } catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
   });
   app.addEventListener('input',event=>{if(prepWriting&&event.target.matches?.('textarea[data-prep-write], [data-prep-title]')){

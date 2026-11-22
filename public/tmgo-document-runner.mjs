@@ -18,7 +18,7 @@ const key=()=>randomBytes(32).toString('base64url');
 // always on PATH (2026-11-22, user: "안티그래비티가 CLI 설치해야한다는 말도 없이"), so the runner looks there too.
 export const agyCommand=(home=homedir(),exists=existsSync)=>[join(home,'.local','bin','agy'),join(home,'.gemini','bin','agy')].find(path=>exists(path))||'agy';
 // tmgo: the job's own tmgo connection ({url, token, project, config}) for the requests the AI answers with the plugin's tools
-// (자료조사, 맵 점검, 회의 기록 정리); web: web search for 자료조사. Without them the AI only has its work folder.
+// (자료조사, 회의 기록 정리); web: web search for 자료조사. Without them the AI only has its work folder.
 export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,web=false,prompt=''}={}){
   const modelArgs=model?['--model',model]:[];
   if(provider==='codex')return ['codex',[...(web?['--search']:[]),'--ask-for-approval','never','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--ephemeral','--ignore-user-config','--cd',cwd,...modelArgs,...(effort?['-c',`model_reasoning_effort=${JSON.stringify(effort)}`]:[]),
@@ -259,7 +259,7 @@ ${context}`,signal,null,live);
   }finally{await git(repo,['worktree','remove','--force',dir]).catch(()=>{});await rm(dir,{recursive:true,force:true});}
 }
 
-// 자료조사, 맵 점검, 회의 기록 정리 (functions/ai-jobs.mjs AGENT_KINDS): the AI gets the job's project through its own tmgo
+// 자료조사, 회의 기록 정리 (functions/ai-jobs.mjs AGENT_KINDS): the AI gets the job's project through its own tmgo
 // connection (an access token fresh for the job, never the refresh token) and answers with the plugin's tools. The runner then
 // asks the service whether anything came back; a run where the AI sent nothing shows as failed.
 async function agentTask(provider,request,run,call,signal,live,tmgo){
@@ -273,7 +273,7 @@ async function agentTask(provider,request,run,call,signal,live,tmgo){
     const said=await invoke(provider,request.execution,dir,request.prompt,signal,null,live,{tmgo:{...tmgo,project:request.project,config,dir:conf},web:request.kind==='research'});
     const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
     if(!r.done)throw Object.assign(Error('AI가 결과를 올리지 않고 끝났어요.'),{reported:true});
-    console.log(`${{research:'자료조사',check:'맵 점검',ingest:'회의 기록 정리'}[request.kind]}: ${String(said||'').trim().split('\n')[0].slice(0,120)||'결과를 올렸어요.'}`);
+    console.log(`${{research:'자료조사',ingest:'회의 기록 정리'}[request.kind]}: ${String(said||'').trim().split('\n')[0].slice(0,120)||'결과를 올렸어요.'}`);
   }finally{await rm(dir,{recursive:true,force:true});await rm(conf,{recursive:true,force:true});}
 }
 
@@ -312,8 +312,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   if(repo){const active=JSON.parse(await call('runner_project').catch(()=>'null'));
     if(active?.id&&state.repos[active.id]!==repo){state.repos={...state.repos,[active.id]:repo};await store();console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 코드 고치기를 받아요.`);}}
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
-  const kinds=['ppt','report','record','research','check','ingest','fix'];
-  console.log(`${labels[provider]} 실행기가 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
+  const kinds=['ppt','report','record','research','ingest','fix'];
+  console.log(`${labels[provider]} 실행기가 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
   if(!Object.keys(repos()).length)console.log('코드 고치기도 받으려면 팀 저장소 폴더에서 실행기를 한 번 켜 주세요.');
   do{
     const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
@@ -330,7 +330,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         const beat=setInterval(pulse,20000);void pulse();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
-          if(['research','check','ingest'].includes(request.kind)){
+          if(['research','ingest'].includes(request.kind)){
             // A fresh access token for the AI: the runner's own calls will not refresh (and so end) it during the job.
             if(credentials.refresh_token&&expires-Date.now()<(minutes+5)*60000)await refresh();
             await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:credentials.access_token});

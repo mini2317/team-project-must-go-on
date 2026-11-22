@@ -551,7 +551,7 @@ test('a runner gets record and fix jobs only when it names them; an older runner
 
 test('one runner connection takes what I ask in any of my projects; what its AI submits finishes the job', async () => {
   const {agentRequest}=await import('../functions/ai-jobs.mjs'),{createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs');
-  const P2='b'.repeat(32),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_projects/${P2}`]:{...project(),name:'두 번째'},'tmgo_private/member':{activeProject:PID}});
+  const P2='b'.repeat(32),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_projects/${P2}`]:{...project(),name:'두 번째',openingMeetings:{m1:{id:'m1',completedAt:1,question:'첫 회의',document:'## 첫 회의\n- 결제는 카드만 받는다.'}}},'tmgo_private/member':{activeProject:PID}});
   const http=async(method,path,{body,query,auth,pin}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
     await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-project'?pin||'':''},res,db,{});return out;};
   const redirect='http://127.0.0.1:5555/tmgo',client=(await http('POST','/mcp/register',{body:{client_name:'Claude Code · 내 AI 실행기',redirect_uris:[redirect]}})).body.client_id;
@@ -565,21 +565,22 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   const [grant,entry]=Object.entries(db.data.get('tmgo_private/member').mcpTokens)[0];assert.equal(entry.runner,'claude');assert.equal(entry.follow,true);
   const tool=async(name,args={},pin)=>{const r=(await http('POST','/mcp',{auth:tok.access_token,pin,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}})).body;if(r.error||r.result.isError)throw Error(r.error?.message||r.result.content[0].text);return r.result.content[0].text;};
   assert.ok((await http('POST','/mcp',{auth:tok.access_token,body:{jsonrpc:'2.0',id:1,method:'tools/list'}})).body.result.tools.length>10,'the runner (and the AI it starts) has the plugin\'s tools');
-  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['check']})),[]);
+  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['ingest']})),[]);
   // A request in the second project (not the one open) still reaches the runner, with the AI's instructions.
-  const {id}=await agentRequest(db,'member',{projectId:P2,kind:'check'});
-  assert.equal((await agentRequest(db,'member',{projectId:P2,kind:'check'})).id,id,'one waiting map check per person');
-  const [job]=JSON.parse(await tool('list_deck_requests',{kinds:['ppt','check']}));
-  assert.equal(job.id,id);assert.equal(job.project,P2);assert.match(job.prompt,/check_map을 먼저 읽고/);
+  await assert.rejects(agentRequest(db,'member',{projectId:P2,kind:'check'}),/맡길 일/,'맵 점검 is out of the service');
+  const {id}=await agentRequest(db,'member',{projectId:P2,kind:'ingest',meetingId:'m1'});
+  assert.equal((await agentRequest(db,'member',{projectId:P2,kind:'ingest',meetingId:'m1'})).id,id,'one waiting record cleanup per meeting per person');
+  const [job]=JSON.parse(await tool('list_deck_requests',{kinds:['ppt','ingest']}));
+  assert.equal(job.id,id);assert.equal(job.project,P2);assert.match(job.prompt,/read_source로 meeting:m1를 읽고/);
   const {run}=JSON.parse(await tool('claim_deck_request',{request:id},P2));assert.ok(run);
   await tool('progress_deck_request',{request:id,run,stage:'writing',activity:'팀 결정 읽기'},P2);
-  await tool('submit_work',{summary:'맵 점검',new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},P2);
+  await tool('submit_work',{summary:'회의 기록 정리',new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},P2);
   assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.results.length,1,'what the AI sent is counted on its job');
   assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.stage,'uploading');
   assert.deepEqual(JSON.parse(await tool('finish_deck_request',{request:id,run},P2)).done,true);
   assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id],undefined,'a finished job leaves the queue');
   // The AI stopped without sending anything: the requester sees why.
-  const again=(await agentRequest(db,'member',{projectId:P2,kind:'check'})).id,second=JSON.parse(await tool('claim_deck_request',{request:again},P2)).run;
+  const again=(await agentRequest(db,'member',{projectId:P2,kind:'ingest',meetingId:'m1'})).id,second=JSON.parse(await tool('claim_deck_request',{request:again},P2)).run;
   assert.equal(JSON.parse(await tool('finish_deck_request',{request:again,run:second},P2)).done,false);
   const failed=db.data.get(`tmgo_projects/${P2}`).deckRequests[again];assert.equal(failed.failure,'no-result');assert.match(failed.failureReason,/결과를 올리지 않고/);
   // Code fixes only where the runner was started in the project's repository.
@@ -603,8 +604,8 @@ test('the runner starts each AI with the job\'s tmgo connection, finds the Antig
   const [codex,cargs,env]=documentCommand('codex',{},'/tmp/w',{tmgo,web:false});
   assert.equal(codex,'codex');assert.equal(env.TMGO_RUNNER_TOKEN,'tmgo_secret');assert.ok(!cargs.join(' ').includes('tmgo_secret'));assert.ok(cargs.includes('mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"'));assert.ok(cargs.includes('mcp_servers.tmgo.default_tools_approval_mode="approve"'),'codex exec rejects MCP calls that wait for approval');assert.ok(!cargs.includes('--search'));
   assert.deepEqual(documentCommand('claude',{},'/tmp/w')[1].slice(-0).includes('--allowedTools'),false,'a document run has no tmgo or web');
-  const [,aargs]=documentCommand('antigravity',{},'/tmp/w',{tmgo,prompt:'맵 점검 지시'});
-  assert.equal(aargs[aargs.indexOf('-p')+1],'맵 점검 지시','agy gets its instructions in -p, not stdin');assert.ok(!aargs.includes('--mode'),'--mode auto is not offered to every account');
+  const [,aargs]=documentCommand('antigravity',{},'/tmp/w',{tmgo,prompt:'회의 기록 정리 지시'});
+  assert.equal(aargs[aargs.indexOf('-p')+1],'회의 기록 정리 지시','agy gets its instructions in -p, not stdin');assert.ok(!aargs.includes('--mode'),'--mode auto is not offered to every account');
   assert.equal(agyCommand('/home/me',path=>path==='/home/me/.gemini/bin/agy'),'/home/me/.gemini/bin/agy');assert.equal(agyCommand('/home/me',()=>false),'agy');
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'mcp__tmgo__submit_research',input:{}}]}})),{action:'조사 결과 올리기',submit:true});
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch',input:{query:'음성 주문 앱'}}]}})),{action:'웹 검색: 음성 주문 앱'});

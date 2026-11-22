@@ -2178,18 +2178,23 @@ test('예상 질문 shows only questions that arrived with AI work, labeled by t
  assert.match(f.app.innerHTML,/AI 제안: 기존 서비스와 차별점/);
 });
 
-test('a record\'s original hands its organizing to my AI, and AI 작업 hands a map check',async()=>{
+test('a record\'s original hands its organizing to my AI and shows why a stopped run stopped; AI 작업 has no map check',async()=>{
  const meeting={id:'m1',phase:'completed',revision:2,completedAt:1,question:'첫 회의',candidates:[],decisions:{},notes:{},requirements:{items:formPreparationItems()},document:'정한 것'};
  const f=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[]},'member',{projectType:'problem-solving'});
  await f.click('project-tab','versions');assert.match(f.app.innerHTML,/minutes-ai[^]*data-workspace-action="open-ai-settings"/,'without my runner: the way to connect it, no prompt to copy');
  const runner=[{id:'u:g',label:'Claude Code · 내 AI 실행기',runner:'claude',write:true,oauth:true,lastUsedAt:Date.now()}];
  const h=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[],work:{records:[],tokens:runner}},'member',{projectType:'problem-solving'});
  await h.click('project-tab','versions');assert.match(h.app.innerHTML,/data-workspace-action="ai-job" data-id="meeting:m1" data-kind="ingest">[^<]*회의 기록 정리를 내 AI에게 맡기기/);
+ const failed={id:'k'.repeat(24),kind:'ingest',target:'meeting:m1',title:'회의 기록 정리',automatic:true,running:false,failure:'no-result',failureReason:'AI가 결과를 올리지 않고 끝났어요. 다시 맡겨 주세요.',seen:true};
+ const k=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[],work:{records:[],tokens:runner,deckJobs:[failed]}},'member',{projectType:'problem-solving'});
+ await k.click('project-tab','versions');assert.match(k.app.innerHTML,/minutes-ai[^]*run-timeline[^]*is-failed[^]*AI가 결과를 올리지 않고 끝났어요/,'a stopped run says why, at the step it stopped');
+ assert.match(k.app.innerHTML,/data-workspace-action="ai-job" data-id="meeting:m1" data-kind="ingest">[^<]*다시 맡기기/);
+ // 맵 점검 is out of the service (2026-11-22), and 올라온 작업 shows only once there is work.
  const rec={id:'r'.repeat(24),by:'owner',summary:'x',createdAt:1,artifacts:[],items:[{type:'new',kind:'rule',text:'t',status:'open'}]};
- const failed={id:'k'.repeat(24),kind:'check',target:'map',title:'맵 점검',automatic:true,running:false,failure:'no-result',failureReason:'AI가 결과를 올리지 않고 끝났어요. 다시 맡겨 주세요.',seen:true};
- const g=await projectFixture({question:'질문',answers:[],work:{revision:1,records:[rec],conflicts:{},summary:{open:1},tokens:runner,deckJobs:[failed]}});await g.click('project-tab','ai');await g.click('ai-panel',undefined,'work');
- assert.match(g.app.innerHTML,/ai-check[^]*run-timeline[^]*is-failed[^]*AI가 결과를 올리지 않고 끝났어요/,'a stopped map check says why, at the step it stopped');
- assert.match(g.app.innerHTML,/data-workspace-action="ai-job" data-id="map" data-kind="check">[^<]*다시 맡기기/);
+ const g=await projectFixture({question:'질문',answers:[],work:{revision:1,records:[rec],conflicts:{},summary:{open:1},tokens:runner}});await g.click('project-tab','ai');await g.click('ai-panel',undefined,'work');
+ assert.doesNotMatch(g.app.innerHTML,/맵 점검|data-kind="check"/);
+ const e=await projectFixture({question:'질문',answers:[],work:{records:[],conflicts:{},summary:{},tokens:runner}});await e.click('project-tab','ai');
+ assert.doesNotMatch(e.app.innerHTML,/data-id="work"/,'no 올라온 작업 tab before any work, runner or not');
 });
 
 test('the idea workspace opens on validity, saves the selected row status and opens the implementation tree',async()=>{
