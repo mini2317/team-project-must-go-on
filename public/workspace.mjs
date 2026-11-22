@@ -450,6 +450,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(version!==epoch||project?.id!==id)return;
     if((result.opening.work?.revision||0)<(opening.work?.revision||0))return;
     const recordsChanged=JSON.stringify(opening.work?.records||[])!==JSON.stringify(result.opening.work?.records||[]);
+    if(recordsChanged){
+      if(formControllers[0]?.flush&&formControllers[0].dirty())await formControllers[0].flush();
+      if(projectDataController?.flush&&projectDataController.dirty())await projectDataController.flush();
+      if(version!==epoch||project?.id!==id)return;
+    }
     opening.work=result.opening.work;
     if(recordsChanged)renderProject();else paintAiJobs();
   }
