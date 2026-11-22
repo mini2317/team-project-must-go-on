@@ -784,7 +784,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const client=aiClient;
     // The steps one by one, with what each screen looks like (2026-11-22, user: "사진 같은 걸로 찍어서 인증은 어떻게 하는지 좀 더 친절하게").
     // Pictures are of screens we could open ourselves; steps in another app's window follow its official guide and say so.
-    const figure=(file,alt,vars={})=>`<figure class="ai-step-shot"><img src="./${file}" alt="${esc(t(alt,vars))}" loading="lazy"><figcaption>${t(alt,vars)}</figcaption></figure>`;
+    const figure=(file,alt,vars={})=>`<figure class="ai-step-shot"><a href="./${file}" target="_blank" rel="noopener"><img src="./${file}" alt="${esc(t(alt,vars))}" loading="lazy"></a><figcaption>${t(alt,vars)}</figcaption></figure>`;
     const step=(title,body)=>`<li><strong>${title}</strong>${body}</li>`;
     const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
     const chatAuth={
