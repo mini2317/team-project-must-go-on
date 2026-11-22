@@ -3091,5 +3091,19 @@
   "기본 모델": "Default model",
   "강도 {level}": "Effort {level}",
   "기본": "Default",
-  "터미널에서 이어가기": "Continue in terminal"
+  "터미널에서 이어가기": "Continue in terminal",
+  "엑스트라": "Extra high",
+  "최대": "Max",
+  "맡길 AI, 모델, 추론 강도": "AI, model, and reasoning effort",
+  "맡길 AI": "AI to hand off to",
+  "켜져 있어요": "On",
+  "꺼져 있어요": "Off",
+  "{ai} 연결이 꺼져 있어서 가져가지 못했어요. 마지막 신호는 {when}이에요.": "{ai} could not pick this up because its connection is off. Last signal: {when}.",
+  "{ai} 연결이 아직 한 번도 켜지지 않아서 가져가지 못했어요.": "{ai} could not pick this up because its connection has never been turned on.",
+  "켜는 명령 복사": "Copy the command to turn it on",
+  "터미널에 붙여 넣어 켜면 이 일을 바로 가져가요.": "Paste it into a terminal; once it is on, it picks this up right away.",
+  "{ai}에 보냈어요.": "Sent to {ai}.",
+  "{ai}에 보냈어요": "Sent to {ai}",
+  "{ai}가 맡았어요": "{ai} took it",
+  "AI에게 덧붙일 말 (선택)": "Note to the AI (optional)"
 }

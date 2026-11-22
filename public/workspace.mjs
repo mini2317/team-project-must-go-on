@@ -1,5 +1,5 @@
 import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
-import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,delegateNote,aiMark,receiverName} from './delegate-control.mjs';
+import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,delegateNote,aiMark,receiverName,offReason,offFix} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
 import {renderValidityTable,renderImplementationTree,statusMark,kindLabel} from './idea-context.mjs';
@@ -431,9 +431,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // The runner jobs go to (functions/ai-jobs.mjs runnerConnection): the one that checked in last, then the newest.
   // The AI that takes a hand-off is the one picked on the card (public/delegate-control.mjs), not whichever checked in last.
   const myRunner=()=>{setReceivers((opening?.work?.tokens||[]).filter(k=>k.runner&&k.write));return chosenReceiver();};
-  // The runner beats about every minute while it is on (functions/mcp.mjs); past three minutes it is probably off.
-  const runnerOff=()=>{const r=myRunner();return !r||!r.lastUsedAt||Date.now()-r.lastUsedAt>180000;};
-  const runnerStart=()=>{const r=myRunner();return `node ~/.tmgo/tmgo-runner.mjs ${r?.runner||'claude'} --background`;};
   const jobFor=(kind,target)=>(opening?.work?.deckJobs||[]).find(j=>j.kind===kind&&j.target===target);
   // The AI conversation that last did this hand-off (functions/mcp-work.mjs keepSession), for 이어서 대화하기.
   const sessionFor=(kind,target)=>opening?.work?.sessions?.[`${kind}:${target}`]||null;
@@ -471,9 +468,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(!state.user)return '';
     const job=jobFor(kind,target),button=label=>delegate(label,action,` data-id="${esc(target)}"${data}`,kind,target,kind==='fix');
     if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
-    const waiting=!job.running&&!job.failure&&runnerOff()?t('이 컴퓨터의 내 AI 연결이 꺼져 있어요. 터미널에서 {command}로 켜면 바로 가져가요.',{command:runnerStart()}):'';
-    const owner=job.provider?`<p class="ai-job-owner">${aiMark(job.provider,icon)}<span>${esc(t('{ai}가 맡았어요',{ai:receiverName({runner:job.provider})}))}</span></p>`:'';
-    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(waiting?{waiting}:{})})}<div class="ai-job-actions">${job.failure?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
+    myRunner();const blocked=offReason(job,t);
+    const owner=job.provider?`<p class="ai-job-owner">${aiMark(job.provider,icon)}<span>${esc(t(job.running||job.failure?'{ai}가 맡았어요':'{ai}에 보냈어요',{ai:receiverName({runner:job.provider})}))}</span></p>`:'';
+    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(blocked?{blocked,blockedFix:offFix(job,{t,esc,icon})}:{})})}<div class="ai-job-actions">${job.failure?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
   }
   const workButton=n=>aiJob('fix','node:'+n.id,{ask:'이 결정대로 내 AI에게 맡기기',action:'fix-request',data:' data-implement="true"'});
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
@@ -1875,7 +1872,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{await call('work.assign',{projectId:project.id,workId,uid});message(t('담당을 {name}님에게 넘겼어요.',{name:members.find(m=>m.uid===uid)?.name||t('팀원')}),true);}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='fix-request'){if(busy)return;const version=epoch,id=project.id;busy=true;button.disabled=true;const target=button.dataset.id,at=target.indexOf(':');
       try{const old=(opening.work?.deckJobs||[]).find(j=>j.kind==='fix'&&j.target===target&&j.failure);if(old)await call('decks.cancel',{projectId:project.id,request:old.id});
-        await call('ai.fix',{projectId:project.id,...chosen(),...(delegateNote(button)?{note:delegateNote(button)}:{}),...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});await refreshAiWork(id,version);if(version===epoch)message(t(button.dataset.implement==='true'?'내 AI에 맡겼어요. 새 브랜치에서 이 결정대로 작업하고 결과를 구현 기록으로 올려요.':'내 AI에 맡겼어요. 새 브랜치에서 고치고 결과를 구현 기록으로 올려요.'),true);}
+        await call('ai.fix',{projectId:project.id,...chosen(),...(delegateNote(button)?{note:delegateNote(button)}:{}),...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});await refreshAiWork(id,version);if(version===epoch)message(t('{ai}에 보냈어요.',{ai:receiverName(chosenReceiver())}),true);}
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-done'){if(busy)return;busy=true;
       try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.issue?t('구현 끝으로 표시했어요. 남은 이슈로 논의 탭에 구현 이슈 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
@@ -2410,6 +2407,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     catch(error){if(version===epoch){meetingEditing=id;renderProject();message(errorText(error));}}finally{busy=false;event.target.readOnly=false;const clear=afterInlineSave;afterInlineSave=null;clear?.();}
   });
   app.addEventListener('keydown',event=>{
+    if(delegateEvent(event,app,t,{esc,icon}))return;
     const tab=event.target.closest?.('[data-workspace-action="agenda-view"]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const view=event.key==='Home'?'recommended':event.key==='End'?'all':tab.dataset.view==='all'?'recommended':'all';app.querySelector(`[data-workspace-action="agenda-view"][data-view="${view}"]`)?.click();return;}
     if(busy||loading)return;
     if(event.key==='Escape'&&memoLinking){event.preventDefault();memoLinking=null;renderProject();return;}
