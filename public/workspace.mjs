@@ -219,12 +219,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   const aiSwitch=(action,id,enabled,label,disabled=false)=>`<button type="button" class="ai-switch" role="switch" aria-checked="${enabled}" aria-label="${esc(label)}" data-workspace-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}></button>`;
   const aiStatus=connected=>`<span class="ai-client-status" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${connected?`<span class="decision-mark decision-accepted" aria-hidden="true">${icon('check')}</span>`:`<span class="ai-client-unlinked" aria-hidden="true"></span>`}</span>`;
+  // A runner is the person's AI on their computer taking what they ask in the service; it checks in about every minute while on.
+  const runnerState=k=>`${t('내 AI 실행기')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('켜짐')}</span>`:t('꺼짐')}`;
   const accountClients=()=>new Set((aiMine?.connections||opening?.work?.tokens||[]).filter(k=>k.oauth||k.lastUsedAt).map(k=>connectedTool(k.label)));
   const disconnectAiButton=(k,account=false)=>`<button type="button" class="icon-button ai-disconnect" aria-label="${t('연결 해제')}" title="${t('연결 해제')}" data-workspace-action="${account?'mcp-mine-revoke':'mcp-token-revoke'}" data-id="${esc(k.id)}" data-label="${esc(k.label)}" data-project="${esc(k.projectId||'')}">${icon('close')}</button>`;
   function aiMineConnections(){
     const list=aiMine?.connections||[];
     if(!list.length)return '';
-    return `<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${k.lastUsedAt?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)}" aria-hidden="true">${clientIcon(connectedTool(k.label))}</span><div><strong>${esc(k.label)}</strong><small>${esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${disconnectAiButton(k,true)}</li>`).join('')}</ul>`;
+    return `<h3>${t('내 연결')}</h3><ul class="int-tokens">${list.map(k=>`<li class="${k.lastUsedAt?'':'is-idle'}"><span class="int-tile is-${connectedTool(k.label)}" aria-hidden="true">${clientIcon(connectedTool(k.label))}</span><div><strong>${esc(k.label)}</strong><small>${k.runner?runnerState(k):esc(k.follow?t('여는 프로젝트를 따라가요'):k.projectName||t('프로젝트'))}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${disconnectAiButton(k,true)}</li>`).join('')}</ul>`;
   }
   function aiMineProjects(){
     const projects=aiMine?.projects||[];
@@ -363,8 +365,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     paint(()=>renderMcpDone(projectId),t('AI 연결'),`<section class="invite-preview mcp-consent mcp-done">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line is-done">${icon('check')}</span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
       <h2>${t('{client} 연결을 승인했어요',{client:esc(tool)})}</h2>
-      <p class="mcp-done-lead">${preview.runner?t('개요에서 요청을 보내면 실행기가 문서를 만들어 자료실에 돌려줘요.'):following?t('서비스에서 프로젝트를 열면 {client}가 그 프로젝트의 결정을 읽어요. 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말해 보세요.',{client:esc(tool)}):t('{client}로 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말하면 {project}의 결정을 따라 일해요.',{client:esc(tool),project:`<strong>${esc(p?.name||'')}</strong>`})}</p>
-      <div class="mcp-actions is-center"><a class="button primary" href="${following?'./':`?workspace=${esc(projectId)}&tab=${preview.runner?'outline':'ai'}`}">${t(following?'프로젝트 고르기':'프로젝트 열기')}</a></div>
+      <p class="mcp-done-lead">${preview.runner?t('이제 팀플에서 내 AI에 맡기면 이 컴퓨터의 AI가 바로 처리하고, 진행 상황이 요청한 자리에 보여요. 이 창은 닫아도 돼요.'):following?t('서비스에서 프로젝트를 열면 {client}가 그 프로젝트의 결정을 읽어요. 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말해 보세요.',{client:esc(tool)}):t('{client}로 돌아가 "팀 결정을 읽고 시작해 줘"처럼 말하면 {project}의 결정을 따라 일해요.',{client:esc(tool),project:`<strong>${esc(p?.name||'')}</strong>`})}</p>
+      <div class="mcp-actions is-center"><a class="button primary" href="${following?'./':`?workspace=${esc(projectId)}&tab=ai`}">${t(following?'프로젝트 고르기':'프로젝트 열기')}</a></div>
       <p class="mcp-return">${t('AI 도구에서 인증을 마치고 연결을 확인하세요.')}</p></section>`);
   }
   function renderMcpConsent(preview){
@@ -372,13 +374,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
     const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
     const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구');
-    const cans=preview.runner?[['check',t('이 프로젝트의 결정과 문서 요청을 읽어요')],['share',t('요청한 문서만 만들어 결과물에 올려요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
+    const cans=preview.runner?[['check',t('팀 결정과 내가 맡긴 요청(문서, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 읽어요')],['share',t('맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')],['close',t('맵의 결정을 직접 바꾸지는 못해요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
     paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line"></span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
       <h2>${t('{client}를 팀 프로젝트에 연결할까요?',{client:esc(tool)})}</h2>
       <ul class="mcp-cans">${cans.map(([ic,text])=>`<li class="is-${ic}">${icon(ic)}<span>${text}</span></li>`).join('')}</ul>
       ${preview.runner?'':`<p class="mcp-return">${t('한 번 연결하면 여는 프로젝트를 따라가요. 프로젝트마다 내 AI 접근을 끌 수 있어요.')}</p>`}
-      <form data-workspace-form="mcp-approve">${preview.runner&&projects.some(p=>p.id===preview.activeProject)?`<p class="mcp-runner-project">${t('‘{name}’의 문서 요청을 이 컴퓨터의 AI가 만들어요.',{name:esc(projects.find(p=>p.id===preview.activeProject).name)})}</p><input type="hidden" name="projectId" value="${esc(preview.activeProject)}"><input type="hidden" name="write" value="on">`:preview.runner?`<label><span>${t('프로젝트')}</span><select name="projectId" required><option value="">${t('프로젝트 고르기')}</option>${projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><input type="hidden" name="write" value="on">`:`<input type="hidden" name="projectId" value="follow">${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}`}
+      <form data-workspace-form="mcp-approve">${preview.runner?`<p class="mcp-runner-project">${t('내 모든 프로젝트에서 내 AI에 맡긴 일을 이 컴퓨터의 AI가 처리해요.')}</p><input type="hidden" name="projectId" value="follow"><input type="hidden" name="write" value="on">`:`<input type="hidden" name="projectId" value="follow">${preview.write?`<label class="mcp-write"><input type="checkbox" name="write" checked><span>${t('작업 올리기 허용')}</span></label>`:''}`}
         <div class="mcp-actions"><button type="button" class="text" data-workspace-action="mcp-deny">${t('거절')}</button><button type="submit" class="primary">${t('연결하기')}</button></div><p class="workspace-status" data-workspace-status role="status" hidden></p>
       </form>
       <p class="mcp-return">${t('연결하면 {host}(으)로 돌아가요. 계정 설정에서 연결을 관리해요.',{host:esc(preview.redirectHost)})}</p></section>`);
@@ -420,9 +422,25 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // asks the AI to read the team's decisions first and to report back with implements, proposing (not making) any change.
   // 맵 점검 and 회의 정리 by the person's AI (2026-11-20): the AI reads the raw sources through MCP (list_sources, read_source,
   // check_map) and sends what it finds as proposals.
-  const checkButton=()=>`<button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-handoff="check" data-value="${esc(t('우리 팀 아이디어 맵을 점검해 줘. tmgo의 check_map을 먼저 읽고 그대로 따라 줘. 결정은 직접 바꾸지 말고 찾은 것만 제안으로 올려 줘.'))}" title="${t('내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('spark')}</span>${t('맵 점검을 내 AI에게 맡기기')}</button>`;
-  const workPrompt=n=>t('팀이 정한 결정 [{id}] 「{title}」대로 작업해 줘. tmgo의 get_context로 이 결정이 속한 해결법과 팀 규칙을 읽고 따른 뒤, 끝나면 submit_work에 한 일과 claims(implements [{id}])를 적어 줘. 결정을 바꿔야 하면 직접 바꾸지 말고 changes로 제안해 줘.',{id:n.id,title:nodeTitle(n.content||'')});
-  const workButton=n=>`<button type="button" class="text topic-handoff" data-workspace-action="copy-code" data-handoff="decision" data-value="${esc(workPrompt(n))}" title="${t('내 Claude Code나 Codex에 붙여 넣을 한 줄을 복사해요')}"><span data-copy-icon>${icon('spark')}</span>${t('이 결정대로 내 AI에게 맡기기')}</button>`;
+  // 내 AI에게 바로 맡기기 (2026-11-22, user: "설마 그냥 다시 사용자가 프롬프트를 치라고 하는 거 아니지?", "타임라인같은 UI도 없으니까"):
+  // every request goes to the person's runner (functions/ai-jobs.mjs) and shows the same timeline as a PPT while it runs, with
+  // what the AI is doing every 20 seconds, the last signal and, when it stops, why. Without a runner: the way to connect one.
+  const JOB_STEPS={research:{reading:'안건과 조사 지침 읽기',writing:'자료 찾고 비교하기',uploading:'조사 결과 올리기'},check:{reading:'요청 읽기',writing:'원자료와 맵 맞춰 보기',uploading:'찾은 것 올리기'},
+    ingest:{reading:'요청 읽기',writing:'회의 기록과 결정 비교하기',uploading:'찾은 것 올리기'},fix:{reading:'요청과 팀 결정 읽기',writing:'새 브랜치에서 작업하기',uploading:'커밋하고 결과 보고'}};
+  const myRunner=()=>(opening?.work?.tokens||[]).filter(k=>k.runner&&k.write).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0]||null;
+  // The runner beats about every minute while it is on (functions/mcp.mjs); past three minutes it is probably off.
+  const runnerOff=()=>{const r=myRunner();return !r||!r.lastUsedAt||Date.now()-r.lastUsedAt>180000;};
+  const runnerStart=()=>{const r=myRunner();return `node ~/.tmgo/tmgo-runner.mjs ${r?.runner||'claude'} --background`;};
+  const jobFor=(kind,target)=>(opening?.work?.deckJobs||[]).find(j=>j.kind===kind&&j.target===target);
+  function aiJob(kind,target,{ask,action,data=''}){
+    if(!state.user)return '';
+    const job=jobFor(kind,target),button=label=>`<button type="button" class="text impl-fix" data-workspace-action="${action}" data-id="${esc(target)}"${data}>${icon('spark')}${t(label)}</button>`;
+    if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
+    const waiting=!job.running&&!job.failure&&runnerOff()?t('이 컴퓨터의 실행기가 꺼져 있어요. 터미널에서 {command}로 켜면 바로 가져가요.',{command:runnerStart()}):'';
+    return `<div class="impl-fix-job ai-job">${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(waiting?{waiting}:{})})}<div class="ai-job-actions">${job.failure?button('다시 맡기기'):''}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
+  }
+  const checkButton=()=>aiJob('check','map',{ask:'맵 점검을 내 AI에게 맡기기',action:'ai-job',data:' data-kind="check"'});
+  const workButton=n=>aiJob('fix','node:'+n.id,{ask:'이 결정대로 내 AI에게 맡기기',action:'fix-request',data:' data-implement="true"'});
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
   const idRefs=text=>{const ns=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));return String(text||'').replace(/\[([\w:.-]+)\]/g,(m,id)=>ns.has(id)?`「${nodeTitle(ns.get(id).content||'')}」`:m);};
   const topicResults=c=>(opening?.work?.records||[]).filter(r=>r.topic===c.id);
@@ -685,7 +703,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Every teammate's connections, so the team sees who connected which AI and when it was last used (2026-11-20).
     // Disconnect is offered on one's own rows, and on every row for the project owner (as the server allows).
     const tokens=w.tokens||[],me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!k.lastUsedAt||Date.now()-k.lastUsedAt>7*86400000;
-    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?disconnectAiButton(k):''}</li>`;
+    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${k.runner?runnerState(k):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${k.lastUsedAt?t('마지막 사용 {when}',{when:ago(k.lastUsedAt)}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?disconnectAiButton(k):''}</li>`;
     const tokenList=team.length?`<details class="ai-team-connections"><summary>${t('팀원 연결')} <span>${team.length}</span></summary><ul class="int-tokens">${team.map(teamRow).join('')}</ul></details>`:'';
     return `<header class="ai-setup-title"><h2>${t('팀 AI 연결')}</h2><p>${t('이 프로젝트에서 누가 어떤 AI를 사용하는지 볼 수 있어요.')}</p></header>
       <div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
@@ -727,18 +745,28 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 열린 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
     const claudeAuth=t('Claude Code를 다시 열어 /mcp에서 plugin:tmgo:tmgo를 골라 인증하세요.');
     const antigravityAuth=t('Antigravity의 MCP 서버 목록에서 tmgo_team을 인증하세요. 승인 코드를 요청하면 Antigravity의 인증 입력칸에 붙여 넣으세요.');
+    // 연결 하나 (2026-11-22, user: "왜 문서 읽고 뭐 하는거랑 플러그인 연결을 따로 두는거야?"): the same prompt installs the plugin and starts
+    // the runner (public/tmgo-document-runner.mjs) in the background; the runner signs in once in the browser and keeps it, and
+    // then takes everything the person asks of their AI in the service. A runner already running is left as it is.
+    const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
+    const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
+    const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
+    const runnerStep=p=>[t('마지막으로 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 맵 점검, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+      t('실행기가 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 그 뒤 ~/.tmgo/runner-{p}.log에 ‘실행기가 켜졌어요’가 보이면 켜진 거야. 브라우저가 열리지 않으면 그 기록에 있는 주소를 알려 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
+    const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
+    const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)을 실행해도 되는지 나에게 먼저 물어봐 줘. 실행기가 이 CLI로 일을 처리해.'),AGY_UNIX,AGY_WINDOWS];
     const prompts={
       claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
         t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,claudeAuth,browserStep,verifyStep,teamStep],
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,claudeAuth,browserStep,verifyStep,teamStep,...runnerStep('claude')],
       codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
         t('codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep],
-      antigravity:[repoIntro,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
+        t('앱에서는 재시작한 뒤 Authenticate를 누르고, CLI에서는 codex mcp login tmgo를 실행하도록 안내해 줘.'),browserStep,verifyStep,teamStep,...runnerStep('codex')],
+      antigravity:[repoIntro,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
         t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
-        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep],
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),antigravityAuth,t('Antigravity CLI에서는 /plugin → Installed에서 tmgo를 열고 Sign in을 누르세요.'),browserStep,verifyStep,teamStep,...runnerStep('antigravity')],
       other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
     };
     const manual={
@@ -748,10 +776,26 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`
     };
     const client=aiClient;
-    const panel=`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p>
-        <div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>
-        ${client==='codex'?`<p class="ai-guide-text">${t('직접 설치하려면 ZIP을 풀고 그 폴더에서 아래 명령을 실행하세요.')}</p>${copyCommand(installCodex)}<p class="ai-guide-text">${t('설치한 뒤 Codex를 다시 열고 MCP 서버 설정에서 tmgo를 인증하세요.')}</p>`:''}
-        ${client==='antigravity'?`<p class="ai-guide-text">${t('ZIP을 프로젝트의 .agents/plugins/tmgo에 풀고 프로젝트를 다시 여세요.')}</p><p class="ai-guide-text">${antigravityAuth}</p>`:''}
+    // The steps one by one, with what each screen looks like (2026-11-22, user: "사진 같은 걸로 찍어서 인증은 어떻게 하는지 좀 더 친절하게").
+    // Pictures are of screens we could open ourselves; steps in another app's window follow its official guide and say so.
+    const figure=(file,alt)=>`<figure class="ai-step-shot"><img src="./${file}" alt="${esc(t(alt))}" loading="lazy" width="544" height="500"><figcaption>${t(alt)}</figcaption></figure>`;
+    const step=(title,body)=>`<li><strong>${title}</strong>${body}</li>`;
+    const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
+    const chatAuth={
+      claude:`<p class="ai-guide-text">${t('Claude Code를 다시 열고 /mcp를 입력한 뒤 plugin:tmgo:tmgo를 골라 Authenticate를 누르세요. 브라우저에 3단계와 같은 승인 화면이 열려요.')}</p>${docsNote('https://code.claude.com/docs/en/mcp')}`,
+      codex:`<p class="ai-guide-text">${t('터미널에서 아래 명령을 실행하면 브라우저에 3단계와 같은 승인 화면이 열려요. Codex 앱에서는 Settings → MCP servers에서 tmgo의 Authenticate를 누르세요.')}</p>${copyCommand('codex mcp login tmgo')}${docsNote('https://developers.openai.com/codex/mcp')}`,
+      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity 앱의 Customizations 페이지 → Installed 탭 → MCP Servers에서 tmgo_team(직접 추가했다면 tmgo) 옆의 Authenticate를 누르세요.')}</li><li>${t('브라우저에 3단계와 같은 팀플 승인 화면이 열려요. 연결하기를 누르세요.')}</li><li>${t('Antigravity가 보여 주는 인증 코드를 복사해 앱의 Enter authorization code 칸에 붙여 넣고 Submit을 누르세요.')}</li></ol>${docsNote('https://antigravity.google/docs/mcp')}`
+    };
+    const tool=aiClients[client]||'AI';
+    const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
+        ${client==='antigravity'?step(t('Antigravity CLI(agy) 설치'),`<p class="ai-guide-text">${t('실행기는 Antigravity CLI로 일을 처리해요. 터미널에서 agy --version이 버전을 보여 주면 이 단계는 넘어가세요. Antigravity 앱만 설치했다면 CLI가 ~/.gemini/bin/agy에 있을 수 있어요. 실행기는 이 위치도 찾아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(AGY_UNIX)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(AGY_WINDOWS)}<p class="ai-guide-text">${t('설치한 뒤 agy를 처음 실행하면 브라우저에서 Google 계정으로 로그인해요.')}</p>${docsNote('https://antigravity.google/docs/getting-started',false)}`):''}
+        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 실행기를 켜요. 실행기가 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
+        ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('실행기가 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
+        ${step(t('{tool} 채팅에서도 팀 결정 읽기',{tool:esc(tool)}),chatAuth[client])}
+        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 실행기 · 켜짐’이 보이면 끝이에요. 이제 PPT, 자료조사, 맵 점검, 회의 기록 정리, 고치기를 맡기면 요청한 자리에 진행 과정이 보여요.')}</p>`)}
+      </ol>
+      <details class="ai-client-manual"><summary>${t('실행기 직접 켜고 끄기')}</summary><p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 실행기를 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
+    const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
     `;
@@ -910,9 +954,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         member:uid=>{const m=members.find(x=>x.uid===uid);return m?{name:m.name||t('팀원'),color:peerColor(uid,m.color)}:null;},
         nodeButton:(n,label)=>`<button type="button" class="idea-node-link" data-workspace-action="${n.rejectedPreview?'rejected-node':'node-locate'}" data-id="${esc(n.id)}">${esc(label)}</button>`,
         // 내 AI에게 고치게 하기 (functions/ai-jobs.mjs): the request goes to my runner; while it works, its steps show here.
-        fix:target=>{if(!state.user)return '';const job=(opening?.work?.deckJobs||[]).find(j=>j.kind==='fix'&&j.target===target);
-          const ask=label=>`<button type="button" class="text impl-fix" data-workspace-action="fix-request" data-id="${esc(target)}">${icon('spark')}${t(label)}</button>`;
-          return job?`<div class="impl-fix-job">${runTimeline(job,t,Date.now(),{reading:'요청과 팀 결정 읽기',writing:'새 브랜치에서 고치기',uploading:'커밋하고 결과 보고'})}${job.failure?ask('다시 맡기기'):job.running||job.seen?'':`<small>${esc(t('팀 저장소 폴더에서 켠 실행기가 가져가요.'))}</small>`}</div>`:ask('내 AI에게 고치게 하기');}};
+        fix:target=>aiJob('fix',target,{ask:'내 AI에게 고치게 하기',action:'fix-request'})};
       const markdown=()=>`<section class="idea-markdown idea-panel"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></section>`;
       const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):mapView==='implementation'?renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui,implementationFilter):markdown();
       return `<div class="idea-context">${tabs}<div id="idea-panel" role="tabpanel" aria-labelledby="idea-panel-${mapView}">${body}</div></div>`;
@@ -1042,7 +1084,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     catch(error){if(recordSource?.runId===runId)recordSource={runId,error:error?.message||t('불러오지 못했어요.')};}
     renderProject();if(content!==null)app.querySelector('.is-source-focus')?.scrollIntoView?.({block:'center',behavior:'smooth'});
   }
-  function renderRecords(){return renderHistory({mapLog:opening?.map?.log||[],nodes:opening?sharedGraph(opening,project.projectType).nodes:[],history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,preview:recordPreview,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?sharedGraph(opening,project.projectType):null,recordSource});}
+  function renderRecords(){return renderHistory({mapLog:opening?.map?.log||[],nodes:opening?sharedGraph(opening,project.projectType).nodes:[],history:opening?.history||[],meetingId:recordMeeting,selected:recordSelection,view:recordView,preview:recordPreview,members,t,esc,icon,dateLabel,timeLabel,current:recordView==='markdown'&&opening?.sharedMappings?.length?sharedGraph(opening,project.projectType):null,recordSource,aiJob:id=>aiJob('ingest','meeting:'+id,{ask:'회의 기록 정리를 내 AI에게 맡기기',action:'ai-job',data:' data-kind="ingest"'})});}
   function syncLiveProject(){
     if(!project||!state.user||!opening)return;const key=project.id+':'+state.user.uid;
     if(liveProjectKey!==key){liveProject?.dispose();liveProjectKey=key;const id=project.id,uid=state.user.uid,valid=()=>project?.id===id&&state.user?.uid===uid;let seenPrepared;
@@ -1402,7 +1444,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const prepDraft=id=>prepDrafts[id]||={index:0,pages:[{title:'',text:''}]};
   function renderPrepDocument(c,topics){
     const id=esc(c.id),question=t(c.question||c.title),draft=prepDraft(c.id),page=draft.pages[draft.index];
-    const queued=(opening.work?.research||[]).find(r=>r.topic===c.id),canResearch=opening.work?.canSend??(opening.work?.tokens||[]).some(k=>k.write&&(k.oauth||k.lastUsedAt));
+    const queued=(opening.work?.research||[]).find(r=>r.topic===c.id);
     const results=topicResults(c),marks=opening.prepTopics||{},mobile=globalThis.matchMedia?.('(max-width: 800px)').matches;
     const topicEntries=cards=>cards.map(entry=>`<li><button type="button" data-workspace-action="prep-select" data-id="${esc(entry.id)}" ${entry.id===c.id?'aria-current="true"':''}>
       ${topicMark(entry)}<span class="prep-topic-name"><strong>${esc(t(entry.title))}</strong><small>${esc(t(entry.question||entry.source||entry.title))}</small></span>${marks[entry.id]?'':`<span class="prep-topic-add" aria-label="${t('준비할 안건으로')}" title="${t('준비할 안건으로')}">${icon('plus')}</span>`}</button></li>`).join('');
@@ -1420,14 +1462,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         <h2 id="prep-document-title">${esc(question)}</h2>
         ${c.source?`<p class="prep-document-context">${esc(nodeTitle(c.source))}</p>`:''}
         <p class="prep-document-status workspace-status" data-workspace-status role="status" hidden></p>
-        ${queued?`<div class="ai-request-status"><p role="status"><strong>${t(queued.seenAt?'AI가 요청을 확인했어요.':'조사 요청을 보냈어요.')}</strong> ${t(queued.seenAt?'결과가 오면 이 안건에 표시돼요.':'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 자료조사 해 줘”라고 말해 보세요.')}</p><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button></div>`:''}
+        ${queued?`<div class="ai-request-status">${jobFor('research','research:'+queued.id)?aiJob('research','research:'+queued.id,{ask:'다시 맡기기',action:'prep-research',data:` data-topic="${id}"`}):myRunner()?`<p role="status"><strong>${t('조사 요청이 실행기를 기다리고 있어요.')}</strong></p><button type="button" data-workspace-action="prep-research" data-id="${id}">${icon('spark')} ${t('실행기에 맡기기')}</button>`:`<p role="status"><strong>${t('조사 요청을 보냈어요.')}</strong> ${t('내 AI를 연결하면 바로 조사해요.')}</p><button type="button" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button>`}</div>`:''}
 <div class="prep-document-row">
         <div class="prep-page-tabs" role="group" aria-label="${t('작성 중인 페이지')}">${draft.pages.map((p,i)=>`<button type="button" data-workspace-action="prep-page" data-page="${i}" aria-pressed="${i===draft.index}">${esc(p.title||t('페이지 {n}',{n:i+1}))}</button>`).join('')}
           <button type="button" class="text prep-page-add" data-workspace-action="prep-page-add" ${draft.pages.length>=12?'disabled':''}>${icon('plus')}${t('페이지 추가')}</button>
         </div>
         <div class="prep-document-tools">
           <label class="button">${icon('file')}${t('파일 올리기')}<input type="file" class="sr-only" data-prep-file="${id}"></label>
-          ${canResearch&&!queued?`<button type="button" data-workspace-action="prep-research" data-id="${id}">${icon('spark')}${t('내 AI에 자료조사 맡기기')}</button>`:''}
+          ${!queued?myRunner()?`<button type="button" data-workspace-action="prep-research" data-id="${id}">${icon('spark')}${t('내 AI에 자료조사 맡기기')}</button>`:`<button type="button" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 자료조사 맡기기')}</button>`:''}
           ${results.some(r=>r.research)?`<a href="#prep-research-results">${t('조사 결과 보기')}</a>`:''}
         </div>
         </div>
@@ -1792,7 +1834,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       try{await call('work.assign',{projectId:project.id,workId,uid});message(t('담당을 {name}님에게 넘겼어요.',{name:members.find(m=>m.uid===uid)?.name||t('팀원')}),true);}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='fix-request'){if(busy)return;busy=true;const target=button.dataset.id,at=target.indexOf(':');
       try{const old=(opening.work?.deckJobs||[]).find(j=>j.kind==='fix'&&j.target===target&&j.failure);if(old)await call('decks.cancel',{projectId:project.id,request:old.id});
-        await call('ai.fix',{projectId:project.id,...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)})});message(t('내 AI 실행기에 맡겼어요. 새 브랜치에서 고치고 결과를 구현 기록으로 올려요.'),true);}
+        await call('ai.fix',{projectId:project.id,...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});message(t(button.dataset.implement==='true'?'내 AI 실행기에 맡겼어요. 새 브랜치에서 이 결정대로 작업하고 결과를 구현 기록으로 올려요.':'내 AI 실행기에 맡겼어요. 새 브랜치에서 고치고 결과를 구현 기록으로 올려요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='work-done'){if(busy)return;busy=true;
       try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.issue?t('구현 끝으로 표시했어요. 남은 이슈로 논의 탭에 구현 이슈 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
@@ -2084,10 +2126,20 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       return;
     }
     if(action==='prep-research'){
-      if(busy)return;const version=epoch,id=button.dataset.id;busy=true;button.disabled=true;
+      if(busy)return;const version=epoch,id=button.dataset.topic||button.dataset.id;busy=true;button.disabled=true;
       try{
         const result=await call('topics.research',{projectId:project.id,topicId:id});
-        if(version===epoch){opening.work.research=result.research;renderProject();app.querySelector('[data-workspace-action="request-refresh"]')?.focus({preventScroll:true});}
+        if(version===epoch){opening.work.research=result.research;if(result.deckJobs)opening.work.deckJobs=result.deckJobs;renderProject();}
+      }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
+      return;
+    }
+    if(action==='ai-job'||action==='ai-job-cancel'){
+      if(busy)return;const version=epoch;busy=true;button.disabled=true;
+      try{
+        if(action==='ai-job-cancel')await call('decks.cancel',{projectId:project.id,request:button.dataset.id});
+        else{const kind=button.dataset.kind,target=button.dataset.id,old=jobFor(kind,target);if(old?.failure)await call('decks.cancel',{projectId:project.id,request:old.id});
+          await call('ai.job',{projectId:project.id,kind,...(kind==='ingest'?{meetingId:target.slice(8)}:{})});}
+        if(version===epoch)await refresh();
       }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
       return;
     }

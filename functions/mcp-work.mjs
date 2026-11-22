@@ -14,6 +14,7 @@ import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
+import {runnerConnection} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
@@ -57,7 +58,7 @@ export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','repo
  .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
  .map(({id,title,outline,kind,brief,execution,outlineId,runId,issue})=>({id,title,outline,...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
-export const jobView=({id,outlineId,kind,seenAt,run,runner,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(kind==='fix'?{title,target}:{})});
+export const jobView=({id,outlineId,kind,seenAt,run,runner,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','uploading'];
 // A run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
@@ -67,8 +68,9 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
     const p=(await tx.get(ref)).data(),own=(await tx.get(db.doc(`tmgo_private/${token.uid}`))).data();joined(p,token.uid);
-    const job=p.deckRequests?.[request],grant=p.mcpTokens?.[token.grant];
-    if(!aiAllowed(own,token.projectId)||grant?.runner!==token.runner||!job?.runner||job.recipient!==token.grant||job.uid!==token.uid)
+    // A person's own runner (one connection for all projects) keeps its grant in their private registry.
+    const job=p.deckRequests?.[request],grant=token.follow?own?.mcpTokens?.[token.grant]:p.mcpTokens?.[token.grant];
+    if(!aiAllowed(own,token.projectId)||grant?.runner!==token.runner||!job?.runner||job.recipient!==(token.follow?'u:'+token.grant:token.grant)||job.uid!==token.uid)
       error('not-found','이 연결에 맡긴 요청을 찾지 못했어요.');
     const now=Date.now();
     if(action==='claim'&&(job.failure||job.run?.until>now))return null;
@@ -374,7 +376,7 @@ export async function workAction(action,input,{db,uid}){
       const id=randomBytes(12).toString('hex');
       if(input.automatic!==undefined&&typeof input.automatic!=='boolean')error('invalid-argument','자동 실행 설정을 확인해 주세요.');
       const connections=mineConnections(project,uid,own).filter(t=>t.write&&(t.oauth||t.lastUsedAt));
-      const route=input.recipient?connections.find(t=>t.id===input.recipient):input.automatic?connections.find(t=>t.runner):null;
+      const route=input.recipient?connections.find(t=>t.id===input.recipient):input.automatic?runnerConnection(project,ref.id,uid,own):null;
       if((input.recipient&&!route)||(input.automatic&&!route?.runner))error('failed-precondition','문서 자동 실행 연결을 먼저 켜 주세요.');
       const recipient=route?.id||'',runner=!!route?.runner;
       const model=typeof input.model==='string'?input.model.trim():'',effort=input.effort??'';
@@ -416,13 +418,20 @@ export async function workAction(action,input,{db,uid}){
       if(!canSend(project,uid,own,ref.id))error('failed-precondition','팀플을 읽고 작업을 올릴 수 있는 AI를 먼저 연결해 주세요.');
       const topic=input.topicId,card=topic==='pick-solution'?{title:'지금 팀이 검토 중인 해결법들은 어떤 차이와 제약이 있나요?'}:topics(project).find(c=>c.id===topic);
       if(!card||!project.prepTopics?.[topic])error('failed-precondition','이 안건은 지금 조사할 수 없어요.');
-      const requests=researchRequests(project,uid);
-      if(requests.some(r=>r.topic===topic))return {research:requests};
-      if(requests.length>=10||Object.keys(project.prepResearch||{}).length>=80)error('resource-exhausted','기존 조사 요청의 결과를 받은 뒤 다시 요청해 주세요.');
-      const id=randomBytes(12).toString('hex'),question=card.question||card.title;
-      const updated={...project,prepResearch:{...project.prepResearch,[id]:{uid,topic,question}}};
-      tx.update(ref,{prepResearch:updated.prepResearch});
-      return {research:researchRequests(updated,uid)};
+      // With the person's runner on, the AI starts on it at once (ai-jobs.mjs AGENT_KINDS); asking again re-sends a request
+      // that waits without a job (one made before the runner) or whose run failed (the failed job is reused).
+      const requests=researchRequests(project,uid),route=runnerConnection(project,ref.id,uid,own),jobs=Object.values(project.deckRequests||{});
+      const existing=requests.find(r=>r.topic===topic),id=existing?.id||randomBytes(12).toString('hex'),question=existing?.question||card.question||card.title;
+      const old=jobs.find(j=>j.uid===uid&&j.kind==='research'&&j.research===id);
+      if(existing&&(!route||old&&!old.failure))return {research:requests,deckJobs:jobs.filter(r=>r.uid===uid).map(jobView)};
+      if(!existing&&(requests.length>=10||Object.keys(project.prepResearch||{}).length>=80))error('resource-exhausted','기존 조사 요청의 결과를 받은 뒤 다시 요청해 주세요.');
+      if(route&&!old&&jobs.length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
+      const now=Date.now(),jobId=old?.id||randomBytes(12).toString('hex');
+      const updated={...project,prepResearch:{...project.prepResearch,[id]:{...project.prepResearch?.[id],uid,topic,question}}};
+      const job=route&&{id:jobId,uid,kind:'research',title:question.slice(0,80),target:'research:'+id,research:id,outline:'',recipient:route.id,runner:route.runner,createdAt:now};
+      tx.update(ref,{prepResearch:updated.prepResearch,...(job?{[`deckRequests.${jobId}`]:job,workRevision:(project.workRevision||0)+1,updatedAt:now}:{})});
+      // The requester's jobs with this one, so the timeline shows at once.
+      return {research:researchRequests(updated,uid),deckJobs:Object.values({...project.deckRequests,...(job?{[jobId]:job}:{})}).filter(r=>r.uid===uid).map(jobView)};
     });
   }
   // 준비할 안건 (2026-11-20, user: "회의 준비할 안건은 ... 표같은 걸로 구분을 지어서 확실히 준비를 하라고 ... 직접 적건 문서를 올리건 AI한테
