@@ -3391,6 +3391,7 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 .impl-links a:hover{text-decoration:underline}.impl-links .icon{width:15px;height:15px}
 .impl-note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:8px 0 0;color:#3b4660;font-size:13px;line-height:1.5}
 .impl-note>.icon,.impl-note>.status-mark{width:15px;height:15px}
+.impl-note>span:not(.status-mark){flex:1;min-width:0;overflow-wrap:anywhere}
 .impl-note.is-team>.icon{color:#b35c07}
 .project-home .impl-note button.text{display:inline-flex;align-items:center;gap:3px;min-height:24px;padding:0;border:0;background:none;color:#365b92;font-size:13px;font-weight:650}
 .impl-note button .icon{width:13px;height:13px}

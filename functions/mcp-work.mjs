@@ -10,7 +10,7 @@ import {error,hash,joined,logged,snapshot,activeTarget,blockInput} from './works
 import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
 import {NODE_TYPES} from './project-types.mjs';
-import {topics,basisInput,staleBasis} from './mcp-topic.mjs';
+import {topics,basisInput,staleBasis,version} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
@@ -142,7 +142,7 @@ export function conflicts(records){
 // What the team sees first: how many decisions agents implemented, how many proposals wait, how many clash.
 export function workSummary(records){
   const items=records.flatMap(w=>w.items||[]);
-  return {records:records.length,implemented:items.filter(i=>i.relation==='implements').length,open:items.filter(i=>i.status==='open').length,conflicts:Object.keys(conflicts(records)).length};
+  return {records:records.length,implemented:items.filter(i=>i.relation==='implements'&&i.status==='applied').length,open:items.filter(i=>i.status==='open').length,conflicts:Object.keys(conflicts(records)).length};
 }
 
 // Stores a work record; 'implements' marks the decision at once (evidence only, the decision itself does not change).
@@ -178,12 +178,58 @@ export async function attachmentsFor(input,{projectId,uid,workId,bucket}){
   return out;
 }
 
+// The AI names decisions before coding. Keep that basis even if the team changes a decision while it works.
+const OUTCOMES=['as_decided','differs'];
+export async function startWork(db,projectId,uid,input){
+  const ids=input.decisions;
+  if(!Array.isArray(ids)||!ids.length||ids.length>10||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length)error('invalid-argument','decisions에는 이번에 다룰 결정 id를 1~10개 적어 주세요.');
+  if(!str(input.plan,500))error('invalid-argument','plan에 무엇을 할지 한두 문장(500자 이내)으로 적어 주세요.');
+  if(input.request_id!=null&&(typeof input.request_id!=='string'||!/^[a-f\d]{24}$/.test(input.request_id)))error('invalid-argument','request_id는 24자리 소문자 16진수예요.');
+  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(input.request_id||randomBytes(12).toString('hex')),now=Date.now();
+  return db.runTransaction(async tx=>{
+    const project=(await tx.get(ref)).data();joined(project,uid);
+    if(!aiAllowed((await tx.get(db.doc(`tmgo_private/${uid}`))).data(),projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
+    const prev=(await tx.get(record)).data();
+    if(prev){
+      if(prev.by!==uid||!prev.startedAt||JSON.stringify(prev.items.filter(i=>i.declared&&i.relation==='implements').map(i=>i.decision))!==JSON.stringify(ids)||(prev.plan||prev.summary)!==input.plan.trim())error('already-exists','다른 작업이 쓰고 있는 request_id예요.');
+      return {workId:record.id,submitted:!!prev.submittedAt};
+    }
+    const current=new Map(decisions(project).map(d=>[d.id,d])),missing=ids.filter(id=>!current.has(id));
+    if(missing.length)error('invalid-argument',`지금 유효한 결정이 아니에요: ${missing.join(', ')}. get_context로 id를 확인해 주세요.`);
+    if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
+    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.plan.trim(),details:'',artifacts:[],
+      items:ids.map(id=>({type:'claim',decision:id,relation:'implements',text:'',status:'working',declared:true})),
+      basis:Object.fromEntries(ids.map(id=>[id,version(current.get(id).text)])),createdAt:now,startedAt:now,...(input.topic?{topic:input.topic}:{})};
+    tx.set(record,doc);
+    tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.start',workId:record.id,summary:doc.summary.slice(0,120)})});
+    return {workId:record.id,submitted:false};
+  });
+}
+// The outcome per declared decision, checked against the record: every declared decision once, a text when it differs.
+export function declaredItems(prev,outcomes){
+  const declared=(prev.items||[]).filter(i=>i.declared&&i.relation==='implements');
+  if(!Array.isArray(outcomes)||outcomes.length!==declared.length)error('invalid-argument',`outcomes에 시작할 때 밝힌 결정(${declared.map(i=>i.decision).join(', ')})마다 결과를 하나씩 적어 주세요.`);
+  const by=new Map(outcomes.map(o=>[o?.decision,o]));
+  if(by.size!==declared.length)error('invalid-argument','outcomes의 decision이 겹쳐요.');
+  return declared.flatMap(item=>{
+    const o=by.get(item.decision);
+    if(!o||!OUTCOMES.includes(o.result))error('invalid-argument',`${item.decision}의 result는 as_decided(결정대로) 또는 differs(달라짐)예요.`);
+    if(o.result==='differs'&&!str(o.text,2000))error('invalid-argument',`${item.decision}이 결정과 어떻게 달라졌는지 text(2,000자 이내)에 적어 주세요.`);
+    const text=typeof o.text==='string'?o.text.trim().slice(0,2000):'';
+    const result={...item,text,outcome:o.result,status:o.result==='as_decided'?'applied':'recorded'};
+    return o.result==='differs'?[result,{type:'claim',decision:item.decision,relation:'changes',text,status:'open',declared:true}]:[result];
+  });
+}
+
 export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null,allowEmpty=false}={}){
-  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(randomBytes(12).toString('hex'));
+  if(input.work_id!=null&&(typeof input.work_id!=='string'||!/^[a-f\d]{24}$/.test(input.work_id)))error('invalid-argument','work_id에는 start_work가 준 작업 id를 적어 주세요.');
+  const started=input.work_id!=null;
+  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(started?input.work_id:randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
   if(input.details!=null&&!str(input.details,20000))error('invalid-argument','details는 20,000자 이내로 적어 주세요.');
   const evidenceOnly=input.evidence_only===true;
+  if(started&&evidenceOnly)error('invalid-argument','시작한 구현 작업에는 결정별 outcomes를 올려 주세요. evidence_only와 함께 쓸 수 없어요.');
   if(input.evidence_only!=null&&typeof input.evidence_only!=='boolean')error('invalid-argument','evidence_only는 true 또는 false예요.');
   if(evidenceOnly&&(!str(input.topic,200)||(!input.details&&!artifacts.length)||
     [input.claims,input.new_judgments,input.audience_questions].some(list=>list!=null&&(!Array.isArray(list)||list.length))))
@@ -191,7 +237,7 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   let project=(await ref.get()).data();joined(project,uid);
   // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
   let claimInput=input;
-  if(!evidenceOnly&&!allowEmpty&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
+  if(!evidenceOnly&&!allowEmpty&&!started&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
     if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
     const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
     claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
@@ -201,13 +247,21 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
     if(!aiAllowed((await tx.get(db.doc(`tmgo_private/${uid}`))).data(),projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
-    const items=workItems(claimInput,decisions(project));
+    let items=workItems(claimInput,decisions(project)),prev=null;
+    if(started){
+      prev=(await tx.get(record)).data();
+      if(!prev?.startedAt||prev.by!==uid)error('not-found','start_work로 시작한 내 작업을 찾지 못했어요. work_id를 확인해 주세요.');
+      if(prev.submittedAt)error('failed-precondition','이미 올린 작업이에요. 이어서 한 일은 새로 start_work로 시작해 주세요.');
+      if(items.some(it=>it.relation==='implements'&&prev.items.some(p=>p.decision===it.decision)))error('invalid-argument','시작할 때 밝힌 결정의 구현 결과는 outcomes에만 적어 주세요.');
+      items=[...declaredItems(prev,input.outcomes),...items];
+    }else if(input.outcomes!=null)error('invalid-argument','outcomes는 start_work로 시작한 작업(work_id)에만 적어요.');
     // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
     if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
     let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
-    const doc={by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:now,...(input.topic?{topic:input.topic}:{}),...(Object.keys(basis).length?{basis}:{})};
+    const doc={...(prev||{}),by:uid,agent:typeof input.agent==='string'&&input.agent?input.agent.slice(0,80):prev?.agent||'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:prev?.createdAt||now,...(prev?{plan:prev.summary,submittedAt:now}:{}),...(input.topic?{topic:input.topic}:{}),...((prev?.basis||Object.keys(basis).length)?{basis:{...basis,...prev?.basis}}:{})};
     const marks={...project.mapImplemented};
-    items.forEach((it,index)=>{if(it.relation==='implements')marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
+    const stale=new Set(staleBasis(doc,project).map(d=>d.id));
+    items.forEach((it,index)=>{if(it.relation==='implements'&&it.status==='applied'&&!stale.has(it.decision))marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     tx.set(record,doc);
     tx.update(ref,{mapImplemented:marks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.submit',workId:record.id,summary:doc.summary.slice(0,120)})});
     return {workId:record.id,items:items.map((it,i)=>({index:i,...it}))};
@@ -495,6 +549,7 @@ export async function workAction(action,input,{db,uid}){
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data();
       if(!work||work.research)error('failed-precondition','구현 끝을 표시할 작업이 없어요.');
+      if(work.startedAt&&!work.submittedAt)error('failed-precondition','AI가 작업 결과를 올린 뒤 구현 끝을 표시해 주세요.');
       if(assigneeOf(work)!==uid&&project.ownerId!==uid)error('permission-denied','구현 끝은 담당자가 표시해요.');
       const now=Date.now(),key=hash(`work:${input.workId}`).slice(0,16),rid='rb'+key,cid='ck'+key;
       const rebuttals={...project.mapRebuttals},checks={...project.mapChecks},plan=project.agendaPlan||{revision:0,choices:{}},choices={...plan.choices};

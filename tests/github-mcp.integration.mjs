@@ -92,4 +92,28 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.deepEqual(updated.filter(r=>r.stale.length).map(r=>r.summary).sort(),['다음 AI가 이어받은 결과','첫 AI의 확인 결과'].sort());
   assert.match((await tool(second,'get_topic',{topic})).content[0].text,/기준이 바뀜/);
 
+  // Predeclare through the public MCP endpoint. Concurrent retries must create just one record.
+  const request_id=randomUUID().replaceAll('-','').slice(0,24),start={request_id,decisions:[decision,effect],plan:'주문 대기를 줄이고 효과를 확인한다',agent:'Codex'};
+  assert.equal((await tool(reader,'start_work',start)).isError,true);
+  const starts=await Promise.all([tool(token,'start_work',start),tool(token,'start_work',start)]);
+  for(const r of starts)assert.equal(JSON.parse(r.content[0].text).work_id,request_id);
+  view=await call(owner,'projects.get',{projectId:id});
+  const declared=view.opening.work.records.filter(r=>r.id===request_id);
+  assert.equal(declared.length,1);assert.ok(declared[0].items.every(i=>i.status==='working'));
+  await assert.rejects(call(member,'work.done',{projectId:id,workId:request_id,done:true}),/결과를 올린 뒤/);
+  // A team edit during coding leaves the original basis intact and does not mark the new wording implemented.
+  await call(owner,'map.edit',{projectId:id,nodeId:decision,text:'주문 대기 시간을 화면에 보여 준다',expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
+  const completion={work_id:request_id,summary:'주문 화면 구현',outcomes:[{decision,result:'as_decided',text:'시작할 때 읽은 기준대로 구현'},{decision:effect,result:'differs',text:'속도 개선은 아직 확인하지 못해 측정이 필요하다'}]};
+  const finishes=await Promise.all([tool(token,'submit_work',completion),tool(token,'submit_work',completion)]);
+  assert.equal(finishes.filter(r=>!r.isError).length,1,'only one concurrent submission finishes the record');
+  view=await call(owner,'projects.get',{projectId:id});
+  const finished=view.opening.work.records.find(r=>r.id===request_id);
+  assert.ok(finished.submittedAt);assert.equal(finished.plan,start.plan);
+  assert.deepEqual(finished.stale.map(d=>d.id),[decision]);
+  assert.equal(finished.items.filter(i=>i.status==='open').length,1);
+  assert.equal((view.opening.map.implemented?.[decision]||[]).filter(m=>m.workId===request_id).length,0);
+  assert.equal((view.opening.map.implemented?.[effect]||[]).filter(m=>m.workId===request_id).length,0);
+  await call(member,'work.done',{projectId:id,workId:request_id,done:true});
+  assert.ok((await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.id===request_id).done);
+
 });

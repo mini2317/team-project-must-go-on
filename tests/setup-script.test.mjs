@@ -32,6 +32,7 @@ test('the Codex marketplace resolves the packaged skill and MCP from the install
   const [entry]=catalog.plugins,root=entry.source.path.slice(2);
   const plugin=JSON.parse(files[root+'/.codex-plugin/plugin.json']);
   assert.equal(plugin.name,entry.name);
+  assert.equal(plugin.version,JSON.parse(pluginFiles('# skill')['.claude-plugin/plugin.json']).version,'every client advances with the same setup version');
   assert.equal(files[root+'/'+plugin.skills.slice(2)+'team-decisions/SKILL.md'],'# skill');
   assert.deepEqual(JSON.parse(files[root+'/'+plugin.mcpServers.slice(2)]).mcpServers.tmgo.args.slice(-1),['codex']);
 });

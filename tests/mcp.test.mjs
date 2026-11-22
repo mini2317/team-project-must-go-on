@@ -73,6 +73,77 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
   await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:tok.id},{db,uid:'member'});assert.ok(!db.data.has(`tmgo_mcp_tokens/${hash(tok.token)}`));
 });
 
+test('an AI declares the decisions it works on before coding; the work hangs under them, and only what differs goes to the team', async () => {
+  const token='tmgo_'+'d'.repeat(48),other='tmgo_'+'e'.repeat(48);
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true},[`tmgo_mcp_tokens/${hash(other)}`]:{uid:'owner',projectId:PID,write:true}});
+  const call=async(name,args,tok=token)=>{let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+    await handleMcp({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{});return out.result;};
+  assert.match((await call('start_work',{decisions:['added:nope'],plan:'x'})).content[0].text,/지금 유효한 결정이 아니에요/);
+  assert.match((await call('start_work',{decisions:['added:x'],plan:'x'})).content[0].text,/지금 유효한 결정이 아니에요/,'a set-aside option is not a decision to work on');
+  const started=await call('start_work',{decisions:['added:f','added:t'],plan:'말로 메뉴를 주문하는 화면과 받아쓰기를 붙인다',agent:'Codex'});
+  assert.ok(!started.isError,started.content[0].text);
+  const workId=JSON.parse(started.content[0].text).work_id,path=`tmgo_projects/${PID}/workRecords/${workId}`;
+  assert.deepEqual(db.data.get(path).items.map(i=>[i.decision,i.relation,i.declared]),[['added:f','implements',true],['added:t','implements',true]]);
+  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined,'declaring is not having done it');
+  // The implementation tree shows it under both decisions at once, in progress.
+  const {implementationTree}=await import('../public/idea-context.mjs'),{projectGraph}=await import('../functions/workspace-common.mjs');
+  const proj=db.data.get(`tmgo_projects/${PID}`),tree=implementationTree(projectGraph(proj),{map:{},work:{records:[{id:workId,...db.data.get(path)}]}});
+  assert.equal(tree.detached.length,0);assert.equal(tree.works[0].nodes.size,2);assert.equal(tree.works[0].state,'progress');
+  // Closing it: every declared decision needs an outcome; a difference needs its text; only the starter closes it.
+  assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'}]})).content[0].text,/결정\(added:f, added:t\)마다/);
+  assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'},{decision:'added:t',result:'differs'}]})).content[0].text,/어떻게 달라졌는지/);
+  assert.match((await call('submit_work',{work_id:workId,summary:'남의 것',outcomes:[]},other)).content[0].text,/찾지 못했어요/);
+  assert.match((await call('submit_work',{summary:'선언 없이',outcomes:[{decision:'added:f',result:'as_decided'}],claims:[{decision:'added:f',relation:'implements'}]})).content[0].text,/work_id/);
+  const done=await call('submit_work',{work_id:workId,summary:'음성 주문 화면과 받아쓰기',artifacts:['https://github.com/x/y/pull/2'],
+    outcomes:[{decision:'added:f',result:'as_decided',text:'메뉴 화면에 마이크 버튼'},{decision:'added:t',result:'differs',text:'Whisper 대신 브라우저 음성 인식을 썼다(오프라인이 안 돼서)'}]});
+  assert.ok(!done.isError,done.content[0].text);
+  const rec=db.data.get(path);
+  assert.equal(rec.plan,'말로 메뉴를 주문하는 화면과 받아쓰기를 붙인다');assert.ok(rec.submittedAt);assert.equal(rec.agent,'Codex','the name given at the start stays');
+  assert.deepEqual(rec.items.map(i=>[i.decision,i.relation,i.status]),[['added:f','implements','applied'],['added:t','implements','recorded'],['added:t','changes','open']]);
+  assert.deepEqual(Object.keys(db.data.get(`tmgo_projects/${PID}`).mapImplemented).sort(),['added:f'],'what it built is marked when it is sent');
+  assert.match((await call('submit_work',{work_id:workId,summary:'다시',outcomes:[]})).content[0].text,/이미 올린 작업/);
+});
+
+test('declarations preserve the original basis, reject premature completion, and keep retries on the same work', async () => {
+  const {startWork,submitWork,workView,workSummary}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project()}),request_id='9'.repeat(24),input={request_id,decisions:['added:f'],plan:'음성 주문을 구현한다'};
+  const started=await startWork(db,PID,'member',input),path=`tmgo_projects/${PID}/workRecords/${started.workId}`;
+  assert.deepEqual(await startWork(db,PID,'member',input),started);
+  assert.equal(workSummary([db.data.get(path)]).implemented,0);
+  await assert.rejects(startWork(db,PID,'owner',input),/다른 작업/);
+  await assert.rejects(startWork(db,PID,'member',{...input,plan:'다른 계획'}),/다른 작업/);
+  await assert.rejects(startWork(db,PID,'member',{decisions:['added:f','added:f'],plan:'x'}),/1~10/);
+  await assert.rejects(workAction('work.done',{projectId:PID,workId:started.workId,done:true},{db,uid:'member'}),/결과를 올린 뒤/);
+  await workAction('work.assign',{projectId:PID,workId:started.workId,uid:'owner'},{db,uid:'member'});
+  const inputDone={work_id:started.workId,summary:'음성 주문 화면',outcomes:[{decision:'added:f',result:'as_decided',text:'처음 결정대로 구현'}]};
+  await assert.rejects(submitWork(db,PID,'member',{...inputDone,claims:[{decision:'added:f',relation:'implements'}]}),/outcomes에만/);
+  db.data.get(`tmgo_projects/${PID}`).mapNodes['added:f'].content='버튼으로 주문한다';
+  await submitWork(db,PID,'member',inputDone);
+  const p=db.data.get(`tmgo_projects/${PID}`),view=await workView(db,PID,p,'member');
+  assert.deepEqual(view.records[0].stale.map(d=>d.id),['added:f']);
+  assert.deepEqual(p.mapImplemented,{},'reporting the old decision does not mark the new one implemented');
+  assert.equal(db.data.get(path).assignee,'owner','a handoff made while the AI worked is preserved');
+  assert.deepEqual(await startWork(db,PID,'member',input),{workId:started.workId,submitted:true});
+  db.data.set('tmgo_private/member',{aiDisabledProjects:[PID]});
+  await assert.rejects(startWork(db,PID,'member',{decisions:['added:f'],plan:'x'}),/접근이 꺼져/);
+});
+
+test('the runner completes the declaration it started and can recover after submitting before clearing the request', async () => {
+  const {startWork}=await import('../functions/mcp-work.mjs'),{submitFix}=await import('../functions/ai-jobs.mjs');
+  const request='8'.repeat(24),run='7'.repeat(24),grant='a'.repeat(12),token={uid:'member',projectId:PID,grant,runner:'codex',write:true};
+  const p=project();p.deckRequests={[request]:{id:request,kind:'fix',runner:'codex',recipient:grant,uid:'member',issue:{nodeId:'added:f',implement:true,text:'말로 주문한다'},run:{id:run,until:Date.now()+60000}}};
+  const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+  await startWork(db,PID,'member',{request_id:request,decisions:['added:f'],plan:'음성 주문 구현'});
+  const report={request,run,work_id:request,summary:'주문 화면 구현',branch:'tmgo/fix-testing',commits:['abcd 주문 구현'],outcomes:[{decision:'added:f',result:'as_decided'}]};
+  await assert.rejects(submitFix(db,token,{...report,work_id:'6'.repeat(24)}),/work_id/);
+  const result=await submitFix(db,token,report);
+  assert.equal(result.workId,request);assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${request}`).items[0].outcome,'as_decided');
+  assert.deepEqual(db.data.get(`tmgo_projects/${PID}`).deckRequests,{});
+  db.data.get(`tmgo_projects/${PID}`).deckRequests=p.deckRequests;
+  assert.equal((await submitFix(db,token,{request,run,work_id:request})).workId,request);
+  assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,1);
+});
+
 test('work without claims: the system reads the details once and keeps what it found as proposals', async () => {
   const {submitWork}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let seen=null;
