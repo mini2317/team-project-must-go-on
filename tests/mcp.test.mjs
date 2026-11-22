@@ -587,6 +587,10 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['fix']})),[]);
   assert.equal(JSON.parse(await tool('list_deck_requests',{kinds:['fix'],fix_projects:[PID]}))[0].id,'f');
   assert.equal(JSON.parse(await tool('runner_project')).id,PID,'the project open now, for binding a repository');
+  assert.ok([...db.data.keys()].filter(k=>k.startsWith(`tmgo_projects/${P2}/workRecords/`)).map(k=>db.data.get(k).agent).includes('Claude Code'),'what the runner\'s AI sends carries its name');
+  // A runner that is on gets the job over a newer one that is off.
+  const {runnerConnection}=await import('../functions/ai-jobs.mjs'),now=Date.now();
+  assert.equal(runnerConnection({},PID,'member',{mcpTokens:{a:{runner:'codex',write:true,oauth:true,createdAt:now,lastUsedAt:now-3600000},b:{runner:'claude',write:true,oauth:true,createdAt:now-86400000,lastUsedAt:now-30000}}}).runner,'claude');
 });
 
 test('the runner starts each AI with the job\'s tmgo connection, finds the Antigravity CLI off PATH, and reads tool calls as steps', async () => {

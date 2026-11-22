@@ -26,8 +26,9 @@ const labelOf=role=>NODE_TYPES.nodes[role]?.label||role;
 // Service names (nodify v8 labels) the AI may use for a judgment's kind.
 export const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','기존과 다른 점','기능','화면과 흐름','처리 방식','데이터','기술','지킬 조건','기대효과','범위','확인 방법','확인 결과','개발 중 이슈'];
 
-// The newest runner wins: a person who connected again (one connection for all projects) leaves the older one unused.
-export const runnerConnection=(project,projectId,uid,own)=>aiAllowed(own,projectId)&&mineConnections(project,uid,own).filter(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0]||null;
+// The runner that checked in last wins (a running one beats about every minute), then the newest: a stopped runner does not
+// keep jobs from one that is on (2026-11-22, found with Claude Code, Codex and Antigravity connected and one of them off).
+export const runnerConnection=(project,projectId,uid,own)=>aiAllowed(own,projectId)&&mineConnections(project,uid,own).filter(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt)).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||(b.createdAt||0)-(a.createdAt||0))[0]||null;
 // The job's recipient as the runner's token names it: a person's own connection is u:{grant}.
 export const recipientOf=token=>token.follow?'u:'+token.grant:token.grant;
 // The map as the AI reads it: ids, kinds and texts of what is on it now.

@@ -16,6 +16,7 @@ import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
 
 const KIND_LABELS=Object.values(NODE_TYPES.nodes).map(n=>n.label).filter(Boolean);
+const RUNNER_LABELS={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity'};
 import {SETUP_VERSION,ORIGIN_URL,MARKETPLACE,claudeSetup} from './tmgo-plugin.mjs';
 export {SETUP_VERSION,ORIGIN_URL};
 const INSTRUCTIONS=`이 서버는 한 팀 프로젝트의 "지금 유효한 결정"을 준다. 결정은 해결법 상자와 종류(기능, 처리 방식, 기술 …)로 나뉘고 [id]가 있다.
@@ -197,7 +198,7 @@ export async function mcpCall(msg,ctx){
           return text(JSON.stringify(result,null,1));
         }
         if(p.name==='submit_research'){
-          const agent=token.label||pr.mcpTokens?.[token.follow?'u:'+token.grant:token.grant]?.label;
+          const agent=token.label||pr.mcpTokens?.[token.follow?'u:'+token.grant:token.grant]?.label||RUNNER_LABELS[token.runner];
           const id=await submitResearch(db,token.projectId,token.uid,a,agent);
           if(token.runner)await agentResult(db,token,'research:'+id);
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
@@ -224,7 +225,8 @@ export async function mcpCall(msg,ctx){
           // ponytail: a per-connection window on the token document (30 submissions an hour); a shared counter if it ever needs to be exact.
           const now=Date.now(),recent=(token.submits||[]).filter(at=>now-at<3600000);if(recent.length>=30)return {...text('한 시간에 30번까지 올릴 수 있어요. 잠시 뒤에 다시 올려 주세요.'),isError:true};
           if(ctx.tokenRef)await ctx.tokenRef.update({submits:[...recent,now]});
-          const r=await submitWork(db,token.projectId,token.uid,a,{autoClaims:deps.autoClaims,bucket:deps.bucket?.()||null});
+          // What a runner's AI sends carries the AI's name even when the AI leaves it out (2026-11-22: Codex's map check showed none).
+          const r=await submitWork(db,token.projectId,token.uid,token.runner&&!a.agent?{...a,agent:RUNNER_LABELS[token.runner]||''}:a,{autoClaims:deps.autoClaims,bucket:deps.bucket?.()||null});
           if(token.runner)await agentResult(db,token,'work:'+r.workId);
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
