@@ -2331,8 +2331,8 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 @media(max-width:800px){.meeting-proposal .decision-toggle label{min-height:42px}}
 
 /* 기록에서 노드 (nodify test MVP) */
-.nodify-host{flex:1;min-height:0;overflow:auto;padding:56px 20px 24px}
-.nodify-start{display:grid;grid-template-columns:minmax(0,640px) minmax(220px,300px);gap:24px;align-items:start;max-width:1000px;margin:0 auto}
+.nodify-host{flex:1;min-height:0;overflow:auto}
+.nodify-start{margin-top:14px}
 .nodify-form{display:grid;gap:14px}
 .nodify-field{display:grid;gap:6px;font-weight:600}
 .nodify-field input,.nodify-field textarea{font:inherit;font-weight:400;padding:10px 12px;border:1px solid var(--line,#d5d9e0);border-radius:8px;background:#fff}
@@ -2395,7 +2395,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .nodify-map li.p-update b{color:#ca8a04}
 .nodify-map li.p-same b{color:#15803d}
 .nodify-map blockquote{margin:0;padding-left:10px;border-left:2px solid #d5d9e0;color:#4b5563;font-size:13px}
-@media (max-width:760px){.nodify-start{grid-template-columns:1fr}.nodify-host{padding:56px 12px 16px}}
+
 .nodify-state.s-열림{color:#c2410c}.nodify-state.s-열림 i{border-width:2px}
 .nodify-follow li button{all:unset;cursor:pointer;display:inline-flex;gap:6px;align-items:center;font-weight:600}
 .nodify-follow li p{margin:2px 0 0}
@@ -2915,7 +2915,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .mcp-done-lead{text-align:center;font-size:15px;line-height:1.7;color:#303a50;margin:0 0 22px}.mcp-actions.is-center{justify-content:center}.mcp-actions .button.primary{min-width:160px;text-align:center;text-decoration:none}
 .mcp-actions a.button.primary{display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;padding:11px 22px;border-radius:9px;background:#5367df;color:#fff;font-weight:600;font-size:15px}.mcp-actions a.button.primary:hover{background:#4256c9}
 /* Lobby wrap-up (2026-11-20): what this meeting decided, then finish. */
-.lobby-wrap{max-width:720px}.wrap-decided{list-style:none;margin:6px 0 16px;padding:0;display:grid;gap:8px}.wrap-decided li{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}.wrap-decided small{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}.wrap-decided p{margin:0;font-size:15px;line-height:1.55}
+.wrap-decided{list-style:none;margin:6px 0 16px;padding:0;display:grid;gap:8px}.wrap-decided li{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}.wrap-decided small{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}.wrap-decided p{margin:0;font-size:15px;line-height:1.55}
 .wrap-more{margin:4px 0 18px}.wrap-more summary{cursor:pointer;font-size:13px;color:#4c5870}.wrap-more[open] summary{margin-bottom:8px}
 /* The open topic in the middle of the meeting room, above the map (2026-11-20). */
 .meeting-board.has-focus{grid-template-rows:auto minmax(0,1fr)}
