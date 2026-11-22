@@ -24,7 +24,7 @@ export function sourceMarkdown(project,records=[],id){
   if(id.startsWith('meeting:')){const m=meetings(project).find(x=>x.id===id.slice(8));if(!m?.document)return null;
     return `# 회의 문서: ${one(m.question)||'회의'}\n\n날짜: ${day(m.completedAt)}\n\n${m.document.trim()}\n`;}
   if(id.startsWith('work:')){const r=records.find(x=>x.id===id.slice(5));if(!r)return null;
-    const items=(r.items||[]).map(it=>`- ${it.type==='claim'?`${it.relation} [${it.decision}]`:it.type==='choice'?'팀이 고를 것':it.type==='audience'?'예상 질문':`새 ${it.kind}`}: ${one(it.text)}${it.options?` (보기: ${it.options.join(' / ')})`:''} → ${it.status}${it.adoptedText?` (채택한 글: ${one(it.adoptedText)})`:''}`);
+    const items=(r.items||[]).map(it=>`- ${it.type==='claim'?`${it.relation} [${it.decision}]`:it.type==='choice'?'팀이 고를 것':it.type==='audience'?'예상 질문':`새 ${it.kind}`}: ${one(it.text)}${it.options?` (보기: ${it.options.join(' / ')})`:''} → ${it.status}${it.decisionText?`\n  시작할 때 읽은 결정: ${one(it.decisionText)}`:''}${it.adoptedText?` (채택한 글: ${one(it.adoptedText)})`:''}`);
     return [`# AI 작업: ${one(r.summary)}`,'',`날짜: ${day(r.createdAt)}${r.agent?`, ${r.agent}`:''}${r.topic?`, 안건 ${r.topic}`:''}`,'',(r.details||'').trim(),...(items.length?['','## 올린 제안',...items]:[]),...((r.artifacts||[]).length?['','## 링크',...r.artifacts.map(a=>`- ${a.url}`)]:[])].join('\n').trim()+'\n';}
   if(id.startsWith('material:')){const s=resourceCatalog(project).find(x=>x.id===id.slice(9));if(!s)return null;
     return [`# 팀 자료`,'',s.material?.text||'',...(s.material?.blocks||[]).map(b=>`- ${blockText(b)}`),...((s.uses||[]).length?['','## 붙은 결정',...s.uses.map(u=>`- [${u.nodeId}] ${one(u.content).slice(0,120)}`)]:[])].join('\n').trim()+'\n';}

@@ -121,6 +121,9 @@ test('declarations preserve the original basis, reject premature completion, and
   await submitWork(db,PID,'member',inputDone);
   const p=db.data.get(`tmgo_projects/${PID}`),view=await workView(db,PID,p,'member');
   assert.deepEqual(view.records[0].stale.map(d=>d.id),['added:f']);
+  assert.equal(view.records[0].items[0].decisionText,'말로 메뉴를 주문한다','the original decision remains readable after the team edits it');
+  const {sourceMarkdown}=await import('../functions/mcp-sources.mjs');
+  assert.match(sourceMarkdown(p,view.records,'work:'+started.workId),/시작할 때 읽은 결정: 말로 메뉴를 주문한다/);
   assert.deepEqual(p.mapImplemented,{},'reporting the old decision does not mark the new one implemented');
   assert.equal(db.data.get(path).assignee,'owner','a handoff made while the AI worked is preserved');
   assert.deepEqual(await startWork(db,PID,'member',input),{workId:started.workId,submitted:true});

@@ -50,7 +50,7 @@ export function topicMarkdown(project,topicId,records=[],{research=false}={}){
   out.push('## 이 안건의 결정',...(here.length?here.filter(d=>d.kind!=='rule').map(line):['(아직 정한 것 없음)']),'');
   const mine=records.filter(r=>r.topic===topicId).sort((a,b)=>a.createdAt-b.createdAt);
   if(mine.length){out.push('## 이 안건에서 돌아온 결과 (앞 작업)');
-    for(const r of (research?mine.slice(-8):mine)){const stale=staleBasis(r,project);out.push(`- ${oneLine(r.summary)}${r.agent?` (${r.agent})`:''}${(r.artifacts||[]).length?` ${r.artifacts.map(a=>a.url).join(' ')}`:''}`);
+    for(const r of (research?mine.slice(-8):mine)){const stale=staleBasis(r,project);out.push(`- ${oneLine(r.summary)}${r.startedAt&&!r.submittedAt?' (작업 중)':''}${r.agent?` (${r.agent})`:''}${(r.artifacts||[]).length?` ${r.artifacts.map(a=>a.url).join(' ')}`:''}`);
       if(research&&r.pages?.length)out.push(`  페이지: ${r.pages.map(p=>oneLine(p.title||p.text).slice(0,90)).join(' / ')}`);
       if(r.details)out.push(`  ${oneLine(r.details).slice(0,400)}`);
       if(stale.length)out.push(`  ⚠ 기준이 바뀜: ${stale.map(s=>`[${s.id}] ${s.text?`지금 "${oneLine(s.text).slice(0,80)}"`:'맵에서 빠짐'}`).join(', ')}. 이 결과는 다시 확인이 필요하다.`);}
