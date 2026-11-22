@@ -3073,5 +3073,9 @@
   "PPT, 자료조사, 맵 점검, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.": "When you hand off a PPT, research, a map check, meeting record cleanup or a fix, the runner takes it with nothing more to type, and its progress shows where you asked. What the AI is doing and the last signal update every 20 seconds.",
   "AI 작업 탭에서 맵 점검을 맡긴 직후": "Right after handing a map check to the AI in the AI work tab",
   "(선택) {tool} 채팅에서도 팀 결정 읽기": "(Optional) Read team decisions in {tool} chat too",
-  "실행기만으로 맡긴 일은 처리돼요. 팀 저장소에서 {tool}와 직접 이야기하며 팀 결정을 읽게 하려면 한 번 더 인증해요.": "The runner alone handles what you hand off. To have {tool} read team decisions while you talk with it in the team repository, sign in once more."
+  "실행기만으로 맡긴 일은 처리돼요. 팀 저장소에서 {tool}와 직접 이야기하며 팀 결정을 읽게 하려면 한 번 더 인증해요.": "The runner alone handles what you hand off. To have {tool} read team decisions while you talk with it in the team repository, sign in once more.",
+  "팀 결정과 내가 맡긴 요청(문서, 자료조사, 회의 기록 정리, 코드 고치기)을 읽어요": "Reads team decisions and what you hand off (documents, research, meeting record cleanup, code fixes)",
+  "이제 이 컴퓨터에서 팀플 실행기를 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리, 코드 고치기)을 실행기가 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.": "Now start the team runner on this computer. The runner takes what I hand to my AI in the service (documents, meeting notes, research, meeting record cleanup, code fixes) and handles it with this AI right away. Run the command below in the team repository folder; on Windows use the second, PowerShell command. It needs Node.js 24 or later.",
+  "PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 실행기가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.": "When you hand off a PPT, research, meeting record cleanup or a fix, the runner takes it with nothing more to type, and its progress shows where you asked. What the AI is doing and the last signal update every 20 seconds.",
+  "자료조사를 맡긴 뒤의 진행 표시": "Progress after handing off research"
 }
