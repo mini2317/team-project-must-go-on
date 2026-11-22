@@ -148,29 +148,7 @@ test('the text outline links a judgment to the one it is listed under; Jev pairs
   assert.equal(section.n2, section.n5);assert.notEqual(section.n2, section.n6);
 });
 
-test('found judgments are grouped by their links; each group gets up to three map nodes it could hang under, weighed by kind pairs', async () => {
-  const {clusterAnchors} = await import('../functions/nodify.mjs');
-  const {linkable} = await import('../functions/graph-rules.mjs');
-  const rel = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별로 뽑는다'}, {id: 'n3', type: '규칙', text: '익명'}], links: [{from: 'n1', to: 'n2'}]};
-  const map = [{id: 's1', role: 'solution', content: '팬 앱'}, {id: 's2', role: 'solution', content: '다른 앱'}, {id: 'p1', role: 'problem', content: '팬 활동이 흩어진다'}];
-  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map((k, i) => [k, i === 0 ? .3 : .8]))});
-  const {clusters} = await clusterAnchors(rel, map, judge, linkable);
-  assert.deepEqual(clusters.map(c => [c.top, c.nodes]), [['n1', ['n1', 'n2']], ['n3', ['n3']]]);
-  assert.deepEqual(clusters[0].anchors.map(a => a.mapId), ['s2', 's1', 'p1'], 'Jev score times kind-pair share: a 기능 under a 해결법 is common, under a 문제 rare but still offered');
-  assert.equal(clusters[1].anchors.length, 3, 'no kind grammar filter: a 규칙 still gets places');
-});
 
-test('anchor questions also show the passage the group top sits in', async () => {
-  const {clusterAnchors} = await import('../functions/nodify.mjs');
-  const {linkable} = await import('../functions/graph-rules.mjs');
-  const text = '## 명예의 전당\n그거 실시간으로 하자';
-  const rel = {nodes: [{id: 'n1', type: '기능', text: '그거 실시간으로', start: 10, end: 18}], links: []};
-  let seen;
-  const judge = async q => {seen = q; return {scores: Object.fromEntries(Object.keys(q.questions).map(k => [k, .8]))};};
-  await clusterAnchors(rel, [{id: 's1', role: 'solution', content: '팬 앱'}], judge, linkable, undefined, null, text);
-  assert.ok(seen.nodes.some(n => n.role === '원문' && n.content.includes('명예의 전당')));
-  assert.match(Object.values(seen.questions)[0].ask, /원문/);
-});
 
 test('a picked group top hangs under the map node chosen for it, recommended or picked on the map', async () => {
   const {nodifyAdditions} = await import('../functions/nodify-map.mjs');
@@ -309,14 +287,6 @@ test('a group whose place is a map gap fills that gap; its children hang under t
   assert.deepEqual(out.nodes, {'new-n2': {role: 'solution', content: '메뉴를 앱에 모은다', from: ['gap:p'], to: []}});
 });
 
-test('clusterAnchors also asks whether a group fills a gap of its role, and marks such anchors', async () => {
-  const {clusterAnchors, CONFIG} = await import('../functions/nodify.mjs'), {linkable} = await import('../functions/graph-rules.mjs');
-  const rel = {nodes: [{id: 'n1', type: '해결할 문제', text: '전단지 찾기가 번거롭다'}], links: []};
-  const judge = async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(id => [id, id.endsWith('gap:p') ? 0.9 : 0.2]))});
-  const {clusters} = await clusterAnchors(rel, [{id: 'm1', role: 'audience', content: '대학생'}], judge, linkable, {...CONFIG, anchorSource: false}, null, '', [{id: 'gap:p', role: 'problem', label: '해결할 문제'}, {id: 'gap:s', role: 'solution', label: '해결법'}]);
-  assert.deepEqual(clusters[0].anchors[0], {mapId: 'gap:p', score: 0.9, fill: true});
-  assert.ok(!clusters[0].anchors.some(a => a.mapId === 'gap:s'), 'a gap of another role is not asked');
-});
 
 test('gap nodes tied to no real node are dropped from the map; a gap above a real node stays', async () => {
   const {dropLoneGaps} = await import('../functions/preparation-graph.mjs');
@@ -326,13 +296,6 @@ test('gap nodes tied to no real node are dropped from the map; a gap above a rea
   assert.deepEqual(out.edges, [{from: 'g3', to: 's1'}]);
 });
 
-test('kind-pair weights come from the labels and this project\'s own links, smoothed so no pair is ruled out', async () => {
-  const {pairWeights} = await import('../functions/nodify.mjs');
-  const plain = pairWeights([]), own = pairWeights([{from: 'a', to: 'b'}, {from: 'a', to: 'c'}], {a: 'problem', b: 'feature', c: 'feature'});
-  assert.ok(plain('solution', 'feature') > plain('problem', 'feature'), 'labels: a 기능 sits under a 해결법 more often than under a 문제');
-  assert.ok(plain('problem', 'feature') > 0, 'a pair the labels never saw still has a small weight');
-  assert.ok(own('problem', 'feature') > plain('problem', 'feature'), 'this map\'s own links raise their pair');
-});
 
 test('sets from the grouper: 대안 and 같은 대상 keep known nodes, follow merges, one set per node, and hang together', async () => {
   const {applyGroups, applySets} = await import('../functions/nodify-v8d.mjs');
@@ -490,4 +453,20 @@ test('map.decide puts a meeting decision on the map as the topic\'s kind under i
   assert.deepEqual([ev.content, ev.to, ev.work, ev.material.blocks], ['학식 대기 기사 5개', [out.nodeId], 'r1', [{kind: 'quote', quote: '대기 30분 기사', source: '자료조사'}, {kind: 'link', url: 'https://news.example/a'}]], 'what was prepared for the topic is linked to the decision as its material');
   await assert.rejects(handleWorkspace({auth: {uid: 'member'}, data: {expectedUid: 'member', action: 'map.decide', input: {projectId: id, expectedRevision: 0, topicId: 'main:problem-definition', text: 'x'}}}, db), /맵이 바뀌었어요/, 'a stale revision is refused');
   await assert.rejects(call('member', {topicId: 'compose:outline', text: '순서'}), /회의 문서/, 'a topic that is not a node kind stays in the notes');
+});
+
+test('붙을 자리는 종류 규칙: a group hangs under the kinds the node types allow above its top, no model asked', async () => {
+  const {clusterAnchors, parentRank} = await import('../functions/nodify.mjs');
+  const rel = {nodes: [{id: 'n1', type: '기능', text: '명예의 전당'}, {id: 'n2', type: '작동 방식', text: '월별로 뽑는다'}, {id: 'n3', type: '해결법', text: '팬 앱'}, {id: 'n4', type: '해결할 문제', text: '팬 활동이 흩어진다'}, {id: 'n5', type: '대상 사용자', text: '팬'}], links: [{from: 'n1', to: 'n2'}]};
+  const map = [{id: 's1', role: 'solution', content: '팬 앱'}, {id: 's2', role: 'solution', content: '다른 앱'}, {id: 'p1', role: 'problem', content: '흩어진다'}, {id: 'a1', role: 'audience', content: '팬'}];
+  let asked = 0;const judge = async () => {asked++;return {scores: {}};};
+  const {clusters, stats} = await clusterAnchors(rel, map, judge, [], undefined, null, '', [{id: 'gap:f', role: 'feature'}, {id: 'gap:s', role: 'solution'}]);
+  const at = Object.fromEntries(clusters.map(c => [c.top, c.anchors.map(a => a.mapId)]));
+  assert.deepEqual(clusters.find(c => c.top === 'n1').nodes, ['n1', 'n2'], 'linked judgments stay one group');
+  assert.deepEqual(at.n1, ['gap:f', 's2', 's1'], 'a 기능: a gap of its kind first, then the 해결법 on the map, newest first');
+  assert.deepEqual(at.n3, ['gap:s', 'p1'], 'a 해결법 hangs under a 해결할 문제');
+  assert.deepEqual(at.n4, [], 'a 해결할 문제 starts the map');
+  assert.deepEqual(at.n5, ['p1'], 'a 대상 사용자 attaches to a 해결할 문제');
+  assert.equal(asked, 0);assert.equal(stats.questions, 0);
+  assert.equal(parentRank('solution', 'feature'), 0);assert.equal(parentRank('audience', 'feature'), 1);assert.equal(parentRank('problem', 'verification'), 2);assert.equal(parentRank('feature', 'problem'), 3);
 });
