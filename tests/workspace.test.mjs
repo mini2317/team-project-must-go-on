@@ -2214,3 +2214,23 @@ test('the idea workspace opens on validity, saves the selected row status and op
  await f.handlers.click({target:{closest:selector=>selector==='[data-idea-tab]'?{dataset:{ideaTab:'implementation'},parentElement:tabs}:null}});
  assert.match(f.app.innerHTML,/class="impl-tree"[^]*href="https:\/\/github.com\/team\/app\/issues\/21"/,'a work no decision links to still shows, with its issue');
 });
+
+
+test('requesting, retrying and canceling my AI updates work without reloading the workspace',async()=>{
+ const runner={id:'u:g',runner:'codex',write:true,oauth:true,lastUsedAt:Date.now()},opening={schema:'purpose-v1',answers:[],map:{revision:1,nodes:{'added:f':{role:'feature',content:'주문 버튼',from:[],to:[]}}},work:{revision:1,records:[],tokens:[runner],deckJobs:[]}};
+ let paints=0;
+ const f=await projectFixture(opening,'member',{projectType:'problem-solving',onPaint:()=>paints++,call:(action,input)=>{
+  if(action==='ai.fix'){opening.work={...opening.work,revision:opening.work.revision+1,deckJobs:[{id:'r'.repeat(24),kind:'fix',target:'node:added:f',automatic:true,running:false}]};return {id:'r'.repeat(24)};}
+  if(action==='decks.cancel'){opening.work={...opening.work,revision:opening.work.revision+1,deckJobs:[]};return {cancelled:true};}
+ }});
+ const originalPaints=paints,accounts=f.calls.filter(c=>c==='account').length;
+ await f.click('fix-request',undefined,'node:added:f');
+ assert.equal(paints,originalPaints,'request keeps the current workspace DOM');
+ assert.equal(f.calls.filter(c=>c==='account').length,accounts,'request does not reload the account and project shell');
+ await f.click('ai-job-cancel',undefined,'r'.repeat(24));
+ assert.equal(paints,originalPaints,'cancel keeps the current workspace DOM');
+ opening.work.deckJobs=[{id:'e'.repeat(24),kind:'fix',target:'node:added:f',failure:'run-failed'}];
+ await f.click('fix-request',undefined,'node:added:f');
+ assert.equal(paints,originalPaints,'retry also stays in place');
+ assert.deepEqual(f.inputs.filter(c=>c.action==='decks.cancel').map(c=>c.input.request),['r'.repeat(24),'e'.repeat(24)]);
+});

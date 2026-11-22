@@ -413,22 +413,25 @@ test('Canva: each person connects with PKCE, and an archived deck is imported an
   assert.equal(db.data.get('tmgo_private/owner/canvaImports/1111111111111111'),undefined);
 });
 
-test('an AI lists and reads the raw sources (meeting documents, AI work, materials) and gets a map check to follow',async()=>{
-  const {sourceList,sourceMarkdown,checkMarkdown}=await import('../functions/mcp-sources.mjs');
+test('an AI lists and reads the raw sources (meeting documents, AI work, materials) without the retired map check',async()=>{
+  const {sourceList,sourceMarkdown}=await import('../functions/mcp-sources.mjs');
   const p={...project(),openingMeetings:{m1:{id:'m1',question:'문제정의 회의',completedAt:Date.UTC(2026,10,20),document:'### 문제정의\n- 정한 것: 학식 줄'},m2:{id:'m2',completedAt:1}}};
   const records=[{id:'w'.repeat(24),summary:'구현',details:'음성 주문을 붙였다',createdAt:2,agent:'Codex',items:[{type:'new',kind:'feature',text:'말로 주문',status:'adopted',adoptedText:'말로 메뉴 주문'}],artifacts:[{url:'https://example.test/pr/1'}]}];
   const list=sourceList(p,records);assert.deepEqual(list.filter(x=>x.kind!=='팀 자료').map(x=>x.id),['meeting:m1','work:'+'w'.repeat(24)],'a meeting without a document is not a source');
   assert.match(sourceMarkdown(p,records,'meeting:m1'),/# 회의 문서: 문제정의 회의[^]*2026-11-20[^]*정한 것: 학식 줄/);
   assert.match(sourceMarkdown(p,records,'work:'+'w'.repeat(24)),/음성 주문을 붙였다[^]*새 feature: 말로 주문 → adopted \(채택한 글: 말로 메뉴 주문\)[^]*pr\/1/);
   assert.equal(sourceMarkdown(p,records,'meeting:nope'),null);
-  const check=checkMarkdown(p,records);assert.match(check,/## 규칙이 이미 찾은 것/);assert.match(check,/결정을 직접 바꾸지 않는다/);
+  const {submitWork}=await import('../functions/mcp-work.mjs');
+  await assert.rejects(submitWork(fakeDb({[`tmgo_projects/${PID}`]:p}),PID,'member',{summary:'맵 점검',details:'old cached skill'}),/지원이 종료/);
   const token='tmgo_'+'f'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:p,[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:false}});
   let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
   const tool=async(name,args={})=>{await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{});return out;};
   assert.match((await tool('list_sources',{kind:'회의 문서'})).result.content[0].text,/meeting:m1/);
   assert.match((await tool('read_source',{id:'meeting:m1'})).result.content[0].text,/학식 줄/,'a read-only connection can read sources');
   {const r=(await tool('read_source',{id:'meeting:x'})).result;assert.equal(r.isError,true);assert.match(r.content[0].text,/list_sources/);}
-  assert.match((await tool('check_map')).result.content[0].text,/# 맵 점검/);
+  assert.equal((await tool('check_map')).error.code,-32602);
+  await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:2,method:'tools/list',params:{}}},res,db,{});
+  assert.ok(!out.result.tools.some(t=>t.name==='check_map'));
 });
 
 test('준비할 안건: a member marks a topic and prepares it by hand (text or an own file); the meeting reads it as a work record on the topic', async () => {
@@ -745,7 +748,7 @@ test('the runner starts each AI with the job\'s tmgo connection, finds the Antig
   assert.equal(agyCommand('/home/me',path=>path==='/home/me/.gemini/bin/agy'),'/home/me/.gemini/bin/agy');assert.equal(agyCommand('/home/me',()=>false),'agy');
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'mcp__tmgo__submit_research',input:{}}]}})),{action:'조사 결과 올리기',submit:true});
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch',input:{query:'음성 주문 앱'}}]}})),{action:'웹 검색: 음성 주문 앱'});
-  assert.deepEqual(aiEvent('codex',JSON.stringify({type:'item.started',item:{type:'mcp_tool_call',server:'tmgo',tool:'check_map'}})),{action:'맵 점검 기준 읽기'});
+  assert.deepEqual(aiEvent('codex',JSON.stringify({type:'item.started',item:{type:'mcp_tool_call',server:'tmgo',tool:'get_context'}})),{action:'팀 결정 읽기'});
 });
 
 test('the runner keeps its sign-in in ~/.tmgo (this account only) and starts again without asking', async () => {

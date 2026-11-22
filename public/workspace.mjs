@@ -433,7 +433,32 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const runnerOff=()=>{const r=myRunner();return !r||!r.lastUsedAt||Date.now()-r.lastUsedAt>180000;};
   const runnerStart=()=>{const r=myRunner();return `node ~/.tmgo/tmgo-runner.mjs ${r?.runner||'claude'} --background`;};
   const jobFor=(kind,target)=>(opening?.work?.deckJobs||[]).find(j=>j.kind===kind&&j.target===target);
-  function aiJob(kind,target,{ask,action,data=''}){
+  function aiJob(kind,target,options){
+    if(!state.user)return '';
+    return `<div class="ai-job-slot" data-ai-job="${esc(JSON.stringify([kind,target,options]))}" tabindex="-1">${aiJobContent(kind,target,options)}</div>`;
+  }
+  function paintAiJobs(){
+    for(const slot of app.querySelectorAll('[data-ai-job]')){
+      const focused=slot.contains?.(app.ownerDocument?.activeElement);
+      slot.innerHTML=aiJobContent(...JSON.parse(slot.dataset.aiJob));
+      if(focused)slot.focus?.({preventScroll:true});
+    }
+  }
+  async function refreshAiWork(id,version){
+    if(version!==epoch||project?.id!==id)return;
+    const result=await call('projects.get',{projectId:id});
+    if(version!==epoch||project?.id!==id)return;
+    if((result.opening.work?.revision||0)<(opening.work?.revision||0))return;
+    const recordsChanged=JSON.stringify(opening.work?.records||[])!==JSON.stringify(result.opening.work?.records||[]);
+    if(recordsChanged){
+      if(formControllers[0]?.flush&&formControllers[0].dirty())await formControllers[0].flush();
+      if(projectDataController?.flush&&projectDataController.dirty())await projectDataController.flush();
+      if(version!==epoch||project?.id!==id)return;
+    }
+    opening.work=result.opening.work;
+    if(recordsChanged)renderProject();else paintAiJobs();
+  }
+  function aiJobContent(kind,target,{ask,action,data=''}){
     if(!state.user)return '';
     const job=jobFor(kind,target),button=label=>`<button type="button" class="text impl-fix" data-workspace-action="${action}" data-id="${esc(target)}"${data}>${icon('spark')}${t(label)}</button>`;
     if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
@@ -1106,8 +1131,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         recommendations:value=>{if(!valid())return;opening.agendaRecommendations=value;if(projectTab==='sessions'&&planning()&&!busy)renderProject();},
         preparation:values=>{if(!valid())return;opening.collaborations=values;for(const answer of values){const previous=opening.preparations?.find(p=>p.shared&&p.agendaId===answer.agendaId);if(!previous||answer.revision>previous.revision){opening.preparations=[...(opening.preparations||[]).filter(p=>!p.shared||p.agendaId!==answer.agendaId),...sharedEntries(answer)];}if((activeAgenda()?.id||'')===(answer.agendaId||''))formControllers[0]?.receive?.(answer);}const entry=app.querySelector('[data-meeting-entry]');if(entry)entry.outerHTML=renderMeetingEntry();},
         meeting:value=>{if(!valid()||opening.meeting?.id===value.id&&opening.meeting.revision>=value.revision)return;opening.meeting=value;discussionResults?.receive(value);if(value.phase==='active'){opening.phase='active';meetingPreparing=false;}if(projectTab==='sessions'&&!busy&&!meetingSaveTimer&&!meetingEditing&&!formControllers.some(c=>c.dirty?.()||c.composing?.()))renderProject();},
-        activity:value=>{if(!valid())return;clearTimeout(liveRefresh);const changed=()=>value.mapRevision!==(opening.map?.revision||0)||value.sharedRevision!==(opening.sharedRevision||0)||value.planRevision!==undefined&&value.planRevision!==(opening.plan?.revision||0)||value.workRevision!==undefined&&value.workRevision!==(opening.work?.revision||0)||value.prepared!==undefined&&seenPrepared!==undefined&&value.prepared!==seenPrepared||value.scopeRevision!==(opening.requirements?.revision||0)||value.roundId!==(opening.roundId||'')||value.meetingPhase==='completed'&&(opening.meeting?.phase!=='completed'||opening.phase==='active');
-          const update=async()=>{if(!valid()||!changed()){seenPrepared=value.prepared;return;}if(busy||ideaEditor||inlineJudgment||mapEditing||meetingEditing||app.querySelector('.meeting-records')?.contains(document.activeElement)||value.roundId===(opening.roundId||'')&&formControllers.some(c=>c.dirty?.()||c.composing?.())||graphControllers.some(c=>c?.dragging?.())){liveRefresh=setTimeout(update,1000);return;}try{const result=await call('projects.get',{projectId:id});if(!valid())return;if((opening.roundId||null)!==(result.opening.roundId||null)){selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingSelection=null;meetingEditing=null;meetingDrafts={};opening=result.opening;}else for(const k of ['phase','meeting','map','resources','history','sharedMappings','sharedRevision','agendas','agenda','requirements','plan','collaborations','preparations','work','upkeep','decks','prepTopics'])opening[k]=result.opening[k];seenPrepared=value.prepared;renderProject();}catch{}};liveRefresh=setTimeout(update,200);
+        activity:value=>{if(!valid())return;clearTimeout(liveRefresh);const otherChanged=()=>value.mapRevision!==(opening.map?.revision||0)||value.sharedRevision!==(opening.sharedRevision||0)||value.planRevision!==undefined&&value.planRevision!==(opening.plan?.revision||0)||value.prepared!==undefined&&seenPrepared!==undefined&&value.prepared!==seenPrepared||value.scopeRevision!==(opening.requirements?.revision||0)||value.roundId!==(opening.roundId||'')||value.meetingPhase==='completed'&&(opening.meeting?.phase!=='completed'||opening.phase==='active');
+          const changed=()=>otherChanged()||value.workRevision!==undefined&&value.workRevision!==(opening.work?.revision||0);
+          const update=async()=>{if(!valid()||!changed()){seenPrepared=value.prepared;return;}if(busy||ideaEditor||inlineJudgment||mapEditing||meetingEditing||app.querySelector('.meeting-records')?.contains(document.activeElement)||value.roundId===(opening.roundId||'')&&formControllers.some(c=>c.dirty?.()||c.composing?.())||graphControllers.some(c=>c?.dragging?.())){liveRefresh=setTimeout(update,1000);return;}try{const result=await call('projects.get',{projectId:id});if(!valid())return;const jobsOnly=!otherChanged()&&JSON.stringify(opening.work?.records||[])===JSON.stringify(result.opening.work?.records||[])&&app.querySelector('[data-ai-job]')&&result.opening.map?.revision===opening.map?.revision;if((opening.roundId||null)!==(result.opening.roundId||null)){selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingSelection=null;meetingEditing=null;meetingDrafts={};opening=result.opening;}else for(const k of ['phase','meeting','map','resources','history','sharedMappings','sharedRevision','agendas','agenda','requirements','plan','collaborations','preparations','work','upkeep','decks','prepTopics'])opening[k]=result.opening[k];seenPrepared=value.prepared;if(jobsOnly)paintAiJobs();else renderProject();}catch{}};liveRefresh=setTimeout(update,200);
         }});
     }
     liveProject.render({tab:projectTab,meeting:opening.meeting,graphs:graphControllers,preparation:sharedHere()?formControllers[0]:null,outline:projectTab==='outline'?projectDataController:null});
@@ -1835,10 +1861,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-assign'){if(busy)return;const [workId,uid]=button.dataset.id.split('|');busy=true;
       try{await call('work.assign',{projectId:project.id,workId,uid});message(t('담당을 {name}님에게 넘겼어요.',{name:members.find(m=>m.uid===uid)?.name||t('팀원')}),true);}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
-    if(action==='fix-request'){if(busy)return;busy=true;const target=button.dataset.id,at=target.indexOf(':');
+    if(action==='fix-request'){if(busy)return;const version=epoch,id=project.id;busy=true;button.disabled=true;const target=button.dataset.id,at=target.indexOf(':');
       try{const old=(opening.work?.deckJobs||[]).find(j=>j.kind==='fix'&&j.target===target&&j.failure);if(old)await call('decks.cancel',{projectId:project.id,request:old.id});
-        await call('ai.fix',{projectId:project.id,...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});message(t(button.dataset.implement==='true'?'내 AI 실행기에 맡겼어요. 새 브랜치에서 이 결정대로 작업하고 결과를 구현 기록으로 올려요.':'내 AI 실행기에 맡겼어요. 새 브랜치에서 고치고 결과를 구현 기록으로 올려요.'),true);}
-      catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
+        await call('ai.fix',{projectId:project.id,...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});await refreshAiWork(id,version);if(version===epoch)message(t(button.dataset.implement==='true'?'내 AI 실행기에 맡겼어요. 새 브랜치에서 이 결정대로 작업하고 결과를 구현 기록으로 올려요.':'내 AI 실행기에 맡겼어요. 새 브랜치에서 고치고 결과를 구현 기록으로 올려요.'),true);}
+      catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-done'){if(busy)return;busy=true;
       try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.issue?t('구현 끝으로 표시했어요. 남은 이슈로 논의 탭에 구현 이슈 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
@@ -2142,7 +2168,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         if(action==='ai-job-cancel')await call('decks.cancel',{projectId:project.id,request:button.dataset.id});
         else{const kind=button.dataset.kind,target=button.dataset.id,old=jobFor(kind,target);if(old?.failure)await call('decks.cancel',{projectId:project.id,request:old.id});
           await call('ai.job',{projectId:project.id,kind,...(kind==='ingest'?{meetingId:target.slice(8)}:{})});}
-        if(version===epoch)await refresh();
+        if(version===epoch)await refreshAiWork(project.id,version);
       }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
       return;
     }

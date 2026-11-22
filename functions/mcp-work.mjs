@@ -226,6 +226,7 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   const started=input.work_id!=null;
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(started?input.work_id:randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
+  if(['맵점검','mapcheck'].includes(input.summary.replace(/\s/g,'').toLowerCase()))error('failed-precondition','지원이 종료된 점검 요청이에요. 새 구현이나 조사 작업으로 올려 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
   if(input.details!=null&&!str(input.details,20000))error('invalid-argument','details는 20,000자 이내로 적어 주세요.');
   const evidenceOnly=input.evidence_only===true;

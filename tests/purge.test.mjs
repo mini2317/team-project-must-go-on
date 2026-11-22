@@ -14,3 +14,14 @@ test('deleted projects are destroyed with their files, live copy, webhook secret
   assert.ok(!docs.has('tmgo_invites/a')&&docs.has('tmgo_invites/b'),'only the destroyed project\'s invitations go');assert.ok(!docs.has('tmgo_github/old'));
   assert.ok(docs.has('tmgo_projects/recent')&&docs.has('tmgo_projects/live'),'a project deleted 3 days ago and a live one stay');
 });
+
+
+test('retired map-check cleanup targets only the reviewed work, generated node and their events',async()=>{
+ const {cleanupPlan,WORKS}=await import('../scripts/remove-retired-map-checks.mjs');
+ const id='added:e0ab1a4513464e0ae86b3eb9',p={mapNodes:{keep:{content:'실제 구현'},[id]:{work:WORKS[1]}},mapRemovals:{[id]:{content:'잘못된 효과'}},mapLog:[{workId:WORKS[0]},{before:{id}},{type:'keep'}],workRevision:3,mapRevision:4};
+ const works=Object.fromEntries(WORKS.map(id=>[id,{summary:'맵 점검'}]));works.real={summary:'실제 구현'};
+ const plan=cleanupPlan(p,works,{a:{workId:WORKS[0]},b:{type:'keep'}});
+ assert.deepEqual(Object.keys(plan.update.mapNodes),['keep']);assert.deepEqual(plan.update.mapRemovals,{});assert.deepEqual(plan.update.mapLog,[{type:'keep'}]);assert.deepEqual(plan.logs,['a']);assert.ok(!plan.works.includes('real'));assert.equal(plan.update.mapRevision,5);
+ assert.throws(()=>cleanupPlan({...p,mapRemovals:{}},works,{}),/restored/);
+ assert.throws(()=>cleanupPlan(p,{...works,[WORKS[0]]:{summary:'실제 구현'}},{}),/Unexpected/);
+});
