@@ -507,6 +507,29 @@ test('document runs report their stage and start, and the screen says where a ru
   assert.equal(await settledFile(join(dir,'r.pptx'),{every:5,stable:2}),3,'a file that stopped growing counts as done');
 });
 
+test('a run beats with what the AI wrote, goes stale without beats, and says why it stopped', async () => {
+  const {runTimeline,beatText}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+  const {workActivity,failureReason,aiEvent}=await import('../public/tmgo-document-runner.mjs');const {mkdtemp,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');const {tmpdir}=await import('node:os');
+  const dir=await mkdtemp(join(tmpdir(),'beat-'));await writeFile(join(dir,'request.json'),'{}');
+  assert.equal(await workActivity(dir),'아직 쓴 파일 없음','the request the runner put there is not the AI\'s work');
+  await writeFile(join(dir,'make.py'),'x'.repeat(3000));
+  assert.equal(await workActivity(dir),'make.py 3KB');
+  assert.equal(beatText(1000,t,13000),'12초 전 신호');
+  assert.match(beatText(1000,t,1000+3*60000),/3분째 없어요/);
+  const live=runTimeline({automatic:true,seen:true,running:true,stage:'writing',startedAt:1,activity:'make.py 3KB',beatAt:1000},t,101000);
+  assert.match(live,/make\.py 3KB · <span[^>]*>실행기 신호가 1분째 없어요/);assert.match(live,/run-now is-stale/);
+  const failed=runTimeline({automatic:true,seen:true,failure:'run-failed',stage:'writing',failureReason:'11분 안에 끝나지 않아 멈췄어요.'},t);
+  assert.match(failed,/is-failed[^]*11분 안에 끝나지 않아 멈췄어요/);
+  assert.match(runTimeline({automatic:true,seen:false},t),/is-active[^]*켜 둔 실행기가 가져가기를 기다리고 있어요/);
+  assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'text',text:'x'},{type:'tool_use',name:'Write',input:{file_path:'/tmp/d/make.py'}}]}})),{action:'파일 쓰기: make.py'});
+  assert.deepEqual(aiEvent('claude',JSON.stringify({type:'result',result:'고쳤어요'})),{said:'고쳤어요'});
+  assert.deepEqual(aiEvent('codex',JSON.stringify({type:'item.started',item:{type:'command_execution',command:'/bin/zsh -lc ls'}})),{action:'명령 실행: ls'});
+  assert.equal(aiEvent('codex','not json'),null);
+  assert.deepEqual(aiEvent('claude',JSON.stringify({type:'assistant',message:{content:[{type:'tool_use',name:'Bash',input:{command:'ls -la /Users/me/tmp/pptx_build/out'}}]}})),{action:'명령 실행: ls -la out'});
+  assert.equal(failureReason(null,'claude',{timedOut:true,limit:11}),'11분 안에 끝나지 않아 멈췄어요.');
+  assert.match(failureReason(Object.assign(Error('spawn claude ENOENT'),{code:'ENOENT'}),'claude'),/Claude Code 명령을 찾지 못했어요/);
+});
+
 test('a PPTX result with a PDF of itself gets an in-service preview', async () => {
   const {deckResultCards}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
   const html=deckResultCards({a:{title:'중간',by:'u',createdAt:1,file:{path:'p/deck.pptx',name:'중간.pptx',type:'pptx'},previewPdf:'p/deck-preview.pdf',previews:[]},b:{title:'옛',by:'u',createdAt:0,file:{path:'p/old.pptx',name:'옛.pptx',type:'pptx'},previews:[]}},{t,esc:String,icon:()=>''});

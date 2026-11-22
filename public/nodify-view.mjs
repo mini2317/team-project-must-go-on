@@ -288,7 +288,7 @@ function result(s,{t,esc,icon}){
   const asked=all.filter(id=>inAlt(r,id)),openSets=(r.sets||[]).filter(st=>st.kind==='alt'&&st.nodes.some(id=>asked.includes(id)&&!s.decisions?.[id])).length;
   const guide=all.length?`<div class="nodify-guide"><p>${t('확정한 판단만 회의를 마칠 때 맵에 들어가요. 글은 눌러서 고치고, 붙을 위 판단을 바꿀 수 있어요.')}${asked.length?` ${t('대안 묶음은 할 것을 확정해요. 여러 개도 돼요.')}${openSets?` ${t('아직 다 고르지 않은 묶음 {n}개.',{n:openSets})}`:''}`:''}</p><span>${t('{count} / {total}개 확정',{count:picked,total:all.length})}</span></div>`:'';
   const mine=s.run.pending&&s.run.engine==='mine';
-  const status=mine?`<div class="nodify-progress is-mine" role="status">${runTimeline({automatic:true,...s.run.job},t,Date.now(),{writing:MINE_STEPS.writing,uploading:MINE_STEPS.uploading,reading:MINE_STEPS.reading})}<p>${t(s.run.job?.seen||s.run.job?.running?'내 AI가 회의록을 정리하고 있어요. 끝나면 찾은 판단이 여기에 나와요.':'켜 둔 실행기가 요청을 가져가기를 기다리고 있어요.')}</p></div>`
+  const status=mine?`<div class="nodify-progress is-mine" role="status">${runTimeline({automatic:true,...s.run.job},t,Date.now(),{writing:MINE_STEPS.writing,uploading:MINE_STEPS.uploading,reading:MINE_STEPS.reading})}${s.run.job?.running?`<p>${t('내 AI가 회의록을 정리하고 있어요. 끝나면 찾은 판단이 여기에 나와요.')}</p>`:''}</div>`
     :s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`:'';
   return head+guide+status+(nodes.length?`<ol class="found-list" aria-label="${esc(t('찾은 판단'))}">${nodes.map(row).join('')}</ol>`:s.run.pending?'':`<p class="nodify-follow-empty">${t('이 기록에서 찾은 판단이 없어요.')}</p>`)
     +(noProblem?`<p class="found-gap">${icon(NODE_TYPES.nodes.problem?.icon||'info')} ${t('해결할 문제가 아직 없어요. 회의를 마치면 맵에 빈 자리로 남아요.')}</p>`:'');

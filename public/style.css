@@ -3570,7 +3570,11 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .idea-judgment-text .writing-handles{left:2px}
 /* 문서 실행 타임라인 (2026-11-22): 작업 목록처럼 단계마다 완료·진행·대기를 보인다. */
 .run-timeline{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
-.run-timeline li{display:flex;align-items:center;gap:9px;font-size:14px;color:#8a94a6}
+.run-timeline li{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:20px;color:#8a94a6}
+.run-timeline li>span{margin-top:2px}
+.run-now{margin:2px 0 0;font-size:13px;font-weight:400;line-height:1.5;color:#5f6b80}
+.run-now.is-failed{color:#b42318}
+.run-now.is-stale{color:#b54708}
 .run-timeline li>span{width:16px;height:16px;border-radius:50%;border:1.5px solid #c5ccd8;flex:none;position:relative}
 .run-timeline li.is-done{color:#35415a}.run-timeline li.is-done>span{background:#1d7a4d;border-color:#1d7a4d}
 .run-timeline li.is-done>span::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -3597,6 +3601,8 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .deck-brief input:not([type=checkbox]),.deck-brief select,.deck-brief textarea{font-size:15px;border-radius:7px}
 .ppt-request-actions{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
 .ppt-request-actions .ai-request-status{flex:1}
+.ai-request-status.is-automatic{align-items:flex-start;justify-content:space-between;flex-wrap:nowrap}
+.ai-request-status.is-automatic .run-timeline{margin:0}
 .deck-results-link{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;color:#35415a}
 .deck-results-link .icon{width:16px;height:16px;color:#5f6b80}.deck-results-link button{margin-left:auto}
 /* 미리보기는 넓게: 슬라이드 한 장이 화면에 맞게 보이도록 (2026-11-22, user: "미리보기가 처참해"). */
@@ -3625,7 +3631,6 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .found-gap{margin:10px 0 0;font-size:13px;color:#5f6b80;display:flex;gap:6px;align-items:center}
 .nodify-progress.is-mine{display:block;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}
 .nodify-progress.is-mine p{margin:0;font-size:13px;color:#5f6b80}
-.run-detail{margin:0 0 8px;font-size:12px;color:#5f6b80;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
 .impl-fix{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .impl-fix-job{margin:6px 0 0 24px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 @media(max-width:700px){.found-row{grid-template-columns:minmax(0,1fr)}.found-decide{justify-content:flex-end}}
