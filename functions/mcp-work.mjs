@@ -14,7 +14,7 @@ import {topics,basisInput,staleBasis,version} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
-import {runnerConnection,execution} from './ai-jobs.mjs';
+import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
@@ -30,6 +30,9 @@ export function setupManifest(project){
   const setup=teamSetup(project),packages=(project.aiTeamPackages||[]).filter(id=>known(id)).sort().map(id=>{const p=known(id);return p.custom?{id:p.id,category:p.category,name:p.name,purpose:p.purpose,description:p.description,repo:p.repo,ref:p.ref,url:p.url,custom:true,...(p.path?{path:p.path}:{})}:p;});
   return {version:hash(JSON.stringify({setup,packages})).slice(0,16),setup,packages};
 }
+// 맡긴 일에도 팀 스킬 (2026-11-23, user: "스킬도 적용되게 해"): the skills and plugins the team picked, at the commit they were pinned to,
+// for the runner to put in the job's folder (public/tmgo-document-runner.mjs placeSkills). Harnesses are tools, not instructions.
+export const teamSkills=project=>setupManifest(project).packages.filter(p=>['skill','plugins'].includes(p.category)).map(({id,name,repo,ref,path})=>({id,name,repo,ref,...(path?{path}:{})}));
 export function setupUpdate(project,own,id){
   const manifest=setupManifest(project),applied=own?.aiSetupApplied?.[id],requested=own?.aiSetupRequests?.[id];
   const chosen=manifest.packages.map(p=>p.id),before=applied?.refs||{};
@@ -446,6 +449,14 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
         if(!canSend(project,uid,own,ref.id))error('failed-precondition','이 프로젝트에 작업을 올릴 수 있는 AI를 연결해 주세요.');
         const {version}=setupManifest(project);
         tx.set(ownRef,{aiSetupRequests:{[ref.id]:version}},{merge:true});
+        // The runner applies it without a word from the person (ai-jobs.mjs AGENT_KINDS setup); one waiting setup per person.
+        // A setup that failed before is replaced by the new one.
+        const route=runnerConnection(project,ref.id,uid,own),mine=r=>r.uid===uid&&r.kind==='setup';
+        const kept=Object.fromEntries(Object.entries(project.deckRequests||{}).filter(([,r])=>!(mine(r)&&r.failure)));
+        if(route&&!Object.values(kept).some(mine)){
+          if(Object.keys(kept).length!==Object.keys(project.deckRequests||{}).length)tx.update(ref,{deckRequests:kept});
+          queueJob(tx,ref,{...project,deckRequests:kept},{uid,kind:'setup',title:'팀 AI 설정 적용',target:'setup:'+version,recipient:route.id,runner:route.runner});
+        }
         return {setupUpdate:setupUpdate(project,{...own,aiSetupRequests:{[ref.id]:version}},ref.id)};
       }
       if(action==='mcp.access'){

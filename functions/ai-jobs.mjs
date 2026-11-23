@@ -29,7 +29,10 @@ export function executionInput(input,provider){
 // tmgo server on its own connection and the prompt below; the AI works with the same tools as the plugin (list_research,
 // read_source, submit_research, submit_work), and what it submits is counted on the job (agentResult). 맵 점검 was taken out
 // of the service (2026-11-22, user: "맵 점검같은 기능은 만들라고 한 적이 없는데", "맵 점검 빼기").
-export const AGENT_KINDS=['research','ingest'];
+// 팀 AI 설정 적용 (2026-11-23, user: "한 마디도 안 해도 적용되게 해라"): pressing 적용하기 also puts a setup job on the person's
+// runner; a runner started in the team's repository applies it there by itself (public/tmgo-document-runner.mjs setupTask) and
+// counts complete_setup_update as the job's result. No prompt: the AI is not asked.
+export const AGENT_KINDS=['research','ingest','setup'];
 // What an old runner can do: documents only. A runner says which kinds it takes when it lists requests.
 export const RUNNER_KINDS=['ppt','report','record','fix',...AGENT_KINDS];
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;

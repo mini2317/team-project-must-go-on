@@ -5,7 +5,7 @@
 import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
 import {contextMarkdown,contextBundle,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
-import {documentRun,startWork,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,deckRequests,setupManifest,completeSetupUpdate,workAction} from './mcp-work.mjs';
+import {documentRun,startWork,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,teamSkills,deckRequests,setupManifest,completeSetupUpdate,workAction} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
@@ -91,10 +91,12 @@ async function markUsed(db,tok,tokenRef,h){
   });
 }
 
-// What a runner takes: the kinds it names; code fixes only in the projects whose repository it was started in (fix_projects).
+// What a runner takes: the kinds it names; work in a repository (code fixes sent before, team setup) only in the projects whose
+// repository it was started in (fix_projects).
+const IN_REPO=['fix','setup'];
 function runnerKinds(kinds,a,token){
-  if(!kinds||!token.follow||!kinds.includes('fix'))return kinds;
-  return Array.isArray(a.fix_projects)&&a.fix_projects.includes(token.projectId)?kinds:kinds.filter(k=>k!=='fix');
+  if(!kinds||!token.follow||!kinds.some(k=>IN_REPO.includes(k)))return kinds;
+  return Array.isArray(a.fix_projects)&&a.fix_projects.includes(token.projectId)?kinds:kinds.filter(k=>!IN_REPO.includes(k));
 }
 // The project with the oldest job waiting for this runner among the person's projects (their AI access on).
 async function runnerProject(db,token,a,own){
@@ -169,6 +171,7 @@ export async function mcpCall(msg,ctx){
         }
         if(p.name==='complete_setup_update'){
           const result=await completeSetupUpdate(db,token.projectId,token.uid,a.version);
+          if(token.runner)await agentResult(db,token,'setup:'+a.version);
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify(result));
         }
@@ -181,10 +184,11 @@ export async function mcpCall(msg,ctx){
           const full=await Promise.all(requests.map(async r=>{
             // A record to organize: the (masked) record text and the map it hangs on.
             // The AI's instructions for the other requests, and the project the runner pins for the job.
-            if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id])};
+            const skills=token.runner&&r.kind!=='setup'?teamSkills(pr):[];
+            if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id]),...(skills.length?{skills}:{})};
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
-            const b=r.brief;if(!b)return r;
-            const out={...r,brief:{...b}},links=[];
+            const b=r.brief;if(!b)return skills.length?{...r,skills}:r;
+            const out={...r,brief:{...b},...(skills.length?{skills}:{})},links=[];
             if(b.template){const d=(await files.doc(fileKey(b.template.path)).get()).data();if(d?.markdown)out.brief.template={...b.template,markdown:d.markdown.slice(0,12000),cut:!!d.cut||d.markdown.length>12000};}
             for(const f of [...(b.template?[{role:'template',...b.template}]:[]),...(b.references||[]).filter(x=>x.path).map(x=>({role:'reference',...x}))]){
               const l=fileLink(token.projectId,token.uid,f.path);await db.doc(l.doc).set(l.data);

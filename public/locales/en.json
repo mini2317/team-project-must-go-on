@@ -3105,5 +3105,11 @@
   "{ai}에 보냈어요.": "Sent to {ai}.",
   "{ai}에 보냈어요": "Sent to {ai}",
   "{ai}가 맡았어요": "{ai} took it",
-  "AI에게 덧붙일 말 (선택)": "Note to the AI (optional)"
+  "AI에게 덧붙일 말 (선택)": "Note to the AI (optional)",
+  "적용하지 못했어요": "Could not apply",
+  "내 AI 연결이 저장소에 적용하는 중": "My AI connection is applying it to the repository",
+  "적용을 시작하지 못했어요": "Could not start applying",
+  "내 AI 연결이 적용하기를 기다리는 중": "Waiting for my AI connection to apply it",
+  "팀 저장소에서 설정을 적용하고 있어요.": "Applying the settings in the team repository.",
+  "팀 저장소 폴더에서 켠 내 AI 연결이 가져가 적용해요. 저장소 폴더에서 연결을 켠 적이 없으면 한 번 켜 주세요.": "The AI connection started in the team repository folder picks this up and applies it. If you have never started it there, start it there once."
 }
