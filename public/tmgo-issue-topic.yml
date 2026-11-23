@@ -1,4 +1,4 @@
-# 팀플은 계속되어야 한다: '결정 필요' 라벨이 붙은 이슈를 팀의 AI 작업 탭에 제안으로 올린다(D296).
+# 팀플은 계속되어야 한다: '결정 필요' 라벨이 붙은 이슈를 팀플에 판단 제안으로 남긴다(D296).
 # 팀이 서비스에서 채택, 다음 회의로, 빼기 중에 고른다. 이슈에는 이 저장소의 GITHUB_TOKEN으로 안내 댓글만 단다.
 # 필요한 것: 저장소 비밀값 TMGO_WORK_TOKEN(서비스 AI 작업 탭에서 '작업 올리기 허용'으로 만든 토큰), 이슈 라벨 '결정 필요'.
 name: tmgo 결정 필요 이슈
@@ -12,7 +12,7 @@ jobs:
     if: github.event.label.name == '결정 필요'
     runs-on: ubuntu-latest
     steps:
-      - name: AI 작업 탭에 올리기
+      - name: 판단 제안 남기기
         env:
           TMGO_TOKEN: ${{ secrets.TMGO_WORK_TOKEN }}
           TMGO_MCP: https://team-project-must-go-on.web.app/mcp
@@ -27,7 +27,7 @@ jobs:
           const r=await fetch(process.env.TMGO_MCP,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${process.env.TMGO_TOKEN}`},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:args}})}).then(x=>x.json()).catch(e=>({error:{message:e.message}}));
           const text=r.result?.content?.[0]?.text||r.error?.message||'응답 없음';
           if(!r.result||r.result.isError){console.log(`::warning title=결정 필요::올리지 못했어요: ${text}`);say(`팀 결정으로 올리지 못했어요: ${text}`);}
-          say(`이 이슈를 팀의 AI 작업 탭에 제안으로 올렸어요${ids.length?` (다룬 결정 ${ids.length}개)`:''}. 팀이 서비스에서 채택하거나 다음 회의로 넘겨요.`);
+          say(`이 이슈를 팀플에 판단 제안으로 남겼어요${ids.length?` (다룬 결정 ${ids.length}개)`:''}. 제안을 보낸 사람이 논의 탭에서 확인한 뒤 팀에 올려요.`);
           SCRIPT
       - name: 이슈에 안내
         if: hashFiles('comment.md') != ''

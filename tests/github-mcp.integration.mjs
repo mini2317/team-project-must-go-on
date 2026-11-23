@@ -54,7 +54,7 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.match(table,/주문이 오래 걸린다 \| 병합 확인/);assert.match(table,/아직 논의 중: 절반이 맞는 목표인가\?/);assert.match(table,/사라진:id.*지금 맵에 없는 결정/);
   assert.match(log,/::warning title=팀 결정::.*아직 논의 중/);assert.match(log,/::warning title=팀 결정::사라진:id/);
   // 팀 규칙 동기화 (D295): an adopted 규칙 lands in AGENTS.md's tmgo:rules block; a second run changes nothing.
-  const sub={workId:(await rpc(token,'tools/call',{name:'submit_work',arguments:{summary:'규칙 제안',agent:'Copilot',new_judgments:[{kind:'규칙',text:'커밋 메시지는 한국어로 쓴다'}]}})).content[0].text.match(/작업 ([a-f\d]+)/)[1]};
+  const sub={workId:(await rpc(token,'tools/call',{name:'submit_work',arguments:{summary:'규칙 제안',agent:'Copilot',new_judgments:[{kind:'규칙',text:'커밋 메시지는 한국어로 쓴다'}]}})).content[0].text.match(/맥락 기록을 받았어요\(([a-f\d]+)\)/)[1]};
   await call(member,'work.forward',{projectId:id,workId:sub.workId,index:0});// 담당자 먼저: the member whose AI sent it passes it on
   await call(owner,'work.decide',{projectId:id,workId:sub.workId,index:0,choice:'adopt'});
   const sync=readFileSync(new URL('../public/tmgo-rules-sync.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
@@ -67,7 +67,7 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   const issueYml=readFileSync(new URL('../public/tmgo-issue-topic.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
   const work=mkdtempSync(tmpdir()+'/tmgo-issue-');writeFileSync(work+'/event.json',JSON.stringify({issue:{number:31,title:'음성 인식이 시끄러운 매장에서 안 된다',html_url:'https://github.com/team/app/issues/31',body:`결정: [${decision}]`}}));
   execFileSync('node',['--input-type=module'],{cwd:work,input:issueYml,env:{...process.env,GITHUB_EVENT_PATH:work+'/event.json',TMGO_TOKEN:token,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});
-  assert.match(readFileSync(work+'/comment.md','utf8'),/AI 작업 탭에 제안으로 올렸어요 \(다룬 결정 1개\)/);
+  assert.match(readFileSync(work+'/comment.md','utf8'),/팀플에 판단 제안으로 남겼어요 \(다룬 결정 1개\)/);
   const rec=(await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.agent==='GitHub 이슈');
   assert.equal(rec.summary,'이슈 #31: 음성 인식이 시끄러운 매장에서 안 된다');assert.equal(rec.items[0].relation,'questions');assert.equal(rec.items[0].status,'open');
   // Validate the existing topic handoff against Firebase using two independently authenticated connections.

@@ -3,17 +3,10 @@ import {NODE_TYPES,nodeTitle} from '../functions/project-types.mjs';
 
 // The idea tab's two working views (2026-11-21, user: "타당성은 표처럼 있고 뭐가 맞는지 체크체크로 확인하는 것이고 구현은 트리같은
 // 뷰가 되어야", "AI가 올린 건 논의 탭으로"): 타당성 is a checklist table of the team's judgments, 구현 is a tree from each 해결법
-// to what it is built from and the work on each, with who is on it and whether they said it is finished (구현 끝). Neither
+// to the features, mechanisms, technology and constraints the team has chosen. Neither
 // view lists AI proposals for the team any more: those wait in the 논의 tab.
 const role=n=>n?.span?.label||n?.role;
 const content=n=>typeof n?.content==='string'&&n.content.trim()&&!n.temporary&&!n.removed&&!['memo','question','draft','future-discussion'].includes(n.kind);
-const recordsOf=opening=>(opening.work?.records||[]).filter(r=>!r.human&&!r.research);
-const githubRef=(url,type)=>{
-  const match=String(url||'').match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)(?:[/?#]|$)/i);
-  if(match?.[2].toLowerCase()!==type)return null;
-  return {url:`https://github.com/${match[1]}/${type}/${match[3]}`,label:`${match[1]} #${match[3]}`};
-};
-const webUrl=url=>typeof url==='string'&&/^https?:\/\//i.test(url)&&URL.canParse(url);
 const title=n=>nodeTitle(n.content)||n.label;
 export const kindLabel=r=>NODE_TYPES.nodes[r]?.label||'판단';
 const openTalks=(map,id)=>[...Object.values(map?.rebuttals||{}).filter(q=>q.outcome==='discuss'&&q.nodeId===id),...Object.values(map?.questions||{}).filter(q=>q.status==='open'&&(q.nodeId||q.targetId)===id),
@@ -31,7 +24,6 @@ export function statusMark(state){
   return `<svg class="status-mark is-${state}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${body}</svg>`;
 }
 const kindChip=(r,icon)=>`<span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span>`;
-const avatar=(m,esc)=>`<span class="idea-avatar" style="--peer:${esc(m.color||'#5f6b7f')}" title="${esc(m.name)}">${esc([...(m.name||'?')][0]||'?')}</span>`;
 
 // ── 타당성: a checklist table ────────────────────────────────────────────────────────────────────────────────────────────
 // Sources a judgment rests on, each for or against it (D195: 뒷받침 / 반박·한계).
@@ -80,95 +72,29 @@ export function renderValidityTable(graph,opening,filter,ui){
       `<div class="idea-context-empty${counts.all?' idea-panel':''}"><p>${esc(t(counts.all?'이 상태의 판단이 없어요.':'아직 팀이 기록한 타당성 판단이 없어요.'))}</p>${counts.all?'':`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의에서 시작하기'))} ${icon('next')}</button>`}</div>`}</section>`;
 }
 
-// ── 구현: a tree ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-// 해결법 → what it is built from (기능, 처리 방식, 기술 …) → the work on each. A work is 진행 중 until its 담당자 (the person who
-// sent it) marks it 구현 끝; a merged pull request shows as 병합 확인 but does not finish the work by itself.
-export function implementationTree(graph,opening){
-  const kept=graph.nodes.filter(content),nodes=new Map(kept.map(n=>[n.id,n])),map=opening.map||{},own=owners({...graph,nodes:kept});
-  const marks=Object.entries(map.implemented||{}).flatMap(([id,list])=>(list||[]).map(mark=>({id,mark})));
-  const merged=new Set(marks.filter(({mark})=>mark.merged&&mark.url).map(({mark})=>githubRef(mark.url,'pull')?.url||mark.url));
-  const works=[],byNode=new Map(),attach=(id,w)=>{if(!nodes.has(id))return;const list=byNode.get(id)||byNode.set(id,[]).get(id);if(!list.includes(w))list.push(w);w.nodes.add(id);};
-  for(const r of recordsOf(opening)){
-    const items=(r.items||[]).map((item,index)=>({item,index})).filter(({item})=>item.type!=='audience');
-    const pull=(r.artifacts||[]).flatMap(a=>{const ref=githubRef(a.url,'pull');return ref?[{...ref,merged:merged.has(ref.url)}]:[];});
-    const w={record:r,by:r.assignee||r.by||null,done:r.done||null,pull,issues:(r.artifacts||[]).map(a=>githubRef(a.url,'issues')).filter(Boolean),
-      links:(r.artifacts||[]).filter(a=>webUrl(a.url)&&!githubRef(a.url,'issues')&&!githubRef(a.url,'pull')),nodes:new Set(),
-      recorded:items.filter(({item})=>item.status==='recorded'&&!item.declared),team:items.filter(({item})=>item.status==='open').length,merged:pull.length>0&&pull.every(p=>p.merged)};
-    w.state=w.done?'done':w.merged?'merged':'progress';
-    // A work sits under what it built: what it said it implemented, what the team adopted from it, and a decision the worker
-    // refined in their own record (Codex reported its work that way, 2026-11-21).
-    for(const {item} of items)if(item.relation==='implements'||item.status==='adopted'||item.type==='claim'&&item.status==='recorded')attach(item.adoptedNode||item.decision,w);
-    for(const {id,mark} of marks)if(mark.workId===r.id)attach(id,w);
-    works.push(w);
-  }
-  // A merged pull request the GitHub hook marked on a node with no work record behind it.
-  const seen=new Set(works.flatMap(w=>w.pull.map(p=>p.url)));
-  for(const {id,mark} of marks){const pr=githubRef(mark.url,'pull');if(mark.workId&&works.some(w=>w.record.id===mark.workId)||!pr||seen.has(pr.url)||!nodes.has(id))continue;seen.add(pr.url);
-    const w={record:{id:pr.url,summary:mark.summary||pr.label},by:null,done:null,pull:[{...pr,merged:!!mark.merged}],issues:[],links:[],nodes:new Set(),recorded:[],team:0,merged:!!mark.merged,hook:true};
-    w.state=w.merged?'merged':'progress';attach(id,w);works.push(w);}
-  const stateOf=id=>{const ws=byNode.get(id)||[];return !ws.length?'todo':ws.some(w=>w.state==='progress')?'progress':ws.some(w=>w.state==='done')?'done':'merged';};
-  const sort=(a,b)=>IMPLEMENTATION_ROLES.indexOf(role(a))-IMPLEMENTATION_ROLES.indexOf(role(b))||(a.createdAt||0)-(b.createdAt||0);
-  const impl=kept.filter(n=>IMPLEMENTATION_ROLES.includes(role(n))&&!n.rejectedPreview),implIds=new Set(impl.map(n=>n.id));
-  // A tree, not a list: a 처리 방식 sits under the 기능 it serves, a 기술 under its 처리 방식 (the map's own links, same 해결법).
-  const parent=new Map();
-  for(const e of graph.edges)if(!e.memo&&!e.alt&&!e.extra&&!e.future&&implIds.has(e.from)&&implIds.has(e.to)&&!parent.has(e.to)&&own.get(e.from)===own.get(e.to))parent.set(e.to,e.from);
+// Implementation is the team's design context. Work records never create nodes or completion states here.
+const CONTEXT_ROLES=[...IMPLEMENTATION_ROLES,'rule','feasibility','verification'];
+export function implementationTree(graph){
+  const kept=graph.nodes.filter(n=>content(n)&&!n.rejectedPreview&&!['rejected','alternative'].includes(n.decision?.status)),own=owners({...graph,nodes:kept});
+  const impl=kept.filter(n=>CONTEXT_ROLES.includes(role(n))),ids=new Set(impl.map(n=>n.id)),parent=new Map();
+  for(const e of graph.edges)if(!e.memo&&!e.alt&&!e.extra&&!e.future&&ids.has(e.from)&&ids.has(e.to)&&!parent.has(e.to)&&own.get(e.from)===own.get(e.to))parent.set(e.to,e.from);
   for(const [child] of [...parent]){const seen=new Set([child]);for(let x=parent.get(child);x;x=parent.get(x)){if(seen.has(x)){parent.delete(child);break;}seen.add(x);}}
-  const item=n=>({node:n,state:stateOf(n.id),works:byNode.get(n.id)||[],children:impl.filter(c=>parent.get(c.id)===n.id).sort(sort).map(item)});
-  const heads=kept.filter(n=>role(n)==='solution'&&!n.rejectedPreview&&own.get(n.id)===n.id);
-  const top=n=>!parent.has(n.id);
-  const solutions=heads.map(s=>({node:s,items:impl.filter(n=>own.get(n.id)===s.id&&top(n)).sort(sort).map(item)}));
-  const loose=impl.filter(n=>!heads.some(s=>own.get(n.id)===s.id)&&top(n)).sort(sort).map(item);
-  const detached=works.filter(w=>![...w.nodes].some(id=>implIds.has(id)));
-  const counted=works.filter(w=>!w.hook||w.nodes.size);
-  return {solutions,loose,detached,works,
-    counts:{all:impl.length+detached.length,progress:counted.filter(w=>w.state==='progress').length,done:counted.filter(w=>w.state!=='progress').length,todo:impl.filter(n=>stateOf(n.id)==='todo').length}};
+  const sort=(a,b)=>CONTEXT_ROLES.indexOf(role(a))-CONTEXT_ROLES.indexOf(role(b))||(a.createdAt||0)-(b.createdAt||0);
+  const item=n=>({node:n,children:impl.filter(c=>parent.get(c.id)===n.id).sort(sort).map(item)});
+  const heads=kept.filter(n=>role(n)==='solution'&&own.get(n.id)===n.id),top=n=>!parent.has(n.id);
+  return {solutions:heads.map(n=>({node:n,items:impl.filter(c=>own.get(c.id)===n.id&&top(c)).sort(sort).map(item)})),
+    loose:impl.filter(n=>!heads.some(s=>own.get(n.id)===s.id)&&top(n)).sort(sort).map(item)};
 }
-const STATE_LABEL={todo:'작업 전',progress:'진행 중',done:'구현 끝',merged:'병합 확인'};
-
-export function renderImplementationTree(graph,opening,ui,filter='all'){
-  const {t,esc,icon,nodeButton}=ui,{solutions,loose,detached,counts}=implementationTree(graph,opening);
-  const member=uid=>ui.member?.(uid)||{name:t('팀원'),color:'#5f6b7f'};
-  const link=(url,label,symbol)=>webUrl(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${symbol?icon(symbol):''}<span>${esc(label)}</span></a>`:'';
-  const workPasses=w=>filter==='all'||filter==='progress'&&w.state==='progress'||filter==='done'&&w.state!=='progress';
-  const passesSelf=i=>filter==='all'||(filter==='todo'?i.state==='todo':i.works.some(workPasses));
-  const itemPasses=i=>passesSelf(i)||i.children.some(itemPasses);
-  const flat=items=>items.flatMap(i=>[i,...flat(i.children)]);
-  const state=s=>`<span class="impl-state is-${s}">${statusMark(s)}${esc(t(STATE_LABEL[s]))}</span>`;
-  const workRow=w=>{
-    const r=w.record,who=w.by?member(w.by):null,mine=!w.hook&&(!r.startedAt||!!r.submittedAt)&&!!ui.canMark?.(r),checkOpen=w.done&&[...Object.values(opening.map?.rebuttals||{}).filter(x=>x.outcome==='discuss'),...Object.values(opening.map?.checks||{}).filter(x=>x.outcome==='open')].some(x=>x.work===r.id);
-    const issues=w.recorded.filter(({item})=>item.kind==='issue').length;
-    const mark=mine?w.done?`<button type="button" class="text impl-undo" data-workspace-action="work-done" data-id="${esc(r.id)}" data-done="false">${esc(t('구현 끝 취소'))}</button>`:
-      `<button type="button" class="impl-done-button" data-workspace-action="work-done" data-id="${esc(r.id)}" data-done="true">${icon('check')}<span>${esc(t('구현 끝'))}</span></button>`:'';
-    const recorded=w.recorded.length?`<details class="impl-records"><summary>${icon('file')}${esc(t('구현 기록 {n}',{n:w.recorded.length}))}</summary><ul>${w.recorded.map(({item,index})=>`<li>${kindChip(item.kind||'feature',icon)}<p>${esc(item.text)}</p>${item.kind==='issue'&&ui.fix?ui.fix(`work:${r.id}|${index}`):''}${mine?`<span class="impl-record-actions"><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${r.id}|${index}|adopt`)}">${icon('plus')}${esc(t('맵에 넣기'))}</button><button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${r.id}|${index}|exclude`)}">${esc(t('빼기'))}</button></span>`:''}</li>`).join('')}</ul></details>`:'';
-    // 담당 바꾸기: whoever may hand the work on opens the name as a menu of the project's members.
-    const team=!w.hook&&ui.canAssign?.(r)?(ui.members?.()||[]):[];
-    const owner=!who?`<span class="impl-owner is-hook">${icon('github')}<span>GitHub</span></span>`:team.length>1?`<details class="impl-owner impl-assign"><summary title="${esc(t('담당 바꾸기'))}">${avatar(who,esc)}<span>${esc(who.name)}</span><svg class="impl-caret" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></summary>
-        <div class="impl-assign-menu" role="menu"><small>${esc(t('담당 바꾸기'))}</small>${team.map(m=>`<button type="button" role="menuitemradio" aria-checked="${m.uid===w.by}" data-workspace-action="work-assign" data-id="${esc(`${r.id}|${m.uid}`)}">${avatar(m,esc)}<span>${esc(m.name)}</span>${m.uid===w.by?icon('check'):''}</button>`).join('')}</div></details>`:
-      `<span class="impl-owner" title="${esc(t('담당'))}">${avatar(who,esc)}<span>${esc(who.name)}</span></span>`;
-    return `<li class="impl-work is-${w.state}"><div class="impl-work-head">${owner}
-        <strong class="impl-work-title">${esc(r.summary||t('작업'))}</strong>${state(w.state)}${mark}</div>
-      ${r.startedAt?`${r.plan?`<p class="impl-note">${icon('file')}<span>${esc(r.plan)}</span></p>`:''}${(r.items||[]).filter(it=>it.declared&&it.relation==='implements').map(it=>`<p class="impl-note${it.outcome==='differs'?' is-issue':''}">${it.outcome==='as_decided'?statusMark('done'):icon(it.outcome==='differs'?'warning':'clock')}<span>${esc(nodeTitle(it.decisionText||graph.nodes.find(n=>n.id===it.decision)?.content||it.decision))} — ${esc(t(it.outcome==='as_decided'?'결정대로 완료':it.outcome==='differs'?'결정과 달라짐':'작업 중'))}${it.text?` · ${esc(it.text)}`:''}</span></p>`).join('')}`:''}
-      ${w.pull.length||w.issues.length||w.links.length?`<p class="impl-links">${w.pull.map(p=>link(p.url,p.label,p.merged?'git-merge':'git-pull-request')).join('')}${w.issues.map(i=>link(i.url,i.label,'git-issue')).join('')}${w.links.map(a=>link(a.url,a.title||t('작업 링크'),'link')).join('')}</p>`:''}
-      ${r.stale?.length?`<p class="impl-note is-issue">${icon('warning')}<span>${esc(t('이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요. 다시 확인해요.'))}</span></p>`:''}
-      ${w.done?`<p class="impl-note is-done">${statusMark('done')}<span>${esc(t('{name}님이 구현 끝을 표시했어요.',{name:member(w.done.by).name}))}</span>${checkOpen?`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('구현 이슈 논의 보기'))}${icon('next')}</button>`:''}</p>`:''}
-      ${issues&&!w.done?`<p class="impl-note is-issue">${icon('warning')}<span>${esc(t('개발 중 이슈 {n}개: 구현 끝을 누르면 팀 논의로 올라가요.',{n:issues}))}</span></p>`:''}
-      ${w.team?`<p class="impl-note is-team">${icon('session')}<span>${esc(t('팀이 정할 것 {n}개는 논의 탭에 있어요.',{n:w.team}))}</span><button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의로 가기'))}${icon('next')}</button></p>`:''}
-      ${recorded}</li>`;
-  };
-  const people=ws=>{const ids=[...new Set(ws.map(w=>w.by).filter(Boolean))];return ids.length?`<span class="impl-avatars" aria-label="${esc(t('담당'))}">${ids.slice(0,4).map(id=>avatar(member(id),esc)).join('')}</span>`:'';};
-  // A work that built a 기능 and its 화면 too shows once, under the 기능; the 화면 keeps its state and who is on it.
-  const itemRow=(i,above=new Set())=>{const ws=i.works.filter(w=>workPasses(w)&&!above.has(w)),r=role(i.node),kids=i.children.filter(itemPasses),seen=new Set([...above,...i.works]);
-    return `<li class="impl-node is-${i.state}${passesSelf(i)?'':' is-context'}"><div class="impl-node-head">${statusMark(i.state)}${kindChip(r,icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(r)))}</small>${nodeButton(i.node,title(i.node))}</span>${people(i.works)}</div>${['issue','feature'].includes(r)&&ui.fix?ui.fix('node:'+i.node.id,r):''}
-      ${ws.length?`<ul class="impl-works">${ws.map(workRow).join('')}</ul>`:''}${kids.length?`<ul class="impl-branches">${kids.map(k=>itemRow(k,seen)).join('')}</ul>`:''}</li>`;};
-  const branch=(heading,items)=>{const shown=items.filter(itemPasses);if(!shown.length)return '';
-    const every=flat(items),done=every.filter(i=>i.state==='done'||i.state==='merged').length;
-    return `<li class="impl-root"><header>${heading}<small class="impl-root-count">${esc(t('{done}/{all} 구현 끝',{done,all:every.length}))}</small></header><ul class="impl-branches">${shown.map(i=>itemRow(i)).join('')}</ul></li>`;};
-  const free=filter==='todo'?[]:detached.filter(workPasses);
-  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}<h3>${nodeButton(s.node,title(s.node))}</h3>`,s.items)),
-    branch(`${kindChip('feature',icon)}<h3>${esc(t('해결법이 정해지지 않은 구현 판단'))}</h3>`,loose),
-    free.length?`<li class="impl-root is-detached"><header><span class="neighbor-symbol idea-kind" aria-hidden="true">${icon('file')}</span><h3>${esc(t('그 밖의 작업'))}</h3></header><ul class="impl-works is-root">${free.map(workRow).join('')}</ul></li>`:''].filter(Boolean);
-  const segment=(key,label,s)=>`<button type="button" aria-pressed="${filter===key}" data-workspace-action="implementation-filter" data-id="${key}">${s?statusMark(s):icon('branch')}<span>${esc(t(label))}</span><span class="idea-count">${counts[key]}</span></button>`;
-  return `<section class="idea-implementation"><header class="idea-context-heading"><div><h2>${esc(t('구현 흐름'))}</h2><p>${esc(t('해결법마다 무엇으로 만드는지와 그 작업을 누가 맡고 있는지 보여요. 담당자가 구현 끝을 누를 때 남은 개발 중 이슈가 있으면 팀 논의가 열려요.'))}</p></div></header>
-    <div class="ai-segments idea-segments" role="group" aria-label="${esc(t('구현 상태'))}">${segment('all','전체')}${segment('progress','진행 중','progress')}${segment('done','구현 끝','done')}${segment('todo','작업 전','todo')}</div>
-    ${roots.length?`<div class="idea-panel"><ul class="impl-tree">${roots.join('')}</ul></div>`:`<div class="idea-context-empty idea-panel"><p>${esc(t(filter==='all'?'아직 기록된 구현 판단이나 작업이 없어요.':'이 상태의 작업이 없어요.'))}</p>${filter==='all'?`<button type="button" class="text" data-workspace-action="project-tab" data-tab="ai">${esc(t('AI 작업 보기'))} ${icon('next')}</button>`:''}</div>`}</section>`;
+export function renderImplementationTree(graph,opening,ui){
+  const {t,esc,icon,nodeButton}=ui,{solutions,loose}=implementationTree(graph),nodes=new Map(graph.nodes.map(n=>[n.id,n]));
+  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes).filter(s=>s.text?.trim()),questions=openTalks(opening.map,n.id);
+    return `<li class="impl-node"><div class="impl-node-head">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}</small>${nodeButton(n,n.content)}</span></div>
+      ${n.reason?`<p class="impl-context-reason">${esc(n.reason)}</p>`:''}
+      ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${icon(s.against?'warning':'file')}<span>${esc(s.text)}</span></li>`).join('')}</ul>`:''}
+      ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
+      ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
+  const branch=(label,items,show=false)=>items.length||show?`<li class="impl-root"><header>${label}</header><ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';
+  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}<h3>${nodeButton(s.node,s.node.content)}</h3>`,s.items,true)),branch(`<h3>${esc(t('공통 판단'))}</h3>`,loose)].filter(Boolean);
+  return `<section class="idea-implementation"><header class="idea-context-heading"><div><h2>${esc(t('구현 맥락'))}</h2><p>${esc(t('해결법별로 기능, 처리 방식, 데이터, 기술과 지킬 조건을 함께 봅니다.'))}</p></div></header>
+    ${roots.length?`<div class="idea-panel"><ul class="impl-tree impl-context-tree">${roots.join('')}</ul></div>`:`<div class="idea-context-empty idea-panel"><p>${esc(t('아직 구현에 관한 판단이 없어요.'))}</p></div>`}</section>`;
 }
