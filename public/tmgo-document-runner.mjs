@@ -37,8 +37,9 @@ export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,
   throw Error('codex, claude, antigravity 중에서 골라 주세요.');
 }
 
+// Every call says which runner version it is, so the service can tell a person whose runner is too old (RUNNER_VERSION below).
 async function json(url,body,token,signal,project){
-  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{}),...(project?{'x-tmgo-project':project}:{})},body:JSON.stringify(body),signal:signal||AbortSignal.timeout(40000)});
+  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-tmgo-runner-version':RUNNER_VERSION,...(token?{authorization:'Bearer '+token}:{}),...(project?{'x-tmgo-project':project}:{})},body:JSON.stringify(body),signal:signal||AbortSignal.timeout(40000)});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Object.assign(Error(data.error_description||data.error||'자동 실행 서버에 연결하지 못했어요.'),{status:response.status});
   return data;
@@ -568,7 +569,10 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
   if(repo){const active=JSON.parse(await call('runner_project').catch(()=>'null'));
-    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}}
+    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}
+    // Started in the team repository: the team's AI setup is applied now if this repository does not have it yet, so the
+    // connection prompt alone sets everything up (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고").
+    if(active?.id)await call('request_setup',{},active.id).catch(()=>{});}
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
   const kinds=['ppt','report','record','research','ingest','fix','setup'];
   console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
@@ -619,7 +623,9 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // ~/.tmgo/runner-{provider}.log. One runner per AI: a second start, or --stop, finds the first by its pid file.
 // The pid file also names the runner's version: starting a newer runner stops an older one still running, which would otherwise
 // keep its old way of signing in (2026-11-22: the shared approval came with v2).
-export const RUNNER_VERSION='4';
+// 4 (2026-11-23): team setup applied by the runner, the team's skills in jobs, and updating itself.
+// 5 (2026-11-23): says its version on every call, and asks for the team setup when started in the team repository.
+export const RUNNER_VERSION='5';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
