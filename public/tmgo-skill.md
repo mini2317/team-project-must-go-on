@@ -2,7 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 마칠 때 submit_work로 한 일과 어느 결정을 어떻게 다뤘는지 올린다. 팀플 슬라이드 탭의 PPT·보고서 요청을 받거나, 자료조사 요청을 맡았을 때도 쓴다.
 ---
-<!-- tmgo-setup v20 -->
+<!-- tmgo-setup v21 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -76,6 +76,8 @@ PR을 열 때는 본문에 다룬 결정 id를 `결정: [id] [id]`처럼 한 줄
 ## 설정을 최신으로
 
 Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인, Antigravity는 프로젝트의 `.agents/plugins/tmgo`로 이 스킬을 받는다. 이 파일 맨 위의 `tmgo-setup` 버전이 tmgo 서버 안내에 적힌 버전보다 낮으면 사용자에게 알리고 허락을 받는다. Codex와 Antigravity 플러그인은 AI 연결에서 최신 ZIP으로 다시 설치하는 방법을 안내한다. Claude Code 플러그인은 `claude plugin marketplace update tmgo` 뒤 `claude plugin update tmgo@tmgo`로 올린다. 저장소 파일이면 이 파일을 https://team-project-must-go-on.web.app/tmgo-skill.md 로 바꾼다. AGENTS.md의 `tmgo:start`~`tmgo:end` 블록은 https://team-project-must-go-on.web.app/tmgo-agents.md 로 바꾼다. 블록 밖의 내용은 건드리지 않는다.
+
+팀 설정을 적용할 때 `get_setup_update`의 하네스 `setup.requirements`와 `setup.instructions`도 확인한다. 설치·인증·실행 환경을 확인한 하네스 id만 `complete_setup_update`의 `prepared_tools`에 넣는다. 프로그램을 받았다는 이유만으로 완료를 보내지 않는다.
 
 ## 맡겨진 자료조사
 

@@ -5,7 +5,7 @@
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 
 // The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
-export const SETUP_VERSION='v20',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const SETUP_VERSION='v21',ORIGIN_URL='https://team-project-must-go-on.web.app';
 export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
 const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
 // Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the

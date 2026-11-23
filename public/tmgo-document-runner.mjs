@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import {constants} from 'node:fs';
-import {chmod,cp,mkdir,mkdtemp,open,readdir,readFile,rm,stat,writeFile} from 'node:fs/promises';
+import {chmod,cp,mkdir,mkdtemp,open,readdir,readFile,rename,rm,stat,writeFile} from 'node:fs/promises';
 import {existsSync,lstatSync,openSync} from 'node:fs';
 import {tmpdir,homedir} from 'node:os';
 import {basename,join,relative} from 'node:path';
@@ -414,12 +414,25 @@ export async function applySetup(repo,update){
   await mkdir(join(repo,'.claude'),{recursive:true});
   await writeFile(path,JSON.stringify({...current,extraKnownMarketplaces:{...current.extraKnownMarketplaces,...claude.extraKnownMarketplaces},enabledPlugins:enabled},null,2)+'\n');
 }
-async function setupTask(request,run,call,live,repo){
+async function setupTask(provider,request,run,call,signal,live,repo){
   if(!repo)throw Error('팀 저장소 폴더에서 내 AI 연결을 한 번 켜야 팀 AI 설정을 적용해요.');
   Object.assign(live,{dir:repo,repo:true,action:'팀 설정 적용 중'});
   const text=await call('get_setup_update',{});let update;try{update=JSON.parse(text);}catch{throw Error(text||'적용할 팀 설정을 받지 못했어요.');}
   await applySetup(repo,update);
-  await call('complete_setup_update',{version:update.version});
+  const tools=(update.packages||[]).filter(p=>p.setup?.requirements?.length);
+  if(tools.length){
+    const result=join(repo,`.tmgo-setup-${request.id}-${run}.json`);
+    try{
+      await invoke(provider,request.execution,repo,`팀이 선택한 추가 하네스를 이 저장소에서 준비하세요. 아래 setup의 requirements와 instructions를 따르세요.
+${JSON.stringify(tools,null,2)}
+AGENTS.md와 .claude/settings.json은 이미 적용했습니다. 이 파일과 기존 작업은 바꾸지 마세요. 프로그램·가상환경은 이 저장소의 .tmgo/tools 아래에서만 준비하고 그 폴더를 .gitignore에 보호하세요. 고정 ref를 확인하며 기존 설치나 자료를 덮어쓰지 마세요.
+실제 논문 생성은 하지 마세요. 먼저 모델 인증의 준비 여부를 확인하고 없으면 필요한 환경변수 이름만 보고하고 멈추세요. API 키·인증값은 출력하거나 새 파일에 저장하지 마세요. 추가 승인이 필요한 설치나 인증은 실행하지 말고 필요한 조치를 보고하세요.
+준비되면 ${result.split(/[\\/]/).at(-1)}에 JSON {"ready":true,"checks":{"source":true,"python":true,"dependencies":true,"credentials":true,"latex":true}}을 남기세요. 하나라도 확인하지 못하면 {"ready":false,"reason":"사용자가 해야 할 조치"}로 남기세요. MCP 완료 보고는 이 연결이 처리합니다.`,signal,null);
+      let report;try{report=JSON.parse(await readFile(result,'utf8'));}catch{throw Error('추가 하네스의 준비 상태를 확인하지 못했어요. 내 AI에서 팀 설정 적용을 이어가 주세요.');}
+      if(report?.ready!==true||!['source','python','dependencies','credentials','latex'].every(k=>report.checks?.[k]===true))throw Error(String(report?.reason||'추가 하네스의 설치·인증·LaTeX 준비를 확인해 주세요.').slice(0,200));
+    }finally{await rm(result,{force:true});}
+  }
+  await call('complete_setup_update',{version:update.version,...(tools.length?{prepared_tools:tools.map(p=>p.id)}:{})});
   const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
   if(!r.done)throw Object.assign(Error('적용 완료를 서비스에 남기지 못했어요.'),{reported:true});
   console.log(`팀 AI 설정을 ${basename(repo)}에 적용했어요(AGENTS.md 팀 블록${update.claude?', .claude/settings.json':''}). 커밋은 하지 않았어요.`);
@@ -428,7 +441,8 @@ async function setupTask(request,run,call,live,repo){
 // One connection, kept (2026-11-22, user: "프롬프트 하나로 연결이 다 끝나거나 최소한의 인증만"): the runner signs in once in the browser
 // and keeps it in ~/.tmgo (this account only), so restarting it does not ask again. It also remembers which team
 // repository goes with which project, so code fixes land in the right one whichever folder it starts in.
-const home=()=>join(homedir(),'.tmgo');
+// TMGO_STATE_DIR keeps a trial's files (credentials, pid, log) out of the person's own ~/.tmgo.
+const home=()=>process.env.TMGO_STATE_DIR||join(homedir(),'.tmgo');
 export const statePath=(provider,dir=home())=>join(dir,`runner-${provider}.json`);
 async function loadState(provider,dir){try{return JSON.parse(await readFile(statePath(provider,dir),'utf8'));}catch{return {};}}
 async function saveState(provider,state,dir){await mkdir(dir,{recursive:true,mode:0o700});const path=statePath(provider,dir);await writeFile(path,JSON.stringify(state,null,1),{mode:0o600});await chmod(path,0o600);}
@@ -515,7 +529,26 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   await Promise.all(pending);
 }
 
-export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home()}){
+// 스스로 새 버전으로 (2026-11-23, user: "연결 프로그램이 새 버전을 스스로 받도록" → "고쳐 줘"): between jobs, about every quarter hour,
+// the runner compares the runner the service serves with the code it is running. A different one (checked with node --check
+// first) replaces the file it was started from, and the runner asks to be started again from it (runDocumentQueue returns
+// 'restart'). Another runner that already replaced the file only restarts. A failed check keeps the running version.
+export const UPDATE_EVERY=15*60000;
+export async function replaceRunner(origin,self,{get=fetch}={}){
+  try{
+    const response=await get(origin+'/tmgo-document-runner.mjs',{cache:'no-store'});
+    if(!response.ok)return false;
+    const next=await response.text();
+    if(next===self.source||next.length>2000000||!next.includes('export async function runDocumentQueue'))return false;
+    if(await readFile(self.file,'utf8').catch(()=>'')!==next){
+      const tmp=self.file+'.next.mjs';await writeFile(tmp,next,{mode:0o600});
+      try{await runCmd(process.execPath,['--check',tmp]);}catch{await rm(tmp,{force:true});return false;}
+      await rename(tmp,self.file);
+    }
+    return true;
+  }catch{return false;}
+}
+export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home(),self=null}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const root=new URL(origin);
   if(root.origin!==origin||root.protocol!=='https:'&&!(root.protocol==='http:'&&root.hostname==='127.0.0.1'))throw Error('연결 주소를 확인해 주세요.');
@@ -540,6 +573,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   const kinds=['ppt','report','record','research','ingest','fix','setup'];
   console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
   if(!Object.keys(repos()).length)console.log('팀 AI 설정을 누르기만 해도 적용되게 하려면 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
+  let nextCheck=0;
   do{
     const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
     if(request){
@@ -557,7 +591,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         const beat=setInterval(pulse,20000);void pulse();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
-          if(request.kind==='setup')await setupTask(request,run,tracked,live,bound[pin]||null);
+          if(request.kind==='setup')await setupTask(provider,request,run,tracked,stop,live,bound[pin]||null);
           else if(['research','ingest'].includes(request.kind)){
             // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
             await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})});
@@ -576,6 +610,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         }finally{clearInterval(beat);}
       }
     }
+    if(self&&!once&&!signal?.aborted&&Date.now()>=nextCheck){nextCheck=Date.now()+UPDATE_EVERY;if(await replaceRunner(origin,self)){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}}
     if(!once&&!signal?.aborted)await delay(interval,undefined,{signal});
   }while(!once&&!signal?.aborted);
 }
@@ -584,7 +619,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // ~/.tmgo/runner-{provider}.log. One runner per AI: a second start, or --stop, finds the first by its pid file.
 // The pid file also names the runner's version: starting a newer runner stops an older one still running, which would otherwise
 // keep its old way of signing in (2026-11-22: the shared approval came with v2).
-export const RUNNER_VERSION='3';
+export const RUNNER_VERSION='4';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
@@ -593,8 +628,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [provider,flag]=process.argv.slice(2);
   if(!Object.hasOwn(labels,provider)){console.error('사용법: node tmgo-runner.mjs claude|codex|antigravity [--background|--stop|--mcp]');process.exit(1);}
   // TMGO_ORIGIN / TMGO_STATE_DIR point a trial at a local server and a scratch folder; the address is checked like the runner's.
-  if(flag==='--mcp'){const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
-    await serveMcp(provider,{origin,dir:process.env.TMGO_STATE_DIR||home()});process.exit(0);}
+  const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);
+  if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
+  if(flag==='--mcp'){await serveMcp(provider,{origin,dir:home()});process.exit(0);}
+  // Started again by the runner it replaces (a new version): wait for that one to end first.
+  const replaces=Number(process.env.TMGO_REPLACES)||0;for(let i=0;replaces&&i<100&&alive(replaces);i++)await delay(100);
   let other=await running(provider);
   if(flag==='--stop'){if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 내 AI 연결을 껐어요.`);}else console.log('켜진 내 AI 연결이 없어요.');process.exit(0);}
   if(other&&!other.current){process.kill(other.pid,'SIGTERM');for(let i=0;i<50&&alive(other.pid);i++)await delay(100);console.log('이전 버전의 내 AI 연결을 끄고 새로 켜요.');other=null;}
@@ -611,7 +649,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const controller=new AbortController();
   process.once('SIGINT',()=>controller.abort());
   process.once('SIGTERM',()=>controller.abort());
-  runDocumentQueue({provider,signal:controller.signal}).catch(error=>{
+  const file=process.argv[1],self={file,source:await readFile(file,'utf8')};
+  let restarting=false;
+  runDocumentQueue({provider,origin,signal:controller.signal,self}).then(result=>{
+    if(result!=='restart')return;
+    // The new version takes over in the background, writing to the same log; this one ends.
+    const log=join(home(),`runner-${provider}.log`),out=openSync(log,'a',0o600);restarting=true;
+    const child=spawn(process.execPath,[file,provider],{cwd:process.cwd(),detached:true,stdio:['ignore',out,out],env:{...process.env,TMGO_REPLACES:String(process.pid)}});child.unref();
+    console.log(`새 버전이 백그라운드에서 이어서 돌아요. 기록: ${log}`);
+  }).catch(error=>{
     if(!controller.signal.aborted){console.error(error.message);process.exitCode=1;}
-  }).finally(()=>rm(pidPath(provider),{force:true}));
+  }).finally(async()=>{await rm(pidPath(provider),{force:true});if(restarting)process.exit(0);});
 }
