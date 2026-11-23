@@ -931,6 +931,20 @@ test('context for one decision: the 처리 방식 under a 기능 is part of the 
  assert.equal(contextBundle(p,'added:none'),null);
 });
 
+test('decision-scoped context keeps accepted scope on the work and its ancestors, without taking another feature scope',async()=>{
+ const {contextBundle}=await import('../functions/mcp-context.mjs');
+ const p=project(),n=(role,content,from)=>({role,content,from:[from],to:[],by:'owner',createdAt:1});
+ p.mapNodes['added:scope']=n('feasibility','검색 범위는 제목으로 제한한다','added:f');
+ p.mapNodes['added:upperScope']=n('feasibility','현재 프로젝트의 자료만 검색한다','added:s');
+ p.mapNodes['added:other']=n('feature','첨부 파일 검색','added:s');
+ p.mapNodes['added:otherScope']=n('feasibility','PDF 내용까지 검색한다','added:other');
+ p.mapJudgments=Object.fromEntries(['added:scope','added:upperScope','added:otherScope'].map(id=>[id,{status:'confirmed'}]));
+ const md=contextBundle(p,'added:f').split('## 지킬 것')[1];
+ assert.match(md,/\[added:scope\][^\n]*검색 범위는 제목으로 제한한다/);
+ assert.match(md,/\[added:upperScope\][^\n]*위 \[added:s\]에서/);
+ assert.doesNotMatch(md,/added:otherScope|PDF 내용/);
+});
+
 test('the team\'s skills go into a job\'s folder, pinned to their commit, and the AI is told to read them',async()=>{
  const {placeSkills,skillsPrompt}=await import('../public/tmgo-document-runner.mjs');
  const {teamSkills}=await import('../functions/mcp-work.mjs');
