@@ -1,5 +1,5 @@
 import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
-import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix} from './delegate-control.mjs';
+import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
 import {renderValidityTable,renderImplementationTree,statusMark,kindLabel} from './idea-context.mjs';
@@ -221,7 +221,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const aiSwitch=(action,id,enabled,label,disabled=false)=>`<button type="button" class="ai-switch" role="switch" aria-checked="${enabled}" aria-label="${esc(label)}" data-workspace-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}></button>`;
   const aiStatus=connected=>`<span class="ai-client-status" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${connected?`<span class="decision-mark decision-accepted" aria-hidden="true">${icon('check')}</span>`:`<span class="ai-client-unlinked" aria-hidden="true"></span>`}</span>`;
   // A runner is the person's AI on their computer taking what they ask in the service; it checks in about every minute while on.
-  const runnerState=k=>`${t('채팅과 내 AI 연결')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('내 AI 연결 켜짐')}</span>`:t('내 AI 연결 꺼짐')}`;
+  // An old runner (public/delegate-control.mjs receiverOld) says so, with the one command that updates and restarts it.
+  const runnerState=k=>`${t('채팅과 내 AI 연결')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('내 AI 연결 켜짐')}</span>`:t('내 AI 연결 꺼짐')}${k.lastUsedAt&&receiverOld(k)?` · <span class="runner-old">${t('예전 버전')}</span> <button type="button" class="text runner-update" data-workspace-action="copy-code" data-value="${esc(runnerCommand(k.runner))}" title="${esc(t('팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신으로 바뀌어요. 그 뒤로는 저절로 바뀌어요.'))}">${icon('copy')}${t('업데이트 명령 복사')}</button>`:''}`;
   // One connection serves the chat (the plugin's connector) and the runner; the last use is whichever came last.
   const lastUse=k=>Math.max(k.lastUsedAt||0,k.chatUsedAt||0)||null;
   const accountClients=()=>new Set((aiMine?.connections||opening?.work?.tokens||[]).filter(k=>k.oauth||k.lastUsedAt).map(k=>connectedTool(k.label)));
@@ -377,7 +378,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // Who is asking (the tool's mark beside ours), what it may do, then one project card per project (2026-11-20, user: "조금 더 괜찮게").
     const kind=/codex/i.test(preview.client)?'codex':/antigravity/i.test(preview.client)?'antigravity':/claude/i.test(preview.client)?'claude':'other';
     const tool=String(preview.client||'').replace(/\s*\(tmgo\)\s*$/,'')||t('AI 도구');
-    const cans=preview.runner?[['check',t('팀 결정과 내가 맡긴 요청(문서, 자료조사, 회의 기록 정리, 코드 고치기)을 읽어요')],['share',t('맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')],['close',t('맵의 결정을 직접 바꾸지는 못해요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
+    const cans=preview.runner?[['check',t('팀 결정과 내가 맡긴 요청(문서, 자료조사, 회의 기록 정리, 팀 AI 설정 적용)을 읽어요')],['share',t('맡긴 일의 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')],['close',t('맵의 결정을 직접 바꾸지는 못해요')]]:[['check',t('팀이 정한 결정과 규칙을 읽어요')],...(preview.write?[['share',t('작업 결과를 올려요. 팀이 확인하기 전까지는 제안이에요')]]:[]),['close',t('맵의 결정을 직접 바꾸지는 못해요')]];
     paint(()=>renderMcpConsent(preview),t('AI 연결'),`<section class="invite-preview mcp-consent">
       <div class="mcp-pair" aria-hidden="true"><span class="mcp-pair-mark is-${kind}">${clientIcon(kind)}</span><span class="mcp-pair-line"></span><span class="mcp-pair-mark is-us">${icon('map')}</span></div>
       <h2>${t('{client}를 팀 프로젝트에 연결할까요?',{client:esc(tool)})}</h2>
@@ -776,7 +777,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const repoIntro=t('이 팀 저장소를 팀플은 계속되어야 한다에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
     const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
-    const teamStep=t('다시 연 뒤 내가 “팀플 설정을 적용해 줘”라고 하면 tmgo의 get_setup_update로 팀이 고른 스킬과 플러그인을 적용하고, 모두 적용했을 때만 complete_setup_update를 보낸다고 알려 줘. 설치에 내 승인이 필요하면 먼저 물어봐 줘.');
+    // 프롬프트 한 번 (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고"): the runner started in the team repository applies the team's
+    // AI setup there by itself (request_setup, then the setup job), so nothing is left to say to the AI afterwards.
+    const teamStep=t('팀 AI 설정은 팀 저장소에서 켜진 내 AI 연결이 이 저장소에 바로 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
     // 작업 올리기 허용 is on the chat connection's approval only (the runner's has no choice); an AI applied it to the runner (2026-11-22).
     const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
@@ -790,11 +793,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
     const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
     const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리, 코드 고치기)을 내 AI 연결이 받아 이 AI로 바로 처리해. 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
-      t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 이미 켜져 있다고 나오면 그대로 두면 돼.',{p})];
+    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 이 저장소에 적용해. 이후 새 버전은 스스로 받아. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+      t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{p})];
     // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
     // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
-    const chatStep=t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 내 AI 연결과 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 내 AI 연결이 켜졌는지와 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.');
+    const chatStep=t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 내 AI 연결과 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 내 AI 연결이 켜졌는지, 팀 AI 설정이 적용됐는지, 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.');
     const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
     const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)으로 설치해 줘. 내 AI 연결이 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];
     const prompts={
@@ -825,13 +828,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
     const tool=aiClients[client]||'AI';
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
-        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결이 켜져 있으면 팀플에서 맡긴 일을 {tool}가 바로 처리해요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
+        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받아요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 연결 · 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 · 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 내 AI가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','자료조사를 맡긴 뒤의 진행 표시')}`)}
         ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p>`)}
       </ol>
-      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 내 AI 연결을 다시 켜 주세요. 팀 저장소 폴더에서 켜면 그 저장소에서 코드 고치기도 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
+      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 내 AI 연결을 다시 켜 주세요. 팀 저장소 폴더에서 켜면 팀 AI 설정이 그 저장소에 적용돼요. 새 버전은 스스로 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
     const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>

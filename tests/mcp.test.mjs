@@ -686,6 +686,17 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   await tool('complete_setup_update',{version:manifest.version},PID);
   assert.equal(JSON.parse(await tool('finish_deck_request',{request:setupJob.id,run:setupRun},PID)).done,true,'applying the setup is the job\'s result');
   assert.equal(db.data.get(`tmgo_private/member`).aiSetupApplied[PID].version,manifest.version);
+  // The runner says its version on every call; the service keeps it on the connection to tell an old runner apart.
+  const versioned=async v=>{const res={set(){return res;},status(){return res;},json(){return res;},send(){return res;}};
+    await handleMcp({method:'POST',path:'/mcp',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_project',arguments:{}}},get:h=>h==='authorization'?`Bearer ${tok.access_token}`:h==='x-tmgo-runner-version'?v:''},res,db,{});};
+  await versioned('4');await new Promise(r=>setTimeout(r,30));
+  assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].runnerVersion,'4');
+  // A runner started in the team repository asks for the team setup once: not when it is applied or already waiting.
+  assert.equal(JSON.parse(await tool('request_setup',{},PID)).queued,false,'already applied');
+  db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),aiTeamPackages:['unslop','ponytail']});
+  assert.equal(JSON.parse(await tool('request_setup',{},PID)).queued,true,'the team changed its setup');
+  assert.ok(Object.values(db.data.get(`tmgo_projects/${PID}`).deckRequests).some(r=>r.kind==='setup'&&r.uid==='member'));
+  assert.equal(JSON.parse(await tool('request_setup',{},PID)).queued,false,'already waiting');
   assert.ok([...db.data.keys()].filter(k=>k.startsWith(`tmgo_projects/${P2}/workRecords/`)).map(k=>db.data.get(k).agent).includes('Claude Code'),'what the runner\'s AI sends carries its name');
   // A runner that is on gets the job over a newer one that is off.
   const {runnerConnection}=await import('../functions/ai-jobs.mjs'),now=Date.now();
@@ -819,6 +830,10 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'4'}]);
+  assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
+  assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
+  assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
   delete globalThis.localStorage;
   const {aiEvent}=await import('../public/tmgo-document-runner.mjs');
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'system',subtype:'init',session_id:'5f1c-aa'})),{session:'5f1c-aa'});
@@ -982,7 +997,10 @@ test('the runner applies the team setup by itself: AGENTS.md team block and Clau
 });
 
 test('the runner takes the version the service serves: a different one that passes node --check replaces its file',async()=>{
- const {replaceRunner}=await import('../public/tmgo-document-runner.mjs');
+ const {replaceRunner,RUNNER_VERSION}=await import('../public/tmgo-document-runner.mjs'),{RUNNER_CURRENT,receiverOld,runnerCommand}=await import('../public/delegate-control.mjs');
+ assert.equal(RUNNER_CURRENT,RUNNER_VERSION,'the service and the runner agree on the current version');
+ assert.equal(receiverOld({runner:'claude',runnerVersion:'3'}),true);assert.equal(receiverOld({runner:'claude'}),true,'a runner from before versions');assert.equal(receiverOld({runner:'claude',runnerVersion:RUNNER_VERSION}),false);assert.equal(receiverOld({label:'chat'}),false);
+ assert.equal(runnerCommand('codex'),'mkdir -p ~/.tmgo && curl -fsSL https://team-project-must-go-on.web.app/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs codex --background','one command downloads the latest and starts it');
  const {mkdtemp,writeFile,readFile,rm,readdir}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
  const dir=await mkdtemp(join(tmpdir(),'tmgo-self-test-')),file=join(dir,'tmgo-runner.mjs');
  const old="export async function runDocumentQueue(){return 1;}\n",next="export async function runDocumentQueue(){return 2;}\n";

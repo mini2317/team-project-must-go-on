@@ -3111,5 +3111,14 @@
   "적용을 시작하지 못했어요": "Could not start applying",
   "내 AI 연결이 적용하기를 기다리는 중": "Waiting for my AI connection to apply it",
   "팀 저장소에서 설정을 적용하고 있어요.": "Applying the settings in the team repository.",
-  "팀 저장소 폴더에서 켠 내 AI 연결이 가져가 적용해요. 저장소 폴더에서 연결을 켠 적이 없으면 한 번 켜 주세요.": "The AI connection started in the team repository folder picks this up and applies it. If you have never started it there, start it there once."
+  "팀 저장소 폴더에서 켠 내 AI 연결이 가져가 적용해요. 저장소 폴더에서 연결을 켠 적이 없으면 한 번 켜 주세요.": "The AI connection started in the team repository folder picks this up and applies it. If you have never started it there, start it there once.",
+  "{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.": "{ai} is an older version and cannot apply the team setup. Run the command below once to update it; after that it updates itself.",
+  "팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.": "Paste it into a terminal or AI chat open in the team repository; the latest AI connection starts and picks this up right away.",
+  "터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.": "Paste it into a terminal or AI chat; the latest AI connection starts and picks this up right away.",
+  "예전 버전": "Older version",
+  "업데이트 명령 복사": "Copy update command",
+  "팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신으로 바뀌어요. 그 뒤로는 저절로 바뀌어요.": "Paste it into a terminal or AI chat open in the team repository to update. After that it updates itself.",
+  "컴퓨터를 다시 켠 뒤에는 내 AI 연결을 다시 켜 주세요. 팀 저장소 폴더에서 켜면 팀 AI 설정이 그 저장소에 적용돼요. 새 버전은 스스로 받아요.": "After restarting the computer, start your AI connection again. Started in the team repository folder, it applies the team AI setup there. It updates itself.",
+  "팀 결정과 내가 맡긴 요청(문서, 자료조사, 회의 기록 정리, 팀 AI 설정 적용)을 읽어요": "Reads team decisions and what I hand off (documents, research, meeting notes, team AI setup)",
+  "{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받아요.": "{tool} installs the plugin (team decision tools and skill) and starts your AI connection on this computer. The connection applies the team's AI setup to this repository and handles what you hand off with {tool}. It updates itself."
 }

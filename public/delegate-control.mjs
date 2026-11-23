@@ -51,16 +51,28 @@ export function chosenInput(){const r=chosenReceiver();return r?{recipient:r.id,
 const since=(at,now)=>{const m=Math.round((now-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});
   return m<60?rt.format(-Math.max(1,m),'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):rt.format(-Math.round(m/1440),'day');};
 const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceiver();
+// 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
+// (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
+// test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
+export const RUNNER_CURRENT='4';
+export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
+// One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
+// still running, and from then on it updates itself.
+const SITE='https://team-project-must-go-on.web.app';
+export function runnerCommand(provider){
+  const origin=/^https:\/\/[\w.-]+$/.test(globalThis.location?.origin||'')?globalThis.location.origin:SITE;
+  return `mkdir -p ~/.tmgo && curl -fsSL ${origin}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${provider||'claude'} --background`;
+}
 export function offReason(job,t,now=Date.now()){
   if(!job||job.running||job.failure)return '';
-  const r=jobReceiver(job);if(r&&receiverOn(r,now))return '';
-  const ai=receiverName(r)||t('내 AI');
+  const r=jobReceiver(job),ai=receiverName(r)||t('내 AI');
+  if(r&&receiverOn(r,now))return job.kind==='setup'&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai}):'';
   return r?.lastUsedAt?t('{ai} 연결이 꺼져 있어서 가져가지 못했어요. 마지막 신호는 {when}이에요.',{ai,when:since(r.lastUsedAt,now)}):t('{ai} 연결이 아직 한 번도 켜지지 않아서 가져가지 못했어요.',{ai});
 }
-// Under the reason: the command that turns that connection on, to copy. The job stays queued and is taken once it is on.
+// Under the reason: the command that brings that connection up to date and turns it on, to copy. The job stays queued and is taken
+// once it is on. The team setup goes to the repository the runner starts in, so that command is for the team repository.
 export function offFix(job,{t,esc,icon}){
-  const command=`node ~/.tmgo/tmgo-runner.mjs ${jobReceiver(job)?.runner||'claude'} --background`;
-  return `<p class="run-fix"><button type="button" class="text" data-workspace-action="copy-code" data-value="${esc(command)}">${icon('copy')}${t('켜는 명령 복사')}</button><span>${t('터미널에 붙여 넣어 켜면 이 일을 바로 가져가요.')}</span></p>`;
+  return `<p class="run-fix"><button type="button" class="text" data-workspace-action="copy-code" data-value="${esc(runnerCommand(jobReceiver(job)?.runner))}">${icon('copy')}${t('켜는 명령 복사')}</button><span>${t(job?.kind==='setup'?'팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.':'터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.')}</span></p>`;
 }
 
 // The runner keeps each job's folder (~/.tmgo-work/{request}-{run}) and the AI's session there (functions/mcp-work.mjs keepSession).

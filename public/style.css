@@ -3750,4 +3750,5 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .team-ai-add input{flex:1 1 260px;min-width:0}.team-ai-add select{min-height:36px}
 .team-ai-add button{display:inline-flex;align-items:center;gap:6px}
 .team-ai-add .workspace-status{flex-basis:100%;margin:0}
-
+/* 예전 버전의 내 AI 연결 (2026-11-23): 이유와 명령 하나. */
+.runner-old{color:#b54708;font-weight:600}.runner-update{display:inline-flex;align-items:center;gap:4px;font-size:12px;vertical-align:baseline}.runner-update .icon{width:13px;height:13px}

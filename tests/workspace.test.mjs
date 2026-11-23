@@ -1814,7 +1814,7 @@ test('empty AI work shows tools, GitHub, and visible commands for the selected t
  assert.match(html,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>\s*<p/,'manual setup is folded away for a tool that signs in');assert.doesNotMatch(html,/ai-setup-steps/);
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);
  assert.match(html,/class="ai-prompt"><pre>[^<]*claude plugin marketplace add https:\/\/team-project-must-go-on.web.app\/marketplace.json --scope project\nclaude plugin install tmgo@tmgo --scope project/);
- assert.match(html,/class="ai-prompt"><pre>[^<]*버전이 더 낮을 때만[^<]*\.claude\/settings\.local\.json\n[^<]*팀플 설정을 적용해 줘/,'the prompt sets up the whole repository, not only the server');
+ assert.match(html,/class="ai-prompt"><pre>[^<]*버전이 더 낮을 때만[^<]*\.claude\/settings\.local\.json\n[^<]*팀이 고른 AI 설정을 이 저장소에 적용해[^<]*팀 AI 설정은 팀 저장소에서 켜진 내 AI 연결이 이 저장소에 바로 적용해/,'one prompt sets up the whole repository: the runner applies the team setup itself');assert.doesNotMatch(html,/팀플 설정을 적용해 줘|코드 고치기/,'nothing is left to say to the AI afterwards');
  assert.match(html,/<img class="ai-tool-mark" src="\.\/codex-mark\.png" alt=""/);
  assert.match(html,/<img class="ai-tool-mark" src="\.\/antigravity-mark\.svg" alt=""/);
  assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);
