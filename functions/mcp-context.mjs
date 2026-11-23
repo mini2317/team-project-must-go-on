@@ -50,8 +50,8 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
   const byId=new Map(all.map(d=>[d.id,d])),nested=new Set(all.flatMap(d=>d.reasons));
   const why=d=>[...d.reasons.map(id=>byId.get(id)).filter(Boolean).map(r=>`  - ${r.label} [${r.id}]: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`  - 정한 이유: ${d.reason}`]:[]),
     ...d.evidence.map(e=>`  - ${e.against?'반박 자료':'근거'}: ${e.text||e.url}${e.text&&e.url?` (${e.url})`:''}`)];
-  const line=d=>[`- [${d.id}] ${d.text.replace(/\n+/g,' ')}${d.implemented?` (구현됨 ${d.implemented})`:''}`,...why(d)].join('\n');
-  const out=[`# ${project.name||'프로젝트'}: 지금 유효한 결정`,'','결정마다 [id]가 있다. 작업을 올릴 때 이 id로 어떤 결정을 다뤘는지 적는다(submit_work).',''];
+  const line=d=>[`- [${d.id}] ${d.text.replace(/\n+/g,' ')}`,...why(d)].join('\n');
+  const out=[`# ${project.name||'프로젝트'}: 지금 유효한 결정`,'','결정마다 [id]가 있다. 이 id로 이유, 관련 자료와 변경 제안을 연결한다.',''];
   // 팀 규칙 (wiki/team-llm-wiki.md ④): the team's own conventions are the part of the schema a team changes. Every agent reads
   // them first, whatever it was asked to narrow to.
   const rules=all.filter(d=>d.kind==='rule');
@@ -97,7 +97,7 @@ export function contextBundle(project,id){
   const ids=new Set([id,...part.map(x=>x.id),...keep.map(x=>x.id)]);
   const open=openItems(project).rebuttals.filter(r=>ids.has(r.nodeId));
   const near=new Set(edges.filter(e=>ids.has(e.from)).map(e=>e.to)),dropped=droppedOptions(project,graph).filter(o=>near.has(o.id));
-  const one=x=>`- [${x.id}] (${x.label}) ${x.text.replace(/\n+/g,' ')}${x.implemented?` (구현됨 ${x.implemented})`:''}`;
+  const one=x=>`- [${x.id}] (${x.label}) ${x.text.replace(/\n+/g,' ')}`;
   const why=[...d.reasons.map(r=>byId.get(r)).filter(Boolean).map(r=>`- ${r.label}: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`- 정한 이유: ${d.reason}`]:[]),...d.evidence.map(e=>`- ${e.against?'반박 자료':'근거'}: ${e.text||e.url}`)];
   const out=[`# 결정 [${d.id}] (${d.label}) ${d.text.replace(/\n+/g,' ')}`,''];
   if(above.length)out.push('## 위',...above.map(one),'');

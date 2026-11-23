@@ -3134,5 +3134,10 @@
   "고친 내용": "Edited text",
   "고친 내용으로 올리기": "Pass on the edited text",
   "팀에 올리기 전이에요. 나에게만 보여요.": "Not passed to the team yet. Only you can see it.",
-  "판단마다 생기는 확인 질문 {n}개": "{n} check questions added for each decision"
+  "판단마다 생기는 확인 질문 {n}개": "{n} check questions added for each decision",
+  "구현 맥락": "Implementation context",
+  "해결법별로 기능, 처리 방식, 데이터, 기술과 지킬 조건을 함께 봅니다.": "Read the features, mechanisms, data, technology and constraints for each solution.",
+  "공통 판단": "Shared decisions",
+  "아직 구현에 관한 판단이 없어요.": "No implementation decisions yet.",
+  "관련 변경": "Related changes"
 }

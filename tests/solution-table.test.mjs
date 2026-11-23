@@ -22,32 +22,18 @@ test('table uses only stored ownership and keeps verification results under thei
   assert.match(renderSolutionTable(graph,{esc:String}),/미분류/);
 });
 
-test('the implementation tree nests what a 해결법 is built from and shows who is on each work and whether they marked it finished',async()=>{
+test('implementation is design context: only saved decisions, reasons and evidence form the tree',async()=>{
  const {implementationTree,renderImplementationTree}=await import('../public/idea-context.mjs');
- const n=(id,role,content,from=[])=>({id,role,content,createdAt:1});
- const graph={nodes:[n('s','solution','음성 주문 앱'),n('f','feature','말로 주문을 받는다'),n('m','mechanism','메뉴 이름을 맞춘다'),n('t','technology','Whisper'),n('x','feature','문자 확인'),n('p','problem','전화 주문을 놓친다')],
-  edges:[{from:'p',to:'s'},{from:'s',to:'f'},{from:'f',to:'m'},{from:'m',to:'t'},{from:'s',to:'x'}]};
- const base='https://github.com/team/app/',work=(id,by,decision,extra={})=>({id,by,summary:id,artifacts:[],items:[{type:'claim',decision,relation:'implements',status:'applied'}],...extra});
- const opening={work:{records:[work('a','u1','f',{items:[{type:'claim',decision:'f',relation:'implements',status:'applied'},{type:'new',kind:'data',text:'못 알아들은 말 모으기',status:'recorded'},{type:'choice',kind:'rule',text:'고를 것',options:['1','2'],status:'open'}]}),
-   work('b','u2','t',{done:{by:'u2',at:2}}),{id:'c',by:'u1',summary:'배포 정리',items:[],artifacts:[{url:base+'issues/3'}]}]},
-  map:{implemented:{m:[{url:base+'pull/9',merged:true}]},rebuttals:{k:{work:'b',nodeId:'t',outcome:'discuss',kind:'issue'}}}};
- const tree=implementationTree(graph,opening),[root]=tree.solutions;
- assert.equal(root.node.id,'s');
- assert.deepEqual(root.items.map(i=>i.node.id),['f','x'],'only what hangs right under the 해결법 is at the top');
- assert.equal(root.items[0].children[0].node.id,'m');assert.equal(root.items[0].children[0].children[0].node.id,'t','a 기술 sits under its 처리 방식');
- assert.deepEqual(root.items.map(i=>i.state),['progress','todo']);
- assert.equal(root.items[0].children[0].state,'merged','a merge the hook saw, with no work behind it');assert.equal(root.items[0].children[0].children[0].state,'done');
- const a=root.items[0].works[0];assert.equal(a.by,'u1');assert.equal(a.recorded.length,1);assert.equal(a.team,1,'what the team decides is counted, not listed here');
- assert.deepEqual(tree.detached.map(w=>w.record.id),['c']);
- const refinedOnly=implementationTree(graph,{work:{records:[{id:'r',by:'u1',summary:'다듬기',artifacts:[],items:[{type:'claim',decision:'x',relation:'refines',text:'문자 본문',status:'recorded'}]}]}});
- assert.equal(refinedOnly.solutions[0].items.find(i=>i.node.id==='x').works[0].record.id,'r','a work that refined a decision sits under it');
- assert.deepEqual(tree.counts,{all:5,progress:2,done:2,todo:1});
- const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>'',nodeButton:(node,label)=>`<b>${label}</b>`,member:uid=>({name:uid==='u1'?'민지':'서준',color:'#123456'}),canMark:r=>r.by==='u1'};
- const html=renderImplementationTree(graph,opening,ui);
- assert.match(html,/data-workspace-action="work-done" data-id="a" data-done="true"/,'the 담당자 marks it finished');assert.doesNotMatch(html,/work-done" data-id="b"/,'not someone else\'s');
- assert.match(html,/서준님이 구현 끝을 표시했어요[^]*구현 이슈 논의 보기/);assert.match(html,/data-workspace-action="work-decide" data-id="a\|1\|adopt"/,'the worker places their record');
- const progress=renderImplementationTree(graph,opening,ui,'progress');assert.doesNotMatch(progress,/data-id="b"/);assert.match(progress,/data-id="a"/);assert.match(progress,/배포 정리/);
- assert.match(renderImplementationTree(graph,opening,ui,'todo'),/문자 확인/);
+ const n=(id,role,content,extra={})=>({id,role,content,...extra});
+ const graph={nodes:[n('s','solution','음성 주문 앱'),n('f','feature','말로 주문을 받는다',{reason:'전화 주문 누락을 줄인다'}),n('m','mechanism','메뉴 이름을 맞춘다'),n('t','technology','Whisper'),n('r','rule','녹음은 저장하지 않는다'),n('ev','evidence','주문 기록 20건',{material:{text:'주문 기록 20건'}})],
+  edges:[{from:'s',to:'f'},{from:'f',to:'m'},{from:'m',to:'t'},{from:'s',to:'r'},{from:'ev',to:'f'}]};
+ const opening={map:{rebuttals:{q:{nodeId:'t',outcome:'discuss',question:'오프라인에서도 쓸 수 있나?'}}},work:{records:[{id:'trial',by:'u',summary:'저장소 미적용 시험 패치',items:[{type:'claim',decision:'f',relation:'implements',status:'applied'}]}]}};
+ const tree=implementationTree(graph,opening),root=tree.solutions[0];assert.equal(root.node.id,'s');assert.deepEqual(root.items.map(i=>i.node.id),['f','r']);
+ assert.equal(root.items[0].children[0].node.id,'m');assert.equal(root.items[0].children[0].children[0].node.id,'t');
+ assert.deepEqual(tree,implementationTree(graph,{work:{records:[]}}),'work records do not change the design context');
+ const ui={t:s=>s,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`};const html=renderImplementationTree(graph,opening,ui);
+ for(const text of ['구현 맥락','말로 주문을 받는다','전화 주문 누락을 줄인다','주문 기록 20건','녹음은 저장하지 않는다','오프라인에서도 쓸 수 있나?'])assert.ok(html.includes(text),text);
+ assert.doesNotMatch(html,/work-done|work-assign|implementation-filter|구현 끝|진행 중|작업 전|저장소 미적용 시험 패치/);
 });
 
 test('the validity checklist groups judgments by kind, checks confirmed ones and splits support from rebuttal',async()=>{
@@ -71,14 +57,11 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  assert.doesNotMatch(renderValidityTable(graph,opening,'pending',ui),/data-judgment-row="e"/);
 });
 
-test('a work handed on shows its new 담당자, and whoever may hand it on gets the member menu',async()=>{
+test('raw AI proposals and assignee or completion changes never appear as shared design decisions',async()=>{
  const {renderImplementationTree}=await import('../public/idea-context.mjs');
  const graph={nodes:[{id:'s',role:'solution',content:'앱'},{id:'f',role:'feature',content:'문자 확인'}],edges:[{from:'s',to:'f'}]};
- const opening={work:{records:[{id:'w',by:'u1',assignee:'u2',summary:'문자',artifacts:[],items:[{type:'claim',decision:'f',relation:'implements',status:'applied'}]}]}};
- const people={u1:{uid:'u1',name:'민지',color:'#111111'},u2:{uid:'u2',name:'서준',color:'#222222'}};
- const ui=(canAssign)=>({t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:n=>`[${n}]`,nodeButton:(n,l)=>`<b>${l}</b>`,member:uid=>people[uid],members:()=>Object.values(people),canMark:r=>(r.assignee||r.by)==='u2',canAssign:()=>canAssign});
- const html=renderImplementationTree(graph,opening,ui(true));
- assert.match(html,/class="impl-owner impl-assign"><summary[^>]*>[^]*?서준/,'the menu opens on the new 담당자');
- assert.match(html,/aria-checked="true" data-workspace-action="work-assign" data-id="w\|u2"/);assert.match(html,/data-workspace-action="work-assign" data-id="w\|u1"/);
- assert.doesNotMatch(renderImplementationTree(graph,opening,ui(false)),/work-assign/,'others see the name only');
+ const rec={id:'w',by:'u1',assignee:'u2',summary:'미적용 초안',items:[{type:'new',kind:'data',text:'아직 채택 안 한 구조',status:'recorded'}]};
+ const ui={t:s=>s,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`};
+ assert.equal(renderImplementationTree(graph,{work:{records:[rec]}},ui),renderImplementationTree(graph,{work:{records:[{...rec,assignee:'u3',done:{by:'u3',at:10}}]}},ui));
+ assert.doesNotMatch(renderImplementationTree(graph,{work:{records:[rec]}},ui),/미적용 초안|아직 채택 안 한 구조|u[123]/);
 });

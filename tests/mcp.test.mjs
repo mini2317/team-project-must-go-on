@@ -94,10 +94,10 @@ test('an AI declares the decisions it works on before coding; the work hangs und
   assert.match((await call('finish_work',{work_id:workId})).content[0].text,/결과를 올린 뒤/,'not 구현 끝 before the results are in');
   assert.deepEqual(db.data.get(path).items.map(i=>[i.decision,i.relation,i.declared]),[['added:f','implements',true],['added:t','implements',true]]);
   assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined,'declaring is not having done it');
-  // The implementation tree shows it under both decisions at once, in progress.
+  // Legacy records remain readable, but no longer form a work board in the shared context.
   const {implementationTree}=await import('../public/idea-context.mjs'),{projectGraph}=await import('../functions/workspace-common.mjs');
-  const proj=db.data.get(`tmgo_projects/${PID}`),tree=implementationTree(projectGraph(proj),{map:{},work:{records:[{id:workId,...db.data.get(path)}]}});
-  assert.equal(tree.detached.length,0);assert.equal(tree.works[0].nodes.size,2);assert.equal(tree.works[0].state,'progress');
+  const proj=db.data.get(`tmgo_projects/${PID}`),graph=projectGraph(proj);
+  assert.deepEqual(implementationTree(graph,{work:{records:[{id:workId,...db.data.get(path)}]}}),implementationTree(graph));
   // Closing it: every declared decision needs an outcome; a difference needs its text; only the starter closes it.
   assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'}]})).content[0].text,/결정\(added:f, added:t\)마다/);
   assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'},{decision:'added:t',result:'differs'}]})).content[0].text,/어떻게 달라졌는지/);
@@ -1183,4 +1183,16 @@ test('service reviews restore a unique shortened decision ID but reject invented
  assert.deepEqual(reviewResult(raw,p,'변경').questions[0].decision_ids,['added:'+short]);
  p.mapNodes['other:'+short]={role:'rule',content:'다른 규칙',from:[],to:[]};assert.throws(()=>reviewResult(raw,p,'변경'),/Ungrounded/);
  raw.questions[0].decision_ids=['b'.repeat(24)];assert.throws(()=>reviewResult(raw,p,'변경'),/Ungrounded/);
+});
+
+
+test('the advertised MCP flow is context reading and review, with no start or finish registration',async()=>{
+ const tok='tmgo_'+'3'.repeat(48),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p,[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'member',projectId:PID,write:true}});
+ const send=async(method)=>{let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method,params:{}}},res,db,{});return out.result;};
+ const listing=(await send('tools/list')).tools.map(t=>t.name);assert.ok(listing.includes('get_context')&&listing.includes('check_work')&&listing.includes('submit_work'));assert.ok(!listing.includes('start_work')&&!listing.includes('finish_work'));
+ assert.match((await send('initialize')).instructions,/작업 시작 선언, 담당 배정, 진행률, 완료 등록을 요구하지 않는다/);
+ const {reviewContext}=await import('../functions/work-review.mjs'),{contextMarkdown,contextBundle}=await import('../functions/mcp-context.mjs');const before=reviewContext(p);
+ p.mapImplemented={'added:f':[{workId:'trial',summary:'미적용 패치',by:'member',at:1}]};p.workRevision=10;
+ assert.equal(reviewContext(p),before,"logging work must not change or invalidate semantic context");
+ assert.doesNotMatch(contextMarkdown(p),/구현됨/);assert.doesNotMatch(contextBundle(p,'added:f'),/구현됨/);
 });
