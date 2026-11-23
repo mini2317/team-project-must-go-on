@@ -1008,3 +1008,22 @@ test('a Python harness is not marked applied until its AI confirms runtime readi
   assert.ok(calls.some(c=>c.name==='finish_deck_request'));
  }finally{process.env.PATH=priorPath;if(priorReport===undefined)delete process.env.TMGO_TEST_HARNESS_REPORT;else process.env.TMGO_TEST_HARNESS_REPORT=priorReport;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
 });
+test('the runner takes the version the service serves: a different one that passes node --check replaces its file',async()=>{
+ const {replaceRunner}=await import('../public/tmgo-document-runner.mjs');
+ const {mkdtemp,writeFile,readFile,rm,readdir}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'tmgo-self-test-')),file=join(dir,'tmgo-runner.mjs');
+ const old="export async function runDocumentQueue(){return 1;}\n",next="export async function runDocumentQueue(){return 2;}\n";
+ const serve=text=>async url=>({ok:url==='https://x.test/tmgo-document-runner.mjs',text:async()=>text});
+ try{
+  await writeFile(file,old);
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:serve(old)}),false,'the same version: nothing to do');
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:serve('export async function runDocumentQueue({){')}),false,'a broken file is not taken');
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:serve('<html>오류</html>')}),false,'not a runner');
+  assert.equal(await readFile(file,'utf8'),old);
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:serve(next)}),true);
+  assert.equal(await readFile(file,'utf8'),next);assert.deepEqual(await readdir(dir),['tmgo-runner.mjs'],'no leftover');
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:serve(next)}),true,'another runner already replaced the file: this one only restarts');
+  assert.equal(await replaceRunner('https://x.test',{file,source:old},{get:async()=>{throw Error('offline');}}),false);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
