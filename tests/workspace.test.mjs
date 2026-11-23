@@ -2223,3 +2223,16 @@ test('a decision opens in my own AI session; a fix sent before stays until clear
  assert.deepEqual(f.inputs.filter(c=>c.action==='decks.cancel').map(c=>c.input.request),['r'.repeat(24)]);
  assert.ok(!f.inputs.some(c=>c.action==='ai.fix'),'code is not handed to the runner any more');
 });
+test('담당자 먼저 in the 논의 tab: my AI\'s held items are mine to pass on, the team sees what was passed on, a choice can be answered in own words, and per-decision questions fold away',async()=>{
+ const held=(by,text)=>({id:(by==='owner'?'a':'b').repeat(24),by,agent:'Claude Code',summary:'작업',createdAt:1,artifacts:[],items:[{type:'new',kind:'rule',text,status:'open',forwarded:false}]});
+ const work={revision:1,records:[held('owner','내 규칙 제안'),held('member','남의 규칙 제안'),{id:'c'.repeat(24),by:'member',summary:'고를 것',createdAt:1,artifacts:[],items:[{type:'choice',kind:'technology',text:'글자 인식은?',options:['ML Kit','Vision'],status:'open',forwarded:true}]}],conflicts:{},summary:{},tokens:[]};
+ const map={nodes:{'added:r':{role:'rule',content:'잘린 그림은 거절한다',from:[],to:[],by:'owner',createdAt:1}},revision:1};
+ const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work,map},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ const html=f.app.innerHTML,mine=html.slice(html.indexOf('<h3>내 AI가 가져온 것</h3>'),html.indexOf('<h3>이야기할 주제</h3>'));
+ assert.match(mine,/내 규칙 제안/);assert.match(mine,/AI 작업 제안: 규칙 \(/,'the kind shows, without a middle dot');assert.match(mine,/data-workspace-action="work-forward"/);assert.match(mine,/고쳐서 올리기/);
+ assert.doesNotMatch(html,/남의 규칙 제안/,'a teammate\'s held item is not shown to others');
+ const team=html.slice(html.indexOf('<h3>이야기할 주제</h3>'));assert.doesNotMatch(team,/내 규칙 제안/,'held items are not team topics yet');
+ assert.match(team,/글자 인식은\?[^]*data-workspace-action="work-decide-text"/,'a passed-on choice can be answered in the team\'s own words');
+ assert.doesNotMatch(team.slice(0,team.indexOf('lobby-fold')>=0?team.indexOf('lobby-fold'):team.length),/이 규칙을 지켰는지 무엇으로 볼까요/,'per-decision questions are not in the main list');
+ assert.match(html,/<details class="lobby-fold"><summary>판단마다 생기는 확인 질문 \d+개<\/summary>[^]*이 규칙을 지켰는지 무엇으로 볼까요/);
+});

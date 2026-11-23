@@ -3752,3 +3752,16 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .team-ai-add .workspace-status{flex-basis:100%;margin:0}
 /* 예전 버전의 내 AI 연결 (2026-11-23): 이유와 명령 하나. */
 .runner-old{color:#b54708;font-weight:600}.runner-update{display:inline-flex;align-items:center;gap:4px;font-size:12px;vertical-align:baseline}.runner-update .icon{width:13px;height:13px}
+
+/* 담당자 먼저, 직접 쓰기, 판단마다 생기는 확인 질문 (2026-11-24) */
+.work-own-answer{flex-basis:100%;margin-top:2px}
+.work-own-answer>summary{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border:1px dashed #b8c0cc;border-radius:8px;font-size:13px;color:#35415a;cursor:pointer;list-style:none}
+.work-own-answer>summary::-webkit-details-marker{display:none}
+.work-own-answer[open]>summary{border-style:solid;border-color:#4356c9;color:#1d2433}
+.work-own-answer textarea{display:block;width:100%;margin:8px 0;font-size:14px;resize:vertical}
+.work-options .work-own-answer{flex-basis:100%}
+.lobby-fold{border-top:1px solid var(--line);padding:4px 22px 10px}
+.lobby-fold>summary{padding:13px 0;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.lobby-fold ul{list-style:none;margin:0;padding:0}
+.lobby-fold li{display:grid;grid-template-columns:23px minmax(0,1fr);align-items:start;gap:12px;padding:12px 0;overflow-wrap:anywhere;opacity:.85}
+.lobby-fold li+li{border-top:1px solid var(--line)}

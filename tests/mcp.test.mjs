@@ -66,6 +66,11 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
   let p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapImplemented['added:f'].length,1,'implements is marked at once');assert.equal(p.mapEdits,undefined,'nothing else changes before the team decides');
   const workId=[...db.data.keys()].find(k=>k.includes('/workRecords/')).split('/').at(-1);
   const decide=(index,choice,uid='owner')=>workAction('work.decide',{projectId:PID,workId,index,choice},{db,uid});
+  const held=db.data.get(`tmgo_projects/${PID}/workRecords/${workId}`).items;
+  assert.equal(held[1].forwarded,false,'a team item waits with the person whose AI sent it');
+  await assert.rejects(decide(1,'adopt'),/담당자가 팀에 올린 뒤/,'the team decides once the assignee passes it on');
+  await assert.rejects(workAction('work.forward',{projectId:PID,workId,index:1},{db,uid:'owner'}),/담당자가 팀에 올려요/);
+  for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:workId,index:i},{db,uid:'member'});
   await assert.rejects(decide(0,'adopt'),/이미 정했거나/);
   await decide(1,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapEdits['added:t'].content,'Google STT로 바꾸자');assert.ok(p.mapLog.some(e=>e.type==='node.edit'&&e.before.content==='Whisper로 받아쓴다'),'the decision before stays in the log');
   await decide(2,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='메뉴 이름을 말하면 장바구니에 담는다'&&n.from[0]==='added:f'));
@@ -347,10 +352,11 @@ test('an AI can attach an image and a table and ask the team to pick an option; 
     attachments:[{kind:'image',title:'시간대별 주문 수',type:'image/png',data:png},{kind:'table',title:'요약',markdown:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |'}]}]},{bucket});
   assert.equal(saved.length,1);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/${r.workId}-c0-0\\.png$`));assert.equal(saved[0][2],'image/png');
   const it=r.items[0];assert.equal(it.type,'choice');assert.deepEqual(it.options,['11:30~13:30','11:00~14:00']);assert.equal(it.reason,'학생식당 운영 시간과 겹치는 범위');assert.deepEqual(it.material.blocks.map(b=>b.kind),['image','text']);
+  for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:r.workId,index:i},{db,uid:'member'});
   await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt'},{db,uid:'owner'}),/답을 하나/,'adopting a choice needs a picked option');
   await workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',option:1},{db,uid:'owner'});
-  const p=db.data.get(`tmgo_projects/${PID}`),rule=Object.entries(p.mapNodes).find(([,n])=>/ → 11:00~14:00$/.test(n.content));
-  assert.ok(rule&&rule[1].role==='rule'&&rule[1].from[0]==='added:s','the picked option is the team\'s rule under the 해결법, with the question it answers');
+  const p=db.data.get(`tmgo_projects/${PID}`),rule=Object.entries(p.mapNodes).find(([,n])=>/^11:00~14:00\n\n주문 받는 시간을 언제로 할까요\?$/.test(n.content));
+  assert.ok(rule&&rule[1].role==='rule'&&rule[1].from[0]==='added:s','the picked answer leads the team\'s rule under the 해결법, with the question it answers below');
   const ev=Object.values(p.mapNodes).find(n=>n.role==='evidence'&&n.to[0]===rule[0]);assert.ok(ev,'the attachments hang on it as 관련 자료');assert.equal(ev.material.blocks[0].file.path,saved[0][0]);
 });
 
@@ -369,11 +375,12 @@ test('the team can adopt a proposal after rewording it, and the record keeps the
   const {submitWork,workAction}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
   const r=await submitWork(db,PID,'member',{summary:'준비',new_judgments:[{kind:'규칙',solution:'added:s',text:'주문은 11시에 연다'}],choices:[{question:'몇 분 단위?',kind:'규칙',options:['5분','10분']}]});
+  for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:r.workId,index:i},{db,uid:'member'});
   await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',text:' '},{db,uid:'owner'}),/고친 내용/);
   await workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt',text:'주문은 11시 30분에 연다'},{db,uid:'owner'});
   await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt',text:'15분 단위'},{db,uid:'owner'});
   const nodes=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).map(n=>n.content);
-  assert.ok(nodes.includes('주문은 11시 30분에 연다')&&!nodes.includes('주문은 11시에 연다'),'the team\'s wording goes on the map');assert.ok(nodes.includes('15분 단위'),'a choice can be answered in the team\'s own words');
+  assert.ok(nodes.includes('주문은 11시 30분에 연다')&&!nodes.includes('주문은 11시에 연다'),'the team\'s wording goes on the map');assert.ok(nodes.includes('15분 단위\n\n몇 분 단위?'),'a choice can be answered in the team\'s own words, the question kept below');
   const rec=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`)||[...db.data].find(([k])=>k.endsWith(r.workId))?.[1];
   assert.equal(rec.items[0].text,'주문은 11시에 연다');assert.equal(rec.items[0].adoptedText,'주문은 11시 30분에 연다');
 });
@@ -460,8 +467,9 @@ test('a chosen answer the AI did not tie to a 해결법 goes under the 해결법
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
   const r=await submitWork(db,PID,'member',{summary:'주문 화면',claims:[{decision:'added:f',relation:'implements'}],choices:[{question:'받을 시간 범위는?',kind:'규칙',solution:null,options:['11:30~13:30','12:00~13:00']}]});
   const items=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items,index=items.findIndex(x=>x.type==='choice');
+  for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:r.workId,index:i},{db,uid:'member'});
   await workAction('work.decide',{projectId:PID,workId:r.workId,index,choice:'adopt',option:0},{db,uid:'owner'});
-  const node=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).find(n=>n.content==='받을 시간 범위는? → 11:30~13:30');
+  const node=Object.values(db.data.get(`tmgo_projects/${PID}`).mapNodes).find(n=>n.content==='11:30~13:30\n\n받을 시간 범위는?');
   assert.ok(node,'the node keeps the question');assert.deepEqual(node.from,['added:s'],'and hangs under the 해결법 of [added:f]');
 });
 
@@ -1145,4 +1153,25 @@ test('a missing service reviewer cannot silently accept a legacy or declared MCP
  await handleMcpRaw({method:'POST',get:h=>h==='authorization'?`Bearer ${token}`:'',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'결과',claims:[{decision:'added:f',relation:'implements'}]}}}},res,db,{});
  const result=JSON.parse(out.result.content[0].text);assert.equal(result.submitted,false);assert.equal(result.inspection.status,'unavailable');
  assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,0);assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined);
+});
+
+test('담당자 먼저: team items wait with the assignee, a declared result that differs goes to the team at once, and a reworded hand-on keeps the AI text', async () => {
+  const {startWork,submitWork,workAction}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_private/member`]:{}});
+  const started=await startWork(db,PID,'member',{decisions:['added:t'],plan:'받아쓰기를 붙인다'});
+  const r=await submitWork(db,PID,'member',{work_id:started.workId,summary:'받아쓰기',outcomes:[{decision:'added:t',result:'differs',text:'Whisper 대신 Web Speech API를 썼다'}],new_judgments:[{kind:'규칙',solution:'added:s',text:'녹음은 30초까지'}]});
+  const items=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items;
+  const differs=items.find(i=>i.relation==='changes'),rule=items.findIndex(i=>i.type==='new');
+  assert.equal(differs.forwarded,undefined,'a result that differs from a declared decision is not held');
+  assert.equal(items[rule].forwarded,false,'a new team judgment waits with the assignee');
+  await assert.rejects(workAction('work.forward',{projectId:PID,workId:r.workId,index:rule,text:'녹음은 1분까지'},{db,uid:'owner'}),/담당자가 팀에 올려요/);
+  await workAction('work.forward',{projectId:PID,workId:r.workId,index:rule,text:'녹음은 1분까지'},{db,uid:'member'});
+  const after=db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items[rule];
+  assert.equal(after.forwarded,true);assert.equal(after.text,'녹음은 1분까지');assert.equal(after.aiText,'녹음은 30초까지','the AI wording stays beside the assignee\'s');
+  await assert.rejects(workAction('work.forward',{projectId:PID,workId:r.workId,index:rule},{db,uid:'member'}),/이미 올렸거나/);
+});
+
+test('a 관련 자료 node is evidence of the decision it hangs on, not a decision of its own', async () => {
+  const p=project();p.mapNodes['added:ev']={role:'evidence',content:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |',material:{text:'',blocks:[]},from:[],to:['added:f'],by:'owner',createdAt:2};
+  assert.ok(!decisions(p).some(d=>d.id==='added:ev'));assert.ok(decisions(p).some(d=>d.id==='added:f'));
 });
