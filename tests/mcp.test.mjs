@@ -778,7 +778,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.deepEqual(executionInput({model:'haiku',effort:'low'},'claude'),{model:'haiku',effort:'low'});
   assert.equal(executionInput({},'codex'),null);
   assert.throws(()=>executionInput({model:'haiku'},'codex'),/쓸 수 있는 모델/);
-  assert.throws(()=>executionInput({effort:'max'},'claude'),/추론 강도/);
+  assert.throws(()=>executionInput({effort:'turbo'},'claude'),/추론 강도/);assert.deepEqual(executionInput({effort:'xhigh'},'codex'),{effort:'xhigh'});
   const {keepSession,sessionKey}=await import('../functions/mcp-work.mjs');
   assert.equal(sessionKey({kind:'fix',target:'node:n1'}),'fix:node:n1');
   assert.equal(sessionKey({outlineId:'o1'}),'ppt:o1');
@@ -793,7 +793,16 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   const store=new Map();globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
   store.set('tmgo.delegate.claude',JSON.stringify({model:'opus',effort:'high'}));store.set('tmgo.delegate.codex',JSON.stringify({model:'opus',effort:'turbo'}));
   assert.deepEqual(delegateInput('claude'),{model:'opus',effort:'high'});
-  assert.deepEqual(delegateInput('codex'),{},'a model or effort the AI does not have is dropped');
+  assert.deepEqual(delegateInput('codex'),{model:'gpt-6.2-sol',effort:'high'},'a model or effort the AI does not have falls back to a named one, never an unnamed default');
+  const {setReceivers,chosenReceiver,chosenInput,offReason}=await import('../public/delegate-control.mjs'),now=Date.now();
+  setReceivers([{id:'a1',runner:'antigravity',lastUsedAt:now-86400000},{id:'a2',runner:'antigravity',lastUsedAt:now-1000},{id:'c1',runner:'claude',lastUsedAt:now-7200000}]);
+  store.set('tmgo.delegate.recipient','a1');
+  assert.equal(chosenReceiver().id,'a2','the same AI twice shows once, as the connection that checked in last');
+  store.set('tmgo.delegate.recipient','c1');assert.deepEqual(chosenInput(),{recipient:'c1',model:'opus',effort:'high'});
+  const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]);
+  assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
+  assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
+  assert.equal(offReason({recipient:'c1',running:true},t,now),'');
   delete globalThis.localStorage;
   const {aiEvent}=await import('../public/tmgo-document-runner.mjs');
   assert.deepEqual(aiEvent('claude',JSON.stringify({type:'system',subtype:'init',session_id:'5f1c-aa'})),{session:'5f1c-aa'});

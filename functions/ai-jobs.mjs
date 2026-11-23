@@ -17,7 +17,7 @@ import {DOCUMENT_MODELS} from './document-models.mjs';
 export const JOB_KINDS=['record','fix'];
 // 맡길 때 고른 모델과 추론 강도 (public/delegate-control.mjs; 2026-11-22, user: "어떤 모델로, 어떤 추론 강도로 맡길지"): checked
 // against the AI that takes the job and kept on it as execution, which the runner passes to that AI's CLI.
-export const EFFORTS=['','low','medium','high'];
+export const EFFORTS=['','low','medium','high','xhigh','max'];
 export function executionInput(input,provider){
   const model=typeof input?.model==='string'?input.model.trim():'',effort=input?.effort??'';
   if(input?.model!=null&&typeof input.model!=='string'||model.length>100||!EFFORTS.includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
