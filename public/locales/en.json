@@ -3139,5 +3139,9 @@
   "해결법별로 기능, 처리 방식, 데이터, 기술과 지킬 조건을 함께 봅니다.": "Read the features, mechanisms, data, technology and constraints for each solution.",
   "공통 판단": "Shared decisions",
   "아직 구현에 관한 판단이 없어요.": "No implementation decisions yet.",
-  "관련 변경": "Related changes"
+  "관련 변경": "Related changes",
+  "새 판단을 제안해요": "Propose a new judgment",
+  "새로 생긴 판단과 변경 근거를 남겨요. 내가 확인한 뒤 팀에 올려요.": "Record new judgments and reasons for changes. Review them before sharing with the team.",
+  "이 자료를 만든 뒤 바탕이 된 결정이 바뀌었어요. 자료실에서 근거를 다시 확인해요.": "The decision behind this material has changed. Review its evidence in the library.",
+  "AI 제안이 {days}일째 확인을 기다려요. 논의 탭에서 확인해요.": "An AI proposal has waited {days} days for review. Review it in Discussions."
 }

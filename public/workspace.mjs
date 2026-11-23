@@ -325,7 +325,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderAiIntro(){
     const step=(symbol,title,body)=>`<li><span class="int-tile">${icon(symbol)}</span><div><strong>${t(title)}</strong><p>${t(body)}</p></div></li>`;
     paint(renderAiIntro,t('AI 연결'),`<div class="onboarding-layout ai-intro"><section><span class="home-eyebrow">${t('한 가지 더')}</span><h2>${t('내 AI도 팀 결정을 읽고 일할 수 있어요.')}</h2><p class="home-description">${t('Claude Code나 Codex를 한 번 연결해 두면, 프로젝트를 열 때마다 그 프로젝트의 결정을 읽고 일해요.')}</p></section>
-      <div class="ai-intro-card"><ol class="ai-intro-steps">${step('decision','팀이 정한 것을 읽어요','회의에서 정한 결정과 규칙을 AI가 먼저 읽고 따라요.')}${step('spark','한 일을 올려요','AI가 한 일은 AI 작업 탭에 제안으로 올라와요.')}${step('check','팀이 정해요','올라온 제안은 팀이 채택하거나 빼요.')}</ol>
+      <div class="ai-intro-card"><ol class="ai-intro-steps">${step('decision','팀이 정한 것을 읽어요','회의에서 정한 결정과 규칙을 AI가 먼저 읽고 따라요.')}${step('spark','새 판단을 제안해요','새로 생긴 판단과 변경 근거를 남겨요. 내가 확인한 뒤 팀에 올려요.')}${step('check','팀이 정해요','올라온 제안은 팀이 채택하거나 빼요.')}</ol>
       <div class="workspace-form-actions"><button type="button" data-workspace-action="ai-intro-later">${t('나중에 할게요')}</button><button type="button" class="primary" data-workspace-action="ai-intro-connect">${t('AI 연결하기')} ${icon('next')}</button></div>
       <p class="settings-description">${t('언제든 계정 설정의 AI 연결에서 할 수 있어요.')}</p></div></div>`,'projects');
   }
@@ -400,7 +400,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 회의실의 정할 것 (D279): AI 작업 제안 that wait for the team sit in the meeting's list beside the agendas. Picking one
   // points the map at the decision it touches and shows the decision now beside the proposal; the choice is work.decide.
   // 정비 카드 (functions/upkeep.mjs): what the team keeps the wiki tidy with. Same words wherever a card shows.
-  const UPKEEP={basis:['기준 바뀐 결과','이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요. AI 작업에서 결과를 다시 확인해요.'],orphan:['해결법 없음','어느 해결법에 속하는지 정해지지 않았어요. 해결법 아래로 옮기거나 빼요.'],changed:['구현 뒤 바뀜','구현한 뒤 결정이 바뀌었어요. 구현이 지금 결정을 따르는지 확인해요.'],stale:['오래 손대지 않음','{days}일 동안 아무도 다루지 않은 해결법이에요. 아직 유효한가요?'],rebuttal:['오래 열린 재논의','재논의 질문이 {days}일째 열려 있어요.'],proposal:['오래 기다린 AI 제안','AI 제안이 {days}일째 확인을 기다려요. AI 작업 탭에서 정해요.'],unsourced:['출처 없음','어디서 나온 결정인지 남아 있지 않아요. 관련 자료를 붙이거나 그대로 둬요.']};
+  const UPKEEP={basis:['기준 바뀐 결과','이 자료를 만든 뒤 바탕이 된 결정이 바뀌었어요. 자료실에서 근거를 다시 확인해요.'],orphan:['해결법 없음','어느 해결법에 속하는지 정해지지 않았어요. 해결법 아래로 옮기거나 빼요.'],changed:['구현 뒤 바뀜','구현한 뒤 결정이 바뀌었어요. 구현이 지금 결정을 따르는지 확인해요.'],stale:['오래 손대지 않음','{days}일 동안 아무도 다루지 않은 해결법이에요. 아직 유효한가요?'],rebuttal:['오래 열린 재논의','재논의 질문이 {days}일째 열려 있어요.'],proposal:['오래 기다린 AI 제안','AI 제안이 {days}일째 확인을 기다려요. 논의 탭에서 확인해요.'],unsourced:['출처 없음','어디서 나온 결정인지 남아 있지 않아요. 관련 자료를 붙이거나 그대로 둬요.']};
   const upkeepCards=()=>(opening?.upkeep||[]).filter(c=>c.nodeId);
   // 이번 주 정비 (wiki/team-llm-wiki.md ⑦): one member a week looks after the cards, in turn by joining order, so the
   // upkeep does not fall to one person. Display only; anyone can still answer a card.

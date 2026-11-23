@@ -67,7 +67,7 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   const issueYml=readFileSync(new URL('../public/tmgo-issue-topic.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
   const work=mkdtempSync(tmpdir()+'/tmgo-issue-');writeFileSync(work+'/event.json',JSON.stringify({issue:{number:31,title:'음성 인식이 시끄러운 매장에서 안 된다',html_url:'https://github.com/team/app/issues/31',body:`결정: [${decision}]`}}));
   execFileSync('node',['--input-type=module'],{cwd:work,input:issueYml,env:{...process.env,GITHUB_EVENT_PATH:work+'/event.json',TMGO_TOKEN:token,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});
-  assert.match(readFileSync(work+'/comment.md','utf8'),/AI 작업 탭에 제안으로 올렸어요 \(다룬 결정 1개\)/);
+  assert.match(readFileSync(work+'/comment.md','utf8'),/팀플에 판단 제안으로 남겼어요 \(다룬 결정 1개\)/);
   const rec=(await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.agent==='GitHub 이슈');
   assert.equal(rec.summary,'이슈 #31: 음성 인식이 시끄러운 매장에서 안 된다');assert.equal(rec.items[0].relation,'questions');assert.equal(rec.items[0].status,'open');
   // Validate the existing topic handoff against Firebase using two independently authenticated connections.
