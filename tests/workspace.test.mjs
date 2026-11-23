@@ -1858,6 +1858,7 @@ test('team setup shows how to apply the current catalog and distinguishes waitin
  assert.match(f.app.innerHTML,/내 AI 접근을 켜야 적용할 수 있어요/);
  await f.click('team-setup-tab',undefined,'harness');
  assert.match(f.app.innerHTML,/MCP Inspector[\s\S]*#MCP[\s\S]*#호출검사[\s\S]*연결 오류/);
+ assert.match(f.app.innerHTML,/PaperOrchestra[\s\S]*#논문[\s\S]*#문헌검토[\s\S]*별도 모델 API 인증/);
  work.aiAllowed=work.canSend=true;
  const open=async()=>{await f.click('ai-panel',undefined,'github');await f.click('ai-panel',undefined,'team-setup');};
  await open();assert.match(f.app.innerHTML,/data-workspace-action="team-setup-update">적용하기/);

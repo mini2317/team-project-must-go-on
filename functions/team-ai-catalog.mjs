@@ -3,6 +3,7 @@ const entries=[
   ['inspector','harness','MCP Inspector','MCP 연결 검사','settings','도구 목록과 실제 호출을 확인해요.','modelcontextprotocol/inspector','eb54b447e5377a7a18acaea9602fced5cb4c5b9f'],
   ['promptfoo','harness','promptfoo','프롬프트 회귀 검사','check','입력과 기대 결과를 정해 프롬프트 변경을 비교해요.','promptfoo/promptfoo','0fc519130226bf0d5384856df596300caeef09fe'],
   ['spec-kit','harness','GitHub Spec Kit','개발 작업 흐름','branch','명세, 구현 계획, 작업 목록을 이어서 관리해요.','github/spec-kit','a4d571229e164e440f8950cac034607bae7b7518'],
+  ['paper-orchestra','harness','PaperOrchestra','학술 글쓰기','book','아이디어와 실험 기록으로 문헌 검토, 본문, 도표와 LaTeX 논문을 만드는 Python 하네스예요. 별도 모델 API 인증과 PDF를 만들 LaTeX 환경이 필요해요.','google-research/paper-orchestra','d9bae997e793a015ed38bb1605be9eb58c00284f'],
   ['pptx','skill','PPTX','발표','slides','슬라이드를 만들고 배치와 잘림을 확인해요.',...anthropic,'skills/pptx'],
   ['docx','skill','DOCX','보고서','report','Word 보고서를 만들고 페이지 서식을 확인해요.',...anthropic,'skills/docx'],
   ['frontend-design','skill','Frontend Design','디자인','solution','서비스에 맞는 화면 구성과 시각 방향을 잡아요.',...anthropic,'skills/frontend-design'],
@@ -11,10 +12,20 @@ const entries=[
 ];
 // 어디에 쓰나 (2026-11-23, user: "필터별로 뭐 어디에 쓰는 애들인지 볼 수 있게"): the purposes the catalog tab filters by.
 export const AI_PURPOSES=['발표','보고서','디자인','개발','검사','조사','기타'];
-const PURPOSE={inspector:'검사',promptfoo:'검사','spec-kit':'개발',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
+const PURPOSE={inspector:'검사',promptfoo:'검사','spec-kit':'개발','paper-orchestra':'보고서',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
+const paperOrchestraSetup={
+  requirements:['Python 3.11','Gemini API 또는 Vertex AI 인증(개요 단계에서 필요)','pdflatex와 BibTeX(PDF 생성)'],
+  instructions:[
+    '이 항목은 Python 하네스다. Claude Code·Codex·Antigravity 플러그인으로 등록하지 않는다.',
+    '선택한 ref의 원본을 프로젝트 전용 도구 폴더에 받고 Python 3.11 가상환경에서 requirements.txt를 설치한다. 기존 Python·다른 프로젝트·전역 AI 설정은 바꾸지 않는다. 개인 환경과 인증값은 커밋하지 않는다.',
+    '현재 원본의 OutlineAgent는 Gemini를 호출한다. writer_model_name을 OpenAI로 골라도 Gemini API 또는 Vertex AI 인증이 필요하다. Codex·Claude 구독의 로그인만으로 이 API를 대신하지 않는다. 키를 채팅이나 팀 설정에 넣지 않는다.',
+    'paper_writing_cli.py --help, 의존성 import, 모델 인증과 pdflatex·bibtex를 확인한다. 빠진 조건은 사용자에게 알리고 모든 선택 항목이 준비되기 전에는 complete_setup_update를 보내지 않는다.',
+    '실제 생성은 사용자가 논문 작성을 요청할 때만 한다. 확인된 아이디어와 실험 기록을 idea_sparse.md·experimental_log.md로 준비하고, 원문·수치·출처를 만들어 채우지 않는다. 새 출력 폴더를 쓰며 기존 자료나 결과 폴더를 덮어쓰지 않는다. 종료 코드만으로 성공을 판단하지 말고 실제 LaTeX·PDF 파일의 생성과 열림을 확인한다. 완성한 파일과 검토가 필요한 인용을 사용자에게 돌려준다.'
+  ]
+};
 export const TEAM_AI_CATALOG=Object.fromEntries(entries.map(([id,category,name,area,icon,description,repo,ref,path])=>[id,{
   id,category,name,area,icon,description,repo,ref,purpose:PURPOSE[id]||'기타',
-  url:`https://github.com/${repo}/tree/${ref}${path?'/'+path:''}`,...(path?{path}:{})
+  url:`https://github.com/${repo}/tree/${ref}${path?'/'+path:''}`,...(path?{path}:{}),...(id==='paper-orchestra'?{setup:paperOrchestraSetup}:{})
 }]));
 
 // 팀이 직접 넣은 도구 (2026-11-23, user: "Github 주소같은 거 넣으면 그것도 목록에 추가되는 걸로 하자"): a GitHub address, read as

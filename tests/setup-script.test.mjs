@@ -8,6 +8,18 @@ import {fileURLToPath} from 'node:url';
 import {SETUP_VERSION} from '../functions/mcp.mjs';
 import {marketplace,claudeSetup,pluginFiles,codexPluginFiles,antigravityPluginFiles,MCP_LOADER} from '../functions/tmgo-plugin.mjs';
 import {TEAM_AI_CATALOG} from '../functions/team-ai-catalog.mjs';
+import {setupManifest} from '../functions/mcp-work.mjs';
+
+test('PaperOrchestra is an opt-in, pinned Python harness with prerequisites sent to the AI',()=>{
+  assert.ok(!setupManifest({}).packages.some(p=>p.id==='paper-orchestra'));
+  const {packages}=setupManifest({aiTeamPackages:['paper-orchestra']}),[paper]=packages;
+  assert.equal(paper.category,'harness');assert.equal(paper.purpose,'보고서');
+  assert.equal(paper.repo,'google-research/paper-orchestra');assert.match(paper.ref,/^[a-f0-9]{40}$/);
+  assert.match(paper.setup.requirements.join(' '),/Python 3\.11.*Gemini.*pdflatex/);
+  assert.match(paper.setup.instructions.join(' '),/complete_setup_update/);
+  assert.deepEqual(claudeSetup(packages).other,['paper-orchestra']);
+  assert.ok(!marketplace('a'.repeat(64)).plugins.some(p=>p.name==='paper-orchestra'),'it is not an installable Claude plugin');
+});
 
 test('the marketplace pins every catalog skill and plugin, and a single anthropics skill is its own plugin root',()=>{
   const m=marketplace('a'.repeat(64)),byName=Object.fromEntries(m.plugins.map(p=>[p.name,p]));

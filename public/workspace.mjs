@@ -48,6 +48,7 @@ import {discussionLook,DISCUSSION_LOOKS,isSolutionTopology,isProblemTopology,sha
 import {t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES} from './locale.mjs';
 
 const TEAM_AI_DETAILS={
+  'paper-orchestra':[['논문','문헌검토','LaTeX','API키'],'아이디어와 실험 기록을 바탕으로 개요, 문헌 검토, 본문과 도표를 차례로 만드는 학술 글쓰기 하네스입니다. LaTeX 원고와 PDF 논문을 만들 때 쓸 수 있어요. Python 3.11, 별도 모델 API 인증과 LaTeX 환경이 필요하며, Claude·Codex 로그인만으로 실행되지는 않아요. 팀에서 켠 뒤 적용하기를 요청하면 내 AI가 설치와 준비 상태를 확인합니다.'],
   inspector:[['MCP','호출검사'],'MCP 서버에 연결해 어떤 도구가 보이는지 확인하고, 예시 입력으로 직접 호출해 응답을 봅니다. 팀의 AI에서 연결 오류가 났을 때 어디까지 동작하는지 확인할 수 있어요.'],
   promptfoo:[['프롬프트','회귀검사'],'같은 입력과 기대 조건으로 프롬프트나 모델을 여러 번 비교합니다. 팀의 요약 방식이나 출력 형식을 바꿀 때 기존 예시가 여전히 통과하는지 볼 수 있어요.'],
   'spec-kit':[['기능명세','작업계획'],'기능 명세, 구현 계획, 작업 목록을 순서대로 정리하는 템플릿과 명령을 제공합니다. 합의한 기능을 구현 전에 확인하고 여러 작업으로 나눌 때 쓸 수 있어요.'],

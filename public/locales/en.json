@@ -3105,5 +3105,10 @@
   "{ai}에 보냈어요.": "Sent to {ai}.",
   "{ai}에 보냈어요": "Sent to {ai}",
   "{ai}가 맡았어요": "{ai} took it",
-  "AI에게 덧붙일 말 (선택)": "Note to the AI (optional)"
+  "AI에게 덧붙일 말 (선택)": "Note to the AI (optional)",
+  "논문": "Paper",
+  "문헌검토": "LiteratureReview",
+  "LaTeX": "LaTeX",
+  "API키": "APIKey",
+  "아이디어와 실험 기록을 바탕으로 개요, 문헌 검토, 본문과 도표를 차례로 만드는 학술 글쓰기 하네스입니다. LaTeX 원고와 PDF 논문을 만들 때 쓸 수 있어요. Python 3.11, 별도 모델 API 인증과 LaTeX 환경이 필요하며, Claude·Codex 로그인만으로 실행되지는 않아요. 팀에서 켠 뒤 적용하기를 요청하면 내 AI가 설치와 준비 상태를 확인합니다.": "An academic writing harness that turns ideas and experiment logs into an outline, literature review, sections and figures. It produces LaTeX manuscripts and PDF papers. Python 3.11, separate model API credentials and a LaTeX environment are required; signing in to Claude or Codex alone is insufficient. Select it for the team, then request Apply so your AI can install it and check readiness."
 }

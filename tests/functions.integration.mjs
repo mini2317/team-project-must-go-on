@@ -1193,6 +1193,17 @@ test('a personal AI observes per-project access and sends one requested presenta
  assert.equal(changed.applied,false);assert.deepEqual(changed.changes.added,['pptx']);
  assert.ok((await request('complete_setup_update',{version:manifest.version})).result.isError);
 
+ await rejects(call(member,'mcp.teamCatalog',{projectId,id:'paper-orchestra',enabled:true}),'PERMISSION_DENIED');
+ await call(owner,'mcp.teamCatalog',{projectId,id:'paper-orchestra',enabled:true});
+ await call(owner,'mcp.setupUpdate',{projectId});
+ const paperSetup=JSON.parse((await request('get_setup_update')).result.content[0].text);
+ const paper=paperSetup.packages.find(p=>p.id==='paper-orchestra');
+ assert.match(paper.url,/google-research\/paper-orchestra\/tree\/[a-f0-9]{40}$/);
+ assert.match(paper.setup.requirements.join(' '),/Python 3\.11.*Gemini.*pdflatex/);
+ assert.ok(paperSetup.claude.other.includes('paper-orchestra'));
+ assert.equal(paperSetup.claude.settings.enabledPlugins['paper-orchestra@tmgo'],undefined);
+ await call(owner,'mcp.teamCatalog',{projectId,id:'paper-orchestra',enabled:false});
+
  const {outline}=await call(owner,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'첫 장',nodeIds:[]}]}});
  const draft={projectId,outline:'# 첫 장',revision:outline.revision};
  const connected=async()=> (await call(owner,'projects.get',{projectId})).opening.work.canSend;
