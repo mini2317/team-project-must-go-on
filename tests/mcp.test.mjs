@@ -1175,3 +1175,12 @@ test('a 관련 자료 node is evidence of the decision it hangs on, not a decisi
   const p=project();p.mapNodes['added:ev']={role:'evidence',content:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |',material:{text:'',blocks:[]},from:[],to:['added:f'],by:'owner',createdAt:2};
   assert.ok(!decisions(p).some(d=>d.id==='added:ev'));assert.ok(decisions(p).some(d=>d.id==='added:f'));
 });
+
+
+test('service reviews restore a unique shortened decision ID but reject invented and ambiguous suffixes',async()=>{
+ const {reviewResult}=await import('../functions/work-review.mjs');const p=project(),short='a'.repeat(24);p.mapNodes['added:'+short]={role:'rule',content:'현재 규칙',from:[],to:[]};
+ const raw={verdict:'ask',summary:'확인',questions:[{question:'유지할까요?',reason:'규칙과 다름',quote:'변경',decision_ids:[short],audience:'team'}]};
+ assert.deepEqual(reviewResult(raw,p,'변경').questions[0].decision_ids,['added:'+short]);
+ p.mapNodes['other:'+short]={role:'rule',content:'다른 규칙',from:[],to:[]};assert.throws(()=>reviewResult(raw,p,'변경'),/Ungrounded/);
+ raw.questions[0].decision_ids=['b'.repeat(24)];assert.throws(()=>reviewResult(raw,p,'변경'),/Ungrounded/);
+});
