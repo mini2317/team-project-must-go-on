@@ -3751,5 +3751,3 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .team-ai-add button{display:inline-flex;align-items:center;gap:6px}
 .team-ai-add .workspace-status{flex-basis:100%;margin:0}
 
-/* 결정에서 내 AI 세션으로 (2026-11-23): 맥락을 읽고 시작하는 말을 복사한다. */
-.impl-session{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.impl-session .icon{width:15px;height:15px}

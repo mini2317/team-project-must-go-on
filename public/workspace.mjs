@@ -437,11 +437,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const sessionFor=(kind,target)=>opening?.work?.sessions?.[`${kind}:${target}`]||null;
   // 맡기기는 모두 같은 모양 (public/delegate-control.mjs): the button, the model and reasoning effort, and the session to continue.
   const delegate=(label,action,attrs,kind,target)=>(myRunner(),delegateButton({label,action,attrs,session:kind?sessionFor(kind,target):null,t,esc,icon}));
-  // 코드는 각자의 AI 세션에서 (2026-11-23, user: "애초에 컨텍스트를 표방하는데 뭔가 그 일부를 실행시키겠다고 하는게 이상한 거 아님?"):
-  // 팀플은 결정의 맥락을 꺼내 주고 일에서 생긴 판단을 받을 뿐, 코드 구현·고치기를 맡지 않는다. 결정에서는 연결한 저장소의 내 AI
-  // 세션을 이 결정의 맥락(get_context decision, functions/mcp-context.mjs contextBundle)으로 시작하는 말을 복사한다. 예전에
-  // 맡긴 고치기는 끝나거나 지울 때까지 그대로 보인다.
-  const sessionButton=id=>`<button type="button" class="text impl-session" data-workspace-action="copy-code" data-value="${esc(t('팀플 결정 [{id}]로 작업할게. get_context에 decision "{id}"를 넣어 이 결정과 지킬 것, 아직 정해지지 않은 것을 읽고 계획부터 말해 줘.',{id}))}" title="${esc(t('복사해서 연결한 저장소의 Claude Code나 Codex에 붙여 넣으면, 이 결정의 맥락을 읽고 시작해요.'))}"><span data-copy-icon>${icon('copy')}</span>${t('내 AI 세션에서 이어가기')}</button>`;
+  // 맵은 맥락이다 (2026-11-23, user: "'내 AI 세션에서 이어가기'도 이상한 거 아니야? 아이디어 맵은 컨텍스트라매"): 결정에서 일을 시작하는
+  // 버튼을 두지 않는다. 일은 각자의 AI 세션에서 하고, 그 AI가 get_context로 맥락을 읽는다. 예전에 맡긴 고치기만 끝나거나 지울
+  // 때까지 보인다.
   const chosen=()=>(myRunner(),chosenInput());
   function aiJob(kind,target,options){
     if(!state.user)return '';
@@ -468,12 +466,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(version!==epoch||project?.id!==id)return;
     }
     opening.work=result.opening.work;
-    if(recordsChanged)renderProject();else paintAiJobs();
+    if(recordsChanged)renderProject();else{paintAiJobs();paintTeamAiStatus(opening.work);}
   }
   function aiJobContent(kind,target,{ask,action,data=''}){
     if(!state.user)return '';
     const job=jobFor(kind,target),button=label=>delegate(label,action,` data-id="${esc(target)}"${data}`,kind,target);
-    if(!job&&kind==='fix')return target.startsWith('node:')?sessionButton(target.slice(5)):'';
+    if(!job&&kind==='fix')return '';
     if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
     myRunner();const blocked=offReason(job,t);
     const owner=job.provider?`<p class="ai-job-owner">${aiMark(job.provider,icon)}<span>${esc(t(job.running||job.failure?'{ai}가 맡았어요':'{ai}에 보냈어요',{ai:receiverName({runner:job.provider})}))}</span></p>`:'';
@@ -621,12 +619,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderTeamAiStatus(w){
     const update=w.setupUpdate||{};
     const ready=!!w.canSend,applied=!!update.applied&&!update.pending;
-    const title=update.pending?'내 AI의 적용을 기다리는 중':applied?'이 버전 적용 확인됨':update.changes?'팀 설정이 바뀌었어요':'아직 내 AI에 적용하지 않았어요';
-    const guidance=update.pending?'팀 저장소를 연 AI에게 “팀플 설정을 적용해 줘”라고 말하세요. AI가 적용 완료를 보내면 여기에 표시돼요.':
+    // 누르기만 하면 적용 (2026-11-23, user: "한 마디도 안 해도 적용되게 해라"): 적용하기 puts a setup job on my runner
+    // (functions/mcp-work.mjs mcp.setupUpdate); its state shows here. Without a runner, the person asks their AI as before.
+    myRunner();const job=(w.deckJobs||[]).find(j=>j.kind==='setup'),blocked=job?offReason(job,t):'';
+    const title=job?.failure?'적용하지 못했어요':job?.running?'내 AI 연결이 저장소에 적용하는 중':blocked?'적용을 시작하지 못했어요':job?'내 AI 연결이 적용하기를 기다리는 중':update.pending?'내 AI의 적용을 기다리는 중':applied?'이 버전 적용 확인됨':update.changes?'팀 설정이 바뀌었어요':'아직 내 AI에 적용하지 않았어요';
+    const guidance=job?.failure?job.failureReason||'내 AI 연결 창에서 오류를 확인해 주세요.':job?.running?job.activity||'팀 저장소에서 설정을 적용하고 있어요.':blocked?blocked:
+      job?'팀 저장소 폴더에서 켠 내 AI 연결이 가져가 적용해요. 저장소 폴더에서 연결을 켠 적이 없으면 한 번 켜 주세요.':
+      update.pending?'팀 저장소를 연 AI에게 “팀플 설정을 적용해 줘”라고 말하세요. AI가 적용 완료를 보내면 여기에 표시돼요.':
       applied&&ready?'다른 작업 환경에 같은 설정을 적용하려면 다시 요청할 수 있어요.':
       ready?'팀 설정을 보내고, 저장소를 연 AI에서 적용을 이어가세요.':
       w.aiAllowed===false?'이 프로젝트에서 내 AI 접근을 켜야 적용할 수 있어요.':'작업 올리기가 허용된 AI 연결이 필요해요.';
-    const action=update.pending?`<button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`:ready?`<button type="button" class="${applied?'':'primary'}" data-workspace-action="team-setup-update">${icon(applied||update.changes?'refresh':'next')}${t(applied?'다시 적용하기':update.changes?'변경 적용하기':'적용하기')}</button>`:
+    const action=job?.failure&&ready?`<button type="button" class="primary" data-workspace-action="team-setup-update">${icon('refresh')}${t('다시 적용하기')}</button>`:blocked?offFix(job,{t,esc,icon}):update.pending?`<button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`:ready?`<button type="button" class="${applied?'':'primary'}" data-workspace-action="team-setup-update">${icon(applied||update.changes?'refresh':'next')}${t(applied?'다시 적용하기':update.changes?'변경 적용하기':'적용하기')}</button>`:
       `${applied?'':`<button type="button" class="primary" disabled>${t(update.changes?'변경 적용하기':'적용하기')}</button>`}<button type="button" class="text" data-workspace-action="ai-panel" data-id="tools">${t('팀 연결 열기')}</button>`;
     const status=`<div class="team-ai-apply-copy"><strong>${t(title)}</strong><p>${t(guidance)}</p></div>${action?`<div class="team-ai-apply-actions">${action}</div>`:''}`;
     const names=ids=>ids.map(id=>TEAM_AI_CATALOG[id]?.name||id).join(', '),change=update.changes;

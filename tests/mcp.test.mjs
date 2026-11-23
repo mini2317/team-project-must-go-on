@@ -672,6 +672,20 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['fix']})),[]);
   assert.equal(JSON.parse(await tool('list_deck_requests',{kinds:['fix'],fix_projects:[PID]}))[0].id,'f');
   assert.equal(JSON.parse(await tool('runner_project')).id,PID,'the project open now, for binding a repository');
+  // 적용하기 puts a setup job on the runner; only a runner started in the repository takes it, and complete_setup_update finishes it.
+  db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),deckRequests:{},aiTeamPackages:['unslop']});
+  const {workAction}=await import('../functions/mcp-work.mjs');
+  await workAction('mcp.setupUpdate',{projectId:PID},{db,uid:'member'});
+  const setupJob=Object.values(db.data.get(`tmgo_projects/${PID}`).deckRequests).find(r=>r.kind==='setup');
+  assert.ok(setupJob,'pressing 적용하기 queues the setup for my runner');
+  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['setup']})),[],'not without the team repository');
+  const [setupReq]=JSON.parse(await tool('list_deck_requests',{kinds:['setup'],fix_projects:[PID]}));
+  assert.equal(setupReq.id,setupJob.id);assert.equal(setupReq.project,PID);assert.equal(setupReq.skills,undefined,'setup brings no skills of its own');
+  const setupRun=JSON.parse(await tool('claim_deck_request',{request:setupJob.id},PID)).run;
+  const manifest=JSON.parse(await tool('get_setup_update',{},PID));
+  await tool('complete_setup_update',{version:manifest.version},PID);
+  assert.equal(JSON.parse(await tool('finish_deck_request',{request:setupJob.id,run:setupRun},PID)).done,true,'applying the setup is the job\'s result');
+  assert.equal(db.data.get(`tmgo_private/member`).aiSetupApplied[PID].version,manifest.version);
   assert.ok([...db.data.keys()].filter(k=>k.startsWith(`tmgo_projects/${P2}/workRecords/`)).map(k=>db.data.get(k).agent).includes('Claude Code'),'what the runner\'s AI sends carries its name');
   // A runner that is on gets the job over a newer one that is off.
   const {runnerConnection}=await import('../functions/ai-jobs.mjs'),now=Date.now();
@@ -915,5 +929,55 @@ test('context for one decision: the 처리 방식 under a 기능 is part of the 
  assert.doesNotMatch(md,/added:i|added:f2/,'an issue and another 기능 are their own work');
  assert.match(md,/결정 \[id\]로만 가리킨다/,'the context reminds not to copy discussion into the repository');
  assert.equal(contextBundle(p,'added:none'),null);
+});
+
+test('the team\'s skills go into a job\'s folder, pinned to their commit, and the AI is told to read them',async()=>{
+ const {placeSkills,skillsPrompt}=await import('../public/tmgo-document-runner.mjs');
+ const {teamSkills}=await import('../functions/mcp-work.mjs');
+ assert.deepEqual(teamSkills({aiTeamPackages:['unslop','inspector','ponytail']}).map(p=>p.id),['ponytail','unslop'],'skills and plugins, not harnesses');
+ assert.match(teamSkills({aiTeamPackages:['unslop']})[0].ref,/^[0-9a-f]{40}$/);
+ const {mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process');
+ const root=await mkdtemp(join(tmpdir(),'tmgo-skills-test-')),ref='a'.repeat(40);
+ try{
+  const src=join(root,'src','skills-'+ref);await mkdir(join(src,'skills','unslop'),{recursive:true});
+  await writeFile(join(src,'skills','unslop','SKILL.md'),'# Unslop');await writeFile(join(src,'README.md'),'x');
+  execFileSync('tar',['-czf',join(root,'a.tgz'),'-C',join(root,'src'),'skills-'+ref]);
+  let asked=[];const get=async url=>{asked.push(url);return {ok:true,arrayBuffer:async()=>(await readFile(join(root,'a.tgz'))).buffer};};
+  const dir=join(root,'job');await mkdir(dir);
+  const skills=[{id:'unslop',name:'Unslop',repo:'heydamir/unslop',ref,path:'skills/unslop'},{id:'bad',name:'Bad',repo:'x/y',ref:'main'},{id:'up',name:'Up',repo:'x/y',ref,path:'../etc'}];
+  const placed=await placeSkills(dir,skills,{cache:join(root,'cache'),get});
+  assert.deepEqual(placed,[{name:'Unslop',path:join('team-skills','unslop','SKILL.md')}],'only a pinned commit and a path inside the repository');
+  assert.equal(await readFile(join(dir,'team-skills','unslop','SKILL.md'),'utf8'),'# Unslop');
+  assert.deepEqual(asked,['https://codeload.github.com/heydamir/unslop/tar.gz/'+ref]);
+  await placeSkills(join(root,'job2'),skills.slice(0,1),{cache:join(root,'cache'),get});assert.equal(asked.length,1,'a downloaded commit is kept');
+  assert.match(skillsPrompt(placed),/팀이 고른 스킬[^]*Unslop: team-skills\/unslop\/SKILL\.md/);
+  assert.equal(skillsPrompt([]),'');
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('the runner applies the team setup by itself: AGENTS.md team block and Claude Code settings, the rest kept',async()=>{
+ const {applySetup,teamBlock}=await import('../public/tmgo-document-runner.mjs');
+ const {mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const repo=await mkdtemp(join(tmpdir(),'tmgo-setup-test-'));
+ try{
+  await writeFile(join(repo,'AGENTS.md'),'# 우리 규칙\n\n기존 지침.\n');
+  await mkdir(join(repo,'.claude'));await writeFile(join(repo,'.claude','settings.json'),JSON.stringify({permissions:{allow:['Bash(npm test)']},enabledPlugins:{'old@tmgo':true,'mine@else':true}}));
+  const update={version:'v1',setup:{rules:{enabled:true,text:'커밋은 한국어로'},plugins:{enabled:false,text:'x'}},previous:['old'],
+   packages:[{id:'unslop',name:'Unslop',repo:'heydamir/unslop',ref:'620163eedb3529d9cd23a3994ed8d287d06f760d',path:'skills/unslop'}],
+   claude:{settings:{extraKnownMarketplaces:{tmgo:{source:{source:'url',url:'https://x/marketplace.json'}}},enabledPlugins:{'tmgo@tmgo':true,'unslop@tmgo':true}}}};
+  await applySetup(repo,update);
+  const agents=await readFile(join(repo,'AGENTS.md'),'utf8');
+  assert.match(agents,/^# 우리 규칙\n\n기존 지침\.\n\n<!-- tmgo:team:start v1 -->/,'what was there stays, the block goes after it');
+  assert.match(agents,/- 규칙: 커밋은 한국어로\n- 팀이 고른 도구\(고정 ref\): Unslop \(heydamir\/unslop@620163e\/skills\/unslop\)/);assert.doesNotMatch(agents,/플러그인 안내/,'what the team turned off is not written');
+  const settings=JSON.parse(await readFile(join(repo,'.claude','settings.json'),'utf8'));
+  assert.deepEqual(settings.permissions,{allow:['Bash(npm test)']});
+  assert.deepEqual(settings.enabledPlugins,{'mine@else':true,'tmgo@tmgo':true,'unslop@tmgo':true},'a dropped team plugin is turned off; the person\'s own stay');
+  assert.ok(settings.extraKnownMarketplaces.tmgo);
+  await applySetup(repo,{...update,version:'v2',setup:{}});
+  const again=await readFile(join(repo,'AGENTS.md'),'utf8');assert.equal(again.match(/tmgo:team:start/g).length,1,'the block is replaced, not added again');assert.match(again,/tmgo:team:start v2/);
+  await writeFile(join(repo,'.claude','settings.json'),'{broken');
+  await assert.rejects(applySetup(repo,update),/settings\.json을 읽지 못해/);assert.equal(await readFile(join(repo,'.claude','settings.json'),'utf8'),'{broken','a file it cannot read is left alone');
+  assert.match(teamBlock({version:'v3'}),/팀이 정한 설정이 없어요/);
+ }finally{await rm(repo,{recursive:true,force:true});}
 });
 
