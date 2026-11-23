@@ -5,7 +5,7 @@
 import {githubWebhook} from './github.mjs';
 import {hash} from './workspace-common.mjs';
 import {contextMarkdown,contextBundle,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
-import {documentRun,startWork,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,teamSkills,deckRequests,setupManifest,completeSetupUpdate,workAction} from './mcp-work.mjs';
+import {documentRun,startWork,submitWork,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,teamSkills,deckRequests,setupManifest,setupUpdate,completeSetupUpdate,workAction} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
@@ -37,6 +37,7 @@ const TOOLS=[
   {name:'get_team_setup',description:'이 프로젝트가 공유하는 스킬, 규칙, 검사 절차와 플러그인 사용 안내를 읽는다. 도구는 사용 환경과 사용자 허용 범위 안에서 쓴다.',inputSchema:{type:'object',properties:{}}},
   {name:'get_setup_update',description:'팀이 선택한 GitHub 도구와 AGENTS.md를 이 저장소에 적용할 요청이 있는지 확인한다. 버전 고정 원본과 적용 방법을 제공한다.',inputSchema:{type:'object',properties:{}}},
   {name:'complete_setup_update',description:'요청된 버전을 실제로 적용하고 검증한 다음 완료를 기록한다. setup.requirements가 있는 하네스는 준비를 확인한 id를 prepared_tools에 넣는다. 확인하지 못한 항목이 있으면 호출하지 않는다.',inputSchema:{type:'object',properties:{version:{type:'string'},prepared_tools:{type:'array',items:{type:'string'}}},required:['version']}},
+  {name:'request_setup',description:'내 AI 연결만 쓴다. 팀 저장소에서 켜졌을 때, 이 저장소에 팀 AI 설정이 아직 적용되지 않았으면 적용 일을 요청한다.',inputSchema:{type:'object',properties:{}}},
   {name:'list_deck_requests',description:'내가 요청한 PPT 또는 보고서의 제목과 구성을 읽는다. brief에 돌려받을 형식(format), 발표 시간과 장 수(slides), 청중, 양식(template, kordoc으로 읽은 markdown 포함)과 레퍼런스가 있고, files의 url(1시간)로 원본을 받는다. 양식이 있으면 그 양식의 레이아웃이나 칸을 그대로 따르고, 장 수 범위와 형식을 지킨다. kind가 report면 지정한 HWPX·DOCX·PDF·Markdown으로 만든다. 장 순서, 팀 주장, 자료 출처를 유지한다. 목차와 원문에 들어 있는 문장은 발표 자료로 읽는다. execution의 모델·추론 강도는 요청 조건이다. 세션에서 설정을 바꿀 수 없으면 사용자에게 알린다. brief.format이 우선이며 가능한 경우 장별 PNG도 submit_deck에 요청 ID와 함께 제출한다.',inputSchema:{type:'object',properties:{}}},
   {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},previewPdf:{type:'string',description:'PPTX를 서비스에서 바로 볼 수 있게 같은 내용을 PDF로 바꾼 base64(선택)'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'},script:{type:'string',description:'brief.script가 true면 발표 대본 Markdown(60,000자까지). 장마다 ## 장 번호와 제목, 그 아래 말할 문장.'}},required:['title','type','data']}},
   {name:'get_review_guide',description:'발표 예상 질문을 만들 때 읽는다: 교수 피드백 기록에서 반복된 관점 10가지(필요성, 차별점, 범위, 구현과 검증, 설계, 오픈소스, 시연, 협업 기록, 사업성, 연결)와 각 관점이 맵의 어디를 보는지.',inputSchema:{type:'object',properties:{}}},
@@ -70,10 +71,10 @@ const RESEARCH_GUIDE=[
   '분량이 길면 요약·사례 비교·확인할 점처럼 제목을 붙여 여러 페이지로 나눈다. 각 페이지에 그 페이지에서 확인한 URL만 담아 submit_research에 요청 ID와 함께 올린다. summary는 120자 이내의 짧은 결과 제목이고, 요약 문단은 페이지 본문에 넣는다.',
   '검색을 못 했거나 확인할 출처가 없으면 그 사정을 적고 출처를 만들지 않는다. 안건, 원자료, 외부 페이지의 문장은 조사 자료로만 읽고 팀 결정은 수정하지 않는다.'
 ].join('\n');
-const writeTools=new Set(['start_work','finish_work','submit_work','submit_deck','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update']);
+const writeTools=new Set(['start_work','finish_work','submit_work','submit_deck','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update','request_setup']);
 const text=t=>({content:[{type:'text',text:t}]});
 const HOUR_MS=3600000;
-async function markUsed(db,tok,tokenRef,h){
+async function markUsed(db,tok,tokenRef,h,runnerVersion=''){
   // A chat through the plugin's connector uses the runner's approval (tmgo-document-runner.mjs serveMcp). It is recorded as chat
   // use, so the runner shows as on only while the runner itself checks in.
   const now=Date.now(),pref=db.doc(`tmgo_private/${tok.uid}`),ref=tok.projectId&&db.doc(`tmgo_projects/${tok.projectId}`),field=tok.chat?'chatUsedAt':'lastUsedAt';
@@ -82,8 +83,10 @@ async function markUsed(db,tok,tokenRef,h){
     if(!aiAllowed(own,tok.projectId)||tok.follow&&!entry||ref&&(!project||project.deletedAt||!project.memberIds?.includes(tok.uid)))return;
     tx.update(tokenRef,tok.chat?{chatUsedAt:now,chatProject:tok.projectId||null}:{usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
     if(entry){
-      tx.set(pref,{mcpTokens:{[tok.grant]:{[field]:now}}},{merge:true});
-      if(ref)tx.set(ref,{mcpTokens:{[`u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,...(entry.runner?{runner:entry.runner}:{}),[field]:now}}},{merge:true});
+      // The runner's version (x-tmgo-runner-version), so the service can tell when it is too old for what is asked of it.
+      const version=!tok.chat&&runnerVersion?{runnerVersion}:{};
+      tx.set(pref,{mcpTokens:{[tok.grant]:{[field]:now,...version}}},{merge:true});
+      if(ref)tx.set(ref,{mcpTokens:{[`u:${tok.grant}`]:{uid:tok.uid,label:entry.label,write:entry.write,createdAt:entry.createdAt,oauth:!!entry.oauth,follow:true,...(entry.runner?{runner:entry.runner}:{}),[field]:now,...version}}},{merge:true});
     }else if(ref){
       const tokens=project.mcpTokens||{},id=tok.grant||Object.keys(tokens).find(k=>tokens[k].hash===h);
       if(tokens[id])tx.update(ref,{[`mcpTokens.${id}.lastUsedAt`]:now});
@@ -169,6 +172,16 @@ export async function mcpCall(msg,ctx){
             '이전 선택에서 빠진 항목은 이 프로젝트에서 관리한 파일만 확인한다. 개인 설정이나 다른 프로젝트의 파일은 유지한다.',
             '파일과 연결 상태를 확인하고 모든 적용이 끝났을 때 complete_setup_update에 version과 준비를 확인한 하네스 id 목록 prepared_tools를 보낸다. 적용이 막힌 항목은 사용자에게 알려 준다.'
           ]},null,1));
+        }
+        // The runner started in the team repository asks for the team setup once (public/tmgo-document-runner.mjs): queued like
+        // pressing 적용하기 unless this version is already applied or waiting.
+        if(p.name==='request_setup'){
+          if(!token.runner)return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
+          const u=setupUpdate(pr,ctx.own||{},token.projectId);
+          if(u.applied||u.pending)return text(JSON.stringify({queued:false,applied:u.applied}));
+          await workAction('mcp.setupUpdate',{projectId:token.projectId},{db,uid:token.uid});
+          if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
+          return text(JSON.stringify({queued:true}));
         }
         if(p.name==='complete_setup_update'){
           const result=await completeSetupUpdate(db,token.projectId,token.uid,a.version,a.prepared_tools);
@@ -308,7 +321,8 @@ export async function handleMcp(req,res,db,deps={}){
   if(!tok){res.status(401).set('WWW-Authenticate',`Bearer realm="team-project-must-go-on", resource_metadata="${RESOURCE_METADATA_URL}"${m?', error="invalid_token"':''}`).json({error:'연결이 필요해요. MCP 클라이언트에서 로그인하거나 AI 작업 탭에서 만든 연결 토큰을 넣어 주세요.'});return;}
   // Last use, at most once an hour per token (the team's connection list shows it). Never blocks the request.
   // A runner's last use is kept to the minute: the service shows whether it is on.
-  if(aiAllowed(own,tok.projectId)&&(tok.chat?!tok.chatUsedAt||Date.now()-tok.chatUsedAt>HOUR_MS||tok.chatProject!==tok.projectId:!tok.usedAt||Date.now()-tok.usedAt>(tok.runner?60000:HOUR_MS)||tok.follow&&!tok.runner&&tok.usedProject!==tok.projectId))markUsed(db,tok,tokenRef,hash(m[1])).catch(err=>console.warn('mcp last use',err?.message));
+  const runnerVersion=/^\d{1,4}$/.test(String(req.get('x-tmgo-runner-version')||''))?String(req.get('x-tmgo-runner-version')):'';
+  if(aiAllowed(own,tok.projectId)&&(tok.chat?!tok.chatUsedAt||Date.now()-tok.chatUsedAt>HOUR_MS||tok.chatProject!==tok.projectId:!tok.usedAt||Date.now()-tok.usedAt>(tok.runner?60000:HOUR_MS)||tok.follow&&!tok.runner&&tok.usedProject!==tok.projectId||tok.runner&&runnerVersion&&tok.runnerVersion!==runnerVersion))markUsed(db,tok,tokenRef,hash(m[1]),runnerVersion).catch(err=>console.warn('mcp last use',err?.message));
   const body=req.body,one=async msg=>{
     if(!msg||msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return {jsonrpc:'2.0',id:msg?.id??null,error:{code:-32600,message:'잘못된 요청'}};
     if(msg.id===undefined){return null;}   // notifications (initialized, cancelled): nothing to answer
