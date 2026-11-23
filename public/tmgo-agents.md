@@ -1,11 +1,12 @@
 
-<!-- tmgo:start v21 -->
+<!-- tmgo:start v22 -->
 ## 팀 결정 (팀플은 계속되어야 한다)
 
 이 팀의 결정은 `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)에 있다.
 - 작업 전에 `find_decisions`와 `get_context`로 관련 결정을 읽고 따른다. "아직 논의 중"은 확정이 아니다.
 - 결정과 다르게 해야 하면 먼저 사용자에게 말한다.
 - 결정 하나로 일할 때는 `get_context`에 `decision`(결정 id)을 넣어 그 결정의 이유와 지킬 것(화면, 데이터, 기술, 규칙, 확인 방법)을 읽는다.
+- 작업 계획과 의미 있는 작업 구간 뒤 `check_work(work_id, content)`로 실제 작업 내용·변경 근거를 서비스에 보낸다. 서비스가 외부 맥락과 대조한다. `ask`면 질문·이유를 원래 AI 대화에서 담당자에게 보여 주고 기다린다. 답을 받으면 `previous_check`(check_id)와 `answer`, 수정한 content로 다시 검사한다. AI가 대신 답하거나 팀 결정을 임의로 바꾸지 않는다. `unavailable`·`context_changed`는 통과가 아니다. `submit_work`도 자동 검사하며 `submitted:false`는 미제출이다.
 - 일하며 맥락에 없던 것을 새로 정했으면 사용자에게 목록을 보여 확인받고 `new_judgments`로 올린다.
 - 회의 원문, 팀원의 말, 반박, 버린 안은 코드, 주석, 커밋, PR, 이슈, 저장소 문서에 옮기지 않는다. 결정은 `[id]`로만 가리키고, 이유는 `submit_work`로 팀플에 남긴다.
 - 결정을 구현하는 작업은 코드를 쓰기 전에 `start_work`로 다룰 결정 id와 할 일을 밝힌다. 마치면 `submit_work`에 그 `work_id`와 결정마다 `outcomes`(`as_decided` 또는 `differs`와 달라진 점)를 넣는다. 달라진 것만 팀 논의에 올라간다.
