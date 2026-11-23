@@ -80,7 +80,7 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
 // decision the map's links are followed down: what it must keep comes along (and what that hangs), a 처리 방식 right under a 기능
 // is part of the same work, and another 기능 or 이슈 is its own work, so the walk stops there. From the decisions above it, the
 // 규칙 and 기술 they carry come down too. Rules only, no model call.
-const KEEP=['screen','flow','data','dataPlan','technology','technologyReason','rule','verification'];
+const KEEP=['feasibility','screen','flow','data','dataPlan','technology','technologyReason','rule','verification'];
 export function contextBundle(project,id){
   const graph=projectGraph(project),all=decisions(project,graph),byId=new Map(all.map(d=>[d.id,d])),d=byId.get(id);if(!d)return null;
   const edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary&&!e.alt&&!e.future);
@@ -91,7 +91,7 @@ export function contextBundle(project,id){
     if(!KEEP.includes(c.kind)&&!inWork)continue;seen.add(c.id);(inWork?part:keep).push(c);walk(c.id);}};
   walk(id);
   const above=[];for(let x=d.parent,guard=0;x&&byId.has(x)&&guard<20;x=byId.get(x).parent,guard++)above.push(byId.get(x));
-  const fromAbove=above.flatMap(a=>kids(a.id).filter(c=>['rule','technology'].includes(c.kind)&&!seen.has(c.id)&&seen.add(c.id)).map(c=>({...c,from:a})));
+  const fromAbove=above.flatMap(a=>kids(a.id).filter(c=>['feasibility','rule','technology'].includes(c.kind)&&!seen.has(c.id)&&seen.add(c.id)).map(c=>({...c,from:a})));
   const team=all.filter(r=>r.kind==='rule'&&!r.solution&&!seen.has(r.id));
   const ids=new Set([id,...part.map(x=>x.id),...keep.map(x=>x.id)]);
   const open=openItems(project).rebuttals.filter(r=>ids.has(r.nodeId));
