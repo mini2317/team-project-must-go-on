@@ -414,12 +414,25 @@ export async function applySetup(repo,update){
   await mkdir(join(repo,'.claude'),{recursive:true});
   await writeFile(path,JSON.stringify({...current,extraKnownMarketplaces:{...current.extraKnownMarketplaces,...claude.extraKnownMarketplaces},enabledPlugins:enabled},null,2)+'\n');
 }
-async function setupTask(request,run,call,live,repo){
+async function setupTask(provider,request,run,call,signal,live,repo){
   if(!repo)throw Error('팀 저장소 폴더에서 내 AI 연결을 한 번 켜야 팀 AI 설정을 적용해요.');
   Object.assign(live,{dir:repo,repo:true,action:'팀 설정 적용 중'});
   const text=await call('get_setup_update',{});let update;try{update=JSON.parse(text);}catch{throw Error(text||'적용할 팀 설정을 받지 못했어요.');}
   await applySetup(repo,update);
-  await call('complete_setup_update',{version:update.version});
+  const tools=(update.packages||[]).filter(p=>p.setup?.requirements?.length);
+  if(tools.length){
+    const result=join(repo,`.tmgo-setup-${request.id}-${run}.json`);
+    try{
+      await invoke(provider,request.execution,repo,`팀이 선택한 추가 하네스를 이 저장소에서 준비하세요. 아래 setup의 requirements와 instructions를 따르세요.
+${JSON.stringify(tools,null,2)}
+AGENTS.md와 .claude/settings.json은 이미 적용했습니다. 이 파일과 기존 작업은 바꾸지 마세요. 프로그램·가상환경은 이 저장소의 .tmgo/tools 아래에서만 준비하고 그 폴더를 .gitignore에 보호하세요. 고정 ref를 확인하며 기존 설치나 자료를 덮어쓰지 마세요.
+실제 논문 생성은 하지 마세요. 먼저 모델 인증의 준비 여부를 확인하고 없으면 필요한 환경변수 이름만 보고하고 멈추세요. API 키·인증값은 출력하거나 새 파일에 저장하지 마세요. 추가 승인이 필요한 설치나 인증은 실행하지 말고 필요한 조치를 보고하세요.
+준비되면 ${result.split(/[\\/]/).at(-1)}에 JSON {"ready":true,"checks":{"source":true,"python":true,"dependencies":true,"credentials":true,"latex":true}}을 남기세요. 하나라도 확인하지 못하면 {"ready":false,"reason":"사용자가 해야 할 조치"}로 남기세요. MCP 완료 보고는 이 연결이 처리합니다.`,signal,null);
+      let report;try{report=JSON.parse(await readFile(result,'utf8'));}catch{throw Error('추가 하네스의 준비 상태를 확인하지 못했어요. 내 AI에서 팀 설정 적용을 이어가 주세요.');}
+      if(report?.ready!==true||!['source','python','dependencies','credentials','latex'].every(k=>report.checks?.[k]===true))throw Error(String(report?.reason||'추가 하네스의 설치·인증·LaTeX 준비를 확인해 주세요.').slice(0,200));
+    }finally{await rm(result,{force:true});}
+  }
+  await call('complete_setup_update',{version:update.version,...(tools.length?{prepared_tools:tools.map(p=>p.id)}:{})});
   const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
   if(!r.done)throw Object.assign(Error('적용 완료를 서비스에 남기지 못했어요.'),{reported:true});
   console.log(`팀 AI 설정을 ${basename(repo)}에 적용했어요(AGENTS.md 팀 블록${update.claude?', .claude/settings.json':''}). 커밋은 하지 않았어요.`);
@@ -557,7 +570,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         const beat=setInterval(pulse,20000);void pulse();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
-          if(request.kind==='setup')await setupTask(request,run,tracked,live,bound[pin]||null);
+          if(request.kind==='setup')await setupTask(provider,request,run,tracked,stop,live,bound[pin]||null);
           else if(['research','ingest'].includes(request.kind)){
             // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
             await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})});
@@ -584,7 +597,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // ~/.tmgo/runner-{provider}.log. One runner per AI: a second start, or --stop, finds the first by its pid file.
 // The pid file also names the runner's version: starting a newer runner stops an older one still running, which would otherwise
 // keep its old way of signing in (2026-11-22: the shared approval came with v2).
-export const RUNNER_VERSION='3';
+export const RUNNER_VERSION='4';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}

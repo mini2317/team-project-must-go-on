@@ -44,12 +44,14 @@ export function setupUpdate(project,own,id){
   }:null;
   return {version:manifest.version,selected:chosen,applied:applied?.version===manifest.version,pending:requested===manifest.version,changes};
 }
-export async function completeSetupUpdate(db,projectId,uid,version){
+export async function completeSetupUpdate(db,projectId,uid,version,preparedTools=[]){
   const ref=db.doc(`tmgo_projects/${projectId}`),pref=db.doc(`tmgo_private/${uid}`);
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
     const own=(await tx.get(pref)).data(),manifest=setupManifest(project);
     if(!aiAllowed(own,projectId)||version!==manifest.version||own?.aiSetupRequests?.[projectId]!==version)error('failed-precondition','최신 설정 업데이트 요청을 다시 확인해 주세요.');
+    const required=manifest.packages.filter(p=>p.setup?.requirements?.length).map(p=>p.id);
+    if(!Array.isArray(preparedTools)||required.some(id=>!preparedTools.includes(id)))error('failed-precondition','추가 하네스의 설치·인증·실행 환경을 확인한 뒤 prepared_tools로 보고해 주세요. 내 AI 연결이 예전 버전이면 연결 프롬프트로 업데이트해 주세요.');
     tx.set(pref,{aiSetupApplied:{[projectId]:{version,packages:manifest.packages.map(p=>p.id),refs:Object.fromEntries(manifest.packages.map(p=>[p.id,p.ref])),setupHash:hash(JSON.stringify(manifest.setup))}},aiSetupRequests:{[projectId]:null}},{merge:true});
     tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
     return {version};

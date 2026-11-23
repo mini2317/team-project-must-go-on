@@ -981,3 +981,30 @@ test('the runner applies the team setup by itself: AGENTS.md team block and Clau
  }finally{await rm(repo,{recursive:true,force:true});}
 });
 
+
+test('a Python harness is not marked applied until its AI confirms runtime readiness',async()=>{
+ const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{TEAM_AI_CATALOG}=await import('../functions/team-ai-catalog.mjs');
+ const {createServer}=await import('node:http'),{randomBytes}=await import('node:crypto'),{execFileSync}=await import('node:child_process');
+ const {mkdtemp,writeFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-harness-ready-')),id=randomBytes(12).toString('hex'),run=randomBytes(12).toString('hex'),calls=[];
+ const priorPath=process.env.PATH,priorReport=process.env.TMGO_TEST_HARNESS_REPORT;
+ execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
+ await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nprocess.stdin.resume();process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('.tmgo-setup-${id}-${run}.json',process.env.TMGO_TEST_HARNESS_REPORT));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'checked'}}));});`,{mode:0o700});
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
+  const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args});
+  const answer=name==='runner_project'?{id:PID,name:'Harness trial'}:name==='list_deck_requests'?[{id,project:PID,kind:'setup',title:'Setup'}]:name==='get_setup_update'?{version:'v',setup:{},packages:[TEAM_AI_CATALOG['paper-orchestra']]}:name==='finish_deck_request'?{done:true}:{run};
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(answer)}]}}));
+ });});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const runOnce=()=>runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,once:true});
+ try{
+  process.env.PATH=temp+':'+priorPath;process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:false,reason:'GEMINI_API_KEY 준비가 필요해요.'});
+  await assert.rejects(runOnce(),/GEMINI_API_KEY/);
+  assert.ok(!calls.some(c=>c.name==='complete_setup_update'));assert.ok(calls.some(c=>c.name==='fail_deck_request'));
+  process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:true,checks:{source:true}});
+  await assert.rejects(runOnce(),/하네스/);assert.ok(!calls.some(c=>c.name==='complete_setup_update'));
+  calls.length=0;process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:true,checks:{source:true,python:true,dependencies:true,credentials:true,latex:true}});
+  await runOnce();assert.deepEqual(calls.find(c=>c.name==='complete_setup_update').args,{version:'v',prepared_tools:['paper-orchestra']});
+  assert.ok(calls.some(c=>c.name==='finish_deck_request'));
+ }finally{process.env.PATH=priorPath;if(priorReport===undefined)delete process.env.TMGO_TEST_HARNESS_REPORT;else process.env.TMGO_TEST_HARNESS_REPORT=priorReport;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
+});

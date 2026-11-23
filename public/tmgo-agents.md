@@ -1,5 +1,5 @@
 
-<!-- tmgo:start v20 -->
+<!-- tmgo:start v21 -->
 ## 팀 결정 (팀플은 계속되어야 한다)
 
 이 팀의 결정은 `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)에 있다.
@@ -16,4 +16,5 @@
 - 프로젝트 작업을 시작할 때 `list_research`로 사용자가 맡긴 자료조사를 확인한다. 요청의 안건 맥락과 조사 지침을 읽고, 실제 확인한 원문과 비교 결과·한계를 `submit_research`의 페이지 제목·본문·출처로 돌려준다. 검색할 수 없거나 출처를 찾지 못하면 그 사실을 적고 출처를 지어내지 않는다.
 - 안건을 넘겨받았으면 `get_topic`으로 읽고, `submit_work`에 `topic`과 `based_on`(따른 결정 id와 v)을 함께 적는다.
 - PR 본문에는 다룬 결정 id를 `결정: [id] [id]`로 적는다.
+- 팀 설정 적용은 `get_setup_update`의 하네스 준비 조건까지 확인하고, 확인한 도구 id를 `complete_setup_update.prepared_tools`에 넣는다. 설치·인증·실행 환경이 빠졌으면 완료를 보내지 않는다.
 <!-- tmgo:end -->

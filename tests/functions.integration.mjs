@@ -1202,6 +1202,8 @@ test('a personal AI observes per-project access and sends one requested presenta
  assert.match(paper.setup.requirements.join(' '),/Python 3\.11.*Gemini.*pdflatex/);
  assert.ok(paperSetup.claude.other.includes('paper-orchestra'));
  assert.equal(paperSetup.claude.settings.enabledPlugins['paper-orchestra@tmgo'],undefined);
+ assert.ok((await request('complete_setup_update',{version:paperSetup.version})).result.isError,'an older connector cannot mark a Python harness ready just by writing settings');
+ assert.equal((await request('complete_setup_update',{version:paperSetup.version,prepared_tools:['paper-orchestra']})).result.isError,undefined);
  await call(owner,'mcp.teamCatalog',{projectId,id:'paper-orchestra',enabled:false});
 
  const {outline}=await call(owner,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'첫 장',nodeIds:[]}]}});
