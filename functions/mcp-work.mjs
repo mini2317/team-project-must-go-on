@@ -17,7 +17,7 @@ import {briefInput,briefSnapshot} from './deck-brief.mjs';
 import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
   rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
@@ -284,6 +284,10 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
     // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
     if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
     let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
+    // 담당자 먼저 (2026-11-24, user: "일단 담당자에게 보이게 하고 그 다음에 팀으로 넘기도록 해야하지 않을까?"): what the team would
+    // decide waits with the person whose AI sent it (forwarded:false) until they pass it on (work.forward). A result that differs from
+    // a decision the work started from (declared) goes to the team at once: the person cannot keep a broken decision to themselves.
+    items=items.map(it=>it.status==='open'&&it.type!=='audience'&&!it.declared?{...it,forwarded:false}:it);
     const doc={...(prev||{}),by:uid,agent:typeof input.agent==='string'&&input.agent?input.agent.slice(0,80):prev?.agent||'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:prev?.createdAt||now,...(prev?{plan:prev.summary,submittedAt:now}:{}),...(input.topic?{topic:input.topic}:{}),...((prev?.basis||Object.keys(basis).length)?{basis:{...basis,...prev?.basis}}:{})};
     const marks={...project.mapImplemented};
     const stale=new Set(staleBasis(doc,project).map(d=>d.id));
@@ -644,6 +648,22 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       return {deckBrief};
     });
   }
+  // 팀에 올리기 (담당자 먼저): the assignee passes a held proposal to the team, as the AI wrote it or reworded (the AI's wording
+  // stays as aiText).
+  if(action==='work.forward'){
+    if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index))error('invalid-argument','작업 제안을 확인해 주세요.');
+    if(input.text!=null&&(typeof input.text!=='string'||!input.text.trim()||input.text.length>2000))error('invalid-argument','고친 내용을 확인해 주세요.');
+    const wref=ref.collection('workRecords').doc(input.workId);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);const work=(await tx.get(wref)).data(),it=work?.items?.[input.index];
+      if(!it||it.status!=='open'||it.forwarded!==false)error('failed-precondition','이미 올렸거나 없는 제안이에요.');
+      if(assigneeOf(work)!==uid)error('permission-denied','담당자가 팀에 올려요.');
+      const now=Date.now(),text=typeof input.text==='string'?input.text.trim():null;
+      const items=work.items.map((x,i)=>i===input.index?{...x,forwarded:true,forwardedBy:uid,forwardedAt:now,...(text&&text!==x.text?{text,aiText:x.text}:{})}:x);
+      tx.update(wref,{items});tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:now});
+      return {forwarded:true};
+    });
+  }
   if(action==='work.decide'){
     if(typeof input.workId!=='string'||!/^[a-f\d]{24}$/.test(input.workId)||!Number.isSafeInteger(input.index)||!['adopt','exclude','discuss'].includes(input.choice))error('invalid-argument','작업 제안을 확인해 주세요.');
     if(input.option!=null&&!Number.isSafeInteger(input.option))error('invalid-argument','고른 답을 확인해 주세요.');
@@ -656,6 +676,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       if(!it||!['open','recorded'].includes(it.status))error('failed-precondition','이미 정했거나 없는 제안이에요.');
       // An implementation record is the worker's own: they (or the project owner) put it on the map or drop it, no team step.
       if(it.status==='recorded'&&(assigneeOf(work)!==uid&&project.ownerId!==uid||input.choice==='discuss'))error('permission-denied','구현 기록은 담당자가 맵에 넣거나 빼요.');
+      if(it.forwarded===false&&(input.choice!=='exclude'||assigneeOf(work)!==uid))error('permission-denied','담당자가 팀에 올린 뒤 정해요. 올리기 전에는 담당자만 뺄 수 있어요.');
       const now=Date.now(),current=decisions(project),target=it.type==='claim'?current.find(d=>d.id===it.decision):null;
       if(it.type==='claim'&&!target&&input.choice!=='exclude')error('failed-precondition','이 제안이 가리키는 결정이 지금 맵에 없어요.');
       if(it.type==='choice'&&input.choice==='adopt'&&!edited&&!(input.option>=0&&input.option<it.options.length))error('invalid-argument','답을 하나 골라 주세요.');
@@ -677,7 +698,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
           const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
           // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
           const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=edited||(it.type==='choice'?`${it.text.trim()} → ${it.options[input.option]}`:it.text);
+          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[input.option]}\n\n${it.text.trim()}`:edited||it.text;
           if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
           update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
         }else{

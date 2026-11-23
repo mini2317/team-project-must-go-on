@@ -411,7 +411,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const rawSources=()=>[...(opening?.history||[]).map(m=>({id:`raw:meeting:${m.id}`,raw:'meeting',title:t('회의록 · {title}',{title:nodeTitle(m.question||'')||t('회의')}),
     text:meetingMarkdown(m,opening.history,{members,t,dateLabel,timeLabel}),at:m.completedAt})),
     ...(opening?.work?.records||[]).map(r=>({id:`raw:work:${r.id}`,raw:'work',title:r.summary,text:r.details||'',links:r.artifacts||[],at:r.createdAt}))];
-  const openWork=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'&&x.it.type!=='audience'));
+  // 담당자 먼저 (functions/mcp-work.mjs submitWork): the team sees what the assignee passed on; held items wait with the assignee.
+  const openWork=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'&&x.it.type!=='audience'&&x.it.forwarded!==false));
+  const heldWork=()=>(opening?.work?.records||[]).filter(rec=>(rec.assignee||rec.by)===state.user?.uid).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'&&x.it.forwarded===false));
   // AI audience questions join the 예상 질문 tab's suggestions; adding or dismissing one there settles it.
   const aiQuestions=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>it.type==='audience'&&it.status==='open'?{id:`ai:${rec.id}.${i}`,question:it.text,nodeId:it.decision||null,claim:null,label:it.theme&&REVIEW_THEMES.find(x=>x.id===it.theme)?`${t('AI 제안')}: ${t(REVIEW_THEMES.find(x=>x.id===it.theme).title)}`:'AI 제안'}:null).filter(Boolean));
   // Topics the team came to talk about, read in the meeting: what each asks and, when it has one, the node it is about.
@@ -562,7 +564,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // What an AI proposal carries besides its text (2026-11-20): why, and the images, tables and links it attached.
   const proposalExtras=it=>`${it.reason?`<p class="work-reason"><small>${t('이유')}</small>${esc(idRefs(it.reason))}</p>`:''}${it.material?.blocks?.length?`<div class="work-attachments">${renderMaterials(it.material,{t,esc,icon})}</div>`:''}`;
   // A decision the AI asks the team to make: the options are the buttons (2026-11-20, user: "AI가 뭐 결정하라고 하는 거는 UI를 잘 깎아서").
-  const choiceButtons=(id,it)=>`<div class="work-options" role="group" aria-label="${t('답 고르기')}">${it.options.map((o,k)=>`<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|adopt|${k}">${esc(o)}</button>`).join('')}</div>`;
+  // 직접 쓰기 (2026-11-24, user: "사용자가 직접 입력하도록 하는 경우도 있어야 할 듯"): besides the AI's options, the team can write its own answer.
+  const choiceButtons=(id,it)=>`<div class="work-options" role="group" aria-label="${t('답 고르기')}">${it.options.map((o,k)=>`<button type="button" data-workspace-action="work-decide" data-id="${esc(id)}|adopt|${k}">${esc(o)}</button>`).join('')}<details class="work-own-answer"><summary>${t('직접 쓰기')}</summary><textarea data-work-text="${esc(id)}" rows="2" maxlength="2000" aria-label="${t('직접 쓴 답')}"></textarea><button type="button" data-workspace-action="work-decide-text" data-id="${esc(id)}">${t('이 답으로 정하기')}</button></details></div>`;
   function meetingAiList(inner=false){
     const open=openWork();if(!open.length)return '';
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n])),clash=new Set(Object.values(opening.work.conflicts||{}).flat().map(x=>`${x.workId}|${x.index}`));
@@ -1526,7 +1529,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       </div></div></section>`;
   }
   function renderLobby(){
-    const topics=lobbyTopics(),work=openWork(),upkeep=upkeepCards(),last=(opening.history||[])[0],marks=opening.prepTopics||{};
+    const topics=lobbyTopics(),work=openWork(),held=heldWork(),upkeep=upkeepCards(),last=(opening.history||[])[0],marks=opening.prepTopics||{};
+    // 판단마다 생기는 확인 질문 (2026-11-24, user: "판단마다 무지성으로 튀어나오는 것들은 되도록 자제하거나 좀 구분되게"): the catalog asks
+    // "무엇으로 볼까요?" for every node of a kind (functions/agendas.mjs agendaCards). They fold into one line below what people and
+    // the assignees put up; opening it shows them, and any can still be prepared.
+    const routine=c=>!marks[c.id]&&(c.definitionId==='verification'&&!c.checkId||/^question:/.test(c.id));
+    const topicRow=c=>{const title=t(c.title),question=t(c.question||''),source=c.source?nodeTitle(c.source):'';const rs=topicResults(c),stale=rs.filter(r=>r.stale?.length).length,count=rs.length?t('돌아온 결과 {n}',{n:rs.length})+(stale?`, ${t('다시 볼 결과 {n}',{n:stale})}`:''):'';return row(topicMark(c),esc(question||title),[source?esc(source):'',count?`<span class="topic-count${stale?' is-stale':''}">${esc(count)}</span>`:''].filter(Boolean).join(' '),question&&question!==title?title:'',state.user?`<button type="button" class="text topic-mark" data-workspace-action="topic-mark" data-id="${esc(c.id)}" data-on="1">${icon('plus')}${t('준비할 안건으로')}</button>`:'');};
     const writing=topics.find(c=>c.id===prepWriting&&marks[c.id]);
     if(writing)return renderPrepDocument(writing,lobbyTopics(true));
     const group=(title,items)=>items?`<section class="lobby-group"><h3>${t(title)}</h3><ul>${items}</ul></section>`:'';
@@ -1534,6 +1542,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // proposal is right on its line here (an option, 채택, 다음 회의로, 빼기), not in the AI 작업 tab.
     const lobbyWorkActions=(rec,it,i)=>{if(!state.user)return '';const id=`${rec.id}|${i}`,b=(choice,label,cls='')=>`<button type="button"${cls?` class="${cls}"`:''} data-workspace-action="work-decide" data-id="${esc(`${id}|${choice}`)}">${t(label)}</button>`;
       return `<div class="lobby-work-actions">${it.type==='choice'?choiceButtons(id,it):it.relation==='questions'?'':b('adopt','채택','primary')}${b('discuss','다음 회의로')}${b('exclude','빼기','text')}</div>`;};
+    // Which AI proposal this is: what kind of judgment, and whose AI (2026-11-24: the kind was missing and a middle dot joined them).
+    const workContext=(rec,it)=>`${t('AI 작업 제안')}: ${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':NODE_TYPES.nodes[it.kind]?.label||'새 판단')} (${members.find(m=>m.uid===rec.by)?.name||t('팀원')}${rec.agent?`, ${rec.agent}`:''})`;
+    // 담당자 먼저: my AI's team items, before the team sees them. Pass on as written, reword then pass on, or drop.
+    const heldActions=(rec,it,i)=>{const id=`${rec.id}|${i}`;
+      return `<div class="lobby-work-actions"><button type="button" class="primary" data-workspace-action="work-forward" data-id="${esc(id)}">${t('팀에 올리기')}</button><details class="work-own-answer"><summary>${t('고쳐서 올리기')}</summary><textarea data-work-text="${esc(id)}" rows="2" maxlength="2000" aria-label="${t('고친 내용')}">${esc(it.text||'')}</textarea><button type="button" data-workspace-action="work-forward-text" data-id="${esc(id)}">${t('고친 내용으로 올리기')}</button></details>${it.declared?'':`<button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${id}|exclude`)}">${t('빼기')}</button>`}</div>`;};
     const row=(mark,head,sub,context='',tail='')=>`<li>${mark}<div>${context?`<small class="lobby-context">${esc(context)}</small>`:''}<strong>${head}</strong>${sub?`<p>${sub}</p>`:''}</div>${tail}</li>`;
     const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
     const lastTopic=last&&(nodeTitle(last.question||'')||t(last.candidates?.find(c=>c.agenda?.title)?.agenda.title||''));
@@ -1552,8 +1565,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     </ol></section>`;
     return `<section class="meeting-lobby"><header><h2>${t('회의 안건')}</h2>${state.user&&met?`<button type="button" class="primary" data-workspace-action="meeting-start">${t('회의 시작하기')}</button>`:''}</header>${start}
       <div class="lobby-body"><div class="lobby-list">
+        ${group('내 AI가 가져온 것',held.map(({rec,it,i})=>row(workMark,esc(idRefs(it.type==='claim'?(nodeTitle(nodes.get(it.decision)?.content||'')||t('결정')):it.text||rec.summary)),esc([it.type==='claim'&&it.text?idRefs(it.text):'',it.type==='choice'?it.options.join(' / '):''].filter(Boolean).join(' ')),`${workContext(rec,it)}, ${t('팀에 올리기 전이에요. 나에게만 보여요.')}`,heldActions(rec,it,i))).join(''))}
         ${renderPrepTopics(topics.filter(c=>marks[c.id]))}
-        ${group('이야기할 주제',work.map(({rec,it,i})=>row(workMark,esc(idRefs(it.type==='choice'||it.type==='new'?it.text:it.type==='claim'?(nodeTitle(nodes.get(it.decision)?.content||'')||t('결정')):it.text||rec.summary)),esc(it.type==='claim'&&it.text?idRefs(it.text):''),`${t('AI 작업 제안')}: ${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':'새 판단')} · ${members.find(m=>m.uid===rec.by)?.name||t('팀원')}${rec.agent?`, ${rec.agent}`:''}`,lobbyWorkActions(rec,it,i))).join('')+topics.filter(c=>!marks[c.id]).map(c=>{const title=t(c.title),question=t(c.question||''),source=c.source?nodeTitle(c.source):'';const rs=topicResults(c),stale=rs.filter(r=>r.stale?.length).length,count=rs.length?t('돌아온 결과 {n}',{n:rs.length})+(stale?`, ${t('다시 볼 결과 {n}',{n:stale})}`:''):'';return row(topicMark(c),esc(question||title),[source?esc(source):'',count?`<span class="topic-count${stale?' is-stale':''}">${esc(count)}</span>`:''].filter(Boolean).join(' '),question&&question!==title?title:'',state.user?`<button type="button" class="text topic-mark" data-workspace-action="topic-mark" data-id="${esc(c.id)}" data-on="1">${icon('plus')}${t('준비할 안건으로')}</button>`:'');}).join(''))}
+        ${group('이야기할 주제',work.map(({rec,it,i})=>row(workMark,esc(idRefs(it.type==='choice'||it.type==='new'?it.text:it.type==='claim'?(nodeTitle(nodes.get(it.decision)?.content||'')||t('결정')):it.text||rec.summary)),esc(it.type==='claim'&&it.text?idRefs(it.text):''),workContext(rec,it),lobbyWorkActions(rec,it,i))).join('')+topics.filter(c=>!marks[c.id]&&!routine(c)).map(topicRow).join(''))}
+        ${(()=>{const quiet=topics.filter(routine);return quiet.length?`<details class="lobby-fold"><summary>${t('판단마다 생기는 확인 질문 {n}개',{n:quiet.length})}</summary><ul>${quiet.map(topicRow).join('')}</ul></details>`:'';})()}
         ${group('다시 볼 결정',upkeep.slice(0,6).map(c=>row(upkeepMark,esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드')),esc(t(UPKEEP[c.kind][0])))).join(''))}
         ${!topics.length&&!work.length&&!upkeep.length?`<p class="lobby-empty">${t('올라온 안건이 없어요. 안건 없이도 회의를 시작할 수 있어요.')}</p>`:''}
       </div>${last?`<aside class="lobby-recent"><h3>${t('최근 회의')}</h3><time>${esc(dateLabel(last.completedAt))}</time>${lastTopic?`<p>${esc(lastTopic)}</p>`:''}${lastDecided.length?`<div class="lobby-decided"><small>${t('이 회의에서 정해 맵에 들어간 것 {n}개',{n:lastDecided.length})}</small><ul>${lastDecided.slice(0,6).map(n=>`<li><span>${esc(t(NODE_TYPES.nodes[n.role]?.label||''))}</span>${esc(nodeTitle(n.content||''))}</li>`).join('')}</ul></div>`:''}
@@ -2256,6 +2271,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       finally{busy=false;button.disabled=false;}
       return;
     }
+    if(action==='work-forward'||action==='work-forward-text'||action==='work-decide-text'){if(busy)return;const [workId,index]=button.dataset.id.split('|'),text=action==='work-forward'?null:button.closest('details')?.querySelector('textarea')?.value?.trim();
+      if(action!=='work-forward'&&!text){message(t('내용을 적어 주세요.'));return;}busy=true;
+      try{await call(action==='work-decide-text'?'work.decide':'work.forward',{projectId:project.id,workId,index:Number(index),...(action==='work-decide-text'?{choice:'adopt'}:{}),...(text?{text}:{})});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='work-decide'){if(busy)return;const [workId,index,choice,option]=button.dataset.id.split('|');busy=true;
       try{await call('work.decide',{projectId:project.id,workId,index:Number(index),choice,...(option!==undefined?{option:Number(option)}:{})});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
     if(action==='alternative-choose'){if(busy)return;const [meetingId,set,raw,choice]=button.dataset.id.split('|'),member=meetingId==='solutions'?raw:Number(raw);busy=true;const version=epoch;
