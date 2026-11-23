@@ -272,7 +272,11 @@ export async function mcpCall(msg,ctx){
           if(token.runner)await agentResult(db,token,'work:'+r.workId);
           // Teammates with the project open see the new work at once (live activity carries workRevision).
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
-          return text(`올렸어요(작업 ${r.workId}). 구현 기록은 담당자 기록으로 남고, 팀이 정할 것만 논의 탭에 올라가요. 구현을 끝냈는지는 담당자가 서비스에서 표시해요.\n${r.items.map(i=>`- ${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':i.type==='choice'?`팀이 고를 것(${i.options.length}개 보기)`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':i.status==='recorded'?'담당자 구현 기록(팀 확인 없음)':'팀 논의 대기'}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
+          // What became of each item, in the words the person reads: an outcome of a declared decision says so, a team item waits with
+          // the assignee (담당자 먼저) unless it is a declared result that differs, which goes to the team at once.
+          const said=i=>i.declared&&i.relation==='implements'?`결정 [${i.decision}]: ${i.outcome==='differs'?'결정과 달라짐(아래 바꾸자로 팀 논의)':'결정대로 함'}`
+            :`${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':i.type==='choice'?`팀이 고를 것(${i.options.length}개 보기)`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'구현됨으로 표시':i.status==='recorded'?'담당자 구현 기록(팀 확인 없음)':i.forwarded===false?'담당자 확인 대기(담당자가 팀에 올리면 논의 탭)':'팀 논의 대기'}`;
+          return text(`올렸어요(작업 ${r.workId}). 구현 기록은 담당자 기록으로 남아요. 팀이 정할 것은 담당자가 확인해 팀에 올리면 논의 탭에 가요. 결정과 달라진 결과는 바로 팀 논의로 가요. 구현을 끝냈는지는 담당자가 서비스에서 표시해요.\n${r.items.map(i=>`- ${said(i)}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
       }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
       throw Object.assign(Error('없는 도구예요.'),{code:-32602});}
     default:throw Object.assign(Error('지원하지 않는 메서드예요.'),{code:-32601});

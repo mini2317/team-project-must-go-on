@@ -19,7 +19,8 @@ export function decisions(project,graph=projectGraph(project),{includeReview=fal
   const edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary);
   const out=new Set([...Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId)]);
   for(const id of [...out])for(const e of edges)if(out.has(e.from))out.add(e.to);
-  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id)&&(includeReview||!isValidityJudgment(n)||judgmentStatus(n,project.mapJudgments?.[n.id])==='confirmed'));
+  // A 관련 자료 node (role evidence: what was attached to a decision) is evidence of that decision, not a decision of its own.
+  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&roleOf(n)!=='evidence'&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id)&&(includeReview||!isValidityJudgment(n)||judgmentStatus(n,project.mapJudgments?.[n.id])==='confirmed'));
   const byId=new Map(nodes.map(n=>[n.id,n])),up=id=>edges.find(e=>e.to===id&&byId.has(e.from))?.from;
   const solutionOf=id=>{const seen=new Set();for(let x=up(id);x&&!seen.has(x);x=up(x)){seen.add(x);if(roleOf(byId.get(x))==='solution')return x;}return null;};
   const implemented=project.mapImplemented||{};
