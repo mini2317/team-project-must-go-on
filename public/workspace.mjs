@@ -1,5 +1,5 @@
 import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
-import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,delegateNote,aiMark,receiverName,offReason,offFix} from './delegate-control.mjs';
+import {delegateButton,delegateOptions,resumeButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
 import {renderValidityTable,renderImplementationTree,statusMark,kindLabel} from './idea-context.mjs';
@@ -435,7 +435,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // The AI conversation that last did this hand-off (functions/mcp-work.mjs keepSession), for 이어서 대화하기.
   const sessionFor=(kind,target)=>opening?.work?.sessions?.[`${kind}:${target}`]||null;
   // 맡기기는 모두 같은 모양 (public/delegate-control.mjs): the button, the model and reasoning effort, and the session to continue.
-  const delegate=(label,action,attrs,kind,target,note=false)=>(myRunner(),delegateButton({label,action,attrs,session:kind?sessionFor(kind,target):null,note,t,esc,icon}));
+  const delegate=(label,action,attrs,kind,target)=>(myRunner(),delegateButton({label,action,attrs,session:kind?sessionFor(kind,target):null,t,esc,icon}));
+  // 코드는 각자의 AI 세션에서 (2026-11-23, user: "애초에 컨텍스트를 표방하는데 뭔가 그 일부를 실행시키겠다고 하는게 이상한 거 아님?"):
+  // 팀플은 결정의 맥락을 꺼내 주고 일에서 생긴 판단을 받을 뿐, 코드 구현·고치기를 맡지 않는다. 결정에서는 연결한 저장소의 내 AI
+  // 세션을 이 결정의 맥락(get_context decision, functions/mcp-context.mjs contextBundle)으로 시작하는 말을 복사한다. 예전에
+  // 맡긴 고치기는 끝나거나 지울 때까지 그대로 보인다.
+  const sessionButton=id=>`<button type="button" class="text impl-session" data-workspace-action="copy-code" data-value="${esc(t('팀플 결정 [{id}]로 작업할게. get_context에 decision "{id}"를 넣어 이 결정과 지킬 것, 아직 정해지지 않은 것을 읽고 계획부터 말해 줘.',{id}))}" title="${esc(t('복사해서 연결한 저장소의 Claude Code나 Codex에 붙여 넣으면, 이 결정의 맥락을 읽고 시작해요.'))}"><span data-copy-icon>${icon('copy')}</span>${t('내 AI 세션에서 이어가기')}</button>`;
   const chosen=()=>(myRunner(),chosenInput());
   function aiJob(kind,target,options){
     if(!state.user)return '';
@@ -444,7 +449,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function paintAiJobs(){
     for(const slot of app.querySelectorAll('[data-ai-job]')){
       // A card being filled in (a note typed, a field focused) is not repainted under the person.
-      if(slot.querySelector('.delegate')?.contains(app.ownerDocument?.activeElement)||slot.querySelector('[data-delegate-note]')?.value)continue;
+      if(slot.querySelector('.delegate')?.contains(app.ownerDocument?.activeElement))continue;
       const focused=slot.contains?.(app.ownerDocument?.activeElement);
       slot.innerHTML=aiJobContent(...JSON.parse(slot.dataset.aiJob));
       if(focused)slot.focus?.({preventScroll:true});
@@ -466,13 +471,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function aiJobContent(kind,target,{ask,action,data=''}){
     if(!state.user)return '';
-    const job=jobFor(kind,target),button=label=>delegate(label,action,` data-id="${esc(target)}"${data}`,kind,target,kind==='fix');
+    const job=jobFor(kind,target),button=label=>delegate(label,action,` data-id="${esc(target)}"${data}`,kind,target);
+    if(!job&&kind==='fix')return target.startsWith('node:')?sessionButton(target.slice(5)):'';
     if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
     myRunner();const blocked=offReason(job,t);
     const owner=job.provider?`<p class="ai-job-owner">${aiMark(job.provider,icon)}<span>${esc(t(job.running||job.failure?'{ai}가 맡았어요':'{ai}에 보냈어요',{ai:receiverName({runner:job.provider})}))}</span></p>`:'';
-    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(blocked?{blocked,blockedFix:offFix(job,{t,esc,icon})}:{})})}<div class="ai-job-actions">${job.failure?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
+    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(blocked?{blocked,blockedFix:offFix(job,{t,esc,icon})}:{})})}<div class="ai-job-actions">${job.failure&&kind!=='fix'?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
   }
-  const workButton=n=>aiJob('fix','node:'+n.id,{ask:'이 결정대로 내 AI에게 맡기기',action:'fix-request',data:' data-implement="true"'});
+  const workButton=n=>aiJob('fix','node:'+n.id,{});
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
   const idRefs=text=>{const ns=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));return String(text||'').replace(/\[([\w:.-]+)\]/g,(m,id)=>ns.has(id)?`「${nodeTitle(ns.get(id).content||'')}」`:m);};
   const topicResults=c=>(opening?.work?.records||[]).filter(r=>r.topic===c.id);
@@ -981,9 +987,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         members:()=>members.map(m=>({uid:m.uid,name:m.name||t('팀원'),color:peerColor(m.uid,m.color)})),
         member:uid=>{const m=members.find(x=>x.uid===uid);return m?{name:m.name||t('팀원'),color:peerColor(uid,m.color)}:null;},
         nodeButton:(n,label)=>`<button type="button" class="idea-node-link" data-workspace-action="${n.rejectedPreview?'rejected-node':'node-locate'}" data-id="${esc(n.id)}">${esc(label)}</button>`,
-        // 내 AI에게 고치게 하기 (functions/ai-jobs.mjs): the request goes to my runner; while it works, its steps show here.
-        // A 기능 is built as decided (구현); an 개발 중 이슈 is fixed.
-        fix:(target,role)=>role==='feature'?aiJob('fix',target,{ask:'이 결정대로 내 AI에게 맡기기',action:'fix-request',data:' data-implement="true"'}):aiJob('fix',target,{ask:'내 AI에게 고치게 하기',action:'fix-request'})};
+        // 코드는 내 AI 세션에서 (workButton 위): a fix sent before stays visible until it ends or is cleared.
+        fix:target=>aiJob('fix',target,{})};
       const markdown=()=>`<section class="idea-markdown idea-panel"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></section>`;
       const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):mapView==='implementation'?renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui,implementationFilter):markdown();
       return `<div class="idea-context">${tabs}<div id="idea-panel" role="tabpanel" aria-labelledby="idea-panel-${mapView}">${body}</div></div>`;
@@ -1870,10 +1875,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-assign'){if(busy)return;const [workId,uid]=button.dataset.id.split('|');busy=true;
       try{await call('work.assign',{projectId:project.id,workId,uid});message(t('담당을 {name}님에게 넘겼어요.',{name:members.find(m=>m.uid===uid)?.name||t('팀원')}),true);}catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}
-    if(action==='fix-request'){if(busy)return;const version=epoch,id=project.id;busy=true;button.disabled=true;const target=button.dataset.id,at=target.indexOf(':');
-      try{const old=(opening.work?.deckJobs||[]).find(j=>j.kind==='fix'&&j.target===target&&j.failure);if(old)await call('decks.cancel',{projectId:project.id,request:old.id});
-        await call('ai.fix',{projectId:project.id,...chosen(),...(delegateNote(button)?{note:delegateNote(button)}:{}),...(target.slice(0,at)==='node'?{nodeId:target.slice(at+1)}:{work:target.slice(at+1)}),...(button.dataset.implement==='true'?{implement:true}:{})});await refreshAiWork(id,version);if(version===epoch)message(t('{ai}에 보냈어요.',{ai:receiverName(chosenReceiver())}),true);}
-      catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='work-done'){if(busy)return;busy=true;
       try{const r=await call('work.done',{projectId:project.id,workId:button.dataset.id,done:button.dataset.done==='true'});message(r?.issue?t('구현 끝으로 표시했어요. 남은 이슈로 논의 탭에 구현 이슈 논의가 열렸어요.'):button.dataset.done==='true'?t('구현 끝으로 표시했어요.'):t('구현 끝 표시를 취소했어요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;}await refresh();return;}

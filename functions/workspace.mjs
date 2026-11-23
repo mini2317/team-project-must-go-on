@@ -27,7 +27,7 @@ import {scheduleInput} from './schedule.mjs';
 import {error,hash,required,syncLive,object,profileInput,preparationInput,materialsInput,blockInput,projectId,inviteCode,ownProfile,sharedProfile,openingPhase,summary,joined,onboard,validInvite,inviteStatus,inviteSummary,projectAgendas,queuedPlan,answerAgenda,answerRequirements,projectAnswers,meetingAnswers,projectScope,roundInput,currentQuestion,mapState,snapshot,logged,activeTarget,resourceCatalog,projectGraph,meetingGraph,editGraph,meetingSize,limit} from './workspace-common.mjs';
 import {MEETING_ACTIONS,meetingAction} from './meetings.mjs';
 import {WORK_ACTIONS,resultFiles,workAction,workView} from './mcp-work.mjs';
-import {fixRequest,agentRequest} from './ai-jobs.mjs';
+import {agentRequest} from './ai-jobs.mjs';
 import {GITHUB_ACTIONS,githubAction} from './github.mjs';
 import {OAUTH_ACTIONS,oauthAction} from './mcp-oauth.mjs';
 import {upkeepCards} from './upkeep.mjs';
@@ -41,7 +41,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'ai.fix','ai.job','text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.judgment','map.alternative','map.image','map.material','map.add','map.decide','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...GITHUB_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
+  const actions=[...DISCUSSION_ACTIONS,'ai.job','text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.judgment','map.alternative','map.image','map.material','map.add','map.decide','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...GITHUB_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -636,7 +636,6 @@ async function executeWorkspace(request,db,services={}) {
       const now=Date.now(),kept=Object.fromEntries(Object.entries({...project.upkeepKept,[input.key]:{by:uid,at:now}}).sort((a,b)=>b[1].at-a[1].at).slice(0,300));
       tx.update(ref,{upkeepKept:kept,updatedAt:now});return {ok:true};});
   }
-  if(action==='ai.fix')return fixRequest(db,uid,input);
   if(action==='ai.job')return agentRequest(db,uid,input);
   if(WORK_ACTIONS.includes(action))return workAction(action,input,{db,uid});
   if(GITHUB_ACTIONS.includes(action))return githubAction(action,input,{db,uid});

@@ -75,6 +75,40 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
   return out.join('\n').trim()+'\n';
 }
 
+// 꺼내 주기 (2026-11-23, D358, output/work-constraint-2026-11-23): one decision as the context for a piece of work. 기능,
+// 처리 방식, 개발 중 이슈 are things one finishes; 화면과 흐름, 데이터, 기술, 규칙, 확인 방법 are what the work must keep. From the
+// decision the map's links are followed down: what it must keep comes along (and what that hangs), a 처리 방식 right under a 기능
+// is part of the same work, and another 기능 or 이슈 is its own work, so the walk stops there. From the decisions above it, the
+// 규칙 and 기술 they carry come down too. Rules only, no model call.
+const KEEP=['screen','flow','data','dataPlan','technology','technologyReason','rule','verification'];
+export function contextBundle(project,id){
+  const graph=projectGraph(project),all=decisions(project,graph),byId=new Map(all.map(d=>[d.id,d])),d=byId.get(id);if(!d)return null;
+  const edges=graph.edges.filter(e=>!e.extra&&!e.memo&&!e.temporary&&!e.alt&&!e.future);
+  const kids=x=>edges.filter(e=>e.from===x&&byId.has(e.to)).map(e=>byId.get(e.to));
+  const part=[],keep=[],seen=new Set([id]);
+  const walk=x=>{for(const c of kids(x)){if(seen.has(c.id))continue;
+    const inWork=c.kind==='mechanism'&&(x===id&&d.kind==='feature'||part.some(p=>p.id===x)||x===id&&d.kind==='mechanism');
+    if(!KEEP.includes(c.kind)&&!inWork)continue;seen.add(c.id);(inWork?part:keep).push(c);walk(c.id);}};
+  walk(id);
+  const above=[];for(let x=d.parent,guard=0;x&&byId.has(x)&&guard<20;x=byId.get(x).parent,guard++)above.push(byId.get(x));
+  const fromAbove=above.flatMap(a=>kids(a.id).filter(c=>['rule','technology'].includes(c.kind)&&!seen.has(c.id)&&seen.add(c.id)).map(c=>({...c,from:a})));
+  const team=all.filter(r=>r.kind==='rule'&&!r.solution&&!seen.has(r.id));
+  const ids=new Set([id,...part.map(x=>x.id),...keep.map(x=>x.id)]);
+  const open=openItems(project).rebuttals.filter(r=>ids.has(r.nodeId));
+  const near=new Set(edges.filter(e=>ids.has(e.from)).map(e=>e.to)),dropped=droppedOptions(project,graph).filter(o=>near.has(o.id));
+  const one=x=>`- [${x.id}] (${x.label}) ${x.text.replace(/\n+/g,' ')}${x.implemented?` (구현됨 ${x.implemented})`:''}`;
+  const why=[...d.reasons.map(r=>byId.get(r)).filter(Boolean).map(r=>`- ${r.label}: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`- 정한 이유: ${d.reason}`]:[]),...d.evidence.map(e=>`- ${e.against?'반박 자료':'근거'}: ${e.text||e.url}`)];
+  const out=[`# 결정 [${d.id}] (${d.label}) ${d.text.replace(/\n+/g,' ')}`,''];
+  if(above.length)out.push('## 위',...above.map(one),'');
+  if(why.length)out.push('## 이 결정의 이유',...why,'');
+  if(part.length)out.push('## 이 일에 포함',...part.map(one),'');
+  out.push('## 지킬 것',...(keep.length||fromAbove.length||team.length?[...keep.map(one),...fromAbove.map(x=>`${one(x)} (위 [${x.from.id}]에서)`),...team.map(x=>`${one(x)} (팀 규칙)`)]:['(맵에 이어진 것이 없다. 화면, 데이터, 규칙을 정했으면 마칠 때 new_judgments로 올린다.)']),'');
+  if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
+  if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다)',...dropped.map(o=>`- [${o.id}] (${o.label}) ${o.text}`),'');
+  out.push('마칠 때: 이 맥락에 없던 것을 정했으면 new_judgments로, 지킬 것을 어겼거나 바꿔야 하면 claims(changes)로 올린다. 회의 원문이나 논의 내용은 코드, 커밋, PR, 문서에 옮기지 않고 결정 [id]로만 가리킨다.');
+  return out.join('\n').trim()+'\n';
+}
+
 // Decisions that match a query, by character bigrams (rarer pieces weigh more). No model call.
 const grams=t=>{const s=String(t).replace(/\s+/g,'');return s.length<2?[s]:[...new Set(Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2)))];};
 export function findDecisions(project,query,limit=10){

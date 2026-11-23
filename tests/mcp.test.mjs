@@ -55,6 +55,8 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
   assert.equal((await send({jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
   assert.ok(!(await send({jsonrpc:'2.0',id:2,method:'tools/list'},ro)).body.result.tools.some(t=>t.name==='submit_work'),'read-only tokens cannot submit');
   const ctx=await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{solution:'added:s'}}});assert.match(ctx.body.result.content[0].text,/Whisper/);
+  const one=await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{decision:'added:f'}}});assert.match(one.body.result.content[0].text,/^# 결정 \[added:f\][^]*## 지킬 것/,'one decision comes with what the work must keep');
+  assert.ok((await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{decision:'added:gone'}}})).body.result.isError);
   const sub=await send({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'submit_work',arguments:{summary:'음성 주문 구현',agent:'Claude Code',artifacts:['https://github.com/x/y/pull/1'],
     claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:f',relation:'refines',text:'메뉴 이름을 말하면 장바구니에 담는다'},{decision:'added:s',relation:'questions',text:'노인 사용자도 쓸 수 있나?'}]}}});
   assert.ok(!sub.body.result.isError,sub.body.result.content[0].text);
@@ -899,3 +901,19 @@ test('the preview and the AI find the Korean fonts on a Mac (LibreOffice drew Li
   assert.match(xml,/<cachedir>\/tmp\/c<\/cachedir>/);
   assert.equal(fontConfig('/Users/a&b','/tmp/c').includes('/Users/a&amp;b/Library/Fonts'),true,'paths are escaped');
 });
+
+test('context for one decision: the 처리 방식 under a 기능 is part of the work, what it must keep comes along, another work stops the walk',async()=>{
+ const {contextBundle}=await import('../functions/mcp-context.mjs');
+ const n=(role,content,from=[])=>({role,content,from,to:[],by:'u',createdAt:1});
+ const p={name:'시연',mapRevision:1,mapNodes:{'added:s':n('solution','미리 주문하는 웹 앱'),'added:r':n('rule','개인정보는 저장하지 않는다',['added:s']),'added:f':n('feature','받을 시간을 정한다',['added:s']),
+  'added:m':n('mechanism','정원을 넘으면 그 시간은 닫는다',['added:f']),'added:t':n('technology','Firestore 트랜잭션',['added:m']),'added:sc':n('screen','세 화면',['added:f']),'added:d':n('data','주문: 메뉴, 시간',['added:f']),
+  'added:i':n('issue','피크에 정원을 넘는다',['added:m']),'added:f2':n('feature','준비되면 알린다',['added:f'])}};
+ const md=contextBundle(p,'added:f');
+ assert.match(md,/## 이 일에 포함\n- \[added:m\]/);
+ for(const id of ['added:t','added:sc','added:d'])assert.match(md.split('## 지킬 것')[1],new RegExp(`\\[${id}\\]`),id);
+ assert.match(md,/\[added:r\][^\n]*위 \[added:s\]에서/,'a rule on the 해결법 comes down');
+ assert.doesNotMatch(md,/added:i|added:f2/,'an issue and another 기능 are their own work');
+ assert.match(md,/결정 \[id\]로만 가리킨다/,'the context reminds not to copy discussion into the repository');
+ assert.equal(contextBundle(p,'added:none'),null);
+});
+
