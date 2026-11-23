@@ -9,6 +9,7 @@ import {randomBytes} from 'node:crypto';
 import {error,hash,joined,logged,snapshot,activeTarget,blockInput} from './workspace-common.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
+import {reviewContext,submissionContent} from './work-review.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topics,basisInput,staleBasis,version} from './mcp-topic.mjs';
 import {themeIds} from './review-guide.mjs';
@@ -246,7 +247,7 @@ export function declaredItems(prev,outcomes){
   });
 }
 
-export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null,allowEmpty=false}={}){
+export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null,allowEmpty=false,inspection=null}={}){
   if(input.work_id!=null&&(typeof input.work_id!=='string'||!/^[a-f\d]{24}$/.test(input.work_id)))error('invalid-argument','work_id에는 start_work가 준 작업 id를 적어 주세요.');
   const started=input.work_id!=null;
   const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(started?input.work_id:randomBytes(12).toString('hex'));
@@ -273,6 +274,10 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
   return db.runTransaction(async tx=>{
     project=(await tx.get(ref)).data();joined(project,uid);
     if(!aiAllowed((await tx.get(db.doc(`tmgo_private/${uid}`))).data(),projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
+    if(inspection){
+      const checked=(await tx.get(ref.collection('workChecks').doc(inspection.check_id))).data();
+      if(checked?.status!=='continue'||checked.workId!==(input.work_id||null)||checked.by!==uid||checked.contentHash!==hash(submissionContent(input))||checked.contextHash!==reviewContext(project))error('failed-precondition','팀 맥락이나 작업 내용이 바뀌었어요. 새 기준으로 다시 검사해 주세요.');
+    }
     let items=workItems(claimInput,decisions(project)),prev=null;
     if(started){
       prev=(await tx.get(record)).data();
@@ -292,6 +297,7 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
     const marks={...project.mapImplemented};
     const stale=new Set(staleBasis(doc,project).map(d=>d.id));
     items.forEach((it,index)=>{if(it.relation==='implements'&&it.status==='applied'&&!stale.has(it.decision))marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
+    if(inspection){doc.contextChecked={id:inspection.check_id,contextHash:inspection.context_hash,model:inspection.model,at:now};doc.inspection={id:inspection.check_id,status:'continue',summary:inspection.summary,questions:[],at:now};if(input.answer)doc.inspectionAnswer={answer:input.answer,checkId:input.previous_check,at:now};}
     tx.set(record,doc);
     tx.update(ref,{mapImplemented:marks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.submit',workId:record.id,summary:doc.summary.slice(0,120)})});
     return {workId:record.id,items:items.map((it,i)=>({index:i,...it}))};

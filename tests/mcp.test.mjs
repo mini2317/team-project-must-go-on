@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {decisions,contextMarkdown,findDecisions,explainDecision} from '../functions/mcp-context.mjs';
 import {isValidityJudgment} from '../functions/project-schema.mjs';
 import {workItems,conflicts,workAction} from '../functions/mcp-work.mjs';
-import {handleMcp,mcpCall} from '../functions/mcp.mjs';
+import {handleMcp as handleMcpRaw,mcpCall} from '../functions/mcp.mjs';
+const handleMcp=(req,res,db,deps={})=>handleMcpRaw(req,res,db,{inspectWork:async()=>({verdict:'continue',summary:'Unit transport fixture',questions:[]}),workReviewModel:'test-fixture',...deps});
 import {hash} from '../functions/workspace-common.mjs';
 
 const PID='c'.repeat(32);
@@ -1067,6 +1068,92 @@ test('the runner takes the version the service serves: a different one that pass
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
+
+// Service callbacks are tested separately from the transport fixtures above.
+test('service context review grounds questions, caches identical input, and retains the assignee answer',async()=>{
+ const {checkWork}=await import('../functions/work-review.mjs');
+ const wid='8'.repeat(24),path=`tmgo_projects/${PID}/workRecords/${wid}`,p=project();
+ const db=fakeDb({[`tmgo_projects/${PID}`]:p,[path]:{by:'member',startedAt:1,summary:'주문 구현',items:[]}});
+ let calls=0,seen;
+ const inspect=async input=>{calls++;seen=input;return input.user_answer?{verdict:'continue',summary:'기존 기준대로 수정함',questions:[]}:{verdict:'ask',summary:'기술 변경 확인',questions:[{question:'팀이 정한 받아쓰기 기술을 바꿀까요?',reason:'현재 기술과 다릅니다.',quote:'Clova로 바꾼다',decision_ids:['added:t'],audience:'team'}]};};
+ const a=await checkWork(db,PID,'member',{work_id:wid,content:'Clova로 바꾼다'},{inspect,model:'fixture'});
+ assert.equal(a.status,'ask');assert.match(seen.team_context,/Whisper/);assert.equal(calls,1);
+ assert.equal((await checkWork(db,PID,'member',{work_id:wid,content:'Clova로 바꾼다'},{inspect})).cached,true);assert.equal(calls,1);
+ const b=await checkWork(db,PID,'member',{work_id:wid,content:'Whisper를 유지한다',previous_check:a.check_id,answer:'팀 기준을 유지해 주세요.'},{inspect});
+ assert.equal(b.status,'continue');assert.equal(seen.user_answer,'팀 기준을 유지해 주세요.');assert.equal(db.data.get(path).inspectionAnswer.checkId,a.check_id);
+ const {sourceMarkdown}=await import('../functions/mcp-sources.mjs');assert.match(sourceMarkdown(p,[{id:wid,...db.data.get(path)}],'work:'+wid),/팀 기준을 유지해 주세요/);
+ await assert.rejects(checkWork(db,PID,'stranger',{work_id:wid,content:'x'},{inspect}),/팀원/);
+ db.data.set('tmgo_private/member',{aiDisabledProjects:[PID]});await assert.rejects(checkWork(db,PID,'member',{work_id:wid,content:'x'},{inspect}),/꺼져/);
+});
+
+test('a failed or ungrounded review never becomes a pass, and can be retried',async()=>{
+ const {checkWork,reviewResult}=await import('../functions/work-review.mjs'),wid='7'.repeat(24),p=project();
+ const db=fakeDb({[`tmgo_projects/${PID}`]:p,[`tmgo_projects/${PID}/workRecords/${wid}`]:{by:'member',startedAt:1,items:[]}});
+ const args={work_id:wid,content:'실제 작업'};
+ assert.equal((await checkWork(db,PID,'member',args,{inspect:async()=>{throw Error('offline');}})).status,'unavailable');
+ assert.equal((await checkWork(db,PID,'member',args,{})).status,'unavailable');
+ assert.equal((await checkWork(db,PID,'member',args,{inspect:async()=>({verdict:'continue',summary:'현재 기준 안',questions:[]})})).status,'continue');
+ for(const q of [
+  {quote:'없는 내용',decision_ids:['added:f']},
+  {quote:'실제 작업',decision_ids:['added:missing']},
+ ])assert.throws(()=>reviewResult({verdict:'ask',summary:'확인',questions:[{question:'확인?',reason:'이유',audience:'team',...q}]},p,args.content),/Ungrounded/);
+ assert.throws(()=>reviewResult({verdict:'ask',summary:'확인',questions:[]},p,args.content),/Invalid/);
+ await assert.rejects(checkWork(db,PID,'member',{work_id:wid,content:'x'.repeat(60001)},{}),/60,000/);
+ await assert.rejects(checkWork(db,PID,'member',{work_id:wid,content:'x',answer:'답만 있음'},{}),/함께/);
+});
+
+test('a context change or access revocation during the model call cannot yield a valid pass',async()=>{
+ const {checkWork}=await import('../functions/work-review.mjs'),wid='6'.repeat(24),key=`tmgo_projects/${PID}`;
+ const make=()=>fakeDb({[key]:project(),[`${key}/workRecords/${wid}`]:{by:'member',startedAt:1,items:[]}});
+ const db=make(),args={work_id:wid,content:'작업'};
+ const r=await checkWork(db,PID,'member',args,{inspect:async()=>{db.data.get(key).mapNodes['added:t'].content='Clova';return {verdict:'continue',summary:'통과',questions:[]};}});
+ assert.equal(r.status,'context_changed');assert.equal([...db.data.keys()].filter(k=>k.includes('/workChecks/')).length,0);
+ const revoked=make();await assert.rejects(checkWork(revoked,PID,'member',args,{inspect:async()=>{revoked.data.set('tmgo_private/member',{aiDisabledProjects:[PID]});return {verdict:'continue',summary:'통과',questions:[]};}}),/꺼져/);
+});
+
+test('the MCP submission callback detects an as_decided contradiction before accepting a result',async()=>{
+ const token='tmgo_'+'f'.repeat(48),wid='5'.repeat(24),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
+ const call=async(name,args,inspect)=>{
+  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+  await handleMcpRaw({method:'POST',get:h=>h==='authorization'?`Bearer ${token}`:'',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{inspectWork:inspect,workReviewModel:'fixture'});return out.result;
+ };
+ await call('start_work',{request_id:wid,decisions:['added:t'],plan:'기술 구현'});
+ const args={work_id:wid,summary:'구현 결과',outcomes:[{decision:'added:t',result:'as_decided',text:'Clova를 썼다'}]};
+ let seen=0;const ask=async input=>{seen++;assert.match(input.team_context,/Whisper/);return {verdict:'ask',summary:'기존 기술과 충돌',questions:[{question:'Whisper를 유지할까요?',reason:'현재 결정과 달라요.',quote:'Clova를 썼다',decision_ids:['added:t'],audience:'team'}]};};
+ const blocked=JSON.parse((await call('submit_work',args,ask)).content[0].text);
+ assert.equal(blocked.submitted,false);assert.equal(blocked.inspection.status,'ask');assert.equal(seen,1);
+ assert.equal(db.data.get(`${key}/workRecords/${wid}`).submittedAt,undefined);assert.equal(db.data.get(key).mapImplemented,undefined);
+ assert.equal((await call('finish_work',{work_id:wid},ask)).isError,true);
+ const corrected={...args,outcomes:[{decision:'added:t',result:'as_decided',text:'Whisper를 썼다'}]};
+ const passed=await call('submit_work',corrected,async()=>({verdict:'continue',summary:'현재 기술 유지',questions:[]}));
+ assert.equal(passed.isError,undefined);assert.match(passed.content[0].text,/서비스 맥락 검사 완료/);
+ const work=db.data.get(`${key}/workRecords/${wid}`);assert.ok(work.submittedAt&&work.contextChecked);assert.equal(db.data.get(key).mapImplemented['added:t'].length,1);
+});
+
+test('an MCP review outage blocks submission, while a stale review cannot authorize changed work',async()=>{
+ const {checkWork}=await import('../functions/work-review.mjs'),{submitWork,startWork}=await import('../functions/mcp-work.mjs'),wid='4'.repeat(24),key=`tmgo_projects/${PID}`;
+ const db=fakeDb({[key]:project()});await startWork(db,PID,'member',{request_id:wid,decisions:['added:f'],plan:'구현'});
+ const input={work_id:wid,summary:'결과',outcomes:[{decision:'added:f',result:'as_decided'}]}, {submissionContent}=await import('../functions/work-review.mjs');
+ const review=await checkWork(db,PID,'member',{work_id:wid,content:submissionContent(input)},{inspect:async()=>({verdict:'continue',summary:'현재 기준',questions:[]})});
+ await assert.rejects(submitWork(db,PID,'member',{...input,details:'추가 변경'},{inspection:review}),/바뀌었어요/);
+ db.data.get(key).mapNodes['added:f'].content='버튼으로 주문한다';await assert.rejects(submitWork(db,PID,'member',input,{inspection:review}),/바뀌었어요/);
+ assert.equal(db.data.get(`${key}/workRecords/${wid}`).submittedAt,undefined);
+});
+
+test('callbacks also review work without a declaration; one person cannot answer another standalone callback',async()=>{
+ const {checkWork}=await import('../functions/work-review.mjs'),db=fakeDb({[`tmgo_projects/${PID}`]:project()});
+ const first=await checkWork(db,PID,'member',{content:'Clova로 바꾼다'},{inspect:async()=>({verdict:'ask',summary:'기술 선택 확인',questions:[{question:'기술을 바꿀까요?',reason:'팀 결정과 달라요.',quote:'Clova로 바꾼다',decision_ids:['added:t'],audience:'team'}]})});
+ assert.equal(first.status,'ask');assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,0);
+ await assert.rejects(checkWork(db,PID,'owner',{content:'기존 유지',previous_check:first.check_id,answer:'유지'},{inspect:async()=>({verdict:'continue',summary:'유지',questions:[]})}),/질문을 찾지/);
+});
+
+test('a missing service reviewer cannot silently accept a legacy or declared MCP submission',async()=>{
+ const token='tmgo_'+'a'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
+ let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+ await handleMcpRaw({method:'POST',get:h=>h==='authorization'?`Bearer ${token}`:'',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'결과',claims:[{decision:'added:f',relation:'implements'}]}}}},res,db,{});
+ const result=JSON.parse(out.result.content[0].text);assert.equal(result.submitted,false);assert.equal(result.inspection.status,'unavailable');
+ assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,0);assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined);
+});
 
 test('담당자 먼저: team items wait with the assignee, a declared result that differs goes to the team at once, and a reworded hand-on keeps the AI text', async () => {
   const {startWork,submitWork,workAction}=await import('../functions/mcp-work.mjs');
