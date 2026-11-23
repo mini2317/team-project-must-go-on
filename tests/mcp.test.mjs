@@ -689,8 +689,8 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   // The runner says its version on every call; the service keeps it on the connection to tell an old runner apart.
   const versioned=async v=>{const res={set(){return res;},status(){return res;},json(){return res;},send(){return res;}};
     await handleMcp({method:'POST',path:'/mcp',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_project',arguments:{}}},get:h=>h==='authorization'?`Bearer ${tok.access_token}`:h==='x-tmgo-runner-version'?v:''},res,db,{});};
-  await versioned('4');await new Promise(r=>setTimeout(r,30));
-  assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].runnerVersion,'4');
+  await versioned('5');await new Promise(r=>setTimeout(r,30));
+  assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].runnerVersion,'5');
   // A runner started in the team repository asks for the team setup once: not when it is applied or already waiting.
   assert.equal(JSON.parse(await tool('request_setup',{},PID)).queued,false,'already applied');
   db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),aiTeamPackages:['unslop','ponytail']});
@@ -830,7 +830,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'4'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'5'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
