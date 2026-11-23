@@ -1981,7 +1981,7 @@ test('several 해결법 are a topic to settle in 논의, not a notice on the ide
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
  await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
 });
-test('a topic\'s preparation can go to an AI (the team decides); a decided node is handed for work; prepared results show on the topic with a changed basis marked',async()=>{
+test('a topic\'s preparation can go to an AI (the team decides); a decided node starts no work; prepared results show on the topic with a changed basis marked',async()=>{
  const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id+' [added:x] [added:none]',createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
  const work={revision:2,records:[rec('a',false),rec('b',true)],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work,prepTopics:{'main:problem-definition':{by:'owner',at:1}},map:{revision:1,edits:{},memos:{},nodes:{'added:x':{role:'feature',content:'소리로 알린다',from:[],to:[]}}}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
@@ -2004,7 +2004,7 @@ test('a topic\'s preparation can go to an AI (the team decides); a decided node 
  const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');await g.click('meeting-ai',undefined,'topic:main:problem-definition');
  const box=g.app.innerHTML.slice(g.app.innerHTML.indexOf('topic-decide'));assert.match(box,/class="prep-card"[^]*결과 a/,'what an AI prepared shows in the open topic');assert.match(box,/class="prep-card is-stale"[^]*결과 b/);assert.match(box,/바탕이 된 결정이 바뀌었어요/);assert.match(box,/<details class="meeting-focus-manual"><summary>직접 적어서 정하기/,'typing by hand is folded away');
  await g.click('project-tab','ai');assert.match(g.app.innerHTML,/안건 문제정의/);assert.match(g.app.innerHTML,/이 결과를 만든 뒤 바탕이 된 결정이 바뀌었어요/);
- await f.click('project-tab','ideas');await f.click('graph-node',undefined,'added:x');assert.match(f.app.innerHTML,/inspector-handoff[^]*data-workspace-action="open-ai-settings"[^>]*>[^<]*내 AI 연결하고 맡기기/,'a decided node goes to my AI; without one connected, the way to connect it');
+ await f.click('project-tab','ideas');await f.click('graph-node',undefined,'added:x');assert.match(f.app.innerHTML,/inspector-handoff">(<div class="ai-job-slot"[^>]*><\/div>)?<button type="button" class="text" data-workspace-action="copy-code" data-value="결정: \[added:x\]"/,'the map is context: a decided node starts no work, only the PR line to copy');assert.doesNotMatch(f.app.innerHTML,/impl-session|내 AI 세션에서 이어가기/);
  await f.click('project-tab','ai');assert.match(f.app.innerHTML,/<h4>결과 a 「소리로 알린다」 \[added:none\]<\/h4>/,'people read a cited decision by its title; unknown ids stay as written');
 });
 
@@ -2210,21 +2210,15 @@ test('the idea workspace opens on validity, saves the selected row status and op
 });
 
 
-test('requesting, retrying and canceling my AI updates work without reloading the workspace',async()=>{
- const runner={id:'u:g',runner:'codex',write:true,oauth:true,lastUsedAt:Date.now()},opening={schema:'purpose-v1',answers:[],map:{revision:1,nodes:{'added:f':{role:'feature',content:'주문 버튼',from:[],to:[]}}},work:{revision:1,records:[],tokens:[runner],deckJobs:[]}};
+test('a decision opens in my own AI session; a fix sent before stays until cleared, without reloading',async()=>{
+ const runner={id:'u:g',runner:'codex',write:true,oauth:true,lastUsedAt:Date.now()},opening={schema:'purpose-v1',answers:[],map:{revision:1,nodes:{'added:f':{role:'feature',content:'주문 버튼',from:[],to:[]}}},work:{revision:1,records:[],tokens:[runner],deckJobs:[{id:'r'.repeat(24),kind:'fix',target:'node:added:f',automatic:true,running:false}]}};
  let paints=0;
  const f=await projectFixture(opening,'member',{projectType:'problem-solving',onPaint:()=>paints++,call:(action,input)=>{
-  if(action==='ai.fix'){opening.work={...opening.work,revision:opening.work.revision+1,deckJobs:[{id:'r'.repeat(24),kind:'fix',target:'node:added:f',automatic:true,running:false}]};return {id:'r'.repeat(24)};}
   if(action==='decks.cancel'){opening.work={...opening.work,revision:opening.work.revision+1,deckJobs:[]};return {cancelled:true};}
  }});
- const originalPaints=paints,accounts=f.calls.filter(c=>c==='account').length;
- await f.click('fix-request',undefined,'node:added:f');
- assert.equal(paints,originalPaints,'request keeps the current workspace DOM');
- assert.equal(f.calls.filter(c=>c==='account').length,accounts,'request does not reload the account and project shell');
+ const originalPaints=paints;
  await f.click('ai-job-cancel',undefined,'r'.repeat(24));
  assert.equal(paints,originalPaints,'cancel keeps the current workspace DOM');
- opening.work.deckJobs=[{id:'e'.repeat(24),kind:'fix',target:'node:added:f',failure:'run-failed'}];
- await f.click('fix-request',undefined,'node:added:f');
- assert.equal(paints,originalPaints,'retry also stays in place');
- assert.deepEqual(f.inputs.filter(c=>c.action==='decks.cancel').map(c=>c.input.request),['r'.repeat(24),'e'.repeat(24)]);
+ assert.deepEqual(f.inputs.filter(c=>c.action==='decks.cancel').map(c=>c.input.request),['r'.repeat(24)]);
+ assert.ok(!f.inputs.some(c=>c.action==='ai.fix'),'code is not handed to the runner any more');
 });

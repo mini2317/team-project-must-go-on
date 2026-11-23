@@ -3653,12 +3653,8 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .ai-guide-note{margin:8px 0 0;font-size:13px;color:#5f6b80;line-height:1.55}
 
 /* 맡기기 (public/delegate-control.mjs, 2026-11-23, user: "Claude Code에 있는 것같은 UI", "다 펼쳐버리면 너무 지저분"): AI, 모델, 추론
-   강도는 작은 버튼 하나에 접고, 덧붙일 말을 받는 일은 입력창과 버튼을 한 상자에 둔다. */
+   강도는 작은 버튼 하나에 접는다. */
 .delegate{display:inline-grid;min-width:0;max-width:100%;text-align:left;vertical-align:middle}
-.delegate.has-note{display:grid;max-width:560px;border:1px solid var(--line);border-radius:12px;background:#fff}
-.delegate.has-note:focus-within{border-color:#8f9be8}
-.delegate.has-note .delegate-note{display:block;width:100%;min-height:48px;margin:0;padding:12px 14px 2px;border:0;border-radius:12px 12px 0 0;background:transparent;box-shadow:none;outline:0;resize:none;font-size:14px;line-height:1.5}
-.delegate.has-note .delegate-bar{padding:4px 8px 8px}
 .delegate-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .delegate-bar-end{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
 .delegate-go .icon,.delegate-resume .icon{width:16px;height:16px}
@@ -3721,7 +3717,7 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .brief-note .document-writer{margin:0;border:1px solid var(--line);border-radius:8px}
 .brief-note .writing-page{padding:12px 14px 20px 52px}.brief-note .writing-page .ProseMirror{min-height:72px}
 .brief-footer{display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid var(--line)}
-@media(max-width:640px){.brief-row{grid-template-columns:minmax(0,1fr);gap:6px}.brief-label{padding-top:0}.delegate.has-note{max-width:none}.ppt-request-actions .delegate{margin-left:0}}
+@media(max-width:640px){.brief-row{grid-template-columns:minmax(0,1fr);gap:6px}.brief-label{padding-top:0}.ppt-request-actions .delegate{margin-left:0}}
 
 /* 결과물 카드: 형식, 만든 사람, 쓴 도구 (2026-11-23). */
 .deck-item{padding:14px 16px}
@@ -3754,3 +3750,4 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .team-ai-add input{flex:1 1 260px;min-width:0}.team-ai-add select{min-height:36px}
 .team-ai-add button{display:inline-flex;align-items:center;gap:6px}
 .team-ai-add .workspace-status{flex-basis:100%;margin:0}
+

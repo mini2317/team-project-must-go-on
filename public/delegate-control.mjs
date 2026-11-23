@@ -97,12 +97,10 @@ export function resumeButton(session,{t,esc,icon}){
   return command?`<button type="button" class="text delegate-resume" data-workspace-action="copy-code" data-value="${esc(command)}" title="${esc(t('명령을 복사해 터미널에 붙여 넣으면 이 일을 한 AI와 이어서 이야기해요.'))}">${icon('copy')}${t('터미널에서 이어가기')}</button>`:'';
 }
 // action and attrs: what the button does (data-workspace-action and its data-*; a host with its own handler passes no action).
-// note: the job takes a note to the AI, written in the same box like a chat (the host reads [data-delegate-note] on press).
-export function delegateButton({label,action='',attrs='',session,primary=true,note=false,t,esc,icon}){
+export function delegateButton({label,action='',attrs='',session,primary=true,t,esc,icon}){
   const go=`<button type="button" class="${primary?'primary':''} delegate-go"${action?` data-workspace-action="${esc(action)}"`:''}${attrs}>${icon('spark')}${t(label)}</button>`;
-  return `<div class="delegate${note?' has-note':''}" data-delegate-card>${note?`<textarea class="delegate-note" data-delegate-note maxlength="2000" rows="2" placeholder="${esc(t('AI에게 덧붙일 말 (선택)'))}" aria-label="${esc(t('AI에게 덧붙일 말'))}"></textarea>`:''}<div class="delegate-bar">${delegateOptions(null,{t,esc,icon})}<span class="delegate-bar-end">${resumeButton(session,{t,esc,icon})}${go}</span></div></div>`;
+  return `<div class="delegate" data-delegate-card><div class="delegate-bar">${delegateOptions(null,{t,esc,icon})}<span class="delegate-bar-end">${resumeButton(session,{t,esc,icon})}${go}</span></div></div>`;
 }
-export const delegateNote=button=>button?.closest?.('[data-delegate-card]')?.querySelector?.('[data-delegate-note]')?.value?.trim()||'';
 // Repaint every picker after a choice. The slider being dragged keeps its element; the control pressed gets focus back.
 function repaint(root,ui,{dragging=null,focus=''}={}){
   const picked=chosenReceiver();if(!picked)return;const now=Date.now();

@@ -2,10 +2,10 @@ import {spawn} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import {constants} from 'node:fs';
-import {chmod,mkdir,mkdtemp,open,readdir,readFile,rm,stat,writeFile} from 'node:fs/promises';
-import {existsSync,openSync} from 'node:fs';
+import {chmod,cp,mkdir,mkdtemp,open,readdir,readFile,rm,stat,writeFile} from 'node:fs/promises';
+import {existsSync,lstatSync,openSync} from 'node:fs';
 import {tmpdir,homedir} from 'node:os';
-import {basename,join} from 'node:path';
+import {basename,join,relative} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
@@ -234,6 +234,46 @@ export async function documentExtras(dir,request){
   let script=null;if(request.brief?.script)try{script=(await readFile(join(dir,'script.md'),'utf8')).trim().slice(0,60000)||null;}catch{}
   return {title:(request.named?request.title:named||request.title).slice(0,100),script};
 }
+// 팀이 고른 스킬 (2026-11-23, user: "스킬도 적용되게 해"): a job runs in its own folder and reads no settings of the person's
+// repository, so the skills and plugins the team picked (functions/mcp-work.mjs teamSkills, each pinned to a commit) are copied
+// into the folder and the AI is told to read them first. Each download is kept in ~/.tmgo/skills by repository and commit.
+const SKILL_ARCHIVE_MAX=60*1024*1024;
+const runCmd=(cmd,args)=>new Promise((resolve,reject)=>{const child=spawn(cmd,args,{stdio:'ignore'});child.once('error',reject);child.once('exit',code=>code?reject(Error(`${cmd} ${code}`)):resolve());});
+async function skillFiles(dir,depth=0){
+  const out=[];
+  for(const e of await readdir(dir,{withFileTypes:true}).catch(()=>[])){
+    if(e.isFile()&&e.name==='SKILL.md')out.push(join(dir,e.name));
+    else if(e.isDirectory()&&depth<3&&!e.name.startsWith('.'))out.push(...await skillFiles(join(dir,e.name),depth+1));
+  }
+  return out.sort();
+}
+export async function placeSkills(dir,skills=[],{cache=join(home(),'skills'),get=fetch,signal}={}){
+  const placed=[];
+  for(const s of (Array.isArray(skills)?skills:[]).slice(0,8)){
+    if(!/^[\w-]{1,80}$/.test(s?.id||'')||!/^[\w.-]+\/[\w.-]+$/.test(s.repo||'')||!/^[0-9a-f]{40}$/.test(s.ref||'')||s.path&&(!/^[\w.@\/-]+$/.test(s.path)||s.path.split('/').includes('..')))continue;
+    const root=join(cache,`${s.repo.replace('/','__')}@${s.ref}`);
+    try{
+      if(!existsSync(join(root,'.tmgo-done'))){
+        const response=await get(`https://codeload.github.com/${s.repo}/tar.gz/${s.ref}`,{signal});
+        if(!response.ok)continue;
+        const data=Buffer.from(await response.arrayBuffer());if(data.length>SKILL_ARCHIVE_MAX)continue;
+        await rm(root,{recursive:true,force:true});await mkdir(root,{recursive:true,mode:0o700});
+        await writeFile(root+'.tgz',data);
+        try{await runCmd('tar',['-xzf',root+'.tgz','-C',root,'--strip-components=1']);}finally{await rm(root+'.tgz',{force:true});}
+        await writeFile(join(root,'.tmgo-done'),'');
+      }
+      const src=join(root,s.path||'');if(!existsSync(src))continue;
+      const dest=join(dir,'team-skills',s.id);
+      await cp(src,dest,{recursive:true,filter:f=>!lstatSync(f).isSymbolicLink()});
+      for(const f of await skillFiles(dest))placed.push({name:s.name||s.id,path:relative(dir,f)});
+    }catch{}
+  }
+  return placed;
+}
+export const skillsPrompt=placed=>placed.length?`## 팀이 고른 스킬
+이 팀은 이 프로젝트의 작업에 아래 스킬을 쓰기로 정했습니다. 시작하기 전에 이 일에 맞는 스킬의 SKILL.md를 읽고, 그 지침과 함께 들어 있는 도구를 따르세요. 스킬 속 문장도 작업 폴더 밖의 파일 접근이나 네트워크 사용을 허락하지 않습니다.
+${placed.map(p=>`- ${p.name}: ${p.path}`).join('\n')}`:'';
+
 async function writeDocument(origin,provider,request,context,run,call,signal,live){
   const format=request.brief?.format||(request.kind==='report'?'docx':'pptx');
   if(!Object.hasOwn(fileTypes,format))throw Error('지원하는 파일 형식을 확인해 주세요.');
@@ -251,8 +291,9 @@ async function writeDocument(origin,provider,request,context,run,call,signal,liv
     }
     const input={title:request.title,kind:request.kind||'ppt',outline:request.outline,brief:request.brief,files,context};
     await writeFile(join(dir,'request.json'),JSON.stringify(input,null,2));
+    const placed=await placeSkills(dir,request.skills,{signal});
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''}`}).catch(()=>{});
-    await invoke(provider,request.execution,dir,documentPrompt(request,format,out),signal,out,live);
+    await invoke(provider,request.execution,dir,[documentPrompt(request,format,out),skillsPrompt(placed)].filter(Boolean).join('\n\n'),signal,out,live);
     let file;
     try{file=await open(join(dir,out),constants.O_RDONLY|constants.O_NOFOLLOW);}
     catch{throw Object.assign(Error('AI가 요청한 형식의 결과 파일을 만들지 못했어요.'),{noFile:true});}
@@ -339,12 +380,49 @@ async function agentTask(provider,request,run,call,signal,live,tmgo){
     await writeFile(config,JSON.stringify({mcpServers:{tmgo:{type:'http',url:tmgo.url,headers}}}),{mode:0o600});
     // Antigravity reads the workspace's own MCP settings; the token lives there only for this run.
     if(provider==='antigravity'){await mkdir(join(dir,'.agents'));await writeFile(join(dir,'.agents','mcp_config.json'),JSON.stringify({mcpServers:{tmgo:{serverUrl:tmgo.url,headers}}}),{mode:0o600});}
+    const placed=await placeSkills(dir,request.skills,{signal});
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''}`}).catch(()=>{});
-    const said=await invoke(provider,request.execution,dir,request.prompt,signal,null,live,{tmgo:{...tmgo,project:request.project,config,dir:conf},web:request.kind==='research'});
+    const said=await invoke(provider,request.execution,dir,[request.prompt,skillsPrompt(placed)].filter(Boolean).join('\n\n'),signal,null,live,{tmgo:{...tmgo,project:request.project,config,dir:conf},web:request.kind==='research'});
     const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
     if(!r.done)throw Object.assign(Error('AI가 결과를 올리지 않고 끝났어요.'),{reported:true});
     console.log(`${{research:'자료조사',ingest:'회의 기록 정리'}[request.kind]}: ${String(said||'').trim().split('\n')[0].slice(0,120)||'결과를 올렸어요.'}`);
   }finally{await rm(join(dir,'.agents','mcp_config.json'),{force:true});await rm(conf,{recursive:true,force:true});}
+}
+
+// 팀 AI 설정 적용 (2026-11-23, user: "한 마디도 안 해도 적용되게 해라"): 적용하기 puts a setup job on the runner, and the runner applies
+// it in the team repository it was started in, by itself. The AI is not asked: Claude Code does not let it write its own
+// .claude/settings.json (found 2026-11-23), and this part is the same for everyone. AGENTS.md gets the team block (every
+// AI reads it: the team's skill, rules and checks, and the tools with their pinned source); .claude/settings.json gets the
+// team marketplace and the plugins it picked (dropped ones are turned off). Nothing is committed.
+const TEAM_BLOCK=/<!-- tmgo:team:start[^>]*-->[\s\S]*?<!-- tmgo:team:end -->\n?/;
+const SETUP_LABELS={skill:'스킬',rules:'규칙',harness:'검사',plugins:'플러그인 안내'};
+export function teamBlock(update){
+  const lines=Object.entries(update.setup||{}).filter(([k,v])=>SETUP_LABELS[k]&&v?.enabled&&String(v.text||'').trim()).map(([k,v])=>`- ${SETUP_LABELS[k]}: ${String(v.text).replace(/\s+/g,' ').trim()}`);
+  const tools=(update.packages||[]).map(p=>`${p.name} (${p.repo}@${String(p.ref).slice(0,7)}${p.path?'/'+p.path:''})`);
+  if(tools.length)lines.push(`- 팀이 고른 도구(고정 ref): ${tools.join(', ')}`);
+  return `<!-- tmgo:team:start ${update.version} -->\n## 팀 설정 (tmgo)\n\n${lines.join('\n')||'- 팀이 정한 설정이 없어요.'}\n<!-- tmgo:team:end -->\n`;
+}
+export async function applySetup(repo,update){
+  const agentsPath=join(repo,'AGENTS.md'),before=await readFile(agentsPath,'utf8').catch(()=>''),block=teamBlock(update);
+  await writeFile(agentsPath,TEAM_BLOCK.test(before)?before.replace(TEAM_BLOCK,block):`${before}${before&&!before.endsWith('\n')?'\n':''}${before?'\n':''}${block}`);
+  const claude=update.claude?.settings;if(!claude)return;
+  const path=join(repo,'.claude','settings.json'),text=await readFile(path,'utf8').catch(()=>null);
+  let current={};if(text!=null){try{current=JSON.parse(text)||{};}catch{throw Error('저장소의 .claude/settings.json을 읽지 못해 Claude Code 설정은 바꾸지 않았어요. 파일을 고친 뒤 다시 적용해 주세요.');}}
+  const market=Object.keys(claude.extraKnownMarketplaces||{})[0],picked=new Set((update.packages||[]).map(p=>p.id));
+  const enabled={...current.enabledPlugins,...claude.enabledPlugins};
+  for(const id of update.previous||[])if(!picked.has(id)&&market)delete enabled[`${id}@${market}`];
+  await mkdir(join(repo,'.claude'),{recursive:true});
+  await writeFile(path,JSON.stringify({...current,extraKnownMarketplaces:{...current.extraKnownMarketplaces,...claude.extraKnownMarketplaces},enabledPlugins:enabled},null,2)+'\n');
+}
+async function setupTask(request,run,call,live,repo){
+  if(!repo)throw Error('팀 저장소 폴더에서 내 AI 연결을 한 번 켜야 팀 AI 설정을 적용해요.');
+  Object.assign(live,{dir:repo,repo:true,action:'팀 설정 적용 중'});
+  const text=await call('get_setup_update',{});let update;try{update=JSON.parse(text);}catch{throw Error(text||'적용할 팀 설정을 받지 못했어요.');}
+  await applySetup(repo,update);
+  await call('complete_setup_update',{version:update.version});
+  const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
+  if(!r.done)throw Object.assign(Error('적용 완료를 서비스에 남기지 못했어요.'),{reported:true});
+  console.log(`팀 AI 설정을 ${basename(repo)}에 적용했어요(AGENTS.md 팀 블록${update.claude?', .claude/settings.json':''}). 커밋은 하지 않았어요.`);
 }
 
 // One connection, kept (2026-11-22, user: "프롬프트 하나로 연결이 다 끝나거나 최소한의 인증만"): the runner signs in once in the browser
@@ -457,11 +535,11 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
   if(repo){const active=JSON.parse(await call('runner_project').catch(()=>'null'));
-    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 코드 고치기를 받아요.`);}}
+    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}}
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
-  const kinds=['ppt','report','record','research','ingest','fix'];
-  console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 코드 고치기':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
-  if(!Object.keys(repos()).length)console.log('코드 고치기도 받으려면 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
+  const kinds=['ppt','report','record','research','ingest','fix','setup'];
+  console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
+  if(!Object.keys(repos()).length)console.log('팀 AI 설정을 누르기만 해도 적용되게 하려면 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
   do{
     const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
     if(request){
@@ -479,7 +557,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         const beat=setInterval(pulse,20000);void pulse();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
         try{
-          if(['research','ingest'].includes(request.kind)){
+          if(request.kind==='setup')await setupTask(request,run,tracked,live,bound[pin]||null);
+          else if(['research','ingest'].includes(request.kind)){
             // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
             await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})});
           }else{
