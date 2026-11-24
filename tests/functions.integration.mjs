@@ -1187,7 +1187,7 @@ test('a personal AI observes per-project access and sends one requested presenta
  const manifest=JSON.parse((await request('get_setup_update')).result.content[0].text);
  assert.equal(manifest.version,first.version);assert.match(manifest.packages[0].url,/github.com\/modelcontextprotocol\/inspector\/tree\/[a-f0-9]{40}$/);
  assert.match(manifest.instructions.join(' '),/tmgo:team:start/);
- assert.equal((await request('complete_setup_update',{version:manifest.version})).result.isError,undefined);
+ assert.equal((await request('complete_setup_update',{version:manifest.version,prepared_tools:['team-decisions',...manifest.packages.map(p=>p.id)]})).result.isError,undefined);
  assert.equal((await call(owner,'projects.get',{projectId})).opening.work.setupUpdate.applied,true);
  const changed=(await call(owner,'mcp.teamCatalog',{projectId,id:'pptx',enabled:true})).setupUpdate;
  assert.equal(changed.applied,false);assert.deepEqual(changed.changes.added,['pptx']);
@@ -1203,7 +1203,7 @@ test('a personal AI observes per-project access and sends one requested presenta
  assert.ok(paperSetup.claude.other.includes('paper-orchestra'));
  assert.equal(paperSetup.claude.settings.enabledPlugins['paper-orchestra@tmgo'],undefined);
  assert.ok((await request('complete_setup_update',{version:paperSetup.version})).result.isError,'an older connector cannot mark a Python harness ready just by writing settings');
- assert.equal((await request('complete_setup_update',{version:paperSetup.version,prepared_tools:['paper-orchestra']})).result.isError,undefined);
+ assert.equal((await request('complete_setup_update',{version:paperSetup.version,prepared_tools:['team-decisions',...paperSetup.packages.map(p=>p.id)]})).result.isError,undefined);
  await call(owner,'mcp.teamCatalog',{projectId,id:'paper-orchestra',enabled:false});
 
  const {outline}=await call(owner,'project-data.save',{projectId,kind:'outline',expectedRevision:0,value:{sections:[{id:'section:'+randomUUID(),title:'첫 장',nodeIds:[]}]}});
