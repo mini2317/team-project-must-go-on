@@ -692,7 +692,8 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   assert.equal(setupReq.id,setupJob.id);assert.equal(setupReq.project,PID);assert.equal(setupReq.skills,undefined,'setup brings no skills of its own');
   const setupRun=JSON.parse(await tool('claim_deck_request',{request:setupJob.id},PID)).run;
   const manifest=JSON.parse(await tool('get_setup_update',{},PID));
-  await tool('complete_setup_update',{version:manifest.version},PID);
+  await assert.rejects(tool('complete_setup_update',{version:manifest.version},PID),/스킬 파일과 하네스/);
+  await tool('complete_setup_update',{version:manifest.version,prepared_tools:['team-decisions',...manifest.packages.map(p=>p.id)]},PID);
   assert.equal(JSON.parse(await tool('finish_deck_request',{request:setupJob.id,run:setupRun},PID)).done,true,'applying the setup is the job\'s result');
   assert.equal(db.data.get(`tmgo_private/member`).aiSetupApplied[PID].version,manifest.version);
   // The runner says its version on every call; the service keeps it on the connection to tell an old runner apart.
@@ -839,7 +840,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'5'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'6'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -983,8 +984,9 @@ test('the team\'s skills go into a job\'s folder, pinned to their commit, and th
   let asked=[];const get=async url=>{asked.push(url);return {ok:true,arrayBuffer:async()=>(await readFile(join(root,'a.tgz'))).buffer};};
   const dir=join(root,'job');await mkdir(dir);
   const skills=[{id:'unslop',name:'Unslop',repo:'heydamir/unslop',ref,path:'skills/unslop'},{id:'bad',name:'Bad',repo:'x/y',ref:'main'},{id:'up',name:'Up',repo:'x/y',ref,path:'../etc'}];
-  const placed=await placeSkills(dir,skills,{cache:join(root,'cache'),get});
-  assert.deepEqual(placed,[{name:'Unslop',path:join('team-skills','unslop','SKILL.md')}],'only a pinned commit and a path inside the repository');
+  const placed=await placeSkills(dir,skills.slice(0,1),{cache:join(root,'cache'),get});
+  for(const invalid of skills.slice(1))await assert.rejects(placeSkills(dir,[invalid],{cache:join(root,'cache'),get}),/고정 원본/);
+  assert.deepEqual(placed,[{id:'unslop',ref,name:'Unslop',path:join('team-skills','unslop','SKILL.md')}],'only a pinned commit and a path inside the repository');
   assert.equal(await readFile(join(dir,'team-skills','unslop','SKILL.md'),'utf8'),'# Unslop');
   assert.deepEqual(asked,['https://codeload.github.com/heydamir/unslop/tar.gz/'+ref]);
   await placeSkills(join(root,'job2'),skills.slice(0,1),{cache:join(root,'cache'),get});assert.equal(asked.length,1,'a downloaded commit is kept');
@@ -1029,8 +1031,10 @@ test('a Python harness is not marked applied until its AI confirms runtime readi
  execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
  await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nprocess.stdin.resume();process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('.tmgo-setup-${id}-${run}.json',process.env.TMGO_TEST_HARNESS_REPORT));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'checked'}}));});`,{mode:0o700});
  const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
+  if(req.url==='/tmgo-skill.md'){res.end('<!-- tmgo-setup v24 -->\n# 팀 결정');return;}
+  if(req.url==='/tmgo-agents.md'){res.end('<!-- tmgo:start v24 -->\n## 팀 결정\n<!-- tmgo:end -->\n');return;}
   const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args});
-  const answer=name==='runner_project'?{id:PID,name:'Harness trial'}:name==='list_deck_requests'?[{id,project:PID,kind:'setup',title:'Setup'}]:name==='get_setup_update'?{version:'v',setup:{},packages:[TEAM_AI_CATALOG['paper-orchestra']]}:name==='finish_deck_request'?{done:true}:{run};
+  const answer=name==='runner_project'?{id:PID,name:'Harness trial'}:name==='list_deck_requests'?[{id,project:PID,kind:'setup',title:'Setup'}]:name==='get_setup_update'?{version:'v',setupVersion:'v24',setup:{},packages:[TEAM_AI_CATALOG['paper-orchestra']]}:name==='finish_deck_request'?{done:true}:{run};
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(answer)}]}}));
  });});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -1041,8 +1045,8 @@ test('a Python harness is not marked applied until its AI confirms runtime readi
   assert.ok(!calls.some(c=>c.name==='complete_setup_update'));assert.ok(calls.some(c=>c.name==='fail_deck_request'));
   process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:true,checks:{source:true}});
   await assert.rejects(runOnce(),/하네스/);assert.ok(!calls.some(c=>c.name==='complete_setup_update'));
-  calls.length=0;process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:true,checks:{source:true,python:true,dependencies:true,credentials:true,latex:true}});
-  await runOnce();assert.deepEqual(calls.find(c=>c.name==='complete_setup_update').args,{version:'v',prepared_tools:['paper-orchestra']});
+  calls.length=0;process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:true,prepared_tools:['paper-orchestra'],checks:[{id:'paper-orchestra',source:TEAM_AI_CATALOG['paper-orchestra'].repo+'@'+TEAM_AI_CATALOG['paper-orchestra'].ref,commands:['paper_writing_cli.py --help'],requirements:Object.fromEntries(TEAM_AI_CATALOG['paper-orchestra'].setup.requirements.map(r=>[r,true]))}]});
+  await runOnce();assert.deepEqual(calls.find(c=>c.name==='complete_setup_update').args,{version:'v',prepared_tools:['team-decisions','paper-orchestra']});
   assert.ok(calls.some(c=>c.name==='finish_deck_request'));
  }finally{process.env.PATH=priorPath;if(priorReport===undefined)delete process.env.TMGO_TEST_HARNESS_REPORT;else process.env.TMGO_TEST_HARNESS_REPORT=priorReport;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
 });
@@ -1111,23 +1115,14 @@ test('a context change or access revocation during the model call cannot yield a
  const revoked=make();await assert.rejects(checkWork(revoked,PID,'member',args,{inspect:async()=>{revoked.data.set('tmgo_private/member',{aiDisabledProjects:[PID]});return {verdict:'continue',summary:'통과',questions:[]};}}),/꺼져/);
 });
 
-test('the MCP submission callback detects an as_decided contradiction before accepting a result',async()=>{
- const token='tmgo_'+'f'.repeat(48),wid='5'.repeat(24),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
- const call=async(name,args,inspect)=>{
-  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
-  await handleMcpRaw({method:'POST',get:h=>h==='authorization'?`Bearer ${token}`:'',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{inspectWork:inspect,workReviewModel:'fixture'});return out.result;
- };
- await call('start_work',{request_id:wid,decisions:['added:t'],plan:'기술 구현'});
- const args={work_id:wid,summary:'구현 결과',outcomes:[{decision:'added:t',result:'as_decided',text:'Clova를 썼다'}]};
- let seen=0;const ask=async input=>{seen++;assert.match(input.team_context,/Whisper/);return {verdict:'ask',summary:'기존 기술과 충돌',questions:[{question:'Whisper를 유지할까요?',reason:'현재 결정과 달라요.',quote:'Clova를 썼다',decision_ids:['added:t'],audience:'team'}]};};
- const blocked=JSON.parse((await call('submit_work',args,ask)).content[0].text);
- assert.equal(blocked.submitted,false);assert.equal(blocked.inspection.status,'ask');assert.equal(seen,1);
- assert.equal(db.data.get(`${key}/workRecords/${wid}`).submittedAt,undefined);assert.equal(db.data.get(key).mapImplemented,undefined);
- assert.equal((await call('finish_work',{work_id:wid},ask)).isError,true);
- const corrected={...args,outcomes:[{decision:'added:t',result:'as_decided',text:'Whisper를 썼다'}]};
- const passed=await call('submit_work',corrected,async()=>({verdict:'continue',summary:'현재 기술 유지',questions:[]}));
- assert.equal(passed.isError,undefined);assert.match(passed.content[0].text,/서비스 맥락 검사 완료/);
- const work=db.data.get(`${key}/workRecords/${wid}`);assert.ok(work.submittedAt&&work.contextChecked);assert.equal(db.data.get(key).mapImplemented['added:t'].length,1);
+test('MCP proposals are accepted without a service model, and do not rewrite current team decisions',async()=>{
+ const tok='tmgo_'+'9'.repeat(48),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project(),[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'member',projectId:PID,write:true}});
+ let called=0,out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+ await handleMcpRaw({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'기술 변경 제안',claims:[{decision:'added:t',relation:'changes',text:'Clova로 바꾸자'}]}}}},res,db,{inspectWork:async()=>{called++;throw Error('must not call');}});
+ assert.equal(out.result.isError,undefined);assert.equal(called,0);
+ assert.equal(db.data.get(key).mapNodes['added:t'].content,'Whisper로 받아쓴다');
+ const work=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(work.items[0].status,'open');assert.equal(work.contextChecked,undefined);
+ assert.equal([...db.data.keys()].some(k=>k.includes('/workChecks/')),false);
 });
 
 test('an MCP review outage blocks submission, while a stale review cannot authorize changed work',async()=>{
@@ -1147,12 +1142,12 @@ test('callbacks also review work without a declaration; one person cannot answer
  await assert.rejects(checkWork(db,PID,'owner',{content:'기존 유지',previous_check:first.check_id,answer:'유지'},{inspect:async()=>({verdict:'continue',summary:'유지',questions:[]})}),/질문을 찾지/);
 });
 
-test('a missing service reviewer cannot silently accept a legacy or declared MCP submission',async()=>{
- const token='tmgo_'+'a'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true}});
+test('old check_work callers get explicit skill guidance without a model or inspection write',async()=>{
+ const tok='tmgo_'+'a'.repeat(48),db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'member',projectId:PID,write:true}});
  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
- await handleMcpRaw({method:'POST',get:h=>h==='authorization'?`Bearer ${token}`:'',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'결과',claims:[{decision:'added:f',relation:'implements'}]}}}},res,db,{});
- const result=JSON.parse(out.result.content[0].text);assert.equal(result.submitted,false);assert.equal(result.inspection.status,'unavailable');
- assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,0);assert.equal(db.data.get(`tmgo_projects/${PID}`).mapImplemented,undefined);
+ await handleMcpRaw({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'check_work',arguments:{content:'기준에 맞는지 확인'}}}},res,db,{});
+ const result=JSON.parse(out.result.content[0].text);assert.equal(result.reviewed,false);assert.equal(result.mode,'skill');
+ assert.equal([...db.data.keys()].some(k=>k.includes('/workChecks/')),false);
 });
 
 test('담당자 먼저: team items wait with the assignee, a declared result that differs goes to the team at once, and a reworded hand-on keeps the AI text', async () => {
@@ -1189,8 +1184,8 @@ test('service reviews restore a unique shortened decision ID but reject invented
 test('the advertised MCP flow is context reading and review, with no start or finish registration',async()=>{
  const tok='tmgo_'+'3'.repeat(48),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p,[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'member',projectId:PID,write:true}});
  const send=async(method)=>{let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method,params:{}}},res,db,{});return out.result;};
- const listing=(await send('tools/list')).tools.map(t=>t.name);assert.ok(listing.includes('get_context')&&listing.includes('check_work')&&listing.includes('submit_work'));assert.ok(!listing.includes('start_work')&&!listing.includes('finish_work'));
- assert.match((await send('initialize')).instructions,/작업 시작 선언, 담당 배정, 진행률, 완료 등록을 요구하지 않는다/);
+ const listing=(await send('tools/list')).tools.map(t=>t.name);assert.ok(listing.includes('get_context')&&listing.includes('submit_work')&&!listing.includes('check_work'));assert.ok(!listing.includes('start_work')&&!listing.includes('finish_work'));
+ assert.match((await send('initialize')).instructions,/작업 시작 선언·진행률·완료 등록은 요구하지 않는다/);
  const {reviewContext}=await import('../functions/work-review.mjs'),{contextMarkdown,contextBundle}=await import('../functions/mcp-context.mjs');const before=reviewContext(p);
  p.mapImplemented={'added:f':[{workId:'trial',summary:'미적용 패치',by:'member',at:1}]};p.workRevision=10;
  assert.equal(reviewContext(p),before,"logging work must not change or invalidate semantic context");

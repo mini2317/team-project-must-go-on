@@ -1,3 +1,4 @@
+import {SETUP_VERSION} from './tmgo-plugin.mjs';
 import {DOCUMENT_MODELS,documentProvider} from './document-models.mjs';
 import {outlineDocument,validOutlineId} from './outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES,CUSTOM_LIMIT,parseGithubUrl} from './team-ai-catalog.mjs';
@@ -29,7 +30,7 @@ export const teamSetup=project=>Object.fromEntries(Object.entries(TEAM_SETUP).ma
 export function setupManifest(project){
   const known=id=>TEAM_AI_CATALOG[id]||project.aiCustomPackages?.[id];
   const setup=teamSetup(project),packages=(project.aiTeamPackages||[]).filter(id=>known(id)).sort().map(id=>{const p=known(id);return p.custom?{id:p.id,category:p.category,name:p.name,purpose:p.purpose,description:p.description,repo:p.repo,ref:p.ref,url:p.url,custom:true,...(p.path?{path:p.path}:{})}:p;});
-  return {version:hash(JSON.stringify({setup,packages})).slice(0,16),setup,packages};
+  return {version:hash(JSON.stringify({setup,packages,protocol:SETUP_VERSION})).slice(0,16),setupVersion:SETUP_VERSION,setup,packages};
 }
 // 맡긴 일에도 팀 스킬 (2026-11-23, user: "스킬도 적용되게 해"): the skills and plugins the team picked, at the commit they were pinned to,
 // for the runner to put in the job's folder (public/tmgo-document-runner.mjs placeSkills). Harnesses are tools, not instructions.
@@ -51,8 +52,8 @@ export async function completeSetupUpdate(db,projectId,uid,version,preparedTools
     const project=(await tx.get(ref)).data();joined(project,uid);
     const own=(await tx.get(pref)).data(),manifest=setupManifest(project);
     if(!aiAllowed(own,projectId)||version!==manifest.version||own?.aiSetupRequests?.[projectId]!==version)error('failed-precondition','최신 설정 업데이트 요청을 다시 확인해 주세요.');
-    const required=manifest.packages.filter(p=>p.setup?.requirements?.length).map(p=>p.id);
-    if(!Array.isArray(preparedTools)||required.some(id=>!preparedTools.includes(id)))error('failed-precondition','추가 하네스의 설치·인증·실행 환경을 확인한 뒤 prepared_tools로 보고해 주세요. 내 AI 연결이 예전 버전이면 연결 프롬프트로 업데이트해 주세요.');
+    const required=['team-decisions',...manifest.packages.map(p=>p.id)];
+    if(!Array.isArray(preparedTools)||required.some(id=>!preparedTools.includes(id)))error('failed-precondition','선택한 스킬 파일과 하네스의 설치·실행 환경을 확인한 뒤 prepared_tools로 보고해 주세요. 내 AI 연결이 예전 버전이면 연결 프롬프트로 업데이트해 주세요.');
     tx.set(pref,{aiSetupApplied:{[projectId]:{version,packages:manifest.packages.map(p=>p.id),refs:Object.fromEntries(manifest.packages.map(p=>[p.id,p.ref])),setupHash:hash(JSON.stringify(manifest.setup))}},aiSetupRequests:{[projectId]:null}},{merge:true});
     tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
     return {version};
