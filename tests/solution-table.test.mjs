@@ -65,3 +65,12 @@ test('raw AI proposals and assignee or completion changes never appear as shared
  assert.equal(renderImplementationTree(graph,{work:{records:[rec]}},ui),renderImplementationTree(graph,{work:{records:[{...rec,assignee:'u3',done:{by:'u3',at:10}}]}},ui));
  assert.doesNotMatch(renderImplementationTree(graph,{work:{records:[rec]}},ui),/미적용 초안|아직 채택 안 한 구조|u[123]/);
 });
+
+test('a judgment only one person agreed to says so in the implementation tree, and a team judgment does not',async()=>{
+ const {renderImplementationTree}=await import('../public/idea-context.mjs');
+ const graph={nodes:[{id:'s',role:'solution',content:'음성 주문 앱'},{id:'f',role:'feature',content:'말로 주문을 받는다'},{id:'p',role:'feature',content:'주문 내역을 다시 듣는다',personal:true,uid:'u1'}],edges:[{from:'s',to:'f'},{from:'s',to:'p'}]};
+ const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]);
+ const html=renderImplementationTree(graph,{},{t,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`,memberName:uid=>uid==='u1'?'민지':undefined});
+ assert.equal((html.match(/민지만 동의/g)||[]).length,1);assert.equal((html.match(/impl-node is-person/g)||[]).length,1);
+ assert.ok(html.indexOf('민지만 동의')>html.indexOf('말로 주문을 받는다'),'the mark sits on the one-person judgment, not the team one');
+});
