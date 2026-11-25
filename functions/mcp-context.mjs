@@ -109,7 +109,7 @@ export function contextBundle(project,id){
   out.push('## 지킬 것',...(keep.length||fromAbove.length||team.length?[...keep.map(one),...fromAbove.map(x=>`${one(x)} (위 [${x.from.id}]에서)`),...team.map(x=>`${one(x)} (팀 규칙)`)]:['(맵에 이어진 것이 없다. 화면, 데이터, 규칙을 정했으면 마칠 때 new_judgments로 올린다.)']),'');
   if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다)',...dropped.map(o=>`- [${o.id}] (${o.label}) ${o.text}`),'');
-  out.push('마칠 때: 이 맥락에 없던 것을 정했으면 new_judgments로, 지킬 것을 어겼거나 바꿔야 하면 claims(changes)로 올린다. 회의 원문이나 논의 내용은 코드, 커밋, PR, 문서에 옮기지 않고 결정 [id]로만 가리킨다.');
+  out.push('판단이 없거나 다르면 원래 AI 대화의 사용자에게 먼저 묻는다. 실제 답을 받으면 confirmation과 request_id를 넣어 new_judgments 또는 claims(changes/refines/replaces)로 즉시 반영한다. 별도 올리기 지시를 요구하지 않는다. 회의 원문이나 논의 내용은 코드, 커밋, PR, 문서에 옮기지 않고 결정 [id]로만 가리킨다.');
   return out.join('\n').trim()+'\n';
 }
 

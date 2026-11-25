@@ -7,7 +7,7 @@ import {TEAM_AI_CATALOG,AI_PURPOSES,CUSTOM_LIMIT,parseGithubUrl} from './team-ai
 // work records an agent submits (stored as proposals, never applied to decisions on their own), and the team's choice on
 // each proposal in the service. Every write goes through these functions after a membership check (D58).
 import {randomBytes} from 'node:crypto';
-import {error,hash,joined,logged,snapshot,activeTarget,blockInput} from './workspace-common.mjs';
+import {error,hash,joined,logged,snapshot,activeTarget,blockInput,meetingSize} from './workspace-common.mjs';
 import {openRebuttals} from './evidence-types.mjs';
 import {decisions} from './mcp-context.mjs';
 import {reviewContext,submissionContent} from './work-review.mjs';
@@ -194,7 +194,7 @@ export async function attachmentsFor(input,{projectId,uid,workId,bucket}){
           const buf=Buffer.from(a.data.replace(/^data:[^,]*,/,''),'base64');if(!buf.length||buf.length>1572864)error('invalid-argument','이미지는 1.5MB까지예요.');
           if(!bucket)error('failed-precondition','지금은 이미지를 받을 수 없어요.');
           if(++n>8)error('invalid-argument','이미지는 한 번에 8개까지예요.');
-          const path=`projects/${projectId}/files/ai-${uid}/${workId}-${list[0]}${i}-${j}.${ext}`;
+          const path=`projects/${projectId}/files/ai-${uid}/${workId}-${hash(a.data).slice(0,12)}-${list[0]}${i}-${j}.${ext}`;
           await bucket.file(path).save(buf,{contentType:a.type,resumable:false});
           blocks.push(blockInput({kind:'image',file:{path,name:(title||'image').slice(0,90)+'.'+ext,size:buf.length,type:a.type},...(title?{text:title}:{})}));
         }else error('invalid-argument','attachments의 kind는 image, table, link 중 하나예요.');
@@ -248,10 +248,15 @@ export function declaredItems(prev,outcomes){
   });
 }
 
-export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=null,allowEmpty=false,inspection=null}={}){
+export async function submitWork(db,projectId,uid,input,{bucket=null,allowEmpty=false,inspection=null,requireConfirmation=false}={}){
   if(input.work_id!=null&&(typeof input.work_id!=='string'||!/^[a-f\d]{24}$/.test(input.work_id)))error('invalid-argument','work_id에는 start_work가 준 작업 id를 적어 주세요.');
   const started=input.work_id!=null;
-  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(started?input.work_id:randomBytes(12).toString('hex'));
+  const confirmed=typeof input.confirmation==='string'&&!!input.confirmation.trim();
+  if(input.confirmation!=null&&(!confirmed||input.confirmation.length>4000))error('invalid-argument','confirmation에는 실제 사용자 답변을 4,000자 이내로 적어 주세요.');
+  if(requireConfirmation&&!started&&!input.evidence_only&&!confirmed)error('failed-precondition','먼저 현재 AI 대화에서 사용자에게 물어보고, 실제 답변을 confirmation에 담아 보내 주세요. 별도의 올리기 지시는 필요 없어요.');
+  if(input.request_id!=null&&(typeof input.request_id!=='string'||!/^[a-f0-9]{24}$/.test(input.request_id)))error('invalid-argument','request_id는 24자리 hex로 적어 주세요.');
+  const submissionHash=hash(JSON.stringify(input));
+  const ref=db.doc(`tmgo_projects/${projectId}`),record=ref.collection('workRecords').doc(started?input.work_id:input.request_id||randomBytes(12).toString('hex'));
   if(!str(input.summary,500))error('invalid-argument','summary(500자 이내)를 적어 주세요.');
   if(['맵점검','mapcheck'].includes(input.summary.replace(/\s/g,'').toLowerCase()))error('failed-precondition','지원이 종료된 점검 요청이에요. 새 구현이나 조사 작업으로 올려 주세요.');
   const artifacts=input.artifacts??[];if(!Array.isArray(artifacts)||artifacts.length>10||artifacts.some(a=>!str(typeof a==='string'?a:a?.url,500)))error('invalid-argument','artifacts는 링크 10개까지예요.');
@@ -263,13 +268,16 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
     [input.claims,input.new_judgments,input.audience_questions].some(list=>list!=null&&(!Array.isArray(list)||list.length))))
     error('invalid-argument','확인 결과에는 안건과 결과 설명 또는 링크를 넣어 주세요. 결정 변경은 별도로 제안하세요.');
   let project=(await ref.get()).data();joined(project,uid);
-  // No claims and no new judgments: the system reads the details once and proposes them (v2). They stay proposals.
+  if(input.request_id&&!started){const previous=(await record.get()).data();if(previous){
+    if(!aiAllowed((await db.doc(`tmgo_private/${uid}`).get()).data(),projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
+    if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 판단이 있어요.');
+    return {workId:record.id,items:previous.items.map((it,index)=>({index,...it})),repeated:true};}}
+  // General work logs never manufacture judgments. Old structured records remain readable for compatibility.
   let claimInput=input;
-  if(!evidenceOnly&&!allowEmpty&&!started&&!(input.claims?.length)&&!(input.new_judgments?.length)&&!(input.audience_questions?.length)&&!(input.choices?.length)){
-    if(!input.details||!autoClaims)error('invalid-argument','claims나 new_judgments를 적거나, details에 한 일을 적어 주세요.');
-    const found=await autoClaims(input.details,decisions(project).map(d=>({id:d.id,kind:d.label,text:d.text.slice(0,300),solution:d.solution})));
-    claimInput={claims:(found.claims||[]).map(c=>({...c,auto:true})),new_judgments:(found.new_judgments||[]).map(n=>({...n,auto:true}))};
-  }
+  if(!evidenceOnly&&!allowEmpty&&!started&&![input.claims,input.new_judgments,input.audience_questions,input.choices].some(x=>x?.length))
+    error('invalid-argument','사용자가 확인한 판단을 claims나 new_judgments로 적어 주세요. 작업 설명에서 판단을 자동 생성하지 않아요.');
+  if(confirmed&&(input.choices?.length||input.claims?.some(c=>c.relation==='questions')))
+    error('failed-precondition','답을 기다리는 질문은 현재 사용자와 먼저 이야기해 주세요. 확인된 판단만 보내 주세요.');
   const now=Date.now();
   claimInput=await attachmentsFor({...claimInput,choices:input.choices},{projectId,uid,workId:record.id,bucket});
   return db.runTransaction(async tx=>{
@@ -279,6 +287,9 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
       const checked=(await tx.get(ref.collection('workChecks').doc(inspection.check_id))).data();
       if(checked?.status!=='continue'||checked.workId!==(input.work_id||null)||checked.by!==uid||checked.contentHash!==hash(submissionContent(input))||checked.contextHash!==reviewContext(project))error('failed-precondition','팀 맥락이나 작업 내용이 바뀌었어요. 새 기준으로 다시 검사해 주세요.');
     }
+    if(input.request_id&&!started){const previous=(await tx.get(record)).data();if(previous){
+      if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 판단이 있어요.');
+      return {workId:record.id,items:previous.items.map((it,index)=>({index,...it})),repeated:true};}}
     let items=workItems(claimInput,decisions(project)),prev=null;
     if(started){
       prev=(await tx.get(record)).data();
@@ -290,32 +301,28 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
     // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
     if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
     let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
-    // 담당자 먼저 (2026-11-24, user: "일단 담당자에게 보이게 하고 그 다음에 팀으로 넘기도록 해야하지 않을까?"): what the team would
+    if(confirmed&&Object.entries(basis).some(([id,v])=>version(decisions(project).find(d=>d.id===id)?.text||'')!==v))error('failed-precondition','근거 판단이 바뀌었어요. 최신 맥락을 읽고 사용자 답변과 다시 대조해 주세요.');
+    // Legacy unconfirmed structured records remain private for compatibility (2026-11-24, user: "일단 담당자에게 보이게 하고 그 다음에 팀으로 넘기도록 해야하지 않을까?"): what the team would
     // decide waits with the person whose AI sent it (forwarded:false) until they pass it on (work.forward). A result that differs from
     // a decision the work started from (declared) goes to the team at once: the person cannot keep a broken decision to themselves.
     items=items.map(it=>it.status==='open'&&it.type!=='audience'&&!it.declared?{...it,forwarded:false}:it);
-    // 한 사람 동의 (2026-11-25, user: "넣고 누가 넣었는지 해서 일단 넣어야지 계속 작업은 해야할 거 아냐"): an implementation record
-    // goes on the map now, marked as agreed by this person only (the AI showed it to them before sending). The team has not agreed
-    // to it; what the team decides still waits with the 담당자 above. Only what the AI sent itself (new, refines): what the system
-    // read out of the details (auto) was never shown to the person, a declared result is reported on its decision, and a 개발 중
-    // 이슈 stays the worker's record until 구현 끝 opens its discussion. One the map
-    // cannot take now (a decision in a running meeting, a full map) stays a record.
+    // Confirmed judgments of every kind are immediately usable; the team reviews them later.
     let placed=project;
     items=items.map(it=>{
-      if(it.status!=='recorded'||it.auto||it.kind==='issue'||!(it.type==='new'||it.relation==='refines'))return it;
+      if(!confirmed||!(it.type==='new'||it.type==='claim'&&['refines','changes','replaces'].includes(it.relation)))return it;
       const target=it.type==='claim'?decisions(placed).find(d=>d.id===it.decision):null;
-      if(it.type==='claim'&&(!target||activeTarget(placed,target.id)))return it;
-      try{const {update,adopted}=placeItem(placed,{items},it,{uid,now,workId:record.id,target,personal:true});placed={...placed,...update};
-        return {...it,status:'adopted',adoptedNode:adopted,decidedBy:uid,decidedAt:now,personal:true};}
-      catch(e){if(e?.code==='resource-exhausted')return it;throw e;}
+      if(it.type==='claim'&&(!target||activeTarget(placed,target.id))){if(confirmed)error('failed-precondition','진행 중인 회의의 판단은 회의에서 확인해 주세요.');return it;}
+      const {update,adopted}=placeItem(placed,{items},it,{uid,now,workId:record.id,target,personal:true});placed={...placed,...update};
+      return {...it,status:'adopted',adoptedNode:adopted,decidedBy:uid,decidedAt:now,personal:true};
     });
-    const doc={...(prev||{}),by:uid,agent:typeof input.agent==='string'&&input.agent?input.agent.slice(0,80):prev?.agent||'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:prev?.createdAt||now,...(prev?{plan:prev.summary,submittedAt:now}:{}),...(input.topic?{topic:input.topic}:{}),...((prev?.basis||Object.keys(basis).length)?{basis:{...basis,...prev?.basis}}:{})};
+    const doc={...(prev||{}),...(confirmed?{confirmation:input.confirmation.trim()}:{}),...(input.request_id?{submissionHash}:{}),by:uid,agent:typeof input.agent==='string'&&input.agent?input.agent.slice(0,80):prev?.agent||'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:prev?.createdAt||now,...(prev?{plan:prev.summary,submittedAt:now}:{}),...(input.topic?{topic:input.topic}:{}),...((prev?.basis||Object.keys(basis).length)?{basis:{...basis,...prev?.basis}}:{})};
     const marks={...project.mapImplemented};
     const stale=new Set(staleBasis(doc,project).map(d=>d.id));
     items.forEach((it,index)=>{if(it.relation==='implements'&&it.status==='applied'&&!stale.has(it.decision))marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     if(inspection){doc.contextChecked={id:inspection.check_id,contextHash:inspection.context_hash,model:inspection.model,at:now};doc.inspection={id:inspection.check_id,status:'continue',summary:inspection.summary,questions:[],at:now};if(input.answer)doc.inspectionAnswer={answer:input.answer,checkId:input.previous_check,at:now};}
     tx.set(record,doc);
-    const map=placed===project?{}:{mapNodes:placed.mapNodes,mapRevision:placed.mapRevision};
+    const map=placed===project?{}:{mapNodes:placed.mapNodes||{},mapEdits:placed.mapEdits||{},mapRevision:placed.mapRevision};
+    meetingSize(project,{...map});
     tx.update(ref,{...map,mapImplemented:marks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(placed,uid,now,{type:'work.submit',workId:record.id,summary:doc.summary.slice(0,120)})});
     return {workId:record.id,items:items.map((it,i)=>({index:i,...it}))};
   });
@@ -737,12 +744,12 @@ function placeItem(project,work,it,{uid,now,workId,target,edited=null,option,per
     const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
     // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
     const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
-    const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[option]}\n\n${it.text.trim()}`:edited||it.text;
+    const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(role==='solution'?[]:solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[option]}\n\n${it.text.trim()}`:edited||it.text;
     if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
-    update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:workId,...(personal?{personal:true}:{})}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
+    update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:workId,...(it.reason?{reason:it.reason}:{}),...(personal?{personal:true}:{})}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
   }else{
     const before=snapshot({id:target.id,label:target.kind,content:target.text});
-    adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:edited||it.text,by:uid,updatedAt:now,work:workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:(edited||it.text).slice(0,120)},work:workId})};
+    adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:edited||it.text,by:uid,updatedAt:now,work:workId,...(it.reason?{reason:it.reason}:{}),...(personal?{personal:true,uid}:{})}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:(edited||it.text).slice(0,120)},work:workId})};
   }
   // What the AI attached goes with it: a 관련 자료 node on the adopted decision.
   if(adopted&&it.material?.blocks?.length){const eid='added:'+randomBytes(12).toString('hex'),material={text:it.material.text||'',blocks:it.material.blocks.map(blockInput)};

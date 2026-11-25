@@ -70,7 +70,7 @@ test('a judgment only one person agreed to says so in the implementation tree, a
  const {renderImplementationTree}=await import('../public/idea-context.mjs');
  const graph={nodes:[{id:'s',role:'solution',content:'음성 주문 앱'},{id:'f',role:'feature',content:'말로 주문을 받는다'},{id:'p',role:'feature',content:'주문 내역을 다시 듣는다',personal:true,uid:'u1'}],edges:[{from:'s',to:'f'},{from:'s',to:'p'}]};
  const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]);
- const html=renderImplementationTree(graph,{},{t,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`,memberName:uid=>uid==='u1'?'민지':undefined});
- assert.equal((html.match(/민지만 동의/g)||[]).length,1);assert.equal((html.match(/impl-node is-person/g)||[]).length,1);
- assert.ok(html.indexOf('민지만 동의')>html.indexOf('말로 주문을 받는다'),'the mark sits on the one-person judgment, not the team one');
+ const html=renderImplementationTree(graph,{},{t,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`,personMark:n=>`<span class="judgment-author">민지</span>`});
+ assert.equal((html.match(/judgment-author/g)||[]).length,1);assert.equal((html.match(/impl-node is-person/g)||[]).length,1);
+ assert.ok(html.indexOf('judgment-author')>html.indexOf('말로 주문을 받는다'),'the mark sits on the one-person judgment, not the team one');
 });

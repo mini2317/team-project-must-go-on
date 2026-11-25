@@ -46,42 +46,21 @@ test('a submission keeps known decisions and kinds only; conflicts group differe
   assert.deepEqual(conflicts([{id:'a',items:[{type:'new',kind:'feature',solution:'added:s',text:'진동 알림',status:'open'},{type:'new',kind:'feature',solution:'added:s',text:'음성 안내',status:'open'}]}]),{},'two new 기능 under one 해결법 are not a conflict');
 });
 
-test('MCP: a token reads the decisions, submits work as proposals, and the team adopts, refines or sends them to the next meeting', async () => {
-  const token='tmgo_'+'a'.repeat(48),ro='tmgo_'+'b'.repeat(48);
-  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true},[`tmgo_mcp_tokens/${hash(ro)}`]:{uid:'member',projectId:PID,write:false}});
-  const synced=[];  const send=async(body,tok=token)=>{let out={status:0,body:null};const res={set(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(){return res;}};
-    await handleMcp({method:'POST',get:()=>tok?`Bearer ${tok}`:'',body},res,db,{live:{sync:async(id,p)=>synced.push([id,p.workRevision])}});return out;};
-  assert.equal((await send({jsonrpc:'2.0',id:1,method:'initialize',params:{}},null)).status,401);
-  const init=await send({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}});assert.equal(init.body.result.protocolVersion,'2025-06-18');
-  assert.equal((await send({jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
-  assert.ok(!(await send({jsonrpc:'2.0',id:2,method:'tools/list'},ro)).body.result.tools.some(t=>t.name==='submit_work'),'read-only tokens cannot submit');
-  const ctx=await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{solution:'added:s'}}});assert.match(ctx.body.result.content[0].text,/Whisper/);
-  const one=await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{decision:'added:f'}}});assert.match(one.body.result.content[0].text,/^# 결정 \[added:f\][^]*## 지킬 것/,'one decision comes with what the work must keep');
-  assert.ok((await send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'get_context',arguments:{decision:'added:gone'}}})).body.result.isError);
-  const sub=await send({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'submit_work',arguments:{summary:'음성 주문 구현',agent:'Claude Code',artifacts:['https://github.com/x/y/pull/1'],
-    claims:[{decision:'added:f',relation:'implements'},{decision:'added:t',relation:'replaces',text:'Google STT로 바꾸자'},{decision:'added:f',relation:'refines',text:'메뉴 이름을 말하면 장바구니에 담는다'},{decision:'added:s',relation:'questions',text:'노인 사용자도 쓸 수 있나?'}]}}});
-  assert.ok(!sub.body.result.isError,sub.body.result.content[0].text);
-  assert.equal(db.data.get(`tmgo_mcp_tokens/${hash(token)}`).submits.length,1,'each submission is counted on its connection');
-  assert.deepEqual(synced,[[PID,1]],'the live mirror hears about the new work');
-  let p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapImplemented['added:f'].length,1,'implements is marked at once');assert.equal(p.mapEdits,undefined,'nothing else changes before the team decides');
-  const workId=[...db.data.keys()].find(k=>k.includes('/workRecords/')).split('/').at(-1);
-  const decide=(index,choice,uid='owner')=>workAction('work.decide',{projectId:PID,workId,index,choice},{db,uid});
-  const held=db.data.get(`tmgo_projects/${PID}/workRecords/${workId}`).items;
-  assert.equal(held[1].forwarded,false,'a team item waits with the person whose AI sent it');
-  await assert.rejects(decide(1,'adopt'),/담당자가 팀에 올린 뒤/,'the team decides once the assignee passes it on');
-  await assert.rejects(workAction('work.forward',{projectId:PID,workId,index:1},{db,uid:'owner'}),/담당자가 팀에 올려요/);
-  for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:workId,index:i},{db,uid:'member'});
-  await assert.rejects(decide(0,'adopt'),/이미 정했거나/);
-  await decide(1,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapEdits['added:t'].content,'Google STT로 바꾸자');assert.ok(p.mapLog.some(e=>e.type==='node.edit'&&e.before.content==='Whisper로 받아쓴다'),'the decision before stays in the log');
-  // 한 사람 동의 (2026-11-25): the refinement of an implementation decision was on the map from the submission, marked as this
-  // person's only; nobody decides it again.
-  p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='메뉴 이름을 말하면 장바구니에 담는다'&&n.from[0]==='added:f'&&n.personal&&n.by==='member'));
-  await assert.rejects(decide(2,'adopt'),/이미 정했거나/);
-  await decide(3,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapRebuttals).some(r=>r.question==='노인 사용자도 쓸 수 있나?'&&r.nodeId==='added:s'));
-  await assert.rejects(workAction('work.decide',{projectId:PID,workId,index:3,choice:'exclude'},{db,uid:'stranger'}),/팀원/);
-  const tok=await workAction('mcp.tokens',{projectId:PID,op:'create',label:'내 Claude',write:false},{db,uid:'member'});
-  assert.match(tok.token,/^tmgo_[a-f\d]{48}$/);assert.equal(db.data.get(`tmgo_mcp_tokens/${hash(tok.token)}`).write,false);
-  await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:tok.id},{db,uid:'member'});assert.ok(!db.data.has(`tmgo_mcp_tokens/${hash(tok.token)}`));
+test('MCP requires a real answer, reflects confirmed judgments immediately, and retries only once',async()=>{
+ const token='tmgo_'+'a'.repeat(48),ro='tmgo_'+'b'.repeat(48),key=`tmgo_projects/${PID}`;
+ const db=fakeDb({[key]:project(),[`tmgo_mcp_tokens/${hash(token)}`]:{uid:'member',projectId:PID,write:true},[`tmgo_mcp_tokens/${hash(ro)}`]:{uid:'member',projectId:PID,write:false}}),synced=[];
+ const send=async(name,args={},tok=token)=>{let out;const res={set(){return res;},status(){return res;},json(v){out=v;return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{live:{sync:async()=>synced.push(1)}});return out.result;};
+ const input={request_id:'1'.repeat(24),summary:'주문 규칙',confirmation:'네, 주문은 11시에 열어요.',new_judgments:[{kind:'규칙',solution:'added:s',text:'주문은 11시에 연다',reason:'식당 준비 시간에 맞춘다'}]};
+ assert.equal((await send('submit_work',{...input,confirmation:undefined})).isError,true);
+ assert.equal((await send('submit_work',input,ro)).isError,true);
+ assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
+ assert.equal((await send('submit_work',input)).isError,undefined);
+ const node=Object.values(db.data.get(key).mapNodes).find(n=>n.content==='주문은 11시에 연다');assert.ok(node.personal);assert.equal(node.by,'member');assert.equal(node.reason,'식당 준비 시간에 맞춘다');
+ assert.match((await send('get_context')).content[0].text,/주문은 11시에 연다/);
+ await send('submit_work',input);assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,1);
+ assert.equal((await send('submit_work',{...input,confirmation:'다른 답'})).isError,true);assert.ok(synced.length);
+ const read=await workAction('mcp.tokens',{projectId:PID,op:'create',label:'읽기',write:false},{db,uid:'member'});assert.match(read.token,/^tmgo_/);
+ await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:read.id},{db,uid:'member'});assert.ok(!db.data.has(`tmgo_mcp_tokens/${hash(read.token)}`));
 });
 
 test('an AI declares the decisions it works on before coding; the work hangs under them, and only what differs goes to the team', async () => {
@@ -105,7 +84,7 @@ test('an AI declares the decisions it works on before coding; the work hangs und
   assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'}]})).content[0].text,/결정\(added:f, added:t\)마다/);
   assert.match((await call('submit_work',{work_id:workId,summary:'붙였다',outcomes:[{decision:'added:f',result:'as_decided'},{decision:'added:t',result:'differs'}]})).content[0].text,/어떻게 달라졌는지/);
   assert.match((await call('submit_work',{work_id:workId,summary:'남의 것',outcomes:[]},other)).content[0].text,/찾지 못했어요/);
-  assert.match((await call('submit_work',{summary:'선언 없이',outcomes:[{decision:'added:f',result:'as_decided'}],claims:[{decision:'added:f',relation:'implements'}]})).content[0].text,/work_id/);
+  assert.match((await call('submit_work',{confirmation:'확인',summary:'선언 없이',outcomes:[{decision:'added:f',result:'as_decided'}],claims:[{decision:'added:f',relation:'implements'}]})).content[0].text,/work_id/);
   const done=await call('submit_work',{work_id:workId,summary:'음성 주문 화면과 받아쓰기',artifacts:['https://github.com/x/y/pull/2'],
     outcomes:[{decision:'added:f',result:'as_decided',text:'메뉴 화면에 마이크 버튼'},{decision:'added:t',result:'differs',text:'Whisper 대신 브라우저 음성 인식을 썼다(오프라인이 안 돼서)'}]});
   assert.ok(!done.isError,done.content[0].text);
@@ -163,15 +142,11 @@ test('the runner completes the declaration it started and can recover after subm
   assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,1);
 });
 
-test('work without claims: the system reads the details once and keeps what it found as proposals', async () => {
-  const {submitWork}=await import('../functions/mcp-work.mjs');
-  const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let seen=null;
-  const autoClaims=async(details,list)=>{seen=list;return {claims:[{decision:'added:t',relation:'changes',text:'Clova로 바꾸자'},{decision:'gone',relation:'implements'}].slice(0,1),new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]};};
-  await assert.rejects(submitWork(db,PID,'member',{summary:'정리'},{autoClaims}),/details/);
-  const r=await submitWork(db,PID,'member',{summary:'음성 인식 바꿈',details:'Whisper가 느려서 Clova로 바꿨다. 주문 기록도 남기게 했다.'},{autoClaims});
-  assert.ok(seen.some(d=>d.id==='added:t'),'the system sees the decisions that hold now');
-  assert.deepEqual(r.items.map(i=>[i.type,i.status,!!i.auto]),[['claim','open',true],['new','recorded',true]]);
-  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapEdits,undefined,'still only proposals');
+test('general work logs do not manufacture context or call autoClaims',async()=>{
+ const {submitWork}=await import('../functions/mcp-work.mjs');const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let calls=0;
+ for(const input of [{summary:'정리'},{summary:'작업',details:'테스트가 실패했다. 다른 OCR로 측정했다.'}])
+  await assert.rejects(submitWork(db,PID,'member',input,{autoClaims:async()=>{calls++;return {};}}),/판단을 자동 생성하지/);
+ assert.equal(calls,0);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });
 
 test('MCP: a connection can submit 30 times an hour', async () => {
@@ -304,7 +279,7 @@ test('MCP: list_topics and get_topic answer through the endpoint, and submit_wor
   const call=async(name,args={})=>{let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};await handleMcp({method:'POST',get:()=>`Bearer ${token}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}},res,db,{});return out.result;};
   const list=JSON.parse((await call('list_topics')).content[0].text),topic=list.find(c=>c.target==='added:s');assert.ok(topic);
   assert.match((await call('get_topic',{topic:topic.id})).content[0].text,/## 이 안건의 결정/);assert.ok((await call('get_topic',{topic:'nope'})).isError);
-  const sub=await call('submit_work',{summary:'확인',topic:topic.id,based_on:[{decision:'added:t',version:version('Whisper로 받아쓴다')}],claims:[{decision:'added:t',relation:'implements'}]});assert.ok(!sub.isError,sub.content[0].text);
+  const sub=await call('submit_work',{confirmation:'이 기준대로 확인했습니다',summary:'확인',topic:topic.id,based_on:[{decision:'added:t',version:version('Whisper로 받아쓴다')}],claims:[{decision:'added:t',relation:'implements'}]});assert.ok(!sub.isError,sub.content[0].text);
   const rec=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(rec.topic,topic.id);assert.deepEqual(rec.basis,{'added:t':version('Whisper로 받아쓴다')});
   assert.match((await call('get_topic',{topic:topic.id})).content[0].text,/## 이 안건에서 돌아온 결과[\s\S]*확인/);
 });
@@ -353,7 +328,7 @@ test('an AI can attach an image and a table and ask the team to pick an option; 
   await assert.rejects(submitWork(db,PID,'member',{summary:'x',new_judgments:[{kind:'규칙',text:'t',attachments:[{kind:'table',markdown:'no table'}]}]},{bucket}),/Markdown 표/);
   const r=await submitWork(db,PID,'member',{summary:'운영 시간 조사',choices:[{question:'주문 받는 시간을 언제로 할까요?',kind:'규칙',solution:'added:s',options:['11:30~13:30','11:00~14:00'],reason:'학생식당 운영 시간과 겹치는 범위',
     attachments:[{kind:'image',title:'시간대별 주문 수',type:'image/png',data:png},{kind:'table',title:'요약',markdown:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |'}]}]},{bucket});
-  assert.equal(saved.length,1);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/${r.workId}-c0-0\\.png$`));assert.equal(saved[0][2],'image/png');
+  assert.equal(saved.length,1);assert.match(saved[0][0],new RegExp(`^projects/${PID}/files/ai-member/${r.workId}-[a-f0-9]{12}-c0-0\\.png$`));assert.equal(saved[0][2],'image/png');
   const it=r.items[0];assert.equal(it.type,'choice');assert.deepEqual(it.options,['11:30~13:30','11:00~14:00']);assert.equal(it.reason,'학생식당 운영 시간과 겹치는 범위');assert.deepEqual(it.material.blocks.map(b=>b.kind),['image','text']);
   for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:r.workId,index:i},{db,uid:'member'});
   await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:0,choice:'adopt'},{db,uid:'owner'}),/답을 하나/,'adopting a choice needs a picked option');
@@ -527,7 +502,7 @@ test('a team rule is not a validity judgment, so a review status never takes it 
 test('구현 끝: only the worker (or the owner) marks a work finished; a discussion opens only for 개발 중 이슈; a recorded item is theirs to place', async () => {
   const {submitWork}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
-  const r=await submitWork(db,PID,'member',{summary:'음성 주문 화면',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기능',solution:'added:s',text:'주문을 다시 말하면 고친다'}]});
+  const r=await submitWork(db,PID,'member',{confirmation:'음성 주문 화면은 이렇게 합니다',summary:'음성 주문 화면',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기능',solution:'added:s',text:'주문을 다시 말하면 고친다'}]});
   // 한 사람 동의 (2026-11-25): the new 기능 the person's AI sent is on the map at once, under what the work implemented, marked
   // as this person's only.
   assert.deepEqual(r.items.map(i=>i.status),['applied','adopted']);assert.ok(r.items[1].personal);
@@ -589,7 +564,7 @@ test('only the requester’s writable connection marks research and generated do
 test('담당 바꾸기: the 담당자, the sender or the owner hands a work to another member, who then finishes it',async()=>{
   const {submitWork}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),memberIds:['owner','member','other']}});
-  const r=await submitWork(db,PID,'member',{summary:'문자 확인',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기술',solution:'added:s',text:'알리고 API'}]});
+  const r=await submitWork(db,PID,'member',{confirmation:'알리고 API를 씁시다',summary:'문자 확인',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기술',solution:'added:s',text:'알리고 API'}]});
   const assign=(to,uid)=>workAction('work.assign',{projectId:PID,workId:r.workId,uid:to},{db,uid});
   await assert.rejects(assign('other','other'),/담당자, 작업을 올린 사람, 소유자/,'someone the work is not with cannot take it');
   await assert.rejects(assign('stranger','member'),/팀원에게만/);
@@ -677,7 +652,7 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
   assert.equal(job.id,id);assert.equal(job.project,P2);assert.match(job.prompt,/read_source로 meeting:m1를 읽고/);
   const {run}=JSON.parse(await tool('claim_deck_request',{request:id},P2));assert.ok(run);
   await tool('progress_deck_request',{request:id,run,stage:'writing',activity:'팀 결정 읽기'},P2);
-  await tool('submit_work',{summary:'회의 기록 정리',new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},P2);
+  await tool('submit_work',{confirmation:'주문 기록을 남깁시다',summary:'회의 기록 정리',new_judgments:[{kind:'데이터',solution:'added:s',text:'주문 기록을 남긴다'}]},P2);
   assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.results.length,1,'what the AI sent is counted on its job');
   assert.equal(db.data.get(`tmgo_projects/${P2}`).deckRequests[id].run.stage,'uploading');
   assert.deepEqual(JSON.parse(await tool('finish_deck_request',{request:id,run},P2)).done,true);
@@ -1146,13 +1121,13 @@ test('a context change or access revocation during the model call cannot yield a
  const revoked=make();await assert.rejects(checkWork(revoked,PID,'member',args,{inspect:async()=>{revoked.data.set('tmgo_private/member',{aiDisabledProjects:[PID]});return {verdict:'continue',summary:'통과',questions:[]};}}),/꺼져/);
 });
 
-test('MCP proposals are accepted without a service model, and do not rewrite current team decisions',async()=>{
+test('confirmed context updates need no service model and retain the prior wording',async()=>{
  const tok='tmgo_'+'9'.repeat(48),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project(),[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'member',projectId:PID,write:true}});
  let called=0,out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
- await handleMcpRaw({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{summary:'기술 변경 제안',claims:[{decision:'added:t',relation:'changes',text:'Clova로 바꾸자'}]}}}},res,db,{inspectWork:async()=>{called++;throw Error('must not call');}});
+ await handleMcpRaw({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'submit_work',arguments:{confirmation:'Clova로 바꿉시다',summary:'기술 변경 제안',claims:[{decision:'added:t',relation:'changes',text:'Clova로 바꾸자'}]}}}},res,db,{inspectWork:async()=>{called++;throw Error('must not call');}});
  assert.equal(out.result.isError,undefined);assert.equal(called,0);
  assert.equal(db.data.get(key).mapNodes['added:t'].content,'Whisper로 받아쓴다');
- const work=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(work.items[0].status,'open');assert.equal(work.contextChecked,undefined);
+ const work=[...db.data.entries()].find(([k])=>k.includes('/workRecords/'))[1];assert.equal(work.items[0].status,'adopted');assert.equal(db.data.get(key).mapEdits['added:t'].personal,true);assert.equal(db.data.get(key).mapEdits['added:t'].content,'Clova로 바꾸자');assert.equal(work.contextChecked,undefined);
  assert.equal([...db.data.keys()].some(k=>k.includes('/workChecks/')),false);
 });
 
@@ -1221,4 +1196,21 @@ test('the advertised MCP flow is context reading and review, with no start or fi
  p.mapImplemented={'added:f':[{workId:'trial',summary:'미적용 패치',by:'member',at:1}]};p.workRevision=10;
  assert.equal(reviewContext(p),before,"logging work must not change or invalidate semantic context");
  assert.doesNotMatch(contextMarkdown(p),/구현됨/);assert.doesNotMatch(contextBundle(p,'added:f'),/구현됨/);
+});
+
+test('all confirmed judgment kinds and changes reflect immediately, with source reasoning retained',async()=>{
+ const {submitWork}=await import('../functions/mcp-work.mjs'),{contextSync}=await import('../functions/mcp-sources.mjs');const key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project()});
+ const input={request_id:'7'.repeat(24),confirmation:'문제와 기준은 이렇게 하고 기술은 Clova로 바꿉시다',summary:'판단 갱신',claims:[{decision:'added:t',relation:'changes',text:'Clova로 받아쓴다',reason:'한국어 메뉴 인식'}],new_judgments:[{kind:'problem',text:'주문 누락이 생긴다',solution:null},{kind:'확인 방법',text:'실제 주문 30개로 누락을 잰다',solution:'added:s'}]};
+ const result=await submitWork(db,PID,'member',input,{requireConfirmation:true});assert.ok(result.items.every(it=>it.status==='adopted'&&it.personal));
+ const p=db.data.get(key);assert.equal(p.mapEdits['added:t'].uid,'member');assert.equal(p.mapEdits['added:t'].reason,'한국어 메뉴 인식');assert.equal(p.mapNodes['added:t'].content,'Whisper로 받아쓴다');
+ const ds=decisions(p);assert.ok(ds.some(d=>d.text==='주문 누락이 생긴다'&&d.personal));assert.ok(ds.some(d=>d.text==='실제 주문 30개로 누락을 잰다'&&d.personal));assert.ok(ds.some(d=>d.id==='added:t'&&d.text==='Clova로 받아쓴다'&&d.personal));
+ const files=contextSync(p,[],{}).files;assert.match(Object.values(files).join('\n'),/Clova로 받아쓴다/);
+ await assert.rejects(submitWork(db,PID,'member',{summary:'대기 질문',confirmation:'아직 정하지 않았어요',claims:[{decision:'added:t',relation:'questions',text:'바꿀까요?'}]},{requireConfirmation:true}),/답을 기다리는 질문/);
+ await assert.rejects(submitWork(db,PID,'stranger',input,{requireConfirmation:true}),/팀원/);
+});
+
+test('a confirmed change from an older decision version is rejected before changing context',async()=>{
+ const {submitWork}=await import('../functions/mcp-work.mjs'),{version}=await import('../functions/mcp-topic.mjs'),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p});
+ const input={confirmation:'Clova로 바꿉시다',summary:'변경',based_on:[{decision:'added:t',version:version('지금은 없는 이전 결정')}],claims:[{decision:'added:t',relation:'changes',text:'Clova로 받아쓴다'}]};
+ await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 판단이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });

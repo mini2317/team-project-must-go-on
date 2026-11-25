@@ -92,7 +92,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const workspaceId=params.get('workspace');
   // What each first-visit tour points at: [target, title, what to know there]. Missing targets are skipped.
   const COACH_TOURS=Object.fromEntries(Object.entries({
-    project:[['nav:has(> .nav-primary)','왼쪽 탭','회의에서 정하면 아이디어 맵에 쌓이고, 팀원 AI는 그걸 읽고 일해요.',[['논의','여기서 시작해요. 모여서 주제를 하나씩 정해요.'],['AI 작업','팀원 AI가 한 일이 제안으로 올라와요.'],['아이디어','회의에서 정한 것이 맵으로 쌓여요.'],['그 밖','개요, 예상 질문, 자료실, 기록은 필요할 때 열어요.']]]],
+    project:[['nav:has(> .nav-primary)','왼쪽 탭','각자의 AI와 확인한 판단이 공동 맥락에 쌓여요. 팀은 논의에서 다시 확인해요.',[['논의','이미 반영된 판단을 함께 확인하고 고쳐요.'],['AI 작업','내 AI 연결과 팀이 고른 설정을 관리해요.'],['아이디어','판단과 이유, 근거를 읽고 바로 고쳐요.'],['그 밖','개요, 예상 질문, 자료실, 기록은 필요할 때 열어요.']]]],
     // The choices the first field feedback found unclear (2026-11-11): what 필수/권장/제외 do, whether 권장 is enough, and
     // which start button fits.
     scope:[['.scope-mode-guide','필수, 권장, 제외','',[['필수','팀원이 꼭 써야 준비를 마칠 수 있어요. 회의에서 꼭 비교할 것만 두세요.'],['권장','비워 둬도 준비를 마칠 수 있어요. 처음이라면 대부분 권장으로 둬도 괜찮아요.'],['제외','이번에는 묻지 않아요.']]]],
@@ -972,7 +972,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(projectTab==='ideas'&&mapView!=='nodes'&&!meetingConfirming&&!mapPreview){
       const items=[['validity','checklist','타당성'],['implementation','branch','구현'],['markdown','file','Markdown']].map(([id,symbol,label])=>({id,symbol,title:t(label)}));
       const tabs=workspaceTabs(items,mapView,{label:t('아이디어 보기'),esc,icon,attribute:'data-idea-tab',panel:'idea-panel'});
-      const ui={t,esc,icon,markdown:renderMarkdown,nodeText:n=>state.user&&!n.temporary&&!n.removed?`<textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('판단 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>`:`<article class="markdown-body">${renderMarkdown(n.content||'')}</article>`,kindFilter:validityKind,canReview:()=>!!state.user,memberName:uid=>members.find(m=>m.uid===uid)?.name,
+      const ui={t,esc,icon,markdown:renderMarkdown,nodeText:n=>state.user&&!n.temporary&&!n.removed?`<textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('판단 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>`:`<article class="markdown-body">${renderMarkdown(n.content||'')}</article>`,kindFilter:validityKind,canReview:()=>!!state.user,memberName:uid=>members.find(m=>m.uid===uid)?.name,personMark:judgmentAuthor,
         nodeButton:(n,label)=>`<button type="button" class="idea-node-link" data-workspace-action="${n.rejectedPreview?'rejected-node':'node-locate'}" data-id="${esc(n.id)}">${esc(label)}</button>`,
         // 코드는 내 AI 세션에서 (workButton 위): a fix sent before stays visible until it ends or is cleared.
         fix:target=>aiJob('fix',target,{})};
@@ -1128,7 +1128,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         meeting:value=>{if(!valid()||opening.meeting?.id===value.id&&opening.meeting.revision>=value.revision)return;opening.meeting=value;discussionResults?.receive(value);if(value.phase==='active'){opening.phase='active';meetingPreparing=false;}if(projectTab==='sessions'&&!busy&&!meetingSaveTimer&&!meetingEditing&&!formControllers.some(c=>c.dirty?.()||c.composing?.()))renderProject();},
         activity:value=>{if(!valid())return;clearTimeout(liveRefresh);const otherChanged=()=>value.mapRevision!==(opening.map?.revision||0)||value.sharedRevision!==(opening.sharedRevision||0)||value.planRevision!==undefined&&value.planRevision!==(opening.plan?.revision||0)||value.prepared!==undefined&&seenPrepared!==undefined&&value.prepared!==seenPrepared||value.scopeRevision!==(opening.requirements?.revision||0)||value.roundId!==(opening.roundId||'')||value.meetingPhase==='completed'&&(opening.meeting?.phase!=='completed'||opening.phase==='active');
           const changed=()=>otherChanged()||value.workRevision!==undefined&&value.workRevision!==(opening.work?.revision||0);
-          const update=async()=>{if(!valid()||!changed()){seenPrepared=value.prepared;return;}if(busy||ideaEditor||inlineJudgment||inlineSavePending||projectDataController?.dirty?.()||app.querySelector('[data-manual-judgment]')||mapEditing||meetingEditing||app.querySelector('.meeting-records')?.contains(document.activeElement)||value.roundId===(opening.roundId||'')&&formControllers.some(c=>c.dirty?.()||c.composing?.())||graphControllers.some(c=>c?.dragging?.())){liveRefresh=setTimeout(update,1000);return;}try{const result=await call('projects.get',{projectId:id});if(!valid())return;const jobsOnly=!otherChanged()&&JSON.stringify(opening.work?.records||[])===JSON.stringify(result.opening.work?.records||[])&&app.querySelector('[data-ai-job]')&&result.opening.map?.revision===opening.map?.revision;if((opening.roundId||null)!==(result.opening.roundId||null)){selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingSelection=null;meetingEditing=null;meetingDrafts={};opening=result.opening;}else for(const k of ['phase','meeting','map','resources','history','sharedMappings','sharedRevision','agendas','agenda','requirements','plan','collaborations','preparations','work','upkeep','decks','prepTopics'])opening[k]=result.opening[k];seenPrepared=value.prepared;if(jobsOnly)paintAiJobs();else renderProject();}catch{}};liveRefresh=setTimeout(update,200);
+          const update=async()=>{if(!valid()||!changed()){seenPrepared=value.prepared;return;}if(busy||ideaEditor||inlineJudgment||inlineSavePending||projectDataController?.dirty?.()||app.querySelector('[data-manual-judgment]')||mapEditing||meetingEditing||app.querySelector('.meeting-records')?.contains(document.activeElement)||value.roundId===(opening.roundId||'')&&formControllers.some(c=>c.dirty?.()||c.composing?.())||graphControllers.some(c=>c?.dragging?.())){liveRefresh=setTimeout(update,1000);return;}try{const result=await call('projects.get',{projectId:id});if(!valid()||(result.opening.map?.revision||0)<(opening.map?.revision||0))return;const jobsOnly=!otherChanged()&&JSON.stringify(opening.work?.records||[])===JSON.stringify(result.opening.work?.records||[])&&app.querySelector('[data-ai-job]')&&result.opening.map?.revision===opening.map?.revision;if((opening.roundId||null)!==(result.opening.roundId||null)){selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;firstDraft=null;meetingSelection=null;meetingEditing=null;meetingDrafts={};opening=result.opening;}else for(const k of ['phase','meeting','map','resources','history','sharedMappings','sharedRevision','agendas','agenda','requirements','plan','collaborations','preparations','work','upkeep','decks','prepTopics'])opening[k]=result.opening[k];seenPrepared=value.prepared;if(jobsOnly)paintAiJobs();else renderProject();}catch{}};liveRefresh=setTimeout(update,200);
         }});
     }
     liveProject.render({tab:projectTab,meeting:opening.meeting,graphs:graphControllers,preparation:sharedHere()?formControllers[0]:null,outline:projectTab==='outline'?projectDataController:null});
@@ -1229,7 +1229,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // 판단 글은 표에서 바로 고친다 (2026-11-22, user: "판단 편집 같은 거 넣지 말고 그냥 그대로 수정할 수 있게 해라"): each row is a
     // block editor; leaving it saves through map.edit like the old dialog did.
     judgmentWriters?.dispose?.();judgmentWriters=null;
-    if(projectTab==='ideas'&&app.querySelector('textarea[data-inline-judgment]')){
+    if(['ideas','sessions'].includes(projectTab)&&app.querySelector('textarea[data-inline-judgment]')){
       judgmentWriters=mountDocumentWriters(app,{t,esc,icon,selector:'textarea[data-inline-judgment]'});
       for(const area of app.querySelectorAll('textarea[data-inline-judgment]')){
         const row=area.closest('[data-judgment-row]'),id=area.dataset.inlineJudgment;let before=area.value;if(mapDrafts[id]!==undefined)area.documentWriter?.setText(mapDrafts[id]);area.addEventListener('input',()=>{mapDrafts[id]=area.value;});
@@ -1501,51 +1501,22 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${results.length?`<section class="prep-research-results" id="prep-research-results" tabindex="-1"><h3>${t('올라온 자료')}</h3>${results.map(rec=>prepCard(rec)).join('')}</section>`:''}
       </div></div></section>`;
   }
+  function judgmentAuthor(n){
+    const person=members.find(m=>m.uid===n.uid),name=person?.name||t('팀원');
+    return `<span class="judgment-author project-peer-avatar" style="--peer:${esc(peerColor(n.uid,person?.color))}" title="${esc(name)}" aria-label="${esc(name)}">${esc([...name.replace(/\s/g,'')].slice(0,3).join(''))}</span>`;
+  }
   function renderLobby(){
-    const topics=lobbyTopics(),work=openWork(),held=heldWork(),upkeep=upkeepCards(),last=(opening.history||[])[0],marks=opening.prepTopics||{};
-    // 판단마다 생기는 확인 질문 (2026-11-24, user: "판단마다 무지성으로 튀어나오는 것들은 되도록 자제하거나 좀 구분되게"): the catalog asks
-    // "무엇으로 볼까요?" for every node of a kind (functions/agendas.mjs agendaCards). They fold into one line below what people and
-    // the assignees put up; opening it shows them, and any can still be prepared.
-    const routine=c=>!marks[c.id]&&(c.definitionId==='verification'&&!c.checkId||/^question:/.test(c.id));
-    const topicRow=c=>{const title=t(c.title),question=t(c.question||''),source=c.source?nodeTitle(c.source):'';const rs=topicResults(c),stale=rs.filter(r=>r.stale?.length).length,count=rs.length?t('돌아온 결과 {n}',{n:rs.length})+(stale?`, ${t('다시 볼 결과 {n}',{n:stale})}`:''):'';return row(topicMark(c),esc(question||title),[source?esc(source):'',count?`<span class="topic-count${stale?' is-stale':''}">${esc(count)}</span>`:''].filter(Boolean).join(' '),question&&question!==title?title:'',state.user?`<button type="button" class="text topic-mark" data-workspace-action="topic-mark" data-id="${esc(c.id)}" data-on="1">${icon('plus')}${t('준비할 안건으로')}</button>`:'');};
-    const writing=topics.find(c=>c.id===prepWriting&&marks[c.id]);
+    const savedTopics=lobbyTopics(),writing=savedTopics.find(c=>c.id===prepWriting&&opening.prepTopics?.[c.id]);
     if(writing)return renderPrepDocument(writing,lobbyTopics(true));
-    const group=(title,items)=>items?`<section class="lobby-group"><h3>${t(title)}</h3><ul>${items}</ul></section>`:'';
-    // AI가 올린 것은 논의 탭에서 정한다 (2026-11-21, user: "AI가 올린 건 논의 탭으로 가야지"): what the team decides on an AI
-    // proposal is right on its line here (an option, 채택, 다음 회의로, 빼기), not in the AI 작업 tab.
-    const lobbyWorkActions=(rec,it,i)=>{if(!state.user)return '';const id=`${rec.id}|${i}`,b=(choice,label,cls='')=>`<button type="button"${cls?` class="${cls}"`:''} data-workspace-action="work-decide" data-id="${esc(`${id}|${choice}`)}">${t(label)}</button>`;
-      return `<div class="lobby-work-actions">${it.type==='choice'?choiceButtons(id,it):it.relation==='questions'?'':b('adopt','채택','primary')}${b('discuss','다음 회의로')}${b('exclude','빼기','text')}</div>`;};
-    // Which AI proposal this is: what kind of judgment, and whose AI (2026-11-24: the kind was missing and a middle dot joined them).
-    const workContext=(rec,it)=>`${t('AI 작업 제안')}: ${t(it.type==='claim'?REL[it.relation]:it.type==='choice'?'팀이 고를 것':NODE_TYPES.nodes[it.kind]?.label||'새 판단')} (${members.find(m=>m.uid===rec.by)?.name||t('팀원')}${rec.agent?`, ${rec.agent}`:''})`;
-    // 담당자 먼저: my AI's team items, before the team sees them. Pass on as written, reword then pass on, or drop.
-    const heldActions=(rec,it,i)=>{const id=`${rec.id}|${i}`;
-      return `<div class="lobby-work-actions"><button type="button" class="primary" data-workspace-action="work-forward" data-id="${esc(id)}">${t('팀에 올리기')}</button><details class="work-own-answer"><summary>${t('고쳐서 올리기')}</summary><textarea data-work-text="${esc(id)}" rows="2" maxlength="2000" aria-label="${t('고친 내용')}">${esc(it.text||'')}</textarea><button type="button" data-workspace-action="work-forward-text" data-id="${esc(id)}">${t('고친 내용으로 올리기')}</button></details>${it.declared?'':`<button type="button" class="text" data-workspace-action="work-decide" data-id="${esc(`${id}|exclude`)}">${t('빼기')}</button>`}</div>`;};
-    const row=(mark,head,sub,context='',tail='')=>`<li>${mark}<div>${context?`<small class="lobby-context">${esc(context)}</small>`:''}<strong>${head}</strong>${sub?`<p>${sub}</p>`:''}</div>${tail}</li>`;
-    const nodes=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));
-    const lastTopic=last&&(nodeTitle(last.question||'')||t(last.candidates?.find(c=>c.agenda?.title)?.agenda.title||''));
-    // What that meeting put on the map, from the meeting record or decided in the room (2026-11-21): the line from 안건 and
-    // 회의 to the map, which also closed the topics those decisions answer.
-    const lastDecided=last?Object.entries(opening.map?.nodes||{}).filter(([,n])=>n.meetingId===last.id&&n.role!=='evidence').map(([id,n])=>({...n,content:opening.map?.edits?.[id]?.content??n.content})):[];
-    // 시작하기 (2026-11-20, user: "처음 화면 보고, 아 뭐해야하는구나가 보이겠니?"): what the service does in one line and the
-    // three first steps, each with one button (Notion/Asana checklists, Linear's one-line empty states). It goes away once the
-    // team has met and has more than one member; connecting an AI stays optional.
-    const invited=members.length>1,met=(opening.history||[]).length>0||Object.keys(opening.map?.nodes||{}).length>0,linked=(opening.work?.tokens||[]).length>0||!!opening.work?.me;
-    const step=(done,n,title,note,button)=>`<li class="${done?'is-done':''}"><span class="start-step-mark" aria-hidden="true">${done?icon('check'):n}</span><div><strong>${t(title)}</strong><p>${t(note)}</p></div>${done?'':button}</li>`;
-    const start=invited&&met?'':`<section class="lobby-start"><p class="lobby-start-lead">${t('회의에서 정한 것이 아이디어 맵에 쌓이고, 팀원 각자의 AI가 그 맵을 읽고 따라 일해요. AI가 가져온 결과는 다음 회의에서 정해요.')}</p><ol>
-      ${step(invited,1,'팀원 초대하기','초대 링크를 보내면 같은 프로젝트에서 함께 정해요.',`<a class="button" href="?workspace=${esc(project.id)}&tab=settings" data-workspace-action="project-tab" data-tab="settings">${t('초대하기')}</a>`)}
-      ${step(met,2,'첫 회의: 우리가 풀 문제 정하기','모여서 회의를 시작하고 한 문장으로 정하면 아이디어 맵의 첫 노드가 돼요.',state.user?`<button type="button" class="primary" data-workspace-action="meeting-start">${t('회의 시작하기')}</button>`:'')}
-      ${step(linked,3,'내 AI 연결하기 (선택)','Claude Code나 Codex가 팀이 정한 것을 읽고 일해요.',`<a class="button" href="?workspace=${esc(project.id)}&tab=ai" data-workspace-action="project-tab" data-tab="ai">${t('연결하기')}</a>`)}
-    </ol></section>`;
-    return `<section class="meeting-lobby"><header><h2>${t('회의 안건')}</h2>${state.user&&met?`<button type="button" class="primary" data-workspace-action="meeting-start">${t('회의 시작하기')}</button>`:''}</header>${start}
-      <div class="lobby-body"><div class="lobby-list">
-        ${group('내 AI가 가져온 것',held.map(({rec,it,i})=>row(workMark,esc(idRefs(it.type==='claim'?(nodeTitle(nodes.get(it.decision)?.content||'')||t('결정')):it.text||rec.summary)),esc([it.type==='claim'&&it.text?idRefs(it.text):'',it.type==='choice'?it.options.join(' / '):''].filter(Boolean).join(' ')),`${workContext(rec,it)}, ${t('팀에 올리기 전이에요. 나에게만 보여요.')}`,heldActions(rec,it,i))).join(''))}
-        ${renderPrepTopics(topics.filter(c=>marks[c.id]))}
-        ${group('이야기할 주제',work.map(({rec,it,i})=>row(workMark,esc(idRefs(it.type==='choice'||it.type==='new'?it.text:it.type==='claim'?(nodeTitle(nodes.get(it.decision)?.content||'')||t('결정')):it.text||rec.summary)),esc(it.type==='claim'&&it.text?idRefs(it.text):''),workContext(rec,it),lobbyWorkActions(rec,it,i))).join('')+topics.filter(c=>!marks[c.id]&&!routine(c)).map(topicRow).join(''))}
-        ${(()=>{const quiet=topics.filter(routine);return quiet.length?`<details class="lobby-fold"><summary>${t('판단마다 생기는 확인 질문 {n}개',{n:quiet.length})}</summary><ul>${quiet.map(topicRow).join('')}</ul></details>`:'';})()}
-        ${group('다시 볼 결정',upkeep.slice(0,6).map(c=>row(upkeepMark,esc(nodeTitle(nodes.get(c.nodeId)?.content||'')||t('노드')),esc(t(UPKEEP[c.kind][0])))).join(''))}
-        ${!topics.length&&!work.length&&!upkeep.length?`<p class="lobby-empty">${t('올라온 안건이 없어요. 안건 없이도 회의를 시작할 수 있어요.')}</p>`:''}
-      </div>${last?`<aside class="lobby-recent"><h3>${t('최근 회의')}</h3><time>${esc(dateLabel(last.completedAt))}</time>${lastTopic?`<p>${esc(lastTopic)}</p>`:''}${lastDecided.length?`<div class="lobby-decided"><small>${t('이 회의에서 정해 맵에 들어간 것 {n}개',{n:lastDecided.length})}</small><ul>${lastDecided.slice(0,6).map(n=>`<li><span>${esc(t(NODE_TYPES.nodes[n.role]?.label||''))}</span>${esc(nodeTitle(n.content||''))}</li>`).join('')}</ul></div>`:''}
-        <button type="button" data-workspace-action="node-record" data-id="${esc(last.id)}">${t('지난 회의 기록 보기')}</button></aside>`:''}</div></section>`;
+    const graph=sharedGraph(opening,project.projectType),pending=graph.nodes.filter(n=>n.personal&&!n.temporary&&!n.removed&&nodeRole(n)!=='evidence');
+    return `<section class="context-review"><header><div><h2>${t('팀이 함께 확인할 판단')}</h2><p>${t('각자의 AI와 정한 내용은 이미 맥락에 반영돼요. 여기서 함께 확인하거나 바로 고칠 수 있어요.')}</p></div><button type="button" class="text" data-workspace-action="project-tab" data-tab="ideas">${icon('file')}${t('전체 맥락')}</button><button type="button" class="text" data-workspace-action="discussion-open">${icon('file')}${t('회의 문서')}</button></header>
+      ${Object.keys(opening.prepTopics||{}).length?`<details class="lobby-fold"><summary>${t('회의 준비 자료')}</summary>${renderPrepTopics(savedTopics.filter(c=>opening.prepTopics?.[c.id]))}</details>`:''}
+      ${pending.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card is-person" data-judgment-row="${esc(n.id)}"><header>${judgmentAuthor(n)}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'판단'))}</small><div class="review-actions"><button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('확인')}</button><details class="idea-row-menu"><summary aria-label="${t('판단 메뉴')}">···</summary><button type="button" class="text" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="exclude">${icon('close')}${t('이 판단 제외')}</button></details></div></header>
+        <textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('판단 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>
+        ${n.reason?`<div class="review-reason"><small>${t('정한 이유')}</small><article class="markdown-body">${renderMarkdown(n.reason)}</article></div>`:''}
+        ${(()=>{const related=[...(n.evidence||[]).map(e=>e.material).filter(Boolean),...graph.nodes.filter(e=>nodeRole(e)==='evidence'&&graph.edges.some(x=>x.from===e.id&&x.to===n.id)).map(e=>e.material).filter(Boolean)];return related.length?`<div class="review-evidence">${related.map(material=>renderMaterials(material,{t,esc,icon})).join('')}</div>`:'';})()}
+        <button type="button" class="text review-locate" data-workspace-action="node-locate" data-id="${esc(n.id)}">${icon('link')}${t('연결된 맥락 보기')}</button></li>`).join('')}</ul>`:`<p class="context-review-empty">${t('함께 확인할 새 판단이 없어요.')}</p>`}
+    </section>`;
   }
   function renderDiscussion(){
     if(lobbyMode()&&!isDiscussion(opening.meeting))return renderLobby();
@@ -1692,7 +1663,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     inlineSavePending++;const version=epoch;
     const save=inlineSaveQueue.catch(()=>{}).then(async()=>{
       if(version!==epoch)return false;
-      try{const result=await call('map.edit',{projectId:project.id,nodeId:id,text,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
+      try{if(sharedGraph(opening,project.projectType).nodes.find(n=>n.id===id)?.content===text)return true;const result=await call('map.edit',{projectId:project.id,nodeId:id,text,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
         if(version!==epoch)return false;if(result.map)opening.map=result.map;if(result.meeting)opening.meeting=result.meeting;message(t('판단을 저장했어요.'),true);return true;
       }catch(error){if(version===epoch)message(errorText(error));return false;}
     }).finally(()=>{inlineSavePending--;});inlineSaveQueue=save;return save;
@@ -1873,7 +1844,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='validity-filter'){validityFilter=button.dataset.id;renderProject();app.querySelector('.idea-segments [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
     // 확정 토글 (2026-11-21, user: "확정 표시 저렇게 드롭다운 말고 토글로"): the switch moves a judgment between 확정 and 검토 필요;
     // 제외 and 다시 검토 are the quiet buttons beside it. All go through map.judgment.
-    if(action==='map-judgment'){if(busy)return;const id=button.dataset.id,status=button.dataset.status,version=epoch;busy=true;button.disabled=true;
+    if(action==='context-review'){
+      if(busy)return;busy=true;button.disabled=true;const version=epoch;
+      try{while(inlineSavePending)await inlineSaveQueue;const area=[...app.querySelectorAll('textarea[data-inline-judgment]')].find(a=>a.dataset.inlineJudgment===button.dataset.id);
+        if(area&&mapDrafts[button.dataset.id]!==undefined){if(!await saveInlineJudgment(button.dataset.id,area.value))return;delete mapDrafts[button.dataset.id];}
+        const result=await call('map.review',{projectId:project.id,nodeId:button.dataset.id,choice:button.dataset.choice,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
+        if(version===epoch){opening.map=result.map;renderProject();}
+      }catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;
+    }
+    if(action==='map-judgment'){
+if(busy)return;const id=button.dataset.id,status=button.dataset.status,version=epoch;busy=true;button.disabled=true;
       try{const result=await call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
         if(version===epoch){opening.map=result.map;renderProject();(ideaRow(id)?.querySelector('[role=switch]')||app.querySelector('.idea-segments [aria-pressed=true]'))?.focus({preventScroll:true});}}
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}

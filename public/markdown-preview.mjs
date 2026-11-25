@@ -1,7 +1,7 @@
 import {Marked,Renderer} from '../node_modules/marked/lib/marked.esm.js';
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const renderer=new Renderer();
-renderer.html=({text})=>escape(text);
+renderer.html=({text})=>/^<!-- tmgo:columns=([0-9,]+) -->\s*$/.test(text)?'':escape(text);
 renderer.image=({text})=>escape(text);
 renderer.link=function({href,tokens}){
   const body=this.parser.parseInline(tokens);

@@ -1764,11 +1764,9 @@ test('the AI tab defaults to connections and leaves context proposals in discuss
  const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}],team:[{id:'t2',uid:'member',label:'준호 Codex',write:false,createdAt:2,lastUsedAt:Date.now()-120000},{id:'t1',uid:'owner',label:'내 Claude',write:true,createdAt:1}]};
  const f=await projectFixture({question:'질문',answers:[],work},'owner',{lobby:true,projectType:'problem-solving'});await f.click('project-tab','ai');
  assert.match(f.app.innerHTML,/팀 연결/);assert.doesNotMatch(f.app.innerHTML,/올라온 작업|확인 대기|<span>구현됨|data-id="work"/);
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/data-workspace-action="work-decide" data-id="a{24}\|1\|adopt"/);assert.doesNotMatch(f.app.innerHTML,/data-id="a{24}\|0\|adopt"/,'implements needs no choice');await f.click('project-tab','ai');
- await f.click('ai-panel',undefined,'tools');assert.match(f.app.innerHTML,/class="ai-panel"[\s\S]*내 Claude/);assert.match(f.app.innerHTML,/팀 연결/);assert.match(f.app.innerHTML,/준호 Codex<\/span><\/strong><small>토큰, 읽기만, 마지막 사용/);assert.match(f.app.innerHTML,/class="is-idle"[^]*?내 Claude[^]*?아직 쓰지 않음/);assert.match(f.app.innerHTML,/data-workspace-action="mcp-token-revoke" data-id="t2"/,'the owner can cut a teammate\'s connection');
- const g=await projectFixture({question:'질문',answers:[],work},'member');await g.click('project-tab','ai');await g.click('ai-panel',undefined,'tools');assert.match(g.app.innerHTML,/내 Claude/,'a member sees the owner\'s connection');assert.doesNotMatch(g.app.innerHTML,/mcp-token-revoke" data-id="t1"/,'but cannot cut it');assert.match(g.app.innerHTML,/mcp-token-revoke" data-id="t2"/);assert.doesNotMatch(f.app.innerHTML,/Google STT로 바꾸자/);
- await f.click('ai-panel',undefined,'work');assert.doesNotMatch(f.app.innerHTML,/Google STT로 바꾸자/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀이 함께 확인할 판단/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="work-decide"/);
 });
+
 test('a node shows the AI work that implemented it, with its link',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'회의가 길다',importance:'같은 얘기를 반복한다',effect:'결정이 빨라진다'});d.stage='ready';const s=formSubmission(d),opening={schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}],map:{revision:4,edits:{},memos:{},removals:{},nodes:{}}};
  const id=openingGraph(opening,'problem-solving').nodes.find(n=>n.content==='회의가 길다').id;opening.map.implemented={[id]:[{summary:'회의 타이머 구현',url:'https://example.test/pr/2'},{summary:'나쁜 링크',url:'javascript:alert(1)'}]};
@@ -1966,20 +1964,17 @@ test('editing the preparation scope keeps a single save as the main button',asyn
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving'});await f.click('project-tab','sessions');await f.click('requirements-edit');
  const foot=f.app.innerHTML.slice(f.app.innerHTML.indexOf('scope-submit'));assert.match(foot,/type="submit" class="primary">변경 저장/);assert.doesNotMatch(foot,/meeting-start/);
 });
-test('outside a meeting the 논의 tab is one list of what to settle now with one start button, and the topics follow into the meeting',async()=>{
- const work={revision:1,records:[{id:'w'.repeat(24),by:'owner',summary:'작업',createdAt:1,artifacts:[],items:[{type:'new',kind:'feature',text:'알림 기능',status:'open'}]}],conflicts:{},summary:{},tokens:[]};
- const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- const html=f.app.innerHTML;assert.match(html,/class="meeting-lobby"/);assert.match(html,/<h2>회의 안건<\/h2>/);assert.match(html,/이야기할 주제/);assert.match(html,/문제정의/);assert.doesNotMatch(html,/<h3>AI 작업 제안<\/h3>/,'AI proposals are not a list of their own');
- const list=html.slice(html.indexOf('<h3>이야기할 주제</h3>'));assert.ok(list.indexOf('알림 기능')>=0&&list.indexOf('알림 기능')<list.indexOf('문제정의'),'the AI\'s proposal leads the same 이야기할 주제 list');
- assert.match(html,/class="primary" data-workspace-action="meeting-start">회의 시작하기/);assert.doesNotMatch(html,/data-discussion-flow|data-agenda-deck/,'no 안건 정하기 or 준비하기 steps');
- const meeting={id:'m',phase:'active',revision:1,question:'질문',requirements:{items:preparationItems()},candidates:[],decisions:{},notes:{}};
- const g=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,work},'owner',{projectType:'problem-solving',lobby:true});await g.click('project-tab','sessions');
- assert.match(g.app.innerHTML,/class="meeting-ai meeting-topics"><h4>이야기할 주제 <span>\d+<\/span><\/h4><div class="meeting-proposal"><button class="proposal-tab meeting-ai-item" role="tab" aria-selected="false" data-workspace-action="meeting-ai" data-id="w{24}\|0"/,'in the meeting too, one list with the AI proposal first');assert.doesNotMatch(g.app.innerHTML,/<h4>AI 작업 제안/);
+test('discussion reviews already reflected personal context without preparation or work cards',async()=>{
+ const opening={schema:'purpose-v1',answers:[],map:{revision:4,nodes:{'added:p':{role:'rule',content:'주문은 11시에 연다',from:[],to:[],personal:true,by:'owner',reason:'식당 준비 시간'}},edits:{}},work:{records:[],tokens:[]}};
+ const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/context-review-card is-person/);assert.match(f.app.innerHTML,/주문은 11시에 연다/);assert.match(f.app.innerHTML,/식당 준비 시간/);assert.match(f.app.innerHTML,/judgment-author project-peer-avatar/);assert.match(f.app.innerHTML,/data-workspace-action="context-review"/);
+ assert.doesNotMatch(f.app.innerHTML,/준비할 안건으로|팀에 올리기|회의 시작하기/);
 });
+
 test('several 해결법 are a topic to settle in 논의, not a notice on the idea map',async()=>{
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:a':{role:'solution',content:'앱으로 주문',from:[],to:[],by:'owner'},'added:b':{role:'solution',content:'전화 대행',from:[],to:[],by:'owner'}}}};
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/해결법 고르기/);assert.match(f.app.innerHTML,/해결법이 2개예요/);
+ await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/해결법 고르기|해결법이 2개예요/);assert.match(f.app.innerHTML,/함께 확인할 새 판단이 없어요/);
 });
 test('a topic\'s preparation can go to an AI (the team decides); a decided node starts no work; prepared results show on the topic with a changed basis marked',async()=>{
  const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id+' [added:x] [added:none]',createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
@@ -1991,7 +1986,7 @@ test('a topic\'s preparation can go to an AI (the team decides); a decided node 
  assert.match(prep(),/data-workspace-action="prep-write" data-id="main:problem-definition"/);
  assert.doesNotMatch(prep(),/data-prep-file|data-handoff|아직 없음/,'the list does not expose editing tools');
  assert.doesNotMatch(prep(),/기능 확인하기/,'only marked topics are in the prep group');
- assert.match(f.app.innerHTML,/data-workspace-action="topic-mark" data-id="verify:added:x" data-on="1"/,'the others can be marked');
+ assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="topic-mark" data-id="verify:/,'automatic follow-up questions do not fill the review list');
  await f.click('prep-write',undefined,'main:problem-definition');
  assert.match(f.app.innerHTML,/class="prep-document"[^]*<textarea data-prep-write rows="12"/);
  assert.match(f.app.innerHTML,/data-prep-file="main:problem-definition"/);
@@ -2143,14 +2138,10 @@ test('minutes unify written notes and judgments, and the library previews them a
  assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/library-minutes[\s\S]*<h3>문제정의<\/h3>/);assert.match(f.app.innerHTML,/data-record-view="graph">판단 변경 보기/);assert.doesNotMatch(f.app.innerHTML,/넣은 그대로 남는 원문|기록에서 이 회의 보기/);
 });
 
-test('an AI choice shows its question, reason, attached table and one button per option; picking sends the option',async()=>{
- const rec={id:'c'.repeat(24),by:'member',agent:'Codex',summary:'운영 시간 조사',createdAt:1,artifacts:[],items:[{type:'choice',kind:'rule',solution:null,text:'주문 받는 시간을 언제로 할까요?',options:['11:30~13:30','11:00~14:00'],reason:'식당 운영과 겹치는 범위',status:'open',material:{text:'',blocks:[{kind:'text',text:'| 시간 | 주문 |\n|---|---|\n| 12시 | 40 |'}]}}]};
- const work={revision:1,records:[rec],conflicts:{},summary:{open:1},tokens:[]};
- const f=await projectFixture({question:'질문',answers:[],work},'owner',{lobby:true,projectType:'problem-solving',call:async()=>({status:'adopted'})});await f.click('project-tab','ai');await f.click('ai-panel',undefined,'work');
- assert.doesNotMatch(f.app.innerHTML,/주문 받는 시간을 언제로 할까요/);
- await f.click('project-tab','sessions');const lobby=f.app.innerHTML;
- assert.match(lobby,new RegExp(`data-workspace-action="work-decide" data-id="${'c'.repeat(24)}\\|0\\|adopt\\|1">11:00~14:00`));assert.doesNotMatch(lobby,new RegExp(`data-id="${'c'.repeat(24)}\\|0\\|adopt">채택`),'no plain 채택: the team picks an option');
- await f.click('work-decide',undefined,`${'c'.repeat(24)}|0|adopt|1`);assert.equal(JSON.stringify(f.inputs.filter(x=>x.action==='work.decide').at(-1).input),JSON.stringify({projectId:'project',workId:'c'.repeat(24),index:0,choice:'adopt',option:1}));
+test('unanswered AI choices stay out of the shared context review list',async()=>{
+ const rec={id:'c'.repeat(24),by:'member',summary:'조사 중',items:[{type:'choice',text:'아직 답하지 않은 질문',options:['A','B'],status:'open'}]};
+ const f=await projectFixture({schema:'purpose-v1',answers:[],map:{nodes:{},revision:0},work:{records:[rec],tokens:[]}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ assert.doesNotMatch(f.app.innerHTML,/아직 답하지 않은 질문|work-decide|팀에 올리기/);assert.match(f.app.innerHTML,/함께 확인할 새 판단이 없어요/);
 });
 
 test('in the meeting, a prepared proposal is taken as is, reworded first, or dropped; a choice shows its options',async()=>{
@@ -2228,16 +2219,9 @@ test('a decision opens in my own AI session; a fix sent before stays until clear
  assert.deepEqual(f.inputs.filter(c=>c.action==='decks.cancel').map(c=>c.input.request),['r'.repeat(24)]);
  assert.ok(!f.inputs.some(c=>c.action==='ai.fix'),'code is not handed to the runner any more');
 });
-test('담당자 먼저 in the 논의 tab: my AI\'s held items are mine to pass on, the team sees what was passed on, a choice can be answered in own words, and per-decision questions fold away',async()=>{
- const held=(by,text)=>({id:(by==='owner'?'a':'b').repeat(24),by,agent:'Claude Code',summary:'작업',createdAt:1,artifacts:[],items:[{type:'new',kind:'rule',text,status:'open',forwarded:false}]});
- const work={revision:1,records:[held('owner','내 규칙 제안'),held('member','남의 규칙 제안'),{id:'c'.repeat(24),by:'member',summary:'고를 것',createdAt:1,artifacts:[],items:[{type:'choice',kind:'technology',text:'글자 인식은?',options:['ML Kit','Vision'],status:'open',forwarded:true}]}],conflicts:{},summary:{},tokens:[]};
- const map={nodes:{'added:r':{role:'rule',content:'잘린 그림은 거절한다',from:[],to:[],by:'owner',createdAt:1}},revision:1};
- const f=await projectFixture({schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],work,map},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- const html=f.app.innerHTML,mine=html.slice(html.indexOf('<h3>내 AI가 가져온 것</h3>'),html.indexOf('<h3>이야기할 주제</h3>'));
- assert.match(mine,/내 규칙 제안/);assert.match(mine,/AI 작업 제안: 규칙 \(/,'the kind shows, without a middle dot');assert.match(mine,/data-workspace-action="work-forward"/);assert.match(mine,/고쳐서 올리기/);
- assert.doesNotMatch(html,/남의 규칙 제안/,'a teammate\'s held item is not shown to others');
- const team=html.slice(html.indexOf('<h3>이야기할 주제</h3>'));assert.doesNotMatch(team,/내 규칙 제안/,'held items are not team topics yet');
- assert.match(team,/글자 인식은\?[^]*data-workspace-action="work-decide-text"/,'a passed-on choice can be answered in the team\'s own words');
- assert.doesNotMatch(team.slice(0,team.indexOf('lobby-fold')>=0?team.indexOf('lobby-fold'):team.length),/이 규칙을 지켰는지 무엇으로 볼까요/,'per-decision questions are not in the main list');
- assert.match(html,/<details class="lobby-fold"><summary>판단마다 생기는 확인 질문 \d+개<\/summary>[^]*이 규칙을 지켰는지 무엇으로 볼까요/);
+test('personal judgment review uses the existing author avatar, while old private proposals remain preserved off the list',async()=>{
+ const rec={id:'a'.repeat(24),by:'owner',summary:'예전 제안',items:[{type:'new',kind:'rule',text:'예전 대기 항목',status:'open',forwarded:false}]};
+ const map={revision:2,nodes:{'added:r':{role:'rule',content:'잘린 그림은 다시 촬영한다',by:'owner',from:[],to:[],personal:true}}};
+ const f=await projectFixture({schema:'purpose-v1',answers:[],map,work:{records:[rec],tokens:[]}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
+ assert.match(f.app.innerHTML,/잘린 그림은 다시 촬영한다/);assert.match(f.app.innerHTML,/judgment-author project-peer-avatar/);assert.doesNotMatch(f.app.innerHTML,/한 사람이 처리함|팀 확인 전|예전 대기 항목|work-forward/);assert.equal(rec.items[0].text,'예전 대기 항목');
 });

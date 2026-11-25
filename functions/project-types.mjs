@@ -113,7 +113,7 @@ export const sharedPreparationReady=(answer,agenda,requirements)=>answer?.prepar
 export const sharedPreparation=(agenda,requirements)=>agenda?isSolutionTopology(agenda.topology)||agenda.method==='mindmap'&&isProblemTopology(agenda.topology)&&!agenda.rebuts:requirements?.method==='mindmap';
 // How another screen (and a server prompt) names a node: its first heading, else its first sentence, without Markdown marks. Saved text is unchanged.
 export function nodeTitle(text){
- const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean),heading=lines.find(l=>/^#{1,6}\s+\S/.test(l));
+ const lines=String(text||'').split('\n').map(l=>l.trim()).filter(l=>l&&!/^<!-- tmgo:columns=[0-9,]+ -->$/.test(l)),heading=lines.find(l=>/^#{1,6}\s+\S/.test(l));
  const plain=(heading||lines[0]||'').replace(/^#{1,6}\s+|^(?:[-+*]|\d+[.)]|>)\s+/g,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(\*\*|__|\*|_|`|~~)(.+?)\1/g,'$2').trim();
  const sentence=heading?plain:plain.split(/(?<=[.!?。])\s/)[0];
  return sentence.length>80?sentence.slice(0,80)+'…':sentence;
