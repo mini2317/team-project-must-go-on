@@ -21,8 +21,8 @@ import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
-  skill:'작업 전 관련 팀 결정을 읽고, 끝나면 실제 변경과 출처를 올린다.',
-  rules:'팀 결정 변경은 제안으로 남긴다. 회의에서 정한 팀 규칙을 따른다.',
+  skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
+  rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
   harness:'작업에 맞는 검사와 테스트를 실행하고, 실행한 것과 확인하지 못한 것을 기록한다.',
   plugins:'필요한 경우 팀에서 승인한 읽기 도구로 공식 문서와 저장소 원문을 확인하고, 출처 링크를 남긴다.'
 };
