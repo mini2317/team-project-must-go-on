@@ -10,7 +10,7 @@ import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
-import {sourceList,sourceMarkdown} from './mcp-sources.mjs';
+import {sourceList,sourceMarkdown,contextSync} from './mcp-sources.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
@@ -74,6 +74,7 @@ const RESEARCH_GUIDE=[
 ].join('\n');
 const writeTools=new Set(['check_work','start_work','finish_work','submit_work','submit_deck','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update','request_setup']);
 const text=t=>({content:[{type:'text',text:t}]});
+const setupMarkdown=pr=>{const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);return setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'';};
 const HOUR_MS=3600000;
 async function markUsed(db,tok,tokenRef,h,runnerVersion=''){
   // A chat through the plugin's connector uses the runner's approval (tmgo-document-runner.mjs serveMcp). It is recorded as chat
@@ -237,11 +238,12 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_context'){
           if(typeof a.decision==='string'&&a.decision){const b=contextBundle(pr,a.decision);if(!b)return {...text('그 id의 결정이 지금 맵에 없어요. find_decisions나 인자 없는 get_context로 id를 확인해 주세요.'),isError:true};return text(b);}
           const md=contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null});
-          const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);
-          return text(md+(setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'')+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
+          return text(md+setupMarkdown(pr)+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
         }
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
-        if(['list_sources','read_source'].includes(p.name)){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),records=snap.docs.map(d=>({id:d.id,...d.data()}));
+        if(['list_sources','read_source','sync_context'].includes(p.name)){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),records=snap.docs.map(d=>({id:d.id,...d.data()}));
+          // 로컬 사본 (the runner's .tmgo/context/): the files it does not have yet, as {path: text}, and the paths that are gone.
+          if(p.name==='sync_context')return text(JSON.stringify(contextSync(pr,records,a.known,setupMarkdown(pr))));
           if(p.name==='list_sources'){const k=p.arguments?.kind;return text(JSON.stringify(sourceList(pr,records).filter(x=>!k||x.kind===k),null,1));}
           const md=sourceMarkdown(pr,records,p.arguments?.id);return md?text(md):{...text('그 id의 원자료가 없어요. list_sources로 확인해 주세요.'),isError:true};}
         if(p.name==='submit_deck'){if(token.runner&&!a.request)return {...text('자동 실행 요청을 확인해 주세요.'),isError:true};const r=await submitDeck(db,token.projectId,token.uid,a,{bucket:deps.bucket?.()||null,recipient:token.follow?`u:${token.grant}`:token.grant||'',runner:!!token.runner});if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});const count=r.slideCount,range=r.asked,outside=count!=null&&range&&(count<range.min||count>range.max);

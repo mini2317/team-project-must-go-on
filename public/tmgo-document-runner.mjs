@@ -564,10 +564,35 @@ export function credentialStore({provider,origin,dir=home(),auth=null,log=consol
   };
 }
 
+// 로컬 사본 (2026-11-25, user: "로컬 사본 만든 거 아님? 만들어 그럼"; wiki/local-context-sync.md): a team repository bound to a
+// project keeps the project's 판단 맵 and LLM Wiki in .tmgo/context/ (functions/mcp-sources.mjs contextFiles). Each sync sends the
+// hashes of the files it has and writes only what changed; manifest.json, written last, names the project, the hashes and when
+// it last synced. A project the person can no longer read (not a member, AI access off, deleted) takes its copy away.
+export const SYNC_EVERY=60000;
+const COPY_PATH=/^(index|sources)\.md$|^(decisions|sources)\/[\w-]{1,120}\.md$/,sha=t=>createHash('sha256').update(t).digest('hex');
+export async function syncContext(call,project,repo,now=Date.now()){
+  const dir=join(repo,'.tmgo','context'),manifest=join(dir,'manifest.json'),old=JSON.parse(await readFile(manifest,'utf8').catch(()=>'{}'));
+  if(old.project&&old.project!==project)await rm(dir,{recursive:true,force:true});
+  const known=old.project===project?Object.fromEntries(Object.entries(old.files||{}).filter(([path])=>existsSync(join(dir,path)))):{};
+  let got;
+  try{got=JSON.parse(await call('sync_context',{known},project));}
+  catch(error){if(error.code===-32001)await rm(dir,{recursive:true,force:true});throw error;}
+  const files={...known},changed=[];
+  for(const path of got.removed||[])if(COPY_PATH.test(path)){await rm(join(dir,path),{force:true});delete files[path];changed.push(path);}
+  for(const [path,body] of Object.entries(got.files||{})){if(!COPY_PATH.test(path)||typeof body!=='string')continue;
+    await mkdir(dirname(join(dir,path)),{recursive:true});await writeFile(join(dir,path),body);files[path]=sha(body);changed.push(path);}
+  await mkdir(dir,{recursive:true});await writeFile(join(dir,'.gitignore'),'*\n');
+  await writeFile(manifest,JSON.stringify({project,files,syncedAt:now},null,1)+'\n');
+  return changed;
+}
+// What the AI in a chat is told about the copy: where it is and when it was last synced (initialize), and which files changed
+// since it last heard (at the end of the next tool reply). It is not pushed into a chat between tool calls.
+const copyGuide=(dir,m)=>`\n\n로컬 사본: 이 저장소의 ${dir}에 판단 맵과 LLM Wiki의 사본이 있다(마지막으로 받은 시각 ${new Date(m.syncedAt).toLocaleString('ko-KR')}). index.md부터 읽고, 판단 하나로 일하면 decisions/<id>.md, 원자료는 sources/를 읽는다. 내 AI 연결이 켜져 있으면 1분마다 바뀐 파일만 고친다. 받은 시각이 오래됐으면 get_context로 서버에서 읽는다. 사본이 바뀌면 도구 응답 끝에 바뀐 파일을 알린다.`;
+
 // The plugin's MCP server (stdio): every message goes to the service with the shared approval. In a chat it says so
 // (x-tmgo-client: chat), which the service shows as use, not as the runner being on. Inside a job the runner started, the AI's
 // connector names the job's project instead (TMGO_PROJECT).
-export async function serveMcp(provider,{origin=site,dir=home(),input=process.stdin,output=process.stdout,env=process.env,fetcher=fetch,log=m=>process.stderr.write(m+'\n')}={}){
+export async function serveMcp(provider,{origin=site,dir=home(),input=process.stdin,output=process.stdout,env=process.env,fetcher=fetch,log=m=>process.stderr.write(m+'\n'),cwd=process.cwd()}={}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const store=credentialStore({provider,origin,dir,log}),pin=/^[a-f\d]{32}$/.test(env.TMGO_PROJECT||'')?env.TMGO_PROJECT:null;
   let approving=null;
@@ -582,9 +607,18 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
     if(!response.ok&&!text.trim().startsWith('{'))throw Error(`팀플 서버 응답 ${response.status}`);
     return text.trim()?JSON.parse(text):null;
   };
+  const copy=gitRoot(cwd).then(root=>root&&join(root,'.tmgo','context'));let seen=null;
+  const copyNote=async(message,result)=>{
+    const dir=await copy,m=dir&&JSON.parse(await readFile(join(dir,'manifest.json'),'utf8').catch(()=>'null'));if(!m?.files)return;
+    if(message.method==='initialize'){seen=m.files;result.instructions=(result.instructions||'')+copyGuide(dir,m);return;}
+    if(message.method!=='tools/call'||!Array.isArray(result.content))return;
+    const before=seen||m.files,changed=[...new Set([...Object.keys(m.files),...Object.keys(before)])].filter(path=>m.files[path]!==before[path]);seen=m.files;
+    if(changed.length)result.content.push({type:'text',text:`로컬 사본(${dir})이 바뀌었어요: ${changed.slice(0,20).join(', ')}${changed.length>20?` 외 ${changed.length-20}개`:''}. 이 파일을 이미 읽었다면 다시 읽어 주세요.`});
+  };
   const handle=async line=>{
     let message;try{message=JSON.parse(line);}catch{return;}
     const reply=await send(message).catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null);
+    if(reply?.result)await copyNote(message,reply.result).catch(()=>{});
     if(reply)output.write(JSON.stringify(reply)+'\n');
   };
   const pending=new Set();let rest='';
@@ -629,7 +663,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
     let data;
     try{data=await json(origin+'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},await store.token(),undefined,project);}
     catch(error){if(error.status===401&&retry){await store.token({force:true}).catch(()=>ready());return call(name,args,project,false);}throw error;}
-    if(data.error||data.result?.isError)throw Error(data.error?.message||data.result?.content?.[0]?.text||'요청을 확인해 주세요.');
+    if(data.error||data.result?.isError)throw Object.assign(Error(data.error?.message||data.result?.content?.[0]?.text||'요청을 확인해 주세요.'),{code:data.error?.code});
     return data.result.content[0].text;
   };
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
@@ -647,10 +681,13 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
   if(waiting)console.log(`팀플에서 프로젝트를 열면 팀 저장소 ${basename(repo)}를 그 프로젝트와 이어요.`);
   else if(!repo&&!Object.keys(repos()).length)console.log('이 폴더는 Git 저장소가 아니라 팀 AI 설정을 적용할 곳이 없어요. 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
-  let nextCheck=0;
+  let nextCheck=0,nextSync=0;
   do{
     if(waiting)waiting=!await bind();
-    const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
+    const bound=repos();
+    if(Date.now()>=nextSync){nextSync=Date.now()+SYNC_EVERY;
+      for(const [project,path] of Object.entries(bound))await syncContext(call,project,path).then(changed=>{if(changed.length)console.log(`팀 저장소 ${basename(path)}의 로컬 사본(.tmgo/context)에서 파일 ${changed.length}개를 받았어요.`);},error=>console.error(`로컬 사본을 받지 못했어요: ${error.message}`));}
+    const request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
     if(request){
       // Every call for the job names its project (the connection follows the person, not one project).
       const pin=request.project||null,jobCall=(name,args)=>call(name,args,pin);
