@@ -1327,3 +1327,22 @@ test('project members review shared validity judgments with revisions and MCP re
  assert.equal(map.judgments[first.nodeId].status,'confirmed');
  assert.doesNotMatch(await rpc('get_context'),/검토할 판단|버리거나 대안으로 둔 것/);
 });
+
+test('members directly add judgments, edit titled table materials and link them with revision and access checks',async()=>{
+ const owner=await savedUser('inlineowner'),member=await savedUser('inlinemember'),outsider=await savedUser('inlineoutsider');
+ const projectId=(await call(owner,'projects.create',{name:'직접 편집 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const invite=await call(owner,'invites.create',{projectId});await call(member,'invites.accept',{code:invite.code});
+ let v=await call(member,'projects.get',{projectId});
+ const input={projectId,expectedRevision:v.opening.map.revision,expectedMeetingRevision:0,mode:'root',role:'verification',texts:['실제 표본으로 결과를 비교한다']};
+ await rejects(call(outsider,'map.add',input),'PERMISSION_DENIED');
+ const added=await call(member,'map.add',input),nodeId=Object.keys(added.map.nodes)[0];assert(nodeId);
+ await rejects(call(member,'map.add',{...input,expectedRevision:added.map.revision,role:'unknown'}),'INVALID_ARGUMENT');
+ const material={title:'성능 비교',text:'| 항목 | 값 |\n| --- | --- |\n| F1 | **95%** |',blocks:[]};
+ const saved=await call(member,'sources.save',{projectId,expectedRevision:0,material}),source=saved.resources.find(s=>s.id===saved.sourceId);assert.equal(source.material.title,material.title);assert.equal(source.material.text,material.text);
+ await rejects(call(member,'sources.save',{projectId,sourceId:source.id,expectedRevision:0,material}),'FAILED_PRECONDITION');
+ await rejects(call(outsider,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material}),'PERMISSION_DENIED');
+ await rejects(call(member,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material:{...material,title:'x'.repeat(161)}}),'INVALID_ARGUMENT');
+ const legacy=await call(member,'sources.save',{projectId,sourceId:source.id,expectedRevision:1,material:{text:material.text,blocks:[]}});assert.equal(legacy.resources.find(s=>s.id===source.id).material.title,'성능 비교');
+ v=await call(member,'projects.get',{projectId});const attached=await call(member,'sources.attach',{projectId,nodeId,sourceId:source.id,sourceRevision:2,expectedRevision:v.opening.map.revision});
+ assert(attached.resources.find(s=>s.id===source.id).uses.some(u=>u.nodeId===nodeId));
+});

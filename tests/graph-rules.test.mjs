@@ -56,3 +56,10 @@ test('retired roles stay readable but are never offered to grow; every v6 type b
  assert.deepEqual(['feature','rule','issue'].map(r=>NODE_TYPES.nodes[r].label),['기능','규칙','개발 중 이슈']);
  for(const r of ['audience','problem','difference','solution','feature','mechanism','technology','rule','effect','feasibility','verification','result','issue'])assert.ok(claimOf(r),r);
 });
+
+
+test('manual judgments can start a new root while invalid and retired kinds remain refused',()=>{
+ const empty={nodes:[],edges:[]},plan=additionPlan(empty,{mode:'root',role:'problem'});assert(checkPlan(empty,plan));assert.deepEqual(plan.drafts,[{role:'problem',from:[],to:[]}]);
+ for(const role of ['missing','empty','evidence','importance'])assert.equal(additionPlan(empty,{mode:'root',role}),null);
+ assert.equal(additionPlan(model,{mode:'root',role:'problem',from:'p'}),null);
+});

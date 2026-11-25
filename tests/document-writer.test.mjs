@@ -2,7 +2,23 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EditorState,TextSelection,schema,parseDocument,serializeDocument,writerPlugins,changeBlock,addBlock,moveBlock,removeBlock,selectBlock,appendBlock} from '../public/editor-kit.mjs';
 import {undo,redo} from 'prosemirror-history';
+import {tableCommands} from '../public/editor-kit.mjs';
 const fixture=text=>{let state=EditorState.create({doc:parseDocument(text),plugins:writerPlugins()});return {get state(){return state;},send:tr=>{state=state.apply(tr);},text:()=>serializeDocument(state.doc)};};
+
+test('Markdown tables retain cells, emphasis, alignment, escaped pipes and hard breaks after editing',()=>{
+ const input='설명\n\n| 비교 | 기존 | 새 |\n| --- | ---: | :---: |\n| **F1** | 91% | 95% |\n| a\\|b | 첫줄<br>다음줄 | |\n\n끝';
+ const f=fixture(input);f.state.doc.check();const table=f.state.doc.child(1);assert.equal(table.type.name,'table');assert.equal(table.childCount,3);assert.equal(table.firstChild.child(1).attrs.align,'right');assert.match(table.textContent,/a\|b/);
+ const saved=f.text(),again=parseDocument(saved);again.check();assert.deepEqual(again.toJSON(),f.state.doc.toJSON());
+ const firstCell=table.firstChild.firstChild;f.send(f.state.tr.setSelection(TextSelection.create(f.state.doc,f.state.doc.firstChild.nodeSize+4)));
+ assert(tableCommands.row(f.state,f.send));assert.equal(f.state.doc.child(1).childCount,4);
+ assert(tableCommands.column(f.state,f.send));assert.equal(f.state.doc.child(1).firstChild.childCount,4);
+ parseDocument(f.text()).check();assert.equal(firstCell.type.name,'table_header');
+});
+
+test('table insertion creates an editable table and unsafe HTML in cells stays text',()=>{
+ const f=fixture('');assert(changeBlock('table',f.state,f.send));f.state.doc.check();assert.equal(f.state.doc.firstChild.type.name,'table');assert.equal(parseDocument(f.text()).firstChild.childCount,3);
+ const unsafe=parseDocument('| 자료 |\n| --- |\n| <script>alert(1)</script> |');assert.match(unsafe.textContent,/<script>/);
+});
 test('existing prose, headings, nested lists and emphasis load as visual blocks without changing their text',()=>{
  const source='## 관찰\n\n회의가 끝나면 **결정**을 찾기 어렵다.\n\n- 카톡을 다시 읽는다.\n- 담당자도 찾는다.\n\n> 아직 확인하지 않았다.';const doc=parseDocument(source);assert.equal(doc.child(0).type.name,'heading');assert.equal(doc.child(2).type.name,'bullet_list');assert.equal(doc.child(3).type.name,'blockquote');assert.match(doc.textContent,/아직 확인하지 않았다/);assert.equal(serializeDocument(parseDocument(serializeDocument(doc))),serializeDocument(doc));
 });

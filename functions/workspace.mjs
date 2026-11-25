@@ -230,9 +230,10 @@ async function executeWorkspace(request,db,services={}) {
         const previous=input.sourceId&&resourceCatalog(project).find(s=>s.id===input.sourceId);
         if(input.sourceId&&!previous)error('not-found','자료를 찾지 못했어요.');
         if((previous?.revision||0)!==input.expectedRevision)error('failed-precondition','자료가 바뀌었어요. 다시 열어 주세요.');
-        object(input.material,['text','blocks','category','question']);
+        object(input.material,['title','text','blocks','category','question']);
         // category:null hands the material back to 자동 분류; leaving it out keeps an earlier manual choice (older clients).
         const handedBack=input.material.category===null;if(handedBack)delete input.material.category;const material=materialsInput([input.material],1)[0];if(!handedBack&&!material.category&&previous?.material.category&&(previous.material.category.manual||isDeepStrictEqual(previous.material.blocks,material.blocks)&&String(previous.material.text||'')===String(material.text||'')))material.category=previous.material.category;
+        if(input.material.title===undefined&&previous?.material.title)material.title=previous.material.title;
         for(const block of material.blocks)if(block.file&&!block.file.path.startsWith(`projects/${id}/files/${uid}/`)&&!previous?.material.blocks.some(b=>b.file?.path===block.file.path&&b.file.size===block.file.size&&b.file.type===block.file.type))error('permission-denied','프로젝트에 올린 파일을 골라 주세요.');
         const sourceId=previous?.id||'source:'+randomBytes(12).toString('hex');updatedSourceId=sourceId;
         update={resources:{...project.resources,[sourceId]:{material,revision:input.expectedRevision+1}},mapRevision:(project.mapRevision||0)+1,updatedAt:Date.now()};
@@ -605,7 +606,7 @@ async function executeWorkspace(request,db,services={}) {
         for(const link of plan.links||[])links[hash(`${link.from}>${link.to}`).slice(0,24)]={from:link.from,to:link.to,state:'added',by:uid,at:now};
         if(plan.gap)nodes['added:'+randomBytes(12).toString('hex')]={role:plan.gap.role,gap:true,from:plan.gap.from.map(real),to:[],...stamp};
         if(Object.keys(project.mapNodes||{}).length+Object.keys(nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
-        update={mapNodes:{...project.mapNodes,...nodes},...(Object.keys(fills).length?{mapEdits:{...project.mapEdits,...fills}}:{}),...(removals!==project.mapRemovals?{mapRemovals:removals}:{}),...(plan.links?.length?{mapLinks:links}:{}),...logged(project,uid,now,{type:'node.add',mode:input.mode,from:snapshot(graph.nodes.find(n=>n.id===input.nodeId)),after:plan.drafts.map((d,i)=>({id:ids[i],label:d.role,content:texts[i].slice(0,120),...(d.gapId?{filled:true}:{})}))})};
+        update={mapNodes:{...project.mapNodes,...nodes},...(Object.keys(fills).length?{mapEdits:{...project.mapEdits,...fills}}:{}),...(removals!==project.mapRemovals?{mapRemovals:removals}:{}),...(plan.links?.length?{mapLinks:links}:{}),...logged(project,uid,now,{type:'node.add',mode:input.mode,from:snapshot(graph.nodes.find(n=>n.id===input.nodeId))||null,after:plan.drafts.map((d,i)=>({id:ids[i],label:d.role,content:texts[i].slice(0,120),...(d.gapId?{filled:true}:{})}))})};
         Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update}),nodeIds:[...ids,...Object.keys(nodes).filter(id=>!ids.includes(id))]};
       }else{
         const existing=graph.nodes.find(n=>n.id===input.memoId&&n.kind==='memo');
