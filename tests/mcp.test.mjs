@@ -764,8 +764,8 @@ test('the chat and the runner share one approval: one refresh under the lock, a 
 test('a chat on the runner\'s approval follows the open project, without the runner\'s job tools or its on light', async () => {
   const {createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs'),{mineConnections}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project(),'tmgo_private/member':{activeProject:PID}});
-  const http=async(method,path,{body,query,auth,chat}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
-    await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-client'?(chat?'chat':''):''},res,db,{});return out;};
+  const http=async(method,path,{body,query,auth,chat,pin}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-client'?(chat?'chat':''):h==='x-tmgo-project'?(pin||''):''},res,db,{});return out;};
   const redirect='http://127.0.0.1:5555/tmgo',client=(await http('POST','/mcp/register',{body:{client_name:'Codex',redirect_uris:[redirect]}})).body.client_id;
   const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
   const id=new URL((await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',scope:'read write',document_runner:'codex'}})).location).searchParams.get('mcp_authorize');
@@ -780,6 +780,12 @@ test('a chat on the runner\'s approval follows the open project, without the run
   assert.ok(db.data.get(`tmgo_projects/${PID}`).mcpTokens['u:'+grant].chatUsedAt);
   const mine=mineConnections(db.data.get(`tmgo_projects/${PID}`),'member',db.data.get('tmgo_private/member'));
   assert.equal(mine.length,1,'one connection');assert.equal(mine[0].runner,'codex');assert.equal(mine[0].label,'Codex');
+  // A chat that names its repository's project syncs the local copy, still as chat use (2026-11-26).
+  const copy=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'sync_context',arguments:{known:{}}}}})).body;
+  assert.ok(JSON.parse(copy.result.content[0].text).files['index.md'],'the copy comes back');
+  const named=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'runner_project',arguments:{}}}})).body;
+  assert.ok(named.error||named.result?.isError,'naming a project does not give a chat the runner\'s job tools');
+  await new Promise(r=>setTimeout(r,20));assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt,undefined,'still not the runner\'s light');
   // The runner's own check-in still lights it.
   await call('runner_project',false);await new Promise(r=>setTimeout(r,20));
   assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt);assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].chatUsedAt,'chat use kept');
