@@ -1,7 +1,7 @@
 import {Schema,Fragment} from 'prosemirror-model';
 import {schema as markdownSchema,MarkdownParser,MarkdownSerializer,defaultMarkdownParser,defaultMarkdownSerializer} from 'prosemirror-markdown';
 import MarkdownIt from 'markdown-it';
-import {tableNodes,tableEditing,goToNextCell,addRowAfter,addColumnAfter,deleteRow,deleteColumn,deleteTable,isInTable} from 'prosemirror-tables';
+import {tableNodes,tableEditing,columnResizing,goToNextCell,addRowAfter,addColumnAfter,deleteRow,deleteColumn,deleteTable,isInTable} from 'prosemirror-tables';
 import {EditorState,TextSelection,Selection,Plugin} from 'prosemirror-state';
 import {EditorView,Decoration,DecorationSet} from 'prosemirror-view';
 import {baseKeymap,setBlockType,wrapIn,lift,toggleMark} from 'prosemirror-commands';
@@ -23,10 +23,24 @@ tokenizer.core.ruler.after('inline','table-paragraphs',state=>{
   else{if(cell&&token.type==='inline')token.children=token.children.flatMap(child=>child.type==='text'?child.content.split(/(<br\s*\/?\s*>)/i).filter(Boolean).map(part=>{const t=new child.constructor(/^<br/i.test(part)?'hardbreak':'text','',0);t.content=part;return t;}):[child]);out.push(token);}
  }state.tokens=out;
 });
-const cellAttrs=token=>({align:token.attrGet('style')?.match(/text-align:\s*(left|right|center)/)?.[1]||null});
+tokenizer.core.ruler.before('table-paragraphs','table-widths',state=>{
+ let widths=null,col=0;
+ for(let i=0;i<state.tokens.length;i++){
+  const token=state.tokens[i];
+  if(token.type==='paragraph_open'&&state.tokens[i+2]?.type==='paragraph_close'&&state.tokens[i+3]?.type==='table_open'){
+   const found=/^<!-- tmgo:columns=([0-9,]+) -->$/.exec(state.tokens[i+1]?.content||'');
+   if(found){const ns=found[1].split(',').map(Number);if(ns.length<=30&&ns.every(n=>n>=0&&n<=5000)){widths=ns;state.tokens.splice(i,3);i--;continue;}}
+  }
+  if(token.type==='tr_open')col=0;
+  if(/^(th|td)_open$/.test(token.type)&&widths){token.meta={colwidth:widths[col]?[widths[col]]:null};col++;}
+  if(token.type==='table_close')widths=null;
+ }
+});
+const cellAttrs=token=>({colwidth:token.meta?.colwidth||null,align:token.attrGet('style')?.match(/text-align:\s*(left|right|center)/)?.[1]||null});
 const parser=new MarkdownParser(schema,tokenizer,{...defaultMarkdownParser.tokens,table:{block:'table'},thead:{ignore:true},tbody:{ignore:true},tr:{block:'table_row'},th:{block:'table_header',getAttrs:cellAttrs},td:{block:'table_cell',getAttrs:cellAttrs}});
 export const parseDocument=text=>parser.parse(text||'');
 const serializer=new MarkdownSerializer({...defaultMarkdownSerializer.nodes,table(state,node){
+ const widths=[];node.firstChild.forEach(cell=>widths.push(cell.attrs.colwidth?.[0]||0));if(widths.some(Boolean))state.write('<!-- tmgo:columns='+widths.join(',')+' -->\n\n');
  const rows=[];node.forEach(row=>{const cells=[];row.forEach(cell=>cells.push(defaultMarkdownSerializer.serialize(cell).replace(/\|/g,'\\|').replace(/\\\n/g,'<br>').replace(/\n+/g,'<br>')));rows.push('| '+cells.join(' | ')+' |');});
  const aligns=[];node.firstChild.forEach(cell=>aligns.push(({left:':---',right:'---:',center:':---:'})[cell.attrs.align]||'---'));
  rows.splice(1,0,'| '+aligns.join(' | ')+' |');state.write(rows.join('\n'));state.closeBlock(node);
@@ -49,7 +63,7 @@ const markdownRules=()=>inputRules({rules:[
 ]});
 // The empty block under the caret shows a hint, so a block opened by a click below the text is visible before anything is typed.
 const emptyHint=(hint,headingHint)=>new Plugin({props:{decorations(state){const {$from,empty}=state.selection,block=$from.parent;if(!empty||!block.isTextblock||block.content.size||block.type===schema.nodes.paragraph&&state.doc.childCount===1&&!state.doc.textContent)return null;return DecorationSet.create(state.doc,[Decoration.node($from.before(),$from.after(),{class:'is-empty-block','data-hint':block.type===schema.nodes.heading?headingHint+' '+block.attrs.level:hint})]);}}});
-export const writerPlugins=(hint='',headingHint='제목')=>[...(hint?[emptyHint(hint,headingHint)]:[]),history(),markdownRules(),keymap({Tab:goToNextCell(1),'Shift-Tab':goToNextCell(-1),Backspace:undoInputRule,'Mod-z':undo,'Mod-Shift-z':redo,'Mod-y':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),'Shift-Enter':(s,d)=>{d?.(s.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());return true;}}),keymap(baseKeymap),tableEditing()];
+export const writerPlugins=(hint='',headingHint='제목')=>[...(hint?[emptyHint(hint,headingHint)]:[]),history(),markdownRules(),keymap({Tab:goToNextCell(1),'Shift-Tab':goToNextCell(-1),Backspace:undoInputRule,'Mod-z':undo,'Mod-Shift-z':redo,'Mod-y':redo,'Mod-b':toggleMark(schema.marks.strong),'Mod-i':toggleMark(schema.marks.em),Enter:splitListItem(schema.nodes.list_item),'Shift-Enter':(s,d)=>{d?.(s.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());return true;}}),keymap(baseKeymap),columnResizing({cellMinWidth:64}),tableEditing()];
 export function blockAt(state){const pos=state.selection.$from;return {index:pos.index(0),start:pos.depth?pos.before(1):0,node:state.doc.child(pos.index(0))};}
 export function selectBlock(state,index){let pos=0;for(let i=0;i<index;i++)pos+=state.doc.child(i).nodeSize;return TextSelection.near(state.doc.resolve(Math.min(pos+1,state.doc.content.size)));}
 export function changeBlock(kind,state,dispatch){

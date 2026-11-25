@@ -21,7 +21,7 @@ export function mountSourceDocument(root,source,{t,esc,icon,save,upload,rendered
  const notify=()=>remember(dirty()?{material:structuredClone(material)}:null);
  const show=(value,failed=false)=>{if(disposed)return;status.textContent=t(value);status.setAttribute('role',failed?'alert':'status');retry.hidden=!failed;};
  async function flush(){
-  clearTimeout(timer);if(saving){const ok=await saving;if(!ok)return false;if(dirty())return flush();return true;}if(!dirty())return true;
+  clearTimeout(timer);if(saving){const ok=await saving;if(!ok)return false;if(dirty())return flush();return true;}if(!dirty()){show(source.isDraft?'':'저장됨');return true;}
   if(!material.text?.trim()&&!material.blocks.length){show('본문이나 첨부를 넣어 주세요.');return false;}
   if(material.blocks.some(b=>b.kind==='link'&&!materialUrl(b.url)||b.kind==='quote'&&!b.quote?.trim())){show('출처 주소나 인용문을 채워 주세요.');return false;}
   const snapshot=structuredClone(material);show('저장 중…');let ok=false;

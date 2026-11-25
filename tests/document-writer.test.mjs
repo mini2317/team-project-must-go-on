@@ -62,3 +62,16 @@ test('D207: text already in the reader language is not sent for translation',asy
  assert.equal(alreadyIn('ワークスペースを作る','ja'),true);assert.equal(alreadyIn('建立工作空间','zh'),true);assert.equal(alreadyIn('建立工作空间','ja'),false);
  assert.equal(alreadyIn('2026 / 10%','en'),true,'numbers and symbols need no translation');
 });
+
+test('resized table columns survive Markdown save/reload without changing cell text',()=>{
+ const f=fixture('| 이름 | 값 |\n|---|---|\n| F1 | 95.6% |');let tr=f.state.tr;
+ f.state.doc.descendants((n,pos)=>{if(n.type.name==='table_header'||n.type.name==='table_cell')tr=tr.setNodeMarkup(pos,null,{...n.attrs,colwidth:[n.textContent==='이름'||n.textContent==='F1'?260:140]});});f.send(tr);
+ const text=f.text();assert.match(text,/<!-- tmgo:columns=260,140 -->/);
+ const restored=parseDocument(text);assert.deepEqual(restored.firstChild.firstChild.firstChild.attrs.colwidth,[260]);assert.equal(restored.textContent,f.state.doc.textContent);assert.equal(serializeDocument(restored),text);
+ assert.doesNotMatch(serializeDocument(parseDocument('| a | b |\n|---|---|\n| c | d |')),/tmgo:columns/,'ordinary tables acquire no metadata');
+});
+
+test('table presentation metadata stays out of reading views and short titles',async()=>{
+ const {renderMarkdown}=await import('../public/markdown-preview.mjs'),{nodeTitle}=await import('../functions/project-types.mjs'),text='<!-- tmgo:columns=260,140 -->\n\n| 이름 | 값 |\n|---|---|\n| F1 | 95.6% |';
+ assert.doesNotMatch(renderMarkdown(text),/tmgo:columns/);assert.match(renderMarkdown(text),/<table>/);assert.doesNotMatch(nodeTitle(text),/tmgo:columns/);assert.match(renderMarkdown('<script>x()</script>'),/&lt;script/);
+});
