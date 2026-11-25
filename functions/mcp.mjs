@@ -10,7 +10,7 @@ import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck} from './decks.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
-import {sourceList,sourceMarkdown} from './mcp-sources.mjs';
+import {sourceList,sourceMarkdown,contextSync} from './mcp-sources.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topicList,topicMarkdown} from './mcp-topic.mjs';
 import {register,authorize,token as oauthToken,resourceMetadata,serverMetadata,RESOURCE_METADATA_URL} from './mcp-oauth.mjs';
@@ -53,7 +53,7 @@ const TOOLS=[
    inputSchema:{type:'object',properties:{work_id:{type:'string',description:'start_work에서 받은 작업 id'}},required:['work_id']}},
   {name:'start_work',description:'과거 연결의 호환용 기록. 새 맥락 흐름에서는 시작 선언 없이 get_context로 맥락을 읽는다.',
     inputSchema:{type:'object',properties:{decisions:{type:'array',minItems:1,maxItems:10,items:{type:'string'}},plan:{type:'string',maxLength:500},topic:{type:'string'},agent:{type:'string'},request_id:{type:'string',pattern:'^[a-f0-9]{24}$',description:'선택. 재시도 때 같은 id를 보내면 같은 작업을 돌려준다.'}},required:['decisions','plan']}},
-  {name:'submit_work',description:'팀 맥락에 남길 새 판단, 기존 판단의 변경·의문, 관련 근거를 제안한다. 일반 작업의 시작·진행·완료 보고가 아니다. claims는 결정 ID와 refines/changes/replaces/questions로 연결하고, 실제 코드 출처를 남길 때만 implements를 쓴다. new_judgments는 새 판단, choices는 팀이 정할 질문과 보기다. reason과 attachments(표·이미지·링크)를 붙일 수 있다. 팀이 확인하기 전까지 제안이며, 채택하면 판단과 관련 자료로 연결된다. work_id와 outcomes는 과거 연결 호환용으로 새 제안에는 필요하지 않다. 새 판단이나 근거가 없으면 호출하지 않는다.',
+  {name:'submit_work',description:'팀 맥락에 남길 새 판단, 기존 판단의 변경·의문, 관련 근거를 제안한다. 일반 작업의 시작·진행·완료 보고가 아니다. claims는 결정 ID와 refines/changes/replaces/questions로 연결하고, 실제 코드 출처를 남길 때만 implements를 쓴다. new_judgments는 새 판단, choices는 팀이 정할 질문과 보기다. reason과 attachments(표·이미지·링크)를 붙일 수 있다. 구현 쪽 새 판단(기능, 처리 방식, 기술, 데이터, 화면과 흐름)과 그 refines는 사용자에게 보여 확인받고 올리면 바로 맥락에 들어가고 "한 사람만 동의, 팀 동의 전"으로 표시된다. 팀이 정할 것(choices, changes, replaces, questions, 타당성 판단)은 팀이 확인하기 전까지 제안이며, 채택하면 판단과 관련 자료로 연결된다. work_id와 outcomes는 과거 연결 호환용으로 새 제안에는 필요하지 않다. 새 판단이나 근거가 없으면 호출하지 않는다.',
     inputSchema:{type:'object',properties:{summary:{type:'string'},agent:{type:'string'},details:{type:'string'},artifacts:{type:'array',items:{type:'string'}},
       work_id:{type:'string',description:'과거 기록 호환용. 새 맥락 제안에는 생략한다.'},previous_check:{type:'string',pattern:'^[a-f0-9]{24}$',description:'앞 서비스 검사 질문의 check_id. answer와 함께 실제 담당자 답을 보낸다.'},answer:{type:'string',maxLength:4000},
       outcomes:{type:'array',description:'work_id와 함께: 시작할 때 밝힌 결정마다 하나. as_decided(결정대로 함) 또는 differs(달라짐, text에 어떻게 달라졌는지). differs만 팀 논의에 올라간다.',items:{type:'object',properties:{decision:{type:'string'},result:{type:'string',enum:['as_decided','differs']},text:{type:'string'}},required:['decision','result']}},
@@ -74,6 +74,7 @@ const RESEARCH_GUIDE=[
 ].join('\n');
 const writeTools=new Set(['check_work','start_work','finish_work','submit_work','submit_deck','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update','request_setup']);
 const text=t=>({content:[{type:'text',text:t}]});
+const setupMarkdown=pr=>{const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);return setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'';};
 const HOUR_MS=3600000;
 async function markUsed(db,tok,tokenRef,h,runnerVersion=''){
   // A chat through the plugin's connector uses the runner's approval (tmgo-document-runner.mjs serveMcp). It is recorded as chat
@@ -237,11 +238,12 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_context'){
           if(typeof a.decision==='string'&&a.decision){const b=contextBundle(pr,a.decision);if(!b)return {...text('그 id의 결정이 지금 맵에 없어요. find_decisions나 인자 없는 get_context로 id를 확인해 주세요.'),isError:true};return text(b);}
           const md=contextMarkdown(pr,{solution:typeof a.solution==='string'?a.solution:null,kinds:Array.isArray(a.kinds)?a.kinds:null});
-          const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);
-          return text(md+(setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'')+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
+          return text(md+setupMarkdown(pr)+(token.write&&researchRequests(pr,token.uid).length?'\n\n자료조사 요청이 있어요. list_research로 확인하세요.':'')+(token.write&&deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner).length?'\n\n발표·보고서 요청이 있어요. list_deck_requests로 확인하세요.':'')+(token.write&&ctx.own?.aiSetupRequests?.[token.projectId]===setupManifest(pr).version?'\n\n팀 AI 설정 업데이트 요청이 있어요. get_setup_update로 확인하세요.':''));
         }
         if(p.name==='find_decisions')return text(JSON.stringify(findDecisions(pr,String(a.query||'')).map(({id,label,text,solution})=>({id,kind:label,text,solution})),null,1));
-        if(['list_sources','read_source'].includes(p.name)){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),records=snap.docs.map(d=>({id:d.id,...d.data()}));
+        if(['list_sources','read_source','sync_context'].includes(p.name)){const snap=await db.doc(`tmgo_projects/${token.projectId}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),records=snap.docs.map(d=>({id:d.id,...d.data()}));
+          // 로컬 사본 (the runner's .tmgo/context/): the files it does not have yet, as {path: text}, and the paths that are gone.
+          if(p.name==='sync_context')return text(JSON.stringify(contextSync(pr,records,a.known,setupMarkdown(pr))));
           if(p.name==='list_sources'){const k=p.arguments?.kind;return text(JSON.stringify(sourceList(pr,records).filter(x=>!k||x.kind===k),null,1));}
           const md=sourceMarkdown(pr,records,p.arguments?.id);return md?text(md):{...text('그 id의 원자료가 없어요. list_sources로 확인해 주세요.'),isError:true};}
         if(p.name==='submit_deck'){if(token.runner&&!a.request)return {...text('자동 실행 요청을 확인해 주세요.'),isError:true};const r=await submitDeck(db,token.projectId,token.uid,a,{bucket:deps.bucket?.()||null,recipient:token.follow?`u:${token.grant}`:token.grant||'',runner:!!token.runner});if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});const count=r.slideCount,range=r.asked,outside=count!=null&&range&&(count<range.min||count>range.max);
@@ -286,7 +288,7 @@ export async function mcpCall(msg,ctx){
           // What became of each item, in the words the person reads: an outcome of a declared decision says so, a team item waits with
           // the assignee (담당자 먼저) unless it is a declared result that differs, which goes to the team at once.
           const said=i=>i.declared&&i.relation==='implements'?`결정 [${i.decision}]: ${i.outcome==='differs'?'결정 변경 제안':'기존 기준과 일치한다고 보고함'}`
-            :`${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':i.type==='choice'?`팀이 고를 것(${i.options.length}개 보기)`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'관련 변경 기록':i.status==='recorded'?'근거 기록':i.forwarded===false?'담당자 확인 대기(담당자가 팀에 올리면 논의 탭)':'팀 논의 대기'}`;
+            :`${i.type==='claim'?`${i.relation} [${i.decision}]`:i.type==='audience'?'예상 질문':i.type==='choice'?`팀이 고를 것(${i.options.length}개 보기)`:`새 ${NODE_TYPES.nodes[i.kind]?.label||i.kind}`}${i.text?`: ${i.text.slice(0,80)}`:''} → ${i.status==='applied'?'관련 변경 기록':i.personal?`맵에 넣음(이 사용자만 동의, 팀 동의 전) [${i.adoptedNode}]`:i.status==='recorded'?'근거 기록':i.forwarded===false?'담당자 확인 대기(담당자가 팀에 올리면 논의 탭)':'팀 논의 대기'}`;
           return text(`맥락 기록을 받았어요(${r.workId}). 팀이 정할 것은 사용자가 확인해 팀에 올리면 검토해요. 확인 전까지 현재 결정을 바꾸지 않아요.\n${r.items.map(i=>`- ${said(i)}${i.auto?' (시스템 제안)':''}`).join('\n')}`);}
 
       }catch(err){return {...text(err?.message||'처리하지 못했어요.'),isError:true};}
