@@ -754,6 +754,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // "문제 될 법한 거 .gitignore에 박도록"): the AGENTS.md block replaced when older, personal and secret files kept out of
     // Git, and the team's catalog applied through get_setup_update once signed in. The same list is in setup.sh and setup.ps1.
     const repoIntro=t('이 팀 저장소를 팀플은 계속되어야 한다에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
+    // 빈 프로젝트에서 시작하는 사람 (2026-11-25, user: "고쳐 줘"): the runner goes with a project only in a Git repository, and the
+    // AI reads the project last opened in 팀플, so the prompt checks both before installing anything.
+    const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 내 AI 연결은 Git 저장소에서 켜야 팀플 프로젝트와 이어지고 팀 AI 설정이 적용돼. 그리고 팀플에서 이 저장소로 작업할 프로젝트를 열어 두라고 알려 줘. AI는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어.');
     const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
     // 프롬프트 한 번 (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고"): the runner started in the team repository applies the team's
@@ -780,14 +783,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
     const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS·Linux, Windows PowerShell 순서)으로 설치해 줘. 내 AI 연결이 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];
     const prompts={
-      claude:[repoIntro,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
+      claude:[repoIntro,repoCheck,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
         t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,verifyStep,teamStep],
-      codex:[repoIntro,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
+      codex:[repoIntro,repoCheck,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
         t('tmgo-codex 마켓플레이스가 이미 다른 위치로 등록돼 있으면 지우지 말고 그 마켓플레이스로 설치만 확인해 줘. codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
         ...runnerStep('codex'),chatStep,verifyStep,teamStep],
-      antigravity:[repoIntro,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
+      antigravity:[repoIntro,repoCheck,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
         agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('antigravity'),chatStep,
         t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
         t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),verifyStep,teamStep],
@@ -811,7 +814,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 연결 · 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 · 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT, 자료조사, 회의 기록 정리, 고치기를 맡기면 추가로 입력할 것 없이 내 AI가 가져가고, 요청한 자리에 진행 과정이 보여요. 20초마다 AI가 하는 일과 마지막 신호가 바뀌어요.')}</p>${figure('setup-timeline.png','자료조사를 맡긴 뒤의 진행 표시')}`)}
-        ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p>`)}
+        ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어요. 다른 프로젝트로 일하려면 팀플에서 그 프로젝트를 먼저 여세요.',{tool:esc(tool)})}</p>`)}
       </ol>
       <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('컴퓨터를 다시 켠 뒤에는 내 AI 연결을 다시 켜 주세요. 팀 저장소 폴더에서 켜면 팀 AI 설정이 그 저장소에 적용돼요. 새 버전은 스스로 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
     const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}

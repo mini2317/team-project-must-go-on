@@ -634,17 +634,22 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   };
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
-  if(repo){const active=JSON.parse(await call('runner_project').catch(()=>'null'));
-    if(active?.id&&state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}
+  const bind=async()=>{const active=JSON.parse(await call('runner_project').catch(()=>'null'));if(!active?.id)return false;
+    if(state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}
     // Started in the team repository: the team's AI setup is applied now if this repository does not have it yet, so the
     // connection prompt alone sets everything up (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고").
-    if(active?.id)await call('request_setup',{},active.id).catch(()=>{});}
+    await call('request_setup',{},active.id).catch(()=>{});return true;};
+  // Started before any project was open (right after signing up): the repository waits for the first project the person
+  // opens, looking again each round (2026-11-25, user: "고쳐 줘"). A repository already with a project does not take another.
+  let waiting=!!repo&&!await bind()&&!Object.values(state.repos||{}).includes(repo);
   const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
   const kinds=['ppt','report','record','research','ingest','fix','setup'];
   console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
-  if(!Object.keys(repos()).length)console.log('팀 AI 설정을 누르기만 해도 적용되게 하려면 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
+  if(waiting)console.log(`팀플에서 프로젝트를 열면 팀 저장소 ${basename(repo)}를 그 프로젝트와 이어요.`);
+  else if(!repo&&!Object.keys(repos()).length)console.log('이 폴더는 Git 저장소가 아니라 팀 AI 설정을 적용할 곳이 없어요. 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
   let nextCheck=0;
   do{
+    if(waiting)waiting=!await bind();
     const bound=repos(),request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
     if(request){
       // Every call for the job names its project (the connection follows the person, not one project).

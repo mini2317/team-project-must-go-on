@@ -1022,6 +1022,27 @@ test('the runner applies the team setup by itself: AGENTS.md team block and Clau
 });
 
 
+test('a runner started before any project was open binds its repository to the first project opened',async()=>{
+ const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs');
+ const {createServer}=await import('node:http'),{execFileSync}=await import('node:child_process');
+ const {mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-bind-later-')),calls=[],stop=new AbortController();let open=null,polls=0;
+ execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
+  const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args,project:req.headers['x-tmgo-project']||null});
+  if(name==='list_deck_requests'){polls++;if(args.fix_projects.includes(PID)||polls>50)stop.abort();else if(polls===2)open={id:PID,name:'첫 프로젝트'};}
+  const answer=name==='runner_project'?open:name==='list_deck_requests'?[]:{};
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(answer)}]}}));
+ });});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,interval:5,signal:stop.signal}).catch(error=>{if(!stop.signal.aborted)throw error;});
+  assert.ok(calls.some(c=>c.name==='list_deck_requests'&&c.args.fix_projects.includes(PID)),'the repository went with the project once it was opened');
+  assert.equal(calls.filter(c=>c.name==='request_setup').length,1);assert.equal(calls.find(c=>c.name==='request_setup').project,PID,'and asked for that project\'s team setup');
+  const bound=calls.findIndex(c=>c.name==='request_setup');assert.ok(!calls.slice(bound+1).some(c=>c.name==='runner_project'),'it stops looking once bound');
+ }finally{server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
+});
+
 test('a Python harness is not marked applied until its AI confirms runtime readiness',async()=>{
  const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{TEAM_AI_CATALOG}=await import('../functions/team-ai-catalog.mjs');
  const {createServer}=await import('node:http'),{randomBytes}=await import('node:crypto'),{execFileSync}=await import('node:child_process');
