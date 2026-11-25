@@ -2,7 +2,7 @@
 // webhook raises that decision to 병합 확인. Run: firebase emulators:exec --only auth,firestore,functions,database "node --test tests/github-mcp.integration.mjs"
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac,randomUUID} from 'node:crypto';
+import {createHmac,createHash,randomUUID} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdtempSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -30,7 +30,7 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   const ids=[...context.matchAll(/\[([^\]\s]+)\]/g)].map(m=>m[1]),decision=ids.find(x=>x.includes(":problem:"));assert.ok(decision,'context lists decision ids');
   const found=(await rpc(token,'tools/call',{name:'find_decisions',arguments:{query:'주문'}})).content[0].text;assert.match(found,/주문/);
   const pr='https://github.com/team/app/pull/12';
-  await rpc(token,'tools/call',{name:'submit_work',arguments:{summary:'주문 화면',agent:'Copilot',artifacts:[pr],claims:[{decision,relation:'implements'}]}});
+  await rpc(token,'tools/call',{name:'submit_work',arguments:{confirmation:'주문 화면을 이 기준으로 구현합니다',summary:'주문 화면',agent:'Copilot',artifacts:[pr],claims:[{decision,relation:'implements'}]}});
   // Only the owner connects the webhook; a merged PR signed with that secret confirms the decision.
   await assert.rejects(call(member,'github.hook',{projectId:id,op:'create'}),e=>e.status==='PERMISSION_DENIED');
   const hook=await call(owner,'github.hook',{projectId:id,op:'create'});
@@ -54,9 +54,10 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.match(table,/주문이 오래 걸린다 \| 병합 확인/);assert.match(table,/아직 논의 중: 절반이 맞는 목표인가\?/);assert.match(table,/사라진:id.*지금 맵에 없는 결정/);
   assert.match(log,/::warning title=팀 결정::.*아직 논의 중/);assert.match(log,/::warning title=팀 결정::사라진:id/);
   // 팀 규칙 동기화 (D295): an adopted 규칙 lands in AGENTS.md's tmgo:rules block; a second run changes nothing.
-  const sub={workId:(await rpc(token,'tools/call',{name:'submit_work',arguments:{summary:'규칙 제안',agent:'Copilot',new_judgments:[{kind:'규칙',text:'커밋 메시지는 한국어로 쓴다'}]}})).content[0].text.match(/맥락 기록을 받았어요\(([a-f\d]+)\)/)[1]};
-  await call(member,'work.forward',{projectId:id,workId:sub.workId,index:0});// 담당자 먼저: the member whose AI sent it passes it on
-  await call(owner,'work.decide',{projectId:id,workId:sub.workId,index:0,choice:'adopt'});
+  const sub={workId:(await rpc(token,'tools/call',{name:'submit_work',arguments:{confirmation:'커밋 메시지는 한국어로 씁시다',summary:'규칙 제안',agent:'Copilot',new_judgments:[{kind:'규칙',text:'커밋 메시지는 한국어로 쓴다'}]}})).content[0].text.match(/맥락 기록을 받았어요\(([a-f\d]+)\)/)[1]};
+  view=await call(owner,'projects.get',{projectId:id});
+  const ruleNode=Object.entries(view.opening.map.nodes).find(([,n])=>n.content==='커밋 메시지는 한국어로 쓴다')[0];
+  await call(owner,'map.review',{projectId:id,nodeId:ruleNode,choice:'confirm',expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
   const sync=readFileSync(new URL('../public/tmgo-rules-sync.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
   const repo=mkdtempSync(tmpdir()+'/tmgo-repo-'),out=repo+'.out';writeFileSync(repo+'/AGENTS.md','# 우리 규칙\n\n- 테스트를 먼저 쓴다\n');
   const runSync=()=>{writeFileSync(out,'');execFileSync('node',['--input-type=module'],{cwd:repo,input:sync,env:{...process.env,GITHUB_OUTPUT:out,TMGO_TOKEN:reader,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});return readFileSync(out,'utf8').trim();};
@@ -67,9 +68,8 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   const issueYml=readFileSync(new URL('../public/tmgo-issue-topic.yml',import.meta.url),'utf8').split("<<'SCRIPT'\n")[1].split('\n          SCRIPT')[0].replace(/^ {10}/gm,'');
   const work=mkdtempSync(tmpdir()+'/tmgo-issue-');writeFileSync(work+'/event.json',JSON.stringify({issue:{number:31,title:'음성 인식이 시끄러운 매장에서 안 된다',html_url:'https://github.com/team/app/issues/31',body:`결정: [${decision}]`}}));
   execFileSync('node',['--input-type=module'],{cwd:work,input:issueYml,env:{...process.env,GITHUB_EVENT_PATH:work+'/event.json',TMGO_TOKEN:token,TMGO_MCP:`${base}/mcp`},encoding:'utf8'});
-  assert.match(readFileSync(work+'/comment.md','utf8'),/팀플에 판단 제안으로 남겼어요 \(다룬 결정 1개\)/);
-  const rec=(await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.agent==='GitHub 이슈');
-  assert.equal(rec.summary,'이슈 #31: 음성 인식이 시끄러운 매장에서 안 된다');assert.equal(rec.items[0].relation,'questions');assert.equal(rec.items[0].status,'open');
+  assert.match(readFileSync(work+'/comment.md','utf8'),/공동 맥락에 자동으로 올리지 않아요/);
+  assert.equal((await call(owner,'projects.get',{projectId:id})).opening.work.records.some(r=>r.agent==='GitHub 이슈'),false);
   // Validate the existing topic handoff against Firebase using two independently authenticated connections.
   const second=(await call(owner,'mcp.tokens',{projectId:id,op:'create',label:'Second agent',write:true})).token;
   const tool=(term,name,args)=>rpc(term,'tools/call',{name,arguments:args});
@@ -118,3 +118,31 @@ test('MCP to merged PR: an AI reads, submits a PR, and the signed merge confirms
   assert.ok((await call(owner,'projects.get',{projectId:id})).opening.work.records.find(r=>r.id===request_id).done);
 
 });
+
+test('confirmed context travels from MCP to direct team review and incremental local files without a preparation round',async()=>{
+ const owner=await user('review-owner'),member=await user('review-member'),outsider=await user('review-outsider');
+ for(const who of [owner,member,outsider])await call(who,'profile.save',{name:who===owner?'민지':'지훈',email:'t@example.test',github:'team-x',phone:'',visibility:{name:true,email:false,github:false,phone:false}});
+ const id=(await call(owner,'projects.create',{name:'즉시 반영 검증',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId:id})).code});
+ const {token}=await call(member,'mcp.tokens',{projectId:id,op:'create',label:'Codex',write:true}),tool=(name,args)=>rpc(token,'tools/call',{name,arguments:args});
+ const input={request_id:randomUUID().replaceAll('-','').slice(0,24),summary:'검색 범위',confirmation:'제목으로만 검색합시다',new_judgments:[{kind:'기능',text:'자료 제목에서 검색한다',reason:'찾을 범위를 팀이 이해하기 쉽게 한다'}]};
+ assert.equal((await tool('submit_work',{summary:'테스트 로그',details:'실패해서 다른 방법을 찾는 중'})).isError,true);
+ let view=await call(owner,'projects.get',{projectId:id});assert.equal(view.opening.work.records.length,0);
+ const sent=await Promise.all([tool('submit_work',input),tool('submit_work',input)]);assert.ok(sent.every(r=>!r.isError));
+ view=await call(owner,'projects.get',{projectId:id});assert.equal(view.opening.work.records.length,1);assert.equal(view.opening.meeting?.phase==='active',false);
+ const [nodeId,node]=Object.entries(view.opening.map.nodes).find(([,n])=>n.content==='자료 제목에서 검색한다');assert.equal(node.by,member.uid);assert.equal(node.personal,true);
+ assert.match((await tool('get_context',{})).content[0].text,/자료 제목에서 검색한다/);
+ const sync1=JSON.parse((await tool('sync_context',{known:{}})).content[0].text),known=Object.fromEntries(Object.entries(sync1.files).map(([path,text])=>[path,(awaitHash(text))]));
+ const rev=()=>({expectedRevision:view.opening.map.revision,expectedMeetingRevision:view.opening.meeting?.revision||0});
+ await assert.rejects(call(outsider,'map.review',{projectId:id,nodeId,choice:'confirm',...rev()}),e=>e.status==='PERMISSION_DENIED');
+ await assert.rejects(call(owner,'map.review',{projectId:id,nodeId,choice:'confirm',...rev(),expectedRevision:0}),e=>e.status==='FAILED_PRECONDITION');
+ await call(owner,'map.edit',{projectId:id,nodeId,text:'현재 프로젝트의 자료 제목에서 검색한다',...rev()});view=await call(owner,'projects.get',{projectId:id});
+ await call(owner,'map.review',{projectId:id,nodeId,choice:'confirm',...rev()});view=await call(owner,'projects.get',{projectId:id});
+ assert.equal(view.opening.map.edits[nodeId].personal,false);assert.equal(view.opening.map.edits[nodeId].review.by,owner.uid);assert.equal(view.opening.map.nodes[nodeId].by,member.uid);
+ await assert.rejects(call(member,'map.review',{projectId:id,nodeId,choice:'confirm',...rev()}),e=>e.status==='FAILED_PRECONDITION');
+ const sync2=JSON.parse((await tool('sync_context',{known})).content[0].text);assert.ok(Object.values(sync2.files).some(t=>t.includes('현재 프로젝트의 자료 제목에서 검색한다')));assert.ok(Object.keys(sync2.files).length<Object.keys(sync1.files).length,'only changed files return');
+ const second={...input,request_id:randomUUID().replaceAll('-','').slice(0,24),confirmation:'태그도 검색합시다',new_judgments:[{kind:'기능',text:'태그에서도 검색한다'}]};await tool('submit_work',second);view=await call(owner,'projects.get',{projectId:id});
+ const excluded=Object.entries(view.opening.map.nodes).find(([,n])=>n.content==='태그에서도 검색한다')[0];await call(owner,'map.review',{projectId:id,nodeId:excluded,choice:'exclude',...rev()});
+ view=await call(owner,'projects.get',{projectId:id});assert.ok(view.opening.map.removals[excluded]);assert.equal(view.opening.map.nodes[excluded].content,'태그에서도 검색한다');assert.doesNotMatch((await tool('get_context',{})).content[0].text.split('## 버리거나')[0],/태그에서도 검색한다/);
+});
+function awaitHash(text){return createHash('sha256').update(text).digest('hex');}
