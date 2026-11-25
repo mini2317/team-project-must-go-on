@@ -294,13 +294,29 @@ export async function submitWork(db,projectId,uid,input,{autoClaims=null,bucket=
     // decide waits with the person whose AI sent it (forwarded:false) until they pass it on (work.forward). A result that differs from
     // a decision the work started from (declared) goes to the team at once: the person cannot keep a broken decision to themselves.
     items=items.map(it=>it.status==='open'&&it.type!=='audience'&&!it.declared?{...it,forwarded:false}:it);
+    // 한 사람 동의 (2026-11-25, user: "넣고 누가 넣었는지 해서 일단 넣어야지 계속 작업은 해야할 거 아냐"): an implementation record
+    // goes on the map now, marked as agreed by this person only (the AI showed it to them before sending). The team has not agreed
+    // to it; what the team decides still waits with the 담당자 above. Only what the AI sent itself (new, refines): what the system
+    // read out of the details (auto) was never shown to the person, a declared result is reported on its decision, and a 개발 중
+    // 이슈 stays the worker's record until 구현 끝 opens its discussion. One the map
+    // cannot take now (a decision in a running meeting, a full map) stays a record.
+    let placed=project;
+    items=items.map(it=>{
+      if(it.status!=='recorded'||it.auto||it.kind==='issue'||!(it.type==='new'||it.relation==='refines'))return it;
+      const target=it.type==='claim'?decisions(placed).find(d=>d.id===it.decision):null;
+      if(it.type==='claim'&&(!target||activeTarget(placed,target.id)))return it;
+      try{const {update,adopted}=placeItem(placed,{items},it,{uid,now,workId:record.id,target,personal:true});placed={...placed,...update};
+        return {...it,status:'adopted',adoptedNode:adopted,decidedBy:uid,decidedAt:now,personal:true};}
+      catch(e){if(e?.code==='resource-exhausted')return it;throw e;}
+    });
     const doc={...(prev||{}),by:uid,agent:typeof input.agent==='string'&&input.agent?input.agent.slice(0,80):prev?.agent||'',summary:input.summary.trim(),details:input.details||'',artifacts:artifacts.map(a=>typeof a==='string'?{url:a}:{url:a.url,title:String(a.title||'').slice(0,120)}),items,createdAt:prev?.createdAt||now,...(prev?{plan:prev.summary,submittedAt:now}:{}),...(input.topic?{topic:input.topic}:{}),...((prev?.basis||Object.keys(basis).length)?{basis:{...basis,...prev?.basis}}:{})};
     const marks={...project.mapImplemented};
     const stale=new Set(staleBasis(doc,project).map(d=>d.id));
     items.forEach((it,index)=>{if(it.relation==='implements'&&it.status==='applied'&&!stale.has(it.decision))marks[it.decision]=[...(marks[it.decision]||[]),{workId:record.id,index,summary:doc.summary,url:doc.artifacts[0]?.url||'',by:uid,at:now}].slice(-20);});
     if(inspection){doc.contextChecked={id:inspection.check_id,contextHash:inspection.context_hash,model:inspection.model,at:now};doc.inspection={id:inspection.check_id,status:'continue',summary:inspection.summary,questions:[],at:now};if(input.answer)doc.inspectionAnswer={answer:input.answer,checkId:input.previous_check,at:now};}
     tx.set(record,doc);
-    tx.update(ref,{mapImplemented:marks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'work.submit',workId:record.id,summary:doc.summary.slice(0,120)})});
+    const map=placed===project?{}:{mapNodes:placed.mapNodes,mapRevision:placed.mapRevision};
+    tx.update(ref,{...map,mapImplemented:marks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(placed,uid,now,{type:'work.submit',workId:record.id,summary:doc.summary.slice(0,120)})});
     return {workId:record.id,items:items.map((it,i)=>({index:i,...it}))};
   });
 }
@@ -628,7 +644,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       const items=work.items||[],issues=items.filter(x=>x.type==='new'&&x.kind==='issue'&&['recorded','open','adopted'].includes(x.status)).map(x=>String(x.text||'').trim()).filter(Boolean);
       // The node the issue is about: what the work built, else what the team adopted from it, else what it refined or answered.
       const ids=new Set(decisions(project).map(d=>d.id));
-      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted'&&x.kind!=='issue').map(x=>x.adoptedNode||x.decision),...items.filter(x=>x.type==='claim'&&x.status==='recorded').map(x=>x.decision),
+      const nodeId=[...items.filter(x=>x.relation==='implements').map(x=>x.decision),...items.filter(x=>x.status==='adopted'&&x.kind!=='issue').map(x=>x.personal&&x.relation==='refines'?x.decision:x.adoptedNode||x.decision),...items.filter(x=>x.type==='claim'&&x.status==='recorded').map(x=>x.decision),
         topics(project).find(c=>c.id===work.topic)?.targetId].find(x=>x&&ids.has(x))||null;
       const done={by:uid,at:now};let issue=null;
       if(issues.length&&nodeId&&openRebuttals(rebuttals).length<50){
@@ -697,24 +713,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
         update=discuss(it.relation==='questions'?it.text:`AI 작업 제안: ${it.text}`);status='discussing';
       }else if(input.choice==='adopt'){
         if(target&&activeTarget(project,target.id))error('failed-precondition','진행 중인 회의의 결정은 회의에서 정해 주세요.');
-        const mapRevision=(project.mapRevision||0)+1;
-        if(it.type==='new'||it.type==='choice'||it.relation==='refines'){
-          // Context stays with the answer (2026-11-21, user: "맥락이 잘 그게 이어져야 하는건데 지금 뭔가 다 따로 놀고"): a chosen option
-          // keeps its question ("받을 시간 범위는? → 11:30~13:30", not "11:30~13:30" alone), and a new node without a 해결법 goes
-          // under the 해결법 of a decision the same work dealt with, or the project's only 해결법, instead of floating free.
-          const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
-          // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
-          const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
-          const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[input.option]}\n\n${it.text.trim()}`:edited||it.text;
-          if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
-          update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
-        }else{
-          const before=snapshot({id:target.id,label:target.kind,content:target.text});
-          adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:edited||it.text,by:uid,updatedAt:now,work:input.workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:(edited||it.text).slice(0,120)},work:input.workId})};
-        }
-        // What the AI attached goes with it: a 관련 자료 node on the adopted decision.
-        if(adopted&&it.material?.blocks?.length){const eid='added:'+randomBytes(12).toString('hex'),material={text:it.material.text||'',blocks:it.material.blocks.map(blockInput)};
-          update.mapNodes={...(update.mapNodes||project.mapNodes),[eid]:{role:'evidence',content:material.text||material.blocks.map(b=>b.text||b.file?.name||b.url||'').filter(Boolean).join('\n')||'AI 자료',material,from:[],to:[adopted],by:uid,createdAt:now,work:input.workId}};}
+        ({update,adopted}=placeItem(project,work,it,{uid,now,workId:input.workId,target,edited,option:input.option}));
         status='adopted';
       }
       const items=work.items.map((x,i)=>i===input.index?{...x,status,decidedBy:uid,decidedAt:now,...(adopted?{adoptedNode:adopted}:{}),...(it.type==='choice'&&input.choice==='adopt'&&Number.isSafeInteger(input.option)?{option:input.option}:{}),...(edited&&input.choice==='adopt'?{adoptedText:edited}:{})}:x);
@@ -723,6 +722,32 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     });
   }
   error('invalid-argument','지원하지 않는 요청입니다.');
+}
+
+// Puts one work item on the map (work.decide 채택, and an implementation record at submit): a new node for new, choice and
+// refines, an edit of the decision for changes and replaces, and what the AI attached as a 관련 자료 node. personal marks a
+// node only the person whose AI sent it agreed to (2026-11-25, user: "넣고 누가 넣었는지 해서 일단 넣어야지 ... 한 사람이 동의한
+// 부분이고 팀이 동의한 부분은 아직 아니니까 그냥 구분만 지어두고").
+function placeItem(project,work,it,{uid,now,workId,target,edited=null,option,personal=false}){
+  let update={},adopted=null;const mapRevision=(project.mapRevision||0)+1;
+  if(it.type==='new'||it.type==='choice'||it.relation==='refines'){
+    // Context stays with the answer (2026-11-21, user: "맥락이 잘 그게 이어져야 하는건데 지금 뭔가 다 따로 놀고"): a chosen option
+    // keeps its question ("받을 시간 범위는? → 11:30~13:30", not "11:30~13:30" alone), and a new node without a 해결법 goes
+    // under the 해결법 of a decision the same work dealt with, or the project's only 해결법, instead of floating free.
+    const ds=decisions(project),sols=ds.filter(d=>d.kind==='solution'),solutionOf=it.solution||work.items.map(x=>x.decision&&ds.find(d=>d.id===x.decision)?.solution).find(Boolean)||(sols.length===1?sols[0].id:null);
+    // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
+    const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
+    const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[option]}\n\n${it.text.trim()}`:edited||it.text;
+    if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
+    update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:workId,...(personal?{personal:true}:{})}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
+  }else{
+    const before=snapshot({id:target.id,label:target.kind,content:target.text});
+    adopted=target.id;update={mapEdits:{...project.mapEdits,[target.id]:{...project.mapEdits?.[target.id],content:edited||it.text,by:uid,updatedAt:now,work:workId}},mapRevision,...logged(project,uid,now,{type:'node.edit',before,after:{id:target.id,label:target.kind,content:(edited||it.text).slice(0,120)},work:workId})};
+  }
+  // What the AI attached goes with it: a 관련 자료 node on the adopted decision.
+  if(adopted&&it.material?.blocks?.length){const eid='added:'+randomBytes(12).toString('hex'),material={text:it.material.text||'',blocks:it.material.blocks.map(blockInput)};
+    update.mapNodes={...(update.mapNodes||project.mapNodes),[eid]:{role:'evidence',content:material.text||material.blocks.map(b=>b.text||b.file?.name||b.url||'').filter(Boolean).join('\n')||'AI 자료',material,from:[],to:[adopted],by:uid,createdAt:now,work:workId}};}
+  return {update,adopted};
 }
 
 // A connection as people see it: never the hash. The team list lets everyone see who connected which AI (2026-11-20).

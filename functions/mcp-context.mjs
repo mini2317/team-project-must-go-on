@@ -26,7 +26,7 @@ export function decisions(project,graph=projectGraph(project),{includeReview=fal
   const implemented=project.mapImplemented||{};
   const reasonsOf=id=>edges.filter(e=>e.to===id&&byId.has(e.from)&&REASONS.includes(roleOf(byId.get(e.from)))).map(e=>e.from);
   return nodes.map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).trim(),parent:up(n.id)||null,solution:roleOf(n)==='solution'?n.id:solutionOf(n.id),implemented:(implemented[n.id]||[]).length,
-    reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n)}));
+    reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n),...(n.personal?{personal:true}:{})}));
 }
 
 // Options the team set aside (wiki/pivot-record-driven-context.md: "버린 대안"): judgments a meeting rejected or kept as an
@@ -44,13 +44,16 @@ export function openItems(project){
   return {rebuttals:rebut};
 }
 
+// 한 사람 동의 (2026-11-25): a node only the person whose AI sent it agreed to. Agents read it as that, not as the team's.
+const agreed=d=>d.personal?' (한 사람만 동의, 팀 동의 전)':'';
+
 // The context as one Markdown document: project columns, then each 해결법 box with its kinds. Filters: one solution, some kinds.
 export function contextMarkdown(project,{solution=null,kinds=null}={}){
   const graph=projectGraph(project),all=decisions(project,graph),pick=d=>!kinds||kinds.includes(d.kind)||kinds.includes(d.label);
   const byId=new Map(all.map(d=>[d.id,d])),nested=new Set(all.flatMap(d=>d.reasons));
   const why=d=>[...d.reasons.map(id=>byId.get(id)).filter(Boolean).map(r=>`  - ${r.label} [${r.id}]: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`  - 정한 이유: ${d.reason}`]:[]),
     ...d.evidence.map(e=>`  - ${e.against?'반박 자료':'근거'}: ${e.text||e.url}${e.text&&e.url?` (${e.url})`:''}`)];
-  const line=d=>[`- [${d.id}] ${d.text.replace(/\n+/g,' ')}`,...why(d)].join('\n');
+  const line=d=>[`- [${d.id}] ${d.text.replace(/\n+/g,' ')}${agreed(d)}`,...why(d)].join('\n');
   const out=[`# ${project.name||'프로젝트'}: 지금 유효한 결정`,'','결정마다 [id]가 있다. 이 id로 이유, 관련 자료와 변경 제안을 연결한다.',''];
   // 팀 규칙 (wiki/team-llm-wiki.md ④): the team's own conventions are the part of the schema a team changes. Every agent reads
   // them first, whatever it was asked to narrow to.
@@ -97,7 +100,7 @@ export function contextBundle(project,id){
   const ids=new Set([id,...part.map(x=>x.id),...keep.map(x=>x.id)]);
   const open=openItems(project).rebuttals.filter(r=>ids.has(r.nodeId));
   const near=new Set(edges.filter(e=>ids.has(e.from)).map(e=>e.to)),dropped=droppedOptions(project,graph).filter(o=>near.has(o.id));
-  const one=x=>`- [${x.id}] (${x.label}) ${x.text.replace(/\n+/g,' ')}`;
+  const one=x=>`- [${x.id}] (${x.label}) ${x.text.replace(/\n+/g,' ')}${agreed(x)}`;
   const why=[...d.reasons.map(r=>byId.get(r)).filter(Boolean).map(r=>`- ${r.label}: ${r.text.replace(/\n+/g,' ')}`),...(d.reason?[`- 정한 이유: ${d.reason}`]:[]),...d.evidence.map(e=>`- ${e.against?'반박 자료':'근거'}: ${e.text||e.url}`)];
   const out=[`# 결정 [${d.id}] (${d.label}) ${d.text.replace(/\n+/g,' ')}`,''];
   if(above.length)out.push('## 위',...above.map(one),'');

@@ -73,7 +73,10 @@ test('MCP: a token reads the decisions, submits work as proposals, and the team 
   for(const [i,it] of db.data.get(`tmgo_projects/${PID}/workRecords/${workId}`).items.entries())if(it.forwarded===false)await workAction('work.forward',{projectId:PID,workId:workId,index:i},{db,uid:'member'});
   await assert.rejects(decide(0,'adopt'),/이미 정했거나/);
   await decide(1,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.equal(p.mapEdits['added:t'].content,'Google STT로 바꾸자');assert.ok(p.mapLog.some(e=>e.type==='node.edit'&&e.before.content==='Whisper로 받아쓴다'),'the decision before stays in the log');
-  await decide(2,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='메뉴 이름을 말하면 장바구니에 담는다'&&n.from[0]==='added:f'));
+  // 한 사람 동의 (2026-11-25): the refinement of an implementation decision was on the map from the submission, marked as this
+  // person's only; nobody decides it again.
+  p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='메뉴 이름을 말하면 장바구니에 담는다'&&n.from[0]==='added:f'&&n.personal&&n.by==='member'));
+  await assert.rejects(decide(2,'adopt'),/이미 정했거나/);
   await decide(3,'adopt');p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapRebuttals).some(r=>r.question==='노인 사용자도 쓸 수 있나?'&&r.nodeId==='added:s'));
   await assert.rejects(workAction('work.decide',{projectId:PID,workId,index:3,choice:'exclude'},{db,uid:'stranger'}),/팀원/);
   const tok=await workAction('mcp.tokens',{projectId:PID,op:'create',label:'내 Claude',write:false},{db,uid:'member'});
@@ -525,13 +528,20 @@ test('구현 끝: only the worker (or the owner) marks a work finished; a discus
   const {submitWork}=await import('../functions/mcp-work.mjs');
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
   const r=await submitWork(db,PID,'member',{summary:'음성 주문 화면',claims:[{decision:'added:f',relation:'implements'}],new_judgments:[{kind:'기능',solution:'added:s',text:'주문을 다시 말하면 고친다'}]});
-  assert.deepEqual(r.items.map(i=>i.status),['applied','recorded']);
-  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'}),/팀원/);
+  // 한 사람 동의 (2026-11-25): the new 기능 the person's AI sent is on the map at once, under what the work implemented, marked
+  // as this person's only.
+  assert.deepEqual(r.items.map(i=>i.status),['applied','adopted']);assert.ok(r.items[1].personal);
+  let p=db.data.get(`tmgo_projects/${PID}`);const placed=p.mapNodes[r.items[1].adoptedNode];
+  assert.ok(placed.content==='주문을 다시 말하면 고친다'&&placed.role==='feature'&&placed.from[0]==='added:f'&&placed.personal&&placed.by==='member','a record goes under what its work implemented');
+  assert.match(contextMarkdown(p),/주문을 다시 말하면 고친다 \(한 사람만 동의, 팀 동의 전\)/,'an agent reads it as one person\'s');
+  // A record from before stays the worker's to place.
+  const legacy='a'.repeat(24);db.data.set(`tmgo_projects/${PID}/workRecords/${legacy}`,{by:'member',summary:'예전 기록',createdAt:1,items:[{type:'claim',decision:'added:f',relation:'implements',status:'applied'},{type:'new',kind:'feature',solution:'added:s',text:'예전에 정한 기능',status:'recorded'}]});
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:legacy,index:1,choice:'adopt'},{db,uid:'other'}),/팀원/);
   db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),memberIds:['owner','member','other']});
-  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'}),/담당자/,'another member does not place someone else\'s record');
-  await assert.rejects(workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'discuss'},{db,uid:'member'}),/담당자/,'a record is not sent to the team');
-  await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'member'});
-  let p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='주문을 다시 말하면 고친다'&&n.role==='feature'&&n.from[0]==='added:f'),'a record goes under what its work implemented');
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:legacy,index:1,choice:'adopt'},{db,uid:'other'}),/담당자/,'another member does not place someone else\'s record');
+  await assert.rejects(workAction('work.decide',{projectId:PID,workId:legacy,index:1,choice:'discuss'},{db,uid:'member'}),/담당자/,'a record is not sent to the team');
+  await workAction('work.decide',{projectId:PID,workId:legacy,index:1,choice:'adopt'},{db,uid:'member'});
+  p=db.data.get(`tmgo_projects/${PID}`);assert.ok(Object.values(p.mapNodes).some(n=>n.content==='예전에 정한 기능'&&!n.personal),'placing it by hand is not marked');
   const done=on=>workAction('work.done',{projectId:PID,workId:r.workId,done:on},{db,uid:'member'});
   await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'}),/담당자/);
   const out=await done(true);p=db.data.get(`tmgo_projects/${PID}`);
@@ -587,7 +597,7 @@ test('담당 바꾸기: the 담당자, the sender or the owner hands a work to a
   assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'other');
   assert.ok(db.data.get(`tmgo_projects/${PID}`).mapLog.some(e=>e.type==='work.assign'&&e.to==='other'));
   await assert.rejects(workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'member'}),/담당자가 표시/,'the sender handed it on');
-  await workAction('work.decide',{projectId:PID,workId:r.workId,index:1,choice:'adopt'},{db,uid:'other'});
+  assert.ok(db.data.get(`tmgo_projects/${PID}`).mapNodes[r.items[1].adoptedNode].personal,'the 기술 was on the map from the submission');
   const out=await workAction('work.done',{projectId:PID,workId:r.workId,done:true},{db,uid:'other'});assert.ok(out.done);
   await assign('member','member');assert.equal(db.data.get(`tmgo_projects/${PID}/workRecords/${r.workId}`).assignee,'member','the sender can take it back');
 });
