@@ -971,7 +971,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(projectTab==='ideas'&&mapView!=='nodes'&&!meetingConfirming&&!mapPreview){
       const items=[['validity','checklist','타당성'],['implementation','branch','구현'],['markdown','file','Markdown']].map(([id,symbol,label])=>({id,symbol,title:t(label)}));
       const tabs=workspaceTabs(items,mapView,{label:t('아이디어 보기'),esc,icon,attribute:'data-idea-tab',panel:'idea-panel'});
-      const ui={t,esc,icon,markdown:renderMarkdown,kindFilter:validityKind,canReview:()=>!!state.user,
+      const ui={t,esc,icon,markdown:renderMarkdown,kindFilter:validityKind,canReview:()=>!!state.user,memberName:uid=>members.find(m=>m.uid===uid)?.name,
         nodeButton:(n,label)=>`<button type="button" class="idea-node-link" data-workspace-action="${n.rejectedPreview?'rejected-node':'node-locate'}" data-id="${esc(n.id)}">${esc(label)}</button>`,
         // 코드는 내 AI 세션에서 (workButton 위): a fix sent before stays visible until it ends or is cleared.
         fix:target=>aiJob('fix',target,{})};

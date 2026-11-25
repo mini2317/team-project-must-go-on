@@ -88,7 +88,9 @@ export function implementationTree(graph){
 export function renderImplementationTree(graph,opening,ui){
   const {t,esc,icon,nodeButton}=ui,{solutions,loose}=implementationTree(graph),nodes=new Map(graph.nodes.map(n=>[n.id,n]));
   const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes).filter(s=>s.text?.trim()),questions=openTalks(opening.map,n.id);
-    return `<li class="impl-node"><div class="impl-node-head">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}</small>${nodeButton(n,n.content)}</span></div>
+    // 한 사람 동의 (D393): a judgment only the person whose AI sent it agreed to says so here too, where the team reads the tree.
+    const person=n.personal?`<b class="node-person">${icon('subject')}${esc(t('{name}만 동의',{name:ui.memberName?.(n.uid)||t('팀원')}))}</b>`:'';
+    return `<li class="impl-node${n.personal?' is-person':''}"><div class="impl-node-head">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}${person}</small>${nodeButton(n,n.content)}</span></div>
       ${n.reason?`<p class="impl-context-reason">${esc(n.reason)}</p>`:''}
       ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${icon(s.against?'warning':'file')}<span>${esc(s.text)}</span></li>`).join('')}</ul>`:''}
       ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
