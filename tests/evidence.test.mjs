@@ -7,6 +7,10 @@ import {preparationInput} from '../functions/workspace.mjs';
 import {preparationGraph,graphResources,materialPage} from '../functions/preparation-graph.mjs';
 import {mountEvidenceTypes,evidenceType} from '../public/evidence.mjs';
 const result=scores=>({model:'jev-1.13.0',answers:Object.fromEntries(['limitation'].map(id=>[id,{type:'noul',noul:scores[id]??.05}]))});
+test('legacy evidence is listed under the judgment it supports without changing the saved graph',()=>{
+ const graph={nodes:[{id:'old:p',role:'problem',content:'주문이 늦다'},{id:'old:e',role:'evidence',content:'설문',material:{text:'설문 결과',blocks:[]}}],edges:[{from:'old:e',to:'old:p'}]},before=structuredClone(graph);
+ assert.deepEqual(graphResources(graph)[0].uses.map(u=>u.nodeId),['old:p']);assert.deepEqual(graph,before);
+});
 test('Jev classifies supplied source text through the fixed server adapter, without fetching attachments',async()=>{
  let request,calls=0;const material={text:'사용자 20명에게 설문했다. 15명이 결정 내용을 놓친 적이 있다고 답했다.',blocks:[{kind:'file',file:{name:'survey.pdf',path:'private/storage/path'}},{kind:'link',url:'https://user:private-password@example.test/private-path?token=private-token#secret'}]};
  const out=await classifyEvidence(material,'test-secret',async(url,options)=>{calls++;assert.equal(url,'https://api.typesafe.ai/v1/systemone');assert.equal(options.headers.authorization,'Bearer test-secret');request=JSON.parse(options.body);return {ok:true,text:async()=>JSON.stringify(result({support:.95}))};});
@@ -120,4 +124,14 @@ test('retired characters stay readable on old materials but are neither offered 
  assert.match(evidenceType({category:{kind:'observation',manual:true}},{...options,key:'b'}),/<option value="observation" selected disabled>관찰 자료<\/option>/);assert.match(evidenceType({category:{kind:'precedent',manual:false}},{...options,key:'c'}),/선행 사례 \(자동\)/);
  assert.ok(validEvidenceType({kind:'validation',manual:true}),'old materials still save');
  let request;await classifyEvidence({text:'설문 결과',blocks:[]},'key',async(url,o)=>{request=JSON.parse(o.body);return {ok:true,text:async()=>JSON.stringify(result({support:.9}))};});assert.deepEqual(Object.keys(request.questions),['limitation']);
+});
+
+
+test('source titles and Markdown bodies are separate and legacy text-only evidence remains readable',async()=>{
+ const {sourceTitle,renderMaterials,sourceSearchText}=await import('../public/preparation-form.mjs');
+ const text='**같은 114장, 같은 채점**\n\n| 항목 | 이전 | 새 |\n| --- | --- | --- |\n| F1 | 91% | 95% |';
+ const material={text,blocks:[]},copy=structuredClone(material);assert.equal(sourceTitle(material,s=>s),'같은 114장, 같은 채점');assert.deepEqual(material,copy);
+ const html=renderMaterials(material,{t:s=>s,esc:String,icon:()=>''});assert.match(html,/<table>/);assert.match(html,/<strong>같은 114장/);assert.match(html,/95%/);
+ assert.equal(materialPage({text:'원문 근거'}).text,'원문 근거');
+ const titled={...material,title:'OCR 비교'};assert.equal(materialPage(titled).title,'OCR 비교');assert.equal(sourceTitle(titled,s=>s),'OCR 비교');assert.match(sourceSearchText({material:titled}),/ocr/);
 });

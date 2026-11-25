@@ -13,17 +13,17 @@ export {nodeRole,parentRole,previousRoles,nextRoles,addable,linkable,linkPlan,re
 export function materialUrl(value){if(typeof value!=='string'||!/^https?:\/\/\S+$/i.test(value))return null;try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&url.hostname?url:null;}catch{return null;}}
 export function materialPage(entry){
   if(!entry)return undefined;const blocks=entry.blocks||(entry.kind?[entry]:[]);
-  const text=[entry.blocks?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
-  return {...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),...(entry.usage!==undefined?{usage:entry.usage}:{}),...(entry.category?{category:{...entry.category}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
+  const text=[entry.blocks||!entry.kind?entry.text:'',...blocks.filter(b=>b.kind==='text').map(b=>b.text)].filter(v=>v?.trim()).join('\n');
+  return {...(entry.title?{title:entry.title}:{}),...(text?{text}:{}),...(entry.id?{id:entry.id}:{}),...(entry.sourceId?{sourceId:entry.sourceId}:{}),...(entry.target?{target:{...entry.target}}:{}),...(entry.usage!==undefined?{usage:entry.usage}:{}),...(entry.category?{category:{...entry.category}}:{}),blocks:blocks.filter(b=>b.kind!=='text')};
 }
 // Sources are stored once; uses name the exact judgment. Completed records keep their own attachment snapshots.
 export function graphResources(graph,stored={}){
   const sources=new Map(Object.entries(stored).map(([id,s])=>[id,{...s,id,uses:[]}]));
   // A 관련 자료 node on the map is used by the nodes it points at, not by itself (2026-11-21: the 자료실 listed a material as
   // linked to its own card).
-  const usedBy=n=>{const to=(graph.edges||[]).filter(e=>e.from===n.id&&!e.memo).map(e=>graph.nodes.find(x=>x.id===e.to)).filter(x=>x&&x.material!==n.material);return String(n.id).startsWith('added:')&&(n.role==='evidence'||n.label==='evidence')&&to.length?to:[n];};
+  const usedBy=n=>{const to=(graph.edges||[]).filter(e=>e.from===n.id&&!e.memo).map(e=>graph.nodes.find(x=>x.id===e.to)).filter(x=>x&&x.material!==n.material);return nodeRole(n)==='evidence'&&to.length?to:[n];};
   for(const use of [...(graph.references||[]),...graph.nodes.filter(n=>n.material).flatMap(n=>usedBy(n).map(t=>({id:n.material.sourceId||n.material.id||'node:'+n.id,material:n.material,nodeId:t.id,label:t.label,content:t.content})))]){
-    const page=materialPage(use.material),usage=page.usage,material={...(page.text?{text:page.text}:{}),...(page.category?{category:page.category}:{}),blocks:page.blocks};if(!material.text&&!material.blocks.length&&usage)material.text=usage;const source=sources.get(use.id)||{id:use.id,material,revision:0,uses:[]};
+    const page=materialPage(use.material),usage=page.usage,material={...(page.title?{title:page.title}:{}),...(page.text?{text:page.text}:{}),...(page.category?{category:page.category}:{}),blocks:page.blocks};if(!material.text&&!material.blocks.length&&usage)material.text=usage;const source=sources.get(use.id)||{id:use.id,material,revision:0,uses:[]};
     if(!source.uses.some(n=>n.nodeId===use.nodeId))source.uses.push({nodeId:use.nodeId,label:use.label,content:use.content,...((use.usage??usage)!==undefined?{usage:use.usage??usage}:{})});sources.set(use.id,source);
   }
   return [...sources.values()];

@@ -1242,7 +1242,7 @@ test('each page is one node, and an evidence page is an optional description wit
  assert.match(s.answer,/회의 기록을 보면 반복이 많다\n“회의가 길다”\n— 팀원 인터뷰\nhttps:\/\/example.test\/report/);
  const graph=openingGraph({schema:'purpose-v1',answers:[],sharedMappings:[{id:'b',uid:'u',revision:1,content:s.answer,preparation:s.preparation,decision:{status:'accepted'}}]},'problem-solving');
  const evidence=graph.nodes.filter(n=>n.span?.label==='evidence');assert.deepEqual(evidence.map(n=>[n.material.text||'',n.material.blocks.map(b=>b.kind)]),[['회의 기록을 보면 반복이 많다',['quote','link']],['',['file']]]);assert.equal(graph.nodes.filter(n=>n.span?.label==='solution').length,2);
- const html=evidence.map(n=>renderMaterials(n.material,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<p class="material-desc">회의 기록을 보면 반복이 많다<\/p>/);assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer" class="material-link-card"/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download"/);
+ const html=evidence.map(n=>renderMaterials(n.material,{t:x=>x,esc:String,icon:()=>''})).join('');assert.match(html,/<div class="material-desc markdown-body"><p>회의 기록을 보면 반복이 많다<\/p>/);assert.match(html,/<a href="https:\/\/example.test\/report" target="_blank" rel="noopener noreferrer" class="material-link-card"/);assert.match(html,/<blockquote><p>회의가 길다<\/p><cite>팀원 인터뷰<\/cite>/);assert.match(html,/data-workspace-action="material-download"/);
  const back=formDraft({content:s.answer,revision:1,preparation:s.preparation});assert.deepEqual(back.extras.solution,['기록을 남긴다']);assert.equal(back.materials.length,2);assert.equal(back.materials[0].text,'회의 기록을 보면 반복이 많다');
  const old=formDraft({content:'자료\n링크',revision:1,preparation:{schema:'problem-form-v1',stage:'ready',spans:[{label:'evidence',start:3,end:5}],materials:[{blocks:[{kind:'text',text:'이전 메모'},{kind:'link',url:'https://a.test'}]}]}});assert.deepEqual(old.materials,[{text:'이전 메모',blocks:[{kind:'link',url:'https://a.test'}]}],'an earlier 글 block becomes the description');
  const single=formDraft({content:'자료\n링크',revision:1,preparation:{schema:'problem-form-v1',stage:'ready',spans:[{label:'evidence',start:3,end:5}],materials:[{kind:'link',url:'https://a.test'}]}});assert.deepEqual(single.materials,[{text:'',blocks:[{kind:'link',url:'https://a.test'}]}],'a material saved before pages is one page');
@@ -1348,7 +1348,7 @@ test('images are evidence blocks that show themselves, and the 자료 tab gather
 });
 
 
-test('selected-node sections group records with their author, and materials lead to their exact map node for any member',async()=>{
+test('legacy selected-node sections keep records, authors and related materials for any member',async()=>{
  const d=formDraft();Object.assign(d.fields,{problem:'문제',importance:'피해',solution:'방법',effect:'효과'});d.materials=[{text:'사진 설명',blocks:[{kind:'image',file:{path:'projects/project/files/owner/photo.png',name:'photo.png',size:2048,type:'image/png'}}]}];d.stage='ready';const s=formSubmission(d),candidate={id:'b',uid:'owner',revision:1,content:s.answer,preparation:s.preparation};
  const meeting={id:'meeting',phase:'completed',question:'질문',revision:1,requirements:{items:formPreparationItems()},candidates:[candidate],decisions:{'purpose:b':{status:'accepted',reason:'채택 이유'}},notes:{}},opening={schema:'purpose-v1',answers:[],history:[meeting],sharedMappings:[{...candidate,meetingId:meeting.id,decision:meeting.decisions['purpose:b']}]};
  const graph=openingGraph(opening,'problem-solving'),evidence=graph.nodes.find(n=>n.material),problem=graph.nodes.find(n=>n.content==='문제');
@@ -1356,8 +1356,8 @@ test('selected-node sections group records with their author, and materials lead
  for(const uid of ['owner','member']){
   const f=await projectFixture(opening,uid);await f.click('idea-view','materials');
   assert.match(f.app.innerHTML,/library-detail/,'a selected source shows its content and exact uses');
-  assert.match(f.app.innerHTML,new RegExp(`data-locate="${evidence.id}"`));
-  await f.click('node-locate',undefined,evidence.id);
+  assert.match(f.app.innerHTML,new RegExp(`data-locate="${problem.id}"`));
+  await f.click('project-tab','ideas');await f.click('graph-node',undefined,evidence.id);
   assert.match(f.app.innerHTML,new RegExp(`data-cloud-node="${evidence.id}"[^>]*aria-pressed="true"`));
   const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector node-inspector'));
   assert.match(panel,/<h4>내용<\/h4>[\s\S]*사진 설명/,'the inspector keeps the full source beside the compact card');assert.match(panel,/<h4>관련 자료<\/h4>[\s\S]*class="node-links is-open"[\s\S]*class="inspector-section inspector-source"><h4>출처<\/h4>[\s\S]*작성자[\s\S]*data-workspace-action="node-record"/);
@@ -1959,7 +1959,7 @@ test('자료실 has its own shelves for meeting records and what AI sent back, r
  const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
  const html=f.app.innerHTML;assert.match(html,/aria-selected="false"[^>]*data-source-section="work"[^]*?AI가 올린 것<\/span><small>1<\/small>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
  await f.dataClick({sourceSection:'work'});assert.match(f.app.innerHTML,/음성 주문 구현/);
- await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="raw-body">Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="/,'raw material has no edit');assert.doesNotMatch(after,/AI 작업에서 보기/);
+ await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="markdown-body library-minutes"><p>Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="|data-source-field=/,'raw material has no edit');assert.doesNotMatch(after,/AI 작업에서 보기/);
 });
 test('editing the preparation scope keeps a single save as the main button',async()=>{
  const items=formPreparationItems(null,FORM_TOPOLOGY),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],sharedMappings:[],mappings:[]};
@@ -2192,6 +2192,13 @@ test('a record\'s original hands its organizing to my AI and shows why a stopped
  assert.doesNotMatch(e.app.innerHTML,/data-id="work"/,'no 올라온 작업 tab before any work, runner or not');
 });
 
+test('material links reveal the supported judgment in its editable context view',async()=>{
+ const opening={schema:'purpose-v1',answers:[],map:{nodes:{'added:p':{role:'problem',content:'주문 대기',from:[],to:[],by:'owner'},'added:e':{role:'evidence',content:'설문',material:{text:'설문 결과',blocks:[]},from:[],to:['added:p'],by:'owner'},'added:t':{role:'technology',content:'OCR',from:[],to:[],by:'owner'}}}};
+ const f=await projectFixture(opening,'member',{defaultMap:true,projectType:'problem-solving'});
+ await f.click('node-locate',undefined,'added:e');assert.match(f.app.innerHTML,/data-judgment-row="added:p"/);assert.match(f.app.innerHTML,/data-inline-judgment="added:p"/);assert.doesNotMatch(f.app.innerHTML,/cloud-map-inspector/);
+ await f.click('node-locate',undefined,'added:t');assert.match(f.app.innerHTML,/구현 맥락/);assert.match(f.app.innerHTML,/data-inline-judgment="added:t"/);
+ assert.deepEqual(f.calls,['account','projects.get']);
+});
 test('the idea workspace opens on validity, saves the selected row status and opens the implementation tree',async()=>{
  const id='added:problem',map={revision:2,nodes:{[id]:{role:'problem',content:'주문 대기 시간이 길다',from:[],to:[],by:'owner'}}};
  const f=await projectFixture({schema:'purpose-v1',answers:[],map,work:{records:[{id:'w',summary:'PR 자료',artifacts:[{url:'https://github.com/team/app/issues/21'}],items:[]}]}},'owner',{defaultMap:true,projectType:'problem-solving',call:(action,input)=>action==='map.judgment'?{map:{...map,revision:3,judgments:{[id]:{status:input.status}}}}:undefined});

@@ -1,6 +1,6 @@
 import {translationBatches,alreadyIn} from './content-translation.mjs';
 export {alreadyIn};
-import {EditorState,EditorView,TextSelection,Decoration,DecorationSet,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark} from './editor-kit.mjs';
+import {EditorState,EditorView,TextSelection,Decoration,DecorationSet,schema,parseDocument,serializeDocument,writerPlugins,blockAt,selectBlock,changeBlock,addBlock,appendBlock,moveBlock,removeBlock,toggleMark,isInTable,tableCommands} from './editor-kit.mjs';
 
 // Teammate translation inside writers (D207): the saved text is always the original. Each paragraph shows its translation;
 // the one being edited shows the original with its translation underneath for reference. Edits are never translated back.
@@ -13,7 +13,7 @@ function requestTranslations(){clearTimeout(translateTimer);translateTimer=setTi
  for(const batch of translationBatches(texts)){try{const result=await translator.translate({projectId:c.projectId,language:c.language,texts:batch});if(!Array.isArray(result?.texts)||result.texts.length!==batch.length)return;batch.forEach((t,i)=>translated.set(translationKey(c,t),result.texts[i]));while(translated.size>600)translated.delete(translated.keys().next().value);}catch{return;}}
  for(const refresh of live)refresh();},250);}
 export function focusWriting(area,from,to=from){if(area?.documentWriter)area.documentWriter.focus(from,to);else{area?.focus();if(Number.isInteger(from))area?.setSelectionRange?.(from,to);}}
-const kinds=[['text','일반 글','T'],['heading1','제목 1','H1'],['heading2','제목 2','H2'],['heading3','제목 3','H3'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞']];
+const kinds=[['text','일반 글','T'],['heading1','제목 1','H1'],['heading2','제목 2','H2'],['heading3','제목 3','H3'],['bullet','글머리표 목록','•'],['number','번호 목록','1.'],['quote','인용문','❞'],['table','표','▦']];
 export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[data-preparation-field]'}){
  const writers=[];
  for(const area of root.querySelectorAll(selector)){
@@ -23,6 +23,8 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   handles.innerHTML=`<button type="button" data-writing-add aria-label="${t('문단 추가')}" title="${t('문단 추가')}">${icon('plus')||'+'}</button><button type="button" data-writing-handle aria-label="${t('문단 메뉴')}" title="${t('드래그해서 순서 바꾸기')}">${icon('grip')||'⠿'}</button>`;
   bubble.innerHTML=`<button type="button" data-writing-mark="strong" aria-label="${t('굵게')}" title="${t('굵게')}"><b>B</b></button><button type="button" data-writing-mark="em" aria-label="${t('기울임')}" title="${t('기울임')}"><i>I</i></button>`;
   let view,timer,selected=0,mode='',slash=null,drag=null,suppressGrip=false,validState,disposed=false;const editable=()=>!area.disabled&&!area.readOnly;
+  const tableTools=doc.createElement('div');tableTools.className='writing-table-tools';tableTools.hidden=true;tableTools.innerHTML=[['row','행 추가'],['column','열 추가'],['remove-row','행 삭제'],['remove-column','열 삭제'],['remove','표 삭제']].map(([id,label])=>`<button type="button" data-table-command="${id}">${t(label)}</button>`).join('');box.append(tableTools);
+  tableTools.addEventListener('mousedown',e=>e.preventDefault());
   function save(){const value=serializeDocument(view.state.doc);if(value===area.value)return;area.value=value;area.dispatchEvent(new Event('input',{bubbles:true}));}
   // What a block is now, in the menu's terms, so 바꾸기 marks the current one.
   function kindOf(index){const node=view.state.doc.maybeChild(index);if(!node)return '';if(node.type===schema.nodes.heading)return 'heading'+Math.min(3,node.attrs.level);return {bullet_list:'bullet',ordered_list:'number',blockquote:'quote',paragraph:'text'}[node.type.name]||'';}
@@ -33,6 +35,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   function place(){if(menu.hidden)return;const h=handles.getBoundingClientRect(),vh=doc.defaultView.innerHeight,below=vh-h.bottom-12,above=h.top-12,up=below<240&&above>below;menu.style.left=h.left+34+'px';menu.style.maxHeight=Math.max(120,Math.min(330,up?above:below))+'px';menu.style.top=up?'':h.bottom+4+'px';menu.style.bottom=up?vh-h.top+4+'px':'';}
   function show(modeName){if(!editable())return;mode=modeName;renderMenu();menu.hidden=false;bubble.hidden=true;place();}
   function update(){
+   tableTools.hidden=!editable()||!isInTable(view.state)||!view.hasFocus();
    if(disposed)return;view.dom.dataset.empty=String(view.state.doc.childCount===1&&view.state.doc.firstChild.type.name==='paragraph'&&!view.state.doc.textContent);locate(blockAt(view.state).index);
    const selection=view.state.selection;bubble.hidden=!editable()||selection.empty||!view.hasFocus()||!!mode;
    if(!bubble.hidden){const a=box.getBoundingClientRect(),b=view.coordsAtPos(selection.from);bubble.style.top=Math.max(0,b.top-a.top-38)+'px';bubble.style.left=Math.min(Math.max(8,b.left-a.left),box.clientWidth-90)+'px';}
@@ -46,7 +49,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   // Pasted plain text that reads as Markdown (headings, lists, quotes, bold, code fences) becomes those blocks, as when it is typed.
   // Rich HTML from another page keeps the browser's own paste.
   const pasteMarkdown=(v,event)=>{const data=event.clipboardData;if(!data||data.types.includes('text/html')||!editable())return false;const text=data.getData('text/plain');
-   if(!/(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*\n]+\*\*/.test(text))return false;
+   if(!/(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\|)|\*\*[^*\n]+\*\*/.test(text))return false;
    const doc=parseDocument(text);v.dispatch(v.state.tr.replaceSelection(doc.slice(0,doc.content.size)).scrollIntoView());return true;};
   view=new EditorView(host,{handlePaste:pasteMarkdown,state:EditorState.create({doc:parseDocument(area.value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'),t('제목'))}),editable,attributes:{role:'textbox','aria-multiline':'true','aria-readonly':String(!editable()),'aria-label':area.getAttribute('aria-label')||[...(area.labels||[])].map(label=>label.textContent.trim()).join(' ')||t('내용'),'aria-describedby':area.getAttribute('aria-describedby')||'','data-placeholder':area.placeholder||t('생각을 적어 주세요.'),...Object.fromEntries([...area.attributes].filter(a=>a.name.startsWith('data-')).map(a=>[a.name,a.value])),'data-index':area.dataset.index||'0'},dispatchTransaction:dispatch,handleKeyDown(_view,e){
    if(menu.hidden||view.composing)return false;
@@ -56,7 +59,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   }});validState=view.state;
   const api={dom:view.dom,selection:()=>view.state.selection,composing:()=>view.composing,setText(value){if(disposed||value===area.value)return;const selected=view.state.selection;area.value=value;const state=EditorState.create({doc:parseDocument(value),plugins:writerPlugins(t('글을 쓰거나 /로 블록을 골라요.'),t('제목'))});view.updateState(state.apply(state.tr.setSelection(TextSelection.between(state.doc.resolve(Math.min(selected.from,state.doc.content.size)),state.doc.resolve(Math.min(selected.to,state.doc.content.size))))));validState=view.state;close();update();},// A caret given as a plain-text offset (as read from the rendered node) lands at the same character.
   focusText(offset){if(disposed)return;let count=0,first=true,at=null;view.state.doc.descendants((n,pos)=>{if(at!==null)return false;if(n.isTextblock){if(!first)count++;first=false;}else if(n.isText){if(count+n.text.length>=offset){at=pos+(offset-count);return false;}count+=n.text.length;}});api.focus(at??view.state.doc.content.size);},focus(from,to=from){if(disposed)return;if(Number.isInteger(from)){const size=view.state.doc.content.size;view.dispatch(view.state.tr.setSelection(TextSelection.between(view.state.doc.resolve(Math.max(0,Math.min(size,from))),view.state.doc.resolve(Math.max(0,Math.min(size,to))))));}view.focus();},dispose(){disposed=true;live.delete(retranslate);clearTimeout(timer);attributeChanges.disconnect();shell?.removeEventListener('mousedown',below);doc.removeEventListener('pointerdown',outside);doc.defaultView.removeEventListener('scroll',place,true);doc.defaultView.removeEventListener('resize',place);view.destroy();delete area.documentWriter;}};
-  area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);
+  area.documentWriter=api;view.dom.documentWriter=api;writers.push(api);view.dom.addEventListener('focusout',()=>queueMicrotask(()=>{if(!disposed)update();}));
   const shown=new Map(),visible=new Map();
   function translationDecorations(state){
    // The paragraph holding the selection head stays open in its original, also while selecting inside it; a selection that
@@ -99,6 +102,7 @@ export function mountDocumentWriters(root,{t,esc,icon=()=>'',selector='textarea[
   box.addEventListener('pointerdown',e=>{if(e.target.closest('.writing-handles,.writing-bubble,.writing-menu'))e.preventDefault();});
   box.addEventListener('click',e=>{
    if(!editable())return;
+   const table=e.target.closest('[data-table-command]');if(table){tableCommands[table.dataset.tableCommand]?.(view.state,tr=>view.dispatch(tr));view.focus();update();return;}
    if(e.target.closest('[data-writing-add]')){show('add');return;}
    if(e.target.closest('[data-writing-handle]')){if(suppressGrip){suppressGrip=false;return;}if(blockAt(view.state).index!==selected)view.dispatch(view.state.tr.setSelection(selectBlock(view.state,selected)));show('turn');return;}
    const kind=e.target.closest('[data-writing-kind]')?.dataset.writingKind;
