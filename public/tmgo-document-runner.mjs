@@ -608,7 +608,7 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
     const response=await fetcher(origin+'/mcp',{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',authorization:'Bearer '+await token(force),...(pin?{'x-tmgo-project':pin}:project?{'x-tmgo-project':project,'x-tmgo-client':'chat'}:{'x-tmgo-client':'chat'})},body:JSON.stringify(message),signal:AbortSignal.timeout(120000)});
     if(response.status===401&&!force)return send(message,true,project);
     const text=await response.text();
-    if(!response.ok&&!text.trim().startsWith('{'))throw Error(`팀플 서버 응답 ${response.status}`);
+    if(!response.ok&&!text.trim().startsWith('{'))throw Error(`서비스 응답 ${response.status}`);
     return text.trim()?JSON.parse(text):null;
   };
   const root=gitRoot(cwd),copy=root.then(r=>r&&join(r,'.tmgo','context'));let seen=null,lastSync=0,syncing=null,n=0;
