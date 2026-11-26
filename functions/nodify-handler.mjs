@@ -9,7 +9,7 @@ import {extract,relate,mapProposals,clusterAnchors,KINDS,MAX_TEXT,TYPES,textHash
 import {meetmapEngine,MEETMAP_MODEL} from './meetmap.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {NODE_TYPES} from './project-types.mjs';
-import {anonymize,restoreText,cleanNames} from './anonymize.mjs';
+import {restoreText} from './anonymize.mjs';
 import {queueJob,runnerConnection,execution} from './ai-jobs.mjs';
 import {jobView} from './mcp-work.mjs';
 
@@ -64,13 +64,10 @@ export async function handleNodify(request,db,deps){
   if(input.runId!==undefined&&(typeof input.runId!=='string'||!/^[a-f\d]{24}$/.test(input.runId)))fail('invalid-argument','기록을 확인해 주세요.');
   const exec=own?execution(input,route):{};
   const runId=input.runId||newRunId(),runRef=runs.doc(runId),model=own?route.runner:engineName==='qwen'?'Qwen3.5-4B + LoRA':engineName==='meetmap'?MEETMAP_MODEL:V8D_MODEL;
-  // Personal details are masked before any model reads the record (anonymize.mjs): members' names, names the small detector
-  // finds, links, e-mail addresses, phone numbers. The run keeps the masked text and the map; the browser and meetings.finish
-  // put the originals back. A detector failure leaves names to the members' list and the rules.
-  const members=(await db.getAll(...project.memberIds.map(m=>db.doc(`tmgo_profiles/${m}`)))).map(d=>d.data()?.name).filter(Boolean);
-  let found=[];try{found=cleanNames(await deps.detectNames(original));}catch(err){console.warn('nodify name detector failed',err?.message);}
-  const masked=anonymize(original,{names:[...members,...found]}),text=masked.text;
-  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original),anonymized:masked.map,anonymizedForms:masked.forms};
+  // The record goes to the models as written (2026-11-26, user: "익명화하는 부분은 그냥 빼자 서비스에서도 빼고"). Runs saved
+  // before then were masked and keep their map (anonymized); the browser and meetings.finish still put those originals back.
+  const text=original;
+  const base={by:uid,at:Date.now(),kind,engine:engineName,model,title,text,textHash:textHash(original)};
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   if(own){
     await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);queueJob(tx,ref,p,{uid,kind:'record',title:title||'회의록 정리',runId,recipient:route.id,runner:route.runner,...exec});});
@@ -136,7 +133,6 @@ export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,
   meetmap:async()=>projectId?meetmapEngine({projectId,token:await accessToken()}):null,
   v8d:async()=>projectId?v8dEngine({projectId,token:await accessToken()}):null,
-  detectNames:async text=>(await import('./pii-detector.mjs')).detectNames(text),
   v8dGroup:async()=>projectId?v8dGrouper({projectId,token:await accessToken()}):null,
   solutions:async()=>projectId?gemini({projectId,token:await accessToken()},SOLUTION_PROMPT,SOLUTION_SCHEMA,8192):null,
 });

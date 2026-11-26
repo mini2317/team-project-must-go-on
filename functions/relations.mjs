@@ -4,17 +4,16 @@
 // Qwen3-Embedding. A pair whose questions are close (≥ 0.9) is about the same thing; then close texts (≥ 0.7) are + and
 // the rest −; otherwise 0, which is not returned. Thresholds from the 11/17 experiment's same-slot pairs (515, user and
 // Claude labels): + precision 0.56, − 0.60, 0 0.95. A system judgment for the screen; nothing on the map changes.
-// Only the cache (tmgo_projects/{id}/mapEmbeddings, server-only) is written. Texts are masked (anonymize.mjs) before any model reads them.
+// Only the cache (tmgo_projects/{id}/mapEmbeddings, server-only) is written. Card texts go to the models as written (2026-11-26, user: "익명화하는 부분은 그냥 빼자").
 import {HttpsError} from 'firebase-functions/v2/https';
 import {createHash} from 'node:crypto';
 import {joined,projectId as checkedId,projectGraph} from './workspace-common.mjs';
 import {owners,SLOTS,PROJECT} from './project-schema.mjs';
-import {anonymize} from './anonymize.mjs';
 import {gemini} from './nodify-v8d.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 
 // Bumped when the question prompt changes, so cached questions are written again.
-const PROMPT_VERSION='qud-2';
+const PROMPT_VERSION='qud-3';
 export const THRESHOLDS={question:0.9,text:0.7},MAX_PAIRS=400,MAX_NODES=300;
 export const EMBED_URL='https://ekdmsdlfma--nodify-embed-embedder-embed.us-east.modal.run';
 const fail=(code,message)=>{throw new HttpsError(code,message);};
@@ -57,14 +56,13 @@ export async function handleRelations(request,db,deps){
   const stored=new Map((await db.getAll(...used.map(n=>cache.doc(docId(n))))).map((d,i)=>[used[i],d.exists?d.data():null]));
   const cardHash=n=>hash(PROMPT_VERSION+'|'+byId.get(n).content),stale=used.filter(n=>stored.get(n)?.hash!==cardHash(n));
   if(stale.length){
-    const names=(await db.getAll(...project.memberIds.map(m=>db.doc(`tmgo_profiles/${m}`)))).map(d=>d.data()?.name).filter(Boolean);
-    const masked=new Map(used.map(n=>[n,anonymize(byId.get(n).content,{names}).text.slice(0,2000)]));
+    const texts=new Map(used.map(n=>[n,byId.get(n).content.slice(0,2000)]));
     // Questions are written for every judged card at once, so cards about the same thing get the same wording.
-    let answer;try{const own=owners({nodes:cards,edges:projectGraph(project).edges}),solutionOf=n=>{const s=own.get(n);return role(byId.get(n))==='solution'||!s?'':masked.get(s)||anonymize(byId.get(s)?.content||'',{names}).text.slice(0,2000);};
-    answer=await deps.questions('Items:\n'+JSON.stringify(used.map(n=>({id:n,kind:NODE_TYPES.nodes[role(byId.get(n))]?.label||role(byId.get(n)),solution:solutionOf(n),text:masked.get(n)}))));}catch(err){console.warn('relations questions failed',err?.message);fail('unavailable','관계를 따지지 못했어요. 다시 시도해 주세요.');}
+    let answer;try{const own=owners({nodes:cards,edges:projectGraph(project).edges}),solutionOf=n=>{const s=own.get(n);return role(byId.get(n))==='solution'||!s?'':texts.get(s)||(byId.get(s)?.content||'').slice(0,2000);};
+    answer=await deps.questions('Items:\n'+JSON.stringify(used.map(n=>({id:n,kind:NODE_TYPES.nodes[role(byId.get(n))]?.label||role(byId.get(n)),solution:solutionOf(n),text:texts.get(n)}))));}catch(err){console.warn('relations questions failed',err?.message);fail('unavailable','관계를 따지지 못했어요. 다시 시도해 주세요.');}
     const q=new Map((answer?.questions||[]).filter(x=>used.includes(x.id)&&typeof x.q==='string'&&x.q.trim()).map(x=>[x.id,x.q.trim().slice(0,300)]));
     const todo=used.filter(n=>q.has(n));
-    let vectors;try{vectors=await deps.embed({texts:todo.map(n=>masked.get(n)),questions:todo.map(n=>q.get(n))});}catch(err){console.warn('relations embed failed',err?.message);fail('unavailable','관계를 따지지 못했어요. 다시 시도해 주세요.');}
+    let vectors;try{vectors=await deps.embed({texts:todo.map(n=>texts.get(n)),questions:todo.map(n=>q.get(n))});}catch(err){console.warn('relations embed failed',err?.message);fail('unavailable','관계를 따지지 못했어요. 다시 시도해 주세요.');}
     const batch=db.batch();
     todo.forEach((n,i)=>{const v={nodeId:n,hash:cardHash(n),question:q.get(n),t:vectors.texts[i],q:vectors.questions[i],at:Date.now()};stored.set(n,v);batch.set(cache.doc(docId(n)),v);});
     await batch.commit();
