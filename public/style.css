@@ -3747,6 +3747,7 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .deck-versions time{color:var(--muted);font-size:12px}
 .deck-version-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}.deck-version-actions .icon{width:15px;height:15px}
 .deck-versions li>.ai-job-slot{flex-basis:100%}
+.ai-job .delegate-chat p{margin:4px 0 8px;font-size:13px;line-height:1.55;color:#485872}
 .deck-context .deck-script-body section+section{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .deck-context .deck-script-body h3{margin:0 0 8px;font-size:14px}
 @media(max-width:640px){.deck-head{grid-template-columns:auto minmax(0,1fr)}.deck-head .deck-actions{grid-column:1/-1;flex-wrap:wrap}}
