@@ -788,9 +788,13 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   let nextCheck=0;const copied=new Set();
   let listening=false,wake=null;
   // A local trial server (http://127.0.0.1) has no Realtime Database to listen to.
-  const opened=new Set();
-  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else wake?.();},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
-  do{
+  // The listener ends with the loop: a runner whose loop stopped must not look on (2026-11-26: a dropped network ended the loop at
+  // 15:40, the listener kept the process alive, and it took no job and no update until someone looked).
+  const opened=new Set(),quit=new AbortController(),listenFor=signal?AbortSignal.any([signal,quit.signal]):quit.signal;
+  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else wake?.();},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
+  let failed='';
+  try{do{
+    try{
     if(waiting)waiting=!await bind();
     const bound=repos();
     for(const [project,path] of Object.entries(bound))if(!copied.has(project+path)){copied.add(project+path);
@@ -831,12 +835,18 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         }finally{clearInterval(beat);}
       }
     }
+    failed='';
+    }catch(error){
+      // A dropped network or a service error ends this round, not the runner: it looks again after the usual wait.
+      if(once)throw error;
+      if(error.message!==failed)console.error(`팀플에 연결하지 못해 잠시 뒤 다시 확인해요: ${error.message}`);failed=error.message;
+    }
     if(self&&!once&&!signal?.aborted&&Date.now()>=nextCheck){nextCheck=Date.now()+UPDATE_EVERY;if(await replaceRunner(origin,self)){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}}
     if(!once&&!signal?.aborted)await new Promise(resolve=>{
       const done=()=>{clearTimeout(timer);wake=null;signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,listening?CHECK_EVERY:interval);
       wake=done;signal?.addEventListener('abort',done,{once:true});
     });
-  }while(!once&&!signal?.aborted);
+  }while(!once&&!signal?.aborted);}finally{quit.abort();}
 }
 
 // Background (--background): the setup prompt starts the runner once and it keeps running after the AI chat ends; its log is
@@ -848,7 +858,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 7 (2026-11-26): a report is made in a conversation the person opens (chat.md, --submit).
 // 8 (2026-11-26): the service tells it about a new job (listenSignals) and a chat's calls stay on the repository's project.
 // 9 (2026-11-26): opens a report conversation in the Claude app when the person presses 'Claude 앱에서 열기' (openChatApp).
-export const RUNNER_VERSION='9';
+// 10 (2026-11-26): a failed round (a dropped network) no longer ends the loop, and the listener stops with the loop.
+export const RUNNER_VERSION='10';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}

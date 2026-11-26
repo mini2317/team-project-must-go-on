@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'9'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'10'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -994,6 +994,20 @@ test('Claude 앱에서 열기: the requester asks, the runner opens its own fold
  const ui={t:x=>x,esc:String,icon:()=>''};
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}"/);
  assert.doesNotMatch(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/open-chat-app/,'the Claude app opens only Claude');
+});
+
+test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
+ const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-drop-')),stop=new AbortController();let lists=0;
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;
+  if(name==='list_deck_requests'&&++lists===1)return req.socket.destroy();
+  if(name==='list_deck_requests'&&lists>=3)stop.abort();
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:name==='list_deck_requests'?'[]':'null'}]}}));});});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const errors=[],prior=console.error;console.error=m=>errors.push(String(m));
+ try{await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,interval:5,signal:stop.signal});}
+ finally{console.error=prior;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
+ assert.ok(lists>=3,'it looked again after the failed round');assert.equal(errors.filter(m=>/팀플에 연결하지 못해/.test(m)).length,1);
 });
 
 test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
