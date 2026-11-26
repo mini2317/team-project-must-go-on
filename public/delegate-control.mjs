@@ -55,7 +55,7 @@ const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceive
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='10';
+export const RUNNER_CURRENT='11';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -67,7 +67,9 @@ export function runnerCommand(provider){
 export function offReason(job,t,now=Date.now()){
   if(!job||job.running||job.failure)return '';
   const r=jobReceiver(job),ai=receiverName(r)||t('내 AI');
-  if(r&&receiverOn(r,now))return job.kind==='setup'&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai}):'';
+  // 이어서 작업 needs runner 11 (functions/mcp-work.mjs deckRequests continues); an older one updates itself within 15 minutes.
+  if(r&&receiverOn(r,now))return job.kind==='setup'&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai})
+    :String(job.target||'').startsWith('result:')&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai}):'';
   return r?.lastUsedAt?t('{ai} 연결이 꺼져 있어서 가져가지 못했어요. 마지막 신호는 {when}이에요.',{ai,when:since(r.lastUsedAt,now)}):t('{ai} 연결이 아직 한 번도 켜지지 않아서 가져가지 못했어요.',{ai});
 }
 // Under the reason: the command that brings that connection up to date and turns it on, to copy. The job stays queued and is taken
@@ -122,7 +124,7 @@ export function chatButton(job,{t,esc,icon}){
   const command=chatCommand(job);
   // Claude: the runner opens the conversation in the Claude app on its computer (decks.openChat); the command stays for a terminal.
   const app=(job.chatWith||{provider:job.provider}).provider==='claude';
-  return command?`<div class="delegate-chat"><p>${t(app?'내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.')}</p>${app?`<button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${icon('claude')}${t('Claude 앱에서 열기')}</button>`:''}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${app?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
+  return command?`<div class="delegate-chat"><p>${t(app?'내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.':job.kind==='ppt'?'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.')}</p>${app?`<button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${icon('claude')}${t('Claude 앱에서 열기')}</button>`:''}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${app?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
 }
 export function resumeButton(session,{t,esc,icon}){
   const command=resumeCommand(session);

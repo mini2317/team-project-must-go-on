@@ -3181,5 +3181,17 @@
   "명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.": "Paste the command into a terminal to work on the report with your AI. When it is ready, ask the AI to upload it.",
   "내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.": "Your AI connection opens the conversation in the Claude app on the computer where it is on. To use a terminal, paste the command. When it is done, ask the AI to upload it.",
   "Claude 앱에서 열기": "Open in Claude app",
-  "내 AI 연결에 알렸어요. Claude 앱이 열리면 보내기를 누르세요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.": "Your AI connection has been told. When the Claude app opens, press send. If it does not open, paste the command below into a terminal."
+  "내 AI 연결에 알렸어요. Claude 앱이 열리면 보내기를 누르세요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.": "Your AI connection has been told. When the Claude app opens, press send. If it does not open, paste the command below into a terminal.",
+  "버전 {n}": "Version {n}",
+  "이전 버전 {n}개": "{n} earlier versions",
+  "버전 {n}에서 이어서": "Continued from version {n}",
+  "작업 맥락": "Working context",
+  "이 버전에서 이어서 작업": "Continue from this version",
+  "이어서 작업": "Continue working",
+  "{name} 작업 맥락": "{name}: working context",
+  "받은 요청": "Request received",
+  "이 결과물에는 바뀐 것과 계획 기록이 없어요. 받은 요청만 있어요.": "This result has no record of changes or plan, only the request it was made from.",
+  "작업 맥락을 불러오지 못했어요.": "Could not load the working context.",
+  "명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.": "Paste the command in a terminal to revise the presentation with your AI. When it is done, ask the AI to upload it.",
+  "{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.": "Your {ai} connection is too old to take a continued result. Run the command below once to update it; after that it updates itself."
 }

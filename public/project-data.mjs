@@ -12,7 +12,7 @@ import {mountScheduleImport} from './schedule-import.mjs';
 import {pickNotionPage} from './notion.mjs';
 import {mountImageEditor} from './image-editor.mjs';
 
-export function mountProjectData(root,{decks={},deckBrief,deckFiles,saveBrief,readTemplate,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,loadDecks,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,attachSource,sessionFor=()=>null,outlineMode,rememberOutlineMode,members=[],materialSection,resultsOnly=false,rememberMaterialSection=()=>{},projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],raw=[],select=null,graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
+export function mountProjectData(root,{resultSlot=null,decks={},deckBrief,deckFiles,saveBrief,readTemplate,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,loadDecks,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,attachSource,sessionFor=()=>null,outlineMode,rememberOutlineMode,members=[],materialSection,resultsOnly=false,rememberMaterialSection=()=>{},projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],raw=[],select=null,graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
  if(kind==='outline')return mountSlideComposer(root,{decks,deckBrief,deckFiles,saveBrief,readTemplate,upload,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,aiCanSend,deckPending,reportPending,deckSeen,reportSeen,requestDeck,sessionFor,outlineMode,rememberOutlineMode,members,value,cached,graph,sources,questions,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
  const initial=v=>kind==='board'?{revision:v?.revision||0,...scheduleOf(v)}:v||{revision:0,sections:[]};
  let draft=structuredClone(cached||initial(value)),dirty=kind==='materials'?false:!!cached,busy=false,error='',editing=null,selectedSource=select||sources[0]?.id,query='',filter='all',section=materialSection||(select?.startsWith('raw:meeting:')?'meeting':select?.startsWith('raw:work:')?'work':'team'),scheduleEditor=null,disposed=false;
@@ -48,7 +48,7 @@ export function mountProjectData(root,{decks={},deckBrief,deckFiles,saveBrief,re
     root.innerHTML=`<section class="source-library${resultsOnly?' results-page':''}"><header class="data-page-heading"><h2>${t(resultsOnly?'결과물':'자료실')}</h2>${resultsOnly?`<p>${t('팀원 AI가 만든 발표 자료와 보고서예요.')}</p>`:''}</header>${resultsOnly?'':tabs}
      <section id="source-panel" role="tabpanel" aria-labelledby="source-panel-results" class="deck-list library-results">
       <p class="workspace-status" data-deck-canva-status role="status" hidden></p>
-      ${deckResultCards(items,{members,t,esc,icon})}
+      ${deckResultCards(items,{members,t,esc,icon,slot:resultSlot})}
       ${archive.error?`<p role="alert">${esc(archive.error)}</p><button type="button" data-result-retry>${t('다시 시도')}</button>`:''}
       ${archive.loading?`<p role="status">${t('결과물을 불러오는 중…')}</p>`:''}
       ${archive.loaded&&!Object.keys(items).length?`<p class="library-detail-empty">${t('아직 받은 결과물이 없어요.')}</p>`:''}

@@ -327,28 +327,32 @@ export function mergeGuide(before,guide){
   return previous?Number(previous[1])<Number(next[1])?before.replace(marker,next[0]):before:before+(before&&!before.endsWith('\n')?'\n':'')+guide;
 }
 
-async function writeDocument(origin,provider,request,context,run,call,signal,live){
+export async function writeDocument(origin,provider,request,context,run,call,signal,live){
   const format=request.brief?.format||(request.kind==='report'?'docx':'pptx');
   if(!Object.hasOwn(fileTypes,format))throw Error('지원하는 파일 형식을 확인해 주세요.');
   const dir=await workDir(request.id,{run}),out='result.'+format;await mkdir(dir,{mode:0o700});live.dir=dir;
-    const files=[];
+    // 이어서 작업 (functions/decks.mjs BUNDLE_FILES): the version it continues comes as the draft to edit, with its plan and its
+    // record of changes; the request that version was made from gives the outline. The rest are the brief's attachments.
+    const files=[],previous=request.previous||null;let before={};
     for(const [i,file] of (request.files||[]).entries()){
       const url=new URL(file.url),ext=String(file.name).match(/\.[a-z0-9]{1,6}$/i)?.[0]||'';
       if(url.origin!==origin||!/^\/mcp\/file\/[a-f\d]{48}$/.test(url.pathname))throw Error('첨부 위치를 확인해 주세요.');
       const response=await fetch(url,{redirect:'error',signal});
       if(!response.ok)throw Error('요청에 첨부된 원본을 읽지 못했어요.');
       const data=await response.arrayBuffer();
-      if(data.byteLength>10*1024*1024)throw Error('첨부 파일이 너무 커요.');
-      const name=`attachment-${i+1}${ext}`;await writeFile(join(dir,name),Buffer.from(data));
-      files.push({name,role:file.role});
+      if(data.byteLength>20*1024*1024)throw Error('첨부 파일이 너무 커요.');
+      if(previous&&file.role==='request'){try{before=JSON.parse(Buffer.from(data).toString('utf8'))||{};}catch{}continue;}
+      const kept=previous&&{previous:'draft.'+format,plan:'plan.md',changes:'changes.md'}[file.role];
+      const name=kept||`attachment-${i+1}${ext}`;await writeFile(join(dir,name),Buffer.from(data));
+      if(!kept)files.push({name,role:file.role});
     }
-    const input={title:request.title,kind:request.kind||'ppt',outline:request.outline,brief:request.brief,files,context};
+    const input={title:request.title,kind:request.kind||'ppt',outline:previous?String(before.outline||''):request.outline,brief:request.brief,files,context,...(previous?{previous:{version:previous.version,title:previous.title}}:{})};
     await writeFile(join(dir,'request.json'),JSON.stringify(input,null,2));
     const placed=await placeSkills(dir,request.skills,{signal});
     const environment=await prepareDocumentRuntime(dir,(request.skills||[]).filter(s=>s.id===format),{signal});
     // 대화하며 만들기 (functions/mcp-work.mjs CHAT_HOLD): a report is written with the person, not handed over. The folder gets the
     // instructions (chat.md) and what --submit needs (JOB_FILE); the runner stops here and the service shows the command to open it.
-    if(request.kind==='report'){
+    if(request.kind==='report'||previous){
       await writeFile(join(dir,'chat.md'),[chatPrompt(request,format,out,provider),skillsPrompt(placed)].filter(Boolean).join('\n\n'));
       await writeFile(join(dir,JOB_FILE),JSON.stringify({request:request.id,run,project:request.project||null,format,kind:request.kind,title:request.title,named:!!request.named,brief:request.brief||null}),{mode:0o600});
       await call('progress_deck_request',{request:request.id,run,stage:'chatting',detail:labels[provider]});
@@ -369,20 +373,36 @@ async function uploadDocument(dir,request,format,out,run,call,signal,provider){
       const data=(await file.readFile()).toString('base64');
       const previewPdf=format==='pptx'?await pdfPreview(dir,out,signal):null;
       await call('progress_deck_request',{request:request.id,run,stage:'uploading'}).catch(()=>{});
-      const {title,script}=await documentExtras(dir,request);
-      await call('submit_deck',{request:request.id,run,title,agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{}),...(script?{script}:{})});
+      const {title,script}=await documentExtras(dir,request),bundle=await workingContext(dir);
+      await call('submit_deck',{request:request.id,run,title,agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{}),...(script?{script}:{}),...(Object.keys(bundle).length?{bundle}:{})});
     }finally{await file.close();}
 }
+// The working context that goes up with the file (functions/decks.mjs BUNDLE_FILES), for a teammate to continue from. Only these
+// three files, each under its size, never the rest of the folder.
+export async function workingContext(dir){
+  const out={};
+  for(const [key,name,max] of [['request','request.json',1024*1024],['plan','plan.md',100*1024],['changes','changes.md',100*1024]]){
+    let file;try{file=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW);}catch{continue;}
+    try{const stat=await file.stat();if(!stat.isFile()||stat.size>max)continue;const text=(await file.readFile('utf8')).trim();if(text)out[key]=text;}
+    finally{await file.close();}
+  }
+  return out;
+}
 const JOB_FILE='.tmgo-job.json';
-// What the AI in a 대화하며 만들기 folder follows: the same making rules, with the person deciding when it is done.
+// What the AI in a 대화하며 만들기 folder follows: the same making rules, with the person deciding when it is done. A conversation
+// that continues a version (request.previous) edits that version's file instead of starting over.
 export function chatPrompt(request,format,out,provider){
-  const draft='draft.'+format;
+  const draft='draft.'+format,v=request.previous?.version;
+  const start=v?`- 이 폴더의 ${draft}는 팀플 결과물 탭의 버전 ${v} 파일입니다. 처음부터 다시 만들지 말고 이 파일을 고칩니다. plan.md가 있으면 1의 계획을 새로 세우지 않고 그 계획을 이어 씁니다.
+- 먼저 plan.md와 changes.md(앞 버전까지 무엇을 왜 바꿨는지)를 읽고, 지금 상태를 사용자에게 두세 줄로 알려 준 뒤 무엇을 바꿀지 물어보세요. request.json의 context는 지금의 팀 결정입니다. 앞 버전 뒤에 달라진 결정이 보이면 함께 알려 주세요.`
+    :`- 먼저 request.json을 읽고 plan.md의 계획(기억할 한 문장, 목차, 절마다 쓸 내용)을 사용자에게 짧게 보여 준 뒤 바꿀 것이 있는지 물어보세요. 답을 받고 ${draft}를 만드세요.`;
   return `${documentPrompt(request,format,out)}
 
 ## 이 문서는 사용자와 대화하며 만듭니다
 위 1~4는 그대로 따르되, 다음을 지킵니다.
-- 먼저 request.json을 읽고 plan.md의 계획(기억할 한 문장, 목차, 절마다 쓸 내용)을 사용자에게 짧게 보여 준 뒤 바꿀 것이 있는지 물어보세요. 답을 받고 ${draft}를 만드세요.
+${start}
 - 초안을 만들거나 고칠 때마다 무엇을 바꿨는지 짧게 말하세요. 사용자가 직접 열어 볼 수 있게 ${draft}와 확인용 PDF의 위치도 알려 주세요.
+- 고칠 때마다 changes.md 맨 아래에 무엇을 바꿨고 왜 바꿨는지(사용자가 한 말) 한 줄씩 적으세요.${v?` 앞 기록은 그대로 두고 그 아래에 \`## 버전 ${v}에서 이어서\` 제목을 달고 적습니다.`:''} plan.md, changes.md, request.json은 결과물과 함께 결과물 탭에 남아 다른 팀원이 이어서 작업할 때 읽습니다. 팀에 남기면 안 되는 내용은 적지 않습니다.
 - 5의 마치기(meta.json, ${out}으로 복사)는 사용자가 "올려 줘"처럼 올리라고 말했을 때만 합니다. 그 전에는 ${out}을 만들지 않습니다.
 - ${out}을 만든 뒤 이 폴더에서 \`node ~/.tmgo/tmgo-runner.mjs ${provider} --submit\`을 실행하세요. 내 AI 연결이 이 폴더의 ${out}을 팀플 자료실에 올립니다. 이 명령은 위의 '작업 폴더 밖 접근 금지'의 예외로 허락된 것입니다. 나온 결과를 사용자에게 그대로 알려 주세요.`;
 }
@@ -799,7 +819,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
     const bound=repos();
     for(const [project,path] of Object.entries(bound))if(!copied.has(project+path)){copied.add(project+path);
       await syncContext(call,project,path).then(changed=>{if(changed.length)console.log(`팀 저장소 ${basename(path)}에 로컬 사본(.tmgo/context)을 받았어요. 이후에는 이 저장소에서 대화를 열 때 바뀐 파일만 받아요.`);},error=>console.error(`로컬 사본을 받지 못했어요: ${error.message}`));}
-    const request=JSON.parse(await call('list_deck_requests',{kinds,fix_projects:Object.keys(bound)}))[0];
+    const request=JSON.parse(await call('list_deck_requests',{kinds,continues:true,fix_projects:Object.keys(bound)}))[0];
     if(request){
       // Every call for the job names its project (the connection follows the person, not one project).
       const pin=request.project||null,jobCall=(name,args)=>call(name,args,pin);
@@ -823,7 +843,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
             const context=await jobCall('get_context');
             if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live);
             else if(request.kind==='fix')await fixIssue(provider,request,context,run,tracked,stop,bound[pin]||repo,live);
-            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live)==='chat')console.log(`보고서를 대화하며 만들 폴더를 준비했어요: ${live.dir}. 팀플의 요청 자리에 나온 명령을 터미널에서 실행하세요.`);
+            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live)==='chat')console.log(`${request.previous?`버전 ${request.previous.version}에서 이어서 작업할`:'보고서를 대화하며 만들'} 폴더를 준비했어요: ${live.dir}. 팀플의 요청 자리에 나온 명령을 터미널에서 실행하세요.`);
             else console.log('문서 한 건을 자료실에 보냈어요.');
           }
         }catch(error){
@@ -859,7 +879,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 8 (2026-11-26): the service tells it about a new job (listenSignals) and a chat's calls stay on the repository's project.
 // 9 (2026-11-26): opens a report conversation in the Claude app when the person presses 'Claude 앱에서 열기' (openChatApp).
 // 10 (2026-11-26): a failed round (a dropped network) no longer ends the loop, and the listener stops with the loop.
-export const RUNNER_VERSION='10';
+// 11 (2026-11-27): continues a result from the 결과물 tab in a conversation, and sends the working context up with the file.
+export const RUNNER_VERSION='11';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}

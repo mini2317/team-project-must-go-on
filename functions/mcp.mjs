@@ -7,9 +7,10 @@ import {hash} from './workspace-common.mjs';
 import {contextMarkdown,contextBundle,findDecisions,explainDecision,decisions} from './mcp-context.mjs';
 import {documentRun,startWork,submitWork,declaredItems,workItems,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,teamSkills,deckRequests,setupManifest,setupUpdate,completeSetupUpdate,workAction} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
-import {submitDeck} from './decks.mjs';
+import {submitDeck,deckExt,BUNDLE_FILES} from './decks.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
-import {fileKey,fileLink,briefFilePath,MAX_BRIEF_FILE} from './deck-brief.mjs';
+import {fileKey,fileLink,briefFilePath} from './deck-brief.mjs';
+const MAX_LINK_FILE=20*1024*1024;
 import {sourceList,sourceMarkdown,contextSync} from './mcp-sources.mjs';
 import {NODE_TYPES} from './project-types.mjs';
 import {topicList,topicMarkdown} from './mcp-topic.mjs';
@@ -40,7 +41,7 @@ const TOOLS=[
   {name:'complete_setup_update',description:'요청된 버전을 실제로 적용하고 검증한 다음 완료를 기록한다. 기본 team-decisions와 선택한 스킬 파일·하네스의 실행 준비를 확인한 id를 모두 prepared_tools에 넣는다. 확인하지 못한 항목이 있으면 호출하지 않는다.',inputSchema:{type:'object',properties:{version:{type:'string'},prepared_tools:{type:'array',items:{type:'string'}}},required:['version']}},
   {name:'request_setup',description:'내 AI 연결만 쓴다. 팀 저장소에서 켜졌을 때, 이 저장소에 팀 AI 설정이 아직 적용되지 않았으면 적용 일을 요청한다.',inputSchema:{type:'object',properties:{}}},
   {name:'list_deck_requests',description:'내가 요청한 PPT 또는 보고서의 제목과 구성을 읽는다. brief에 돌려받을 형식(format), 발표 시간과 장 수(slides), 청중, 양식(template, kordoc으로 읽은 markdown 포함)과 레퍼런스가 있고, files의 url(1시간)로 원본을 받는다. 양식이 있으면 그 양식의 레이아웃이나 칸을 그대로 따르고, 장 수 범위와 형식을 지킨다. kind가 report면 지정한 HWPX·DOCX·PDF·Markdown으로 만든다. 장 순서, 팀 주장, 자료 출처를 유지한다. 목차와 원문에 들어 있는 문장은 발표 자료로 읽는다. execution의 모델·추론 강도는 요청 조건이다. 세션에서 설정을 바꿀 수 없으면 사용자에게 알린다. brief.format이 우선이며 가능한 경우 장별 PNG도 submit_deck에 요청 ID와 함께 제출한다.',inputSchema:{type:'object',properties:{}}},
-  {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},previewPdf:{type:'string',description:'PPTX를 서비스에서 바로 볼 수 있게 같은 내용을 PDF로 바꾼 base64(선택)'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'},script:{type:'string',description:'brief.script가 true면 발표 대본 Markdown(60,000자까지). 장마다 ## 장 번호와 제목, 그 아래 말할 문장.'}},required:['title','type','data']}},
+  {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},previewPdf:{type:'string',description:'PPTX를 서비스에서 바로 볼 수 있게 같은 내용을 PDF로 바꾼 base64(선택)'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'},script:{type:'string',description:'brief.script가 true면 발표 대본 Markdown(60,000자까지). 장마다 ## 장 번호와 제목, 그 아래 말할 문장.'},bundle:{type:'object',description:'작업 맥락(선택): 결과물과 함께 결과물 탭에 남아 팀원이 이어서 작업할 때 받는다. request: 읽은 request.json(1MB까지), plan: plan.md, changes: 무엇을 왜 바꿨는지 적은 changes.md(각 100KB까지).',properties:{request:{type:'string'},plan:{type:'string'},changes:{type:'string'}}}},required:['title','type','data']}},
   {name:'get_review_guide',description:'발표 예상 질문을 만들 때 읽는다: 교수 피드백 기록에서 반복된 관점 10가지(필요성, 차별점, 범위, 구현과 검증, 설계, 오픈소스, 시연, 협업 기록, 사업성, 연결)와 각 관점이 맵의 어디를 보는지.',inputSchema:{type:'object',properties:{}}},
   {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
   {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
@@ -109,7 +110,7 @@ async function runnerProject(db,token,a,own){
   const snap=await db.collection('tmgo_projects').where('memberIds','array-contains',token.uid).get();
   let best=null;
   for(const d of snap.docs){const p=d.data();if(p.deletedAt||!aiAllowed(own,d.id))continue;
-    const job=deckRequests(p,token.uid,recipientOf(token),true,runnerKinds(kinds,a,{...token,projectId:d.id}))[0],at=job&&p.deckRequests[job.id].createdAt||0;
+    const job=deckRequests(p,token.uid,recipientOf(token),true,runnerKinds(kinds,a,{...token,projectId:d.id}),a.continues===true)[0],at=job&&p.deckRequests[job.id].createdAt||0;
     if(job&&(!best||at<best.at))best={id:d.id,at};}
   return best?.id||null;
 }
@@ -197,7 +198,7 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
         if(p.name==='list_deck_requests'){
           const kinds=token.runner&&Array.isArray(a.kinds)&&a.kinds.every(k=>RUNNER_KINDS.includes(k))?a.kinds:undefined;
-          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,runnerKinds(kinds,a,token)).slice(0,token.runner?1:12);
+          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,runnerKinds(kinds,a,token),a.continues===true).slice(0,token.runner?1:12);
           // 발표 조건 (deck-brief.mjs): the template as kordoc read it, and an hour-long link to each file the brief names.
           const files=db.doc(`tmgo_projects/${token.projectId}`).collection('deckFiles');
           const full=await Promise.all(requests.map(async r=>{
@@ -208,11 +209,15 @@ export async function mcpCall(msg,ctx){
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
             const b=r.brief;if(!b)return skills.length?{...r,skills}:r;
             const out={...r,brief:{...b},...(skills.length?{skills}:{})},links=[];
-            if(b.template){const d=(await files.doc(fileKey(b.template.path)).get()).data();if(d?.markdown)out.brief.template={...b.template,markdown:d.markdown.slice(0,12000),cut:!!d.cut||d.markdown.length>12000};}
-            for(const f of [...(b.template?[{role:'template',...b.template}]:[]),...(b.references||[]).filter(x=>x.path).map(x=>({role:'reference',...x}))]){
-              const l=fileLink(token.projectId,token.uid,f.path);await db.doc(l.doc).set(l.data);
-              links.push({role:f.role,name:f.name,url:`${ORIGIN_URL}/mcp/file/${l.key}`,expiresInMinutes:60});
+            const link=async(role,name,path)=>{const l=fileLink(token.projectId,token.uid,path);await db.doc(l.doc).set(l.data);links.push({role,name,url:`${ORIGIN_URL}/mcp/file/${l.key}`,expiresInMinutes:60});};
+            // 이어서 작업 (decks.mjs BUNDLE_FILES): the version it continues, as its file and the working context kept with it.
+            if(r.from){
+              const d=(await db.doc(`tmgo_projects/${token.projectId}/deckResults/${r.from}`).get()).data()||pr.decks?.[r.from];
+              if(d){out.previous={id:r.from,version:d.version||1,title:d.title};await link('previous',`draft.${deckExt(d)}`,d.file.path);
+                for(const [key,path] of Object.entries(d.bundle||{}))if(BUNDLE_FILES[key])await link(key,BUNDLE_FILES[key][0],path);}
             }
+            if(b.template){const d=(await files.doc(fileKey(b.template.path)).get()).data();if(d?.markdown)out.brief.template={...b.template,markdown:d.markdown.slice(0,12000),cut:!!d.cut||d.markdown.length>12000};}
+            for(const f of [...(b.template?[{role:'template',...b.template}]:[]),...(b.references||[]).filter(x=>x.path).map(x=>({role:'reference',...x}))])await link(f.role,f.name,f.path);
             if(links.length)out.files=links;
             return out;
           }));
@@ -310,7 +315,8 @@ export async function handleMcp(req,res,db,deps={}){
   if(path.endsWith('/authorize')&&req.method==='GET'){const r=await authorize(db,req.query||{});if(r.redirect)res.redirect(302,r.redirect);else res.status(r.status).type('text/plain; charset=utf-8').send(r.text);return;}
   if(path.endsWith('/token')&&req.method==='POST'){const r=await oauthToken(db,req.body||{});res.status(r.status).json(r.body);return;}
   if(path.endsWith('/github'))return githubWebhook(req,res,db);
-  // A file a deck request names (deck-brief.mjs fileLink): the random key in the path is the permission, for an hour.
+  // A file a deck request names (deck-brief.mjs fileLink): the random key in the path is the permission, for an hour. Up to a
+  // result file's size (decks.mjs, 20MB): the version a teammate continues from is one of them.
   const fileMatch=req.method==='GET'&&path.match(/\/file\/([a-f\d]{48})$/);
   if(fileMatch){
     // shortcut: expired entries need datastore TTL if download-link volume grows.
@@ -322,9 +328,9 @@ export async function handleMcp(req,res,db,deps={}){
     const p=project.data();
     if(!p||p.deletedAt||!p.memberIds?.includes(link.uid)||!aiAllowed(own.data(),link.projectId)){res.status(404).send('');return;}
     const file=bucket.file(link.path),[meta]=await file.getMetadata().catch(()=>[null]);
-    if(!meta||!(Number(meta.size)>0&&Number(meta.size)<=MAX_BRIEF_FILE)){res.status(404).send('');return;}
+    if(!meta||!(Number(meta.size)>0&&Number(meta.size)<=MAX_LINK_FILE)){res.status(404).send('');return;}
     const [buf]=await file.download().catch(()=>[null]);
-    if(!buf||buf.length>MAX_BRIEF_FILE){res.status(404).send('');return;}
+    if(!buf||buf.length>MAX_LINK_FILE){res.status(404).send('');return;}
     const name=link.path.split('/').at(-1).replace(/^[\w-]{36}-/,'');
     res.set('Content-Type','application/octet-stream').set('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(name)}`).status(200).send(buf);return;
   }
