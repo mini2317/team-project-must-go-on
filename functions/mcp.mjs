@@ -135,6 +135,8 @@ export async function mcpCall(msg,ctx){
       // 하나로 합친 연결 (2026-11-22, user: "왜 문서 읽고 뭐 하는거랑 플러그인 연결을 따로 두는거야?"): a runner is the person's own
       // connection for every project. Not pinned to one (x-tmgo-project), it looks for its next job across their projects.
       if(token.runner&&token.follow&&!ctx.pinned){
+        // 맡긴 일 알림 (live.mjs SIGNAL_ACTIONS): a sign-in that can read only this person's runnerSignals entry.
+        if(p.name==='runner_signal'){const t=deps.signalToken&&await deps.signalToken(token.uid);return text(JSON.stringify(t?{token:t,path:`runnerSignals/${token.uid}`}:null));}
         if(p.name==='runner_project'){const active=token.projectId&&(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();
           return text(JSON.stringify(active&&!active.deletedAt&&active.memberIds?.includes(token.uid)?{id:token.projectId,name:String(active.name||'')}:null));}
         if(p.name==='list_deck_requests'){const found=await runnerProject(db,token,a,ctx.own);if(!found)return text('[]');token={...token,projectId:found};}
@@ -182,6 +184,7 @@ export async function mcpCall(msg,ctx){
           const u=setupUpdate(pr,ctx.own||{},token.projectId);
           if(u.applied||u.pending)return text(JSON.stringify({queued:false,applied:u.applied}));
           await workAction('mcp.setupUpdate',{projectId:token.projectId},{db,uid:token.uid});
+          await deps.live?.signal?.(token.uid)?.catch?.(()=>{});
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify({queued:true}));
         }

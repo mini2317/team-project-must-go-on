@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'7'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'8'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -910,7 +910,13 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const held=db.data.get(`tmgo_projects/${PID}`).deckRequests[request],view=jobView(held);
  assert.ok(held.run.until>=Date.now()+CHAT_HOLD-5000,'it does not lapse back to the queue');assert.equal(view.chat,run);assert.equal(view.running,true);
  assert.equal(chatCommand(view),`cd ~/.tmgo-work/${request}-${run} && claude "chat.md를 읽고 시작해 줘"`);
- assert.equal(chatCommand({...view,provider:'antigravity'}),`cd ~/.tmgo-work/${request}-${run} && agy -i "chat.md를 읽고 시작해 줘"`);
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-3.5-pro',effort:'high'}}),`cd ~/.tmgo-work/${request}-${run} && agy --model gemini-3.5-pro --effort high -i "chat.md를 읽고 시작해 줘"`,'agy takes the message after its options');
+ // A request saved before the AI's name was kept (runner: true) still gets the command: the run names the AI that took it (QA 2026-11-26).
+ const legacy='e'.repeat(24);p.deckRequests[legacy]={id:legacy,uid:'member',kind:'report',runner:true,recipient:'g',title:'예전 요청',execution:{model:'gpt-6.2-sol',effort:'xhigh'},run:{id:run,until:Date.now()+60000,stage:'reading'}};
+ const t2={...token,runner:'codex'};p.mcpTokens.g.runner='codex';
+ const db2=fakeDb({[`tmgo_projects/${PID}`]:p});await documentRun(db2,t2,{request:legacy,run,stage:'chatting'},'progress');
+ assert.equal(chatCommand(jobView(db2.data.get(`tmgo_projects/${PID}`).deckRequests[legacy])),`cd ~/.tmgo-work/${legacy}-${run} && codex -m gpt-6.2-sol -c model_reasoning_effort=xhigh "chat.md를 읽고 시작해 줘"`,'the AI, model and effort the person picked');
+ assert.equal(chatCommand({id:legacy,chat:run,chatWith:{provider:'claude',model:'x; rm -rf ~'}}),`cd ~/.tmgo-work/${legacy}-${run} && claude "chat.md를 읽고 시작해 줘"`,'an odd model name is left out of the command');
  assert.equal(chatCommand({...view,chat:'../../x'}),'','only a run id makes a command');
  assert.equal(jobView({...held,run:{...held.run,stage:'writing'}}).chat,undefined,'a document the AI writes alone has no conversation');
  // The runner: the folder gets chat.md and the job file, the AI is not started, and --submit sends what the person approved.
@@ -939,6 +945,40 @@ test('a report is made in a conversation: the runner readies the folder and stop
   assert.equal(Buffer.from(sent.args.data,'base64').toString(),'# 최종 보고서\n\n본문');
   await assert.rejects(submitChat({provider:'codex',origin,auth,dir:temp}),/대화하며 만드는 작업 폴더/,'only from a conversation folder');
  }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
+});
+
+test('the runner listens for a new job: a sign-in for its own signal, a look at once on each change, and back to looking by itself when the stream ends', async () => {
+ const {listenSignals}=await import('../public/tmgo-document-runner.mjs');
+ const asked=[],seen=[],states=[],stop=new AbortController();let signals=0;
+ const stream=new ReadableStream({start(c){const e=new TextEncoder();c.enqueue(e.encode('event: put\ndata: {"path":"/","data":1}\n\nevent: keep-alive\ndata: null\n\n'));c.enqueue(e.encode('event: put\ndata: {"path":"/","data":2}\n\n'));c.close();}});
+ const get=async(url,init={})=>{seen.push(String(url).split('?')[0]);
+  if(url.endsWith('/__/firebase/init.json'))return new Response(JSON.stringify({apiKey:'k',databaseURL:'https://db.test'}));
+  if(url.includes('signInWithCustomToken')){assert.equal(JSON.parse(init.body).token,'custom-token');return new Response(JSON.stringify({idToken:'id-token'}));}
+  if(url.startsWith('https://db.test/runnerSignals/u1.json')){assert.match(url,/auth=id-token/);assert.equal(init.headers.accept,'text/event-stream');return new Response(stream);}
+  throw Error('unexpected '+url);};
+ const call=async name=>{asked.push(name);return JSON.stringify({token:'custom-token',path:'runnerSignals/u1'});};
+ await listenSignals({origin:'https://x.test',call,signal:stop.signal,get,onSignal:()=>{if(++signals===2)setTimeout(()=>stop.abort(),10);},onState:on=>states.push(on)});
+ assert.equal(signals,2,'each change wakes the runner; keep-alive does not');
+ assert.deepEqual(asked,['runner_signal']);assert.deepEqual(states.slice(0,2),[true,false],'connected, then the stream ended');
+ assert.deepEqual(seen.slice(0,3),['https://x.test/__/firebase/init.json','https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken','https://db.test/runnerSignals/u1.json']);
+ // No signal from the service (an older service, or no permission): nothing is opened and the runner keeps looking by itself.
+ const quiet=new AbortController();setTimeout(()=>quiet.abort(),30);const states2=[];
+ await listenSignals({origin:'https://x.test',call:async()=>'null',signal:quiet.signal,get,onSignal:()=>assert.fail('no signal'),onState:on=>states2.push(on)});
+ assert.ok(!states2.includes(true));
+});
+
+test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
+ const {SIGNAL_ACTIONS,signalUid,liveMirror}=await import('../functions/live.mjs');
+ for(const a of ['decks.request','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
+ assert.equal(signalUid('abc'),'runner-abc');
+ const writes=[];const live=liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,typeof v])})}));await live.signal('abc');
+ assert.deepEqual(writes,[['runnerSignals/abc','number']]);
+ const {readFile}=await import('node:fs/promises');const rules=JSON.parse(await readFile(new URL('../firebase/database.rules.json',import.meta.url),'utf8')).rules;
+ assert.equal(rules.runnerSignals.$uid['.read'],"auth != null && auth.uid === 'runner-' + $uid");assert.equal(rules.runnerSignals.$uid['.write'],undefined,'only the service writes');
+ const {mcpCall}=await import('../functions/mcp.mjs');
+ const p=project();p.mcpTokens={};const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+ const answer=await mcpCall({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_signal',arguments:{}}},{db,token:{uid:'member',projectId:PID,runner:'claude',follow:true,write:true,grant:'g'},deps:{signalToken:async uid=>'token-for-'+uid},own:{}});
+ assert.deepEqual(JSON.parse(answer.content[0].text),{token:'token-for-member',path:'runnerSignals/member'});
 });
 
 test('team tools from a GitHub address, a chosen AI, the note and the script reach the job and the file', async () => {

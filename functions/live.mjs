@@ -3,8 +3,14 @@ import {sharedPreparationReady,sharedPreparation} from './project-types.mjs';
 // Member-only live copies contain slides, shared preparation and the current public meeting.
 // Personal preparations enter only as a hash of who is at which stage, so teammates know to refresh the meeting entry.
 // Arrays are stored as JSON text because the Realtime Database drops empty arrays and turns arrays into objects.
+// 맡긴 일 알림 (2026-11-26, user: "몇 분마다 AI가 확인하게 하는 것보다 hook 걸어두는게 더 좋은 거 아님?", D408, D409): when a job for
+// the person's runner is created, runnerSignals/{uid} changes; the runner listens there (its own sign-in can read only that,
+// database.rules.json) and takes the job at once instead of asking every 8 seconds.
+export const SIGNAL_ACTIONS=['decks.request','ai.job','topics.research','mcp.setupUpdate'];
+export const signalUid=uid=>`runner-${uid}`;
 export function liveMirror(database){
- return {async sync(id,project){
+ return {signal:uid=>database().ref(`runnerSignals/${uid}`).set(Date.now()),
+ async sync(id,project){
   const ref=database().ref(`live/${id}`);
   if(!project)return;
   if(project.deletedAt||!project.memberIds?.length)return ref.transaction(current=>(current?.accessRevision||0)>(project.accessRevision||0)?undefined:{accessRevision:project.accessRevision||0,deleted:true});
