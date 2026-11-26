@@ -76,9 +76,14 @@ export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','repo
  .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
  .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note})=>({id,title,...(named?{named}:{}),outline,...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
-export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
+export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
-export const RUN_STAGES=['reading','writing','uploading'];
+export const RUN_STAGES=['reading','writing','chatting','uploading'];
+// 대화하며 만들기 (2026-11-26, user: "보고서 쓰라고 하면 그냥 AI가 자동으로 던져주는데 그렇게 말고 사용자가 대화하며 수정할 수 있도록 세션을
+// 열어주는 식으로"): the runner readies the folder and stops; the person talks with their AI there and sends the file when they
+// say so (public/tmgo-document-runner.mjs submitChat). A conversation takes as long as it takes, so the run holds for a week
+// instead of lapsing back to the queue, and the requester sees the command to open it (jobView chat).
+export const CHAT_HOLD=7*24*3600000;
 // A run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
 //없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
 // 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
@@ -103,7 +108,7 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if((action==='fail'||action==='progress')&&(!job.run||job.run.id!==run))return null;
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
-    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
+    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
     const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
     tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],job,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;

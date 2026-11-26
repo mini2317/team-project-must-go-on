@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'6'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'7'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -886,7 +886,7 @@ test('a quick AI job saves its session before its result clears the request',asy
  const cli=`#!/usr/bin/env node\nlet input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('result.md','# Done'));console.log(JSON.stringify({type:'thread.started',thread_id:'${session}'}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'done'}}));});`;
  await writeFile(join(temp,'codex'),cli,{mode:0o700});
  const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;let answer;
-  if(name==='list_deck_requests')answer=JSON.stringify([{id,kind:'report',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
+  if(name==='list_deck_requests')answer=JSON.stringify([{id,kind:'ppt',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
   else if(name==='claim_deck_request')answer=JSON.stringify({run});
   else if(name==='get_context')answer='Team context';
   else if(name==='progress_deck_request'&&args.session){setTimeout(()=>{reported=true;res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify({run})}]}}));},120);return;}
@@ -898,6 +898,47 @@ test('a quick AI job saves its session before its result clears the request',asy
  try{process.env.PATH=temp+':'+priorPath;await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,once:true});
   assert.equal(submitted,true,'the result waits for the session report');assert.equal(await readFile(join(workRoot(),id+'-'+run,'result.md'),'utf8'),'# Done');
  }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(join(workRoot(),id+'-'+run),{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
+});
+
+test('a report is made in a conversation: the runner readies the folder and stops, the run holds, and --submit sends the file',async()=>{
+ // The service: a conversation holds the run for a week, and the requester gets the command that opens it.
+ const {documentRun,jobView,CHAT_HOLD}=await import('../functions/mcp-work.mjs'),{chatCommand}=await import('../public/delegate-control.mjs');
+ const request='c'.repeat(24),run='d'.repeat(24),token={uid:'member',projectId:PID,write:true,runner:'claude',grant:'g'},p=project();
+ p.mcpTokens={g:{uid:'member',runner:'claude',write:true,oauth:true}};p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'보고서',run:{id:run,until:Date.now()+60000,stage:'reading'}}};
+ const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+ await documentRun(db,token,{request,run,stage:'chatting'},'progress');
+ const held=db.data.get(`tmgo_projects/${PID}`).deckRequests[request],view=jobView(held);
+ assert.ok(held.run.until>=Date.now()+CHAT_HOLD-5000,'it does not lapse back to the queue');assert.equal(view.chat,run);assert.equal(view.running,true);
+ assert.equal(chatCommand(view),`cd ~/.tmgo-work/${request}-${run} && claude "chat.md를 읽고 시작해 줘"`);
+ assert.equal(chatCommand({...view,provider:'antigravity'}),`cd ~/.tmgo-work/${request}-${run} && agy -i "chat.md를 읽고 시작해 줘"`);
+ assert.equal(chatCommand({...view,chat:'../../x'}),'','only a run id makes a command');
+ assert.equal(jobView({...held,run:{...held.run,stage:'writing'}}).chat,undefined,'a document the AI writes alone has no conversation');
+ // The runner: the folder gets chat.md and the job file, the AI is not started, and --submit sends what the person approved.
+ const {runDocumentQueue,submitChat,workRoot}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
+ const {mkdtemp,writeFile,readFile,rm,access}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-chat-')),id=randomBytes(12).toString('hex'),claimed=randomBytes(12).toString('hex'),priorPath=process.env.PATH,calls=[];
+ await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(temp,'started'))},'1');`,{mode:0o700});
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;calls.push({name,args,project:req.headers['x-tmgo-project']});
+  const answer=name==='list_deck_requests'?JSON.stringify([{id,kind:'report',title:'최종 보고서',outline:'# 개요',brief:{format:'md'},project:PID}]):name==='get_context'?'Team context':name==='submit_deck'?'saved':JSON.stringify({run:claimed});
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:answer}]}}));});});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='http://127.0.0.1:'+server.address().port,auth={access_token:'test',expires_in:3600},dir=join(workRoot(),id+'-'+claimed);
+ try{
+  process.env.PATH=temp+':'+priorPath;
+  await runDocumentQueue({provider:'codex',origin,auth,cwd:temp,once:true});
+  await assert.rejects(access(join(temp,'started')),'the AI is not run on its own');
+  assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'),'the run says it waits for the conversation');
+  assert.ok(!calls.some(c=>c.name==='submit_deck'),'nothing goes up before the person says so');
+  const chat=await readFile(join(dir,'chat.md'),'utf8');
+  assert.match(chat,/node ~\/\.tmgo\/tmgo-runner\.mjs codex --submit/);assert.match(chat,/올리라고 말했을 때만/);assert.match(chat,/request\.json/);
+  await assert.rejects(submitChat({provider:'codex',origin,auth,dir}),/AI가 요청한 형식의 결과 파일을 만들지 못했어요/,'no file yet: nothing is sent');
+  await writeFile(join(dir,'result.md'),'# 최종 보고서\n\n본문');await writeFile(join(dir,'meta.json'),'{"title":"대화로 고친 보고서"}');
+  await submitChat({provider:'codex',origin,auth,dir});
+  const sent=calls.find(c=>c.name==='submit_deck');
+  assert.deepEqual({request:sent.args.request,run:sent.args.run,type:sent.args.type,title:sent.args.title,project:sent.project},{request:id,run:claimed,type:'text/markdown',title:'대화로 고친 보고서',project:PID});
+  assert.equal(Buffer.from(sent.args.data,'base64').toString(),'# 최종 보고서\n\n본문');
+  await assert.rejects(submitChat({provider:'codex',origin,auth,dir:temp}),/대화하며 만드는 작업 폴더/,'only from a conversation folder');
+ }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
 });
 
 test('team tools from a GitHub address, a chosen AI, the note and the script reach the job and the file', async () => {
