@@ -17,9 +17,10 @@ import {themeIds} from './review-guide.mjs';
 import {IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {briefInput,briefSnapshot} from './deck-brief.mjs';
 import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
+import {deckExt,CONTINUABLE} from './decks.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
   rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -72,9 +73,10 @@ export async function resolveGithub(value,fetchImpl=globalThis.fetch){
 export const aiAllowed=(own,id)=>!(own?.aiDisabledProjects||[]).includes(id);
 const canSend=(project,uid,own,id)=>aiAllowed(own,id)&&mineConnections(project,uid,own).some(t=>t.write&&(t.oauth||t.lastUsedAt));
 // A runner names the kinds it takes (record, fix: ai-jobs.mjs); an older runner that names none takes documents only.
-export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','report'])=>Object.values(project.deckRequests||{})
- .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
- .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note})=>({id,title,...(named?{named}:{}),outline,...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
+// Continuing from a result (decks.continue) needs a runner that says it can (continues, runner 11).
+export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','report'],continues=false)=>Object.values(project.deckRequests||{})
+ .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt')&&(!r.from||continues):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
+ .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note,from})=>({id,title,...(named?{named}:{}),outline,...(from?{from}:{}),...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
 export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
@@ -445,6 +447,30 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||job.run.provider!=='claude')error('not-found','Claude로 대화하며 만드는 보고서를 찾지 못했어요.');
     return {open:{request:input.request,run:job.run.id}};
   }
+  // 이어서 작업 (decks.mjs BUNDLE_FILES): any teammate continues from a result. The job goes to their own runner, which opens a
+  // conversation in a folder holding that version's file and working context; what it sends back is the line's next version.
+  // A failed request from the same result is replaced.
+  if(action==='decks.continue'){
+    if(typeof input.deckId!=='string'||!/^[a-f\d]{16}$/.test(input.deckId))error('invalid-argument','결과물을 확인해 주세요.');
+    const ownRef=db.doc(`tmgo_private/${uid}`),archived=ref.collection('deckResults').doc(input.deckId);
+    return db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      const own=(await tx.get(ownRef)).data()||{},deck=(await tx.get(archived)).data()||project.decks?.[input.deckId];
+      if(!deck)error('not-found','결과물을 찾지 못했어요.');
+      const ext=deckExt(deck);if(!CONTINUABLE.includes(ext))error('failed-precondition','PPTX, DOCX, HWPX, Markdown 결과물에서 이어서 작업할 수 있어요.');
+      const current=project.deckRequests||{},mine=r=>r.uid===uid&&r.from===input.deckId,open=Object.values(current).find(r=>mine(r)&&!r.failure);
+      if(open)return {id:open.id};
+      if(input.recipient!=null&&typeof input.recipient!=='string')error('invalid-argument','맡길 AI를 확인해 주세요.');
+      const route=runnerConnection(project,ref.id,uid,own,input.recipient||undefined);
+      if(!route)error('failed-precondition','문서 자동 실행 연결을 먼저 켜 주세요.');
+      const kept=Object.fromEntries(Object.entries(current).filter(([,r])=>!mine(r)));
+      if(Object.keys(kept).length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
+      const id=randomBytes(12).toString('hex'),now=Date.now();
+      const job={id,uid,kind:deck.kind||'ppt',title:deck.title,named:true,outline:'',from:input.deckId,target:'result:'+input.deckId,brief:{...(deck.brief||{}),format:ext},recipient:route.id,runner:route.runner,...execution(input,route),createdAt:now};
+      tx.update(ref,{deckRequests:{...kept,[id]:job},workRevision:(project.workRevision||0)+1,updatedAt:now});
+      return {id};
+    });
+  }
   if(action==='decks.cancel')return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
     if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
@@ -523,7 +549,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       if(input.revision!==outline.revision)error('failed-precondition','최신 발표 구성을 불러온 뒤 다시 보내 주세요.');
       const kind=input.kind??'ppt';
       if(!['ppt','report'].includes(kind))error('invalid-argument','문서 종류를 확인해 주세요.');
-      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&(r.kind||'ppt')===kind&&(r.outlineId||'')===outlineId);
+      const current=project.deckRequests||{},previous=Object.values(current).find(r=>r.uid===uid&&!r.from&&(r.kind||'ppt')===kind&&(r.outlineId||'')===outlineId);
       if(previous)return {id:previous.id};
       if(input.briefRevision!==undefined&&input.briefRevision!==(savedBrief.revision||0))error('failed-precondition','팀원이 요청 조건을 바꿨어요. 최신 조건을 불러와 다시 확인해 주세요.');
       if(Object.keys(current).length>=12||Object.values(current).reduce((n,r)=>n+Buffer.byteLength(r.outline),Buffer.byteLength(input.outline))>192*1024)error('resource-exhausted','기존 발표 요청의 결과를 받은 뒤 다시 요청해 주세요.');
@@ -788,7 +814,7 @@ export async function workView(db,id,project,uid,own={}){
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
   // A result whose basis decision changed since it was made is flagged for a second look (only that result).
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
-  const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
+  const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId&&!r.from),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
   return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
 }

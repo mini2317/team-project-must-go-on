@@ -822,7 +822,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   store.set('tmgo.delegate.claude',JSON.stringify({model:'opus',effort:'high'}));store.set('tmgo.delegate.codex',JSON.stringify({model:'opus',effort:'turbo'}));
   assert.deepEqual(delegateInput('claude'),{model:'opus',effort:'high'});
   assert.deepEqual(delegateInput('codex'),{model:'gpt-6.2-sol',effort:'high'},'a model or effort the AI does not have falls back to a named one, never an unnamed default');
-  const {setReceivers,chosenReceiver,chosenInput,offReason}=await import('../public/delegate-control.mjs'),now=Date.now();
+  const {setReceivers,chosenReceiver,chosenInput,offReason,RUNNER_CURRENT}=await import('../public/delegate-control.mjs'),now=Date.now();
   setReceivers([{id:'a1',runner:'antigravity',lastUsedAt:now-86400000},{id:'a2',runner:'antigravity',lastUsedAt:now-1000},{id:'c1',runner:'claude',lastUsedAt:now-7200000}]);
   store.set('tmgo.delegate.recipient','a1');
   assert.equal(chosenReceiver().id,'a2','the same AI twice shows once, as the connection that checked in last');
@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'10'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:RUNNER_CURRENT}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -1343,4 +1343,86 @@ test('a confirmed change from an older decision version is rejected before chang
  const {submitWork}=await import('../functions/mcp-work.mjs'),{version}=await import('../functions/mcp-topic.mjs'),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p});
  const input={confirmation:'Clova로 바꿉시다',summary:'변경',based_on:[{decision:'added:t',version:version('지금은 없는 이전 결정')}],claims:[{decision:'added:t',relation:'changes',text:'Clova로 받아쓴다'}]};
  await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 판단이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
+});
+
+test('a teammate continues a result: the runner gets that version and its working context, and what comes back is the next version',async()=>{
+  const {createHash}=await import('node:crypto'),{oauthAction}=await import('../functions/mcp-oauth.mjs'),{submitDeck}=await import('../functions/decks.mjs');
+  const {deckRequests}=await import('../functions/mcp-work.mjs');
+  const db=fakeDb({[`tmgo_projects/${PID}`]:project(),'tmgo_private/member':{activeProject:PID}}),files=new Map();
+  const bucket={file:path=>({save:async b=>{files.set(path,Buffer.from(b));},getMetadata:async()=>files.has(path)?[{size:files.get(path).length}]:[null],download:async()=>[files.get(path)],delete:async()=>{files.delete(path);}})};
+  const http=async(method,path,{body,query,auth,pin}={})=>{const out={status:0,body:null};const res={set(){return res;},type(){return res;},status(c){out.status=c;return res;},json(b){out.body=b;return res;},send(b){out.body=b;return res;},redirect(c,u){out.status=c;out.location=u;return res;}};
+    await handleMcp({method,path,body,query,get:h=>h==='authorization'?(auth?`Bearer ${auth}`:''):h==='x-tmgo-project'?pin||'':''},res,db,{bucket:()=>bucket});return out;};
+  const redirect='http://127.0.0.1:5555/tmgo',client=(await http('POST','/mcp/register',{body:{client_name:'Claude Code · 내 AI 연결',redirect_uris:[redirect]}})).body.client_id;
+  const verifier='v'.repeat(50),challenge=createHash('sha256').update(verifier).digest('base64url');
+  const ask=async()=>new URL((await http('GET','/mcp/authorize',{query:{client_id:client,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',scope:'read write',document_runner:'claude'}})).location).searchParams.get('mcp_authorize');
+  const code=new URL((await oauthAction('mcp.approve',{requestId:await ask(),projectId:'follow',write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+  const tok=(await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:client,redirect_uri:redirect}})).body;
+  const tool=async(name,args={})=>{const r=(await http('POST','/mcp',{auth:tok.access_token,pin:PID,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}})).body;if(r.error||r.result.isError)throw Error(r.error?.message||r.result.content[0].text);return r.result.content[0].text;};
+  const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation',data=Buffer.from('PK v1').toString('base64');
+  // A continued request names its format, so what comes back is checked as a real deck.
+  const {default:JSZip}=await import('../functions/node_modules/jszip/lib/index.js');
+  const deck=async n=>{const z=new JSZip();z.file('ppt/presentation.xml','<p/>');z.file('ppt/slides/slide1.xml',`<s>${n}</s>`);return (await z.generateAsync({type:'nodebuffer'})).toString('base64');};
+  // The owner's AI made version 1, with the request it read, its plan and what changed.
+  await assert.rejects(submitDeck(db,PID,'owner',{title:'중간발표',type:pptx,data,bundle:{secrets:'x'}},{bucket}),/request, plan, changes/);
+  const v1=(await submitDeck(db,PID,'owner',{title:'중간발표',type:pptx,data,bundle:{request:JSON.stringify({outline:'# 중간발표\n## 1. 문제'}),plan:'# 계획\n- 기억할 한 문장',changes:'- 표지를 넣었다'}},{bucket})).deckId;
+  const first=db.data.get(`tmgo_projects/${PID}`).decks[v1];
+  assert.deepEqual(Object.keys(first.bundle),['request','plan','changes']);assert.equal(files.get(first.bundle.changes).toString(),'- 표지를 넣었다');assert.equal(first.version,undefined,'a first result needs no number');
+  // Another teammate continues from it on their own runner; a runner older than 11 does not take it.
+  await assert.rejects(workAction('decks.continue',{projectId:PID,deckId:'0'.repeat(16)},{db,uid:'member'}),/찾지 못했/);
+  const {id}=await workAction('decks.continue',{projectId:PID,deckId:v1},{db,uid:'member'});
+  assert.equal((await workAction('decks.continue',{projectId:PID,deckId:v1},{db,uid:'member'})).id,id,'one waiting request per version per person');
+  const job=db.data.get(`tmgo_projects/${PID}`).deckRequests[id];
+  assert.deepEqual([job.from,job.target,job.kind,job.brief.format,job.named,job.outlineId],[v1,'result:'+v1,'ppt','pptx',true,undefined],'not the slide tab\'s own request');
+  assert.deepEqual(JSON.parse(await tool('list_deck_requests',{kinds:['ppt','report']})),[]);
+  const [listed]=JSON.parse(await tool('list_deck_requests',{kinds:['ppt','report'],continues:true}));
+  assert.deepEqual(listed.previous,{id:v1,version:1,title:'중간발표'});
+  assert.deepEqual(listed.files.map(f=>[f.role,f.name]),[['previous','draft.pptx'],['request','request.json'],['plan','plan.md'],['changes','changes.md']]);
+  const got=await http('GET',new URL(listed.files[0].url).pathname);assert.equal(got.status,200);assert.equal(got.body.toString(),'PK v1','the link serves that version\'s file');
+  assert.equal(deckRequests(db.data.get(`tmgo_projects/${PID}`),'member','',false).some(r=>r.id===id),false,'a plugin AI does not get a runner\'s job');
+  const {run}=JSON.parse(await tool('claim_deck_request',{request:id}));
+  const out=await tool('submit_deck',{request:id,run,title:'중간발표',type:pptx,data:await deck(2),bundle:{changes:'- 표지를 넣었다\n## 버전 1에서 이어서\n- 제목을 줄였다'}});
+  assert.match(out,/올렸어요/);
+  const p=db.data.get(`tmgo_projects/${PID}`),v2=Object.entries(p.decks).find(([k])=>k!==v1);
+  assert.deepEqual([v2[1].root,v2[1].version,v2[1].parent,v2[1].by],[v1,2,v1,'member']);assert.equal(p.deckLines[v1],2);assert.equal(p.deckRequests[id],undefined);
+  // A second line from version 1 again is version 3 of the same line, not a second version 2.
+  const again=(await workAction('decks.continue',{projectId:PID,deckId:v1},{db,uid:'member'})).id,second=JSON.parse(await tool('claim_deck_request',{request:again})).run;
+  await tool('submit_deck',{request:again,run:second,title:'중간발표',type:pptx,data:await deck(3)});
+  const v3=Object.values(db.data.get(`tmgo_projects/${PID}`).decks).find(d=>d.version===3);assert.ok(v3&&v3.parent===v1&&v3.root===v1);
+  await assert.rejects(submitDeck(db,PID,'owner',{title:'요약',type:'application/pdf',data:Buffer.from('%PDF-1').toString('base64')},{bucket}).then(r=>workAction('decks.continue',{projectId:PID,deckId:r.deckId},{db,uid:'member'})),/이어서 작업할 수 있어요/,'a PDF is not continued');
+});
+
+test('the runner readies a conversation on the version it continues and sends the working context up with the file',async()=>{
+  const {writeDocument,workingContext}=await import('../public/tmgo-document-runner.mjs'),{mkdtemp,readFile,writeFile,readdir}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+  const home=await mkdtemp(join(tmpdir(),'tmgo-continue-')),before={HOME:process.env.HOME,fetch:globalThis.fetch},origin='https://example.test';
+  const served={['1'.repeat(48)]:'PK v2',['2'.repeat(48)]:JSON.stringify({outline:'# 중간발표\n## 1. 문제',context:'옛 결정'}),['3'.repeat(48)]:'# 계획',['4'.repeat(48)]:'- 표지를 넣었다'};
+  process.env.HOME=home;globalThis.fetch=async url=>{const b=served[new URL(url).pathname.split('/').at(-1)];return {ok:b!=null,arrayBuffer:async()=>new TextEncoder().encode(b).buffer};};
+  try{
+    const link=(role,name,k)=>({role,name,url:`${origin}/mcp/file/${k.repeat(48)}`});
+    const request={id:'a'.repeat(24),kind:'ppt',title:'중간발표',named:true,outline:'',brief:{format:'pptx'},previous:{id:'b'.repeat(16),version:2,title:'중간발표'},files:[link('previous','draft.pptx','1'),link('request','request.json','2'),link('plan','plan.md','3'),link('changes','changes.md','4')]};
+    const calls=[],live={};
+    assert.equal(await writeDocument(origin,'claude',request,'# 지금 팀 결정','c'.repeat(24),async(n,a)=>{calls.push([n,a]);return '{}';},undefined,live),'chat','a continued PPT is made in conversation too');
+    const dir=live.dir,names=await readdir(dir);
+    assert.deepEqual(names.filter(n=>!n.startsWith('.')).sort(),['changes.md','chat.md','draft.pptx','plan.md','request.json'],'the version to edit, its plan and changes; no second request file');
+    assert.equal(await readFile(join(dir,'draft.pptx'),'utf8'),'PK v2');
+    const read=JSON.parse(await readFile(join(dir,'request.json'),'utf8'));
+    assert.deepEqual([read.outline,read.context,read.previous.version],['# 중간발표\n## 1. 문제','# 지금 팀 결정',2],'the outline it was made from, the decisions as they are now');
+    const chat=await readFile(join(dir,'chat.md'),'utf8');assert.match(chat,/버전 2 파일입니다\. 처음부터 다시 만들지 말고/);assert.match(chat,/## 버전 2에서 이어서/);assert.match(chat,/changes\.md 맨 아래에/);
+    assert.deepEqual(calls.map(c=>c[1].stage),['chatting']);
+    await writeFile(join(dir,'changes.md'),'- 표지를 넣었다\n## 버전 2에서 이어서\n- 제목을 줄였다');await writeFile(join(dir,'secret.txt'),'x');
+    const bundle=await workingContext(dir);assert.deepEqual(Object.keys(bundle),['request','plan','changes'],'only these three files go up');assert.match(bundle.changes,/제목을 줄였다/);
+  }finally{process.env.HOME=before.HOME;globalThis.fetch=before.fetch;}
+});
+
+test('results of one line are one card: the newest version on top, the older ones folded, each with its working context',async()=>{
+  const {deckResultCards,CONTINUABLE}=await import('../public/slide-composer.mjs'),{CONTINUABLE:server}=await import('../functions/decks.mjs');
+  assert.deepEqual(CONTINUABLE,server,'the screen and the server continue the same formats');
+  const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc=String,icon=n=>`<i>${n}</i>`,file=n=>({path:`p/${n}.pptx`,name:'중간.pptx',type:'pptx'});
+  const decks={a:{title:'중간',by:'u',createdAt:1,file:file('a'),bundle:{changes:'p/a-changes.md'}},b:{title:'중간',by:'v',createdAt:3,root:'a',version:2,parent:'a',file:file('b')},c:{title:'중간',by:'v',createdAt:4,root:'a',version:3,parent:'a',file:file('c')},d:{title:'기말',by:'u',createdAt:2,file:{path:'p/d.pdf',name:'기말.pdf',type:'application/pdf'}}};
+  const slots=[],html=deckResultCards(decks,{members:[{uid:'u',name:'민지'},{uid:'v',name:'도윤'}],t,esc,icon,slot:(kind,id,latest)=>{slots.push([kind,id,latest]);return `[slot ${id}]`;}});
+  assert.equal((html.match(/<article/g)||[]).length,2,'one card per line');
+  assert.ok(html.indexOf('data-deck-line="a"')<html.indexOf('data-deck-line="d"'),'the line with the newest version first');
+  assert.match(html,/버전 3[^]*버전 1에서 이어서[^]*\[slot c\][^]*이전 버전 2개[^]*버전 2[^]*버전 1/,'v3 on top says it came from v1; v2 and v1 folded below');
+  assert.match(html,/data-workspace-action="deck-context"[^>]*data-changes="p\/a-changes\.md"/);
+  assert.deepEqual(slots,[['ppt','b',false],['ppt','a',false],['ppt','c',true]],'a PDF is not continued');
+  assert.doesNotMatch(deckResultCards(decks,{members:[],t,esc,icon}),/slot/,'no hand-off where the host gives none');
 });

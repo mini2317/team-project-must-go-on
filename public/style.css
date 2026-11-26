@@ -3736,6 +3736,19 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .deck-avatar{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--avatar,#5f6b7f);color:#fff;font-size:11px;font-weight:700;flex:none}
 .deck-script .deck-preview-dialog header{display:flex;align-items:center;gap:8px}.deck-script .deck-preview-dialog header h2{flex:1}
 .deck-script-body{max-height:70vh;overflow:auto;padding:4px 4px 12px;line-height:1.7}
+/* 버전과 이어서 작업 (2026-11-27): 한 줄기의 최신 버전 아래에 이어서 작업, 이전 버전은 접어 둔다. */
+.deck-continue{margin-top:12px}.deck-continue .impl-fix-job{margin:0}
+.deck-from{color:var(--muted);font-size:12px}
+.deck-versions{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:#4c5870}
+.deck-versions summary{cursor:pointer;font-weight:600;color:#35415a}
+.deck-versions ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.deck-versions li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.deck-versions li>strong{min-width:52px;color:#35415a}
+.deck-versions time{color:var(--muted);font-size:12px}
+.deck-version-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}.deck-version-actions .icon{width:15px;height:15px}
+.deck-versions li>.ai-job-slot{flex-basis:100%}
+.deck-context .deck-script-body section+section{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.deck-context .deck-script-body h3{margin:0 0 8px;font-size:14px}
 @media(max-width:640px){.deck-head{grid-template-columns:auto minmax(0,1fr)}.deck-head .deck-actions{grid-column:1/-1;flex-wrap:wrap}}
 
 /* 팀 AI 설정: 용도 거르기와 팀이 넣은 도구 (2026-11-23). */
