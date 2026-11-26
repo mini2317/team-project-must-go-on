@@ -2,7 +2,7 @@ import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
 import {delegateButton,delegateOptions,resumeButton,chatButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
-import {renderValidityTable,renderImplementationTree,statusMark,kindLabel} from './idea-context.mjs';
+import {renderValidityTable,renderImplementationTree,statusMark,kindLabel,judgmentControls} from './idea-context.mjs';
 import {activateWorkspaceTab,tabKey,workspaceTabs} from './workspace-tabs.mjs';
 import {isDiscussion} from '../functions/discussion-results.mjs';
 import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
@@ -37,7 +37,7 @@ import {meetingMappings,memoParents,cardTargets,addable,linkPlan,nextRoles,previ
 import {renderAgendaDeck,renderAgendaContext,agendaDetails,deckCards} from './agenda-deck.mjs';
 import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
-import {withSlots,owners,isValidityJudgment,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
+import {withSlots,owners,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
@@ -970,7 +970,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // The idea map written out as Markdown (read only), for reading the team's state or pasting it into a prompt.
   function mapDocument(){
     const shared=!!(opening?.sharedMappings?.length||Object.keys(opening?.map?.memos||{}).length||Object.keys(opening?.map?.nodes||{}).length||Object.values(opening?.map?.questions||{}).some(q=>q.status==='open')),graph=sharedGraph(opening,project.projectType),relations=shared?agendaCards(opening,project.projectType).filter(c=>c.reviewId):[];
-    return mapMarkdown(graph,{title:project.name,rebuttalsOf:id=>shared?openRebuttals(opening?.map?.rebuttals,id):[],checksOf:id=>shared?openChecks(opening?.map?.checks,id):[],relationsOf:id=>relations.filter(c=>c.targetId===id),mergesOf:id=>shared?(opening?.map?.implemented?.[id]||[]).filter(m=>m.merged&&m.url):[],statusOf:n=>isValidityJudgment(n)?JUDGMENT_STATUS[judgmentStatus(n,opening?.map?.judgments?.[n.id])]:null,t});
+    return mapMarkdown(graph,{title:project.name,rebuttalsOf:id=>shared?openRebuttals(opening?.map?.rebuttals,id):[],checksOf:id=>shared?openChecks(opening?.map?.checks,id):[],relationsOf:id=>relations.filter(c=>c.targetId===id),mergesOf:id=>shared?(opening?.map?.implemented?.[id]||[]).filter(m=>m.merged&&m.url):[],statusOf:n=>isReviewable(n)?JUDGMENT_STATUS[judgmentStatus(n,opening?.map?.judgments?.[n.id])]:null,t});
+  }
+  // Removing asks once (map-remove, map-remove-confirm): the node leaves the map and stays in the change log.
+  function removeDialog(n){
+    return n&&mapRemoving===n.id?`<dialog class="remove-dialog" data-remove-dialog data-cancel="map-remove-cancel" aria-labelledby="remove-dialog-title"><h3 id="remove-dialog-title">${t(n.kind==='memo'?'이 메모를 지울까요?':'이 노드를 지울까요?')}</h3>${nodeCard(n,{t,esc,icon})}<footer><button autofocus data-workspace-action="map-remove-cancel">${t('취소')}</button><button class="danger" data-workspace-action="map-remove-confirm" data-id="${esc(n.id)}">${t('지우기')}</button></footer></dialog>`:'';
   }
   function renderIdeas(){
     if(projectTab==='ideas'&&mapView!=='nodes'&&!meetingConfirming&&!mapPreview){
@@ -982,7 +986,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         fix:target=>aiJob('fix',target,{})};
       const markdown=()=>`<section class="idea-markdown idea-panel"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></section>`;
       const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):mapView==='implementation'?renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui):markdown();
-      return `<div class="idea-context"><div class="idea-context-toolbar">${tabs}${state.user?`<button type="button" class="primary" data-workspace-action="judgment-add">${icon('plus')} ${t('판단 추가')}</button>`:''}</div><div id="idea-panel" role="tabpanel" aria-labelledby="idea-panel-${mapView}">${body}</div></div>`;
+      const removing=mapRemoving?sharedGraph(opening,project.projectType).nodes.find(n=>n.id===mapRemoving):null;
+      return `<div class="idea-context"><div class="idea-context-toolbar">${tabs}${state.user?`<button type="button" class="primary" data-workspace-action="judgment-add">${icon('plus')} ${t('판단 추가')}</button>`:''}</div><div id="idea-panel" role="tabpanel" aria-labelledby="idea-panel-${mapView}">${body}</div>${removeDialog(removing)}</div>`;
     }
         // Judgments checked as 다시 이야기할 것 in the wrap-up show the 후속 논의 badge on the map preview before the meeting ends.
     const followSoon=new Set(meetingConfirming?(nodifyPicks(nodifyScope())?.followUps||[]).map(id=>'nodify:'+id):[]);
@@ -1013,12 +1018,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       // An empty slot can be written into right here, or handed to a later meeting as an agenda.
       // An empty slot is mainly handed to the next meeting; writing into it directly is the quieter option.
       const detail=selected.temporary?`<p class="cloud-gap-status">${icon('info')} ${t('아직 비어 있어요')}</p><p>${esc(t(selected.question))}</p>${shared&&!!state.user&&card?`<button type="button" class="primary" data-workspace-action="agenda-queue" data-id="${esc(card.id)}" ${queued?'disabled':''}>${icon(queued?'check':'plus')} ${t(queued?'준비 목록에 추가됨':'다음 회의 안건에 넣기')}</button>`:''}${owner&&shared?`<button type="button" class="gap-fill" data-workspace-action="map-fill" data-id="${esc(selected.id)}">${icon('edit')} ${t('이 칸 채우기')}</button>`:''}${!shared&&selected.ownerUid===state.user.uid?`<button class="primary" data-workspace-action="graph-fill-gap" data-id="${esc(selected.id)}">${t('답변 보완하기')} ${icon('next')}</button>`:''}`:renderNodeContent(selected,{t,esc,icon,editable:owner&&shared&&!!selected.material,editableEvidence:owner&&shared});
-      const judgment=isValidityJudgment(selected)?`<section class="inspector-section"><h4>${t('타당성 판단')}</h4><p>${t(JUDGMENT_STATUS[judgmentStatus(selected,opening.map?.judgments?.[selected.id])])}</p></section>`:'';
+      const judgment=isReviewable(selected)?`<section class="inspector-section"><h4>${t(isValidityJudgment(selected)?'타당성 판단':'구현 판단')}</h4><p>${t(JUDGMENT_STATUS[judgmentStatus(selected,opening.map?.judgments?.[selected.id])])}</p></section>`:'';
       const recorded=(opening.history||[]).some(m=>m.id===selected.meetingId),recordLink=selected.meetingId?`<button type="button" class="node-record-link" data-workspace-action="node-record" data-id="${esc(selected.meetingId)}" data-node-id="${esc(selected.id)}" ${recorded?'':`disabled title="${t('회의를 마치면 기록을 볼 수 있어요.')}"`}>${icon('history')} ${t(recorded?'회의 기록 보기':'진행 중 회의')} ${icon('next')}</button>`:'';
       // 원문 보기 (2026-11-18): a node added from a meeting record opens that record on the 기록 tab at the place it came from.
       const sourceMeeting=selected.source?.nodifyRun&&(opening.history||[]).find(m=>m.nodified?.runId===selected.source.nodifyRun),sourceLink=sourceMeeting?`<button type="button" class="node-record-link" data-workspace-action="node-source" data-id="${esc(selected.id)}">${icon('file')} ${t('회의록 원문 보기')} ${icon('next')}</button>`:'';
       const source=selected.uid||recordLink||sourceLink?`<section class="inspector-section inspector-source"><h4>${t('출처')}</h4>${selected.uid?`<dl class="inspector-facts">${row('subject','작성자',esc(members.find(m=>m.uid===selected.uid)?.name||t('팀원')))}${selected.personal?row('check','동의',esc(t('{name}만 동의했어요. 팀은 아직 동의하지 않았어요.',{name:members.find(m=>m.uid===selected.uid)?.name||t('팀원')}))):''}</dl>`:''}${selected.source?.reason?.text?`<div class="outcome-reason"><h4>${t('회의에서 남긴 이유')}</h4><article class="markdown-body" data-content-text>${renderMarkdown(selected.source.reason.text)}</article>${selected.source.reason.source?`<small>${t('선택 당시 내용')}</small>`:''}</div>`:''}${recordLink}${sourceLink}</section>`:'';
-      const removal=owner&&shared&&!selected.questionId&&!selected.temporary&&selected.kind!=='question'?`<button class="node-remove" data-workspace-action="map-remove" data-id="${esc(selected.id)}">${icon('trash')} ${t(selected.kind==='memo'?'메모 지우기':'노드 지우기')}</button>${mapRemoving===selected.id?`<dialog class="remove-dialog" data-remove-dialog data-cancel="map-remove-cancel" aria-labelledby="remove-dialog-title"><h3 id="remove-dialog-title">${t(selected.kind==='memo'?'이 메모를 지울까요?':'이 노드를 지울까요?')}</h3>${nodeCard(selected,{t,esc,icon})}<footer><button autofocus data-workspace-action="map-remove-cancel">${t('취소')}</button><button class="danger" data-workspace-action="map-remove-confirm" data-id="${esc(selected.id)}">${t('지우기')}</button></footer></dialog>`:''}`:'';
+      const removal=owner&&shared&&!selected.questionId&&!selected.temporary&&selected.kind!=='question'?`<button class="node-remove" data-workspace-action="map-remove" data-id="${esc(selected.id)}">${icon('trash')} ${t(selected.kind==='memo'?'메모 지우기':'노드 지우기')}</button>${removeDialog(selected)}`:'';
       const addition=owner&&shared&&addable(selected)?`<div class="node-add-split"><button type="button" class="node-add" data-workspace-action="node-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('노드 추가')}</button><button type="button" class="node-add-more" data-workspace-action="node-add-menu" aria-label="${t('다른 추가 방법')}" aria-haspopup="menu" aria-expanded="${addMenu}">${icon('up')}</button>${addMenu?`<div class="node-add-menu" role="menu"><button type="button" role="menuitem" data-workspace-action="node-add-sibling" data-id="${esc(selected.id)}">${icon('plus')} ${t('같은 연결로 {label} 하나 더',{label:t(selected.label||'제안')})}</button></div>`:''}</div>`:'';
       const links=linkSection(graph.base||graph,selected,!!addition);
       const actions=addition+(owner&&shared&&!selected.questionId?`<button type="button" data-workspace-action="map-memo-add" data-id="${esc(selected.id)}">${icon('plus')} ${t('메모 붙이기')}</button>`:'')+removal;
@@ -1515,12 +1520,12 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const graph=sharedGraph(opening,project.projectType),pending=graph.nodes.filter(n=>n.personal&&!n.temporary&&!n.removed&&nodeRole(n)!=='evidence');
     return `<section class="context-review"><header><div><h2>${t('팀이 함께 확인할 판단')}</h2><p>${t('각자의 AI와 정한 내용은 이미 맥락에 반영돼요. 여기서 함께 확인하거나 바로 고칠 수 있어요.')}</p></div><button type="button" class="text" data-workspace-action="project-tab" data-tab="ideas">${icon('file')}${t('전체 맥락')}</button><button type="button" class="text" data-workspace-action="discussion-open">${icon('file')}${t('회의 문서')}</button></header>
       ${Object.keys(opening.prepTopics||{}).length?`<details class="lobby-fold"><summary>${t('회의 준비 자료')}</summary>${renderPrepTopics(savedTopics.filter(c=>opening.prepTopics?.[c.id]))}</details>`:''}
-      ${pending.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card is-person" data-judgment-row="${esc(n.id)}"><header>${judgmentAuthor(n)}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'판단'))}</small><div class="review-actions"><button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('확인')}</button><details class="idea-row-menu"><summary aria-label="${t('판단 메뉴')}">···</summary><button type="button" class="text" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="exclude">${icon('close')}${t('이 판단 제외')}</button></details></div></header>
+      ${pending.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card is-person" data-judgment-row="${esc(n.id)}"><header>${judgmentAuthor(n)}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'판단'))}</small><div class="review-actions">${judgmentControls(n,'pending',{t,esc,toggle:isReviewable(n),before:isReviewable(n)?'':`<button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('채택')}</button>`})}</div></header>
         <textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('판단 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>
         ${n.reason?`<div class="review-reason"><small>${t('정한 이유')}</small><article class="markdown-body">${renderMarkdown(n.reason)}</article></div>`:''}
         ${(()=>{const related=[...(n.evidence||[]).map(e=>e.material).filter(Boolean),...graph.nodes.filter(e=>nodeRole(e)==='evidence'&&graph.edges.some(x=>x.from===e.id&&x.to===n.id)).map(e=>e.material).filter(Boolean)];return related.length?`<div class="review-evidence">${related.map(material=>renderMaterials(material,{t,esc,icon})).join('')}</div>`:'';})()}
         <button type="button" class="text review-locate" data-workspace-action="node-locate" data-id="${esc(n.id)}">${icon('link')}${t('연결된 맥락 보기')}</button></li>`).join('')}</ul>`:`<p class="context-review-empty">${t('함께 확인할 새 판단이 없어요.')}</p>`}
-    </section>`;
+    ${removeDialog(pending.find(n=>n.id===mapRemoving))}</section>`;
   }
   function renderDiscussion(){
     if(lobbyMode()&&!isDiscussion(opening.meeting))return renderLobby();
@@ -1846,8 +1851,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       app.querySelector('.document-outline-name input')?.focus();return;
     }
     if(action==='validity-filter'){validityFilter=button.dataset.id;renderProject();app.querySelector('.idea-segments [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
-    // 확정 토글 (2026-11-21, user: "확정 표시 저렇게 드롭다운 말고 토글로"): the switch moves a judgment between 확정 and 검토 필요;
-    // 제외 and 다시 검토 are the quiet buttons beside it. All go through map.judgment.
+    // 채택, 제외, 검토 필요 (idea-context.mjs judgmentControls) all go through map.judgment; the X beside them is map-remove.
+    // context-review stays for a review card an older page still shows.
     if(action==='context-review'){
       if(busy)return;busy=true;button.disabled=true;const version=epoch;
       try{while(inlineSavePending)await inlineSaveQueue;const area=[...app.querySelectorAll('textarea[data-inline-judgment]')].find(a=>a.dataset.inlineJudgment===button.dataset.id);
@@ -1857,9 +1862,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       }catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;
     }
     if(action==='map-judgment'){
-if(busy)return;const id=button.dataset.id,status=button.dataset.status,version=epoch;busy=true;button.disabled=true;
-      try{const result=await call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
-        if(version===epoch){opening.map=result.map;renderProject();(ideaRow(id)?.querySelector('[role=switch]')||app.querySelector('.idea-segments [aria-pressed=true]'))?.focus({preventScroll:true});}}
+if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.dataset.id,status=button.dataset.status,version=epoch;busy=true;button.disabled=true;
+      try{while(inlineSavePending)await inlineSaveQueue;const area=[...app.querySelectorAll('textarea[data-inline-judgment]')].find(a=>a.dataset.inlineJudgment===id);
+        if(area&&mapDrafts[id]!==undefined){if(!await saveInlineJudgment(id,area.value))return;delete mapDrafts[id];}
+        const result=await call('map.judgment',{projectId:project.id,nodeId:id,status,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});
+        if(version===epoch){opening.map=result.map;renderProject();(ideaRow(id)?.querySelector('.judgment-toggle [aria-pressed=true]')||app.querySelector('.idea-segments [aria-pressed=true]'))?.focus({preventScroll:true});}}
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}return;}
     if(action==='map-markdown-copy'){await copyValue(button,mapDocument());return;}
     if(action==='map-markdown-notion'){await exportToNotion({kind:'map',markdown:mapDocument(),title:t('아이디어 맵'),t,esc,icon});return;}

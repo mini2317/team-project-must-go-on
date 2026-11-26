@@ -1,5 +1,5 @@
 import {DISCUSSION_ACTIONS,discussionAction} from './discussions.mjs';
-import {isValidityJudgment,judgmentStatus,JUDGMENT_STATUS} from './project-schema.mjs';
+import {isReviewable,judgmentStatus,JUDGMENT_STATUS} from './project-schema.mjs';
 import {fileKey} from './deck-brief.mjs';
 import {structureInput,structureKey,STRUCTURE_VERSION,structureResult} from './text-structure.mjs';
 import {goalStamp,goalsInput} from './goal-planning.mjs';
@@ -487,12 +487,15 @@ async function executeWorkspace(request,db,services={}) {
           ...logged(project,uid,now,{type:'node.review',choice:input.choice,before:snapshot(node),author:node.uid})};
       }else if(action==='map.judgment'){
 
-        const node=graph.nodes.find(n=>n.id===input.nodeId&&isValidityJudgment(n));
-        if(!node||typeof input.status!=='string'||!Object.hasOwn(JUDGMENT_STATUS,input.status))error('invalid-argument','타당성 판단과 상태를 확인해 주세요.');
+        const node=graph.nodes.find(n=>n.id===input.nodeId&&isReviewable(n));
+        if(!node||typeof input.status!=='string'||!Object.hasOwn(JUDGMENT_STATUS,input.status))error('invalid-argument','판단과 상태를 확인해 주세요.');
         if(pending)error('failed-precondition','진행 중인 회의의 결정은 회의에서 정해 주세요.');
+        if(['rejected','alternative'].includes(node.decision?.status))error('failed-precondition','회의에서 뺀 판단은 회의에서 다시 정해 주세요.');
         const previous=judgmentStatus(node,project.mapJudgments?.[node.id]);
-        if(previous===input.status)return {map:mapState(project)};
-        update={mapJudgments:{...project.mapJudgments,[node.id]:{status:input.status,by:uid,at:now}},...logged(project,uid,now,{type:'node.judgment',before:snapshot(node),previous,status:input.status})};
+        if(previous===input.status&&!node.personal)return {map:mapState(project)};
+        // A judgment only its author agreed to (D393) is the team's once someone sets it: it leaves 팀이 함께 확인할 판단.
+        const team=node.personal?{mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],personal:false,review:{by:uid,at:now,choice:input.status}}}}:{};
+        update={mapJudgments:{...project.mapJudgments,[node.id]:{status:input.status,by:uid,at:now}},...team,...logged(project,uid,now,{type:'node.judgment',before:snapshot(node),previous,status:input.status})};
       }else if(action==='map.material'){
         const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!['memo','question'].includes(n.kind));
         if(!node)error('invalid-argument','자료를 연결할 노드를 골라 주세요.');

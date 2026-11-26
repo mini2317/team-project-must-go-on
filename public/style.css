@@ -3828,3 +3828,21 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 @media(max-width:700px){.context-review>header{display:block}.context-review-card{padding:14px 10px}.review-reason,.review-evidence{margin-left:8px}.source-document .ProseMirror{font-size:15px}.context-review h2{font-size:21px}}
 
 .context-review-card{padding:14px 18px}.context-review-card>header{margin-bottom:6px}.context-review .writing-page{padding-top:0;padding-bottom:0}.context-review .review-locate{border:0!important;background:none!important;padding:0;margin-top:7px}.context-review .review-reason{margin-top:8px}.context-review>header>button:first-of-type{margin-left:auto}
+
+/* 채택, 제외, 검토 필요 (2026-11-27): 판단마다 세 칸 토글, 옆에 굵은 X(지우기). 고른 칸은 분명한 색. */
+.judgment-controls{display:inline-flex;align-items:center;gap:6px;flex:none}
+.judgment-toggle{display:inline-flex;border:1px solid #cfd6e0;border-radius:8px;overflow:hidden;background:#fff}
+.project-home .judgment-toggle button{min-height:30px;padding:4px 11px;border:0;border-radius:0;background:#fff;color:#56637a;font-size:13px;font-weight:600;white-space:nowrap}
+.project-home .judgment-toggle button+button{border-left:1px solid #cfd6e0}
+.project-home .judgment-toggle button:hover{background:#f2f4f8;color:#2b3547}
+.project-home .judgment-toggle button[aria-pressed=true]{color:#fff;cursor:default}
+.project-home .judgment-toggle button.is-confirmed[aria-pressed=true]{background:#1f8a52}
+.project-home .judgment-toggle button.is-excluded[aria-pressed=true]{background:#5f6b7f}
+.project-home .judgment-toggle button.is-pending[aria-pressed=true]{background:#b5650f}
+.project-home .judgment-remove{display:grid;place-items:center;width:30px;height:30px;min-height:30px;padding:0;border:0;border-radius:7px;background:transparent;color:#2b3547}
+.project-home .judgment-remove:hover{background:#f2f4f8;color:#c62828}
+.idea-table-wrap col.idea-col-state{width:250px}
+.impl-node-controls{margin-left:auto;flex:none;padding-left:8px}
+.impl-root>header .impl-node-controls{align-self:center}
+.impl-node.is-excluded>.impl-node-head .impl-node-text,.impl-root-text.is-excluded{opacity:.55}
+@media(max-width:640px){.impl-node-head{flex-wrap:wrap}.impl-node-controls{margin-left:0;padding-left:0}}

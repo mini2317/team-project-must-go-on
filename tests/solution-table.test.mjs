@@ -45,10 +45,12 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:n=>`[${n}]`,markdown:s=>s,nodeButton:(n,l)=>`<b>${l}</b>`,canReview:()=>true};
  const html=renderValidityTable(graph,opening,'all',ui);
  assert.deepEqual([...html.matchAll(/class="idea-group-name">[^]*?<span>([^<]+)<\/span>/g)].map(m=>m[1]),['해결할 문제','기대효과']);
- assert.match(html,/1\/2 확정/);
- assert.match(html,/role="switch" aria-checked="true"[^>]*data-id="e" data-status="pending"/,'switching a confirmed one off puts it back to review');
- assert.match(html,/role="switch" aria-checked="false"[^>]*data-id="e2" data-status="confirmed"/);
- assert.match(html,/idea-row-menu[\s\S]*data-id="e2" data-status="excluded">\[close\]이 판단 제외/);
+ assert.match(html,/1\/2 채택/);
+ assert.match(html,/class="is-confirmed" aria-pressed="true" data-workspace-action="map-judgment" data-id="e" data-status="confirmed">채택/,'one toggle with three states');
+ assert.match(html,/class="is-excluded" aria-pressed="false" data-workspace-action="map-judgment" data-id="e" data-status="excluded">제외/);
+ assert.match(html,/class="is-pending" aria-pressed="true" data-workspace-action="map-judgment" data-id="e2" data-status="pending">검토 필요/);
+ assert.match(html,/class="judgment-remove" data-workspace-action="map-remove" data-id="e2"/,'a bold X removes the judgment');
+ assert.doesNotMatch(html,/idea-row-menu|···|role="switch"/,'no menu to open');
  assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
  const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
  assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
@@ -73,4 +75,41 @@ test('a judgment only one person agreed to says so in the implementation tree, a
  const html=renderImplementationTree(graph,{},{t,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`,personMark:n=>`<span class="judgment-author">민지</span>`});
  assert.equal((html.match(/judgment-author/g)||[]).length,1);assert.equal((html.match(/impl-node is-person/g)||[]).length,1);
  assert.ok(html.indexOf('judgment-author')>html.indexOf('말로 주문을 받는다'),'the mark sits on the one-person judgment, not the team one');
+});
+
+test('implementation judgments take the same three states as validity ones; a team choice ends a one-person agreement; 팀 규칙 has none',async()=>{
+ const {handleWorkspace}=await import('../functions/workspace.mjs'),{contextMarkdown}=await import('../functions/mcp-context.mjs');
+ const id='b'.repeat(32),key=`tmgo_projects/${id}`,data=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],[key,{name:'앱',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:0,
+  mapNodes:{'added:s':{role:'solution',content:'문자로 주문 확인',from:[],to:['added:f'],by:'owner',createdAt:1},'added:f':{role:'feature',content:'주문이 오면 문자를 보낸다',from:['added:s'],to:[],by:'member',uid:'member',personal:true,createdAt:2},'added:r':{role:'rule',content:'PR마다 결정 id를 적는다',from:[],to:[],by:'owner',createdAt:3}}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const judge=(uid,nodeId,status)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'map.judgment',input:{projectId:id,nodeId,status,expectedRevision:data.get(key).mapRevision||0,expectedMeetingRevision:0}}},db,{});
+ assert.match(contextMarkdown(data.get(key)),/문자를 보낸다/,'a judgment nobody set is 채택, as before');
+ await judge('owner','added:f','excluded');
+ let p=data.get(key);assert.equal(p.mapJudgments['added:f'].status,'excluded');assert.equal(p.mapEdits['added:f'].personal,false,'the team has now decided it');
+ assert.doesNotMatch(contextMarkdown(p).split('## 버리거나')[0],/문자를 보낸다/,'an excluded feature is no longer a decision');
+ await judge('member','added:f','pending');assert.match(contextMarkdown(data.get(key)),/## 검토할 판단 \(채택이 아님\)[^#]*문자를 보낸다/);
+ await assert.rejects(judge('owner','added:r','excluded'),/판단과 상태/,'팀 규칙 takes no status; the team removes it instead');
+ assert.match(contextMarkdown(data.get(key)),/## 팀 규칙[^#]*PR마다 결정 id를 적는다/);
+});
+
+test('the implementation tree carries the same toggle and X; a rule has the X only',async()=>{
+ const {renderImplementationTree}=await import('../public/idea-context.mjs');
+ const graph={nodes:[{id:'s',role:'solution',content:'앱'},{id:'f',role:'feature',content:'문자 확인'},{id:'r',role:'rule',content:'PR마다 id'}],edges:[{from:'s',to:'f'},{from:'s',to:'r'}]};
+ const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:n=>`[${n}]`,nodeButton:(n,l)=>`<b>${l}</b>`,canReview:()=>true};
+ const html=renderImplementationTree(graph,{map:{judgments:{f:{status:'excluded'}}}},ui);
+ assert.match(html,/impl-node is-excluded[^]*class="is-excluded" aria-pressed="true" data-workspace-action="map-judgment" data-id="f"/,'an excluded feature stays in the tree to bring back');
+ assert.match(html,/class="is-confirmed" aria-pressed="true" data-workspace-action="map-judgment" data-id="s"/);
+ const rule=html.slice(html.indexOf('data-judgment-row="r"'));
+ assert.match(rule,/judgment-remove" data-workspace-action="map-remove" data-id="r"/);assert.doesNotMatch(rule.slice(0,rule.indexOf('</li>')),/judgment-toggle/);
+ assert.doesNotMatch(renderImplementationTree(graph,{map:{}},{...ui,canReview:()=>false}),/judgment-toggle|judgment-remove/,'no controls for someone who cannot review');
+});
+
+test('a job made in conversation shows only sent, received and back in 결과물, without minutes',async()=>{
+ const {runTimeline}=await import('../public/slide-composer.mjs'),t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+ const steps=html=>[...html.matchAll(/<li class="is-(\w+)"><span aria-hidden="true"><\/span><div>([^<]+)/g)].map(m=>[m[1],m[2]]);
+ assert.deepEqual(steps(runTimeline({kind:'report',running:false},t)),[['done','요청 보냄'],['active','내 AI가 받기'],['todo','결과물에 올라옴']]);
+ const chatting=runTimeline({kind:'ppt',target:'result:abc',running:true,stage:'chatting',chat:'x',startedAt:Date.now()-600000},t);
+ assert.deepEqual(steps(chatting),[['done','요청 보냄'],['done','내 AI가 받음'],['active','결과물에 올라옴']]);
+ assert.match(chatting,/올려 달라고 하면 결과물에 올라와요/);assert.doesNotMatch(chatting,/분째|요청과 팀 결정 읽기/);
+ assert.match(runTimeline({kind:'ppt',running:true,stage:'writing',startedAt:Date.now()},t),/요청과 팀 결정 읽기/,'an AI working alone keeps its steps');
 });

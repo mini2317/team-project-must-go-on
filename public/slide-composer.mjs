@@ -7,15 +7,21 @@ import {peerColor} from './live-slides.mjs';
 export function runTimeline(job,t,now=Date.now(),labels={}){
   // blocked: why nobody has taken it (public/delegate-control.mjs offReason), shown like a failure at 가져감 with fix under it.
   const blocked=!job.running&&!job.failure&&labels.blocked,failed=job.failure||blocked;
-  // A report made in conversation (job.chat) sits on the writing step as 대화하며 만들기 until the person sends it.
+  // 대화로 하는 일은 주고받기만 (2026-11-27, user: "그냥 주고 받는 것만 잘 표시하면 되는 거 아님? 작업은 짜피 사람이랑 같이 하잖아"): a
+  // report or a continued result is made with the person, so only what the service can know shows: sent, received (the folder
+  // is ready to open), and back in 결과물. No reading or writing steps and no minutes counted.
+  const talk=job.kind==='report'||String(job.target||'').startsWith('result:');
   const chat=!!job.chat&&job.stage==='chatting',stage=chat?'writing':job.stage;
-  const order=['sent','claimed','reading','writing','uploading'],at=job.failure?Math.max(1,order.indexOf(stage||'writing')):job.running?order.indexOf(stage||'writing'):1;
+  const order=talk?['sent','claimed','back']:['sent','claimed','reading','writing','uploading'];
+  const at=talk?(job.running&&!job.failure?2:1):job.failure?Math.max(1,order.indexOf(stage||'writing')):job.running?order.indexOf(stage||'writing'):1;
   const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
-  const label={sent:'요청 보냄',claimed:'내 AI가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels,...(chat?{writing:'대화하며 만들기'}:{})};
+  const label=talk?{sent:'요청 보냄',claimed:job.running?'내 AI가 받음':'내 AI가 받기',back:'결과물에 올라옴'}
+    :{sent:'요청 보냄',claimed:'내 AI가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels,...(chat?{writing:'대화하며 만들기'}:{})};
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
   // Under the step it is on: what the AI has written so far and when the runner last beat; under a failed step, why.
   const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(blocked||job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'내 AI 연결 창에서 오류를 확인해 주세요.'))}</p>${blocked&&labels.blockedFix||''}`
     :state==='active'&&!job.running?`<p class="run-now">${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
+    :state==='active'&&talk?`<p class="run-now">${t(job.stage==='uploading'?'결과물에 올리는 중이에요.':'대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
     :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)} · <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
   return `<ol class="run-timeline">${order.map((k,i)=>{const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
@@ -203,7 +209,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const attached=(slide?.sourceIds||[]).map(id=>{const s=source(id);return s?`<article class="slide-source" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" data-drop-index="${slide.sourceIds.indexOf(id)}"><header>${icon(s.material.question?'question':'file')}<strong>${esc(sourceTitle(s.material,t))}</strong>${evidenceType(s.material,{t,esc,icon})}<button type="button" class="order-grip" data-slide-drag="${esc(id)}" data-drag-field="sourceIds" data-from="${current}" aria-label="${t('순서 바꾸기')}">${icon('grip')}</button><button type="button" class="icon-button" data-slide-remove-source="${esc(id)}" aria-label="${t('슬라이드에서 빼기')}">${icon('close')}</button></header>${renderMaterials({blocks:s.material.blocks||[]},{t,esc,icon})}${s.uses?.length?`<p class="slide-source-uses"><span>${t('연결')}</span>${uses(s)}</p>`:''}</article>`:'';}).join('');
   const report=mode==='report',pending=report?reportPending:deckPending,seen=report?reportSeen:deckSeen;
   // Just sent and not yet read back: the job as sent, so an AI that is off shows why at once (delegate-control.mjs offReason).
-  const job=(report?reportJob:pptJob)||(pending&&automaticRun?{id:typeof pending==='string'?pending:'',automatic:true,recipient:receiver()?.id||'',running:false,failure:null}:null);
+  const job=(report?reportJob:pptJob)||(pending&&automaticRun?{id:typeof pending==='string'?pending:'',kind:report?'report':'ppt',automatic:true,recipient:receiver()?.id||'',running:false,failure:null}:null);
   const deckKind=report?'report':'ppt';
   const setup=`<div class="deck-runner-setup"><h4>${t('내 AI 연결')}</h4><p>${t('AI 연결 설정에서 내 AI를 한 번 연결하면, 여기서 요청한 문서를 이 컴퓨터의 AI가 바로 만들어 자료실에 돌려줘요.')}</p><button type="button" class="primary" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('연결 확인')}</button></div>`;
   const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 내 AI 연결에서 상태를 확인하세요.'):job?.running?runningStatus(job,t):job?.automatic||automaticRun&&!seen?t('내 AI가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');

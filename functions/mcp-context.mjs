@@ -4,7 +4,7 @@
 // not left out among alternatives (mapAlternatives exclude, with what hangs under it).
 import {NODE_TYPES} from './project-types.mjs';
 import {projectGraph} from './workspace-common.mjs';
-import {isValidityJudgment,judgmentStatus} from './project-schema.mjs';
+import {isReviewable,judgmentStatus} from './project-schema.mjs';
 
 const roleOf=n=>n.span?.label||n.role;
 const label=r=>NODE_TYPES.nodes[r]?.label||r;
@@ -20,7 +20,7 @@ export function decisions(project,graph=projectGraph(project),{includeReview=fal
   const out=new Set([...Object.values(project.mapAlternatives||{}).flatMap(set=>Object.values(set||{})).filter(c=>c?.status==='exclude'&&c.nodeId).map(c=>c.nodeId)]);
   for(const id of [...out])for(const e of edges)if(out.has(e.from))out.add(e.to);
   // A 관련 자료 node (role evidence: what was attached to a decision) is evidence of that decision, not a decision of its own.
-  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&roleOf(n)!=='evidence'&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id)&&(includeReview||!isValidityJudgment(n)||judgmentStatus(n,project.mapJudgments?.[n.id])==='confirmed'));
+  const nodes=graph.nodes.filter(n=>!n.temporary&&!['memo','question','gap'].includes(n.kind)&&roleOf(n)!=='evidence'&&typeof n.content==='string'&&n.content.trim()&&!['rejected','alternative'].includes(n.decision?.status)&&!out.has(n.id)&&(includeReview||!isReviewable(n)||judgmentStatus(n,project.mapJudgments?.[n.id])==='confirmed'));
   const byId=new Map(nodes.map(n=>[n.id,n])),up=id=>edges.find(e=>e.to===id&&byId.has(e.from))?.from;
   const solutionOf=id=>{const seen=new Set();for(let x=up(id);x&&!seen.has(x);x=up(x)){seen.add(x);if(roleOf(byId.get(x))==='solution')return x;}return null;};
   const implemented=project.mapImplemented||{};
@@ -69,8 +69,8 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
   if(!solution){const loose=all.filter(d=>!d.solution&&!['solution','rule'].includes(d.kind)&&!PROJECT.includes(d.kind)&&!nested.has(d.id)&&pick(d));if(loose.length)out.push('## 해결법이 정해지지 않은 결정',...loose.map(line),'');}
   if(!solution){const dropped=droppedOptions(project,graph);if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다. 다시 꺼내려면 claims로 제안)',...dropped.map(d=>`- [${d.id}] (${d.label}, ${d.status==='alternative'?'대안으로 둠':'뺌'}) ${d.text}${d.reason?`\n  - 이유: ${d.reason}`:''}`),'');}
   if(!solution){
-    const pending=graph.nodes.filter(n=>isValidityJudgment(n)&&judgmentStatus(n,project.mapJudgments?.[n.id])==='pending'&&pick({kind:roleOf(n),label:n.label}));
-    if(pending.length)out.push('## 검토할 판단 (확정이 아님)',...pending.map(n=>`- [${n.id}] (${label(roleOf(n))}) ${n.content.replace(/\n+/g,' ')}`),'');
+    const pending=graph.nodes.filter(n=>isReviewable(n)&&judgmentStatus(n,project.mapJudgments?.[n.id])==='pending'&&pick({kind:roleOf(n),label:n.label}));
+    if(pending.length)out.push('## 검토할 판단 (채택이 아님)',...pending.map(n=>`- [${n.id}] (${label(roleOf(n))}) ${n.content.replace(/\n+/g,' ')}`),'');
   }
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add

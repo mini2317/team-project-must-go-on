@@ -13,8 +13,13 @@ const slotted=n=>!['memo','question','future-discussion'].includes(n.kind)&&(rol
 // 팀 규칙 is not here (2026-11-21): a review status would take it out of get_context's 팀 규칙, which every agent must follow.
 export const VALIDITY_ROLES=['problem','goal','audience','importance','reality','solution','difference','effect','benefit','feasibility','criterion','verification','result','contribution'];
 export const IMPLEMENTATION_ROLES=['issue','feature','mechanism','technology','technologyReason','data','dataPlan','screen','flow'];
-export const JUDGMENT_STATUS={confirmed:'확정',pending:'검토 필요',excluded:'제외'};
+export const JUDGMENT_STATUS={confirmed:'채택',pending:'검토 필요',excluded:'제외'};
 export const isValidityJudgment=n=>!n.temporary&&!n.removed&&!['memo','question','draft'].includes(n.kind)&&VALIDITY_ROLES.includes(role(n))&&!!n.content?.trim();
+// 구현 판단도 같은 세 상태 (2026-11-27, user: "구현 판단이나 타당성 판단이나 결국 채택 / 제외는 똑같이 필요하지 않아?", "채택 / 제외 /
+// 검토 필요로 3단계로 토글"): every judgment, validity or implementation, is 채택, 제외 or 검토 필요. A judgment nobody has set
+// stays 채택 as before. 팀 규칙 still has no status (above); the team takes one off the map instead.
+export const REVIEWED_ROLES=[...VALIDITY_ROLES,...IMPLEMENTATION_ROLES];
+export const isReviewable=n=>!n.temporary&&!n.removed&&!['memo','question','draft'].includes(n.kind)&&REVIEWED_ROLES.includes(role(n))&&!!n.content?.trim();
 export function judgmentStatus(node,review){
   if(node.rejectedPreview||['rejected','alternative'].includes(node.decision?.status))return 'excluded';
   return review?.status||(node.decision?.sourceStatus==='deferred'||node.decision?.status==='deferred'?'pending':'confirmed');
