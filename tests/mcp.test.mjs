@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'8'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'9'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -965,6 +965,35 @@ test('the runner listens for a new job: a sign-in for its own signal, a look at 
  const quiet=new AbortController();setTimeout(()=>quiet.abort(),30);const states2=[];
  await listenSignals({origin:'https://x.test',call:async()=>'null',signal:quiet.signal,get,onSignal:()=>assert.fail('no signal'),onState:on=>states2.push(on)});
  assert.ok(!states2.includes(true));
+});
+
+test('Claude 앱에서 열기: the requester asks, the runner opens its own folder in the Claude app, and no path goes to the service', async () => {
+ const request='c'.repeat(24),run='d'.repeat(24),p=project();
+ p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'보고서',run:{id:run,until:Date.now()+60000,stage:'chatting',provider:'claude'}}};
+ const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db,uid:'member'}),{open:{request,run}});
+ await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db,uid:'owner'}),/찾지 못했어요/,'only the requester');
+ p.deckRequests[request].run.provider='codex';await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only a Claude conversation');
+ p.deckRequests[request].run={...p.deckRequests[request].run,provider:'claude',stage:'writing'};await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only while it waits for the conversation');
+ const {liveMirror}=await import('../functions/live.mjs'),writes=[];await liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,v])})})).signal('member',{request,run});
+ assert.equal(writes[0][0],'runnerSignals/member');assert.deepEqual(writes[0][1].open,{request,run});assert.ok(Math.abs(writes[0][1].at-Date.now())<5000);
+ // The runner: its own folder, checked against the job file there, opened once, and an old signal heard again on reconnect is left.
+ const {openChatApp,chatAppLink}=await import('../public/tmgo-document-runner.mjs'),{chatButton}=await import('../public/delegate-control.mjs');
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const root=await mkdtemp(join(tmpdir(),'tmgo-open-')),dir=join(root,`${request}-${run}`),opened=[],seen=new Set(),now=Date.now(),open=url=>opened.push(url);
+ try{
+  await mkdir(dir);await writeFile(join(dir,'.tmgo-job.json'),JSON.stringify({request,run}));
+  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),true);
+  assert.deepEqual(opened,[chatAppLink(dir)]);assert.match(opened[0],/^claude:\/\/code\/new\?q=[^&]+&folder=/);assert.equal(new URL(opened[0]).searchParams.get('folder'),dir);
+  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),false,'the same press opens once');
+  assert.equal(await openChatApp({at:now-600000,open:{request,run}},{root,open,now}),false,'an old press is not opened again');
+  assert.equal(await openChatApp({at:now,open:{request:'e'.repeat(24),run}},{root,open,now}),false,'no such folder');
+  assert.equal(await openChatApp({at:now,open:{request:'../x',run}},{root,open,now}),false,'ids only');
+  assert.equal(opened.length,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+ const ui={t:x=>x,esc:String,icon:()=>''};
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}"/);
+ assert.doesNotMatch(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/open-chat-app/,'the Claude app opens only Claude');
 });
 
 test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {

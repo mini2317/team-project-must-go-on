@@ -55,7 +55,7 @@ const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceive
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='8';
+export const RUNNER_CURRENT='9';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -120,7 +120,9 @@ export function chatCommand(job){
 }
 export function chatButton(job,{t,esc,icon}){
   const command=chatCommand(job);
-  return command?`<div class="delegate-chat"><p>${t('명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.')}</p><div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button" class="primary" data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
+  // Claude: the runner opens the conversation in the Claude app on its computer (decks.openChat); the command stays for a terminal.
+  const app=(job.chatWith||{provider:job.provider}).provider==='claude';
+  return command?`<div class="delegate-chat"><p>${t(app?'내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.')}</p>${app?`<button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${icon('claude')}${t('Claude 앱에서 열기')}</button>`:''}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${app?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
 }
 export function resumeButton(session,{t,esc,icon}){
   const command=resumeCommand(session);

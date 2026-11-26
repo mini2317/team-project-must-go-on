@@ -723,7 +723,7 @@ export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},
           const lines=(rest+Buffer.from(chunk).toString()).split('\n');rest=lines.pop();
           for(const line of lines){
             if(line.startsWith('event:'))event=line.slice(6).trim();
-            else if(line.startsWith('data:')&&(event==='put'||event==='patch'))onSignal();
+            else if(line.startsWith('data:')&&(event==='put'||event==='patch')){let value=null;try{value=JSON.parse(line.slice(5)).data;}catch{}onSignal(value);}
             else if(line.startsWith('data:')&&(event==='cancel'||event==='auth_revoked'))throw Error(event);
           }
         }
@@ -732,6 +732,21 @@ export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},
     onState(false);
     if(!signal?.aborted)await delay(connected?1000:CHECK_EVERY,undefined,{signal}).catch(()=>{});
   }
+}
+// Claude 앱에서 열기 (functions/mcp-work.mjs decks.openChat): the service sends only the request and run; the folder is this
+// computer's own, so its path never leaves it. The link fills the Claude app's new Code session (claude://code/new) and the person
+// presses send. A signal older than 5 minutes is not acted on: a reconnect also hears the last one again.
+// ponytail: 5-minute window against the computer's clock; a clock off by more than that drops the press (press again).
+export const chatAppLink=dir=>`claude://code/new?q=${encodeURIComponent('chat.md를 읽고 시작해 줘')}&folder=${encodeURIComponent(dir)}`;
+const openLink=url=>{const [command,args]=process.platform==='darwin'?['open',[url]]:process.platform==='win32'?['rundll32',['url.dll,FileProtocolHandler',url]]:['xdg-open',[url]];
+  const child=spawn(command,args,{stdio:'ignore',detached:true});child.once('error',error=>console.error(`Claude 앱을 열지 못했어요: ${error.message}`));child.unref();};
+export async function openChatApp(value,{root=workRoot(),open=openLink,now=Date.now(),seen=new Set()}={}){
+  const {request,run}=value?.open||{};
+  if(!/^[a-f\d]{24}$/.test(request||'')||!/^[a-f\d]{24}$/.test(run||'')||!(Math.abs(now-value.at)<300000)||seen.has(`${request}-${run}-${value.at}`))return false;
+  seen.add(`${request}-${run}-${value.at}`);
+  const dir=join(root,`${request}-${run}`),job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8').catch(()=>'null'));
+  if(job?.request!==request||job?.run!==run)return false;
+  open(chatAppLink(dir));return true;
 }
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
 function caller(origin,store,ready){
@@ -773,7 +788,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   let nextCheck=0;const copied=new Set();
   let listening=false,wake=null;
   // A local trial server (http://127.0.0.1) has no Realtime Database to listen to.
-  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal,onSignal:()=>wake?.(),onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
+  const opened=new Set();
+  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else wake?.();},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
   do{
     if(waiting)waiting=!await bind();
     const bound=repos();
@@ -831,7 +847,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 5 (2026-11-23): says its version on every call, and asks for the team setup when started in the team repository.
 // 7 (2026-11-26): a report is made in a conversation the person opens (chat.md, --submit).
 // 8 (2026-11-26): the service tells it about a new job (listenSignals) and a chat's calls stay on the repository's project.
-export const RUNNER_VERSION='8';
+// 9 (2026-11-26): opens a report conversation in the Claude app when the person presses 'Claude 앱에서 열기' (openChatApp).
+export const RUNNER_VERSION='9';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}

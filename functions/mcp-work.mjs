@@ -19,7 +19,7 @@ import {briefInput,briefSnapshot} from './deck-brief.mjs';
 import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
   rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -434,6 +434,16 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     }
     const {docs}=await page.limit(21).get(),items=Object.fromEntries(docs.slice(0,20).map(doc=>[doc.id,doc.data()]));
     return {items:resultFiles(items),next:docs.length>20?docs[19].id:null};
+  }
+  // Claude 앱에서 열기 (2026-11-26, user: "붙여줘", 경로는 연결 프로그램이 열기): the requester asks their runner to open the report
+  // conversation in the Claude app. Only the request and run ids go out (live.mjs signal); the runner turns them into its own folder,
+  // so the computer's absolute path still never reaches the service.
+  if(action==='decks.openChat'){
+    if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
+    const project=(await ref.get()).data();joined(project,uid);
+    const job=project.deckRequests?.[input.request];
+    if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||job.run.provider!=='claude')error('not-found','Claude로 대화하며 만드는 보고서를 찾지 못했어요.');
+    return {open:{request:input.request,run:job.run.id}};
   }
   if(action==='decks.cancel')return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);

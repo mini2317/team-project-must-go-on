@@ -873,6 +873,7 @@ async function executeWorkspace(request,db,services={}) {
 export async function handleWorkspace(request,db,services={}){
  const result=await executeWorkspace(request,db,services),action=request.data?.action,id=request.data?.input?.projectId;
  if(SIGNAL_ACTIONS.includes(action)&&request.auth?.uid)await services.live?.signal?.(request.auth.uid)?.catch?.(err=>console.warn('runner signal failed',err?.message));
+ if(action==='decks.openChat'&&result?.open)await services.live?.signal?.(request.auth.uid,result.open);
  if(services.live&&id&&(/^(meetings\.|discussions\.|map\.|sources\.)/.test(action)||['elaborations.save','agendas.recommend','agendas.weights','agendas.choose','agendas.start','agendas.drop','projects.answer','projects.connect','projects.requirements','projects.start','agendas.scope','agendas.capacity','work.decide','work.forward','topics.prepare','topics.mark','mcp.teamSetup','mcp.teamCatalog'].includes(action)))await syncLive(services,id,(await db.doc(`tmgo_projects/${id}`).get()).data());
  return result;
 }
