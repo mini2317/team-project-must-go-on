@@ -345,18 +345,13 @@ test('화면과 흐름: screens under the same upper node become one card listin
   assert.deepEqual(out2.sets, [{id: 's2', kind: 'topic', topic: '', nodes: ['n2', 'n5']}]);
 });
 
-test('anonymize masks links, e-mails, phones and names with one token per person, and restore puts them back', async () => {
-  const {anonymize, restore, restoreText, cleanNames} = await import('../functions/anonymize.mjs');
-  const text = '이서진: 서진이 https://github.com/a/b 올림. Jordan이 abc@x.com, 010-1234-5678로 연락.\nJordan 다시 https://github.com/a/b 확인. Jordanian은 아님. 민규는 허민규, 강민규 중 누구?';
-  const {text: out, map, forms} = anonymize(text, {names: ['이서진', '서진', '민규', '허민규', '강민규', ...cleanNames(['Jordan이', 'a', 'X1'])]});
-  // 서진 is the one full name 이서진; 민규 could be either 허민규 or 강민규, so it keeps its own token.
-  assert.equal(out, '[PERSON_A]: [PERSON_A]이 [LINK_1] 올림. [PERSON_B]이 [EMAIL_1], [PHONE_1]로 연락.\n[PERSON_B] 다시 [LINK_1] 확인. Jordanian은 아님. [PERSON_C]는 [PERSON_D], [PERSON_E] 중 누구?');
-  assert.deepEqual(map, {'[LINK_1]': 'https://github.com/a/b', '[EMAIL_1]': 'abc@x.com', '[PHONE_1]': '010-1234-5678', '[PERSON_A]': '이서진', '[PERSON_B]': 'Jordan', '[PERSON_C]': '민규', '[PERSON_D]': '허민규', '[PERSON_E]': '강민규'});
-  assert.deepEqual(forms, {'[PERSON_A]': ['이서진', '서진']});
-  assert.equal(restoreText(out, map, forms), text);
+test('a run saved while records were masked still comes back with the originals', async () => {
+  const {restore, restoreText} = await import('../functions/anonymize.mjs');
+  const map = {'[LINK_1]': 'https://github.com/a/b', '[PERSON_A]': '이서진', '[PERSON_B]': 'Jordan'}, forms = {'[PERSON_A]': ['이서진', '서진']};
+  assert.equal(restoreText('[PERSON_A]: [PERSON_A]이 [LINK_1] 올림. [PERSON_B] 확인.', map, forms), '이서진: 서진이 https://github.com/a/b 올림. Jordan 확인.');
   assert.deepEqual(restore({nodes: [{text: '[PERSON_A]가 [LINK_1] 정리'}]}, map), {nodes: [{text: '이서진가 https://github.com/a/b 정리'}]});
-  // Runs stored before forms existed still come back.
   assert.equal(restoreText('[PERSON_B] 확인', {'[PERSON_B]': 'Jordan'}), 'Jordan 확인');
+  assert.equal(restoreText('그대로', undefined), '그대로', 'a run without a map is left as written');
 });
 
 test('map.alternative takes or leaves out each member of a meeting record\'s 대안 set and can change it back', async () => {
@@ -411,10 +406,11 @@ test('a finished run keeps the 대안 sets the grouping found, so the wrap-up ca
   const db = {collection: () => ({doc: () => ({get: async () => ({exists: true, data: () => project}), collection: () => ({doc: runDoc})})}), doc: path => ({path}), getAll: async () => [{data: () => ({name: '팀원'})}]};
   const deps = {v8d: async () => async () => ({nodes: [{nid: 'a', type: '기능', summary: '소리 알림', text: '소리로 알린다'}, {nid: 'b', type: '기능', summary: '진동 알림', text: '진동으로 알린다'}], links: [], materials: []}),
     v8dGroup: async () => async nodes => ({groups: [], sets: [{ids: nodes.map(n => n.id), kind: '대안', topic: '알림 방식'}]}),
-    judge: () => async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(k => [k, 0]))}), detectNames: async () => []};
+    judge: () => async ({questions}) => ({scores: Object.fromEntries(Object.keys(questions).map(k => [k, 0]))})};
   const out = await handleNodify({auth: {uid: 'u1'}, data: {action: 'nodify.run', expectedUid: 'u1', input: {projectId: pid, text, engine: 'gemini'}}}, db, deps);
   assert.equal(out.run.status, 'done');
   assert.deepEqual(out.run.result.sets?.map(s => [s.kind, s.nodes.length]), [['alt', 2]]);
+  assert.equal(out.run.text, text, 'the record is kept and sent as written');assert.equal(out.run.anonymized, undefined);
 });
 
 test('원문 보기 finds a map node in its masked record and marks only its places', async () => {

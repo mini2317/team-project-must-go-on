@@ -2087,7 +2087,7 @@ test('an empty schema slot is filled from the node it hangs on',async()=>{
  await f.click('slot-fill',undefined,undefined,{role:'audience',anchor:''});assert.match(f.app.innerHTML,/class="cloud-map-node draft role-audience"/);assert.match(f.app.innerHTML,new RegExp(`add-source[^"]*" data-cloud-node="${problem}"`));assert.deepEqual(f.calls.filter(a=>a!=='relations.judge'),['account','projects.get'],'nothing is saved until the draft is written');
 });
 
-test('relations.judge: questions first, then texts; only changed cards go to the models, masked, and only the cache is written',async()=>{
+test('relations.judge: questions first, then texts; only changed cards go to the models, as written, and only the cache is written',async()=>{
  const {handleRelations,candidatePairs,judge}=await import('../functions/relations.mjs'),{projectGraph}=await import('../functions/workspace-common.mjs');
  const {relate,solutionBoxes}=await import('../functions/project-schema.mjs');
  // judge: different questions → 0 (left out); same question, close texts → +; same question, far texts → −.
@@ -2107,7 +2107,7 @@ test('relations.judge: questions first, then texts; only changed cards go to the
  const request={auth:{uid:'owner'},data:{action:'relations.judge',input:{projectId:'a'.repeat(32)},expectedUid:'owner'}};
  const first=await handleRelations(request,db,deps);
  assert.deepEqual(first.relations.map(r=>r.rel+':'+[r.a,r.b].sort().join('>')).sort(),['+:added:s>added:t','-:added:m1>added:m2']);
- assert.ok(!JSON.stringify(sent).includes('김민수'),'member names are masked before any model reads them');
+ assert.ok(JSON.stringify(sent).includes('앱을 만든다 김민수'),'card texts go to the models as written (no masking since 2026-11-26)');
  assert.equal(writes.length,4);assert.ok(writes.every(([p])=>p.startsWith('cache/')),'only the cache is written');
  sent.length=0;await handleRelations(request,db,deps);assert.equal(sent.length,0,'unchanged cards are not sent again');
  await assert.rejects(handleRelations({...request,data:{...request.data,expectedUid:'other'}},db,deps),e=>e.code==='permission-denied');
