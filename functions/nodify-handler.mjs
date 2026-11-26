@@ -74,6 +74,7 @@ export async function handleNodify(request,db,deps){
   try{await runRef.create({...base,status:'running',partial:{nodes:[]}});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}
   if(own){
     await db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);queueJob(tx,ref,p,{uid,kind:'record',title:title||'회의록 정리',runId,recipient:route.id,runner:route.runner,...exec});});
+    await deps.signal?.(uid)?.catch?.(()=>{});
     return {run:{id:runId,...base,status:'running',job:{automatic:true,seen:false,running:false,failure:null}}};
   }
   // Partial judgments (node types only; discussion rows wait for the end) at most once a second, one write at a time.

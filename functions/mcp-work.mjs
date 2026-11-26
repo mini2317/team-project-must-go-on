@@ -19,7 +19,7 @@ import {briefInput,briefSnapshot} from './deck-brief.mjs';
 import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
   rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -76,7 +76,7 @@ export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','repo
  .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt'):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
  .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note})=>({id,title,...(named?{named}:{}),outline,...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
-export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
+export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','chatting','uploading'];
 // 대화하며 만들기 (2026-11-26, user: "보고서 쓰라고 하면 그냥 AI가 자동으로 던져주는데 그렇게 말고 사용자가 대화하며 수정할 수 있도록 세션을
@@ -108,7 +108,7 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if((action==='fail'||action==='progress')&&(!job.run||job.run.id!==run))return null;
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
-    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
+    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(stage==='chatting'?{provider:token.runner}:{}),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
     const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
     tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],job,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;
@@ -435,6 +435,16 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     const {docs}=await page.limit(21).get(),items=Object.fromEntries(docs.slice(0,20).map(doc=>[doc.id,doc.data()]));
     return {items:resultFiles(items),next:docs.length>20?docs[19].id:null};
   }
+  // Claude 앱에서 열기 (2026-11-26, user: "붙여줘", 경로는 연결 프로그램이 열기): the requester asks their runner to open the report
+  // conversation in the Claude app. Only the request and run ids go out (live.mjs signal); the runner turns them into its own folder,
+  // so the computer's absolute path still never reaches the service.
+  if(action==='decks.openChat'){
+    if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
+    const project=(await ref.get()).data();joined(project,uid);
+    const job=project.deckRequests?.[input.request];
+    if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||job.run.provider!=='claude')error('not-found','Claude로 대화하며 만드는 보고서를 찾지 못했어요.');
+    return {open:{request:input.request,run:job.run.id}};
+  }
   if(action==='decks.cancel')return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);
     if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
@@ -522,9 +532,9 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       const connections=mineConnections(project,uid,own).filter(t=>t.write&&(t.oauth||t.lastUsedAt));
       const route=input.recipient?connections.find(t=>t.id===input.recipient):input.automatic?runnerConnection(project,ref.id,uid,own):null;
       if((input.recipient&&!route)||(input.automatic&&!route?.runner))error('failed-precondition','문서 자동 실행 연결을 먼저 켜 주세요.');
-      const recipient=route?.id||'',runner=!!route?.runner;
+      const recipient=route?.id||'',runner=route?.runner||'';
       const model=typeof input.model==='string'?input.model.trim():'',effort=input.effort??'';
-      if(input.model!=null&&typeof input.model!=='string'||model.length>100||!['','low','medium','high'].includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
+      if(input.model!=null&&typeof input.model!=='string'||model.length>100||!['','low','medium','high','xhigh','max'].includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
       const provider=route?.runner||documentProvider(route?.label);
       if(runner&&model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
       const execution=model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;

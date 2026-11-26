@@ -2,6 +2,11 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "runnerSignals": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === 'runner-' + $uid"
+      }
+    },
     "live": {
       "$projectId": {
         "outline": {

@@ -96,14 +96,15 @@ test('a chat syncs the copy of its repository when the conversation opens, namin
   execFileSync('git',['init','-q'],{cwd:repo});const root=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:repo,encoding:'utf8'}).trim();
   const origin='https://x.test';
   await writeFile(statePath('codex',state),JSON.stringify({origin,repos:{[PID]:root},clientId:'c',refresh_token:'tmgo_'+'1'.repeat(48),access_token:'tmgo_'+'o'.repeat(48),expires_at:Date.now()+3600000}));
-  const seen=[];
-  const fetcher=async(url,init)=>{const m=JSON.parse(init.body);
+  const seen=[],all=[];
+  const fetcher=async(url,init)=>{const m=JSON.parse(init.body);all.push(init.headers);
     if(m.method==='tools/call'&&m.params.name==='sync_context'){seen.push(init.headers);return new Response(JSON.stringify({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:JSON.stringify({files:{'index.md':'# 판단\n'},removed:[]})}]}}));}
     return new Response(JSON.stringify({jsonrpc:'2.0',id:m.id,result:m.method==='initialize'?{instructions:'팀 결정'}:{content:[{type:'text',text:'ok'}]}}));};
   let out='';
   await serveMcp('codex',{origin,dir:state,fetcher,env:{},input:Readable.from(['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n']),output:{write:t=>{out+=t;}},log:()=>{},cwd:repo});
   assert.equal(seen.length,1,'one sync when the conversation opens');
   assert.equal(seen[0]['x-tmgo-project'],PID);assert.equal(seen[0]['x-tmgo-client'],'chat');
+  assert.ok(all.every(h=>h['x-tmgo-project']===PID&&h['x-tmgo-client']==='chat'),'every call of the chat goes to the repository project, not the one open in the browser (QA 2026-11-26)');
   assert.equal(await readFile(join(root,'.tmgo','context','index.md'),'utf8'),'# 판단\n','the copy is written before the AI reads its instructions');
   assert.match(JSON.parse(out.trim()).result.instructions,/로컬 사본: 이 저장소의 .*대화를 열 때/);
 });

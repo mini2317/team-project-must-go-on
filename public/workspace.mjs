@@ -224,7 +224,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const aiStatus=connected=>`<span class="ai-client-status" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${connected?`<span class="decision-mark decision-accepted" aria-hidden="true">${icon('check')}</span>`:`<span class="ai-client-unlinked" aria-hidden="true"></span>`}</span>`;
   // A runner is the person's AI on their computer taking what they ask in the service; it checks in about every minute while on.
   // An old runner (public/delegate-control.mjs receiverOld) says so, with the one command that updates and restarts it.
-  const runnerState=k=>`${t('채팅과 내 AI 연결')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<180000?`<span class="runner-on">${t('내 AI 연결 켜짐')}</span>`:t('내 AI 연결 꺼짐')}${k.lastUsedAt&&receiverOld(k)?` · <span class="runner-old">${t('예전 버전')}</span> <button type="button" class="text runner-update" data-workspace-action="copy-code" data-value="${esc(runnerCommand(k.runner))}" title="${esc(t('팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신으로 바뀌어요. 그 뒤로는 저절로 바뀌어요.'))}">${icon('copy')}${t('업데이트 명령 복사')}</button>`:''}`;
+  const runnerState=k=>`${t('채팅과 내 AI 연결')} · ${k.lastUsedAt&&Date.now()-k.lastUsedAt<300000?`<span class="runner-on">${t('내 AI 연결 켜짐')}</span>`:t('내 AI 연결 꺼짐')}${k.lastUsedAt&&receiverOld(k)?` · <span class="runner-old">${t('예전 버전')}</span> <button type="button" class="text runner-update" data-workspace-action="copy-code" data-value="${esc(runnerCommand(k.runner))}" title="${esc(t('팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신으로 바뀌어요. 그 뒤로는 저절로 바뀌어요.'))}">${icon('copy')}${t('업데이트 명령 복사')}</button>`:''}`;
   // One connection serves the chat (the plugin's connector) and the runner; the last use is whichever came last.
   const lastUse=k=>Math.max(k.lastUsedAt||0,k.chatUsedAt||0)||null;
   const accountClients=()=>new Set((aiMine?.connections||opening?.work?.tokens||[]).filter(k=>k.oauth||k.lastUsedAt).map(k=>connectedTool(k.label)));
@@ -2161,6 +2161,13 @@ if(busy)return;const id=button.dataset.id,status=button.dataset.status,version=e
         const result=await call('topics.research',{projectId:project.id,topicId:id,...chosen()});
         if(version===epoch){opening.work.research=result.research;if(result.deckJobs)opening.work.deckJobs=result.deckJobs;renderProject();}
       }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
+      return;
+    }
+    // Claude 앱에서 열기 (delegate-control.mjs chatButton): the runner on the person's computer opens it (decks.openChat).
+    if(action==='open-chat-app'){
+      if(busy)return;busy=true;button.disabled=true;
+      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id});message(t('내 AI 연결에 알렸어요. Claude 앱이 열리면 보내기를 누르세요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
+      catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }
     if(action==='ai-job'||action==='ai-job-cancel'){

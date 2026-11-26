@@ -644,13 +644,16 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
     return text.trim()?JSON.parse(text):null;
   };
   const root=gitRoot(cwd),copy=root.then(r=>r&&join(r,'.tmgo','context'));let seen=null,lastSync=0,syncing=null,n=0;
+  // The project this repository is bound to. Every call of a chat here goes to it, so what the AI reads (the copy) and what it
+  // reads or submits through the tools are the same project (QA 2026-11-26: the copy was A, tool calls followed the browser's B).
+  const bound=async()=>{const repo=await root;if(!repo)return null;const repos=(await store.read()).repos||{};return Object.keys(repos).find(id=>repos[id]===repo)||null;};
   const callTool=async(name,args,project)=>{
     const r=await send({jsonrpc:'2.0',id:`copy-${++n}`,method:'tools/call',params:{name,arguments:args}},false,project);
     if(r?.error||r?.result?.isError)throw Object.assign(Error(r.error?.message||r.result?.content?.[0]?.text||'sync failed'),{code:r.error?.code});
     return r.result.content[0].text;
   };
   const sync=()=>syncing??=(async()=>{
-    const repo=await root,repos=(await store.read()).repos||{},project=repo&&Object.keys(repos).find(id=>repos[id]===repo);
+    const repo=await root,project=await bound();
     if(pin||!project)return;lastSync=Date.now();await syncContext(callTool,project,repo);
   })().catch(()=>{}).finally(()=>{syncing=null;});
   const soon=(job,ms)=>Promise.race([job,delay(ms,undefined,{ref:false})]);
@@ -664,7 +667,7 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   const handle=async line=>{
     let message;try{message=JSON.parse(line);}catch{return;}
     const fresh=message?.method==='initialize'?soon(sync(),8000):message?.method==='tools/call'&&Date.now()-lastSync>60000?soon(sync(),5000):null;
-    const [reply]=await Promise.all([send(message).catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null),fresh]);
+    const [reply]=await Promise.all([(async()=>send(message,false,pin?null:await bound().catch(()=>null)))().catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null),fresh]);
     if(reply?.result)await copyNote(message,reply.result).catch(()=>{});
     if(reply)output.write(JSON.stringify(reply)+'\n');
   };
@@ -695,6 +698,55 @@ export async function replaceRunner(origin,self,{get=fetch}={}){
     }
     return true;
   }catch{return false;}
+}
+// 맡긴 일 알림 (functions/live.mjs SIGNAL_ACTIONS, 2026-11-26, user: "몇 분마다 AI가 확인하게 하는 것보다 hook 걸어두는게 더 좋은 거
+// 아님?"): the runner listens to its person's runnerSignals entry in the Realtime Database (a sign-in from runner_signal that can
+// read only that entry, renewed before its hour ends) and looks for a job as soon as it changes. It still looks by itself every
+// CHECK_EVERY, which also keeps the service's '내 AI 연결 켜짐' (5 minutes) true; with no stream it looks every 8 seconds as before.
+export const CHECK_EVERY=150000;
+export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},get=fetch,renewAfter=50*60000}){
+  while(!signal?.aborted){
+    let connected=false;
+    try{
+      const config=await (await get(origin+'/__/firebase/init.json',{signal})).json();
+      const grant=JSON.parse(await call('runner_signal')||'null');
+      if(!grant?.token||!grant.path||!config?.apiKey||!config?.databaseURL)throw Error('no signal');
+      const login=await (await get(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(config.apiKey)}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:grant.token,returnSecureToken:true}),signal})).json();
+      if(!login?.idToken)throw Error('sign-in failed');
+      const stop=new AbortController(),renew=setTimeout(()=>stop.abort(),renewAfter);
+      try{
+        const response=await get(`${config.databaseURL}/${grant.path}.json?auth=${encodeURIComponent(login.idToken)}`,{headers:{accept:'text/event-stream'},signal:signal?AbortSignal.any([signal,stop.signal]):stop.signal});
+        if(!response.ok||!response.body)throw Error('signal stream '+response.status);
+        connected=true;onState(true);
+        let rest='',event='';
+        for await(const chunk of response.body){
+          const lines=(rest+Buffer.from(chunk).toString()).split('\n');rest=lines.pop();
+          for(const line of lines){
+            if(line.startsWith('event:'))event=line.slice(6).trim();
+            else if(line.startsWith('data:')&&(event==='put'||event==='patch')){let value=null;try{value=JSON.parse(line.slice(5)).data;}catch{}onSignal(value);}
+            else if(line.startsWith('data:')&&(event==='cancel'||event==='auth_revoked'))throw Error(event);
+          }
+        }
+      }finally{clearTimeout(renew);}
+    }catch{if(signal?.aborted)break;}
+    onState(false);
+    if(!signal?.aborted)await delay(connected?1000:CHECK_EVERY,undefined,{signal}).catch(()=>{});
+  }
+}
+// Claude 앱에서 열기 (functions/mcp-work.mjs decks.openChat): the service sends only the request and run; the folder is this
+// computer's own, so its path never leaves it. The link fills the Claude app's new Code session (claude://code/new) and the person
+// presses send. A signal older than 5 minutes is not acted on: a reconnect also hears the last one again.
+// ponytail: 5-minute window against the computer's clock; a clock off by more than that drops the press (press again).
+export const chatAppLink=dir=>`claude://code/new?q=${encodeURIComponent('chat.md를 읽고 시작해 줘')}&folder=${encodeURIComponent(dir)}`;
+const openLink=url=>{const [command,args]=process.platform==='darwin'?['open',[url]]:process.platform==='win32'?['rundll32',['url.dll,FileProtocolHandler',url]]:['xdg-open',[url]];
+  const child=spawn(command,args,{stdio:'ignore',detached:true});child.once('error',error=>console.error(`Claude 앱을 열지 못했어요: ${error.message}`));child.unref();};
+export async function openChatApp(value,{root=workRoot(),open=openLink,now=Date.now(),seen=new Set()}={}){
+  const {request,run}=value?.open||{};
+  if(!/^[a-f\d]{24}$/.test(request||'')||!/^[a-f\d]{24}$/.test(run||'')||!(Math.abs(now-value.at)<300000)||seen.has(`${request}-${run}-${value.at}`))return false;
+  seen.add(`${request}-${run}-${value.at}`);
+  const dir=join(root,`${request}-${run}`),job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8').catch(()=>'null'));
+  if(job?.request!==request||job?.run!==run)return false;
+  open(chatAppLink(dir));return true;
 }
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
 function caller(origin,store,ready){
@@ -734,7 +786,15 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   if(waiting)console.log(`팀플에서 프로젝트를 열면 팀 저장소 ${basename(repo)}를 그 프로젝트와 이어요.`);
   else if(!repo&&!Object.keys(repos()).length)console.log('이 폴더는 Git 저장소가 아니라 팀 AI 설정을 적용할 곳이 없어요. 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
   let nextCheck=0;const copied=new Set();
-  do{
+  let listening=false,wake=null;
+  // A local trial server (http://127.0.0.1) has no Realtime Database to listen to.
+  // The listener ends with the loop: a runner whose loop stopped must not look on (2026-11-26: a dropped network ended the loop at
+  // 15:40, the listener kept the process alive, and it took no job and no update until someone looked).
+  const opened=new Set(),quit=new AbortController(),listenFor=signal?AbortSignal.any([signal,quit.signal]):quit.signal;
+  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else wake?.();},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
+  let failed='';
+  try{do{
+    try{
     if(waiting)waiting=!await bind();
     const bound=repos();
     for(const [project,path] of Object.entries(bound))if(!copied.has(project+path)){copied.add(project+path);
@@ -775,9 +835,18 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
         }finally{clearInterval(beat);}
       }
     }
+    failed='';
+    }catch(error){
+      // A dropped network or a service error ends this round, not the runner: it looks again after the usual wait.
+      if(once)throw error;
+      if(error.message!==failed)console.error(`팀플에 연결하지 못해 잠시 뒤 다시 확인해요: ${error.message}`);failed=error.message;
+    }
     if(self&&!once&&!signal?.aborted&&Date.now()>=nextCheck){nextCheck=Date.now()+UPDATE_EVERY;if(await replaceRunner(origin,self)){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}}
-    if(!once&&!signal?.aborted)await delay(interval,undefined,{signal});
-  }while(!once&&!signal?.aborted);
+    if(!once&&!signal?.aborted)await new Promise(resolve=>{
+      const done=()=>{clearTimeout(timer);wake=null;signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,listening?CHECK_EVERY:interval);
+      wake=done;signal?.addEventListener('abort',done,{once:true});
+    });
+  }while(!once&&!signal?.aborted);}finally{quit.abort();}
 }
 
 // Background (--background): the setup prompt starts the runner once and it keeps running after the AI chat ends; its log is
@@ -787,7 +856,10 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 4 (2026-11-23): team setup applied by the runner, the team's skills in jobs, and updating itself.
 // 5 (2026-11-23): says its version on every call, and asks for the team setup when started in the team repository.
 // 7 (2026-11-26): a report is made in a conversation the person opens (chat.md, --submit).
-export const RUNNER_VERSION='7';
+// 8 (2026-11-26): the service tells it about a new job (listenSignals) and a chat's calls stay on the repository's project.
+// 9 (2026-11-26): opens a report conversation in the Claude app when the person presses 'Claude 앱에서 열기' (openChatApp).
+// 10 (2026-11-26): a failed round (a dropped network) no longer ends the loop, and the listener stops with the loop.
+export const RUNNER_VERSION='10';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}

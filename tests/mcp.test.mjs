@@ -831,7 +831,7 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
-  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'7'}]);
+  setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:'10'}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
   assert.equal(offReason({recipient:'o1',kind:'ppt'},t,now),'','an old runner still makes documents');
   assert.equal(offReason({recipient:'n1',kind:'setup'},t,now),'');
@@ -910,7 +910,13 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const held=db.data.get(`tmgo_projects/${PID}`).deckRequests[request],view=jobView(held);
  assert.ok(held.run.until>=Date.now()+CHAT_HOLD-5000,'it does not lapse back to the queue');assert.equal(view.chat,run);assert.equal(view.running,true);
  assert.equal(chatCommand(view),`cd ~/.tmgo-work/${request}-${run} && claude "chat.md를 읽고 시작해 줘"`);
- assert.equal(chatCommand({...view,provider:'antigravity'}),`cd ~/.tmgo-work/${request}-${run} && agy -i "chat.md를 읽고 시작해 줘"`);
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-3.5-pro',effort:'high'}}),`cd ~/.tmgo-work/${request}-${run} && agy --model gemini-3.5-pro --effort high -i "chat.md를 읽고 시작해 줘"`,'agy takes the message after its options');
+ // A request saved before the AI's name was kept (runner: true) still gets the command: the run names the AI that took it (QA 2026-11-26).
+ const legacy='e'.repeat(24);p.deckRequests[legacy]={id:legacy,uid:'member',kind:'report',runner:true,recipient:'g',title:'예전 요청',execution:{model:'gpt-6.2-sol',effort:'xhigh'},run:{id:run,until:Date.now()+60000,stage:'reading'}};
+ const t2={...token,runner:'codex'};p.mcpTokens.g.runner='codex';
+ const db2=fakeDb({[`tmgo_projects/${PID}`]:p});await documentRun(db2,t2,{request:legacy,run,stage:'chatting'},'progress');
+ assert.equal(chatCommand(jobView(db2.data.get(`tmgo_projects/${PID}`).deckRequests[legacy])),`cd ~/.tmgo-work/${legacy}-${run} && codex -m gpt-6.2-sol -c model_reasoning_effort=xhigh "chat.md를 읽고 시작해 줘"`,'the AI, model and effort the person picked');
+ assert.equal(chatCommand({id:legacy,chat:run,chatWith:{provider:'claude',model:'x; rm -rf ~'}}),`cd ~/.tmgo-work/${legacy}-${run} && claude "chat.md를 읽고 시작해 줘"`,'an odd model name is left out of the command');
  assert.equal(chatCommand({...view,chat:'../../x'}),'','only a run id makes a command');
  assert.equal(jobView({...held,run:{...held.run,stage:'writing'}}).chat,undefined,'a document the AI writes alone has no conversation');
  // The runner: the folder gets chat.md and the job file, the AI is not started, and --submit sends what the person approved.
@@ -939,6 +945,83 @@ test('a report is made in a conversation: the runner readies the folder and stop
   assert.equal(Buffer.from(sent.args.data,'base64').toString(),'# 최종 보고서\n\n본문');
   await assert.rejects(submitChat({provider:'codex',origin,auth,dir:temp}),/대화하며 만드는 작업 폴더/,'only from a conversation folder');
  }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
+});
+
+test('the runner listens for a new job: a sign-in for its own signal, a look at once on each change, and back to looking by itself when the stream ends', async () => {
+ const {listenSignals}=await import('../public/tmgo-document-runner.mjs');
+ const asked=[],seen=[],states=[],stop=new AbortController();let signals=0;
+ const stream=new ReadableStream({start(c){const e=new TextEncoder();c.enqueue(e.encode('event: put\ndata: {"path":"/","data":1}\n\nevent: keep-alive\ndata: null\n\n'));c.enqueue(e.encode('event: put\ndata: {"path":"/","data":2}\n\n'));c.close();}});
+ const get=async(url,init={})=>{seen.push(String(url).split('?')[0]);
+  if(url.endsWith('/__/firebase/init.json'))return new Response(JSON.stringify({apiKey:'k',databaseURL:'https://db.test'}));
+  if(url.includes('signInWithCustomToken')){assert.equal(JSON.parse(init.body).token,'custom-token');return new Response(JSON.stringify({idToken:'id-token'}));}
+  if(url.startsWith('https://db.test/runnerSignals/u1.json')){assert.match(url,/auth=id-token/);assert.equal(init.headers.accept,'text/event-stream');return new Response(stream);}
+  throw Error('unexpected '+url);};
+ const call=async name=>{asked.push(name);return JSON.stringify({token:'custom-token',path:'runnerSignals/u1'});};
+ await listenSignals({origin:'https://x.test',call,signal:stop.signal,get,onSignal:()=>{if(++signals===2)setTimeout(()=>stop.abort(),10);},onState:on=>states.push(on)});
+ assert.equal(signals,2,'each change wakes the runner; keep-alive does not');
+ assert.deepEqual(asked,['runner_signal']);assert.deepEqual(states.slice(0,2),[true,false],'connected, then the stream ended');
+ assert.deepEqual(seen.slice(0,3),['https://x.test/__/firebase/init.json','https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken','https://db.test/runnerSignals/u1.json']);
+ // No signal from the service (an older service, or no permission): nothing is opened and the runner keeps looking by itself.
+ const quiet=new AbortController();setTimeout(()=>quiet.abort(),30);const states2=[];
+ await listenSignals({origin:'https://x.test',call:async()=>'null',signal:quiet.signal,get,onSignal:()=>assert.fail('no signal'),onState:on=>states2.push(on)});
+ assert.ok(!states2.includes(true));
+});
+
+test('Claude 앱에서 열기: the requester asks, the runner opens its own folder in the Claude app, and no path goes to the service', async () => {
+ const request='c'.repeat(24),run='d'.repeat(24),p=project();
+ p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'보고서',run:{id:run,until:Date.now()+60000,stage:'chatting',provider:'claude'}}};
+ const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db,uid:'member'}),{open:{request,run}});
+ await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db,uid:'owner'}),/찾지 못했어요/,'only the requester');
+ p.deckRequests[request].run.provider='codex';await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only a Claude conversation');
+ p.deckRequests[request].run={...p.deckRequests[request].run,provider:'claude',stage:'writing'};await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only while it waits for the conversation');
+ const {liveMirror}=await import('../functions/live.mjs'),writes=[];await liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,v])})})).signal('member',{request,run});
+ assert.equal(writes[0][0],'runnerSignals/member');assert.deepEqual(writes[0][1].open,{request,run});assert.ok(Math.abs(writes[0][1].at-Date.now())<5000);
+ // The runner: its own folder, checked against the job file there, opened once, and an old signal heard again on reconnect is left.
+ const {openChatApp,chatAppLink}=await import('../public/tmgo-document-runner.mjs'),{chatButton}=await import('../public/delegate-control.mjs');
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const root=await mkdtemp(join(tmpdir(),'tmgo-open-')),dir=join(root,`${request}-${run}`),opened=[],seen=new Set(),now=Date.now(),open=url=>opened.push(url);
+ try{
+  await mkdir(dir);await writeFile(join(dir,'.tmgo-job.json'),JSON.stringify({request,run}));
+  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),true);
+  assert.deepEqual(opened,[chatAppLink(dir)]);assert.match(opened[0],/^claude:\/\/code\/new\?q=[^&]+&folder=/);assert.equal(new URL(opened[0]).searchParams.get('folder'),dir);
+  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),false,'the same press opens once');
+  assert.equal(await openChatApp({at:now-600000,open:{request,run}},{root,open,now}),false,'an old press is not opened again');
+  assert.equal(await openChatApp({at:now,open:{request:'e'.repeat(24),run}},{root,open,now}),false,'no such folder');
+  assert.equal(await openChatApp({at:now,open:{request:'../x',run}},{root,open,now}),false,'ids only');
+  assert.equal(opened.length,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+ const ui={t:x=>x,esc:String,icon:()=>''};
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}"/);
+ assert.doesNotMatch(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/open-chat-app/,'the Claude app opens only Claude');
+});
+
+test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
+ const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-drop-')),stop=new AbortController();let lists=0;
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;
+  if(name==='list_deck_requests'&&++lists===1)return req.socket.destroy();
+  if(name==='list_deck_requests'&&lists>=3)stop.abort();
+  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:name==='list_deck_requests'?'[]':'null'}]}}));});});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const errors=[],prior=console.error;console.error=m=>errors.push(String(m));
+ try{await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,interval:5,signal:stop.signal});}
+ finally{console.error=prior;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
+ assert.ok(lists>=3,'it looked again after the failed round');assert.equal(errors.filter(m=>/팀플에 연결하지 못해/.test(m)).length,1);
+});
+
+test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
+ const {SIGNAL_ACTIONS,signalUid,liveMirror}=await import('../functions/live.mjs');
+ for(const a of ['decks.request','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
+ assert.equal(signalUid('abc'),'runner-abc');
+ const writes=[];const live=liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,typeof v])})}));await live.signal('abc');
+ assert.deepEqual(writes,[['runnerSignals/abc','number']]);
+ const {readFile}=await import('node:fs/promises');const rules=JSON.parse(await readFile(new URL('../firebase/database.rules.json',import.meta.url),'utf8')).rules;
+ assert.equal(rules.runnerSignals.$uid['.read'],"auth != null && auth.uid === 'runner-' + $uid");assert.equal(rules.runnerSignals.$uid['.write'],undefined,'only the service writes');
+ const {mcpCall}=await import('../functions/mcp.mjs');
+ const p=project();p.mcpTokens={};const db=fakeDb({[`tmgo_projects/${PID}`]:p});
+ const answer=await mcpCall({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_signal',arguments:{}}},{db,token:{uid:'member',projectId:PID,runner:'claude',follow:true,write:true,grant:'g'},deps:{signalToken:async uid=>'token-for-'+uid},own:{}});
+ assert.deepEqual(JSON.parse(answer.content[0].text),{token:'token-for-member',path:'runnerSignals/member'});
 });
 
 test('team tools from a GitHub address, a chosen AI, the note and the script reach the job and the file', async () => {
