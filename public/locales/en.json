@@ -3176,5 +3176,7 @@
   "출처 주소나 인용문을 채워 주세요.": "Enter a source URL or quote.",
   "자료는 10개까지 붙일 수 있어요.": "You can attach up to 10 items.",
   "10MB 이하의 올바른 파일을 골라 주세요.": "Choose a valid file up to 10 MB.",
-  "파일을 올리는 중…": "Uploading file…"
+  "파일을 올리는 중…": "Uploading file…",
+  "대화하며 만들기": "Make it in conversation",
+  "명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.": "Paste the command into a terminal to work on the report with your AI. When it is ready, ask the AI to upload it."
 }

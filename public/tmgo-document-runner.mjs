@@ -346,8 +346,20 @@ async function writeDocument(origin,provider,request,context,run,call,signal,liv
     await writeFile(join(dir,'request.json'),JSON.stringify(input,null,2));
     const placed=await placeSkills(dir,request.skills,{signal});
     const environment=await prepareDocumentRuntime(dir,(request.skills||[]).filter(s=>s.id===format),{signal});
+    // 대화하며 만들기 (functions/mcp-work.mjs CHAT_HOLD): a report is written with the person, not handed over. The folder gets the
+    // instructions (chat.md) and what --submit needs (JOB_FILE); the runner stops here and the service shows the command to open it.
+    if(request.kind==='report'){
+      await writeFile(join(dir,'chat.md'),[chatPrompt(request,format,out,provider),skillsPrompt(placed)].filter(Boolean).join('\n\n'));
+      await writeFile(join(dir,JOB_FILE),JSON.stringify({request:request.id,run,project:request.project||null,format,kind:request.kind,title:request.title,named:!!request.named,brief:request.brief||null}),{mode:0o600});
+      await call('progress_deck_request',{request:request.id,run,stage:'chatting',detail:labels[provider]});
+      return 'chat';
+    }
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''}`}).catch(()=>{});
     await invoke(provider,request.execution,dir,[documentPrompt(request,format,out),skillsPrompt(placed)].filter(Boolean).join('\n\n'),signal,out,live,{environment});
+    await uploadDocument(dir,request,format,out,run,call,signal,provider);
+}
+// The file the AI left in the folder, with its title and script, to the job it answers.
+async function uploadDocument(dir,request,format,out,run,call,signal,provider){
     let file;
     try{file=await open(join(dir,out),constants.O_RDONLY|constants.O_NOFOLLOW);}
     catch{throw Object.assign(Error('AI가 요청한 형식의 결과 파일을 만들지 못했어요.'),{noFile:true});}
@@ -360,6 +372,26 @@ async function writeDocument(origin,provider,request,context,run,call,signal,liv
       const {title,script}=await documentExtras(dir,request);
       await call('submit_deck',{request:request.id,run,title,agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{}),...(script?{script}:{})});
     }finally{await file.close();}
+}
+const JOB_FILE='.tmgo-job.json';
+// What the AI in a 대화하며 만들기 folder follows: the same making rules, with the person deciding when it is done.
+export function chatPrompt(request,format,out,provider){
+  const draft='draft.'+format;
+  return `${documentPrompt(request,format,out)}
+
+## 이 문서는 사용자와 대화하며 만듭니다
+위 1~4는 그대로 따르되, 다음을 지킵니다.
+- 먼저 request.json을 읽고 plan.md의 계획(기억할 한 문장, 목차, 절마다 쓸 내용)을 사용자에게 짧게 보여 준 뒤 바꿀 것이 있는지 물어보세요. 답을 받고 ${draft}를 만드세요.
+- 초안을 만들거나 고칠 때마다 무엇을 바꿨는지 짧게 말하세요. 사용자가 직접 열어 볼 수 있게 ${draft}와 확인용 PDF의 위치도 알려 주세요.
+- 5의 마치기(meta.json, ${out}으로 복사)는 사용자가 "올려 줘"처럼 올리라고 말했을 때만 합니다. 그 전에는 ${out}을 만들지 않습니다.
+- ${out}을 만든 뒤 이 폴더에서 \`node ~/.tmgo/tmgo-runner.mjs ${provider} --submit\`을 실행하세요. 내 AI 연결이 이 폴더의 ${out}을 팀플 자료실에 올립니다. 이 명령은 위의 '작업 폴더 밖 접근 금지'의 예외로 허락된 것입니다. 나온 결과를 사용자에게 그대로 알려 주세요.`;
+}
+// 대화하며 만들기, 올리기: run by the AI in the folder when the person says so, with the runner's own approval (the AI never sees it).
+export async function submitChat({provider,origin=site,dir=process.cwd(),stateDir=home(),auth}={}){
+  let job;try{job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8'));}catch{throw Error('대화하며 만드는 작업 폴더에서 실행해 주세요.');}
+  if(!/^[a-f\d]{24}$/.test(job?.request||'')||!/^[a-f\d]{24}$/.test(job?.run||'')||!Object.hasOwn(fileTypes,job.format))throw Error('작업 폴더의 요청 정보를 확인해 주세요.');
+  const store=credentialStore({provider,origin,dir:stateDir,auth}),call=caller(origin,store,()=>store.token());
+  await uploadDocument(dir,{id:job.request,kind:job.kind,title:job.title,named:job.named,brief:job.brief},job.format,'result.'+job.format,job.run,(name,args)=>call(name,args,job.project),undefined,provider);
 }
 
 // 회의록 정리 (ai-jobs.mjs record): the AI reads the record and the map and writes the judgments it finds, each hung under a
@@ -664,6 +696,17 @@ export async function replaceRunner(origin,self,{get=fetch}={}){
     return true;
   }catch{return false;}
 }
+// One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
+function caller(origin,store,ready){
+  const call=async(name,args={},project=null,retry=true)=>{
+    let data;
+    try{data=await json(origin+'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},await store.token(),undefined,project);}
+    catch(error){if(error.status===401&&retry){await store.token({force:true}).catch(()=>ready());return call(name,args,project,false);}throw error;}
+    if(data.error||data.result?.isError)throw Object.assign(Error(data.error?.message||data.result?.content?.[0]?.text||'요청을 확인해 주세요.'),{code:data.error?.code});
+    return data.result.content[0].text;
+  };
+  return call;
+}
 export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home(),self=null}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const root=new URL(origin);
@@ -674,13 +717,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   const ready=async(min)=>{try{return await store.token({min});}catch(error){if(!error.approval)throw error;console.log(error.message);return store.approve();}};
   await ready();
   let state=await store.read();
-  const call=async(name,args={},project=null,retry=true)=>{
-    let data;
-    try{data=await json(origin+'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},await store.token(),undefined,project);}
-    catch(error){if(error.status===401&&retry){await store.token({force:true}).catch(()=>ready());return call(name,args,project,false);}throw error;}
-    if(data.error||data.result?.isError)throw Object.assign(Error(data.error?.message||data.result?.content?.[0]?.text||'요청을 확인해 주세요.'),{code:data.error?.code});
-    return data.result.content[0].text;
-  };
+  const call=caller(origin,store,ready);
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
   const bind=async()=>{const active=JSON.parse(await call('runner_project').catch(()=>'null'));if(!active?.id)return false;
@@ -726,7 +763,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
             const context=await jobCall('get_context');
             if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live);
             else if(request.kind==='fix')await fixIssue(provider,request,context,run,tracked,stop,bound[pin]||repo,live);
-            else{await writeDocument(origin,provider,request,context,run,tracked,stop,live);console.log('문서 한 건을 자료실에 보냈어요.');}
+            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live)==='chat')console.log(`보고서를 대화하며 만들 폴더를 준비했어요: ${live.dir}. 팀플의 요청 자리에 나온 명령을 터미널에서 실행하세요.`);
+            else console.log('문서 한 건을 자료실에 보냈어요.');
           }
         }catch(error){
           clearInterval(beat);
@@ -748,18 +786,20 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // keep its old way of signing in (2026-11-22: the shared approval came with v2).
 // 4 (2026-11-23): team setup applied by the runner, the team's skills in jobs, and updating itself.
 // 5 (2026-11-23): says its version on every call, and asks for the team setup when started in the team repository.
-export const RUNNER_VERSION='6';
+// 7 (2026-11-26): a report is made in a conversation the person opens (chat.md, --submit).
+export const RUNNER_VERSION='7';
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const [provider,flag]=process.argv.slice(2);
-  if(!Object.hasOwn(labels,provider)){console.error('사용법: node tmgo-runner.mjs claude|codex|antigravity [--background|--stop|--mcp]');process.exit(1);}
+  if(!Object.hasOwn(labels,provider)){console.error('사용법: node tmgo-runner.mjs claude|codex|antigravity [--background|--stop|--mcp|--submit]');process.exit(1);}
   // TMGO_ORIGIN / TMGO_STATE_DIR point a trial at a local server and a scratch folder; the address is checked like the runner's.
   const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);
   if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
   if(flag==='--mcp'){await serveMcp(provider,{origin,dir:home()});process.exit(0);}
+  if(flag==='--submit'){try{await submitChat({provider,origin});console.log('팀플 자료실에 올렸어요. 결과물 탭에서 확인할 수 있어요.');process.exit(0);}catch(error){console.error(`올리지 못했어요: ${error.message}`);process.exit(1);}}
   // Started again by the runner it replaces (a new version): wait for that one to end first.
   const replaces=Number(process.env.TMGO_REPLACES)||0;for(let i=0;replaces&&i<100&&alive(replaces);i++)await delay(100);
   let other=await running(provider);
