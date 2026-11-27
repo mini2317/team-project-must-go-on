@@ -3193,5 +3193,14 @@
   "이 결과물에는 바뀐 것과 계획 기록이 없어요. 받은 요청만 있어요.": "This result has no record of changes or plan, only the request it was made from.",
   "작업 맥락을 불러오지 못했어요.": "Could not load the working context.",
   "명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.": "Paste the command in a terminal to revise the presentation with your AI. When it is done, ask the AI to upload it.",
-  "{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.": "Your {ai} connection is too old to take a continued result. Run the command below once to update it; after that it updates itself."
+  "{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.": "Your {ai} connection is too old to take a continued result. Run the command below once to update it; after that it updates itself.",
+  "{done}/{all} 채택": "{done}/{all} adopted",
+  "{title} 판단 상태": "{title}: judgment status",
+  "{title} 지우기": "Delete {title}",
+  "구현 판단": "Implementation judgment",
+  "내 AI가 받음": "Received by my AI",
+  "내 AI가 받기": "My AI receives it",
+  "결과물에 올라옴": "Back in Results",
+  "결과물에 올리는 중이에요.": "Uploading to Results.",
+  "대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.": "Revise it in the conversation, then ask the AI to upload it; it comes back here in Results."
 }
