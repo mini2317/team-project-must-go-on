@@ -167,7 +167,7 @@ function historyChanges(meeting,history,model){
   if(isDiscussion(meeting)){
     const labels={add:'새 판단',update:'문구 수정',question:'다음에 확인할 질문'};
     return Object.values(meeting.results||{}).map(r=>({
-      id:r.targetId||r.nodeId,title:labels[r.kind],label:r.role?roleLabel(r.role):roles[r.targetId],
+      id:r.targetId||r.nodeId,title:r.status==='excluded'?'제외':r.status==='pending'?'검토 필요':labels[r.kind],label:r.role?roleLabel(r.role):roles[r.targetId],
       before:r.kind==='update'?r.baseContent:undefined,after:r.text,previousUnknown:r.kind==='update'&&r.baseContent===undefined,
       reason:r.reason?.text||'',
     }));

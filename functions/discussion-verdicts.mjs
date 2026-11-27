@@ -30,17 +30,18 @@ export function verdictTask({notes,candidates=[],personal=[],nodes=[]}){
   });
   return {graph:{edges:[]},nodes:list.map(n=>({...n,content:String(n.content||'').slice(0,CHUNK)})),questions,focusIds:list.filter(n=>!n.id.startsWith('note')).map(n=>n.id)};
 }
-// Candidates: add (채택), update (수정, only with the decision it names), drop (제외). Unclear: what the extraction said.
-// 팀원 AI 결정: confirmed, excluded, or null (the document does not deal with it; leave it as it is).
+// Candidates (2026-11-28, user: "수정 애초에 선택 못하면 걍 넣지를 말어 … 그냥 아이디어 탭과 똑같이"): the idea map's own states.
+// 채택 when the meeting agreed (a change it agreed to stays a change), 제외 when it rejected or set it aside, 검토 필요 when unclear.
+// 팀원 AI 판단: confirmed, excluded, or null (the document does not deal with it; leave it as it is).
 export function pickVerdicts(scores,{candidates=[],personal=[]}){
   const s=id=>Number.isFinite(scores?.[id])?scores[id]:0;
   return {
     candidates:candidates.map((r,i)=>{
       const add=s(`c${i}:adopt`),drop=s(`c${i}:drop`),change=r.targetId&&r.kind!=='question'?s(`c${i}:replace`):0;
-      if(change>0.5&&change>=add&&change>=drop)return 'update';
-      if(drop>0.5&&drop>add)return 'drop';
-      if(add>0.5)return r.kind==='update'&&change>0.5?'update':'add';
-      return r.kind==='update'?'update':'add';
+      if(change>0.5&&change>=add&&change>=drop)return {status:'confirmed',kind:'update'};
+      if(drop>0.5&&drop>Math.max(add,change))return {status:'excluded',kind:r.kind};
+      if(add>0.5)return {status:'confirmed',kind:r.kind};
+      return {status:'pending',kind:r.kind};
     }),
     personal:Object.fromEntries(personal.map((n,j)=>{
       if(s(`p${j}:seen`)<=0.5)return [n.id,null];
