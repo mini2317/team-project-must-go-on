@@ -65,3 +65,56 @@ test('reason sources are resolved in the member’s current project, reject forg
  m=(await send({key:'notes:0',text:'이번 주에는 작은 범위로 만든다.'})).meeting;
  assert.equal(m.results.r.reason.text,'이번 주에는 작은 범위로 만든다.');assert.equal(m.results.r.quote,'','a reason is not automatically the source of the result text');
 });
+
+// 회의 마무리 판단 카드 (2026-11-28): 이유 추출, 시스템의 처음 판정, 팀원 AI 판단을 회의에서 정하기.
+import {verdictTask,pickVerdicts} from '../functions/discussion-verdicts.mjs';
+test('an extracted reason is kept only when copied from the document',()=>{
+ const context={text:'API를 쓰자. 비용이 적게 들기 때문이다.',nodes:[]};
+ const [kept]=checkedSuggestions([{kind:'add',role:'technology',targetId:null,text:'API를 쓰자',reason:'비용이 적게 들기 때문이다'}],context);assert.equal(kept.reason,'비용이 적게 들기 때문이다');
+ const [made]=checkedSuggestions([{kind:'add',role:'technology',targetId:null,text:'API를 쓰자',reason:'더 싸다'}],context);assert.equal(made.reason,null);
+});
+test('the system picks the idea map states from the document and leaves untouched AI judgments alone',()=>{
+ const candidates=[{kind:'add',role:'technology',text:'A'},{kind:'add',role:'feature',targetId:'node:s',text:'B'},{kind:'add',role:'feature',text:'C'},{kind:'add',role:'feature',text:'D'}];
+ const personal=[{id:'node:x',role:'feature',content:'X'},{id:'node:y',role:'feature',content:'Y'}];
+ const task=verdictTask({notes:'회의 문서',candidates,personal,nodes:[{id:'node:s',role:'solution',content:'기존 API'}]});
+ assert.ok(task.questions['c1:replace']&&!task.questions['c0:replace']);assert.ok(task.nodes.every(n=>n.content.length<=800));
+ const picked=pickVerdicts({'c0:adopt':0.9,'c1:replace':0.8,'c1:adopt':0.3,'c2:drop':0.9,'c2:adopt':0.2,'p0:seen':0.9,'p0:drop':0.8,'p1:seen':0.1,'p1:adopt':0.9},{candidates,personal});
+ assert.deepEqual(picked.candidates,[{status:'confirmed',kind:'add'},{status:'confirmed',kind:'update'},{status:'excluded',kind:'add'},{status:'pending',kind:'add'}]);
+ assert.deepEqual(picked.personal,{'node:x':'excluded','node:y':null});
+});
+function aiFixture(deps){let p={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:1,mapNodes:{'node:p':{role:'problem',content:'잠을 잘 잤는지 모른다',from:[],to:[]},'node:s':{role:'solution',content:'소음을 재서 수면을 판별한다',from:['node:p'],to:[]},'node:ai':{role:'feature',content:'아침마다 기분을 적는다',from:['node:s'],to:[],personal:true}}};const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:async fn=>fn({get:ref=>ref.get(),update:(_ref,value)=>{p={...p,...structuredClone(value)};}})};
+ return {read:()=>structuredClone(p),call:(action,input,uid='owner')=>discussionAction(action,{projectId:id,...input},{db,uid,...deps}),notes:text=>{p.meetingNotes={meetingId:p.openingMeeting.id,revision:(p.meetingNotes?.revision||0)+1,text};}};}
+test('reading the document writes shared blocks with their states once per revision, and the meeting settles AI judgments',async()=>{
+ let calls=0;const f=aiFixture({suggest:async()=>{calls++;return [{kind:'add',role:'technology',targetId:null,text:'마이크로 소음을 잰다',quote:'마이크로 소음을 잰다',reason:'워치가 없기 때문이다'},{kind:'add',role:'feature',targetId:null,text:'워치 연동',quote:'워치 연동',reason:null},{kind:'add',role:'feature',targetId:null,text:'알람',quote:'알람',reason:null}];},verdicts:async()=>({candidates:[{status:'confirmed',kind:'add'},{status:'excluded',kind:'add'},{status:'pending',kind:'add'}],personal:{'node:ai':'confirmed'}})});
+ let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('마이크로 소음을 잰다. 워치가 없기 때문이다. 워치 연동은 안 한다. 알람');
+ m=(await f.call('discussions.suggest',{meetingId:m.id})).meeting;const rs=Object.values(m.results);
+ assert.deepEqual(rs.map(r=>r.status),['confirmed','excluded','pending']);assert.equal(rs[0].reason.text,'워치가 없기 때문이다');
+ assert.ok(rs.every(r=>r.targetId==='node:s'),'a single 해결법 is taken for implementation judgments');assert.equal(m.judgments['node:ai'].status,'confirmed');
+ const again=(await f.call('discussions.suggest',{meetingId:m.id},'member')).meeting;assert.equal(calls,1);assert.equal(again.revision,m.revision);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:rs[2].id,kind:rs[2].kind,role:rs[2].role,text:rs[2].text,targetId:rs[2].targetId,quote:rs[2].quote,status:'pending',reason:null}},'member')).meeting;
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,judgment:{nodeId:'node:p',status:'excluded'}}),/팀원 AI 판단이 바뀌었어요/);
+ const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
+ const p=f.read(),g=projectGraph(p);assert.equal(done.map.revision,2);
+ assert.ok(g.nodes.some(n=>n.content==='마이크로 소음을 잰다'));assert.ok(!g.nodes.some(n=>n.content==='워치 연동'),'제외 never reaches the map');
+ const pending=g.nodes.find(n=>n.content==='알람');assert.equal(p.mapJudgments[pending.id].status,'pending');
+ assert.equal(p.mapJudgments['node:ai'].status,'confirmed');assert.equal(g.nodes.find(n=>n.id==='node:ai').personal,false);
+});
+test('an implementation judgment needs its 해결법 before the meeting ends, and the system can be down',async()=>{
+ const f=aiFixture({suggest:async()=>[{kind:'add',role:'technology',targetId:null,text:'마이크',quote:'마이크',reason:null}],verdicts:async()=>{throw Error('down');}});
+ f.read();let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('마이크');
+ m=(await f.call('discussions.suggest',{meetingId:m.id})).meeting;assert.equal(Object.values(m.results)[0].status,'pending');
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'mine',kind:'add',role:'feature',text:'기록 화면',targetId:null,quote:''}})).meeting;
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1}),/해결법/);
+});
+test('a 기능 can hang under the 해결법 decided in the same meeting, and not under an excluded one',async()=>{
+ const f=aiFixture({});let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('x');
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'sol',kind:'add',role:'solution',text:'마이크로 잰다',targetId:'node:p',quote:''}})).meeting;
+ const sol=m.results.sol.nodeId;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'feat',kind:'add',role:'feature',text:'기록 화면',targetId:sol,quote:''}})).meeting;
+ assert.equal(m.results.feat.targetId,sol);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'sol',kind:'add',role:'solution',text:'마이크로 잰다',targetId:'node:p',quote:'',status:'excluded'}})).meeting;
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1}),/제외했어요/);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'sol',kind:'add',role:'solution',text:'마이크로 잰다',targetId:'node:p',quote:'',status:'confirmed'}})).meeting;
+ await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
+ const g=projectGraph(f.read()),feat=g.nodes.find(n=>n.content==='기록 화면');assert.ok(g.edges.some(e=>e.from===sol&&e.to===feat.id));
+});

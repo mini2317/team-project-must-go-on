@@ -30,18 +30,21 @@ export function resultConnection(graph,role,targetId,id='draft:outcome'){
 // A preview is the same explicit changes that the server commits; no expected output slots or guessed cross-links.
 export function discussionGraph(meeting,graph){
  const model=structuredClone(graph);for(const n of model.nodes)n.context=true;
- for(const r of Object.values(meeting.results||{})){
+ // 제외 never reaches the map; a 검토 필요 change waits as a question on the judgment it would change (discussions.mjs).
+ for(const r0 of Object.values(meeting.results||{})){
+  if(r0.status==='excluded')continue;const r=r0.kind==='update'&&r0.status==='pending'?{...r0,kind:'question'}:r0;
   const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{})};
   if(r.kind==='update'){const n=model.nodes.find(n=>n.id===r.targetId);if(n){n.content=r.text;n.source=source;n.outcome=r.id;n.uid=r.by;n.context=false;}}
-  if(r.kind==='add'){model.nodes.push({id:r.nodeId,kind:'element',role:r.role,label:NODE_TYPES.nodes[r.role]?.label||r.role,content:r.text,meetingId:meeting.id,uid:r.by,source,outcome:r.id,added:true});if(r.connection)model.edges.push({...r.connection});}
+  if(r.kind==='add'){model.nodes.push({id:r.nodeId,kind:'element',role:r.role,label:NODE_TYPES.nodes[r.role]?.label||r.role,content:r.text,meetingId:meeting.id,uid:r.by,source,outcome:r.id,added:true,...(r.status==='pending'?{judgment:'pending'}:{})});if(r.connection)model.edges.push({...r.connection});}
   if(r.kind==='question') {model.nodes.push({id:r.nodeId,kind:'memo',role:'memo',label:'다음에 확인할 질문',content:r.text,memo:{parentId:r.targetId||null},meetingId:meeting.id,uid:r.by,source,outcome:r.id});if(r.targetId)model.edges.push({from:r.targetId,to:r.nodeId,memo:true});}
  }
  return model;
 }
 export function discussionMarkdown(m,t=x=>x){
  const kind={add:'새 판단',update:'기존 판단 수정',question:'다음에 확인할 질문'};
+ const state={excluded:'제외',pending:'검토 필요'};
  return ['# '+m.question,'',...Object.values(m.results||{}).flatMap(r=>{
   const target=m.resultGraph?.nodes.find(n=>n.id===r.targetId);
-  return ['## '+t(kind[r.kind])+(r.kind==='add'?' / '+t(NODE_TYPES.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 판단')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
+  return ['## '+(state[r.status]?t(state[r.status])+' / ':'')+t(kind[r.kind])+(r.kind==='add'?' / '+t(NODE_TYPES.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 판단')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
  }),...(m.document?.trim()?['## '+t('회의 문서'),'',m.document]:[])].join('\n');
 }

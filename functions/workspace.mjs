@@ -639,7 +639,7 @@ async function executeWorkspace(request,db,services={}) {
       Object.assign(update,{mapRevision:next,updatedAt:now});meetingSize(project,update);tx.update(ref,update);return {map:mapState({...project,...update})};
     });
   }
-  if(DISCUSSION_ACTIONS.includes(action))return discussionAction(action,input,{db,uid,suggest:services.suggestDiscussionResults});
+  if(DISCUSSION_ACTIONS.includes(action))return discussionAction(action,input,{db,uid,suggest:services.suggestDiscussionResults,verdicts:services.judgeDiscussion});
   if(MEETING_ACTIONS.includes(action))return meetingAction(action,input,{db,uid});
   if(OAUTH_ACTIONS.includes(action))return oauthAction(action,input,{db,uid});
   // 정비 카드의 그대로 두기: any member; remembered by the card's fingerprint, so the card returns if the situation changes.

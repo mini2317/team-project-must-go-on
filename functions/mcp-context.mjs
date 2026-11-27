@@ -26,7 +26,7 @@ export function decisions(project,graph=projectGraph(project),{includeReview=fal
   const implemented=project.mapImplemented||{};
   const reasonsOf=id=>edges.filter(e=>e.to===id&&byId.has(e.from)&&REASONS.includes(roleOf(byId.get(e.from)))).map(e=>e.from);
   return nodes.map(n=>({id:n.id,kind:roleOf(n),label:label(roleOf(n)),text:String(n.content).trim(),parent:up(n.id)||null,solution:roleOf(n)==='solution'?n.id:solutionOf(n.id),implemented:(implemented[n.id]||[]).length,
-    reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n),...(n.personal?{personal:true}:{})}));
+    reasons:REASONS.includes(roleOf(n))?[]:reasonsOf(n.id),reason:String(n.reason||n.source?.reason?.text||'').replace(/\s+/g,' ').trim().slice(0,300),evidence:evidenceOf(n),...(n.personal?{personal:true}:{})}));
 }
 
 // Options the team set aside (wiki/pivot-record-driven-context.md: "버린 대안"): judgments a meeting rejected or kept as an
