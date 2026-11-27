@@ -1,6 +1,9 @@
 import {randomBytes} from 'node:crypto';
 import {DISCUSSION_SCHEMA,DISCUSSION_METHODS,OUTCOME_ROLES,isDiscussion,resultConnection,discussionGraph,discussionSources} from './discussion-results.mjs';
 import {error,object,projectId,joined,projectGraph,mapState,meetingSize,hash,logged} from './workspace-common.mjs';
+import {isReviewable,JUDGMENT_STATUS} from './project-schema.mjs';
+// 팀원 AI가 올린 결정 (D393, 한 사람 동의): shown at the end of a meeting so the meeting can settle them too.
+const personalOf=graph=>graph.nodes.filter(n=>n.personal&&isReviewable(n)&&!['rejected','alternative'].includes(n.decision?.status));
 export const DISCUSSION_ACTIONS=['discussions.start','discussions.result','discussions.finish','discussions.suggest'];
 const idOK=id=>typeof id==='string'&&!['__proto__','prototype','constructor'].includes(id)&&/^[a-zA-Z0-9:_-]{1,100}$/.test(id);
 const contentNode=(g,id)=>g.nodes.find(n=>n.id===id&&!n.temporary&&n.kind!=='memo');
@@ -15,8 +18,8 @@ function resultReason(value,old,sources,now){
  const source=sources.find(s=>s.key===value.key);if(!source||source.text!==text)error('failed-precondition','참고한 내용이 바뀌었어요. 다시 골라 주세요.');
  return {text,source:{key:source.key,kind:source.kind,label:source.label,revision:source.revision},recordedAt:now};
 }
-export async function discussionAction(action,input,{db,uid,suggest}){
- object(input,['projectId','meetingId','expectedRevision','mapRevision',...(action==='discussions.start'?['question','targetId','questionId','method']:action==='discussions.result'?['result','removeId']:action==='discussions.finish'?['closeQuestion','notesRevision']:[])]);
+export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
+ object(input,['projectId','meetingId','expectedRevision','mapRevision',...(action==='discussions.start'?['question','targetId','questionId','method']:action==='discussions.result'?['result','removeId']:action==='discussions.finish'?['closeQuestion','notesRevision','judgments']:[])]);
  const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
  if(action==='discussions.suggest'){
   const p=(await ref.get()).data();joined(p,uid);const m=p.openingMeeting;
@@ -24,10 +27,16 @@ export async function discussionAction(action,input,{db,uid,suggest}){
   if(!suggest)error('unavailable','직접 결과를 남기거나 잠시 뒤 다시 요청해 주세요.');
   const text=p.meetingNotes?.meetingId===m.id?p.meetingNotes.text:'';
   if(!text.trim())error('invalid-argument','먼저 함께 논의한 내용을 적어 주세요.');
-  let results;try{results=await suggest({text,question:m.question,nodes:projectGraph(p).nodes.filter(n=>!n.temporary).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)})).slice(0,80)});}catch{error('unavailable','결과 정리를 불러오지 못했어요. 직접 결과를 남길 수 있어요.');}
+  const graph=projectGraph(p),nodes=graph.nodes.filter(n=>!n.temporary).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)})).slice(0,80);
+  let results;try{results=await suggest({text,question:m.question,nodes});}catch{error('unavailable','판단을 찾지 못했어요. 직접 쓸 수 있어요.');}
+  // 처음 판정: the system's default for each one; without it, what the extraction said (discussion-verdicts.mjs).
+  const personal=personalOf(graph).slice(0,10).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)}));
+  let picked={candidates:results.map(r=>r.kind==='update'?'update':'add'),personal:{}},judged=false;
+  if(verdicts&&(results.length||personal.length))try{picked=await verdicts({notes:text,candidates:results,personal,nodes});judged=true;}catch{}
+  results=results.map((r,i)=>({...r,verdict:picked.candidates[i]||'add'}));
   const current=(await ref.get()).data();joined(current,uid);
   if(current.openingMeeting?.id!==m.id||current.openingMeeting.phase!=='active'||current.meetingNotes?.revision!==p.meetingNotes?.revision)error('failed-precondition','논의 문서가 바뀌었어요. 다시 정리해 주세요.');
-  return {suggestions:results,notesRevision:p.meetingNotes.revision};
+  return {suggestions:results,personal:Object.fromEntries(personal.map(n=>[n.id,picked.personal[n.id]||null])),judged,notesRevision:p.meetingNotes.revision};
  }
  if(!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','논의 버전을 확인해 주세요.');
  return db.runTransaction(async tx=>{
@@ -66,6 +75,10 @@ export async function discussionAction(action,input,{db,uid,suggest}){
   }
   if(input.mapRevision!==(p.mapRevision||0)||input.notesRevision!==(p.meetingNotes?.revision||0))error('failed-precondition','맵이나 논의 문서가 바뀌었어요. 최신 내용을 확인한 뒤 마쳐 주세요.');
   if(input.closeQuestion!==undefined&&typeof input.closeQuestion!=='boolean')error('invalid-argument','질문 확인 상태를 확인해 주세요.');
+  const judgments=input.judgments===undefined?{}:input.judgments;
+  if(!judgments||typeof judgments!=='object'||Array.isArray(judgments)||Object.keys(judgments).length>40)error('invalid-argument','팀원 AI 판단의 상태를 확인해 주세요.');
+  const personalIds=new Set(personalOf(graph).map(n=>n.id));
+  for(const [id,status] of Object.entries(judgments))if(!personalIds.has(id)||!Object.hasOwn(JUDGMENT_STATUS,status))error('failed-precondition','팀원 AI 판단이 바뀌었어요. 최신 내용을 확인해 주세요.');
   const nodes={...p.mapNodes},edits={...p.mapEdits},questions={...p.mapQuestions},changed=new Set();
   for(const r of Object.values(meeting.results)){
    const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{})};
@@ -82,9 +95,13 @@ export async function discussionAction(action,input,{db,uid,suggest}){
    }else questions[r.nodeId]={id:r.nodeId,question:r.text,targetId:r.targetId,status:'open',meetingId:meeting.id,quote:r.quote,source};
   }
   if(meeting.questionId&&input.closeQuestion===true){if(!questions[meeting.questionId])error('failed-precondition','원래 질문을 다시 확인해 주세요.');questions[meeting.questionId]={...questions[meeting.questionId],status:'resolved',resolvedBy:meeting.id};}
+  // 팀원 AI 결정: what the meeting chose becomes the team's, as map.judgment does (workspace.mjs).
+  const mapJudgments={...p.mapJudgments};const reviewedEdits={};
+  for(const [id,status] of Object.entries(judgments)){mapJudgments[id]={status,by:uid,at:now,meetingId:meeting.id};reviewedEdits[id]={...edits[id],personal:false,review:{by:uid,at:now,choice:status,meetingId:meeting.id}};}
+  Object.assign(edits,reviewedEdits);meeting.judgments=judgments;
   meeting.document=p.meetingNotes?.text||'';meeting.completedAt=now;meeting.phase='completed';
   meeting.resultGraph=JSON.parse(JSON.stringify(discussionGraph(meeting,graph)));
-  const changedMap=Object.keys(meeting.results).length>0||!!(meeting.questionId&&input.closeQuestion),update={mapNodes:nodes,mapEdits:edits,mapQuestions:questions,mapRevision:(p.mapRevision||0)+(changedMap?1:0),openingMeeting:meeting,openingMeetings:{...p.openingMeetings,[meeting.id]:meeting},updatedAt:now,...logged(p,uid,now,{type:'discussion.finish',meetingId:meeting.id,before:[],after:Object.values(meeting.results).map(r=>({id:r.nodeId,label:r.role||r.kind,content:r.text}))})};
+  const changedMap=Object.keys(meeting.results).length>0||Object.keys(judgments).length>0||!!(meeting.questionId&&input.closeQuestion),update={mapNodes:nodes,mapEdits:edits,mapQuestions:questions,mapJudgments,mapRevision:(p.mapRevision||0)+(changedMap?1:0),openingMeeting:meeting,openingMeetings:{...p.openingMeetings,[meeting.id]:meeting},updatedAt:now,...logged(p,uid,now,{type:'discussion.finish',meetingId:meeting.id,before:[],after:Object.values(meeting.results).map(r=>({id:r.nodeId,label:r.role||r.kind,content:r.text}))})};
   meetingSize(p,update);tx.update(ref,update);return {meeting,map:mapState({...p,...update})};
  });
 }

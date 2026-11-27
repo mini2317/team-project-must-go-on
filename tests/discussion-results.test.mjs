@@ -65,3 +65,34 @@ test('reason sources are resolved in the member’s current project, reject forg
  m=(await send({key:'notes:0',text:'이번 주에는 작은 범위로 만든다.'})).meeting;
  assert.equal(m.results.r.reason.text,'이번 주에는 작은 범위로 만든다.');assert.equal(m.results.r.quote,'','a reason is not automatically the source of the result text');
 });
+
+// 회의 마무리 판단 카드 (2026-11-28): 이유 추출, 시스템의 처음 판정, 팀원 AI 판단을 회의에서 정하기.
+import {verdictTask,pickVerdicts} from '../functions/discussion-verdicts.mjs';
+test('an extracted reason is kept only when copied from the document',()=>{
+ const context={text:'API를 쓰자. 비용이 적게 들기 때문이다.',nodes:[]};
+ const [kept]=checkedSuggestions([{kind:'add',role:'technology',targetId:null,text:'API를 쓰자',reason:'비용이 적게 들기 때문이다'}],context);assert.equal(kept.reason,'비용이 적게 들기 때문이다');
+ const [made]=checkedSuggestions([{kind:'add',role:'technology',targetId:null,text:'API를 쓰자',reason:'더 싸다'}],context);assert.equal(made.reason,null);
+});
+test('the system picks 채택, 수정 or 제외 from the document and leaves untouched AI judgments alone',()=>{
+ const candidates=[{kind:'add',role:'technology',text:'A'},{kind:'add',role:'feature',targetId:'node:s',text:'B'},{kind:'add',role:'feature',text:'C'},{kind:'update',targetId:'node:s',text:'D'}];
+ const personal=[{id:'node:x',role:'feature',content:'X'},{id:'node:y',role:'feature',content:'Y'}];
+ const task=verdictTask({notes:'회의 문서',candidates,personal,nodes:[{id:'node:s',role:'solution',content:'기존 API'}]});
+ assert.ok(task.questions['c1:replace']&&!task.questions['c0:replace']);assert.ok(task.nodes.every(n=>n.content.length<=800));
+ const picked=pickVerdicts({'c0:adopt':0.9,'c1:replace':0.8,'c1:adopt':0.3,'c2:drop':0.9,'c2:adopt':0.2,'p0:seen':0.9,'p0:drop':0.8,'p1:seen':0.1,'p1:adopt':0.9},{candidates,personal});
+ assert.deepEqual(picked.candidates,['add','update','drop','update']);assert.deepEqual(picked.personal,{'node:x':'excluded','node:y':null});
+});
+function aiFixture(deps){let p={ownerId:'owner',memberIds:['owner'],projectType:'problem-solving',mapRevision:1,mapNodes:{'node:p':{role:'problem',content:'잠을 잘 잤는지 모른다',from:[],to:[]},'node:ai':{role:'feature',content:'아침마다 기분을 적는다',from:['node:p'],to:[],personal:true}}};const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:async fn=>fn({get:ref=>ref.get(),update:(_ref,value)=>{p={...p,...structuredClone(value)};}})};
+ return {read:()=>structuredClone(p),call:(action,input)=>discussionAction(action,{projectId:id,...input},{db,uid:'owner',...deps}),notes:text=>{p.meetingNotes={meetingId:p.openingMeeting.id,revision:(p.meetingNotes?.revision||0)+1,text};}};}
+test('finding judgments returns the system default and AI judgments; finishing applies what the meeting chose',async()=>{
+ let seen=null;const f=aiFixture({suggest:async()=>[{kind:'add',role:'technology',targetId:null,text:'마이크로 소음을 잰다',quote:'마이크로 소음을 잰다',reason:null}],verdicts:async task=>{seen=task;return {candidates:['drop'],personal:{'node:ai':'confirmed'}};}});
+ let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('마이크로 소음을 잰다. 아침 기분 체크는 하기로 했다.');
+ const v=await f.call('discussions.suggest',{meetingId:m.id});assert.equal(v.suggestions[0].verdict,'drop');assert.deepEqual(v.personal,{'node:ai':'confirmed'});assert.equal(v.judged,true);assert.equal(seen.personal[0].id,'node:ai');
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1,judgments:{'node:p':'excluded'}}),/팀원 AI 판단이 바뀌었어요/);
+ const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1,judgments:{'node:ai':'confirmed'}});
+ assert.equal(done.map.revision,2);const p=f.read();assert.equal(p.mapJudgments['node:ai'].status,'confirmed');assert.equal(projectGraph(p).nodes.find(n=>n.id==='node:ai').personal,false);
+});
+test('without the system, finding judgments still works with the extraction default',async()=>{
+ const f=aiFixture({suggest:async()=>[{kind:'add',role:'technology',targetId:null,text:'마이크',quote:'마이크',reason:null}],verdicts:async()=>{throw Error('down');}});
+ const {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('마이크');
+ const v=await f.call('discussions.suggest',{meetingId:m.id});assert.equal(v.suggestions[0].verdict,'add');assert.equal(v.judged,false);assert.deepEqual(v.personal,{'node:ai':null});
+});

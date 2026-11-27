@@ -1,5 +1,6 @@
 import {handleRelations,relationsDeps,EMBED_URL} from './relations.mjs';
 import {suggestDiscussionResults} from './discussion-extraction.mjs';
+import {judgeDiscussion} from './discussion-verdicts.mjs';
 import {structureText} from './text-structure.mjs';
 import {reviewSchedule} from './schedule-review.mjs';
 import {suggestGoalChecks} from './goal-suggestions.mjs';
@@ -33,13 +34,13 @@ initializeApp();
 // The emulator keeps rules on the <project>-default-rtdb namespace, the same name the deployed default instance has.
 const emulatedDatabase=process.env.FIREBASE_DATABASE_EMULATOR_HOST;
 const live=liveMirror(()=>emulatedDatabase?getDatabaseWithUrl(`http://${emulatedDatabase}?ns=${process.env.GCLOUD_PROJECT}-default-rtdb`):getDatabase());
-// Display generation uses runtime credentials and never becomes a team decision.
-const workspaceHandler=request=>handleWorkspace(request,getFirestore(),{live,suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)});
-export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},workspaceHandler);
-// Preview only (2026-11-10): the preview build calls these, so the v6 node types run without changing production.
-export const workspacePreview=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30},workspaceHandler);
-
 const jevKey=defineSecret('TYPESAFE_API_KEY');
+// Display generation uses runtime credentials and never becomes a team decision.
+const workspaceHandler=request=>handleWorkspace(request,getFirestore(),{live,judgeDiscussion:task=>judgeDiscussion(task,jevKey.value()),suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)});
+export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},workspaceHandler);
+// Preview only (2026-11-10): the preview build calls these, so the v6 node types run without changing production.
+export const workspacePreview=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},workspaceHandler);
+
 const memoHandler=request=>{
   if(!['memos.recommend','agendas.recommend','goals.suggest','schedule.review','questions.recommend','evidence.classify','slides.classify','relations.check','preparation.detect','preparation.needsSummary'].includes(request.data?.action))throw new HttpsError('invalid-argument','지원하지 않는 추천 요청입니다.');
   return handleWorkspace(request,getFirestore(),{live,suggestGoalChecks:title=>suggestGoalChecks(title,jevKey.value()),reviewSchedule:events=>reviewSchedule(events,jevKey.value()),recommendAgendas:(opening,type,offset,weights)=>recommendAgendas(opening,type,jevKey.value(),fetch,offset,weights),classifySlide:slide=>classifySlide(slide,jevKey.value()),detectElements:task=>detectElements(task,jevKey.value()),needsSummary:items=>needsSummary(items,jevKey.value()),judgeRelation:(candidate,texts)=>judgeRelation(candidate,texts,jevKey.value()),classifyEvidence:(material,targets)=>classifyEvidence(material,jevKey.value(),fetch,targets),recommendMemo:(graph,memo)=>recommendMemo(graph,memo,jevKey.value()),recommendQuestions:(graph,id,board)=>recommendQuestions(graph,id,board,jevKey.value())});
