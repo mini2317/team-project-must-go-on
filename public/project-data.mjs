@@ -40,7 +40,7 @@ export function mountProjectData(root,{resultSlot=null,decks={},deckBrief,deckFi
    const FILTERS=[['all','전체',()=>true],['link','링크',s=>kinds(s)==='link'],['quote','인용',s=>kinds(s)==='quote'],['file','파일',s=>kinds(s)==='file'],['image','이미지',s=>kinds(s)==='image'],['question','예상 질문',s=>kinds(s)==='question'],['meeting','회의 문서',s=>kinds(s)==='meeting'],['work','AI 작업 원문',s=>kinds(s)==='work']];
    // Three shelves (2026-11-20, user: "자료실에 AI들이 올린 것도, 회의록도 따로 다 볼 수 있게"): what the team keeps, the meeting
    // records, and what AI tools sent back. Type filters belong to the team's own materials.
-   const SECTIONS=[['team','팀 자료',s=>!s.raw],['meeting','회의 기록',s=>s.raw==='meeting'],['work','AI가 올린 것',s=>s.raw==='work'],['results','결과물',()=>false]];
+   const SECTIONS=[['team','팀 자료',s=>!s.raw],['meeting','회의 기록',s=>s.raw==='meeting'],['work','AI가 올린 자료',s=>s.raw==='work'],['results','결과물',()=>false]];
    const symbols={team:'file',meeting:'history',work:'spark',results:'slides'};
    const tabs=workspaceTabs(SECTIONS.map(([id,title,test])=>({id,title:t(title),symbol:symbols[id],...(id==='results'?{}:{count:all.filter(test).length})})),section,{esc,icon,label:t('자료 묶음'),attribute:'data-source-section',panel:'source-panel'});
    if(section==='results'){

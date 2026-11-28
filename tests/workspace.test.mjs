@@ -1936,7 +1936,7 @@ test('an AI audience question shows among the 예상 질문 suggestions, not in 
 test('자료실 has its own shelves for meeting records and what AI sent back, read-only, linking back to where they came from',async()=>{
  const work={revision:1,records:[{id:'r'.repeat(24),by:'owner',summary:'음성 주문 구현',details:'Whisper로 받아쓰기를 붙였다.',createdAt:2,artifacts:[{url:'https://example.test/pr/9'}],items:[]}],conflicts:{},summary:{},tokens:[]};
  const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
- const html=f.app.innerHTML;assert.match(html,/aria-selected="false"[^>]*data-source-section="work"[^]*?AI가 올린 것<\/span><small>1<\/small>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
+ const html=f.app.innerHTML;assert.match(html,/aria-selected="false"[^>]*data-source-section="work"[^]*?AI가 올린 자료<\/span><small>1<\/small>/);assert.doesNotMatch(html,/data-source-filter="work"/,'AI work is a shelf, not a type filter');
  await f.dataClick({sourceSection:'work'});assert.match(f.app.innerHTML,/음성 주문 구현/);
  await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="markdown-body library-minutes"><p>Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="|data-source-field=/,'raw material has no edit');assert.doesNotMatch(after,/AI 작업에서 보기/);
 });

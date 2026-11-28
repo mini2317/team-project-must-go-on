@@ -1,11 +1,12 @@
 const liveDatabase=()=>import('./account.mjs').then(m=>m.liveDatabase());
 import {peerColor} from './live-slides.mjs';
-const tabs={sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬라이드',questions:'예상 질문',materials:'자료실',versions:'기록',settings:'설정'};
+const tabs={ai:'AI 작업',results:'결과물',sessions:'논의',ideas:'아이디어',board:'일정',outline:'슬라이드',questions:'예상 질문',materials:'자료실',versions:'기록',settings:'설정'};
 const fields={preparation:'preparationField',title:'sectionTitle',memo:'sectionMemo',mindmap:'mmId'};
 const ownerActions=new Set(['agendas-recommend','agenda-scope','agenda-queue','agenda-defer','agendas-start','agendas-meet','meeting-wrap','meeting-prepare','agenda-drop','goal-setup','problem-start']);
 const sections={notes:'.meeting-notes',results:'.collaboration-results',heading:'.workspace-page-heading',flowStep:'.discussion-flow-node',flow:'.discussion-flow',agendaHeading:'.agenda-planner > header',agendaCard:'.agenda-card-body',agendaCardHead:'.agenda-card-heading',agendaList:'.agenda-direct-list',meetingHeading:'.meeting-heading',meetingReview:'form[data-workspace-form="meeting-review"]',meetingPanel:'.meeting-inspector',slide:'.slide-canvas',library:'.library-detail',schedule:'.schedule-section',ideasPanel:'.cloud-map-inspector',mindmapCenter:'.mindmap-root',mindmapPanel:'.mindmap-elements',mindmap:'.mindmap-canvas',workbench:'.meeting-workbench'};
 // Presence and canvas coordinates are ephemeral. Content is still saved by authenticated, revision-checked Functions.
 export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,esc,load=liveDatabase,outline,qa,notes,workbench,preparation,meeting,activity,recommendations,navigate=()=>true}){
+ let serverOffset=0,joining=null;
  let stopped=false,sdk,db,mine,offs=[],beat,timer,paintTimer,ui={},others=[],all=[],rooms={},state={},outlineState={slide:'',field:''},joined=false,lastPointer=null,following=null,menu=null,avatarRoot=null,avatarHTML='',followingBusy=false;
  const connection=crypto.randomUUID(),path=`live/${projectId}`,color=peerColor(uid,picked),active=()=>ui.meeting?.phase==='active',collaborating=()=>others.length>0,graphs=()=>Object.fromEntries((ui.graphs||[]).filter(c=>c?.room).map(c=>[c.room,c]));
  const send=()=>{timer=null;if(stopped||!mine||!joined)return;void sdk.update(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',...state,...outlineState,following:following||'',camera:camera(),at:sdk.serverTimestamp()}).catch(()=>{});};
@@ -81,7 +82,7 @@ export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,
  function viewport(){paint();schedule();if(lastPointer){const target=root.ownerDocument?.elementFromPoint?.(lastPointer.clientX,lastPointer.clientY)||lastPointer.target;if(root.contains?.(target))pointer({...lastPointer,target});}}
  const move=e=>pointer(e);root.addEventListener('pointermove',move);root.addEventListener('input',typed,true);root.ownerDocument?.addEventListener('scroll',viewport,true);
  load().then(async client=>{if(stopped||!client)return;({sdk,db}=client);
-  const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{others=[];paint();}));
+  const listen=(key,fn)=>offs.push(sdk.onValue(sdk.ref(db,`${path}/${key}`),snap=>{if(!stopped)fn(snap.val());},()=>{if(key==='participants'){others=[];all=[];paint();}}));
   listen('outline',v=>{if(v)try{outline?.({...v,sections:JSON.parse(v.sections),...(v.documents?{documents:JSON.parse(v.documents)}:{})});}catch{}});
   listen('notes',v=>{if(v)notes?.(v);});
   listen('workbench',v=>{if(v)try{workbench?.({...v,nodes:JSON.parse(v.nodes)});}catch{}});
@@ -91,8 +92,12 @@ export function connectLiveProject(root,{projectId,uid,name,color:picked,t=x=>x,
   listen('meeting',v=>{if(v)try{meeting?.(JSON.parse(v));}catch{}});
   listen('activity',v=>{if(v)activity?.(v);});
   listen('canvases',v=>{rooms=v||{};for(const room of Object.keys(graphs()))adopt(room);paint();});
-  listen('participants',v=>{const now=Date.now();all=Object.entries(v||{}).flatMap(([id,connections])=>Object.entries(connections||{}).filter(([,p])=>p&&typeof p.name==='string'&&/^#[0-9a-f]{6}$/.test(p.color)&&Object.hasOwn(tabs,p.tab)&&Number.isFinite(p.at)&&now-p.at<90000).map(([connection,p])=>({uid:id,connection,...p})));others=all.filter(p=>p.uid!==uid);paint();syncRooms();void followPeer();});
-  mine=sdk.ref(db,`${path}/participants/${uid}/${connection}`);await sdk.onDisconnect(mine).remove();await sdk.set(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',at:sdk.serverTimestamp(),joinedAt:sdk.serverTimestamp()});joined=true;if(stopped){void sdk.remove(mine);return;}send();paint();beat=setInterval(send,30000);paintTimer=setInterval(()=>{others=others.filter(p=>Date.now()-(p.at||0)<90000);paint();void followPeer();},10000);
+  listen('participants',v=>{const now=Date.now()+serverOffset;all=Object.entries(v||{}).flatMap(([id,connections])=>Object.entries(connections||{}).filter(([,p])=>p&&typeof p.name==='string'&&/^#[0-9a-f]{6}$/.test(p.color)&&Object.hasOwn(tabs,p.tab)&&Number.isFinite(p.at)&&now-p.at<90000).map(([connection,p])=>({uid:id,connection,...p})));others=all.filter(p=>p.uid!==uid);paint();syncRooms();void followPeer();});
+  mine=sdk.ref(db,`${path}/participants/${uid}/${connection}`);
+  const join=()=>joining??=(async()=>{await sdk.onDisconnect(mine).remove();if(stopped)return;await sdk.set(mine,{name:String(name||'?').slice(0,60),color,tab:ui.tab||'ideas',meetingId:ui.meeting?.id||'',at:sdk.serverTimestamp(),joinedAt:sdk.serverTimestamp()});if(stopped){void sdk.remove(mine);return;}joined=true;send();paint();})().finally(()=>{joining=null;});
+  offs.push(sdk.onValue(sdk.ref(db,'.info/serverTimeOffset'),snap=>{serverOffset=Number(snap.val())||0;}));
+  offs.push(sdk.onValue(sdk.ref(db,'.info/connected'),snap=>{if(!snap.val()){joined=false;return;}if(!joined&&!stopped)void join().catch(()=>{});}));
+  await join();if(stopped)return;beat=setInterval(send,30000);paintTimer=setInterval(()=>{others=others.filter(p=>Date.now()+serverOffset-(p.at||0)<90000);paint();void followPeer();},10000);
  }).catch(()=>{});
  return {forgetCanvas(room){delete rooms[room];},publishCanvas:publish,render(next){ui=next;for(const [room,c] of Object.entries(graphs())){c.onLayout(()=>publish(room));c.onViewport?.(viewport);}if(ui.outline)ui.outline.onPresence?.(next=>{outlineState={slide:next.slide||'',field:next.field||''};schedule();});else outlineState={slide:'',field:''};schedule();paint();syncRooms();void followPeer();},dispose(){stopped=true;offs.forEach(off=>off());clearInterval(beat);clearInterval(paintTimer);clearTimeout(timer);Object.values(canvasTimers).forEach(clearTimeout);root.removeEventListener('click',peerAction);root.removeEventListener('pointerdown',leaveFollow);root.removeEventListener('input',leaveFollow);root.removeEventListener('wheel',leaveFollow);root.ownerDocument?.removeEventListener('keydown',escape);root.removeEventListener('pointermove',move);root.removeEventListener('input',typed,true);clearTimeout(typingTimer);root.ownerDocument?.removeEventListener('scroll',viewport,true);if(mine)void sdk.remove(mine).catch(()=>{});root.querySelector('[data-project-cursors]')?.remove();}};
 }

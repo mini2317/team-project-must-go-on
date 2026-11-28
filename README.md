@@ -146,3 +146,7 @@ Firebase Hosting, Functions, Firestore, Storage, Realtime Database와 Google 로
 - 라벨과 정답 데이터는 팀이 직접 만들었고 표본이 작습니다.
 - AI가 결정을 따르도록 보장하지는 못합니다. 어긋나거나 결정이 없는 경우를 놓치지 않는 쪽으로 만들었지만, 필요 없는 질문도 많습니다.
 - 회의 정리의 이유 문장 추출과 링크 연결은 최근에 더한 것이라 따로 검증하지 않았습니다.
+
+## 기여와 라이선스
+
+[기여 안내](CONTRIBUTING.md), [MIT 라이선스](LICENSE), [외부 코드 고지](THIRD_PARTY_NOTICES.md), [보안 신고](SECURITY.md)를 확인해 주세요.

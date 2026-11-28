@@ -5,11 +5,11 @@ import {liveMirror} from '../functions/live.mjs';
 import {focusedProblems} from '../functions/problem-choice.mjs';
 const tick=()=>new Promise(r=>setImmediate(r));
 function client(navigate=()=>true){
- const events={},listeners={},writes=[],header={innerHTML:''};let layer,layoutChange,viewportChange,zoom=1,stageTop=30,received=[];
+ const events={},listeners={},errors={},writes=[],header={innerHTML:''};let layer,layoutChange,viewportChange,zoom=1,stageTop=30,received=[];
  const root={ownerDocument:{createElement:()=>({dataset:{},remove(){}}),addEventListener(){},removeEventListener(){}},querySelector:q=>q==='[data-project-cursors]'?layer:q==='[data-project-peers]'?header:q==='.workspace-project'?{}:null,append:el=>layer=el,contains:()=>true,addEventListener:(name,fn)=>events[name]=fn,removeEventListener(){}};
- const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn)=>{listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async(ref,value)=>{writes.push({path:ref.path,value});},update:async(ref,value)=>{writes.push({path:ref.path,value});},remove:async()=>{},serverTimestamp:()=>1};
+ const sdk={ref:(_db,path)=>({path}),onValue:(ref,fn,error)=>{errors[ref.path.split('/').at(-1)]=error;listeners[ref.path.split('/').at(-1)]=v=>fn({val:()=>v});return ()=>{};},onDisconnect:()=>({remove:async()=>{}}),set:async(ref,value)=>{writes.push({path:ref.path,value});},update:async(ref,value)=>{writes.push({path:ref.path,value});},remove:async()=>{},serverTimestamp:()=>1};
  const graph={room:'ideas',root:{clientWidth:400,clientHeight:300,hasAttribute:()=>false,getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500}),querySelector:()=>({getBoundingClientRect:()=>({left:20,top:stageTop,width:300,height:300})})},onLayout:fn=>layoutChange=fn,onViewport:fn=>viewportChange=fn,snapshot:()=>({positions:{n:{x:100,y:200}},view:{zoom,left:0,top:0}}),receiveLayout:value=>received.push(value)};
- const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',navigate,esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,writes,click:dataset=>events.click({target:{closest:()=>({dataset,hasAttribute:k=>Object.hasOwn(dataset,k.replace(/^data-/,'').replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))})}}),stop:()=>events.pointerdown({target:{closest:()=>null}}),point:(x,y)=>events.pointermove({clientX:x,clientY:y,target:{closest:q=>q==='[data-cloud-map],[data-meeting-map]'?graph.root:null}}),header,layer:()=>layer,received,zoom:value=>{zoom=value;viewportChange();},pan:top=>{stageTop=top;viewportChange();},drag:()=>layoutChange()};
+ const c=connectLiveProject(root,{projectId:'p',uid:'u',name:'우리',navigate,esc:v=>String(v).replaceAll('<','&lt;'),load:async()=>({sdk,db:{}})});c.render({tab:'ideas',meeting:{id:'m',phase:'active'},graphs:[graph]});return {c,listeners,errors,writes,click:dataset=>events.click({target:{closest:()=>({dataset,hasAttribute:k=>Object.hasOwn(dataset,k.replace(/^data-/,'').replace(/-([a-z])/g,(_,c)=>c.toUpperCase()))})}}),stop:()=>events.pointerdown({target:{closest:()=>null}}),point:(x,y)=>events.pointermove({clientX:x,clientY:y,target:{closest:q=>q==='[data-cloud-map],[data-meeting-map]'?graph.root:null}}),header,layer:()=>layer,received,zoom:value=>{zoom=value;viewportChange();},pan:top=>{stageTop=top;viewportChange();},drag:()=>layoutChange()};
 }
 test('presence stays hidden when alone, shows teammate tabs, and a later join adopts the existing layout without the camera',async()=>{
  const f=client();await tick();await tick();assert.match(f.header.innerHTML,/우리/);assert.equal(f.writes.filter(w=>w.path.includes('/canvases/')).length,0);
@@ -79,4 +79,17 @@ test('preparation cursors use the visible document editor rather than its hidden
 test('new AI work moves the live activity so teammates in a meeting see it',async()=>{
  let current=null;const ref={transaction:async fn=>{const next=fn(current);if(next!==undefined)current=structuredClone(next);}},mirror=liveMirror(()=>({ref:()=>ref}));
  await mirror.sync('p',{memberIds:['owner'],accessRevision:1,updatedAt:1,workRevision:2});assert.equal(current.activity.workRevision,2);
+});
+
+test('unrelated stream errors preserve peers and reconnect republishes presence',async()=>{
+ const f=client();await tick();await tick();
+ f.listeners.participants({v:{c:{name:'팀원',color:'#1971c2',tab:'ideas',at:Date.now()}}});
+ f.errors.workbench?.(Error('permission denied'));assert.match(f.header.innerHTML,/팀원/);
+ const before=f.writes.length;f.listeners.connected(false);f.listeners.connected(true);await tick();await tick();assert.ok(f.writes.length>before);
+ f.listeners.serverTimeOffset(-600000);f.listeners.participants({v:{c:{name:'시계 차이 팀원',color:'#1971c2',tab:'ideas',at:Date.now()-600000}}});assert.match(f.header.innerHTML,/시계 차이 팀원/);f.c.dispose();
+});
+
+test('AI and results tabs are recognized presence locations',async()=>{
+ const f=client();await tick();await tick();
+ for(const tab of ['ai','results']){f.listeners.participants({v:{c:{name:'팀원',color:'#1971c2',tab,at:Date.now()}}});assert.match(f.header.innerHTML,new RegExp(tab==='ai'?'AI 작업':'결과물'));}f.c.dispose();
 });
