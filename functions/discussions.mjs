@@ -98,7 +98,9 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   const blockRev=()=>input.judgment!==undefined?old?.judgments?.[input.judgment?.nodeId]?.rev:input.removeId!==undefined?old?.results?.[input.removeId]?.rev:old?.results?.[input.result?.id]?.rev;
   const stale=(old?.revision||0)!==input.expectedRevision;
   if(stale&&action==='discussions.result'&&Number.isSafeInteger(input.expectedRevision)&&input.expectedRevision<(old?.revision||0)){
-   if((blockRev()||0)>input.expectedRevision||input.removeId!==undefined&&!old?.results?.[input.removeId])error('failed-precondition','다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.');
+   // The block it hangs under counts too: a parent written after what this edit saw is a change it has not seen.
+   const parent=input.result?.targetId?Object.values(old?.results||{}).find(x=>x.nodeId===input.result.targetId):null;
+   if((blockRev()||0)>input.expectedRevision||(parent?.rev||0)>input.expectedRevision||input.removeId!==undefined&&!old?.results?.[input.removeId])error('failed-precondition','다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.');
   }else if(stale)error('failed-precondition','팀의 논의가 바뀌었어요. 최신 내용을 확인해 주세요.');
   if(action==='discussions.start'){
    if(['active','preparing'].includes(old?.phase))error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
