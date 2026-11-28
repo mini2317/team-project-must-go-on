@@ -85,12 +85,12 @@ export function renderValidityTable(graph,opening,filter,ui){
   // No heading, intro or 채택 count (2026-11-28, user: "타당성 판단, … 4/4 채택 다 빼라.. 구현쪽도 마찬가지고").
   return `<section class="idea-validity">
     ${filterBar(counts,filter,kinds,kindFilter,ui)}
-    ${shown.length?`<div class="idea-table-wrap idea-panel"><table aria-label="${esc(t('타당성 결정'))}"><colgroup><col><col class="idea-col-state"></colgroup>${body}</table></div>`:
-      `<div class="idea-context-empty${counts.all?' idea-panel':''}"><p>${esc(t(counts.all?'이 상태의 결정이 없어요.':'아직 팀이 기록한 타당성 결정이 없어요.'))}</p>${counts.all?'':`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의에서 시작하기'))} ${icon('next')}</button>`}</div>`}</section>`;
+    ${shown.length?`<div class="idea-table-wrap idea-panel"><table aria-label="${esc(t('프로젝트 결정'))}"><colgroup><col><col class="idea-col-state"></colgroup>${body}</table></div>`:
+      `<div class="idea-context-empty${counts.all?' idea-panel':''}"><p>${esc(t(counts.all?'이 상태의 결정이 없어요.':'아직 팀이 기록한 프로젝트 결정이 없어요.'))}</p>${counts.all?'':`<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의에서 시작하기'))} ${icon('next')}</button>`}</div>`}</section>`;
 }
 
 // Implementation is the team's design context. Work records never create nodes or completion states here.
-const CONTEXT_ROLES=[...IMPLEMENTATION_ROLES,'rule','feasibility','verification'];
+const CONTEXT_ROLES=[...IMPLEMENTATION_ROLES,'rule'];
 export function implementationTree(graph){
   const kept=graph.nodes.filter(n=>content(n)&&!n.rejectedPreview&&!['rejected','alternative'].includes(n.decision?.status)),own=owners({...graph,nodes:kept});
   const impl=kept.filter(n=>CONTEXT_ROLES.includes(role(n))),ids=new Set(impl.map(n=>n.id)),parent=new Map();
@@ -122,7 +122,7 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
       ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
       ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
   const branch=(label,items,show=false)=>items.length||show?`<li class="impl-root"><header>${label}</header><ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';
-  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}${s.node.personal?ui.personMark?.(s.node)||'':''}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.items,true)),branch(`<h3>${esc(t('공통 결정'))}</h3>`,loose)].filter(Boolean);
+  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}${s.node.personal?ui.personMark?.(s.node)||'':''}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
   return `<section class="idea-implementation">${filterBar(counts,filter,kinds,kindFilter,ui)}
     ${roots.length?`<div class="idea-panel"><ul class="impl-tree impl-context-tree">${roots.join('')}</ul></div>`:`<div class="idea-context-empty idea-panel"><p>${esc(t(filtering?'이 상태의 결정이 없어요.':'아직 구현에 관한 결정이 없어요.'))}</p></div>`}</section>`;
 }

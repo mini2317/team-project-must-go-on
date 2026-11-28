@@ -104,7 +104,7 @@ test('an implementation judgment needs its 해결법 before the meeting ends, an
  f.read();let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('마이크');
  m=(await f.call('discussions.suggest',{meetingId:m.id})).meeting;assert.equal(Object.values(m.results)[0].status,'pending');
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'mine',kind:'add',role:'feature',text:'기록 화면',targetId:null,quote:''}})).meeting;
- await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1}),/해결법/);
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1}),/연결할 결정/);
 });
 test('a 기능 can hang under the 해결법 decided in the same meeting, and not under an excluded one',async()=>{
  const f=aiFixture({});let {meeting:m}=await f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'무엇을 만들까?',method:'explore'});f.notes('x');
@@ -159,4 +159,43 @@ test('links on a result become 관련 자료 on its decision when the meeting fi
  await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
  const g=projectGraph(f.read()),ev=g.nodes.find(n=>(n.role||n.span?.label)==='evidence');
  assert.ok(ev,'the link is a 관련 자료 node');assert.equal(ev.material.blocks[0].url,'https://b.example/docs');assert.ok(g.edges.some(e=>e.from===ev.id&&e.to===m.results.a.nodeId));
+});
+
+test('meeting documents preserve legacy text, merge independent edits and retain removed source snapshots',async()=>{
+ const {changeDocument,meetingDocuments,documentSources}=await import('../functions/meeting-documents.mjs');
+ let n={meetingId:'m',revision:2,text:'기존 원문'};
+ assert.equal(meetingDocuments(n)[0].text,'기존 원문');
+ n=changeDocument(n,{op:'add',documentId:'file1',title:'가져온 회의록',text:'파일의 근거 발언',source:'file'});
+ assert.equal(n.documents[0].id,'main');assert.equal(n.documents[1].revision,1);assert.match(n.text,/기존 원문[^]*파일의 근거 발언/);
+ const other=changeDocument(n,{op:'edit',documentId:'main',documentRevision:2,base:'기존 원문',text:'수정한 원문'});
+ const both=changeDocument(other,{op:'edit',documentId:'file1',documentRevision:1,base:'파일의 근거 발언',text:'파일의 근거 발언\n추가'});
+ assert.match(both.text,/수정한 원문[^]*추가/);
+ assert.throws(()=>changeDocument(both,{op:'remove',documentId:'file1',documentRevision:1}),/수정/);
+ assert.equal(documentSources(both,'근거 발언')[0].id,'file1');
+ const removed=changeDocument(both,{op:'remove',documentId:'file1',documentRevision:2});assert.equal(removed.documents.length,1);assert.equal(removed.removedDocuments[0].text,'파일의 근거 발언\n추가');
+ assert.throws(()=>changeDocument(n,{op:'add',documentId:'__proto__',title:'x',text:'x',source:'file'}),/문서|동작/);
+});
+
+test('runner meeting results are drafts until team finish and stale documents reject a late result',async()=>{
+ const {submitRecord}=await import('../functions/ai-jobs.mjs'),{DISCUSSION_SCHEMA}=await import('../functions/discussion-results.mjs');
+ const make=()=>{
+  let p={memberIds:['owner'],ownerId:'owner',projectType:'problem-solving',mapRevision:1,mapNodes:{s:{role:'solution',content:'문서를 모아 본다',from:[],to:[]}},openingMeeting:{schema:DISCUSSION_SCHEMA,id:'meeting',phase:'active',revision:1,results:{},judgments:{}},meetingNotes:{meetingId:'meeting',revision:2,text:'제목으로 검색한다. 찾는 시간을 줄이기 위해서다.',documents:[{id:'doc',title:'회의록',revision:1,text:'제목으로 검색한다. 찾는 시간을 줄이기 위해서다.'}]},deckRequests:{job:{uid:'owner',kind:'record',runner:'codex',recipient:'key',runId:'run',discussion:{meetingId:'meeting',notesRevision:2,mapRevision:1},run:{id:'lease',until:Date.now()+100000}}}};
+  let run={status:'running',at:Date.now()};
+  const ref=path=>({path,get:async()=>({data:()=>path.includes('tmgo_private')?{}:path.includes('nodifyRuns')?run:structuredClone(p)}),collection:c=>({doc:id=>ref(path+'/'+c+'/'+id)})});
+  const db={doc:ref,runTransaction:fn=>fn({get:r=>r.get(),set:(r,v)=>{if(r.path.includes('nodifyRuns'))run=v;},update:(_,v)=>{p={...p,...structuredClone(v)};}})};
+  const token={uid:'owner',projectId:'p',grant:'key',runner:'codex',write:true};
+  return {read:()=>p,edit:()=>p.meetingNotes.revision++,call:j=>submitRecord(db,token,{request:'job',run:'lease',judgments:j})};
+ };
+ const answer=[{id:'f',type:'기능',text:'제목으로 검색한다',quote:'제목으로 검색한다.',reason:'찾는 시간을 줄이기 위해서다.',parent:'s'}];
+ const a=make();await a.call(answer);assert.equal(a.read().mapRevision,1);assert.equal(Object.keys(a.read().mapNodes).length,1);
+ const result=Object.values(a.read().openingMeeting.results)[0];assert.equal(result.sources[0].id,'doc');assert.equal(result.status,'pending');assert.equal(a.read().openingMeeting.extracted.request,'job');
+ const b=make();b.edit();await assert.rejects(b.call(answer),/바뀌었어요/);assert.equal(Object.keys(b.read().openingMeeting.results).length,0);
+ const empty=make();await empty.call([]);assert.equal(Object.keys(empty.read().openingMeeting.results).length,0);assert.equal(empty.read().openingMeeting.extracted.request,'job');
+ const c=make();await assert.rejects(c.call([{...answer[0],quote:'원문에 없는 발언'}]),/인용문/);
+});
+
+
+test('new meeting decisions offer exactly the current fifteen labeling kinds',async()=>{
+ const {CURRENT_OUTCOME_ROLES}=await import('../functions/discussion-results.mjs');
+ assert.equal(CURRENT_OUTCOME_ROLES.length,15);assert.deepEqual(new Set(CURRENT_OUTCOME_ROLES.map(r=>r.id)),new Set(['problem','audience','solution','difference','effect','feasibility','verification','result','feature','mechanism','screen','data','technology','rule','issue']));
 });

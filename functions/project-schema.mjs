@@ -22,7 +22,7 @@ export const REVIEWED_ROLES=[...VALIDITY_ROLES,...IMPLEMENTATION_ROLES];
 export const isReviewable=n=>!n.temporary&&!n.removed&&!['memo','question','draft'].includes(n.kind)&&REVIEWED_ROLES.includes(role(n))&&!!n.content?.trim();
 export function judgmentStatus(node,review){
   if(node.rejectedPreview||['rejected','alternative'].includes(node.decision?.status))return 'excluded';
-  return review?.status||(node.decision?.sourceStatus==='deferred'||node.decision?.status==='deferred'?'pending':'confirmed');
+  return review?.status||(Object.hasOwn(JUDGMENT_STATUS,node.judgment)?node.judgment:null)||(node.decision?.sourceStatus==='deferred'||node.decision?.status==='deferred'?'pending':'confirmed');
 }
 
 // 해결법 that say the same thing share one box (2026-11-18, user: "카드는 둘 다 남기고 같은 상자에 넣게 하는거지 중요한 건 같은

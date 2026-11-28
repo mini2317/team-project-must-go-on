@@ -1,38 +1,34 @@
 import {mountDocumentWriters,focusWriting} from './document-writer.mjs';
-
-// 회의 문서: one page every member writes during the meeting. Typing saves on its own; a teammate's save arrives live and is
-// applied when I pause. Saves from an older version merge line by line on the server (functions/text-merge.mjs).
-export function mountMeetingNotes(host,{value,meetingId,save,t,esc,icon}){
- let revision=value?.meetingId===meetingId?value.revision:0,text=value?.meetingId===meetingId?value.text:'',base=text,dirty=false,timer=null,saving=null,waiting=null,error='',writers=null,disposed=false;
- function render(){
-  const area=host.querySelector('textarea[data-meeting-notes]'),at=area?.documentWriter?.dom.contains(host.ownerDocument?.activeElement)?area.documentWriter.selection():null;
-  writers?.dispose();
-  host.innerHTML=`<section class="meeting-notes"><header class="meeting-notes-head"><h3>${icon('edit')} ${t('회의 문서')}</h3><label class="meeting-notes-upload">${icon('file')} ${t('회의록 파일 올리기')}<input type="file" data-meeting-notes-file accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label></header>${error?`<p role="alert">${esc(error)}</p>`:''}<textarea data-meeting-notes maxlength="20000" rows="6" aria-label="${t('회의 문서')}" placeholder="${t('논의한 내용, 정한 것과 그 이유, 남은 질문을 함께 적어 주세요.')}">${esc(text)}</textarea></section>`;
+import {meetingDocuments} from '../functions/meeting-documents.mjs';
+export function mountMeetingNotes(host,{value,meetingId,save,saveDocument,importNotion,t,esc,icon}){
+ let notes=value?.meetingId===meetingId?structuredClone(value):{meetingId,revision:0,text:''},selected=meetingDocuments(notes)[0]?.id,dirty=false,timer=null,saving=null,waiting=null,error='',writers=null,disposed=false,base='',text='',title='',selections=new Map();
+ const current=()=>meetingDocuments(notes).find(d=>d.id===selected);
+ function capture(){const area=host.querySelector('textarea[data-meeting-notes]'),input=host.querySelector('[data-document-title]');return input===host.ownerDocument?.activeElement?{id:selected,title:true,from:input.selectionStart,to:input.selectionEnd}:area?.documentWriter?.dom.contains(host.ownerDocument?.activeElement)?{id:selected,...area.documentWriter.selection()}:null;}
+ function restore(at){if(!at||at.id!==selected)return;if(at.title){const input=host.querySelector('[data-document-title]');input?.focus({preventScroll:true});input?.setSelectionRange(at.from,at.to);}else focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);}
+ function choose(id){const at=id===selected?capture():null;selected=id;const d=current();text=d?.text||'';base=text;title=d?.title||'';render(at||(selections.has(id)?{id,...selections.get(id)}:null));}
+ function render(at=capture()){
+  writers?.dispose();const docs=meetingDocuments(notes);
+  host.innerHTML=`<section class="meeting-notes"><header class="meeting-notes-head"><h3>${icon('edit')} ${t('회의 문서')}</h3><div class="meeting-document-imports"><label class="meeting-notes-upload">${icon('file')} ${t('파일 가져오기')}<input type="file" data-meeting-notes-file multiple accept=".txt,.md,.markdown,.csv,.vtt,.srt,text/plain"></label><button type="button" class="text" data-document-notion>${icon('notion')} ${t('노션에서 가져오기')}</button></div></header><div class="meeting-document-tabs" role="tablist" aria-label="${t('회의 문서')}">${docs.map(d=>`<span class="meeting-document-tab${d.id===selected?' is-selected':''}"><button type="button" role="tab" aria-selected="${d.id===selected}" data-document-tab="${d.id}">${icon(d.source==='notion'?'notion':'file')} ${esc(d.title)}</button><button type="button" class="document-tab-close" data-document-remove="${d.id}" aria-label="${esc(t('{title} 삭제',{title:d.title}))}">${icon('close')}</button></span>`).join('')}<button type="button" class="document-tab-add" data-document-add aria-label="${t('문서 추가')}">${icon('plus')}</button></div>${error?`<p role="alert">${esc(error)}</p>`:''}${current()?`<div class="meeting-document-page" role="tabpanel"><input class="meeting-document-title" data-document-title aria-label="${t('문서 제목')}" maxlength="120" value="${esc(title)}"><textarea data-meeting-notes maxlength="20000" rows="6" aria-label="${t('회의 문서')}" placeholder="${t('논의한 내용, 정한 것과 그 이유, 남은 질문을 함께 적어 주세요.')}">${esc(text)}</textarea></div>`:`<p class="meeting-document-empty">${t('문서를 추가하거나 파일과 노션에서 가져오세요.')}</p>`}</section>`;
   writers=mountDocumentWriters(host,{t,esc,icon,selector:'textarea[data-meeting-notes]'});
-  if(at)focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);
+  restore(at);
  }
- async function flush(){
-  clearTimeout(timer);timer=null;if(saving)await saving;if(!dirty)return;
-  const sent=text;dirty=false;
-  saving=(async()=>{try{const result=await save({meetingId,expectedRevision:revision,base,text:sent});revision=result.notes.revision;base=result.notes.text;error='';
-   // The server merged a teammate's lines: show them unless I typed again meanwhile.
-   if(!dirty&&result.notes.text!==text){text=result.notes.text;if(!disposed)render();}}
-   catch(err){dirty=true;error=err.message;if(!disposed)render();}finally{saving=null;}})();
-  return saving;
+ async function send(input){const result=await saveDocument({meetingId,...input});notes=result.notes;return notes;}
+ async function flush(){clearTimeout(timer);if(saving)await saving;if(!dirty)return;const d=current();if(!d)throw Error(t('문서를 다시 확인해 주세요.'));const sent=text,sentTitle=title;dirty=false;
+  saving=(async()=>{try{await send({op:'edit',documentId:d.id,documentRevision:d.revision,base,text:sent,...(sentTitle!==d.title?{title:sentTitle}:{})});base=current()?.text||'';error='';for(const doc of meetingDocuments(notes)){const tab=host.querySelector(`[data-document-tab="${doc.id}"]`),close=host.querySelector(`[data-document-remove="${doc.id}"]`);if(tab)tab.innerHTML=`${icon(doc.source==='notion'?'notion':'file')} ${esc(doc.title)}`;close?.setAttribute('aria-label',t('{title} 삭제',{title:doc.title}));}if(!dirty&&base!==text){text=base;if(!disposed)render();}}
+   catch(e){dirty=true;error=e.message;if(!disposed)render();throw e;}finally{saving=null;}})();return saving;
  }
- // 회의록 파일 (2026-11-28, user: "논의쪽 롤백 제대로 한 거 맞아? 파일 올리는 거 어디감?"): a minutes file written elsewhere joins the
- // shared document under its name, so the wrap-up reads it with everything else.
- host.addEventListener('change',async e=>{const input=e.target.closest?.('[data-meeting-notes-file]'),f=input?.files?.[0];if(!f)return;
-  try{const body=(await f.text()).replace(/\r\n?/g,'\n').trim();if(!body)return;
-   if((text.length+body.length+f.name.length+8)>20000)throw Error(t('회의 문서는 2만 자까지 담을 수 있어요. 파일을 나눠 올려 주세요.'));
-   await append(`## ${f.name.replace(/\.[^.]+$/,'')}\n\n${body}`);}
-  catch(err){error=err.message;render();}finally{input.value='';}});
- host.addEventListener('input',e=>{if(e.target.dataset?.meetingNotes===undefined)return;text=e.target.value;dirty=true;clearTimeout(timer);timer=setTimeout(()=>{void flush().then(()=>{if(waiting)apply(waiting);});},700);});
- function apply(next){if(disposed||next.meetingId!==meetingId||next.revision<=revision)return;if(dirty||saving){waiting=next;return;}waiting=null;revision=next.revision;base=next.text;if(next.text!==text){text=next.text;render();}}
- render();
- // The page re-renders often during a meeting; the same editor element is moved into the new page instead of rebuilt.
- const focused=()=>{const area=host.querySelector('textarea[data-meeting-notes]');return area?.documentWriter?.dom.contains(host.ownerDocument?.activeElement)?area.documentWriter.selection():null;};
- // A decision written from the 정할 것 list joins the shared document like typed text (merged line by line on save).
- const append=md=>{text=(text.trimEnd()?text.trimEnd()+'\n\n':'')+md;dirty=true;render();return flush();};
- return {host,meetingId,text:()=>text,append,dirty:()=>dirty,flush,receive:apply,focused,refocus(at){if(at)focusWriting(host.querySelector('textarea[data-meeting-notes]'),at.from,at.to);},dispose(){clearTimeout(timer);if(dirty)void flush();disposed=true;writers?.dispose();}};
+ async function add(title,body='',source='manual'){await flush();const id=crypto.randomUUID();await send({op:'add',documentId:id,title:title.slice(0,120),text:body,source});choose(id);}
+ async function action(fn){try{await fn();error='';}catch(e){error=e.message;render();}}
+ host.addEventListener('input',e=>{if(e.target.matches('[data-meeting-notes]')){text=e.target.value;dirty=true;}else if(e.target.matches('[data-document-title]')){title=e.target.value;dirty=true;}else return;clearTimeout(timer);timer=setTimeout(()=>{void action(async()=>{await flush();if(waiting)apply(waiting);});},700);});
+ host.addEventListener('keydown',e=>{const tab=e.target.closest('[data-document-tab]');if(!tab)return;const docs=meetingDocuments(notes),at=docs.findIndex(d=>d.id===tab.dataset.documentTab),id={ArrowLeft:docs[(at+docs.length-1)%docs.length]?.id,ArrowRight:docs[(at+1)%docs.length]?.id,Home:docs[0]?.id,End:docs.at(-1)?.id}[e.key];if(id){e.preventDefault();host.querySelector(`[data-document-tab="${id}"]`)?.click();}});
+ host.addEventListener('change',e=>{const files=e.target.closest('[data-meeting-notes-file]')?.files;if(files)void action(async()=>{for(const f of [...files]){if(!/\.(txt|md|markdown|csv|vtt|srt)$/i.test(f.name))throw Error(t('텍스트 회의록 파일을 선택해 주세요.'));await add(f.name.replace(/\.[^.]+$/,''),(await f.text()).replace(/\r\n?/g,'\n'),'file');}});});
+ host.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.documentTab)void action(async()=>{const area=host.querySelector('textarea[data-meeting-notes]');if(area?.documentWriter)selections.set(selected,area.documentWriter.selection());await flush();choose(b.dataset.documentTab);});
+  if(b.hasAttribute('data-document-add'))void action(()=>add(t('새 문서')));
+  if(b.hasAttribute('data-document-notion'))void action(async()=>{await flush();const page=await importNotion?.();if(page)await add(page.title||t('노션 문서'),page.markdown||'', 'notion');});
+  if(b.dataset.documentRemove)void action(async()=>{await flush();const d=meetingDocuments(notes).find(d=>d.id===b.dataset.documentRemove);if(!d)return;const dialog=document.createElement('dialog');dialog.className='document-remove-dialog';dialog.innerHTML=`<form method="dialog"><h3>${esc(t('문서를 삭제할까요?'))}</h3><p>${esc(d.title)}</p><p>${t('이 회의에서 제거해요. 가져온 원본과 기존 회의 기록은 유지돼요.')}</p><footer><button value="cancel">${t('취소')}</button><button value="remove" class="danger">${t('삭제')}</button></footer></form>`;host.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>{const yes=dialog.returnValue==='remove';dialog.remove();if(yes)void action(async()=>{await send({op:'remove',documentId:d.id,documentRevision:d.revision});choose(selected===d.id?meetingDocuments(notes)[0]?.id:selected);});});});
+ });
+ function apply(next){if(disposed||next?.meetingId!==meetingId||next.revision<=notes.revision)return;if(dirty||saving){waiting=next;return;}waiting=null;notes=structuredClone(next);choose(current()?selected:meetingDocuments(notes)[0]?.id);}
+ choose(selected);
+ return {host,meetingId,text:()=>notes.text||'',documents:()=>meetingDocuments(notes),append:md=>action(async()=>{if(!current())await add(t('회의 메모'));text=(text.trimEnd()?text.trimEnd()+'\n\n':'')+md;dirty=true;render();await flush();}),dirty:()=>dirty,flush,receive:apply,showSource(ref){if(!meetingDocuments(notes).some(d=>d.id===ref.id))return;void action(async()=>{await flush();choose(ref.id);const page=host.querySelector('.ProseMirror');if(page&&ref.quote){const w=host.ownerDocument.createTreeWalker(page,4),nodes=[];let all='';for(let n=w.nextNode();n;n=w.nextNode()){nodes.push({node:n,start:all.length});all+=n.textContent;}const at=all.indexOf(ref.quote);if(at>=0){const start=nodes.findLast(x=>x.start<=at),end=nodes.findLast(x=>x.start<at+ref.quote.length);const r=host.ownerDocument.createRange();r.setStart(start.node,at-start.start);r.setEnd(end.node,at+ref.quote.length-end.start);page.focus();const sel=host.ownerDocument.getSelection();sel.removeAllRanges();sel.addRange(r);start.node.parentElement.scrollIntoView({block:'center'});}}});},focused:capture,refocus:restore,dispose(){if(dirty)void flush().catch(e=>console.error('회의 문서 저장:',e.message));disposed=true;clearTimeout(timer);writers?.dispose();}};
 }

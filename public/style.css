@@ -3842,8 +3842,8 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .decision-reading{display:flex;align-items:center;gap:6px;color:#526078;font-size:13px}
 .decision-reading .icon{width:14px;height:14px}
 /* 판단 한 줄을 고치는 칸은 블록 손잡이 없이 칸 안에서만 (2026-11-28, user: "블록들 자꾸 영역을 침범하네"). */
-.document-writer:has(>textarea[data-inline-judgment]) .writing-handles{display:none}
-.document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding:4px 8px;min-height:0;border-radius:6px}
+.document-writer:has(>textarea[data-inline-judgment]) .writing-handles{display:flex}
+.document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding:4px 8px 4px 42px;min-height:0;border-radius:6px}
 .document-writer:has(>textarea[data-inline-judgment]){margin:0;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 /* 판단 추가 창 */
 dialog.manual-judgment-dialog{width:min(720px,calc(100vw - 32px));padding:0;border:1px solid #dfe4ec;border-radius:14px}
@@ -3959,3 +3959,26 @@ dialog.attach-dialog::backdrop{background:#1f2a4066}
 .attach-dialog label{display:grid;gap:6px;font-size:14px;font-weight:600;color:#3b4660}
 .attach-dialog select,.attach-dialog input{min-height:38px;padding:6px 10px;border:1px solid #dfe4ec;border-radius:8px;font-size:14px;font-weight:400}
 .attach-dialog footer{display:flex;justify-content:flex-end;gap:8px}.attach-dialog [data-attach-error]{margin:0;color:#c0392b;font-size:13px}
+
+.meeting-document-imports{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.meeting-document-tabs{display:flex;align-items:stretch;gap:3px;overflow-x:auto;padding:8px 8px 0;background:#e9edf4;border-radius:12px 12px 0 0;margin-top:16px}
+.meeting-document-tab{display:flex;align-items:center;gap:2px;flex:none;border-radius:9px 9px 0 0;padding:3px 5px;background:#e2e7ef;max-width:260px}
+.meeting-document-tab.is-selected{background:white}
+.meeting-document-tab button{border:0;background:transparent;min-height:34px;padding:5px 9px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meeting-document-tab .document-tab-close{padding:5px;width:27px;color:#657085}.document-tab-close:hover{color:#b42318;background:#e8edf3}
+.document-tab-add{border:0;background:transparent;padding:8px}.meeting-document-page{padding:16px 12px;background:white;border:1px solid #e2e7ef;border-top:0;border-radius:0 0 10px 10px}
+.meeting-document-title{border:0!important;box-shadow:none!important;font-size:19px!important;font-weight:650;width:100%;padding:8px 14px!important}
+.document-remove-dialog{width:min(440px,90vw);border:1px solid var(--line);border-radius:12px;padding:24px}.document-remove-dialog::backdrop{background:#1f2a4066}.document-remove-dialog footer{display:flex;justify-content:flex-end;gap:8px}
+.organize-method{display:grid;gap:10px;margin:12px 0 20px;max-width:620px}.organize-method small{color:var(--muted)}.organize-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.review-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.review-heading h3{margin:0}.review-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:18px}.review-layout .collaboration-result-list{align-self:start}
+.decision-source-button{display:flex;align-items:center;gap:6px;border:0;background:#f4f6f9;border-radius:6px;padding:8px 10px;font-size:13px;color:#435779;text-align:left}
+.decision-card .document-writer .writing-page{padding:8px 12px 10px 40px;min-height:0}.decision-card .document-writer .ProseMirror{min-height:36px;font-size:15px;line-height:1.6}.decision-card .document-writer .writing-handles{left:2px}
+.review-connection{padding:10px 12px;border-radius:7px;background:#f5f7fa}.review-connection small{display:block;color:#667085;margin-top:6px}
+.review-phase{font-size:13px;color:#64748b}.idea-judgment-text .writing-page{padding-left:42px}
+@media(max-width:850px){.review-layout{grid-template-columns:minmax(0,1fr)}.meeting-notes-head{flex-wrap:wrap}}
+
+.collaboration-preview .review-new{background:#f0faf5}.collaboration-preview .review-changed{background:#fff8e7}.collaboration-preview .result-mark{margin:6px 10px;white-space:nowrap}.collaboration-preview .idea-table-wrap{overflow:auto}.collaboration-preview .workspace-tabs{margin-bottom:12px}
+
+.decision-cards .decision-card{gap:9px}.decision-card .document-writer{margin:0;border:0;box-shadow:none;background:transparent}.decision-card .document-writer .ProseMirror{min-height:0!important}.decision-card .document-writer .ProseMirror p{margin:0}.decision-card .decision-reason{min-height:32px;padding:5px 10px}.decision-card .review-connection{padding:8px 10px}
+
+.decision-link-expand>summary{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:#526078;cursor:pointer}.decision-link-expand[open] .decision-link-add{margin-top:8px}
