@@ -35,10 +35,10 @@ const scopeWithout=(meeting,graph,id)=>discussionGraph({...meeting,results:Objec
 function storedResult(r,{old,graph,sources,now,uid,existing}){
  const scope=r.kind==='update'?graph:scopeWithout(old,graph,r.id);
  const target=r.targetId?contentNode(scope,r.targetId):null;
- if(r.targetId&&!target||r.kind==='update'&&!target)error('invalid-argument','관련된 기존 판단을 골라 주세요.');
- if(r.kind==='add'&&!OUTCOME_ROLES.some(x=>x.id===r.role))error('invalid-argument','판단의 종류를 골라 주세요.');
+ if(r.targetId&&!target||r.kind==='update'&&!target)error('invalid-argument','관련된 기존 결정을 골라 주세요.');
+ if(r.kind==='add'&&!OUTCOME_ROLES.some(x=>x.id===r.role))error('invalid-argument','결정의 종류를 골라 주세요.');
  const nodeId='node:'+hash(old.id+':'+r.id).slice(0,24),connection=r.kind==='add'&&target?resultConnection(scope,r.role,target.id,nodeId):null;
- if(r.kind==='add'&&target&&!connection)error('invalid-argument','이 종류와 직접 이어질 수 있는 판단을 골라 주세요.');
+ if(r.kind==='add'&&target&&!connection)error('invalid-argument','이 종류와 직접 이어질 수 있는 결정을 골라 주세요.');
  const reason=resultReason(r.reason,existing?.reason,sources,now);
  return {id:r.id,kind:r.kind,text:r.text.trim(),quote:r.quote||'',nodeId,status:r.status||existing?.status||'confirmed',...(r.kind==='add'?{role:r.role}:{}),targetId:target?.id||null,...(target?{baseContent:target.content}:{}),...(connection?{connection}:{}),...(reason?{reason}:{}),by:uid,updatedAt:now};
 }
@@ -52,9 +52,9 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   if(!isDiscussion(m)||m.phase!=='active'||m.id!==input.meetingId)error('failed-precondition','진행 중인 논의를 확인해 주세요.');
   const text=p.meetingNotes?.meetingId===m.id?p.meetingNotes.text:'',revision=p.meetingNotes?.revision||0;
   if(!text.trim()||m.extracted?.notesRevision===revision)return {meeting:m};
-  if(!suggest)error('unavailable','판단을 정리하지 못했어요. 직접 쓸 수 있어요.');
+  if(!suggest)error('unavailable','결정을 정리하지 못했어요. 직접 쓸 수 있어요.');
   const graph=projectGraph(p),nodes=graph.nodes.filter(n=>!n.temporary).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)})).slice(0,80);
-  let found;try{found=await suggest({text,question:m.question,nodes});}catch{error('unavailable','판단을 정리하지 못했어요. 직접 쓸 수 있어요.');}
+  let found;try{found=await suggest({text,question:m.question,nodes});}catch{error('unavailable','결정을 정리하지 못했어요. 직접 쓸 수 있어요.');}
   // 처음 판정 (discussion-verdicts.mjs): the system's state for each; without it, 검토 필요.
   const personal=personalOf(graph).slice(0,10).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)}));
   let picked={candidates:found.map(r=>({status:'pending',kind:r.kind})),personal:{}};
@@ -89,7 +89,7 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
    if(['active','preparing'].includes(old?.phase))error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
    if(input.mapRevision!==(p.mapRevision||0))error('failed-precondition','아이디어 맵이 바뀌었어요. 다시 확인해 주세요.');
    if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500||!Object.hasOwn(DISCUSSION_METHODS,input.method))error('invalid-argument','함께 다룰 질문과 진행 방식을 확인해 주세요.');
-   if(input.targetId&&!contentNode(graph,input.targetId))error('invalid-argument','관련 판단을 확인해 주세요.');
+   if(input.targetId&&!contentNode(graph,input.targetId))error('invalid-argument','관련 결정을 확인해 주세요.');
    if(input.questionId&&p.mapQuestions?.[input.questionId]?.status!=='open')error('failed-precondition','아직 열린 질문을 골라 주세요.');
    const meeting={schema:DISCUSSION_SCHEMA,id:randomBytes(12).toString('hex'),revision:(old?.revision||0)+1,phase:'active',question:input.question.trim(),method:input.method,targetId:input.targetId||null,questionId:input.questionId||null,candidates:[],decisions:{},requirements:{items:{}},results:{},judgments:{},startedAt:now,startedBy:uid};
    const update={openingMeeting:meeting,meetingNotes:{meetingId:meeting.id,revision:0,text:''},updatedAt:now};meetingSize(p,update);tx.update(ref,update);return {meeting,notes:update.meetingNotes};
@@ -101,7 +101,7 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
    if(input.judgment!==undefined){
     // 팀원 AI 판단의 상태: kept with the meeting so everyone sees it, applied when the meeting ends.
     object(input.judgment,['nodeId','status']);const {nodeId,status}=input.judgment;
-    if(input.result!==undefined||input.removeId!==undefined||!personalOf(graph).some(n=>n.id===nodeId)||!Object.hasOwn(JUDGMENT_STATUS,status))error('failed-precondition','팀원 AI 판단이 바뀌었어요. 최신 내용을 확인해 주세요.');
+    if(input.result!==undefined||input.removeId!==undefined||!personalOf(graph).some(n=>n.id===nodeId)||!Object.hasOwn(JUDGMENT_STATUS,status))error('failed-precondition','팀원 AI 결정이 바뀌었어요. 최신 내용을 확인해 주세요.');
     meeting.judgments={...old.judgments,[nodeId]:{status,by:uid,at:now}};
    }else if(input.removeId!==undefined){if(!Object.hasOwn(results,input.removeId)||input.result!==undefined)error('invalid-argument','지울 결과를 확인해 주세요.');delete results[input.removeId];}
    else{
@@ -116,23 +116,23 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   }
   if(input.mapRevision!==(p.mapRevision||0)||input.notesRevision!==(p.meetingNotes?.revision||0))error('failed-precondition','맵이나 논의 문서가 바뀌었어요. 최신 내용을 확인한 뒤 마쳐 주세요.');
   if(input.closeQuestion!==undefined&&typeof input.closeQuestion!=='boolean')error('invalid-argument','질문 확인 상태를 확인해 주세요.');
-  if(Object.values(meeting.results).some(r=>needsSolution(r)&&!r.targetId))error('failed-precondition','구현 판단은 어느 해결법에 딸린 것인지 골라 주세요.');
+  if(Object.values(meeting.results).some(r=>needsSolution(r)&&!r.targetId))error('failed-precondition','구현 결정은 어느 해결법에 딸린 것인지 골라 주세요.');
   const nodes={...p.mapNodes},edits={...p.mapEdits},questions={...p.mapQuestions},mapJudgments={...p.mapJudgments},changed=new Set();
   for(const r of Object.values(meeting.results)){
    const status=statusOf(r);if(status==='excluded')continue;
    const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{})};
    if(r.quote&&!(p.meetingNotes?.text||'').includes(r.quote))error('failed-precondition','결과의 출처 문서가 바뀌었어요. 해당 결과를 다시 확인해 주세요.');
    const host=r.targetId&&r.kind!=='update'?Object.values(meeting.results).find(x=>x.kind==='add'&&x.nodeId===r.targetId):null;
-   if(host&&statusOf(host)==='excluded')error('failed-precondition','이어진 판단을 제외했어요. 잇는 판단을 다시 골라 주세요.');
+   if(host&&statusOf(host)==='excluded')error('failed-precondition','이어진 결정을 제외했어요. 잇는 결정을 다시 골라 주세요.');
    const target=r.targetId?(contentNode(graph,r.targetId)||(host?{id:r.targetId,content:host.text}:null)):null;
-   if(r.targetId&&(!target||target.content!==r.baseContent))error('failed-precondition','결과와 연결된 판단이 바뀌었어요. 해당 결과를 다시 확인해 담아 주세요.');
+   if(r.targetId&&(!target||target.content!==r.baseContent))error('failed-precondition','결과와 연결된 결정이 바뀌었어요. 해당 결과를 다시 확인해 담아 주세요.');
    if(r.kind==='add'){
     const c=target?resultConnection(scopeWithout(meeting,graph,r.id),r.role,target.id,r.nodeId):null;
     if(target&&!c)error('failed-precondition','이어질 관계가 바뀌었어요. 해당 결과를 다시 확인해 주세요.');
     nodes[r.nodeId]={role:r.role,content:r.text,from:c?.to===r.nodeId?[c.from]:[],to:c?.from===r.nodeId?[c.to]:[],by:uid,createdAt:now,meetingId:meeting.id,source};
     if(status==='pending')mapJudgments[r.nodeId]={status:'pending',by:uid,at:now,meetingId:meeting.id};
    }else if(r.kind==='update'&&status==='confirmed'){
-    if(changed.has(r.targetId))error('invalid-argument','같은 판단의 수정안은 하나만 남겨 주세요.');changed.add(r.targetId);
+    if(changed.has(r.targetId))error('invalid-argument','같은 결정의 수정안은 하나만 남겨 주세요.');changed.add(r.targetId);
     edits[r.targetId]={...edits[r.targetId],content:r.text,by:uid,updatedAt:now,source};
    }else questions[r.nodeId]={id:r.nodeId,question:r.text,targetId:r.targetId,status:'open',meetingId:meeting.id,quote:r.quote,source,...(r.kind==='update'?{proposal:true}:{})};
   }

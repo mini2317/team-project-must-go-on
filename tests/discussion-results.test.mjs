@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {discussionAction} from '../functions/discussions.mjs';
 import {projectGraph,mapState} from '../functions/workspace-common.mjs';
 import {checkedSuggestions} from '../functions/discussion-extraction.mjs';
-import {historyGraph,meetingMarkdown,renderHistory,mapLogGroups} from '../public/history.mjs';
+import {historyGraph,meetingMarkdown,renderHistory,mapLogGroups,decisionSnapshot} from '../public/history.mjs';
 const id='c'.repeat(32);
 function fixture(){let p={ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:1,mapNodes:{'node:p':{role:'problem',content:'비용이 많이 든다',from:[],to:[]},'node:s':{role:'solution',content:'기존 API를 사용한다',from:['node:p'],to:[]}}};const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:async fn=>fn({get:ref=>ref.get(),update:(_ref,value)=>{p={...p,...structuredClone(value)};}})};return {read:()=>structuredClone(p),call:(action,input,uid='owner')=>discussionAction(action,{projectId:id,...input},{db,uid}),notes:text=>{p.meetingNotes={meetingId:p.openingMeeting.id,revision:(p.meetingNotes?.revision||0)+1,text};},edit:text=>{p.mapRevision++;p.mapEdits={'node:s':{content:text}};}};}
 const start=f=>f.call('discussions.start',{expectedRevision:0,mapRevision:1,question:'어떤 방식으로 구현할까요?',targetId:'node:s',method:'compare'});
@@ -25,7 +25,7 @@ test('no conclusion can finish, a scope change can replace an existing judgment,
  const f=fixture();let {meeting:m}=await start(f);const finished=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0});assert.equal(finished.map.revision,1);assert.equal(projectGraph(f.read()).nodes.length,2);
  m=(await f.call('discussions.start',{expectedRevision:finished.meeting.revision,mapRevision:1,question:'범위를 줄일까요?',targetId:'node:s',method:'revisit'})).meeting;
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('edit','update','이번에는 파일 하나만 처리한다','node:s')})).meeting;f.edit('다른 팀원이 바꾼 내용');
- await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:2,notesRevision:0}),/판단이 바뀌었어요/);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'다른 팀원이 바꾼 내용');
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:2,notesRevision:0}),/결정이 바뀌었어요/);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'다른 팀원이 바꾼 내용');
 });
 test('results enforce membership, versions, quotes and distinct updates to the same node',async()=>{
  const f=fixture();await assert.rejects(start({...f,call:(a,x)=>f.call(a,x,'outsider')}),/팀원/);let {meeting:m}=await start(f);
@@ -92,7 +92,7 @@ test('reading the document writes shared blocks with their states once per revis
  assert.ok(rs.every(r=>r.targetId==='node:s'),'a single 해결법 is taken for implementation judgments');assert.equal(m.judgments['node:ai'].status,'confirmed');
  const again=(await f.call('discussions.suggest',{meetingId:m.id},'member')).meeting;assert.equal(calls,1);assert.equal(again.revision,m.revision);
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:rs[2].id,kind:rs[2].kind,role:rs[2].role,text:rs[2].text,targetId:rs[2].targetId,quote:rs[2].quote,status:'pending',reason:null}},'member')).meeting;
- await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,judgment:{nodeId:'node:p',status:'excluded'}}),/팀원 AI 판단이 바뀌었어요/);
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,judgment:{nodeId:'node:p',status:'excluded'}}),/팀원 AI 결정이 바뀌었어요/);
  const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
  const p=f.read(),g=projectGraph(p);assert.equal(done.map.revision,2);
  assert.ok(g.nodes.some(n=>n.content==='마이크로 소음을 잰다'));assert.ok(!g.nodes.some(n=>n.content==='워치 연동'),'제외 never reaches the map');
@@ -117,4 +117,13 @@ test('a 기능 can hang under the 해결법 decided in the same meeting, and not
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:'sol',kind:'add',role:'solution',text:'마이크로 잰다',targetId:'node:p',quote:'',status:'confirmed'}})).meeting;
  await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
  const g=projectGraph(f.read()),feat=g.nodes.find(n=>n.content==='기록 화면');assert.ok(g.edges.some(e=>e.from===sol&&e.to===feat.id));
+});
+
+test('decision source shows the matching historical result and never borrows a different result without IDs',()=>{
+ const node={id:'node:b',content:'지금 결정',source:{}};
+ const meeting={results:{first:{text:'관계없는 첫 결과'},second:{nodeId:'node:b',text:'그때 결정'}}};
+ assert.deepEqual(decisionSnapshot(node,meeting),{then:'그때 결정',now:'지금 결정'});
+ assert.deepEqual(decisionSnapshot(node,{results:{first:{text:'관계없는 첫 결과'}}}),{then:'',now:'지금 결정'});
+ assert.equal(decisionSnapshot({...node,source:{resultId:'first'}},meeting).then,'관계없는 첫 결과');
+ assert.equal(decisionSnapshot(node,{resultGraph:{nodes:[{id:'node:b',content:'완료 당시 사본'}]}}).then,'완료 당시 사본');
 });

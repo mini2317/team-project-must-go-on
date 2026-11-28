@@ -41,7 +41,7 @@ export function mapMarkdown(graph,{title='',statusOf=()=>null,rebuttalsOf=()=>[]
       // 발표용 기여 (D296): merged pull requests per decision, never per person.
       for(const m of mergesOf(n.id)){const pr=String(m.url||'').match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);facts.push(`- ${t('병합된 PR')}: [${pr?`${pr[1]} #${pr[2]}`:m.url}](${m.url})${m.sha?` (${m.sha.slice(0,7)})`:''}`);}
       facts.push(...reasonMarkdown(n.source?.reason,t).map(s=>'- '+s));
-      const state=statusOf(n)||STATUS[n.decision?.status];if(state)facts.push(`- ${t('판단')}: ${t(state)}${n.decision?.reason?` (${n.decision.reason.trim()})`:''}`);
+      const state=statusOf(n)||STATUS[n.decision?.status];if(state)facts.push(`- ${t('결정')}: ${t(state)}${n.decision?.reason?` (${n.decision.reason.trim()})`:''}`);
       for(const e of n.evidence||[])facts.push(material(e));
       for(const m of memosOf(n.id)){facts.push(`- ${t('메모')}: ${text(m)}`);facts.push(...reasonMarkdown(m.source?.reason,t).map(s=>'  - '+s));}
       for(const [label,items] of [['재논의 질문',rebuttalsOf(n.id).filter(r=>!['followup','issue'].includes(r.kind))],['후속 논의',rebuttalsOf(n.id).filter(r=>['followup','issue'].includes(r.kind))],['확인 중',checksOf(n.id)],['다시 볼 관계',relationsOf(n.id)]])for(const q of items){facts.push(`- ${t(label)}: ${q.question}`);open.push(`- ${t(label)}: ${titled(n)}. ${q.question}`);}
