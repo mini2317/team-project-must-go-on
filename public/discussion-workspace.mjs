@@ -161,7 +161,7 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
   }
  });
  async function flushEdits(){for(const area of host.querySelectorAll('textarea.decision-text'))if(textDrafts.has(area.dataset.key))area.dispatchEvent(new Event('change',{bubbles:true}));await pendingEdits;if(editError)throw Error(editError);}
- placement=mountDecisionPlacement(host,{t,label:key=>nodeTitle(m.results?.[key]?.text||''),targets:key=>links(m.results?.[key]||{}).map(n=>n.id),start:key=>{const r=m.results?.[key],tab=IMPLEMENTATION.includes(r?.role)||r?.role==='rule'?'implementation':'project';if(previewTab!==tab){previewTab=tab;const panel=host.querySelector('.collaboration-preview');if(panel){panel.outerHTML=previewList();decoratePreview();}}},error:err=>{error=t(err.message);render();},place:async(key,targetId)=>{
+ placement=mountDecisionPlacement(host,{t,label:key=>nodeTitle(m.results?.[key]?.text||''),targets:key=>links(m.results?.[key]||{}).map(n=>n.id),start:(key,keepTab)=>{const r=m.results?.[key],tab=IMPLEMENTATION.includes(r?.role)||r?.role==='rule'?'implementation':'project';if(!keepTab&&previewTab!==tab){previewTab=tab;const panel=host.querySelector('.collaboration-preview');if(panel){panel.outerHTML=previewList();decoratePreview();}}},error:err=>{error=t(err.message);render();},place:async(key,targetId)=>{
   await flushEdits();const r=m.results?.[key];if(!r||!links(r).some(n=>n.id===targetId))throw Error(t('연결할 결정이 바뀌었어요. 다시 골라 주세요.'));
   if(r.targetId===targetId)return;busy=true;try{await send({result:wire({...r,targetId})});}finally{busy=false;render();}
  }});

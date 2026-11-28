@@ -14,7 +14,7 @@ export function mountDecisionPlacement(root,{targets,label,place,start=()=>{},er
   }
  }
  function cancel(){clearHint();ghost?.remove();ghost=null;key=null;dragging=false;refresh();say('');}
- function activate(value,isDrag=false){clearHint();key=value;dragging=isDrag;start(key);refresh();say('항목을 넣을 부모 아래에 놓으세요. Esc로 취소해요.');}
+ function activate(value,isDrag=false,keepTab=false){clearHint();key=value;dragging=isDrag;start(key,keepTab);refresh();say('항목을 넣을 부모 아래에 놓으세요. Esc로 취소해요.');}
  function show(row){
   if(hover===row)return;clearHint();if(!row)return;hover=row;row.classList.add('placement-over');
   hint=doc.createElement(row.matches('tr')?'tr':'div');hint.className='decision-placement-slot';
@@ -32,7 +32,7 @@ export function mountDecisionPlacement(root,{targets,label,place,start=()=>{},er
   const value=handle.dataset.placementResult;if(!targets(value).length){e.preventDefault();return;}
   // Set the native drag payload before a preview-tab change can redraw the source.
   ghost?.remove();ghost=doc.createElement('div');ghost.className='decision-drag-preview';ghost.textContent=label(value);doc.body.append(ghost);
-  e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',label(value));e.dataTransfer.setDragImage(ghost,14,14);e.stopPropagation();activate(value,true);
+  e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',label(value));e.dataTransfer.setDragImage(ghost,14,14);e.stopPropagation();activate(value,true,!!handle.closest('.collaboration-preview'));
  }
  function dragover(e){
   if(!key||!dragging||saving)return;const row=e.target.closest('[data-placement-target]');
@@ -44,7 +44,7 @@ export function mountDecisionPlacement(root,{targets,label,place,start=()=>{},er
   if(row&&allowed().has(row.dataset.placementTarget))void choose(row.dataset.placementTarget);else cancel();
  }
  function click(e){
-  const b=e.target.closest('[data-placement-result]');if(b){e.preventDefault();e.stopPropagation();if(b.disabled||saving)return;key===b.dataset.placementResult?cancel():activate(b.dataset.placementResult);return;}
+  const b=e.target.closest('[data-placement-result]');if(b){e.preventDefault();e.stopPropagation();if(b.disabled||saving)return;key===b.dataset.placementResult?cancel():activate(b.dataset.placementResult,false,!!b.closest('.collaboration-preview'));return;}
   const pick=e.target.closest('[data-placement-pick]');if(key&&pick&&!pick.disabled){e.preventDefault();e.stopPropagation();void choose(pick.dataset.placementPick);}
  }
  function keydown(e){if(key&&!saving&&e.key==='Escape'){e.preventDefault();cancel();}}
