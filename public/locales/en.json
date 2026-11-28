@@ -3261,5 +3261,13 @@
   "회의 문서에서 찾은 곳": "Where they were found in the meeting document",
   "회의록 파일 올리기": "Upload minutes file",
   "회의 문서는 2만 자까지 담을 수 있어요. 파일을 나눠 올려 주세요.": "The meeting document holds up to 20,000 characters. Upload the file in parts.",
+  "링크 빼기": "Remove link",
+  "붙일 링크": "Link to attach",
+  "링크 붙이기": "Attach link",
+  "맵의 결정에 자료 붙이기": "Attach material to a map decision",
+  "자료를 붙일 결정이 아직 맵에 없어요.": "There is no decision on the map to attach material to yet.",
+  "붙이기": "Attach",
+  "링크는 결정마다 5개까지 붙일 수 있어요.": "Up to 5 links per decision.",
+  "링크 설명은 500자까지 적을 수 있어요.": "Link descriptions can be up to 500 characters.",
   "AI가 올린 자료": "AI materials"
 }
