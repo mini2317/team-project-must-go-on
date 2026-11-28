@@ -142,3 +142,21 @@ test('the discussion runs the verified steps: solutions first, implementation un
   assert.equal(out[0].reason,'발이 아파서');assert.equal(out[1].reason,null,'a reason not in the document is dropped');
   assert.equal(out[0].quote,'발 분석으로 러닝화를 추천하기로 했다.');
 });
+
+test('links written next to a decision go with it, one paragraph at a time', async () => {
+  const {documentLinks}=await import('../functions/discussion-pipeline.mjs');
+  const text='해결법은 발 분석 추천으로 했다. 참고 https://github.com/foo/bar.\n\n기능은 사진 올리기, 예시 http://example.org/x)';
+  const out=documentLinks(text,[{id:'a',start:0,end:17},{id:'b',start:text.indexOf('기능'),end:text.indexOf('기능')+10}]);
+  assert.deepEqual(out,{a:['https://github.com/foo/bar'],b:['http://example.org/x']});
+  assert.deepEqual(documentLinks('링크만 https://x.org',[]),{},'a link with no decision near it is left out');
+});
+
+test('links on a result become 관련 자료 on its decision when the meeting finishes; bad links are refused',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('B API를 쓰기로 했다.');
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('a','add','B API','node:s'),links:[{url:'javascript:alert(1)'}]}}),/http/);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('a','add','B API','node:s'),links:[{url:'https://b.example/docs',text:'B 문서'}]}})).meeting;
+ assert.deepEqual(m.results.a.links,[{url:'https://b.example/docs',text:'B 문서'}]);
+ await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
+ const g=projectGraph(f.read()),ev=g.nodes.find(n=>(n.role||n.span?.label)==='evidence');
+ assert.ok(ev,'the link is a 관련 자료 node');assert.equal(ev.material.blocks[0].url,'https://b.example/docs');assert.ok(g.edges.some(e=>e.from===ev.id&&e.to===m.results.a.nodeId));
+});
