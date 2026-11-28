@@ -222,3 +222,19 @@ test('connection targets exclude the result itself and a child that would create
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('parent','add','기분을 기록한다',child.nodeId)}}),/이어질|이어질 수|직접 이어질|직접 이어/);
  assert.equal(f.read().openingMeeting.results.parent.targetId,'node:s');
 });
+
+test('editing a draft parent keeps its children attached, without accepting changed published context',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);
+ for(const result of [add('parent','add','기분을 기록한다','node:s'),add('child','add','하루에 한 번만 기록한다',null,'rule')]){
+  if(result.id==='child')result.targetId=m.results.parent.nodeId;
+  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result})).meeting;
+ }
+ const child=structuredClone(m.results.child),before=projectGraph(f.read());
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('parent','add','아침 기분을 기록한다','node:s')})).meeting;
+ assert.deepEqual(m.results.child,{...child,baseContent:'아침 기분을 기록한다'});assert.deepEqual(projectGraph(f.read()),before);
+ const stale=m.revision;await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:stale-1,result:add('parent','add','오래된 수정','node:s')}),/바뀌었어요/);
+ const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0});
+ assert.deepEqual(done.map.nodes[m.results.child.nodeId].from,[m.results.parent.nodeId]);
+ const g=fixture();let {meeting:n}=await start(g);n=(await g.call('discussions.result',{meetingId:n.id,expectedRevision:n.revision,result:add('parent','add','기분 기록','node:s')})).meeting;g.edit('다른 팀원이 바꾼 해결법');
+ await assert.rejects(g.call('discussions.finish',{meetingId:n.id,expectedRevision:n.revision,mapRevision:2,notesRevision:0}),/결정이 바뀌었어요/);
+});
