@@ -16,7 +16,7 @@ test('a free collaboration needs no fixed output, keeps drafts off the map, and 
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('q','question','B의 성능을 확인하자',nodeId)})).meeting;
  const before=structuredClone(f.read());assert.deepEqual(f.read(),before);
  const result=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});assert.equal(result.meeting.phase,'completed');assert.equal(result.map.revision,2);
- const html=renderHistory({history:[result.meeting],members:[],t:x=>x,esc:String,icon:()=>'',dateLabel:()=>'',timeLabel:()=>''});assert.doesNotMatch(html,/아직 판단하지 않음/);assert.deepEqual(mapLogGroups([{type:'discussion.finish',meetingId:result.meeting.id,at:result.meeting.completedAt}], [result.meeting]),[]);
+ const html=renderHistory({history:[result.meeting],members:[],t:x=>x,esc:String,icon:()=>'',dateLabel:()=>'',timeLabel:()=>''});assert.doesNotMatch(html,/아직 결정하지 않음/);assert.deepEqual(mapLogGroups([{type:'discussion.finish',meetingId:result.meeting.id,at:result.meeting.completedAt}], [result.meeting]),[]);
  const g=projectGraph(f.read());assert.ok(g.edges.some(e=>e.from==='node:s'&&e.to===nodeId));assert.ok(!g.edges.some(e=>e.from==='node:p'&&e.to===nodeId));assert.ok(g.nodes.some(n=>n.kind==='memo'&&n.content.includes('성능')));
  assert.equal(Object.values(result.map.questions)[0].status,'open');const frozen=historyGraph(result.meeting);f.edit('나중에 고친 API');assert.deepEqual(historyGraph(result.meeting),frozen);assert.match(meetingMarkdown(result.meeting,[result.meeting],{t:x=>x}),/다음에 확인할 질문/);
  const retry=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});assert.equal(retry.meeting.id,m.id);assert.equal(Object.keys(f.read().openingMeetings).length,1);
@@ -25,7 +25,7 @@ test('no conclusion can finish, a scope change can replace an existing judgment,
  const f=fixture();let {meeting:m}=await start(f);const finished=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0});assert.equal(finished.map.revision,1);assert.equal(projectGraph(f.read()).nodes.length,2);
  m=(await f.call('discussions.start',{expectedRevision:finished.meeting.revision,mapRevision:1,question:'범위를 줄일까요?',targetId:'node:s',method:'revisit'})).meeting;
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('edit','update','이번에는 파일 하나만 처리한다','node:s')})).meeting;f.edit('다른 팀원이 바꾼 내용');
- await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:2,notesRevision:0}),/판단이 바뀌었어요/);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'다른 팀원이 바꾼 내용');
+ await assert.rejects(f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:2,notesRevision:0}),/결정이 바뀌었어요/);assert.equal(projectGraph(f.read()).nodes.find(n=>n.id==='node:s').content,'다른 팀원이 바꾼 내용');
 });
 test('results enforce membership, versions, quotes and distinct updates to the same node',async()=>{
  const f=fixture();await assert.rejects(start({...f,call:(a,x)=>f.call(a,x,'outsider')}),/팀원/);let {meeting:m}=await start(f);
@@ -92,7 +92,7 @@ test('reading the document writes shared blocks with their states once per revis
  assert.ok(rs.every(r=>r.targetId==='node:s'),'a single 해결법 is taken for implementation judgments');assert.equal(m.judgments['node:ai'].status,'confirmed');
  const again=(await f.call('discussions.suggest',{meetingId:m.id},'member')).meeting;assert.equal(calls,1);assert.equal(again.revision,m.revision);
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{id:rs[2].id,kind:rs[2].kind,role:rs[2].role,text:rs[2].text,targetId:rs[2].targetId,quote:rs[2].quote,status:'pending',reason:null}},'member')).meeting;
- await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,judgment:{nodeId:'node:p',status:'excluded'}}),/팀원 AI 판단이 바뀌었어요/);
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,judgment:{nodeId:'node:p',status:'excluded'}}),/팀원 AI 결정이 바뀌었어요/);
  const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:1});
  const p=f.read(),g=projectGraph(p);assert.equal(done.map.revision,2);
  assert.ok(g.nodes.some(n=>n.content==='마이크로 소음을 잰다'));assert.ok(!g.nodes.some(n=>n.content==='워치 연동'),'제외 never reaches the map');

@@ -30,7 +30,7 @@ export function outlineMarkdown(outline,graph,{title='',sources=[],kinds=[],ques
       case 'difference':return lead(t('기존 방식과 달리'),n.label||'차별점');
       case 'flow':return `${t('사용자는 {flow} 순서로 이용한다.',{flow:c.replace(/[.]$/,'')})}`;
       case 'verification':return `${t('확인 방법')}: ${end(c)}`;
-      case 'criterion':return `${t('판단 기준')}: ${end(c)}`;
+      case 'criterion':return `${t('결정 기준')}: ${end(c)}`;
       case 'result':return `${t('확인 결과')}: ${end(c)}`;
       case 'memo':return `${t('메모')}: ${end(c)}`;
       default:return end(c);

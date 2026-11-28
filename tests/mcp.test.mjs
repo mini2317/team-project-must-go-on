@@ -145,7 +145,7 @@ test('the runner completes the declaration it started and can recover after subm
 test('general work logs do not manufacture context or call autoClaims',async()=>{
  const {submitWork}=await import('../functions/mcp-work.mjs');const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let calls=0;
  for(const input of [{summary:'정리'},{summary:'작업',details:'테스트가 실패했다. 다른 OCR로 측정했다.'}])
-  await assert.rejects(submitWork(db,PID,'member',input,{autoClaims:async()=>{calls++;return {};}}),/판단을 자동 생성하지/);
+  await assert.rejects(submitWork(db,PID,'member',input,{autoClaims:async()=>{calls++;return {};}}),/결정을 자동 생성하지/);
  assert.equal(calls,0);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });
 
@@ -1342,7 +1342,7 @@ test('all confirmed judgment kinds and changes reflect immediately, with source 
 test('a confirmed change from an older decision version is rejected before changing context',async()=>{
  const {submitWork}=await import('../functions/mcp-work.mjs'),{version}=await import('../functions/mcp-topic.mjs'),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p});
  const input={confirmation:'Clova로 바꿉시다',summary:'변경',based_on:[{decision:'added:t',version:version('지금은 없는 이전 결정')}],claims:[{decision:'added:t',relation:'changes',text:'Clova로 받아쓴다'}]};
- await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 판단이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
+ await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 결정이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });
 
 test('a teammate continues a result: the runner gets that version and its working context, and what comes back is the next version',async()=>{

@@ -626,7 +626,7 @@ test('the discussion rail follows saved preparation and source stages without in
   const opening={phase,schema:'purpose-v1',question:projectKind('game').question,requirements:{revision:2,items:preparationItems()},answers:phase==='preparing'?[]:[{uid:'owner',content:'원문 보존',revision:1,preparation:{schema:'purpose-v1',stage,spans:[],statement:'',reason:''}}],mappings:[]},before=structuredClone(opening);
   const f=await projectFixture(opening);await f.click('project-tab','sessions');
   assert.match(f.app.innerHTML,new RegExp(`data-discussion-flow data-stage="${index}"`));assert.match(f.app.innerHTML,/aria-label="논의 흐름"/);
-  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,steps);assert.equal((f.app.innerHTML.match(/is-unavailable/g)||[]).length,0);assert.match(f.app.innerHTML,/안건 정하기/);assert.equal(f.app.innerHTML.includes('마무리'),steps===4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 판단|확정된 판단/);assert.deepEqual(opening,before);
+  assert.equal((f.app.innerHTML.match(/class="discussion-flow-node /g)||[]).length,steps);assert.equal((f.app.innerHTML.match(/is-unavailable/g)||[]).length,0);assert.match(f.app.innerHTML,/안건 정하기/);assert.equal(f.app.innerHTML.includes('마무리'),steps===4);assert.doesNotMatch(f.app.innerHTML,/>세션<|공동 결정|확정된 결정/);assert.deepEqual(opening,before);
  }
 });
 
@@ -677,7 +677,7 @@ test('shared meeting results use exact source IDs and node decisions while priva
  assert.match(wrap,/<section class="meeting-wrap-step">/);assert.match(wrap,/data-workspace-form="meeting-finish"/);assert.match(wrap,/마치고 다음 안건 고르기/);assert.doesNotMatch(wrap,/meeting-review|data-meeting-map/);
  assert.match(wrap,/data-cloud-map>실제 맵/);assert.match(wrap,/아이디어 맵에 반영돼요/);assert.doesNotMatch(wrap,/wrap-group|맵에 남아요|정리돼요/);
  assert.match(html,/작성자님의 A안/);assert.match(html,/<input type="radio" name="status" value="accepted" checked>/);const bar=html.slice(html.indexOf('meeting-tabs'),html.indexOf('meeting-board'));assert.match(bar,/role="tab" aria-selected="true"/);assert.doesNotMatch(html,/decision-mark decision-deferred/);assert.doesNotMatch(html,/meeting-selection-tools/);assert.match(bar,/작성자님의 A안/);assert.doesNotMatch(bar,new RegExp(candidate.preparation.statement));
- const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|판단·의견 저장|팀원의 의견/);
+ const member=renderMeeting({meeting,members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.doesNotMatch(member,/name="status"|name="reason"|name="note"/);assert.doesNotMatch(html,/name="note"|결정·의견 저장|팀원의 의견/);
  const completed=renderMeeting({meeting:{...meeting,phase:'completed',notes:{member:{[child]:{text:'원문 근거를 더 확인하자'}}}},members:[],uid:'member',owner:false,drafts:{},t:x=>x,esc:String,icon:()=>''});assert.match(completed,/원문 근거를 더 확인하자/);assert.match(completed,/남긴 의견/);
 });
 
@@ -689,11 +689,11 @@ test('the idea map drops accepted labels and the discussion shortcut, versions l
  const members=[{uid:'owner',name:'연락처 이름',role:'owner'},{uid:'member',name:'작성자',role:'member'}],f=await projectFixture(opening,'owner',{members});
  await f.click('project-tab','ideas');const ideas=f.app.innerHTML;
  assert.doesNotMatch(ideas,/ \/ 채택|data-tab="sessions"[^>]*>논의 /);assert.doesNotMatch(ideas,/decision-mark decision-deferred/);assert.doesNotMatch(ideas,/decision-mark decision-accepted/);
- assert.doesNotMatch(ideas,/map-mode|내 준비 미리보기|회의에서 함께 남긴 판단이에요/);
- await f.click('graph-node',undefined,child);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-facts/);assert.doesNotMatch(panel,/판단 이유|inspector-judgment/);assert.doesNotMatch(panel,/graph-close|답변 원문|경험 원문/);
+ assert.doesNotMatch(ideas,/map-mode|내 준비 미리보기|회의에서 함께 남긴 결정이에요/);
+ await f.click('graph-node',undefined,child);const panel=f.app.innerHTML.slice(f.app.innerHTML.indexOf('cloud-map-inspector'));assert.match(panel,/inspector-facts/);assert.doesNotMatch(panel,/결정 이유|inspector-judgment/);assert.doesNotMatch(panel,/graph-close|답변 원문|경험 원문/);
  await f.click('graph-node',undefined,child);assert.doesNotMatch(f.app.innerHTML,/<aside class="cloud-map-inspector/,'clicking the selected node again hides the panel');
  await f.click('project-tab','versions');const versions=f.app.innerHTML;
- assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/class="history-minutes"/);assert.doesNotMatch(versions,/data-history-map/);await f.click('history-view',undefined,'graph');assert.match(f.app.innerHTML,/판단 변경[\s\S]*class="meeting-diff"/);assert.match(f.app.innerHTML,new RegExp(`data-change-id="${child}"`));assert.doesNotMatch(f.app.innerHTML,/data-history-map|inspector-judgment/);
+ assert.match(versions,/1번째 회의/);assert.match(versions,/다음 질문/);assert.match(versions,/class="history-minutes"/);assert.doesNotMatch(versions,/data-history-map/);await f.click('history-view',undefined,'graph');assert.match(f.app.innerHTML,/결정 변경[\s\S]*class="meeting-diff"/);assert.match(f.app.innerHTML,new RegExp(`data-change-id="${child}"`));assert.doesNotMatch(f.app.innerHTML,/data-history-map|inspector-judgment/);
  await f.click('project-tab','settings');assert.match(f.app.innerHTML,/data-workspace-action="member-transfer" data-id="member"/);assert.doesNotMatch(f.app.innerHTML,/name="newOwnerUid"/);
  await f.click('member-transfer',undefined,'member');assert.match(f.app.innerHTML,/project-transfer-zone/);assert.match(f.app.innerHTML,/<input type="hidden" name="newOwnerUid" value="member">/);
  const memberView=await projectFixture(opening,'member',{members});await memberView.click('project-tab','settings');assert.doesNotMatch(memberView.app.innerHTML,/member-transfer/);
@@ -1174,9 +1174,9 @@ test('after 준비 마치기 the answer reads as nodes, and the node it links to
  const card={id:'gap:x',role:'solution',targetId:'gap:x',fills:true,modes:{solution:'required'}},d=formDraft(null,null,card),handlers={},calls=[],previews=[];
  const root={innerHTML:'',querySelectorAll:()=>[],querySelector:selector=>selector==='[data-preparation-preview]'?{}:{focus(){}},addEventListener:(event,fn)=>listen(handlers,event,fn)};
  mountPreparationForm(root,d,{t:x=>x,icon:()=>'',esc:String,agenda:card,links:{suggested:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'}],options:[{id:'a',label:'해결이 필요한 이유',content:'반복한다'},{id:'b',label:'해결이 필요한 이유',content:'길어진다'}]},preview:(el,input,choice)=>previews.push({links:input.preparation.links,...choice}),save:async input=>{calls.push(input);return {answer:{revision:calls.length}};}});
- assert.doesNotMatch(root.innerHTML,/이어질 노드|이 판단이 해당 노드와/,'nothing about links while writing');assert.equal(previews.length,0);
+ assert.doesNotMatch(root.innerHTML,/이어질 노드|이 결정이 해당 노드와/,'nothing about links while writing');assert.equal(previews.length,0);
  d.fields.solution='카드로 고른다';await handlers.submit({preventDefault(){},target:{matches:()=>true}});
- assert.match(root.innerHTML,/맵에 이렇게 들어가요[\s\S]*이 판단이 해당 노드와 연결되는 것이 맞나요\?/);assert.doesNotMatch(root.innerHTML,/<textarea/);assert.deepEqual(previews.at(-1),{links:undefined,choosing:false,chosen:['a']});
+ assert.match(root.innerHTML,/맵에 이렇게 들어가요[\s\S]*이 결정이 해당 노드와 연결되는 것이 맞나요\?/);assert.doesNotMatch(root.innerHTML,/<textarea/);assert.deepEqual(previews.at(-1),{links:undefined,choosing:false,chosen:['a']});
  const click=target=>handlers.click({target:{closest:selector=>selector==='[data-preview-pick]'?(target.pick?{dataset:{previewPick:target.pick}}:null):target.action?{dataset:{preparationAction:target.action}}:null}});
  await click({action:'links-edit'});assert.deepEqual(previews.at(-1),{links:undefined,choosing:true,chosen:['a']},'choosing the suggestion previews as no override');
  await click({pick:'b'});assert.deepEqual(previews.at(-1).chosen,['a','b']);assert.deepEqual(previews.at(-1).links,['a','b'],'the preview follows the choice being made');await click({pick:'a'});await click({action:'links-save'});assert.deepEqual(calls.at(-1).preparation.links,['b']);
@@ -1764,7 +1764,7 @@ test('the AI tab defaults to connections and leaves context proposals in discuss
  const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}],team:[{id:'t2',uid:'member',label:'준호 Codex',write:false,createdAt:2,lastUsedAt:Date.now()-120000},{id:'t1',uid:'owner',label:'내 Claude',write:true,createdAt:1}]};
  const f=await projectFixture({question:'질문',answers:[],work},'owner',{lobby:true,projectType:'problem-solving'});await f.click('project-tab','ai');
  assert.match(f.app.innerHTML,/팀 연결/);assert.doesNotMatch(f.app.innerHTML,/올라온 작업|확인 대기|<span>구현됨|data-id="work"/);
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀이 함께 확인할 판단/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="work-decide"/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀이 함께 확인할 결정/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="work-decide"/);
 });
 
 test('a node shows the AI work that implemented it, with its link',async()=>{
@@ -1976,7 +1976,7 @@ test('discussion reviews already reflected personal context without preparation 
 test('several 해결법 are a topic to settle in 논의, not a notice on the idea map',async()=>{
  const opening={schema:'purpose-v1',answers:[],sharedMappings:[],mappings:[],map:{revision:1,edits:{},memos:{},removals:{},nodes:{'added:a':{role:'solution',content:'앱으로 주문',from:[],to:[],by:'owner'},'added:b':{role:'solution',content:'전화 대행',from:[],to:[],by:'owner'}}}};
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','ideas');assert.doesNotMatch(f.app.innerHTML,/해결법이 2개예요/);
- await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/해결법 고르기|해결법이 2개예요/);assert.match(f.app.innerHTML,/lobby-suggest|함께 확인할 새 판단이 없어요/);
+ await f.click('project-tab','sessions');assert.doesNotMatch(f.app.innerHTML,/해결법 고르기|해결법이 2개예요/);assert.match(f.app.innerHTML,/lobby-suggest|함께 확인할 새 결정이 없어요/);
 });
 test('a topic\'s preparation can go to an AI (the team decides); a decided node starts no work; prepared results show on the topic with a changed basis marked',async()=>{
  const rec=(id,stale)=>({id:id.repeat(24),by:'owner',agent:'Codex',summary:'결과 '+id+' [added:x] [added:none]',createdAt:1,artifacts:[{url:'https://example.test/pr/'+id}],items:[],topic:'main:problem-definition',topicTitle:'문제정의',stale:stale?[{id:'added:x',text:'예전 결정'}]:[]});
@@ -2137,13 +2137,13 @@ test('minutes unify written notes and judgments, and the library previews them a
  assert.doesNotMatch(f.app.innerHTML,/data-id="document"/);assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="history-view" data-id="minutes"/);
  assert.match(f.app.innerHTML,/class="history-minutes"[^]*정한 것: 학식 줄이 길다/);
  await f.click('project-tab','materials');await f.dataClick({sourceSection:'meeting'});
- assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/library-minutes[\s\S]*<h3>문제정의<\/h3>/);assert.match(f.app.innerHTML,/data-record-view="graph">판단 변경 보기/);assert.doesNotMatch(f.app.innerHTML,/넣은 그대로 남는 원문|기록에서 이 회의 보기/);
+ assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/library-minutes[\s\S]*<h3>문제정의<\/h3>/);assert.match(f.app.innerHTML,/data-record-view="graph">결정 변경 보기/);assert.doesNotMatch(f.app.innerHTML,/넣은 그대로 남는 원문|기록에서 이 회의 보기/);
 });
 
 test('unanswered AI choices stay out of the shared context review list',async()=>{
  const rec={id:'c'.repeat(24),by:'member',summary:'조사 중',items:[{type:'choice',text:'아직 답하지 않은 질문',options:['A','B'],status:'open'}]};
  const f=await projectFixture({schema:'purpose-v1',answers:[],map:{nodes:{},revision:0},work:{records:[rec],tokens:[]}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- assert.doesNotMatch(f.app.innerHTML,/아직 답하지 않은 질문|work-decide|팀에 올리기/);assert.match(f.app.innerHTML,/lobby-suggest|함께 확인할 새 판단이 없어요/);
+ assert.doesNotMatch(f.app.innerHTML,/아직 답하지 않은 질문|work-decide|팀에 올리기/);assert.match(f.app.innerHTML,/lobby-suggest|함께 확인할 새 결정이 없어요/);
 });
 
 test('in the meeting, a prepared proposal is taken as is, reworded first, or dropped; a choice shows its options',async()=>{
@@ -2196,7 +2196,7 @@ test('the idea workspace opens on validity, saves the selected row status and op
  const id='added:problem',map={revision:2,nodes:{[id]:{role:'problem',content:'주문 대기 시간이 길다',from:[],to:[],by:'owner'}}};
  const f=await projectFixture({schema:'purpose-v1',answers:[],map,work:{records:[{id:'w',summary:'PR 자료',artifacts:[{url:'https://github.com/team/app/issues/21'}],items:[]}]}},'owner',{defaultMap:true,projectType:'problem-solving',call:(action,input)=>action==='map.judgment'?{map:{...map,revision:3,judgments:{[id]:{status:input.status}}}}:undefined});
  assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-idea-tab="validity"/);
- assert.match(f.app.innerHTML,/<table[^>]*타당성 판단/);
+ assert.match(f.app.innerHTML,/<table[^>]*타당성 결정/);
  assert.match(f.app.innerHTML,/data-judgment-row="added:problem"[^]*주문 대기 시간이 길다/);
  assert.match(f.app.innerHTML,/class="is-confirmed" aria-pressed="true" data-workspace-action="map-judgment" data-id="added:problem" data-status="confirmed"/,'a judgment nobody set is 채택');
  await f.click('map-judgment',undefined,id,{status:'excluded'});

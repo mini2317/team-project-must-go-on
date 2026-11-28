@@ -88,7 +88,7 @@ test('implementation judgments take the same three states as validity ones; a te
  let p=data.get(key);assert.equal(p.mapJudgments['added:f'].status,'excluded');assert.equal(p.mapEdits['added:f'].personal,false,'the team has now decided it');
  assert.doesNotMatch(contextMarkdown(p).split('## 버리거나')[0],/문자를 보낸다/,'an excluded feature is no longer a decision');
  await judge('member','added:f','pending');assert.match(contextMarkdown(data.get(key)),/## 검토할 판단 \(채택이 아님\)[^#]*문자를 보낸다/);
- await assert.rejects(judge('owner','added:r','excluded'),/판단과 상태/,'팀 규칙 takes no status; the team removes it instead');
+ await assert.rejects(judge('owner','added:r','excluded'),/결정과 상태/,'팀 규칙 takes no status; the team removes it instead');
  assert.match(contextMarkdown(data.get(key)),/## 팀 규칙[^#]*PR마다 결정 id를 적는다/);
 });
 

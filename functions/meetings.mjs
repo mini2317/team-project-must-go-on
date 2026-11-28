@@ -27,9 +27,9 @@ export async function meetingAction(action,input,{db,uid}){
    if(input.nodify!==undefined){
      object(input.nodify,['runId','picks','edits','anchors','followUps','links','plans']);const {runId,picks,edits={},anchors={},followUps=[],links={},plans=[]}=input.nodify;
      // 다시 이야기할 것: picked judgments the team chose to talk about again (each opens a follow-up on its new map node).
-     if(!Array.isArray(plans)||plans.length>100||plans.some(id=>!picks.includes(id))||new Set(plans).size!==plans.length)error('invalid-argument','계획으로 고른 판단을 확인해 주세요.');
+     if(!Array.isArray(plans)||plans.length>100||plans.some(id=>!picks.includes(id))||new Set(plans).size!==plans.length)error('invalid-argument','계획으로 고른 결정을 확인해 주세요.');
      if(!Array.isArray(followUps)||followUps.length>20||followUps.some(id=>!picks.includes(id))||new Set(followUps).size!==followUps.length)error('invalid-argument','다시 이야기할 것을 확인해 주세요.');
-     if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 판단을 확인해 주세요.');
+     if(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)||!Array.isArray(picks)||!picks.length||picks.length>100||picks.some(id=>typeof id!=='string'||!/^n\d{1,4}$/.test(id)))error('invalid-argument','맵에 넣을 결정을 확인해 주세요.');
      // Texts the team corrected before adding (only for picked judgments, plain text, at most 4,000 characters).
      if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.entries(edits).some(([id,text])=>!picks.includes(id)||typeof text!=='string'||!text.trim()||text.length>4000))error('invalid-argument','고친 글을 확인해 주세요.');
      const stored=(await tx.get(ref.collection('nodifyRuns').doc(runId))).data();if(!stored)error('not-found','노드화 기록이 없어요.');
@@ -52,8 +52,8 @@ export async function meetingAction(action,input,{db,uid}){
      recordFixes=resolutions(result,picks).flatMap(r=>{const node=mapGraph.nodes.find(n=>n.id===r.target&&!n.temporary&&!['memo','question'].includes(n.kind));return node?[{...r,role:node.span?.label||node.role,label:node.label||'',before:node.content}]:[];});
      const gapSet=new Set(Object.values(anchors).filter(m=>typeof m==='string'&&mapGraph.nodes.some(n=>n.id===m&&n.temporary&&n.kind==='gap')));
      nodified=nodifyAdditions(result,picks,(kind,from)=>runIds[from]=(kind==='memo'?'memo:':'added:')+randomBytes(12).toString('hex'),anchors,links,gapSet,plans);
-     nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 판단은 다시 이야기할 것으로 담을 수 없어요.');
-     if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!Object.keys(nodified.fills||{}).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 판단이 없어요.');
+     nodified.followUps=followUps.map(id=>runIds[id]);if(nodified.followUps.some(id=>!nodified.nodes[id]))error('invalid-argument','메모가 된 결정은 다시 이야기할 것으로 담을 수 없어요.');
+     if(!Object.keys(nodified.nodes).length&&!Object.keys(nodified.memos).length&&!Object.keys(nodified.fills||{}).length&&!recordFixes.length)error('invalid-argument','맵에 넣을 수 있는 결정이 없어요.');
      {const gaps=problemGaps(nodified.nodes,mapGraph,()=>'added:'+randomBytes(12).toString('hex'));for(const g of gaps)nodified.nodes[g.id]=g.node;nodified.problemGaps=gaps.map(g=>g.id);}
      if(Object.keys(project.mapNodes||{}).length+Object.keys(nodified.nodes).length>300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
      if(Object.keys(project.mapMemos||{}).length+Object.keys(nodified.memos).length>100)error('resource-exhausted','메모는 최대 100개까지 만들 수 있습니다.');
@@ -115,7 +115,7 @@ export async function meetingAction(action,input,{db,uid}){
      // 관계 검토 (D214): the owner can mark that the node under review leaves the map when the meeting ends.
      if(input.drop!==undefined){
        const candidate=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`&&c.agenda?.reviewId);
-       if(!candidate||typeof input.drop!=='boolean'||[input.status,input.text,input.note,input.links].some(v=>v!==undefined))error('invalid-argument','관계 검토의 판단을 확인해 주세요.');
+       if(!candidate||typeof input.drop!=='boolean'||[input.status,input.text,input.note,input.links].some(v=>v!==undefined))error('invalid-argument','관계 검토의 결정을 확인해 주세요.');
        meeting.reviewDrops={...previous.reviewDrops,[candidate.agenda.reviewId]:input.drop};
        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
      }
@@ -124,7 +124,7 @@ export async function meetingAction(action,input,{db,uid}){
        const candidate=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`),shared=projectGraph(project),role=candidate?.preparation.spans[0]?.label;
        if(!candidate?.agenda||[input.status,input.text,input.note,input.remove,input.misplaced].some(v=>v!==undefined))error('invalid-argument','안건 답변을 골라 연결 대상을 바꿔 주세요.');
        const allowed=new Set([...linkOptions(shared,role).filter(n=>!belongsTo(candidate,n.id)).map(n=>n.id),...suggestedLinks(shared,candidate.agenda)]);
-       if(!Array.isArray(input.links)||!input.links.length||input.links.length>5||new Set(input.links).size!==input.links.length||input.links.some(id=>!allowed.has(id)))error('invalid-argument','이 판단과 이어질 수 있는 노드를 골라 주세요.');
+       if(!Array.isArray(input.links)||!input.links.length||input.links.length>5||new Set(input.links).size!==input.links.length||input.links.some(id=>!allowed.has(id)))error('invalid-argument','이 결정과 이어질 수 있는 노드를 골라 주세요.');
        meeting.links={...previous.links,[candidate.id]:[...input.links]};
        const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
      }
@@ -169,7 +169,7 @@ export async function meetingAction(action,input,{db,uid}){
      if(slot&&!filled&&input.text===undefined)error('invalid-argument','빈 칸은 먼저 내용을 채워 주세요.');
      if(input.status!==undefined){
        const card=cardOf(input.nodeId);
-       if(!['accepted','rejected','deferred',...(card?['alternative']:[])].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 판단 이유를 확인해 주세요.');
+       if(!['accepted','rejected','deferred',...(card?['alternative']:[])].includes(input.status)||typeof input.reason!=='string'||input.reason.length>2000)error('invalid-argument','채택 또는 제외와 결정 이유를 확인해 주세요.');
        if(card){
          const targets=cardTargets(card),selected=targets.find(n=>n.id===input.nodeId),techs=targets.filter(n=>n.role==='technology'),tech=selected.role==='technologyReason'?techs[selected.parent||0]:null;
          if(input.status==='accepted'&&tech&&previous.decisions[tech.id]?.status==='rejected')error('failed-precondition','사용 기술을 먼저 채택해 주세요.');
@@ -177,17 +177,17 @@ export async function meetingAction(action,input,{db,uid}){
          meeting.decisions={...previous.decisions,[input.nodeId]:{status:input.status,reason:'',by:uid,updatedAt:now,...(check?{check}:{})}};
          if(input.status==='rejected'&&selected.role==='technology')for(const child of targets.filter(n=>n.role==='technologyReason'&&(n.parent||0)===techs.indexOf(selected)))meeting.decisions[child.id]={status:'rejected',reason:'',by:uid,updatedAt:now};
        }else{
-         const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`);if(!whole)error('invalid-argument','안 전체에 대한 판단을 선택해 주세요.');
+         const whole=previous.candidates.find(c=>input.nodeId===`purpose:${c.id}`);if(!whole)error('invalid-argument','안 전체에 대한 결정을 선택해 주세요.');
          const group=isSolutionTopology(whole.preparation.topology)?previous.candidates.filter(c=>isSolutionTopology(c.preparation.topology)&&c.agenda?.targetId===whole.agenda?.targetId):[whole];meeting.decisions={...previous.decisions};
          for(const candidate of group)for(const id of meetingTargets(candidate))meeting.decisions[id]={status:input.status,reason:input.reason,by:uid,updatedAt:now};
        }
-     }else if(input.reason!==undefined)error('invalid-argument','판단과 함께 이유를 보내 주세요.');
+     }else if(input.reason!==undefined)error('invalid-argument','결정과 함께 이유를 보내 주세요.');
      else if(input.check!==undefined){const d={...previous.decisions[input.nodeId]};if(input.check.trim())d.check=input.check.trim();else delete d.check;meeting.decisions={...previous.decisions,[input.nodeId]:{...d,by:uid,updatedAt:now}};}
      if(input.note!==undefined){
        if(typeof input.note!=='string'||input.note.length>2000)error('invalid-argument','의견은 2,000자 이내로 적어 주세요.');
        meeting.notes={...previous.notes,[uid]:{...previous.notes?.[uid],[input.nodeId]:{text:input.note,updatedAt:now}}};
      }
-     if(input.status===undefined&&input.note===undefined&&input.text===undefined&&input.check===undefined)error('invalid-argument','판단이나 의견을 남겨 주세요.');
+     if(input.status===undefined&&input.note===undefined&&input.text===undefined&&input.check===undefined)error('invalid-argument','결정이나 의견을 남겨 주세요.');
      const update={openingMeeting:meeting,updatedAt:now};meetingSize(project,update);tx.update(ref,update);return {meeting};
    }
    const decisions={...meeting.decisions};
