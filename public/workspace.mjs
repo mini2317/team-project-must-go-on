@@ -1176,6 +1176,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),changed:m=>{opening.meeting=m;},
         flushNotes:async()=>{await meetingNotes?.flush();if(meetingNotes?.dirty())throw Error(t('회의 문서 저장을 먼저 마쳐 주세요.'));},
         pull:async()=>{const v=await call('projects.get',{projectId:project.id});return {meeting:v.opening.meeting,graph:sharedGraph(v.opening,project.projectType),mapRevision:v.opening.map?.revision||0,notesRevision:v.opening.meetingNotes?.revision||0,notes:v.opening.meetingNotes,board:v.opening.board};},
+        attach:async({nodeId,url,text})=>{const r=await call('map.material',{projectId:project.id,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0,nodeId,material:{text,blocks:[{kind:'link',url}]}});if(r?.map)opening.map=r.map;},
         finish:async input=>{await call('discussions.finish',{projectId:project.id,...input});await refresh();}});
     }
     const dataTab=projectTab==='results'?'materials':projectTab,docId=projectTab==='outline'?outlineId:'',draftKey=dataTab==='outline'?'outline:'+docId:dataTab;
