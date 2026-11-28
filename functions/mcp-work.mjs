@@ -586,7 +586,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       if(e?.hash){const r=(await db.doc(`tmgo_mcp_tokens/${e.hash}`).get()).data();await db.doc(`tmgo_mcp_tokens/${e.hash}`).delete();if(r?.access)await db.doc(`tmgo_mcp_tokens/${r.access}`).delete();}
       const {FieldValue}=await import('firebase-admin/firestore');await pref.set({mcpTokens:{[grant]:FieldValue.delete()}},{merge:true});
       if(t){const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});}return {ok:true};}
-    if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t||t.uid!==uid&&project.ownerId!==uid)error('invalid-argument','연결을 찾지 못했어요.');
+    if(input.op==='revoke'){const t=project.mcpTokens?.[input.id];if(!t)error('invalid-argument','연결을 찾지 못했어요.');if(t.uid!==uid)error('permission-denied','다른 팀원의 연결은 끊을 수 없어요.');
       await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();const rest={...project.mcpTokens};delete rest[input.id];await ref.update({mcpTokens:rest});return {ok:true};}
     error('invalid-argument','연결 동작을 확인해 주세요.');
   }
