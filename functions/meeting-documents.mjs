@@ -1,5 +1,5 @@
 import {mergeText} from './text-merge.mjs';
-export const meetingDocuments=notes=>notes?.documents||[{id:'main',title:'회의 메모',text:notes?.text||'',revision:notes?.revision||0,source:'manual'}];
+export const meetingDocuments=notes=>notes?.documents||(notes?.removedDocuments?.length?[]:[{id:'main',title:'회의 메모',text:notes?.text||'',revision:notes?.revision||0,source:'manual'}]);
 export const documentText=documents=>documents.length===1?documents[0].text:documents.map(d=>`## ${d.title}\n\n${d.text}`).join('\n\n');
 export function documentSources(notes,quote){return quote?meetingDocuments(notes).filter(d=>d.text.includes(quote)).map(d=>({id:d.id,title:d.title,revision:d.revision,quote})):[];}
 export function changeDocument(notes,input){
