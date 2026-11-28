@@ -29,7 +29,7 @@ import {connectLiveProject} from './live-project.mjs';
 import {peerColor} from './live-slides.mjs';
 import {moveItem,mountReordering} from './reorder.mjs';
 import {mountImageEditor} from './image-editor.mjs';
-import {historyGraph,renderHistory,meetingMarkdown,decisionSnapshot} from './history.mjs';
+import {historyGraph,renderHistory,meetingMarkdown,decisionHistory} from './history.mjs';
 import {meetingGraph,renderMeeting,meetingFocus,decisionMark} from './meeting.mjs';
 import {agendaCards,preparationCards,MEMO_TOPICS} from '../functions/agendas.mjs';
 import {scheduleLines} from '../functions/schedule.mjs';
@@ -730,7 +730,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
     const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
     const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리, 고치기)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 이 저장소에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 이 저장소에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
       t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{p})];
     // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
     // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
@@ -768,7 +768,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 연결 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 · 켜짐')}`)}
-        ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('PPT나 보고서, 회의 기록 정리, 고치기를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
+        ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
         ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어요. 다른 프로젝트로 일하려면 팀플에서 그 프로젝트를 먼저 여세요.',{tool:esc(tool)})}</p>`)}
       </ol>
       <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 팀 저장소 폴더에서 아래 명령으로 켜세요. 팀 AI 설정이 그 저장소에 적용되고, 새 버전은 스스로 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
@@ -1474,7 +1474,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // 비어 있는 타당성 (2026-11-28, user: "비어있는 타당성은 안건 주제 추천으로 그냥 띄워놓자"): a topic for each validity kind the map has none of.
     const have=new Set(graph.nodes.filter(n=>!n.temporary&&!n.removed&&n.content?.trim()).map(nodeRole));
     const missing=[['audience','누가 쓰나요?'],['problem','무엇이 불편한가요?'],['difference','이미 있는 것과 무엇이 다른가요?'],['effect','무엇이 좋아지나요?'],['feasibility','이번에 어디까지 하나요?'],['verification','무엇을 어떻게 확인하나요?']].filter(([r])=>!have.has(r));
-    return `<section class="context-review"><header><div><h2>${t('팀이 함께 확인할 결정')}</h2></div>${state.user?`<button type="button" class="text" data-workspace-action="meeting-doc">${icon('file')}${t('회의 문서')}</button>`:''}</header>
+    // 회의 문서가 첫 행동 (2026-11-28, user: "회의 문서라고만 적어두면 뭔 소린지 모를 거 같아 좀 더 친절하고 저 버튼이 메인으로 올 필요가 있어").
+    return `<section class="context-review">${state.user?`<button type="button" class="lobby-start" data-workspace-action="meeting-doc"><span class="lobby-start-icon" aria-hidden="true">${icon('file')}</span><span><strong>${t('회의 시작하기')}</strong><small>${t('팀이 함께 적는 회의 문서를 열어요. 회의를 마치면 적은 내용에서 정한 것을 찾아 아이디어 맵에 담아요.')}</small></span>${icon('next')}</button>`:''}
+      ${pending.length?`<header><div><h2>${t('팀이 함께 확인할 결정')}</h2></div></header>`:''}
       ${Object.keys(opening.prepTopics||{}).length?`<details class="lobby-fold"><summary>${t('회의 준비 자료')}</summary>${renderPrepTopics(savedTopics.filter(c=>opening.prepTopics?.[c.id]))}</details>`:''}
       ${pending.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card is-person" data-judgment-row="${esc(n.id)}"><header>${judgmentAuthor(n)}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'결정'))}</small><div class="review-actions">${judgmentControls(n,'pending',{t,esc,toggle:isReviewable(n),before:isReviewable(n)?'':`<button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('채택')}</button>`})}</div></header>
         <textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('결정 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>
@@ -1665,14 +1667,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function openJudgmentSource(id,tab='meeting'){
     const graph=sharedGraph(opening,project.projectType),node=graph.nodes.find(n=>n.id===id);if(!node)return;
     const meetingId=node.meetingId||node.source?.meetingId,meeting=(opening?.history||[]).find(m=>m.id===meetingId)||(opening?.meeting?.id===meetingId?opening.meeting:null);
-    const {then,now}=decisionSnapshot(node,meeting);
+    // The decision's record, newest first (history.mjs decisionHistory): meetings that set or changed it, then edits and states.
+    const now=String(node.content||'').trim(),entries=decisionHistory(node,{history:opening?.history||[],log:opening?.map?.log||[],meeting});
+    const who=uid=>members.find(m=>m.uid===uid)?.name||'';
+    const STATE={confirmed:'채택함',pending:'검토 필요로 바꿈',excluded:'제외함',confirm:'채택함',exclude:'제외함'};
+    const what=e=>e.type==='meeting'?t('회의에서 정함'):e.type==='meeting-change'?t('회의에서 바꿈'):e.type==='edit'?t('글을 고침'):e.type==='add'?t(e.mode==='work'?'팀원 AI가 올림':'맵에 추가함'):e.type==='remove'?t('맵에서 뺌'):t(STATE[e.status]||'상태를 바꿈');
+    const item=e=>`<li class="decision-log-${e.type}"><header><strong>${esc(what(e))}</strong><small>${esc([e.at?`${dateLabel(e.at)} ${timeLabel(e.at)}`.trim():'',who(e.by)].filter(Boolean).join(', '))}</small></header>
+      ${e.title?`<p class="decision-log-meeting">${icon('history')} ${esc(nodeTitle(e.title))}</p>`:''}${e.text&&e.type!=='status'&&e.type!=='review'?`<p class="decision-log-text">${esc(e.text)}</p>`:''}${e.before&&e.type==='edit'?`<p class="decision-log-before"><small>${t('고치기 전')}</small> ${esc(e.before)}</p>`:''}${e.reason?`<p class="judgment-source-reason"><small>${t('정한 이유')}</small> ${esc(e.reason)}</p>`:''}${e.done?`<button type="button" class="text" data-source-record="${esc(e.meetingId)}">${t('회의 기록 보기')} ${icon('next')}</button>`:''}</li>`;
     const records=(opening?.work?.records||[]).filter(r=>JSON.stringify([r.items||[],r.basis||{},r.claims||[]]).includes(id));
     const role=nodeRole(node),kind=`<span class="neighbor-symbol idea-kind role-${esc(role)}" aria-hidden="true">${icon(NODE_TYPES.nodes[role]?.icon||'problem')}</span><strong>${esc(t(node.label||NODE_TYPES.nodes[role]?.label||'결정'))}</strong>`;
     const dialog=document.createElement('dialog');dialog.className='judgment-source-dialog';dialog.setAttribute('aria-label',t('출처'));
-    const draw=()=>{dialog.innerHTML=`<header><div class="ai-segments" role="tablist">${[['meeting','회의록'],['ai','AI 자료']].map(([k,l])=>`<button type="button" role="tab" aria-selected="${tab===k}" data-source-tab="${k}">${esc(t(l))}${k==='ai'&&records.length?` <small>${records.length}</small>`:''}</button>`).join('')}</div><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header>
-      <div class="judgment-source-body">${tab==='meeting'?`<p class="judgment-source-kind">${kind}</p>${meeting?`<section class="judgment-source-then"><h4>${t('그때')} <small>${esc(nodeTitle(meeting.question||'')||t('회의'))}${meeting.completedAt?`, ${esc(dateLabel(meeting.completedAt))}`:''}</small></h4><p>${esc(then||t('당시 결정 내용이 기록에 없어요.'))}</p>${node.source?.reason?.text?`<p class="judgment-source-reason"><small>${t('정한 이유')}</small> ${esc(node.source.reason.text)}</p>`:''}</section>
-        <section class="judgment-source-now"><h4>${t('지금')}</h4>${then&&then===now?`<p class="muted">${t('그때와 같아요.')}</p>`:`<p>${esc(now)}</p>`}</section>${meeting.completedAt?`<button type="button" class="text" data-source-record="${esc(meeting.id)}">${icon('history')} ${t('회의 기록 보기')}</button>`:''}`
-        :`<section class="judgment-source-now"><h4>${t('지금')}</h4><p>${esc(now)}</p></section><p class="muted">${t(node.uid?'팀원이 AI와 정해 올린 결정이에요. AI 자료에서 볼 수 있어요.':'회의에서 나온 결정이 아니에요.')}</p>`}`
+    const draw=()=>{dialog.innerHTML=`<header><div class="ai-segments" role="tablist">${[['meeting','기록'],['ai','AI 자료']].map(([k,l])=>`<button type="button" role="tab" aria-selected="${tab===k}" data-source-tab="${k}">${esc(t(l))}${k==='ai'&&records.length?` <small>${records.length}</small>`:''}</button>`).join('')}</div><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header>
+      <div class="judgment-source-body">${tab==='meeting'?`<p class="judgment-source-kind">${kind}</p><section class="judgment-source-now"><h4>${t('지금')}</h4><p>${esc(now)}</p></section>
+        ${entries.length?`<ol class="decision-log">${entries.map(item).join('')}</ol>`:`<p class="muted">${t('이 결정의 기록이 아직 없어요.')}</p>`}`
       :records.length?`<ul class="judgment-source-records">${records.map(r=>`<li><header><strong>${esc(r.summary||t('AI 작업'))}</strong><small>${esc([r.agent,r.createdAt?dateLabel(r.createdAt):''].filter(Boolean).join(', '))}</small></header>${r.details?`<details><summary>${t('내용 보기')}</summary><article class="markdown-body">${renderMarkdown(r.details)}</article></details>`:''}${(r.artifacts||[]).map(a=>a.url?`<a href="${esc(a.url)}" target="_blank" rel="noopener">${icon('link')} ${esc(a.title||a.url)}</a>`:'').join('')}</li>`).join('')}</ul>`:`<p class="muted">${t('이 결정을 근거로 한 AI 자료가 아직 없어요.')}</p>`}</div>`;};
     draw();app.append(dialog);dialog.showModal();
     dialog.addEventListener('click',e=>{

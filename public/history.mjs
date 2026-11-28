@@ -17,6 +17,25 @@ export function decisionSnapshot(node,meeting){
  return {then:String(result?.text??saved?.content??node.source?.quote??'').trim(),now:String(node.content||'').trim()};
 }
 
+// 결정의 기록 (2026-11-28, user: "회의 기록을 보여달라고 가장 최근... 수정했으면 수정 기록이 되겠고.. 그걸 쭉 볼 수 있게"): what
+// happened to one decision, newest first: the meetings that set or changed it (their result text) and the map log's edits,
+// status changes and AI submissions. Log snapshots keep the first 120 characters only.
+export function decisionHistory(node,{history=[],log=[],meeting=null}={}){
+ const id=node.id,out=[],meetings=[...history,...(meeting&&!history.some(m=>m.id===meeting.id)?[meeting]:[])];
+ for(const m of meetings)for(const r of Object.values(m.results||{})){
+  if(r.status==='excluded'||!(r.nodeId===id||(r.kind==='update'&&r.targetId===id)||(node.source?.resultId&&r.id===node.source.resultId&&m.id===node.source.meetingId)))continue;
+  out.push({type:r.kind==='update'?'meeting-change':'meeting',at:m.completedAt||r.updatedAt||m.startedAt||0,text:r.text||'',reason:r.reason?.text||'',meetingId:m.id,title:m.question||'',done:!!m.completedAt,by:r.by});
+ }
+ const LOGGED={'node.add':'add','node.edit':'edit','node.judgment':'status','node.review':'review','node.remove':'remove'};
+ for(const e of log){
+  const type=LOGGED[e.type];if(!type)continue;
+  const after=Array.isArray(e.after)?e.after.find(a=>a.id===id):e.after?.id===id?e.after:null;
+  if(!after&&e.before?.id!==id)continue;
+  out.push({type,at:e.at||0,by:e.by,text:after?.content||'',before:e.before?.id===id?e.before.content:'',status:e.status||e.choice||'',mode:e.mode||''});
+ }
+ return out.sort((a,b)=>b.at-a.at);
+}
+
 const statuses={accepted:'채택',alternative:'대안',rejected:'제외'};
 const belongs=(id,c)=>typeof id==="string"&&(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`));
 

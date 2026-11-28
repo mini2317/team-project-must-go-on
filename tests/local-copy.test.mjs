@@ -123,3 +123,13 @@ test('the runner registers itself to start at login and leaves a foreign entry a
   await unregisterStartup('codex',o);assert.equal(await readFile(plan.entry,'utf8'),'someone else');
   assert.equal(startupEntry('codex',{...o,platform:'sunos'}),null);
 });
+
+test('a decision record lists its meetings and map changes, newest first', async () => {
+  const {decisionHistory}=await import('../public/history.mjs');
+  const node={id:'n1',content:'지금 글',source:{meetingId:'m1',resultId:'r1'}};
+  const history=[{id:'m1',question:'첫 회의',completedAt:10,results:{r1:{id:'r1',kind:'add',nodeId:'n1',text:'회의 글'}}},{id:'m2',question:'둘째',completedAt:30,results:{r2:{id:'r2',kind:'update',targetId:'n1',text:'바꾼 글'},r3:{id:'r3',kind:'add',nodeId:'x',text:'다른 결정'}}}];
+  const log=[{type:'node.edit',at:20,by:'u',before:{id:'n1',content:'회의 글'},after:{id:'n1',content:'고친 글'}},{type:'node.judgment',at:40,before:{id:'n1'},status:'excluded'},{type:'node.edit',at:50,before:{id:'other'},after:{id:'other'}}];
+  const rows=decisionHistory(node,{history,log});
+  assert.deepEqual(rows.map(r=>[r.type,r.at]),[['status',40],['meeting-change',30],['edit',20],['meeting',10]]);
+  assert.equal(rows[2].before,'회의 글');assert.equal(rows[2].text,'고친 글');
+});
