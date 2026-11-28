@@ -110,6 +110,11 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
     if(r.quote&&!text.includes(r.quote))error('failed-precondition','출처 문서가 바뀌었어요. 인용한 내용을 다시 확인해 주세요.');
     if(!results[r.id]&&Object.keys(results).length>=MAX_RESULTS)error('resource-exhausted','결과는 30개까지 담을 수 있어요.');
     results[r.id]=storedResult(r,{old,graph,sources:discussionSources(graph,{notes:text,notesRevision:p.meetingNotes?.revision||0,board:p.board,mapRevision:p.mapRevision||0}),now,uid,existing:results[r.id]});results[r.id].sources=documentSources(p.meetingNotes,r.quote).filter(d=>!r.documentId||d.id===r.documentId);
+    // Children follow the parent's text while both are drafts in this meeting; published-context snapshots stay unchanged.
+    const before=old.results?.[r.id],after=results[r.id];
+    if(before?.kind==='add'&&after.kind==='add'&&before.text!==after.text)for(const [key,child] of Object.entries(results)){
+     if(child.targetId===after.nodeId&&child.baseContent===before.text)results[key]={...child,baseContent:after.text};
+    }
    }
    meeting.results=results;const update={openingMeeting:meeting,updatedAt:now};meetingSize(p,update);tx.update(ref,update);return {meeting};
   }
