@@ -1764,7 +1764,7 @@ test('the AI tab defaults to connections and leaves context proposals in discuss
  const work={records:[{id:'a'.repeat(24),by:'owner',agent:'Claude Code',summary:'음성 주문 구현',createdAt:1,artifacts:[{url:'https://example.test/pr/1'}],items:[{type:'claim',decision:'x',relation:'implements',text:'',status:'applied'},{type:'claim',decision:'x',relation:'replaces',text:'Google STT로 바꾸자',status:'open'}]}],conflicts:{},summary:{records:1,implemented:1,open:1,conflicts:0},tokens:[{id:'t1',label:'내 Claude',write:true,createdAt:1}],team:[{id:'t2',uid:'member',label:'준호 Codex',write:false,createdAt:2,lastUsedAt:Date.now()-120000},{id:'t1',uid:'owner',label:'내 Claude',write:true,createdAt:1}]};
  const f=await projectFixture({question:'질문',answers:[],work},'owner',{lobby:true,projectType:'problem-solving'});await f.click('project-tab','ai');
  assert.match(f.app.innerHTML,/팀 연결/);assert.doesNotMatch(f.app.innerHTML,/올라온 작업|확인 대기|<span>구현됨|data-id="work"/);
- await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/팀이 함께 확인할 결정/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="work-decide"/);
+ await f.click('project-tab','sessions');assert.match(f.app.innerHTML,/lobby-start/);assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="work-decide"/);
 });
 
 test('a node shows the AI work that implemented it, with its link',async()=>{
@@ -1949,7 +1949,7 @@ test('discussion reviews already reflected personal context without preparation 
  const opening={schema:'purpose-v1',answers:[],map:{revision:4,nodes:{'added:p':{role:'rule',content:'주문은 11시에 연다',from:[],to:[],personal:true,by:'owner',reason:'식당 준비 시간'}},edits:{}},work:{records:[],tokens:[]}};
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
  assert.match(f.app.innerHTML,/context-review-card is-person/);assert.match(f.app.innerHTML,/주문은 11시에 연다/);assert.match(f.app.innerHTML,/식당 준비 시간/);assert.match(f.app.innerHTML,/judgment-author project-peer-avatar/);assert.match(f.app.innerHTML,/data-workspace-action="context-review"/);
- assert.doesNotMatch(f.app.innerHTML,/준비할 안건으로|팀에 올리기|회의 시작하기/);
+ assert.doesNotMatch(f.app.innerHTML,/준비할 안건으로|팀에 올리기/);assert.match(f.app.innerHTML,/class="lobby-start" data-workspace-action="meeting-doc"/);
 });
 
 test('several 해결법 are a topic to settle in 논의, not a notice on the idea map',async()=>{

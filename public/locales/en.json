@@ -3233,7 +3233,6 @@
   "흐름 그림": "Flow figure",
   "{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.": "{tool} installs the plugin (team decision tools and skill) and turns on your AI connection on this computer. The connection applies the AI setup your team chose to this repository and handles what you hand over in the service with {tool}. It updates itself and turns itself on again when you sign in after a restart.",
   "아래 팀원 연결 목록의 내 연결에 ‘내 AI 연결 켜짐’이 보이면 끝이에요.": "You are done when your row in the teammate connections below shows ‘AI connection on’.",
-  "PPT나 보고서, 회의 기록 정리, 고치기를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.": "Hand over a PPT or report, meeting record cleanup, or a fix and your AI picks it up with nothing more to type; its progress shows right where you asked.",
   "내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 팀 저장소 폴더에서 아래 명령으로 켜세요. 팀 AI 설정이 그 저장소에 적용되고, 새 버전은 스스로 받아요.": "Your AI connection turns itself on when you sign in to the computer. If it is off, start it with the command below in the team repository folder. The team AI setup is applied to that repository, and it updates itself.",
   "시스템이 두 글을 읽고 다시 확인할 내용으로 골랐어요.": "The system read both texts and judged this worth another look.",
   "당시 결정 내용이 기록에 없어요.": "The decision text from that meeting was not saved.",
@@ -3244,5 +3243,19 @@
   "바뀜": "Changed",
   "그때": "Then",
   "지금": "Now",
-  "그때와 같아요.": "Same as then."
+  "그때와 같아요.": "Same as then.",
+  "보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.": "Hand over slides or a report in the Report / PPT tab, or a meeting record cleanup in the Records tab, and your AI picks it up with nothing more to type; its progress shows right where you asked.",
+  "팀이 함께 적는 회의 문서를 열어요. 회의를 마치면 적은 내용에서 정한 것을 찾아 아이디어 맵에 담아요.": "Opens the meeting document the team writes together. When the meeting ends, what you decided is found in it and added to the idea map.",
+  "회의에서 정함": "Decided in a meeting",
+  "회의에서 바꿈": "Changed in a meeting",
+  "글을 고침": "Text edited",
+  "팀원 AI가 올림": "Sent by a teammate's AI",
+  "맵에 추가함": "Added to the map",
+  "맵에서 뺌": "Removed from the map",
+  "고치기 전": "Before",
+  "이 결정의 기록이 아직 없어요.": "This decision has no record yet.",
+  "채택함": "Adopted",
+  "검토 필요로 바꿈": "Set to needs review",
+  "제외함": "Excluded",
+  "상태를 바꿈": "Status changed"
 }
