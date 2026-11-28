@@ -199,3 +199,26 @@ test('new meeting decisions offer exactly the current fifteen labeling kinds',as
  const {CURRENT_OUTCOME_ROLES}=await import('../functions/discussion-results.mjs');
  assert.equal(CURRENT_OUTCOME_ROLES.length,15);assert.deepEqual(new Set(CURRENT_OUTCOME_ROLES.map(r=>r.id)),new Set(['problem','audience','solution','difference','effect','feasibility','verification','result','feature','mechanism','screen','data','technology','rule','issue']));
 });
+
+test('reconnecting a review result changes only its draft edge and keeps the existing map until final apply',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('s2','add','문서에서 직접 기분을 기록한다','node:p','solution')})).meeting;
+ const solution=m.results.s2.nodeId;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('feature','add','아침 기분을 기록한다','node:s')})).meeting;
+ const feature=m.results.feature.nodeId,before=projectGraph(f.read());
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('feature','add','아침 기분을 기록한다',solution),status:'confirmed'}})).meeting;
+ assert.equal(m.results.feature.targetId,solution);assert.deepEqual(projectGraph(f.read()),before);
+ const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0});
+ const g=projectGraph(f.read());assert.equal(done.map.revision,2);assert.ok(g.edges.some(e=>e.from===solution&&e.to===feature));assert.ok(!g.edges.some(e=>e.from==='node:s'&&e.to===feature));assert.ok(g.nodes.some(n=>n.id==='node:s'));
+});
+
+test('connection targets exclude the result itself and a child that would create a cycle',async()=>{
+ const {discussionGraph,resultConnection}=await import('../functions/discussion-results.mjs');const f=fixture();let {meeting:m}=await start(f);
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('parent','add','기분을 기록한다','node:s')})).meeting;
+ const parent=m.results.parent;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('child','add','기분을 날짜로 찾는다',parent.nodeId)})).meeting;
+ const child=m.results.child,scope=discussionGraph({...m,results:{child}},projectGraph(f.read()));
+ assert.equal(resultConnection(scope,parent.role,child.nodeId,parent.nodeId),null);
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:{...add('parent','add','기분을 기록한다',child.nodeId)}}),/이어질|이어질 수|직접 이어질|직접 이어/);
+ assert.equal(f.read().openingMeeting.results.parent.targetId,'node:s');
+});
