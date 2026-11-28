@@ -63,7 +63,6 @@ team-project-must-go-on/venv/
 # Private artifacts and local AI state
 /outputs/
 /tmp/
-/.agents/
 /.tmgo/
 .claude/settings.local.json
 CLAUDE.local.md
