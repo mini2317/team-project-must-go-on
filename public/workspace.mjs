@@ -937,7 +937,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         // 코드는 내 AI 세션에서 (workButton 위): a fix sent before stays visible until it ends or is cleared.
         fix:target=>aiJob('fix',target,{})};
       const markdown=()=>`<section class="idea-markdown idea-panel"><div class="map-markdown-actions"><button type="button" data-workspace-action="map-markdown-copy"><span data-copy-icon>${icon('copy')}</span>${t('복사')}</button><button type="button" class="notion-action" data-workspace-action="map-markdown-notion">${icon('notion')} ${t('노션으로 보내기')}</button></div><article class="markdown-preview">${renderMarkdown(mapDocument())}</article></section>`;
-      const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):mapView==='implementation'?renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui):markdown();
+      const body=mapView==='validity'?renderValidityTable(ideasGraph(true),opening||{},validityFilter,ui):mapView==='implementation'?renderImplementationTree(sharedGraph(opening,project.projectType),opening||{},ui,validityFilter):markdown();
       const removing=mapRemoving?sharedGraph(opening,project.projectType).nodes.find(n=>n.id===mapRemoving):null;
       return `<div class="idea-context"><div class="idea-context-toolbar">${tabs}${state.user?`<button type="button" class="primary" data-workspace-action="judgment-add">${icon('plus')} ${t('결정 추가')}</button>`:''}</div><div id="idea-panel" role="tabpanel" aria-labelledby="idea-panel-${mapView}">${body}</div>${removeDialog(removing)}</div>`;
     }
@@ -1483,7 +1483,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         ${n.reason?`<div class="review-reason"><small>${t('정한 이유')}</small><article class="markdown-body">${renderMarkdown(n.reason)}</article></div>`:''}
         ${(()=>{const related=[...(n.evidence||[]).map(e=>e.material).filter(Boolean),...graph.nodes.filter(e=>nodeRole(e)==='evidence'&&graph.edges.some(x=>x.from===e.id&&x.to===n.id)).map(e=>e.material).filter(Boolean)];return related.length?`<div class="review-evidence">${related.map(material=>renderMaterials(material,{t,esc,icon})).join('')}</div>`:'';})()}
         <button type="button" class="text review-locate" data-workspace-action="node-locate" data-id="${esc(n.id)}">${icon('link')}${t('연결된 맥락 보기')}</button></li>`).join('')}</ul>`:missing.length?'':`<p class="context-review-empty">${t('함께 확인할 새 결정이 없어요.')}</p>`}
-      ${missing.length?`<section class="lobby-suggest"><h3>${t('아직 비어 있는 주제')}</h3><div class="lobby-suggest-list">${missing.map(([r,q])=>`<button type="button" class="lobby-suggest-card" data-workspace-action="topic-suggest" data-role="${r}" data-question="${esc(t(q))}" ${state.user?'':'disabled'}><span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span><span><strong>${esc(t(NODE_TYPES.nodes[r]?.label||r))}</strong><small>${esc(t(q))}</small></span>${icon('next')}</button>`).join('')}</div></section>`:''}
+      ${missing.length?`<section class="lobby-suggest"><h3>${t('아직 비어 있는 주제')}</h3><div class="lobby-suggest-list">${missing.map(([r,q])=>`<div class="lobby-suggest-card"><span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span><span><strong>${esc(t(NODE_TYPES.nodes[r]?.label||r))}</strong><small>${esc(t(q))}</small></span></div>`).join('')}</div></section>`:''}
     ${removeDialog(pending.find(n=>n.id===mapRemoving))}</section>`;
   }
   function renderDiscussion(){
@@ -1802,22 +1802,6 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(formControllers[0]?.flush&&formControllers[0].dirty()){event.preventDefault?.();try{await formControllers[0].flush();}catch{return;}}
     if(projectDataController?.flush&&projectDataController.dirty()){event.preventDefault?.();try{await projectDataController.flush();}catch{return;}}
     // 회의 문서 (2026-11-28, user: "회의 문서 누르면 … 그냥 문서 올리는게 나와야지"): opens the shared meeting document at once.
-    // 비어 있는 주제 (2026-11-28, user: "누르면 논의가 시작되는 게 아니라 그냥 자료 준비 정도만 할 수 있게 해주던가 직접 쓸 수 있게
-    // 해주는 게 맞다고 생각하는데.. 그리고 언제든지 뒤로 갈 수 있고"): a small dialog to write it directly or gather material for it.
-    if(action==='topic-suggest'){
-      const role=button.dataset.role,dialog=document.createElement('dialog');dialog.className='topic-suggest-dialog';dialog.setAttribute('aria-label',t(NODE_TYPES.nodes[role]?.label||role));
-      dialog.innerHTML=`<header><span class="neighbor-symbol idea-kind role-${esc(role)}" aria-hidden="true">${icon(NODE_TYPES.nodes[role]?.icon||'problem')}</span><div><strong>${esc(t(NODE_TYPES.nodes[role]?.label||role))}</strong><h3>${esc(button.dataset.question)}</h3></div><button type="button" class="icon-button" data-close aria-label="${t('닫기')}">${icon('close')}</button></header>
-        <div class="topic-suggest-actions"><button type="button" data-topic-go="write">${icon('edit')}<span><strong>${t('직접 쓰기')}</strong><small>${t('맵에 바로 결정으로 적어요.')}</small></span></button><button type="button" data-topic-go="material">${icon('file')}<span><strong>${t('자료 준비하기')}</strong><small>${t('자료실에 관련 자료를 모아 둬요.')}</small></span></button></div>`;
-      app.append(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove());
-      dialog.addEventListener('click',async e=>{
-        if(e.target===dialog||e.target.closest('[data-close]')){dialog.close();return;}
-        const go=e.target.closest('[data-topic-go]')?.dataset.topicGo;if(!go)return;dialog.close();
-        if(go==='write'){showManualJudgment(role);return;}
-        projectTab='materials';globalThis.history?.replaceState?.(null,'',`?workspace=${project.id}&tab=materials`);renderProject();
-        await new Promise(r=>setTimeout(r));app.querySelector('[data-source-new]')?.click();
-      });
-      return;
-    }
     if(action==='meeting-doc'){
       if(busy)return;busy=true;button.disabled=true;
       try{await call('discussions.start',{projectId:project.id,expectedRevision:opening.meeting?.revision||0,mapRevision:opening.map?.revision||0,question:button.dataset.question||t('{date} 회의',{date:new Date().toLocaleDateString(language(),{month:'long',day:'numeric'})}),targetId:null,questionId:null,method:'explore'});planningAgenda=false;meetingPreparing=false;}
