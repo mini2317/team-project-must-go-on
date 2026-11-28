@@ -71,7 +71,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
               },
               "tab": {
-                ".validate": "newData.isString() && newData.val().matches(/^(sessions|ideas|board|outline|questions|materials|versions|settings)$/)"
+                ".validate": "newData.isString() && newData.val().matches(/^(sessions|ideas|board|outline|questions|materials|versions|settings|ai|results)$/)"
               },
               "meetingId": {
                 ".validate": "newData.isString() && newData.val().length <= 24"

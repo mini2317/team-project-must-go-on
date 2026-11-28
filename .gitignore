@@ -59,3 +59,11 @@ team-project-must-go-on/venv/
 /firebase/storage.cors.json
 /.claude/
 /team-project-must-go-on/
+
+# Private artifacts and local AI state
+/outputs/
+/tmp/
+/.agents/
+/.tmgo/
+.claude/settings.local.json
+CLAUDE.local.md

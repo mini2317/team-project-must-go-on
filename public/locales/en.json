@@ -2813,7 +2813,6 @@
   "시작하면 이용약관에 동의하고, 개인정보 처리방침에 적힌 대로 정보를 처리하는 것에 동의하게 돼요. 선택 항목은 입력할 때만 저장해요.": "By continuing you agree to the Terms of Service and to your information being handled as the Privacy Policy describes. Optional items are saved only if you enter them.",
   "삭제하면 모든 팀원이 바로 접근할 수 없고, 올린 파일까지 모든 내용이 30일이 되는 날 완전히 지워집니다. 되돌릴 수 없습니다.": "Once deleted, no teammate can open it, and all its content including uploaded files is permanently erased on the 30th day. This cannot be undone.",
   "팀 자료": "Team materials",
-  "AI가 올린 것": "From AI",
   "자료 묶음": "Shelves",
   "넣은 그대로 남는 원문이에요. 고치지 않아요.": "This is the original, kept as it was put in. It is not edited.",
   "기록에서 이 회의 보기": "See this meeting in Records",
@@ -3261,5 +3260,6 @@
   "회의 문서를 읽고 결정을 정리하고 있어요. 1분쯤 걸릴 수 있어요.": "Reading the meeting document and organizing decisions. This can take about a minute.",
   "회의 문서에서 찾은 곳": "Where they were found in the meeting document",
   "회의록 파일 올리기": "Upload minutes file",
-  "회의 문서는 2만 자까지 담을 수 있어요. 파일을 나눠 올려 주세요.": "The meeting document holds up to 20,000 characters. Upload the file in parts."
+  "회의 문서는 2만 자까지 담을 수 있어요. 파일을 나눠 올려 주세요.": "The meeting document holds up to 20,000 characters. Upload the file in parts.",
+  "AI가 올린 자료": "AI materials"
 }
