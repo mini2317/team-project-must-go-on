@@ -3308,5 +3308,17 @@
   "추출된 결정이 없어요. 직접 쓰거나 문서로 돌아갈 수 있어요.": "No decisions were extracted. Write one or return to the documents.",
   "회의 문서에서 결정과 근거를 정리하고 있어요.": "Organizing decisions and sources from the meeting documents.",
   "내 AI가 회의 문서를 정리하고 있어요.": "Your AI is organizing the meeting documents.",
-  "내 AI가 요청을 받기를 기다리고 있어요.": "Waiting for your AI to pick up the request."
+  "내 AI가 요청을 받기를 기다리고 있어요.": "Waiting for your AI to pick up the request.",
+  "연결 미리보기": "Connection preview",
+  "왼쪽 연결점을 결정 위로 끌어 놓으세요.": "Drag a connection point onto a decision.",
+  "연결할 결정 고르기": "Choose a decision",
+  "이 결정의 연결 빼기": "Remove this connection",
+  "{title} 연결점": "Connection point for {title}",
+  "끌어서 연결하거나 눌러 대상을 고르세요.": "Drag to connect, or click to choose a target.",
+  "{title}에 연결": "Connect to {title}",
+  "연결할 결정을 고르거나 연결점을 끌어 놓으세요. Esc로 취소해요.": "Choose a decision or drag to connect. Esc cancels.",
+  "이 결정에는 연결할 수 없어요. 다른 결정을 골라 주세요.": "This decision cannot be connected here. Choose another.",
+  "연결 위치를 바꿨어요. 최종 반영 전까지 맵은 바뀌지 않아요.": "Connection updated. The map stays unchanged until final confirmation.",
+  "연결할 결정이 바뀌었어요. 다시 골라 주세요.": "The target changed. Choose it again.",
+  "연결을 저장하고 있어요.": "Saving the connection."
 }
