@@ -88,7 +88,13 @@ export async function token(db,b){
     const pref=c.follow?db.doc(`tmgo_private/${c.uid}`):db.doc(`tmgo_projects/${c.projectId}`),project=(await pref.get()).data()||(c.follow?{}:null);
     if(!c.follow&&(!project||!(project.memberIds||[]).includes(c.uid)))return fail(400,'invalid_grant','이 프로젝트의 팀원이 아니에요.');
     // One grant per person and client: connecting again replaces it. Five connections per person, as with personal tokens.
-    const tokens={...project.mcpTokens},same=Object.entries(tokens).find(([,t])=>t.oauth&&t.uid===c.uid&&(c.runner?t.runner===c.runner:t.clientId===c.clientId));
+    // 중복 막기 (2026-11-28, user: "중복을 막아야 하는 거 아니야?"): a chat client registers a new client id each time it is set up
+    // again, so for a chat the same person's grant under the same tool name is the same connection too. It is replaced, and older
+    // duplicates of it left from before are removed. The runner already keeps one grant per AI tool.
+    const tokens={...project.mcpTokens},match=t=>t.oauth&&t.uid===c.uid&&(c.runner?t.runner===c.runner:!t.runner&&(t.clientId===c.clientId||t.label===c.label));
+    const matches=Object.entries(tokens).filter(([,t])=>match(t)).sort(([,a],[,b])=>(b.createdAt||0)-(a.createdAt||0)),same=matches[0];
+    for(const [key,t] of matches.slice(1)){const r=(await db.doc(`tmgo_mcp_tokens/${t.hash}`).get()).data();await db.doc(`tmgo_mcp_tokens/${t.hash}`).delete();if(r?.access)await db.doc(`tmgo_mcp_tokens/${r.access}`).delete();delete tokens[key];
+      const {FieldValue}=await import('firebase-admin/firestore');await pref.set({mcpTokens:{[key]:FieldValue.delete()}},{merge:true});}
     if(!same&&Object.values(tokens).filter(t=>t.uid===c.uid).length>=5)return fail(400,'invalid_grant','연결은 한 사람당 5개까지예요. AI 작업 탭에서 쓰지 않는 연결을 끊어 주세요.');
     const grant=same?.[0]||hash(id()).slice(0,12),old=same&&(await db.doc(`tmgo_mcp_tokens/${same[1].hash}`).get()).data();
     const out=await issue(db,grant,c,old&&{hash:same[1].hash,access:old.access});
