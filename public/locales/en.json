@@ -3324,5 +3324,21 @@
   "하위 항목으로 넣기": "Place as child",
   "이 항목 아래에는 넣을 수 없어요.": "You cannot place it underneath this item.",
   "배치를 저장하고 있어요.": "Saving placement…",
-  "하위 항목으로 옮겼어요. 최종 반영 전까지 맵은 바뀌지 않아요.": "Moved underneath the parent. The map stays unchanged until you apply."
+  "하위 항목으로 옮겼어요. 최종 반영 전까지 맵은 바뀌지 않아요.": "Moved underneath the parent. The map stays unchanged until you apply.",
+  "결정 찾기": "Find decisions",
+  "맵에 넣을 자리": "Where it goes on the map",
+  "자리 정하기": "Place them",
+  "맵에 넣고 마치기": "Add to map and finish",
+  "찾은 결정으로 돌아가기": "Back to decisions found",
+  "아이디어 맵 미리보기": "Idea map preview",
+  "찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 쓸 수 있어요.": "No decisions found. Select a sentence in the meeting document to add it, or write one.",
+  "원문에서 보기": "View in source",
+  "{title} 빼기": "Remove {title}",
+  "결정으로 담기": "Add as decision",
+  "관련 자료는 결정마다 5개까지 붙일 수 있어요.": "Up to 5 related materials per decision.",
+  "이 프로젝트에 올린 파일만 붙일 수 있어요.": "Only files uploaded to this project can be attached.",
+  "아이디어 맵에서 보기": "View on idea map",
+  "기록에서 결정 변경 보기": "See decision changes in records",
+  "보고서 이름": "Report name",
+  "다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.": "A teammate changed this decision first. Check the latest version."
 }

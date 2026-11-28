@@ -1,7 +1,7 @@
 import {documentSources,meetingDocuments} from './meeting-documents.mjs';
 import {randomBytes} from 'node:crypto';
 import {DISCUSSION_SCHEMA,DISCUSSION_METHODS,OUTCOME_ROLES,isDiscussion,resultConnection,discussionGraph,discussionSources} from './discussion-results.mjs';
-import {error,object,projectId,joined,projectGraph,mapState,meetingSize,hash,logged} from './workspace-common.mjs';
+import {error,object,projectId,joined,projectGraph,mapState,meetingSize,hash,logged,blockInput} from './workspace-common.mjs';
 import {isReviewable,JUDGMENT_STATUS,IMPLEMENTATION_ROLES} from './project-schema.mjs';
 import {materialUrl} from './preparation-graph.mjs';
 // 팀원 AI가 올린 판단 (D393, 한 사람 동의): shown at the end of a meeting so the meeting can settle them too.
@@ -13,6 +13,16 @@ const MAX_RESULTS=30;
 // 관련 자료 링크 (2026-11-28, user: "논의마다 아이디어 맵에 있는 거에 첨부할 수 있게", "회의록에서 링크나 그런 것도 뽑아서 붙여주면"):
 // a result carries up to 5 links (from the document or added by hand); at finish each becomes a 관련 자료 node on its decision.
 const MAX_LINKS=5;
+// 관련 자료 (2026-11-28, user: "관련 자료 추가는 이전에 이미지도 되고 막 이것저것 되었던 거 같은데"): the same material pages as the
+// idea map's (text and link, image, file, quote blocks). Files must be this project's uploads.
+function resultMaterials(list,pid){
+ if(list===undefined)return [];
+ if(!Array.isArray(list)||list.length>MAX_LINKS)error('invalid-argument','관련 자료는 결정마다 5개까지 붙일 수 있어요.');
+ return list.map(m=>{object(m,['text','blocks']);if(typeof m.text!=='string'||m.text.length>2000||!Array.isArray(m.blocks)||m.blocks.length>10)error('invalid-argument','자료 내용을 확인해 주세요.');
+  const page={text:m.text,blocks:m.blocks.map(blockInput)};if(!page.text.trim()&&!page.blocks.length)error('invalid-argument','자료를 넣어 주세요.');
+  for(const bl of page.blocks)if(bl.file&&!String(bl.file.path||'').startsWith(`projects/${pid}/files/`))error('permission-denied','이 프로젝트에 올린 파일만 붙일 수 있어요.');
+  return page;});
+}
 function resultLinks(list){
  if(list===undefined)return [];
  if(!Array.isArray(list)||list.length>MAX_LINKS)error('invalid-argument','링크는 결정마다 5개까지 붙일 수 있어요.');
@@ -43,7 +53,7 @@ function resultReason(value,old,sources,now){
 // One result as stored: checked against the map and the meeting document of this moment.
 // A new judgment may hang under another result of this meeting (a 기능 under the 해결법 decided in the same meeting).
 const scopeWithout=(meeting,graph,id)=>discussionGraph({...meeting,results:Object.fromEntries(Object.entries(meeting.results||{}).filter(([k])=>k!==id))},graph);
-function storedResult(r,{old,graph,sources,now,uid,existing}){
+function storedResult(r,{old,graph,sources,now,uid,existing,pid=''}){
  const scope=r.kind==='update'?graph:scopeWithout(old,graph,r.id);
  const target=r.targetId?contentNode(scope,r.targetId):null;
  if(r.targetId&&!target||r.kind==='update'&&!target)error('invalid-argument','관련된 기존 결정을 골라 주세요.');
@@ -51,8 +61,8 @@ function storedResult(r,{old,graph,sources,now,uid,existing}){
  const nodeId='node:'+hash(old.id+':'+r.id).slice(0,24),connection=r.kind==='add'&&target?resultConnection(scope,r.role,target.id,nodeId):null;
  if(r.kind==='add'&&target&&!connection)error('invalid-argument','이 종류와 직접 이어질 수 있는 결정을 골라 주세요.');
  const reason=resultReason(r.reason,existing?.reason,sources,now);
- const links=resultLinks(r.links??existing?.links);
- return {id:r.id,kind:r.kind,...(links.length?{links}:{}),text:r.text.trim(),quote:r.quote||'',nodeId,status:r.status||existing?.status||'confirmed',...(r.kind==='add'?{role:r.role}:{}),targetId:target?.id||null,...(target?{baseContent:target.content}:{}),...(connection?{connection}:{}),...(reason?{reason}:{}),by:uid,updatedAt:now};
+ const links=resultLinks(r.links??existing?.links),materials=r.materials!==undefined?resultMaterials(r.materials,pid):existing?.materials||[];
+ return {id:r.id,kind:r.kind,...(links.length?{links}:{}),...(materials.length?{materials}:{}),text:r.text.trim(),quote:r.quote||'',nodeId,status:r.status||existing?.status||'confirmed',...(r.kind==='add'?{role:r.role}:{}),targetId:target?.id||null,...(target?{baseContent:target.content}:{}),...(connection?{connection}:{}),...(reason?{reason}:{}),by:uid,updatedAt:now};
 }
 export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
  object(input,['projectId','meetingId','expectedRevision','mapRevision',...(action==='discussions.start'?['question','targetId','questionId','method']:action==='discussions.result'?['result','removeId','judgment']:action==='discussions.finish'?['closeQuestion','notesRevision']:[])]);
@@ -83,7 +93,13 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
  return db.runTransaction(async tx=>{
   const p=(await tx.get(ref)).data();joined(p,uid);const old=p.openingMeeting,now=Date.now(),graph=projectGraph(p);
   if(action==='discussions.finish'&&isDiscussion(old)&&old.phase==='completed'&&old.id===input.meetingId&&old.revision===input.expectedRevision+1)return {meeting:old,map:mapState(p)};
-  if((old?.revision||0)!==input.expectedRevision)error('failed-precondition','팀의 논의가 바뀌었어요. 최신 내용을 확인해 주세요.');
+  // 블록 단위 합치기 (2026-11-28, user: "다른 두 사람이 동시에 뭔가 할 때 충돌할 일 없음?"): a result edit made against an older meeting
+  // still applies when nobody touched that block (or that teammate judgment) since; only the same block written meanwhile is refused.
+  const blockRev=()=>input.judgment!==undefined?old?.judgments?.[input.judgment?.nodeId]?.rev:input.removeId!==undefined?old?.results?.[input.removeId]?.rev:old?.results?.[input.result?.id]?.rev;
+  const stale=(old?.revision||0)!==input.expectedRevision;
+  if(stale&&action==='discussions.result'&&Number.isSafeInteger(input.expectedRevision)&&input.expectedRevision<(old?.revision||0)){
+   if((blockRev()||0)>input.expectedRevision||input.removeId!==undefined&&!old?.results?.[input.removeId])error('failed-precondition','다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.');
+  }else if(stale)error('failed-precondition','팀의 논의가 바뀌었어요. 최신 내용을 확인해 주세요.');
   if(action==='discussions.start'){
    if(['active','preparing'].includes(old?.phase))error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
    if(input.mapRevision!==(p.mapRevision||0))error('failed-precondition','아이디어 맵이 바뀌었어요. 다시 확인해 주세요.');
@@ -101,15 +117,15 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
     // 팀원 AI 판단의 상태: kept with the meeting so everyone sees it, applied when the meeting ends.
     object(input.judgment,['nodeId','status']);const {nodeId,status}=input.judgment;
     if(input.result!==undefined||input.removeId!==undefined||!personalOf(graph).some(n=>n.id===nodeId)||!Object.hasOwn(JUDGMENT_STATUS,status))error('failed-precondition','팀원 AI 결정이 바뀌었어요. 최신 내용을 확인해 주세요.');
-    meeting.judgments={...old.judgments,[nodeId]:{status,by:uid,at:now}};
+    meeting.judgments={...old.judgments,[nodeId]:{status,by:uid,at:now,rev:meeting.revision}};
    }else if(input.removeId!==undefined){if(!Object.hasOwn(results,input.removeId)||input.result!==undefined)error('invalid-argument','지울 결과를 확인해 주세요.');delete results[input.removeId];}
    else{
-    const r=input.result;object(r,['id','kind','text','role','targetId','quote','reason','status','links','documentId']);
+    const r=input.result;object(r,['id','kind','text','role','targetId','quote','reason','status','links','materials','documentId']);
     if(!idOK(r.id)||!['add','update','question'].includes(r.kind)||typeof r.text!=='string'||!r.text.trim()||r.text.length>4000||typeof r.quote!=='string'||r.quote.length>4000||r.status!==undefined&&!Object.hasOwn(JUDGMENT_STATUS,r.status))error('invalid-argument','남길 결과를 확인해 주세요.');
     const text=p.meetingNotes?.meetingId===old.id?p.meetingNotes.text:'';
     if(r.quote&&!text.includes(r.quote))error('failed-precondition','출처 문서가 바뀌었어요. 인용한 내용을 다시 확인해 주세요.');
     if(!results[r.id]&&Object.keys(results).length>=MAX_RESULTS)error('resource-exhausted','결과는 30개까지 담을 수 있어요.');
-    results[r.id]=storedResult(r,{old,graph,sources:discussionSources(graph,{notes:text,notesRevision:p.meetingNotes?.revision||0,board:p.board,mapRevision:p.mapRevision||0}),now,uid,existing:results[r.id]});results[r.id].sources=documentSources(p.meetingNotes,r.quote).filter(d=>!r.documentId||d.id===r.documentId);
+    results[r.id]=storedResult(r,{old,graph,pid:projectId(input.projectId),sources:discussionSources(graph,{notes:text,notesRevision:p.meetingNotes?.revision||0,board:p.board,mapRevision:p.mapRevision||0}),now,uid,existing:results[r.id]});results[r.id].sources=documentSources(p.meetingNotes,r.quote).filter(d=>!r.documentId||d.id===r.documentId);results[r.id].rev=meeting.revision;
     // Children follow the parent's text while both are drafts in this meeting; published-context snapshots stay unchanged.
     const before=old.results?.[r.id],after=results[r.id];
     if(before?.kind==='add'&&after.kind==='add'&&before.text!==after.text)for(const [key,child] of Object.entries(results)){
@@ -142,9 +158,11 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
    }else questions[r.nodeId]={id:r.nodeId,question:r.text,targetId:r.targetId,status:'open',meetingId:meeting.id,quote:r.quote,source,...(r.kind==='update'?{proposal:true}:{})};
   }
   for(const r of Object.values(meeting.results)){
-   if(statusOf(r)==='excluded'||!r.links?.length)continue;const on=r.kind==='add'?r.nodeId:r.kind==='update'&&statusOf(r)==='confirmed'?r.targetId:null;if(!on)continue;
-   for(const l of r.links){const id='added:'+hash(meeting.id+':'+r.id+':'+l.url).slice(0,24),material={text:l.text||'',blocks:[{kind:'link',url:l.url}]};
+   if(statusOf(r)==='excluded'||!r.links?.length&&!r.materials?.length)continue;const on=r.kind==='add'?r.nodeId:r.kind==='update'&&statusOf(r)==='confirmed'?r.targetId:null;if(!on)continue;
+   for(const l of r.links||[]){const id='added:'+hash(meeting.id+':'+r.id+':'+l.url).slice(0,24),material={text:l.text||'',blocks:[{kind:'link',url:l.url}]};
     nodes[id]={role:'evidence',content:l.text||l.url,material,from:[],to:[on],by:uid,createdAt:now,meetingId:meeting.id};}
+   (r.materials||[]).forEach((material,i)=>{const id='added:'+hash(meeting.id+':'+r.id+':m'+i).slice(0,24),content=material.text||material.blocks.map(b=>b.file?.name||b.url||b.quote||'').join('\n');
+    nodes[id]={role:'evidence',content,material,from:[],to:[on],by:uid,createdAt:now,meetingId:meeting.id};});
   }
   if(meeting.questionId&&input.closeQuestion===true){if(!questions[meeting.questionId])error('failed-precondition','원래 질문을 다시 확인해 주세요.');questions[meeting.questionId]={...questions[meeting.questionId],status:'resolved',resolvedBy:meeting.id};}
   // 팀원 AI 판단: what the meeting chose becomes the team's, as map.judgment does (workspace.mjs). Others stay as they were.

@@ -242,12 +242,40 @@ function renderHistoryChanges(meeting,history,model,selected,{t,esc,icon}){
 
 // 함께 논의하기 기록 (2026-11-28, user: "기록 탭에 남는 디자인 아이디어 탭 디자인 그대로 쓰자... 회의록은 원문대로 남기던 하고"): each result
 // as the idea map shows a judgment (kind icon and color, state, text, reason), then the meeting document as it was written.
-const RECORD_STATE={confirmed:'채택',excluded:'제외',pending:'검토 필요'};
-function discussionRecord(meeting,{t,esc,icon}){
+// 단어 단위 비교: what a change removed and added, shown inline (<del>, <ins>).
+export function wordDiff(before,after,esc=s=>s){
+  const a=String(before||'').split(/(\s+)/),c=String(after||'').split(/(\s+)/),n=a.length,m=c.length;
+  if(n*m>40000)return `<del>${esc(before)}</del> <ins>${esc(after)}</ins>`;
+  const L=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--)for(let k=m-1;k>=0;k--)L[i][k]=a[i]===c[k]?L[i+1][k+1]+1:Math.max(L[i+1][k],L[i][k+1]);
+  let i=0,k=0,out='';
+  while(i<n&&k<m){if(a[i]===c[k]){out+=esc(a[i]);i++;k++;}else if(L[i+1][k]>=L[i][k+1]){out+=`<del>${esc(a[i])}</del>`;i++;}else{out+=`<ins>${esc(c[k])}</ins>`;k++;}}
+  while(i<n)out+=`<del>${esc(a[i++])}</del>`;while(k<m)out+=`<ins>${esc(c[k++])}</ins>`;
+  return out.replace(/<\/del><del>/g,'').replace(/<\/ins><ins>/g,'');
+}
+// The meeting document as written, with each result's source sentence marked (a quote spanning lines is marked line by line).
+function markedDocument(doc,results,{t,esc}){
+  const OPEN='',SHUT='',END='',ins=[];
+  results.forEach((r,idx)=>{const q=String(r.quote||'').trim(),at=q?doc.indexOf(q):-1;if(at<0)return;
+    for(let a=at,first=true;a<at+q.length;){const nl=doc.indexOf('\n',a),e=nl<0||nl>=at+q.length?at+q.length:nl;if(e>a){ins.push([a,OPEN+idx+(first?'F':'')+END],[e,SHUT]);first=false;}a=e+1;}});
+  ins.sort((x,y)=>x[0]-y[0]||(x[1]===SHUT?-1:1));let text='',pos=0;for(const [p,mk] of ins){text+=doc.slice(pos,p)+mk;pos=p;}text+=doc.slice(pos);
+  return renderMarkdown(text).replace(new RegExp(`${OPEN}(\\d+)(F?)${END}`,'g'),(_,i,f)=>`<mark class="history-source-mark"${f?` id="src-${esc(results[i].id)}"`:''}>`).replaceAll(SHUT,'</mark>');
+}
+// 함께 논의하기의 기록 (2026-11-28, user: "결정 변경 / 채택 / 제외 같은 거는 따로 구분선 그어서 따로 따로 아이콘 박아 놓고 그 아래에
+// 해당하는 결정을 넣자", "결정 변경이면 diff가 뭔지 바로 볼 수 있어야"): 회의록 is the document as written with the sentences the
+// decisions came from marked; 결정 변경 groups the decisions by what happened, each with its source and its place on the map.
+const RECORD_GROUPS=[['confirmed','채택','check'],['changed','결정 변경','edit'],['pending','검토 필요','info'],['question','다음에 확인할 질문','question'],['excluded','제외','close']];
+function discussionGroup(r){const s=r.status||'confirmed';return r.kind==='question'?'question':r.kind==='update'&&s==='confirmed'?'changed':s;}
+function discussionRecord(meeting,{t,esc,icon},view){
   const results=Object.values(meeting.results||{}),roleOf=r=>r.kind==='add'?r.role:r.kind==='update'?(meeting.resultGraph?.nodes||[]).find(n=>n.id===r.targetId)?.role:null;
-  const cards=results.map(r=>{const role=roleOf(r),state=r.status||'confirmed',label=r.kind==='question'?'다음에 확인할 질문':r.kind==='update'?'기존 결정 수정':NODE_TYPES.nodes[r.role]?.label||r.role;
-    return `<li class="decision-card is-${state}"><div class="decision-card-head"><span class="neighbor-symbol idea-kind ${role?`role-${esc(role)}`:'is-question'}" aria-hidden="true">${icon(role?NODE_TYPES.nodes[role]?.icon||'problem':'question')}</span><strong>${esc(t(label))}</strong><span class="idea-state is-${state}">${esc(t(RECORD_STATE[state]))}</span></div>${r.kind==='update'&&r.baseContent?`<div class="decision-change"><small>${t('바꾼 결정')}</small><p>${esc(nodeTitle(r.baseContent))}</p></div>`:''}<article class="markdown-body">${renderMarkdown(r.text)}</article>${r.reason?.text?`<p class="decision-reason-text"><small>${t('이유')}</small> ${esc(r.reason.text)}</p>`:''}</li>`;}).join('');
-  return `${cards?`<ol class="collaboration-result-list decision-cards history-decisions">${cards}</ol>`:`<p class="history-no-content">${t('이 회의에서 남긴 결정이 없어요.')}</p>`}${meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:''}`;
+  if(view==='minutes')return meeting.document?.trim()?`<section class="minutes-document history-source-doc"><div class="markdown-preview">${markedDocument(meeting.document,results,{t,esc})}</div></section>`:`<p class="history-no-content">${t('회의 문서가 없어요.')}</p>`;
+  if(!results.length)return `<p class="history-no-content">${t('이 회의에서 남긴 결정이 없어요.')}</p>`;
+  const card=r=>{const role=roleOf(r),node=r.kind==='update'?r.targetId:r.kind==='add'?r.nodeId:null,kind=r.kind==='question'?'다음에 확인할 질문':NODE_TYPES.nodes[role]?.label||role||'결정';
+    const source=r.quote&&meeting.document?.includes(String(r.quote).trim())?`<button type="button" class="icon-button" data-workspace-action="history-source-quote" data-id="${esc(r.id)}" aria-label="${esc(t('원문에서 보기'))}" title="${esc(t('원문에서 보기'))}">${icon('quote')}</button>`:'';
+    const map=node&&discussionGroup(r)!=='excluded'?`<button type="button" class="icon-button" data-workspace-action="node-locate" data-id="${esc(node)}" aria-label="${esc(t('아이디어 맵에서 보기'))}" title="${esc(t('아이디어 맵에서 보기'))}">${icon('map')}</button>`:'';
+    return `<li class="history-decision"><div class="history-decision-head"><span class="neighbor-symbol idea-kind ${role?`role-${esc(role)}`:'is-question'}" aria-hidden="true">${icon(role?NODE_TYPES.nodes[role]?.icon||'problem':'question')}</span><strong>${esc(t(kind))}</strong><span class="history-decision-actions">${source}${map}</span></div>
+      ${r.kind==='update'&&r.baseContent?`<p class="history-diff">${wordDiff(r.baseContent,r.text,esc)}</p>`:`<p class="history-decision-text">${esc(r.text)}</p>`}${r.reason?.text?`<p class="decision-reason-text"><small>${t('이유')}</small> ${esc(r.reason.text)}</p>`:''}</li>`;};
+  return RECORD_GROUPS.map(([g,label,mark])=>{const list=results.filter(r=>discussionGroup(r)===g);return list.length?`<section class="history-group is-${g}"><h4>${icon(mark)} ${t(label)} <span>${list.length}</span></h4><ol>${list.map(card).join('')}</ol></section>`:'';}).join('');
 }
 
 // aiJob: the 회의 기록 정리 request for a meeting, sent to the person's AI and shown as a timeline (workspace.mjs).
@@ -278,13 +306,13 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
       return `<section class="minutes-proposal minutes-${root?.status||'deferred'}"><h4>${decisionMark(root?.status||'deferred',t,icon)} ${esc((c.shared?t('함께 준비한 내용'):t('{name}님의 {letter}안',{name:name(c.uid),letter:letter(i)})))}${c.agenda?.title?` <small>${esc(t(c.agenda.title))}</small>`:''}</h4>${root?.reason?`<p class="minutes-reason">${esc(root.reason)}</p>`:''}<ol>${lines}</ol></section>`;
     }).join('');
     const later=judged.filter(n=>n.decision.status==='deferred');
-    const handoff=meeting.document?.trim()&&aiJob?`<div class="minutes-ai">${aiJob(meeting.id)}</div>`:'';
+    const handoff='';
     const written=(!isDiscussion(meeting)&&meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:'');
     const sharedDoc=(meeting.nodified?`<section class="minutes-document minutes-nodified"><h4>${t('회의 기록에서 찾아 넣은 것')}${meeting.nodified.title?` <small>${esc(meeting.nodified.title)}</small>`:''}</h4>${meeting.nodified.nodes?.length?`<ul>${meeting.nodified.nodes.map(n=>`<li><b>${esc(t(roleLabel(n.role)))}</b> ${esc(n.content)}</li>`).join('')}</ul>`:''}${meeting.nodified.changes?.length?`<h4>${t('회의 기록으로 바뀐 노드')}</h4><ul>${meeting.nodified.changes.map(c=>`<li><b>${esc(t(roleLabel(c.role)))}</b> ${c.kind==='remove'?`<s>${esc(c.before)}</s> <small>${t('맵에서 뺌')}</small>`:`<s>${esc(c.before)}</s> → ${esc(c.after)}`}</li>`).join('')}</ul>`:''}${recordOriginal(meeting,recordSource,{t,esc,icon})}</section>`:'');
-    body=`<div class="history-minutes">${handoff}${written}${isDiscussion(meeting)?discussionRecord(meeting,{t,esc,icon}):''}${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
+    body=`<div class="history-minutes">${handoff}${written}${isDiscussion(meeting)?discussionRecord(meeting,{t,esc,icon},'minutes'):''}${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
     if(!written&&!proposals&&!sharedDoc&&!later.length&&!isDiscussion(meeting)&&meeting.schema!=='problem-selection-v1')body=`<p class="history-no-content">${t('이 회의에 저장된 내용이 없어요.')}</p>`;
   }else{
-    body=renderHistoryChanges(meeting,history,model,selected,{t,esc,icon});
+    body=isDiscussion(meeting)?discussionRecord(meeting,{t,esc,icon},'graph'):renderHistoryChanges(meeting,history,model,selected,{t,esc,icon});
   }
-  return `<section class="decision-history">${meetings}<article class="history-sheet"><header class="history-heading"><div><h3>${esc(topic(meeting))}</h3><span>${meetingTime(meeting,{t,dateLabel,timeLabel})}</span></div>${!isDiscussion(meeting)&&tally?`<ul class="history-tally">${tally}</ul>`:''}</header>${views}${view==='graph'&&reasons.length?`<div class="history-reasons">${reasons.map(r=>`<p>${esc(r)}</p>`).join('')}</div>`:''}${body}</article></section>`;
+  return `<section class="decision-history">${meetings}<article class="history-sheet"><header class="history-heading"><div><h3>${esc(topic(meeting))}</h3></div>${!isDiscussion(meeting)&&tally?`<ul class="history-tally">${tally}</ul>`:''}</header>${views}${view==='graph'&&reasons.length?`<div class="history-reasons">${reasons.map(r=>`<p>${esc(r)}</p>`).join('')}</div>`:''}${body}</article></section>`;
 }

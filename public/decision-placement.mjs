@@ -10,6 +10,8 @@ export function mountDecisionPlacement(root,{targets,label,place,start=()=>{},er
   for(const b of root.querySelectorAll('[data-placement-result]')){b.setAttribute('aria-pressed',String(b.dataset.placementResult===key));b.closest('.decision-card')?.classList.toggle('is-dragging-result',!!key&&dragging&&b.dataset.placementResult===key);}
   for(const row of rows()){
    row.classList.toggle('placement-available',!!key&&valid.has(row.dataset.placementTarget));
+   // 놓을 수 없는 곳 (2026-11-28, user: "드래그 못 하는 곳은 … 회색같은 걸로"): greyed out while something is being placed.
+   row.classList.toggle('placement-blocked',!!key&&!valid.has(row.dataset.placementTarget));
    const pick=row.querySelector('[data-placement-pick]');if(pick){pick.hidden=!key||dragging;pick.disabled=!valid.has(row.dataset.placementTarget);}
   }
  }
@@ -19,7 +21,8 @@ export function mountDecisionPlacement(root,{targets,label,place,start=()=>{},er
   if(hover===row)return;clearHint();if(!row)return;hover=row;row.classList.add('placement-over');
   hint=doc.createElement(row.matches('tr')?'tr':'div');hint.className='decision-placement-slot';
   const body=row.matches('tr')?hint.appendChild(doc.createElement('td')):hint;if(row.matches('tr'))body.colSpan=2;
-  const small=doc.createElement('small');small.textContent=t('하위 항목으로 넣기');const text=doc.createElement('span');text.textContent=label(key);body.append(small,text);row.after(hint);
+  // Only where it goes, not what (2026-11-28, user: "드롭하려는 곳에 내용까지 보여줄 필요는 없어보이는데"): an indented insertion line.
+  body.setAttribute('aria-hidden','true');row.after(hint);
  }
  async function choose(id){
   if(!key||saving)return;if(!allowed().has(id)){clearHint();say('이 항목 아래에는 넣을 수 없어요.');return;}

@@ -30,7 +30,7 @@ test('no conclusion can finish, a scope change can replace an existing judgment,
 test('results enforce membership, versions, quotes and distinct updates to the same node',async()=>{
  const f=fixture();await assert.rejects(start({...f,call:(a,x)=>f.call(a,x,'outsider')}),/팀원/);let {meeting:m}=await start(f);
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('__proto__','add','x')}),/결과를 확인/);
- await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:0,result:add('bad','add','x')}),/바뀌었어요/);
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:0,removeId:'bad'}),/먼저 고쳤어요/);
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('bad','add','x',null,'technology','없는 출처')}),/출처 문서/);
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('e1','update','작게 만든다','node:s')})).meeting;
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('e2','update','다르게 만든다','node:s')})).meeting;
@@ -232,9 +232,20 @@ test('editing a draft parent keeps its children attached, without accepting chan
  const child=structuredClone(m.results.child),before=projectGraph(f.read());
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('parent','add','아침 기분을 기록한다','node:s')})).meeting;
  assert.deepEqual(m.results.child,{...child,baseContent:'아침 기분을 기록한다'});assert.deepEqual(projectGraph(f.read()),before);
- const stale=m.revision;await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:stale-1,result:add('parent','add','오래된 수정','node:s')}),/바뀌었어요/);
+ const stale=m.revision;await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:stale-1,result:add('parent','add','오래된 수정','node:s')}),/먼저 고쳤어요/);
  const done=await f.call('discussions.finish',{meetingId:m.id,expectedRevision:m.revision,mapRevision:1,notesRevision:0});
  assert.deepEqual(done.map.nodes[m.results.child.nodeId].from,[m.results.parent.nodeId]);
  const g=fixture();let {meeting:n}=await start(g);n=(await g.call('discussions.result',{meetingId:n.id,expectedRevision:n.revision,result:add('parent','add','기분 기록','node:s')})).meeting;g.edit('다른 팀원이 바꾼 해결법');
  await assert.rejects(g.call('discussions.finish',{meetingId:n.id,expectedRevision:n.revision,mapRevision:2,notesRevision:0}),/결정이 바뀌었어요/);
+});
+
+test('two people editing different blocks both land; the same block written meanwhile is refused',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('A를 하자. B도 하자.');const base=m.revision;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('a','add','A를 한다','node:s')})).meeting;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('b','add','B를 한다','node:s')})).meeting;const seen=m.revision;
+ const one=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:add('a','add','A를 꼭 한다','node:s')})).meeting;
+ const two=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:add('b','add','B를 꼭 한다','node:s')},'member')).meeting;
+ assert.equal(two.results.a.text,'A를 꼭 한다');assert.equal(two.results.b.text,'B를 꼭 한다','a different block written meanwhile does not block it');
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:add('a','add','A를 다르게','node:s')},'member'),/먼저 고쳤어요/);
+ assert.ok(base<one.revision);
 });

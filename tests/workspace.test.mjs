@@ -851,7 +851,7 @@ test('history retains dropped connected nodes and complete text, and never edits
  assert.match(meetingMarkdown(kept,[kept],{members:[],t:tt,dateLabel:String}),/## 메모\n- \[기대효과\] 다음에 재 보기/);
  const timed={...next,startedAt:Date.UTC(2026,9,21,5,2),completedAt:Date.UTC(2026,9,21,6,10)},clock=v=>new Date(v).toISOString().slice(11,16);
  assert.match(meetingMarkdown(timed,[timed,kept],{members:[],t:tt,dateLabel:()=>'10월 21일',timeLabel:clock}),/\n- 시간: 10월 21일 \/ 05:02–06:10 \(68분\)\n/,'the report says when the meeting ran');
- assert.match(renderHistory({history:[timed,kept],members:[],t:tt,icon:()=>'',esc:String,dateLabel:()=>'10월 21일',timeLabel:clock}),/<span>10월 21일 \/ 05:02–06:10 \(68분\)<\/span>/);
+ assert.doesNotMatch(renderHistory({history:[timed,kept],members:[],t:tt,icon:()=>'',esc:String,dateLabel:()=>'10월 21일',timeLabel:clock}),/05:02–06:10/,'the record no longer shows meeting times (2026-11-28)');
  const tab=renderHistory({history:[kept],view:'markdown',members:[],t:tt,icon:()=>'',esc:String,dateLabel:String});assert.match(tab,/data-workspace-action="history-copy"/);assert.match(tab,/<textarea readonly data-history-markdown[^>]*># 1번째 회의/);
 });
 
@@ -2116,7 +2116,7 @@ test('minutes unify written notes and judgments, and the library previews them a
  assert.doesNotMatch(f.app.innerHTML,/data-id="document"/);assert.match(f.app.innerHTML,/aria-selected="true" data-workspace-action="history-view" data-id="minutes"/);
  assert.match(f.app.innerHTML,/class="history-minutes"[^]*정한 것: 학식 줄이 길다/);
  await f.click('project-tab','materials');await f.dataClick({sourceSection:'meeting'});
- assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/library-minutes[\s\S]*<h3>문제정의<\/h3>/);assert.match(f.app.innerHTML,/data-record-view="graph">결정 변경 보기/);assert.doesNotMatch(f.app.innerHTML,/넣은 그대로 남는 원문|기록에서 이 회의 보기/);
+ assert.match(f.app.innerHTML,/aria-selected="true"[^>]*data-source-section="meeting"/,'the 회의 기록 shelf is open');assert.match(f.app.innerHTML,/library-minutes[\s\S]*<h3>문제정의<\/h3>/);assert.match(f.app.innerHTML,/data-record-view="graph" aria-label="기록에서 결정 변경 보기"/);assert.doesNotMatch(f.app.innerHTML,/넣은 그대로 남는 원문|기록에서 이 회의 보기/);
 });
 
 test('unanswered AI choices stay out of the shared context review list',async()=>{
@@ -2148,14 +2148,14 @@ test('예상 질문 shows only questions that arrived with AI work, labeled by t
 test('a record\'s original hands its organizing to my AI and shows why a stopped run stopped; AI 작업 has no map check',async()=>{
  const meeting={id:'m1',phase:'completed',revision:2,completedAt:1,question:'첫 회의',candidates:[],decisions:{},notes:{},requirements:{items:formPreparationItems()},document:'정한 것'};
  const f=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[]},'member',{projectType:'problem-solving'});
- await f.click('project-tab','versions');assert.match(f.app.innerHTML,/minutes-ai[^]*data-workspace-action="open-ai-settings"/,'without my runner: the way to connect it, no prompt to copy');
+ await f.click('project-tab','versions');assert.doesNotMatch(f.app.innerHTML,/minutes-ai|data-kind="ingest"/);
  const runner=[{id:'u:g',label:'Claude Code · 내 AI 연결',runner:'claude',write:true,oauth:true,lastUsedAt:Date.now()}];
  const h=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[],work:{records:[],tokens:runner}},'member',{projectType:'problem-solving'});
- await h.click('project-tab','versions');assert.match(h.app.innerHTML,/data-workspace-action="ai-job" data-id="meeting:m1" data-kind="ingest">[^<]*회의 기록 정리를 내 AI에게 맡기기/);
+ await h.click('project-tab','versions');assert.doesNotMatch(h.app.innerHTML,/minutes-ai|data-kind="ingest"/);
  const failed={id:'k'.repeat(24),kind:'ingest',target:'meeting:m1',title:'회의 기록 정리',automatic:true,running:false,failure:'no-result',failureReason:'AI가 결과를 올리지 않고 끝났어요. 다시 맡겨 주세요.',seen:true};
  const k=await projectFixture({schema:'purpose-v1',phase:'planning',history:[meeting],answers:[],sharedMappings:[],work:{records:[],tokens:runner,deckJobs:[failed]}},'member',{projectType:'problem-solving'});
- await k.click('project-tab','versions');assert.match(k.app.innerHTML,/minutes-ai[^]*run-timeline[^]*is-failed[^]*AI가 결과를 올리지 않고 끝났어요/,'a stopped run says why, at the step it stopped');
- assert.match(k.app.innerHTML,/data-workspace-action="ai-job" data-id="meeting:m1" data-kind="ingest">[^<]*다시 맡기기/);
+ await k.click('project-tab','versions');assert.doesNotMatch(k.app.innerHTML,/minutes-ai|data-kind="ingest"/);
+ assert.doesNotMatch(k.app.innerHTML,/minutes-ai|data-kind="ingest"/);
  // 맵 점검 is out of the service (2026-11-22), and 올라온 작업 shows only once there is work.
  const rec={id:'r'.repeat(24),by:'owner',summary:'x',createdAt:1,artifacts:[],items:[{type:'new',kind:'rule',text:'t',status:'open'}]};
  const g=await projectFixture({question:'질문',answers:[],work:{revision:1,records:[rec],conflicts:{},summary:{open:1},tokens:runner}});await g.click('project-tab','ai');await g.click('ai-panel',undefined,'work');
