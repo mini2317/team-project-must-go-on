@@ -3930,3 +3930,8 @@ dialog.topic-suggest-dialog::backdrop{background:#1f2a4066}
 .lobby-start strong{font-size:20px}.lobby-start small{font-size:14px;line-height:1.5;color:#e3eaff}
 .lobby-start-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:#fff;color:#5367df}
 .lobby-start-icon .icon{width:26px;height:26px}.lobby-start>.icon{width:24px;height:24px}
+.result-source{margin:0 0 16px;border:1px solid #dfe4ec;border-radius:10px;background:#fff}
+.result-source>summary{display:flex;align-items:center;gap:6px;padding:12px 16px;font-weight:700;color:#1f2a40;cursor:pointer}
+.result-source-doc{max-height:320px;overflow:auto;padding:4px 16px 16px;white-space:pre-wrap;font-size:14px;line-height:1.8;color:#25304a}
+.result-source-mark{padding:1px 2px;border-radius:3px;background:#ffe08a;color:inherit;cursor:pointer}
+.result-source-mark:hover{background:#ffd24d}

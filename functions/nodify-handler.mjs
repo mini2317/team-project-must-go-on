@@ -12,6 +12,9 @@ import {NODE_TYPES} from './project-types.mjs';
 import {restoreText} from './anonymize.mjs';
 import {queueJob,runnerConnection,execution} from './ai-jobs.mjs';
 import {jobView} from './mcp-work.mjs';
+import {discussionAction} from './discussions.mjs';
+import {pipelineSuggestions,reasonReader} from './discussion-pipeline.mjs';
+import {judgeDiscussion} from './discussion-verdicts.mjs';
 
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 const runSummary=(id,r)=>({id,at:r.at,by:r.by,kind:r.kind,engine:r.engine,title:r.title,excerpt:restoreText(r.text,r.anonymized,r.anonymizedForms).split('\n').map(l=>l.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)?.slice(0,80)||'',chars:r.text.length,nodes:r.result?.nodes?.length||0});
@@ -45,6 +48,9 @@ export async function handleNodify(request,db,deps){
     return {ok:true};
   }
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
+  // 함께 논의하기 결과 정리 (discussion-pipeline.mjs): the verified steps over the meeting document, written as the meeting's
+  // results with the system's first state. Here rather than in workspace for the longer time the steps take.
+  if(input.action==='nodify.discussion')return discussionAction('discussions.suggest',raw||{},{db,uid,suggest:task=>pipelineSuggestions(task.text,task.project,deps),verdicts:deps.verdicts});
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const engineName=input.engine;
   const original=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';
@@ -128,6 +134,8 @@ export async function handleNodify(request,db,deps){
 
 export const nodifyDeps=({jevKey,qwenUrl,qwenKey,projectId,accessToken})=>({
   judge:()=>jevKey()?jevJudge(jevKey()):null,
+  verdicts:task=>judgeDiscussion(task,jevKey()),
+  reasons:async()=>projectId?reasonReader({projectId,token:await accessToken()}):null,
   wake:async()=>{if(!qwenUrl||!qwenKey())return;try{await fetch(`${qwenUrl}/health`,{signal:AbortSignal.timeout(1500),redirect:'error'});}catch{}},
   qwen:()=>qwenUrl&&qwenKey()?qwenEngine({url:qwenUrl,idToken:async()=>qwenKey()}):null,
   gemini:async()=>projectId?geminiEngine({projectId,token:await accessToken()}):null,

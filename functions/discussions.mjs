@@ -54,7 +54,7 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   if(!text.trim()||m.extracted?.notesRevision===revision)return {meeting:m};
   if(!suggest)error('unavailable','결정을 정리하지 못했어요. 직접 쓸 수 있어요.');
   const graph=projectGraph(p),nodes=graph.nodes.filter(n=>!n.temporary).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)})).slice(0,80);
-  let found;try{found=await suggest({text,question:m.question,nodes});}catch{error('unavailable','결정을 정리하지 못했어요. 직접 쓸 수 있어요.');}
+  let found;try{found=await suggest({text,question:m.question,nodes,project:p});}catch{error('unavailable','결정을 정리하지 못했어요. 직접 쓸 수 있어요.');}
   // 처음 판정 (discussion-verdicts.mjs): the system's state for each; without it, 검토 필요.
   const personal=personalOf(graph).slice(0,10).map(n=>({id:n.id,role:n.role,content:n.content.slice(0,2000)}));
   let picked={candidates:found.map(r=>({status:'pending',kind:r.kind})),personal:{}};
@@ -67,7 +67,10 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
     if(seen.has(c.text.trim())||Object.keys(results).length>=MAX_RESULTS)return;seen.add(c.text.trim());
     const v=picked.candidates[i]||{status:'pending',kind:c.kind},kind=v.kind==='update'&&c.targetId?'update':c.kind==='update'&&!c.targetId?'add':v.kind;
     const id='auto:'+hash(old.id+':'+c.text).slice(0,20);
-    let r={id,kind,text:c.text,role:kind==='add'?c.role:undefined,targetId:c.targetId||null,quote:c.quote,status:v.status,reason:c.reason?{key:null,text:c.reason}:null};
+    // A 해결법 found in the same document (discussion-pipeline.mjs targetIndex): the node that result becomes, if it was kept.
+    const sibling=Number.isInteger(c.targetIndex)&&found[c.targetIndex]?'auto:'+hash(old.id+':'+found[c.targetIndex].text).slice(0,20):null;
+    const siblingNode=sibling&&results[sibling]?results[sibling].nodeId:null;
+    let r={id,kind,text:c.text,role:kind==='add'?c.role:undefined,targetId:c.targetId||siblingNode||null,quote:c.quote,status:v.status,reason:c.reason?{key:null,text:c.reason}:null};
     if(kind==='add'&&!OUTCOME_ROLES.some(x=>x.id===r.role))return;
     const scope=discussionGraph({...old,results},g);
     if(kind==='add'&&r.targetId&&!resultConnection(scope,r.role,r.targetId))r.targetId=null;

@@ -127,3 +127,18 @@ test('decision source shows the matching historical result and never borrows a d
  assert.equal(decisionSnapshot({...node,source:{resultId:'first'}},meeting).then,'관계없는 첫 결과');
  assert.equal(decisionSnapshot(node,{resultGraph:{nodes:[{id:'node:b',content:'완료 당시 사본'}]}}).then,'완료 당시 사본');
 });
+
+test('the discussion runs the verified steps: solutions first, implementation under its solution, reasons only as written', async () => {
+  const {pipelineSuggestions}=await import('../functions/discussion-pipeline.mjs');
+  const text='발이 아파서 발 분석으로 러닝화를 추천하기로 했다. 사진을 올리면 발 모양을 본다.';
+  const deps={
+    v8d:async()=>async()=>({nodes:[{nid:'b',type:'기능',summary:'사진으로 발 모양 보기',text:'사진을 올리면 발 모양을 본다.'},{nid:'a',type:'해결법',summary:'발 분석 러닝화 추천',text:'발 분석으로 러닝화를 추천하기로 했다.'}],links:[],materials:[]}),
+    solutions:async()=>async()=>({nodes:[{id:'n1',solution:'n2'}]}),
+    reasons:async()=>async()=>({reasons:[{id:'n2',reason:'발이 아파서'},{id:'n1',reason:'지어낸 이유'}]}),
+  };
+  const out=await pipelineSuggestions(text,{},deps);
+  assert.deepEqual(out.map(c=>[c.role,c.kind]),[['solution','add'],['feature','add']]);
+  assert.equal(out[1].targetIndex,0,'the feature hangs under the solution found in the same document');
+  assert.equal(out[0].reason,'발이 아파서');assert.equal(out[1].reason,null,'a reason not in the document is dropped');
+  assert.equal(out[0].quote,'발 분석으로 러닝화를 추천하기로 했다.');
+});

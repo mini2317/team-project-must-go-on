@@ -20,14 +20,14 @@ export function openDiscussionStart(root,{graph,questionId=null,question='',targ
 // "블럭으로 되어 있어서 알아서 수정하고 추가하며 넣을 수 있게", "기능같은 건 어느 해결법에 연결되는지 알아야", "제외한다는 판단이잖아",
 // "시스템이 고름같은 이상한 거 넣지 마라"): every result is a block the team edits in place, with its kind's icon and color and the
 // idea map's 채택 / 제외 / 검토 필요 toggle and X. All of it lives on the server, so everyone sees the same states. When the
-// meeting document rests, the page asks the server to read it (functions/discussions.mjs suggest); what it finds arrives as
+// meeting ends (결과 확인하고 마치기), the server runs the verified steps over the document once (functions/discussion-pipeline.mjs,
+// 2026-11-28 user: "원래 파이프라인 쓰면 안 됨?"); what it finds arrives as
 // blocks with the system's first state. Judgments a teammate's AI sent (팀 확인 전) are listed below with the same toggle.
 const STATES=[['confirmed','채택'],['excluded','제외'],['pending','검토 필요']];
 const REMOVE_MARK='<svg class="judgment-x" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
 const IMPLEMENTATION=['issue','feature','mechanism','technology','technologyReason','data','dataPlan','screen','flow'];
-const REST_MS=6000;
 export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},board={},positions={},owner,t,esc,icon,save,suggest,pull,flushNotes,finish,changed}){
- let m=meeting,g=graph,revision=mapRevision,draft=null,busy=false,reading=false,touched=false,error='',review=false,preview=null,picker=null,timer=null,context={notes:notes.text||'',notesRevision:notes.revision||0,board,mapRevision};
+ let m=meeting,g=graph,revision=mapRevision,draft=null,busy=false,reading=false,error='',review=false,preview=null,picker=null,context={notes:notes.text||'',notesRevision:notes.revision||0,board,mapRevision};
  const sources=()=>g.nodes.filter(n=>!n.temporary&&n.kind!=='memo'),node=id=>sources().find(n=>n.id===id);
  const roleOf=r=>r.kind==='add'?r.role:r.kind==='update'?node(r.targetId)?.role:null;
  const label=r=>t(r.kind==='question'?kinds.question:r.kind==='update'?kinds.update:NODE_TYPES.nodes[r.role]?.label||OUTCOME_ROLES.find(x=>x.id===r.role)?.label||kinds.add);
@@ -39,7 +39,7 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  const personal=()=>g.nodes.filter(n=>n.personal&&!n.temporary&&n.kind!=='memo'&&n.content?.trim());
  const toggle=(key,state,name,action,disabled)=>`<div class="judgment-toggle" role="group" aria-label="${esc(t('{title} 결정 상태',{title:name}))}">${STATES.map(([v,l])=>`<button type="button" class="is-${v}" aria-pressed="${state===v}" data-result="${action}" data-key="${esc(key)}" data-status="${v}" ${disabled?'disabled':''}>${esc(t(l))}</button>`).join('')}</div>`;
  function block(r,isDraft=false){
-  const key=isDraft?'draft':r.id,state=r.status||'confirmed',name=nodeTitle(r.text)||t('결정'),change=r.kind==='update'?node(r.targetId):null,edit=owner&&!review;
+  const key=isDraft?'draft':r.id,state=r.status||'confirmed',name=nodeTitle(r.text)||t('결정'),change=r.kind==='update'?node(r.targetId):null,edit=owner;
   const role=r.kind==='add'&&edit?`<select class="decision-role" data-field="role" data-key="${esc(key)}" aria-label="${t('결정 종류')}">${OUTCOME_ROLES.map(x=>`<option value="${x.id}" ${r.role===x.id?'selected':''}>${esc(t(x.label))}</option>`).join('')}</select>`:`<strong>${label(r)}</strong>`;
   const head=`<div class="decision-card-head">${chip(r)}${role}${edit&&!isDraft?`<div class="judgment-controls">${toggle(key,state,name,'status',busy)}<button type="button" class="judgment-remove" data-result="remove" data-key="${esc(key)}" aria-label="${esc(t('{title} 지우기',{title:name}))}" title="${esc(t('지우기'))}" ${busy?'disabled':''}>${REMOVE_MARK}</button></div>`:!edit?`<span class="idea-state is-${state}">${esc(t(STATES.find(s=>s[0]===state)[1]))}</span>`:''}</div>`;
   const options=links(r),link=r.kind==='add'&&(options.length||r.targetId||IMPLEMENTATION.includes(r.role))?`<label class="decision-link ${needsSolution(r)?'is-missing':''}"><span>${t(IMPLEMENTATION.includes(r.role)?'어느 해결법에 딸리나':'이어질 결정')}</span>${edit?`<select data-field="targetId" data-key="${esc(key)}"><option value="">${t(IMPLEMENTATION.includes(r.role)?'해결법을 골라 주세요':'잇지 않음')}</option>${options.map(n=>`<option value="${esc(n.id)}" ${r.targetId===n.id?'selected':''}>${esc(t(n.label||''))} / ${esc(nodeTitle(n.content))}</option>`).join('')}</select>`:`<em>${esc(nodeTitle(scope(r).nodes.find(n=>n.id===r.targetId)?.content||''))}</em>`}</label>`:'';
@@ -52,6 +52,14 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  // 맵에 반영할 결과 (2026-11-28, user: "이 그래프 뷰는 더 이상 안 쓰는데 … 그냥 아이디어 맵 그대로 가져다 붙이고 어디에 생기는건지
  // 하이라이트같은 거 해서 보여주는 식으로"): the idea tab's grouped list of the map as it will be, with this meeting's new and
  // changed judgments marked. Read only.
+ // 원문 표시 (2026-11-28, user: "하이라이트나 그런 건 뭐가 어떻게 들어간거야?"): in the wrap-up the meeting document is shown with each
+ // result's original sentence marked in its kind's color; a mark takes you to its block.
+ function markedNotes(){
+  const text=context.notes||'';if(!text.trim())return '';
+  const spans=Object.values(m.results||{}).filter(r=>(r.status||'confirmed')!=='excluded').map(r=>{const q=String(r.quote||'').trim(),at=q?text.indexOf(q):-1;return at<0?null:{at,end:at+q.length,r};}).filter(Boolean).sort((a,b)=>a.at-b.at);
+  let out='',pos=0;for(const s of spans){if(s.at<pos)continue;const role=roleOf(s.r);out+=esc(text.slice(pos,s.at))+`<mark class="result-source-mark ${role?`role-${role}`:'is-question'}" data-mark="${esc(s.r.id)}" title="${esc(label(s.r))}">${esc(text.slice(s.at,s.end))}</mark>`;pos=s.end;}
+  return `<details class="result-source" open><summary>${icon('file')} ${t('회의 문서에서 찾은 곳')}</summary><div class="result-source-doc">${out+esc(text.slice(pos))}</div></details>`;
+ }
  function previewList(){
   const model=discussionGraph(m,g),ORDER=['audience','problem','difference','effect','feasibility','verification','result','solution','feature','screen','data','mechanism','technology','rule','issue'];
   const kept=model.nodes.filter(n=>!n.temporary&&!n.removed&&!n.rejectedPreview&&n.content?.trim()&&!['rejected','alternative'].includes(n.decision?.status));
@@ -64,7 +72,7 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  function render(){
   preview?.dispose?.();
   const cards=[...(draft&&!review?[block(draft,true)]:[]),...Object.values(m.results||{}).map(r=>block(r))];
-  host.innerHTML=`<section class="collaboration-results"><header><h3>${t(review?'맵에 반영할 결과':'함께 남길 결과')}</h3>${!review&&owner?`<div><button type="button" class="text" data-result="from-notes" ${busy?'disabled':''}>${icon('edit')} ${t('문서에서 고르기')}</button><button type="button" class="text" data-result="new" ${busy||draft?'disabled':''}>${icon('plus')} ${t('직접 쓰기')}</button></div>`:''}</header>${reading?`<p class="decision-reading" role="status">${icon('spark')} ${t('회의 문서를 읽고 결정을 정리하고 있어요.')}</p>`:''}${error?`<p role="alert">${esc(error)}${owner&&!review?` <button type="button" class="text" data-result="retry">${t('다시 정리')}</button>`:''}</p>`:''}${cards.length?`<ol class="collaboration-result-list decision-cards">${cards.join('')}</ol>`:`<p class="collaboration-empty">${t(context.notes.trim()?'회의 문서에서 정한 것을 찾으면 여기에 보여요. 직접 쓸 수도 있어요.':'회의 문서를 적으면 정한 것을 찾아 여기에 보여요. 결론 없이 마칠 수도 있어요.')}</p>`}${personalList()}${review?previewList():''}<footer>${review?`<button type="button" data-result="back">${t('논의로 돌아가기')}</button>${m.questionId?`<label><input type="checkbox" data-close-question> ${t('처음의 질문을 해결했어요')}</label>`:''}`:''}<button type="button" class="primary" data-result="${review?'finish':'review'}" ${busy||!owner?'disabled':''}>${t(review?'확인하고 마치기':'결과 확인하고 마치기')} ${icon('next')}</button></footer></section>`;
+  host.innerHTML=`<section class="collaboration-results"><header><h3>${t(review?'맵에 반영할 결과':'함께 남길 결과')}</h3>${!review&&owner?`<div><button type="button" class="text" data-result="from-notes" ${busy?'disabled':''}>${icon('edit')} ${t('문서에서 고르기')}</button><button type="button" class="text" data-result="new" ${busy||draft?'disabled':''}>${icon('plus')} ${t('직접 쓰기')}</button></div>`:''}</header>${review&&!reading?markedNotes():''}${reading?`<p class="decision-reading" role="status">${icon('spark')} ${t('회의 문서를 읽고 결정을 정리하고 있어요. 1분쯤 걸릴 수 있어요.')}</p>`:''}${error?`<p role="alert">${esc(error)}${owner&&!review?` <button type="button" class="text" data-result="retry">${t('다시 정리')}</button>`:''}</p>`:''}${cards.length?`<ol class="collaboration-result-list decision-cards">${cards.join('')}</ol>`:`<p class="collaboration-empty">${t(context.notes.trim()?'회의 문서에서 정한 것을 찾으면 여기에 보여요. 직접 쓸 수도 있어요.':'회의 문서를 적으면 정한 것을 찾아 여기에 보여요. 결론 없이 마칠 수도 있어요.')}</p>`}${personalList()}${review?previewList():''}<footer>${review?`<button type="button" data-result="back">${t('논의로 돌아가기')}</button>${m.questionId?`<label><input type="checkbox" data-close-question> ${t('처음의 질문을 해결했어요')}</label>`:''}`:''}<button type="button" class="primary" data-result="${review?'finish':'review'}" ${busy||!owner?'disabled':''}>${t(review?'확인하고 마치기':'결과 확인하고 마치기')} ${icon('next')}</button></footer></section>`;
   for(const a of host.querySelectorAll('textarea.decision-text,textarea.decision-reason'))grow(a);
  }
  const grow=a=>{a.style.height='auto';a.style.height=a.scrollHeight+2+'px';};
@@ -72,13 +80,11 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  async function send(input){const value=await save({meetingId:m.id,expectedRevision:m.revision,...input});m=value.meeting;changed(m);}
  async function run(fn){if(busy)return;busy=true;error='';try{await fn();}catch(err){error=t(err.message);try{await receiveLatest();}catch{}}finally{busy=false;if(host.isConnected)render();}}
  async function receiveLatest(){const v=await pull();m=v.meeting;g=v.graph;revision=v.mapRevision;context={notes:v.notes?.text||'',notesRevision:v.notesRevision,board:v.board,mapRevision:revision};changed(m);}
- // 판단 정리: once the document has rested, and only for a revision not read yet (the server checks it again).
- function schedule(){clearTimeout(timer);if(!owner||review||!touched&&(!context.notes.trim()||m.extracted?.notesRevision===context.notesRevision))return;timer=setTimeout(read,REST_MS);}
- const onNotes=e=>{if(e.target?.closest?.('[data-meeting-notes-host]')&&host.isConnected){touched=true;schedule();}};document.addEventListener('input',onNotes,true);
+ // 결과 정리: once, when the meeting ends, for a document revision not read yet (the server checks it again).
  async function read(){
-  if(busy||reading||review||!host.isConnected)return schedule();
-  reading=true;touched=false;error='';render();
-  try{await flushNotes();const v=await suggest({meetingId:m.id});if(v?.meeting){m=v.meeting;changed(m);}}catch(err){error=t(err.message);}
+  if(reading||!host.isConnected)return;
+  reading=true;error='';render();
+  try{await flushNotes();await receiveLatest();if(context.notes.trim()&&m.extracted?.notesRevision!==context.notesRevision){const v=await suggest({meetingId:m.id});if(v?.meeting){m=v.meeting;changed(m);}}}catch(err){error=t(err.message);}
   finally{reading=false;if(host.isConnected)render();}
  }
  // Editing in place: a field saves when it is left (change), a draft once it has text.
@@ -96,8 +102,9 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
   run(async()=>{await send({result:wire(next)});if(key==='draft')draft=null;});
  });
  host.addEventListener('click',async e=>{
+  const mk=e.target.closest('[data-mark]');if(mk){host.querySelector(`[data-block="${CSS.escape(mk.dataset.mark)}"]`)?.scrollIntoView({behavior:'smooth',block:'center'});return;}
   const b=e.target.closest('[data-result]');if(!b||busy)return;const a=b.dataset.result;error='';
-  if(a==='layout'){render();return;}if(a==='back'){review=false;render();schedule();return;}
+  if(a==='layout'){render();return;}if(a==='back'){review=false;render();return;}
   if(a==='retry'){read();return;}
   if(a==='new'){draft={id:'outcome:'+crypto.randomUUID(),kind:'add',role:'feature',targetId:null,text:'',quote:'',status:'confirmed'};render();host.querySelector('[data-block="draft"] textarea.decision-text')?.focus();return;}
   if(a==='from-notes'){
@@ -109,23 +116,20 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
   if(a==='status'){const r=m.results?.[b.dataset.key];if(r&&(r.status||'confirmed')!==b.dataset.status)run(()=>send({result:wire({...r,status:b.dataset.status})}));return;}
   if(a==='remove'){const id=b.dataset.key;if(m.results?.[id])run(()=>send({removeId:id}));return;}
   if(a==='personal'){if((m.judgments?.[b.dataset.key]?.status||'pending')!==b.dataset.status)run(()=>send({judgment:{nodeId:b.dataset.key,status:b.dataset.status}}));return;}
-  if(a==='review'){
-   const missing=Object.values(m.results||{}).find(needsSolution);
-   if(missing){error=t('구현 결정은 어느 해결법에 딸린 것인지 골라 주세요.');render();return;}
-   run(async()=>{clearTimeout(timer);await flushNotes();await receiveLatest();review=true;draft=null;});return;
-  }
+  if(a==='review'){review=true;draft=null;await read();return;}
   if(a==='finish'){
    busy=true;b.disabled=true;
    try{
+    if(Object.values(m.results||{}).some(needsSolution))throw Error(t('구현 결정은 어느 해결법에 딸린 것인지 골라 주세요.'));
     const closeQuestion=!!host.querySelector('[data-close-question]')?.checked;await flushNotes();const v=await pull();
     if(v.meeting.revision!==m.revision||v.mapRevision!==revision){m=v.meeting;g=v.graph;revision=v.mapRevision;changed(m);throw Error(t('팀의 결과나 맵이 바뀌었어요. 미리보기를 다시 확인해 주세요.'));}
     await finish({meetingId:m.id,expectedRevision:m.revision,mapRevision:revision,notesRevision:v.notesRevision,closeQuestion});return;
    }catch(err){error=t(err.message);}finally{busy=false;if(host.isConnected)render();}
   }
  });
- render();schedule();
+ render();
  const editing=()=>!!draft?.text?.trim()||host.contains(document.activeElement)&&document.activeElement.matches?.('textarea,select');
- return {host,meetingId:m.id,receive(next,model,mapRev,extra){if(next.id!==m.id)return;m=next;if(model){g=model;revision=mapRev;}if(extra)context={...extra,mapRevision:revision};if(!busy&&!reading&&!picker?.open&&!editing())render();schedule();},dirty:()=>!!draft?.text?.trim(),dispose(){clearTimeout(timer);document.removeEventListener('input',onNotes,true);picker?.close();preview?.dispose?.();}};
+ return {host,meetingId:m.id,receive(next,model,mapRev,extra){if(next.id!==m.id)return;m=next;if(model){g=model;revision=mapRev;}if(extra)context={...extra,mapRevision:revision};if(!busy&&!reading&&!picker?.open&&!editing())render();},dirty:()=>!!draft?.text?.trim(),dispose(){picker?.close();preview?.dispose?.();}};
 }
 
 function openContextPicker(root,{sources,reason,t,esc,icon,pick}){
