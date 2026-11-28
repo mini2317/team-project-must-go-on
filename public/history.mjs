@@ -203,13 +203,23 @@ function renderHistoryChanges(meeting,history,model,selected,{t,esc,icon}){
   return `<ol class="meeting-diff">${changes.map(c=>{
     const node=model.nodes.find(n=>n.id===c.id);
     return `<li class="meeting-diff-entry" data-change-id="${esc(c.id)}"${c.id===selected?' aria-current="true"':''}>
-      <header><strong>${esc(t(c.title))}</strong>${c.label?`<span>${node?icon(nodeIcon(node)):c.label?icon(NODE_TYPES.nodes[c.label]?.icon||''): ''} ${esc(t(c.label))}</span>`:''}${c.state?decisionMark(c.state,t,icon):''}</header>
+      <header><strong>${esc(t(c.title))}</strong>${c.label?`<span>${node?`<span class="neighbor-symbol idea-kind role-${esc(node.role||node.span?.label||'')}" aria-hidden="true">${icon(nodeIcon(node))}</span>`:icon(NODE_TYPES.nodes[c.label]?.icon||'')} ${esc(t(c.label))}</span>`:''}${c.state?decisionMark(c.state,t,icon):''}</header>
       ${c.before!==undefined?`<div class="meeting-diff-line is-before"><span>${t('변경 전')}</span><del>${esc(c.before)}</del></div>`:c.previousUnknown?`<p class="meeting-diff-note">${t('변경 전 문구가 저장되지 않았어요.')}</p>`:''}
       ${c.after!==undefined?`<div class="meeting-diff-line${c.before!==undefined?' is-after':''}"><span>${t(c.before!==undefined||c.previousUnknown?'변경 후':'내용')}</span><div>${esc(c.after)}</div></div>`:''}
       ${c.reason?`<p class="meeting-diff-note">${esc(c.reason)}</p>`:''}
       ${node?renderNodeAssets(node,{t,esc,icon,compact:true}):''}
     </li>`;
   }).join('')}</ol>`;
+}
+
+// 함께 논의하기 기록 (2026-11-28, user: "기록 탭에 남는 디자인 아이디어 탭 디자인 그대로 쓰자... 회의록은 원문대로 남기던 하고"): each result
+// as the idea map shows a judgment (kind icon and color, state, text, reason), then the meeting document as it was written.
+const RECORD_STATE={confirmed:'채택',excluded:'제외',pending:'검토 필요'};
+function discussionRecord(meeting,{t,esc,icon}){
+  const results=Object.values(meeting.results||{}),roleOf=r=>r.kind==='add'?r.role:r.kind==='update'?(meeting.resultGraph?.nodes||[]).find(n=>n.id===r.targetId)?.role:null;
+  const cards=results.map(r=>{const role=roleOf(r),state=r.status||'confirmed',label=r.kind==='question'?'다음에 확인할 질문':r.kind==='update'?'기존 판단 수정':NODE_TYPES.nodes[r.role]?.label||r.role;
+    return `<li class="decision-card is-${state}"><div class="decision-card-head"><span class="neighbor-symbol idea-kind ${role?`role-${esc(role)}`:'is-question'}" aria-hidden="true">${icon(role?NODE_TYPES.nodes[role]?.icon||'problem':'question')}</span><strong>${esc(t(label))}</strong><span class="idea-state is-${state}">${esc(t(RECORD_STATE[state]))}</span></div>${r.kind==='update'&&r.baseContent?`<div class="decision-change"><small>${t('바꾼 판단')}</small><p>${esc(nodeTitle(r.baseContent))}</p></div>`:''}<article class="markdown-body">${renderMarkdown(r.text)}</article>${r.reason?.text?`<p class="decision-reason-text"><small>${t('이유')}</small> ${esc(r.reason.text)}</p>`:''}</li>`;}).join('');
+  return `${cards?`<ol class="collaboration-result-list decision-cards history-decisions">${cards}</ol>`:`<p class="history-no-content">${t('이 회의에서 남긴 판단이 없어요.')}</p>`}${meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:''}`;
 }
 
 // aiJob: the 회의 기록 정리 request for a meeting, sent to the person's AI and shown as a timeline (workspace.mjs).
@@ -243,7 +253,7 @@ export function renderHistory({history,meetingId,selected,view='graph',preview=f
     const handoff=meeting.document?.trim()&&aiJob?`<div class="minutes-ai">${aiJob(meeting.id)}</div>`:'';
     const written=(!isDiscussion(meeting)&&meeting.document?.trim()?`<section class="minutes-document"><h4>${t('회의 문서')}</h4><div class="markdown-preview">${renderMarkdown(meeting.document)}</div></section>`:'');
     const sharedDoc=(meeting.nodified?`<section class="minutes-document minutes-nodified"><h4>${t('회의 기록에서 찾아 넣은 것')}${meeting.nodified.title?` <small>${esc(meeting.nodified.title)}</small>`:''}</h4>${meeting.nodified.nodes?.length?`<ul>${meeting.nodified.nodes.map(n=>`<li><b>${esc(t(roleLabel(n.role)))}</b> ${esc(n.content)}</li>`).join('')}</ul>`:''}${meeting.nodified.changes?.length?`<h4>${t('회의 기록으로 바뀐 노드')}</h4><ul>${meeting.nodified.changes.map(c=>`<li><b>${esc(t(roleLabel(c.role)))}</b> ${c.kind==='remove'?`<s>${esc(c.before)}</s> <small>${t('맵에서 뺌')}</small>`:`<s>${esc(c.before)}</s> → ${esc(c.after)}`}</li>`).join('')}</ul>`:''}${recordOriginal(meeting,recordSource,{t,esc,icon})}</section>`:'');
-    body=`<div class="history-minutes">${handoff}${written}${isDiscussion(meeting)?`<article class="markdown-body">${renderMarkdown(discussionMarkdown(meeting,t))}</article>`:''}${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
+    body=`<div class="history-minutes">${handoff}${written}${isDiscussion(meeting)?discussionRecord(meeting,{t,esc,icon}):''}${meeting.schema==='problem-selection-v1'?`<section><h4>${t('선택한 문제')}</h4><p>${esc(model.nodes.find(n=>n.id===meeting.winnerId)?.content||'')}</p><h4>${t('다른 안')}</h4>${model.nodes.filter(n=>meeting.problemIds.includes(n.id)&&n.id!==meeting.winnerId).map(n=>`<p>${esc(n.content)}</p>`).join('')}</section>`:''}${proposals}${later.length?`<section class="minutes-followup"><h4>${t('다음에 다시 볼 것')}</h4><ul>${later.map(n=>`<li><span>${t(n.label||'제안')}</span> ${esc(nodeText(n))}</li>`).join('')}</ul></section>`:''}</div>${sharedDoc}`;
     if(!written&&!proposals&&!sharedDoc&&!later.length&&!isDiscussion(meeting)&&meeting.schema!=='problem-selection-v1')body=`<p class="history-no-content">${t('이 회의에 저장된 내용이 없어요.')}</p>`;
   }else{
     body=renderHistoryChanges(meeting,history,model,selected,{t,esc,icon});

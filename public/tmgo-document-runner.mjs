@@ -880,7 +880,54 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 9 (2026-11-26): opens a report conversation in the Claude app when the person presses 'Claude 앱에서 열기' (openChatApp).
 // 10 (2026-11-26): a failed round (a dropped network) no longer ends the loop, and the listener stops with the loop.
 // 11 (2026-11-27): continues a result from the 결과물 tab in a conversation, and sends the working context up with the file.
-export const RUNNER_VERSION='11';
+// 12 (2026-11-28): registers itself to start at login, so it is on again after a reboot (startupEntry).
+export const RUNNER_VERSION='12';
+// 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
+// person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
+// with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
+// path stays valid across updates because a new version replaces this same file.
+const xml=s=>String(s).replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
+const ps=s=>"'"+String(s).replaceAll("'","''")+"'";
+export function startupEntry(provider,{platform=process.platform,userHome=homedir(),file=process.argv[1],node=process.execPath,cwd=process.cwd(),path=process.env.PATH||''}={}){
+  const label=`app.tmgo.runner.${provider}`;
+  if(platform==='darwin')return {label,entry:join(userHome,'Library','LaunchAgents',label+'.plist'),contents:`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>Label</key><string>${label}</string><key>ProgramArguments</key><array>${[node,file,provider,'--background'].map(v=>`<string>${xml(v)}</string>`).join('')}</array><key>WorkingDirectory</key><string>${xml(cwd)}</string><key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(path)}</string></dict><key>RunAtLoad</key><true/><key>AbandonProcessGroup</key><true/></dict></plist>
+`};
+  if(platform==='linux'){
+    const q=s=>'"'+String(s).replace(/[\\"`$]/g,'\\$&').replace(/%/g,'%%')+'"';
+    return {label,entry:join(process.env.XDG_CONFIG_HOME||join(userHome,'.config'),'autostart',`tmgo-${provider}.desktop`),contents:`[Desktop Entry]
+Type=Application
+Name=tmgo ${provider}
+Comment=${label}
+Exec=${['/usr/bin/env','PATH='+path,node,file,provider,'--background'].map(q).join(' ').replaceAll('\\','\\\\')}
+Path=${cwd}
+Terminal=false
+`};
+  }
+  if(platform==='win32'){
+    const entry=join(process.env.APPDATA||join(userHome,'AppData','Roaming'),'Microsoft','Windows','Start Menu','Programs','Startup',`tmgo-${provider}.lnk`);
+    const command=`$env:PATH=${ps(path)};& ${ps(node)} ${ps(file)} ${provider} --background`;
+    return {label,entry,script:`$s=New-Object -ComObject WScript.Shell;$l=$s.CreateShortcut(${ps(entry)});$l.TargetPath=Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe';$l.Arguments=${ps('-NoProfile -WindowStyle Hidden -Command "'+command.replaceAll('"','\\"')+'"')};$l.WorkingDirectory=${ps(cwd)};$l.WindowStyle=7;$l.Description=${ps(label)};$l.Save()`};
+  }
+  return null;
+}
+// Returns where it registered, or null when this system has no per-user login item (or it is already the same).
+export async function registerStartup(provider,options={}){
+  const plan=startupEntry(provider,options);if(!plan)return null;
+  await mkdir(dirname(plan.entry),{recursive:true});
+  if(plan.script){await runCmd('powershell.exe',['-NoProfile','-NonInteractive','-Command',plan.script],{windowsHide:true});return plan.entry;}
+  const before=await readFile(plan.entry,'utf8').catch(()=>null);
+  if(before===plan.contents)return null;
+  if(before!==null&&!before.includes(plan.label))throw Error('같은 이름의 다른 자동 실행 파일이 있어 그대로 뒀어요.');
+  await writeFile(plan.entry,plan.contents,{mode:0o600});return plan.entry;
+}
+export async function unregisterStartup(provider,options={}){
+  const plan=startupEntry(provider,options);if(!plan)return;
+  const text=plan.script?'':await readFile(plan.entry,'utf8').catch(()=>null);
+  if(text===null||!plan.script&&!text.includes(plan.label))return;
+  await rm(plan.entry,{force:true});
+}
 const pidPath=provider=>join(home(),`runner-${provider}.pid`);
 const alive=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
 async function running(provider){const [pid,version]=String(await readFile(pidPath(provider),'utf8').catch(()=>'')).split(' ');const n=Number(pid);return n&&n!==process.pid&&alive(n)?{pid:n,current:version===RUNNER_VERSION}:null;}
@@ -896,18 +943,19 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   // Started again by the runner it replaces (a new version): wait for that one to end first.
   const replaces=Number(process.env.TMGO_REPLACES)||0;for(let i=0;replaces&&i<100&&alive(replaces);i++)await delay(100);
   let other=await running(provider);
-  if(flag==='--stop'){if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 내 AI 연결을 껐어요.`);}else console.log('켜진 내 AI 연결이 없어요.');process.exit(0);}
+  if(flag==='--stop'){await unregisterStartup(provider).then(()=>console.log('로그인할 때 자동으로 켜는 설정도 지웠어요.'),()=>{});if(other){process.kill(other.pid,'SIGTERM');console.log(`${labels[provider]} 내 AI 연결을 껐어요.`);}else console.log('켜진 내 AI 연결이 없어요.');process.exit(0);}
   if(other&&!other.current){process.kill(other.pid,'SIGTERM');for(let i=0;i<50&&alive(other.pid);i++)await delay(100);console.log('이전 버전의 내 AI 연결을 끄고 새로 켜요.');other=null;}
   if(other){console.log(`${labels[provider]} 내 AI 연결이 이미 켜져 있어요(pid ${other.pid}). 끄려면 --stop을 붙여 실행하세요.`);process.exit(0);}
   await mkdir(home(),{recursive:true,mode:0o700});
   if(flag==='--background'){
     // A fresh log each start: an old approval address left in it misled the AI reading it (2026-11-22, found following the guide).
     const log=join(home(),`runner-${provider}.log`),out=openSync(log,'w',0o600);
-    const child=spawn(process.execPath,[process.argv[1],provider],{cwd:process.cwd(),detached:true,stdio:['ignore',out,out]});child.unref();
+    const child=spawn(process.execPath,[process.argv[1],provider],{cwd:process.cwd(),detached:true,windowsHide:true,stdio:['ignore',out,out]});child.unref();
     console.log(`${labels[provider]} 내 AI 연결을 백그라운드로 켰어요. 처음이면 브라우저에서 연결을 승인하세요. 기록: ${log}`);
     process.exit(0);
   }
   await writeFile(pidPath(provider),`${process.pid} ${RUNNER_VERSION}`,{mode:0o600});
+  await registerStartup(provider).then(entry=>{if(entry)console.log(`컴퓨터를 다시 켜도 내 AI 연결이 자동으로 켜지게 등록했어요(${entry}). 끄려면 --stop을 붙여 실행하세요.`);},error=>console.error(`로그인할 때 자동으로 켜게 등록하지 못했어요: ${error.message}`));
   const controller=new AbortController();
   process.once('SIGINT',()=>controller.abort());
   process.once('SIGTERM',()=>controller.abort());
@@ -917,7 +965,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     if(result!=='restart')return;
     // The new version takes over in the background, writing to the same log; this one ends.
     const log=join(home(),`runner-${provider}.log`),out=openSync(log,'a',0o600);restarting=true;
-    const child=spawn(process.execPath,[file,provider],{cwd:process.cwd(),detached:true,stdio:['ignore',out,out],env:{...process.env,TMGO_REPLACES:String(process.pid)}});child.unref();
+    const child=spawn(process.execPath,[file,provider],{cwd:process.cwd(),detached:true,windowsHide:true,stdio:['ignore',out,out],env:{...process.env,TMGO_REPLACES:String(process.pid)}});child.unref();
     console.log(`새 버전이 백그라운드에서 이어서 돌아요. 기록: ${log}`);
   }).catch(error=>{
     if(!controller.signal.aborted){console.error(error.message);process.exitCode=1;}

@@ -109,3 +109,17 @@ test('a chat syncs the copy of its repository when the conversation opens, namin
   assert.match(JSON.parse(out.trim()).result.instructions,/로컬 사본: 이 저장소의 .*대화를 열 때/);
 });
 
+
+test('the runner registers itself to start at login and leaves a foreign entry alone', async () => {
+  const {startupEntry,registerStartup,unregisterStartup}=await import('../public/tmgo-document-runner.mjs');
+  const userHome=await mkdtemp(join(tmpdir(),'tmgo-startup-')),o={platform:'darwin',userHome,file:'/x/tmgo-runner.mjs',node:'/n/node',cwd:'/r & d',path:'/bin'};
+  const plan=startupEntry('codex',o);
+  assert.match(plan.contents,/<string>--background<\/string>/);assert.match(plan.contents,/<string>\/r &amp; d<\/string>/);
+  assert.equal(await registerStartup('codex',o),plan.entry);
+  assert.equal(await registerStartup('codex',o),null,'unchanged entry is not rewritten');
+  await unregisterStartup('codex',o);assert.equal(existsSync(plan.entry),false);
+  await writeFile(plan.entry,'someone else');
+  await assert.rejects(registerStartup('codex',o));
+  await unregisterStartup('codex',o);assert.equal(await readFile(plan.entry,'utf8'),'someone else');
+  assert.equal(startupEntry('codex',{...o,platform:'sunos'}),null);
+});
