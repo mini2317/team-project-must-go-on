@@ -172,7 +172,7 @@ test('meeting documents preserve legacy text, merge independent edits and retain
  assert.match(both.text,/수정한 원문[^]*추가/);
  assert.throws(()=>changeDocument(both,{op:'remove',documentId:'file1',documentRevision:1}),/수정/);
  assert.equal(documentSources(both,'근거 발언')[0].id,'file1');
- const removed=changeDocument(both,{op:'remove',documentId:'file1',documentRevision:2});assert.equal(removed.documents.length,1);assert.equal(removed.removedDocuments[0].text,'파일의 근거 발언\n추가');
+ const removed=changeDocument(both,{op:'remove',documentId:'file1',documentRevision:2});assert.equal(removed.documents.length,1);const empty=changeDocument(removed,{op:'remove',documentId:'main',documentRevision:removed.documents[0].revision});assert.deepEqual(meetingDocuments({...empty,documents:undefined}),[],'RTDB removes an empty array, but no phantom legacy document may reappear');assert.equal(removed.removedDocuments[0].text,'파일의 근거 발언\n추가');
  assert.throws(()=>changeDocument(n,{op:'add',documentId:'__proto__',title:'x',text:'x',source:'file'}),/문서|동작/);
 });
 
