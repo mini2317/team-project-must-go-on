@@ -1173,7 +1173,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(resultsHost){
       if(discussionResults){resultsHost.replaceWith(discussionResults.host);discussionResults.receive(opening.meeting,sharedGraph(opening,project.projectType),opening.map?.revision||0,{notes:opening.meetingNotes?.text||'',notesRevision:opening.meetingNotes?.revision||0,board:opening.board});}
       else discussionResults=mountDiscussionResults(resultsHost,{meeting:opening.meeting,notes:opening.meetingNotes,board:opening.board,graph:sharedGraph(opening,project.projectType),mapRevision:opening.map?.revision||0,positions:graphPositions,owner:!!state.user,t,esc,icon,
-        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('discussions.suggest',{projectId:project.id,...input}),changed:m=>{opening.meeting=m;},
+        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),changed:m=>{opening.meeting=m;},
         flushNotes:async()=>{await meetingNotes?.flush();if(meetingNotes?.dirty())throw Error(t('회의 문서 저장을 먼저 마쳐 주세요.'));},
         pull:async()=>{const v=await call('projects.get',{projectId:project.id});return {meeting:v.opening.meeting,graph:sharedGraph(v.opening,project.projectType),mapRevision:v.opening.map?.revision||0,notesRevision:v.opening.meetingNotes?.revision||0,notes:v.opening.meetingNotes,board:v.opening.board};},
         finish:async input=>{await call('discussions.finish',{projectId:project.id,...input});await refresh();}});

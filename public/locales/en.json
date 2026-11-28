@@ -3257,5 +3257,7 @@
   "채택함": "Adopted",
   "검토 필요로 바꿈": "Set to needs review",
   "제외함": "Excluded",
-  "상태를 바꿈": "Status changed"
+  "상태를 바꿈": "Status changed",
+  "회의 문서를 읽고 결정을 정리하고 있어요. 1분쯤 걸릴 수 있어요.": "Reading the meeting document and organizing decisions. This can take about a minute.",
+  "회의 문서에서 찾은 곳": "Where they were found in the meeting document"
 }
