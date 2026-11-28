@@ -188,6 +188,14 @@ test('MCP OAuth: a client registers, the person approves one project, and the to
   const grant=Object.entries(db.data.get(`tmgo_projects/${PID}`).mcpTokens).find(([,t])=>t.oauth);assert.equal(grant[1].label,'Claude Code');
   await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:grant[0]},{db,uid:'member'});
   assert.equal((await http('POST','/mcp',{auth:next.access_token,body:{jsonrpc:'2.0',id:5,method:'tools/call',params:{name:'get_context',arguments:{}}}})).body.error.code,-32001,'cutting the connection stops its access token');
+  // The same tool set up again registers a new client id; its approval replaces the person's grant instead of adding one.
+  const connect=async()=>{const c=(await http('POST','/mcp/register',{body:{client_name:'Claude Code',redirect_uris:[redirect]}})).body.client_id;
+    const a=await http('GET','/mcp/authorize',{query:{client_id:c,redirect_uri:redirect,response_type:'code',code_challenge:challenge,code_challenge_method:'S256'}});
+    const code=new URL((await oauthAction('mcp.approve',{requestId:new URL(a.location).searchParams.get('mcp_authorize'),projectId:PID,write:true},{db,uid:'member'})).redirect).searchParams.get('code');
+    return (await http('POST','/mcp/token',{body:{grant_type:'authorization_code',code,code_verifier:verifier,client_id:c,redirect_uri:redirect}})).body;};
+  const first=await connect(),second=await connect();assert.ok(first.access_token&&second.access_token);
+  assert.equal(Object.values(db.data.get(`tmgo_projects/${PID}`).mcpTokens).filter(t=>t.oauth&&t.uid==='member'&&t.label==='Claude Code').length,1,'one Claude Code connection per person');
+  assert.equal((await http('POST','/mcp',{auth:first.access_token,body:{jsonrpc:'2.0',id:6,method:'ping'}})).status,401,'the replaced connection stops');
 });
 
 test('team rules come first in the context an AI reads, once, whatever it narrows to', () => {
