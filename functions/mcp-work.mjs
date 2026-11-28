@@ -22,8 +22,8 @@ import {deckExt,CONTINUABLE} from './decks.mjs';
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
-  skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
-  rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
+  skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 결정만 바로 반영한다.',
+  rules:'사용자가 확인한 결정은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
   harness:'작업에 맞는 검사와 테스트를 실행하고, 실행한 것과 확인하지 못한 것을 기록한다.',
   plugins:'필요한 경우 팀에서 승인한 읽기 도구로 공식 문서와 저장소 원문을 확인하고, 출처 링크를 남긴다.'
 };
@@ -277,14 +277,14 @@ export async function submitWork(db,projectId,uid,input,{bucket=null,allowEmpty=
   let project=(await ref.get()).data();joined(project,uid);
   if(input.request_id&&!started){const previous=(await record.get()).data();if(previous){
     if(!aiAllowed((await db.doc(`tmgo_private/${uid}`).get()).data(),projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
-    if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 판단이 있어요.');
+    if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 결정이 있어요.');
     return {workId:record.id,items:previous.items.map((it,index)=>({index,...it})),repeated:true};}}
   // General work logs never manufacture judgments. Old structured records remain readable for compatibility.
   let claimInput=input;
   if(!evidenceOnly&&!allowEmpty&&!started&&![input.claims,input.new_judgments,input.audience_questions,input.choices].some(x=>x?.length))
-    error('invalid-argument','사용자가 확인한 판단을 claims나 new_judgments로 적어 주세요. 작업 설명에서 판단을 자동 생성하지 않아요.');
+    error('invalid-argument','사용자가 확인한 결정을 claims나 new_judgments로 적어 주세요. 작업 설명에서 결정을 자동 생성하지 않아요.');
   if(confirmed&&(input.choices?.length||input.claims?.some(c=>c.relation==='questions')))
-    error('failed-precondition','답을 기다리는 질문은 현재 사용자와 먼저 이야기해 주세요. 확인된 판단만 보내 주세요.');
+    error('failed-precondition','답을 기다리는 질문은 현재 사용자와 먼저 이야기해 주세요. 확인된 결정만 보내 주세요.');
   const now=Date.now();
   claimInput=await attachmentsFor({...claimInput,choices:input.choices},{projectId,uid,workId:record.id,bucket});
   return db.runTransaction(async tx=>{
@@ -295,7 +295,7 @@ export async function submitWork(db,projectId,uid,input,{bucket=null,allowEmpty=
       if(checked?.status!=='continue'||checked.workId!==(input.work_id||null)||checked.by!==uid||checked.contentHash!==hash(submissionContent(input))||checked.contextHash!==reviewContext(project))error('failed-precondition','팀 맥락이나 작업 내용이 바뀌었어요. 새 기준으로 다시 검사해 주세요.');
     }
     if(input.request_id&&!started){const previous=(await tx.get(record)).data();if(previous){
-      if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 판단이 있어요.');
+      if(previous.by!==uid||previous.submissionHash!==submissionHash)error('already-exists','같은 request_id에 다른 결정이 있어요.');
       return {workId:record.id,items:previous.items.map((it,index)=>({index,...it})),repeated:true};}}
     let items=workItems(claimInput,decisions(project)),prev=null;
     if(started){
@@ -308,7 +308,7 @@ export async function submitWork(db,projectId,uid,input,{bucket=null,allowEmpty=
     // 안건 이어받기 (mcp-topic.mjs): which topic this work answers and which decision versions it worked from.
     if(input.topic!=null&&(typeof input.topic!=='string'||!topics(project).some(c=>c.id===input.topic)))error('invalid-argument','topic에는 list_topics나 get_topic에 나온 안건 id를 적어 주세요.');
     let basis;try{basis=basisInput(input.based_on,project);}catch(e){error('invalid-argument',e.message);}
-    if(confirmed&&Object.entries(basis).some(([id,v])=>version(decisions(project).find(d=>d.id===id)?.text||'')!==v))error('failed-precondition','근거 판단이 바뀌었어요. 최신 맥락을 읽고 사용자 답변과 다시 대조해 주세요.');
+    if(confirmed&&Object.entries(basis).some(([id,v])=>version(decisions(project).find(d=>d.id===id)?.text||'')!==v))error('failed-precondition','근거 결정이 바뀌었어요. 최신 맥락을 읽고 사용자 답변과 다시 대조해 주세요.');
     // Legacy unconfirmed structured records remain private for compatibility (2026-11-24, user: "일단 담당자에게 보이게 하고 그 다음에 팀으로 넘기도록 해야하지 않을까?"): what the team would
     // decide waits with the person whose AI sent it (forwarded:false) until they pass it on (work.forward). A result that differs from
     // a decision the work started from (declared) goes to the team at once: the person cannot keep a broken decision to themselves.
@@ -318,7 +318,7 @@ export async function submitWork(db,projectId,uid,input,{bucket=null,allowEmpty=
     items=items.map(it=>{
       if(!confirmed||!(it.type==='new'||it.type==='claim'&&['refines','changes','replaces'].includes(it.relation)))return it;
       const target=it.type==='claim'?decisions(placed).find(d=>d.id===it.decision):null;
-      if(it.type==='claim'&&(!target||activeTarget(placed,target.id))){if(confirmed)error('failed-precondition','진행 중인 회의의 판단은 회의에서 확인해 주세요.');return it;}
+      if(it.type==='claim'&&(!target||activeTarget(placed,target.id))){if(confirmed)error('failed-precondition','진행 중인 회의의 결정은 회의에서 확인해 주세요.');return it;}
       const {update,adopted}=placeItem(placed,{items},it,{uid,now,workId:record.id,target,personal:true});placed={...placed,...update};
       return {...it,status:'adopted',adoptedNode:adopted,decidedBy:uid,decidedAt:now,personal:true};
     });
@@ -816,5 +816,5 @@ export async function workView(db,id,project,uid,own={}){
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId&&!r.from),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt)};
 }

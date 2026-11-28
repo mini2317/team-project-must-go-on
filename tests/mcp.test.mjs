@@ -145,7 +145,7 @@ test('the runner completes the declaration it started and can recover after subm
 test('general work logs do not manufacture context or call autoClaims',async()=>{
  const {submitWork}=await import('../functions/mcp-work.mjs');const db=fakeDb({[`tmgo_projects/${PID}`]:project()});let calls=0;
  for(const input of [{summary:'정리'},{summary:'작업',details:'테스트가 실패했다. 다른 OCR로 측정했다.'}])
-  await assert.rejects(submitWork(db,PID,'member',input,{autoClaims:async()=>{calls++;return {};}}),/판단을 자동 생성하지/);
+  await assert.rejects(submitWork(db,PID,'member',input,{autoClaims:async()=>{calls++;return {};}}),/결정을 자동 생성하지/);
  assert.equal(calls,0);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });
 
@@ -220,34 +220,18 @@ test('the permanent log keeps map-log entries past the 300 kept on the project, 
   assert.equal(explainDecision(p,'added:t',{archived:[old]}).changes[0].before,'예전 기술');
 });
 
-// GitHub 연동 2단계 (D293): a signed merged-PR webhook raises the decisions it names to 병합 확인.
-import {createHmac} from 'node:crypto';
-import {githubAction,githubWebhook,decisionIds,signed} from '../functions/github.mjs';
-test("GitHub's documented webhook example verifies, and a changed body or secret does not",()=>{
-  const h='sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17';
-  assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World!'),h),true);
-  assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World?'),h),false);assert.equal(signed('other',Buffer.from('Hello, World!'),h),false);assert.equal(signed("It's a Secret to Everybody",Buffer.from('Hello, World!'),''),false);
-});
-test('a merged PR confirms the decisions on its 결정 line; bad signatures, unmerged PRs and non-owners are refused',async()=>{
-  assert.deepEqual(decisionIds('고친 것\n결정: [added:f] [added:t]\n- 결정: [added:s]\n본문 [added:x]'),['added:f','added:t','added:s']);
-  const db=fakeDb({[`tmgo_projects/${PID}`]:{...project(),mapImplemented:{'added:t':[{summary:'AI가 구현',url:'https://github.com/o/r/pull/7',at:1}]}}});
-  await assert.rejects(githubAction('github.hook',{projectId:PID,op:'create'},{db,uid:'member'}),/소유자/);
-  const {url,secret}=await githubAction('github.hook',{projectId:PID,op:'create'},{db,uid:'owner'});
-  assert.match(url,new RegExp(`/mcp/github\\?p=${PID}$`));assert.equal(db.data.get(`tmgo_projects/${PID}`).github.by,'owner');
-  const send=async(body,{event='pull_request',key=secret}={})=>{const raw=Buffer.from(JSON.stringify(body)),out={};
-    const res={set(){return res;},status(c){out.status=c;return res;},json(v){out.body=v;return res;},send(){return res;}};
-    await handleMcp({method:'POST',path:'/mcp/github',query:{p:PID},rawBody:raw,body,get:h=>({'x-github-event':event,'x-hub-signature-256':'sha256='+createHmac('sha256',key).update(raw).digest('hex')})[h.toLowerCase()]},res,db);return out;};
-  const pr={number:7,merged:true,merge_commit_sha:'abc',html_url:'https://github.com/o/r/pull/7',title:'주문 화면',body:'결정: [added:f] [added:x] [없는id]'};
-  assert.equal((await send({action:'closed',pull_request:pr},{key:'틀린 비밀값'})).status,401);
-  assert.equal((await send({zen:'hi'},{event:'ping'})).status,200);
-  assert.equal((await send({action:'closed',pull_request:{...pr,merged:false}})).status,202);
-  const ok=await send({action:'closed',pull_request:pr});
-  assert.deepEqual(ok.body.decisions.sort(),['added:f','added:t'],'the PR link and the 결정 line both count; excluded and unknown ids do not');
-  const marks=db.data.get(`tmgo_projects/${PID}`).mapImplemented;
-  assert.equal(marks['added:t'][0].merged,true);assert.equal(marks['added:t'][0].summary,'AI가 구현');assert.equal(marks['added:f'][0].sha,'abc');
-  assert.equal(db.data.get(`tmgo_projects/${PID}`).mapLog.at(-1).type,'github.merge');
-  await githubAction('github.hook',{projectId:PID,op:'remove'},{db,uid:'owner'});
-  assert.equal((await send({action:'closed',pull_request:pr})).status,401,'after disconnecting, deliveries fail');
+test('retired GitHub endpoints cannot create connections or change existing context',async()=>{
+ const {handleWorkspace}=await import('../functions/workspace.mjs');
+ const key=`tmgo_projects/${PID}`,pr={...project(),github:{connectedAt:1},mapImplemented:{'added:t':[{summary:'기존 기록',merged:true,url:'https://github.com/o/r/pull/7'}]}};
+ const db=fakeDb({[key]:pr,[`tmgo_github/${PID}`]:{secret:'old-secret'}}),before=structuredClone([...db.data]);
+ for(const uid of ['owner','member'])await assert.rejects(handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'github.hook',input:{projectId:PID,op:'create'}}},db),/지원하지 않는 요청/);
+ for(const method of ['GET','POST']){
+  const out={},res={set(){return res;},status(c){out.status=c;return res;},json(v){out.body=v;return res;},send(){return res;}};
+  await handleMcp({method,path:'/mcp/github',query:{p:PID},body:{action:'closed',pull_request:{merged:true,body:'결정: [added:f]'}}},res,db);
+  assert.equal(out.status,410);assert.match(out.body.error,/종료/);
+ }
+ assert.deepEqual([...db.data],before,'old deliveries cannot alter judgments, history or credentials');
+ const {workView}=await import('../functions/mcp-work.mjs');assert.equal(Object.hasOwn(await workView(db,PID,pr,'owner'),'github'),false);
 });
 
 test('a topic is handed from one AI to the next, and only a result whose basis changed is flagged again', async () => {
@@ -482,7 +466,7 @@ test('validity review moves only the selected judgment between confirmed, pendin
  assert.ok(decisions(p).some(d=>d.id===id));
  p.mapJudgments={[id]:{status:'pending'}};
  assert.ok(!decisions(p).some(d=>d.id===id));
- assert.match(contextMarkdown(p),/## 검토할 판단[^\n]*\n- \[added:problem\][^\n]*주문 대기 시간이 길다/);
+ assert.match(contextMarkdown(p),/## 검토할 결정[^\n]*\n- \[added:problem\][^\n]*주문 대기 시간이 길다/);
  p.mapJudgments[id].status='excluded';
  assert.ok(!decisions(p).some(d=>d.id===id));
  assert.match(contextMarkdown(p),/## 버리거나[^\n]*\n[^]*\[added:problem\][^\n]*주문 대기 시간이 길다/);
@@ -1342,7 +1326,7 @@ test('all confirmed judgment kinds and changes reflect immediately, with source 
 test('a confirmed change from an older decision version is rejected before changing context',async()=>{
  const {submitWork}=await import('../functions/mcp-work.mjs'),{version}=await import('../functions/mcp-topic.mjs'),p=project(),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:p});
  const input={confirmation:'Clova로 바꿉시다',summary:'변경',based_on:[{decision:'added:t',version:version('지금은 없는 이전 결정')}],claims:[{decision:'added:t',relation:'changes',text:'Clova로 받아쓴다'}]};
- await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 판단이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
+ await assert.rejects(submitWork(db,PID,'member',input,{requireConfirmation:true}),/근거 결정이 바뀌었어요/);assert.equal(db.data.get(key).mapEdits,undefined);assert.equal([...db.data.keys()].some(k=>k.includes('/workRecords/')),false);
 });
 
 test('a teammate continues a result: the runner gets that version and its working context, and what comes back is the next version',async()=>{

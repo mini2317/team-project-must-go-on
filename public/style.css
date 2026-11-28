@@ -2630,7 +2630,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-setup-os{font-size:12px!important;color:var(--muted)!important;margin-top:10px!important}
 
 
-.ai-github-steps{margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:#4c5870}
 
 .ai-connect-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
 .ai-connect-form label{font-size:13px;margin:0}
@@ -2773,31 +2772,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .topic-settled{flex:none;margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:#067647}
 .octicon{width:16px;height:16px;flex:none}
 
-.github-main{padding:22px 24px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.github-feature{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px}
-.github-feature-title{display:flex;align-items:flex-start;gap:12px}
-.github-feature-title>.icon{width:23px;height:23px;color:#8250df;flex:none}
-.github-main h3,.github-options h3{margin:0;font-size:18px}
-.github-main h4{margin:18px 0 0;font-size:15px}.github-main h4:focus-visible{outline-offset:3px}
-.github-feature p,.github-main>p:not(.workspace-status),.github-disconnect>p{margin:5px 0 0;color:var(--muted);font-size:14px;line-height:1.6}
-.github-main>p.github-note,.github-main>p.github-webhook-status{margin-top:12px}.github-webhook-status strong{color:inherit}.github-webhook-status span{display:block}
-.github-webhook-fields{display:grid;gap:10px;margin:12px 0 0}.github-webhook-fields strong{display:block;font-size:13px}
-.github-disconnect{margin-top:12px}.github-disconnect>summary{width:fit-content;cursor:pointer;font-size:14px;color:var(--muted)}.github-disconnect>button{margin-top:10px}
-.github-options{margin-top:26px}.github-options h3{margin-bottom:10px}
-.ai-setup-option{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:9px}
-.ai-setup-option+.ai-setup-option{margin-top:6px}
-.ai-setup-option>summary{position:relative;display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;gap:10px;padding:12px 38px 12px 15px;cursor:pointer;list-style:none;line-height:1.5}
-.ai-setup-option>summary::-webkit-details-marker{display:none}
-.ai-setup-option>summary>.icon{width:20px;height:20px;color:#4c5870}
-.ai-setup-option>summary:after{content:'';position:absolute;right:18px;top:calc(50% - 4px);width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg)}
-.ai-setup-option[open]>summary:after{transform:rotate(225deg)}
-.ai-setup-option>summary:hover strong,.ai-setup-option[open]>summary strong{color:var(--accent)}
-.ai-setup-option summary strong,.ai-setup-option summary small{display:block}.ai-setup-option summary strong{font-size:15px}.ai-setup-option summary small{font-size:14px;color:var(--muted);word-break:keep-all}
-.ai-setup-option-body{padding:14px 16px 16px;border-top:1px solid var(--line);min-width:0}
-.ai-setup-option-body>p:not(.github-note){margin:0 0 8px;font-size:14px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
-.ai-setup-option-body .ai-github-steps{margin:0;font-size:14px}
-.mcp-new-token .ai-token-raw{margin-top:10px;font-size:13px}.ai-token-raw summary{padding:5px 0;cursor:pointer}.ai-token-raw button{margin-top:6px}
-.github-note{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.6}
 .work-pr{display:inline-flex;align-items:center;gap:6px;color:#1f2328!important;text-decoration:none;font-size:13px;word-break:normal!important}.work-pr .octicon{color:#1a7f37}
 .work-pr.is-merged .octicon{color:#8250df}.work-pr em{font-style:normal;color:#8250df;font-weight:600;font-size:12px}.work-pr:hover span{text-decoration:underline}
 
@@ -2827,9 +2801,9 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-intro,.ai-client-manual{min-width:0}
 .ai-client-intro h3{display:flex;align-items:center;gap:9px;font-size:19px;margin:0 0 7px}
 .ai-client-manual{border-left:1px solid var(--line);padding-left:23px}
-.ai-client-manual h3{margin:0 0 8px;font-size:16px}.ai-client-manual .ai-github-steps{margin:8px 0 0;font-size:14px}
-.ai-guide-text{margin-top:9px;font-size:14px}.ai-client-settings .ai-github-steps li+li{margin-top:4px}
-.ai-setup-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.ai-setup-actions button,.github-feature button{display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px}
+.ai-client-manual h3{margin:0 0 8px;font-size:16px}
+.ai-guide-text{margin-top:9px;font-size:14px}
+.ai-setup-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.ai-setup-actions button{display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:14px}
 .ai-panel .ai-shell summary{padding:4px 0;font-size:14px}.ai-panel .ai-prompt pre{max-height:300px;overflow:auto}
 .ai-records-filter{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}
 .ai-records-filter h3{font-size:15px;margin:0}
@@ -2839,7 +2813,7 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
  .ai-nav button{font-size:13px;padding:8px 10px}
  .ai-clients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .ai-clients button{padding:9px 10px}
- .ai-client-settings,.github-main{padding:16px}
+ .ai-client-settings{padding:16px}
  .ai-client-settings{grid-template-columns:minmax(0,1fr);gap:16px}
  .ai-client-manual{border-left:0;padding:13px 0 0;border-top:1px solid var(--line)}
 }
@@ -3085,7 +3059,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
   .prep-document .writing-handles{left:0}
 }
 
-.github-main h3>.icon{vertical-align:-2px;margin-right:4px}
 /* AI 작업 제안 in the meeting's middle pane (2026-11-20): the question large, current decision beside the proposal, options as buttons. */
 .proposal-focus h3{font-size:21px}
 .proposal-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;max-width:900px}
@@ -3116,7 +3089,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .int-tokens li{grid-template-columns:36px minmax(0,1fr) auto!important;gap:12px!important;padding:10px 0!important;border-top:1px solid #eef0f4}.int-tokens li:first-child{border-top:0}
 .int-tokens .ai-tool-mark{width:18px;height:18px}.int-tokens li.is-idle .int-tile{opacity:.55}
 .int-tile.is-claude{color:#d97757}.int-tile.is-copilot{color:#1f2328}
-.github-main+.github-main{margin-top:16px}.github-copilot .ai-client-manual{border-left:0;padding-left:0;margin-left:0}
 
 .ai-clients [data-ai-client-state]{display:flex;align-items:center;justify-content:center}
 .ai-client-status{display:grid;place-items:center;width:18px;height:18px}
@@ -3126,11 +3098,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-team-settings section{background:#fff;border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:10px}
 .ai-team-settings section label{display:flex;align-items:center;gap:8px}
 .ai-team-settings section textarea{display:block;width:100%;margin:8px 0 0}
-.github-flow{display:flex;flex-wrap:wrap;list-style:none;gap:8px 22px;padding:0;margin:14px 0;color:#405078;font-size:14px}
-.github-flow li+li::before{content:'→';margin-right:12px;color:var(--muted)}
-.github-copilot summary{cursor:pointer}
-.github-copilot summary small{display:block;font-weight:400;color:var(--muted);margin-top:4px}
-.github-copilot .ai-client-manual{border-left:0;padding:10px 0 0;margin-top:10px}
 .ppt-request{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:24px 18px}
 .ppt-request h3{margin:0 0 5px}
 .ppt-request p{margin:0 0 12px;color:var(--muted);line-height:1.5}
@@ -3161,10 +3128,6 @@ label.deck-file-picker{display:inline-flex;align-items:center;gap:6px;margin:0;c
 .deck-count.is-outside{color:#a45210;font-weight:600}
 @media(max-width:560px){.ppt-request{grid-template-columns:minmax(0,1fr)}.ppt-request-icon{display:none}.deck-brief .deck-brief-format{grid-template-columns:1fr}.deck-brief-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.deck-brief-numbers>label:first-child{grid-column:1/-1}}
 
-.github-copilot>summary::after{content:'';width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:0 4px 4px 12px;flex:none}
-.github-copilot[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
-.github-copilot summary strong{font-size:16px}
-.github-copilot summary small{font-size:14px}
 .slide-layout.is-ppt{grid-template-columns:var(--slide-nav-width,150px) minmax(0,1fr)}
 .slide-layout .slide-library[hidden]{display:none}
 .ppt-request{max-width:720px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:18px}
@@ -3186,7 +3149,6 @@ label.deck-file-picker{display:inline-flex;align-items:center;gap:6px;margin:0;c
 .settings-legal{margin-top:28px;padding-top:14px;border-top:1px solid var(--line)}
 .ai-connect-hint{display:flex;align-items:center;gap:7px;color:#516078;font-size:14px;margin:0 0 12px;line-height:1.5}
 .ai-connect-hint .icon{width:16px;height:16px;flex:none}
-.github-copilot .ai-connect-hint{margin-top:8px}
 .ai-work .ai-mine-card{grid-template-columns:auto minmax(0,1fr) auto;padding:14px;gap:10px}
 .ai-mine-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .ai-mine-actions button{margin:0;white-space:nowrap}
@@ -3413,7 +3375,8 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
  .idea-progress{margin:0}.idea-progress-bar{width:110px}
  .idea-segments>button{padding:8px 10px}
  .idea-table-wrap tr.idea-group{display:block;padding:0}
- .idea-table-wrap tr:not(.idea-group){display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 10px;padding:12px 14px}
+ .idea-table-wrap tr:not(.idea-group){display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 14px}
+ .idea-table-wrap tr:not(.idea-group)>td{min-width:0;padding:0}
  .idea-table-wrap td.idea-check-cell{grid-row:1/3;padding:2px 0 0}
  .idea-table-wrap .idea-state-cell{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
  .idea-row-actions{margin:0}
@@ -3477,7 +3440,6 @@ button.ai-switch[aria-checked=true]:hover:not(:disabled){background:var(--accent
 .ai-request-status{display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;color:#485872}
 .ai-request-status p{margin:0;flex:1 1 230px;line-height:1.55}
 .ai-request-status button{min-height:34px}
-.github-copilot .copilot-use-case{color:#485872;line-height:1.6}
 @media(max-width:660px){
   .project-home .workspace-tabs button{padding-inline:3px;gap:4px;font-size:12px}
   .workspace-tabs .icon{width:14px;height:14px}
@@ -3913,14 +3875,14 @@ dialog.judgment-source-dialog::backdrop{background:#1f2a4066}
 .judgment-source-dialog [role=tab]{min-height:32px;padding:4px 14px;border:0;border-radius:7px;background:transparent;font-weight:600;color:#526078}
 .judgment-source-dialog [role=tab][aria-selected=true]{background:#fff;color:#1f2a40;box-shadow:0 1px 2px #1f2a401a}
 .judgment-source-body{display:grid;gap:16px;padding:18px 20px 22px;overflow:auto;max-height:calc(min(82vh,900px) - 70px)}
-.judgment-source-edit{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 10px}
-.judgment-source-edit textarea,.judgment-source-edit p{grid-column:1/-1;margin:0}
-.judgment-source-edit [data-source-save]{grid-column:1/-1;justify-self:end}
-.judgment-source-meeting h4{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:15px}
-.judgment-source-meeting h4 small{font-weight:400;color:#6b7385}
-.judgment-source-doc{margin:0;padding:14px 16px;border:1px solid #e3e7ef;border-radius:10px;background:#fbfcfd;white-space:pre-wrap;font:inherit;font-size:14px;line-height:1.75;color:#25304a}
-.judgment-source-doc mark{background:#ffe8a3;border-radius:3px;padding:0 2px}
-.judgment-source-reason{margin:0 0 8px;font-size:14px}.judgment-source-reason small{font-weight:700;color:#526078}
+.judgment-source-kind{display:flex;align-items:center;gap:8px;margin:0}
+.judgment-source-then,.judgment-source-now{display:grid;gap:6px}
+.judgment-source-then h4,.judgment-source-now h4{display:flex;align-items:baseline;gap:8px;margin:0;font-size:14px;color:#526078}
+.judgment-source-then h4 small{font-weight:400;color:#6b7385}
+.judgment-source-then p,.judgment-source-now p{margin:0;font-size:15px;line-height:1.7;color:#1f2a40;white-space:pre-wrap}
+.judgment-source-now p.muted{color:#6b7385}
+.judgment-source-body [data-source-record]{justify-self:start}
+.judgment-source-reason{margin:0;font-size:14px}.judgment-source-reason small{font-weight:700;color:#526078}
 .judgment-source-records{display:grid;gap:10px;margin:0;padding:0;list-style:none}
 .judgment-source-records li{display:grid;gap:6px;padding:12px 14px;border:1px solid #e3e7ef;border-radius:10px}
 .judgment-source-records header{display:flex;justify-content:space-between;gap:10px}
@@ -3953,3 +3915,17 @@ dialog.judgment-source-dialog::backdrop{background:#1f2a4066}
 .project-home .document-outline-close{display:grid;place-items:center;width:26px;height:26px;min-height:26px;margin-left:-4px;padding:0;border:0;border-radius:6px;background:transparent;color:#7a8596}
 .project-home .document-outline-close:hover{background:#eef1f6;color:#c62828}
 .document-outline-close .icon{width:13px;height:13px}
+dialog.topic-suggest-dialog{width:min(520px,calc(100vw - 32px));padding:0;border:1px solid #dfe4ec;border-radius:14px}
+dialog.topic-suggest-dialog::backdrop{background:#1f2a4066}
+.topic-suggest-dialog>header{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 8px}
+.topic-suggest-dialog>header>div{flex:1;min-width:0}.topic-suggest-dialog>header strong{font-size:13px;color:#526078}
+.topic-suggest-dialog h3{margin:2px 0 0;font-size:18px;line-height:1.4}
+.topic-suggest-actions{display:grid;gap:10px;padding:12px 20px 22px}
+.topic-suggest-actions button{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid #dfe4ec;border-radius:10px;background:#fff;text-align:left;cursor:pointer}
+.topic-suggest-actions button:hover{border-color:#9aa6bb;background:#f8f9fb}
+.topic-suggest-actions button span{display:grid;gap:2px}.topic-suggest-actions small{color:#6b7385;font-weight:400}
+.collaboration-preview.idea-validity{margin-top:12px}
+.collaboration-preview tr.is-new,.collaboration-preview tr.is-changed{outline:2px solid #f59f00;outline-offset:-2px}
+.collaboration-preview tr.is-new .markdown-body,.collaboration-preview tr.is-changed .markdown-body{font-weight:600}
+.result-mark{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.result-mark.is-new{background:#f59f00;color:#fff}.result-mark.is-changed{background:#fff;border:1px solid #f59f00;color:#b26a00}

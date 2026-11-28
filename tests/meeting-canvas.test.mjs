@@ -65,7 +65,7 @@ test('finishing a meeting saves the judgments picked from a nodification run as 
  const {meeting:m}=await meetingAction('meetings.start',input,{db,uid:'member'});
  const finish=nodify=>meetingAction('meetings.finish',{projectId:input.projectId,roundId:null,meetingId:m.id,expectedRevision:m.revision,nodify},{db,uid:'member'});
  await assert.rejects(finish({runId:'c'.repeat(24),picks:['n1']}),/기록이 없어요/);
- await assert.rejects(finish({runId,picks:['x']}),/판단을 확인/);
+ await assert.rejects(finish({runId,picks:['x']}),/결정을 확인/);
  await finish({runId,picks:['n1','n2']});
  const [[id,node],[,issue]]=Object.entries(p.mapNodes);
  assert.match(id,/^added:/);assert.equal(node.role,'feature');assert.equal(node.content,'할 일 목록');assert.equal(node.meetingId,m.id);assert.deepEqual(node.source,{nodifyRun:runId});

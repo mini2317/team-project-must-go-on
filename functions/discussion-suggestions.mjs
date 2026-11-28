@@ -24,6 +24,6 @@ export async function recommendQuestions(graph,solutionId,board,key,fetcher=fetc
   const context=discussionContext(graph,solutionId,board),technologies=context.nodes.filter(n=>n.role==='technology');
   if(!technologies.length||technologies.length>3)throw new HttpsError('failed-precondition',technologies.length?'기술을 세 개 이하로 나누어 검토해 주세요.':'기술을 먼저 구체화해 주세요.');
   const results=await Promise.all(technologies.map(focus=>runProgram(PROGRAM,{graph:context,focus,judge:jevJudge(key,fetcher)})));
-  if(results.some(r=>r.trace.some(s=>['failed','incomplete'].includes(s.status))))throw new HttpsError('unavailable','질문을 판단하지 못했어요. 직접 안건을 고를 수 있어요.');
+  if(results.some(r=>r.trace.some(s=>['failed','incomplete'].includes(s.status))))throw new HttpsError('unavailable','질문을 결정하지 못했어요. 직접 안건을 고를 수 있어요.');
   return {model:JEV_MODEL,programId:PROGRAM.id,programVersion:PROGRAM.version,cards:results.flatMap(r=>r.outputs).map(o=>({id:`question:${solutionId}:${o.targetId}:${o.role}`,role:o.role,targetId:o.targetId,scopeId:solutionId,question:o.question,title:o.role==='dataPlan'?'데이터 확보 계획':'새롭게 제공하는 가치',source:context.nodes.find(n=>n.id===o.targetId).content,contextIds:o.contextIds,reason:'',recommended:true,score:o.score})),trace:results.map(r=>r.trace)};
 }

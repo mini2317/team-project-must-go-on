@@ -73,13 +73,13 @@ export function renderSolutionTable(graph,{esc,t=s=>s}){
   };
   return `<div class="solution-table">
     <dl class="solution-table-overview">${sections.map(([key,label])=>`<dt>${esc(t(label))}</dt><dd>${list(common.get(key))}</dd>`).join('')}</dl>
-    <p class="solution-table-empty">${esc(t('해결법에 연결되지 않았거나 여러 해결법에 연결된 판단은 미분류에 모아요.'))}</p>
-    <div class="solution-table-scroll"><table><caption>${esc(t('해결법별 판단'))}</caption>
+    <p class="solution-table-empty">${esc(t('해결법에 연결되지 않았거나 여러 해결법에 연결된 결정은 미분류에 모아요.'))}</p>
+    <div class="solution-table-scroll"><table><caption>${esc(t('해결법별 결정'))}</caption>
     <thead><tr><th scope="col">${esc(t('항목'))}</th>${columns.map(({solution})=>`<th scope="col">${solution?`${item(solution)}${alternatives.has(solution.id)?` <small>${esc(t('대안 묶음'))} ${alternatives.get(solution.id)}</small>`:''}`:esc(t('미분류'))}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(([key,label])=>`<tr><th scope="row">${key==='result'?'↳ ':''}${esc(t(label))}</th>${columns.map(col=>{
       if(key!=='result')return `<td>${list(col.cells.get(key))}</td>`;
       const {methods,resultRows,loose}=verification(col);
       return `<td>${methods.length?`<dl>${methods.map((m,i)=>`<dt>${esc(text(m))}</dt><dd>${list(resultRows[i])}</dd>`).join('')}</dl>`:loose.length?'':empty()}${loose.length?list(loose):''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>
-    ${other.length?`<details><summary>${esc(t('다른 판단'))}</summary><ul>${other.map(n=>`<li><strong>${esc(t(n.label||role(n)))}</strong> ${item(n)}</li>`).join('')}</ul></details>`:''}</div>`;
+    ${other.length?`<details><summary>${esc(t('다른 결정'))}</summary><ul>${other.map(n=>`<li><strong>${esc(t(n.label||role(n)))}</strong> ${item(n)}</li>`).join('')}</ul></details>`:''}</div>`;
 }

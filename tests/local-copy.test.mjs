@@ -85,7 +85,7 @@ test('a chat in the repository is told where the copy is, and which files change
     yield '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_context"}}\n';})();
   await serveMcp('claude',{origin,dir:state,fetcher,env:{},input:Readable.from(input),output:{write:t=>{out+=t;}},log:()=>{},cwd:repo});
   for(const l of out.trim().split('\n'))lines[JSON.parse(l).id]=JSON.parse(l).result;
-  assert.match(lines[1].instructions,/^팀 결정\n\n로컬 사본: 이 저장소의 .*\.tmgo\/context에 판단 맵과 LLM Wiki의 사본이 있다/);
+  assert.match(lines[1].instructions,/^팀 결정\n\n로컬 사본: 이 저장소의 .*\.tmgo\/context에 결정 맵과 LLM Wiki의 사본이 있다/);
   assert.equal(lines[2].content.length,2,'the copy changed during the first call: it says so');
   assert.match(lines[2].content[1].text,/로컬 사본\(.*\)이 바뀌었어요: index\.md, decisions\/y\.md, decisions\/x\.md/);
   assert.equal(lines[3].content.length,1,'told once');
