@@ -4035,3 +4035,12 @@ tr.decision-placement-slot td{padding:0;height:0;border-top:3px solid #5367df}
 .history-source-mark.is-flash{outline:2px solid #f59f00}
 .source-library header .raw-record-link{width:30px;height:30px;padding:0;margin-left:4px}
 .document-outline-rename{width:160px;min-height:37px;padding:4px 10px;border:2px solid #5367df;border-radius:8px;font:inherit;font-size:14px;font-weight:600;color:#1f2a40;background:#fff;outline:none}
+/* 구현 트리 선 (2026-11-29, user: "트리 그리는게 좀 이상한 거 같아 삐죽 튀어나오잖아 그리고 선들이 너무 얇고 색이 옅어서"): each child
+   draws its own elbow and, unless it is the last, the line down to the next sibling, so nothing runs past the last child and a
+   node outside a branch has no stray stub. 2px in a darker grey. */
+.impl-branches,.impl-works{border-left:0;margin-left:12px;padding-left:24px}
+.impl-node::before{left:-24px;top:0;width:16px;height:23px;border:0;border-left:2px solid #a9b4c4;border-bottom:2px solid #a9b4c4;border-bottom-left-radius:6px}
+.impl-branches>.impl-node:not(:last-child)::after{content:"";position:absolute;left:-24px;top:0;bottom:0;border-left:2px solid #a9b4c4}
+.impl-tree>.impl-node::before,.impl-tree>li>.impl-node::before{display:none}
+.impl-tree .document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding:2px 4px}
+@media(max-width:640px){.impl-branches,.impl-works{margin-left:6px;padding-left:16px}.impl-node::before,.impl-branches>.impl-node:not(:last-child)::after{left:-16px}.impl-node::before{width:10px}}
