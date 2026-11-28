@@ -1325,7 +1325,7 @@ test('project members review shared validity judgments with revisions and MCP re
  assert.match(await rpc('get_context'),/버리거나 대안으로 둔 것[^]*점심 주문을 기다리는 시간이 길다/);
  ({map}=await call(member,'map.judgment',{...input,expectedRevision:map.revision,status:'confirmed'}));
  assert.equal(map.judgments[first.nodeId].status,'confirmed');
- assert.doesNotMatch(await rpc('get_context'),/검토할 판단|버리거나 대안으로 둔 것/);
+ assert.doesNotMatch(await rpc('get_context'),/검토할 결정|버리거나 대안으로 둔 것/);
 });
 
 test('members directly add judgments, edit titled table materials and link them with revision and access checks',async()=>{

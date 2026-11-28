@@ -1674,7 +1674,8 @@ textarea.slide-direct-title{display:block;width:100%;resize:none;overflow:hidden
 
 .route-next{background:#fff;border:1px solid #e0e5ee;border-radius:12px;padding:22px 24px}.route-next>span{display:block;font-size:12px;color:#68758b;margin-bottom:12px}.route-next-title{display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;text-align:left;color:#33415b}.route-next-title>.icon{width:26px;height:26px;flex:none;color:#68758b}.route-next h3{font-size:21px;line-height:1.5;margin:0}.route-next p{font-size:14px;color:#68758b;line-height:1.8;margin:12px 0 0}.route-next .route-next-source{font-size:15px;color:#43516b;overflow-wrap:anywhere;white-space:pre-wrap}.route-next>.primary{display:inline-flex;align-items:center;gap:12px;font-size:15px;padding:12px 20px;min-height:46px;margin-top:20px}.route-next-source{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.route-dialog .goal-deliverables>header{padding-right:25px;align-items:flex-start;flex-direction:column}.route-dialog .goal-entry{grid-template-columns:minmax(0,1fr) auto}.route-dialog .goal-entry>label:first-child{grid-column:1/-1}.route-dialog .goal-entry>label:nth-child(2){max-width:200px}
 @media(max-width:700px){.route-milestone{grid-template-columns:52px minmax(0,1fr) 30px;gap:10px}.route-next{margin-left:-62px;margin-right:-40px;padding:20px 18px}.route-next h3{font-size:19px}.route-next>.primary{width:100%;justify-content:center;font-size:15px}.route-next p{font-size:14px}.route-team .route-steps{margin-left:62px}}
-@media(min-width:701px) and (max-height:800px){.workspace-project .workspace-sidebar nav a{padding:7px 3px}.workspace-project .workspace-sidebar .nav-primary,.workspace-project .workspace-sidebar .nav-secondary{gap:4px}.workspace-project .workspace-sidebar nav{gap:12px}}
+@media(min-width:701px) and (max-height:880px){.workspace-project .workspace-sidebar nav a{padding:7px 3px}.workspace-project .workspace-sidebar .nav-primary,.workspace-project .workspace-sidebar .nav-secondary{gap:4px}.workspace-project .workspace-sidebar nav{gap:12px}}
+@media(min-width:701px) and (max-height:760px){.workspace-project .workspace-brand{padding-bottom:10px}.workspace-project .workspace-sidebar{padding-top:16px}.workspace-project .workspace-sidebar nav a{padding:4px 3px}.workspace-project .workspace-sidebar .nav-primary,.workspace-project .workspace-sidebar .nav-secondary{gap:2px}.workspace-project .workspace-sidebar nav{gap:8px}}
 /* The board shows each linked deadline once; its date opens the existing calendar editor. */
 .schedule-page.is-integrated{max-width:1100px;margin:0 auto}.schedule-page.is-integrated>.data-page-heading{justify-content:flex-end}.schedule-columns.conditions-only{grid-template-columns:minmax(0,1fr)}button.route-when{display:block;align-self:start;width:100%;border:0;background:none;padding:4px 0 0;color:#68758b;cursor:pointer;border-radius:6px}button.route-when:hover strong{text-decoration:underline}button.route-when:focus-visible{outline:2px solid #5962bd;outline-offset:4px}
 /* A purpose is a result in the team's words; dates stay in their own small section. */
@@ -3895,21 +3896,7 @@ dialog.judgment-source-dialog::backdrop{background:#1f2a4066}
 .source-library .library-layout{gap:0}
 .source-library .source-list{display:grid;gap:8px}
 /* 좌측 탭: 스크롤바 없이 높이에 맞춘다 (2026-11-28, user: "좌측 탭 스크롤 안 생기게") */
-.workspace-project .workspace-sidebar nav{scrollbar-width:none}
-.workspace-project .workspace-sidebar nav::-webkit-scrollbar{display:none}
-@media(min-width:701px) and (max-height:980px){
- .workspace-project .workspace-brand{padding-bottom:14px}
- .workspace-project .brand-symbol{width:34px;height:34px}
- .workspace-project .workspace-sidebar nav{gap:8px}
- .workspace-project .workspace-sidebar .nav-primary,.workspace-project .workspace-sidebar .nav-secondary{gap:2px}
- .workspace-project .workspace-sidebar .nav-secondary{padding-top:8px}
- .workspace-project .workspace-sidebar nav a{padding:5px 3px;gap:2px;font-size:12px}
- .workspace-project .workspace-sidebar nav a .icon{width:20px;height:20px}
-}
-@media(min-width:701px) and (max-height:720px){
- .workspace-project .workspace-sidebar nav a{padding:3px 2px;font-size:11px}
- .workspace-project .workspace-sidebar nav a .icon{width:18px;height:18px}
-}
+
 .document-outline-tab{display:inline-flex;align-items:center;border-radius:8px}
 .document-outline-tab>button:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
 .project-home .document-outline-close{display:grid;place-items:center;width:26px;height:26px;min-height:26px;margin-left:-4px;padding:0;border:0;border-radius:6px;background:transparent;color:#7a8596}

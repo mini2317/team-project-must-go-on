@@ -12,7 +12,7 @@ export function discussionSources(graph,{notes='',notesRevision=0,board={},mapRe
  for(const [i,p] of notes.split(/\n[ \t]*\n/).entries())add('notes:'+i,'notes','회의 문서',p,notesRevision);
  for(const c of board?.conditions||[])add('condition:'+c.id,'condition','조건',c.text,board.revision||0);
  const materials=new Set();for(const n of graph.nodes.filter(n=>!n.temporary&&!n.removed)){
-  add('node:'+n.id,'node',n.label||'관련된 판단',n.content,mapRevision);
+  add('node:'+n.id,'node',n.label||'관련된 결정',n.content,mapRevision);
   const worked=workbenchMarkdown(n.workbench);if(worked.length)add('workbench:'+n.id,'workbench','함께 비교한 내용',worked.join('\n'),mapRevision);
   for(const e of n.evidence||[])if(!materials.has(e.id)){materials.add(e.id);add('material:'+e.id,'material','관련 자료',evidenceContent(e.material||{}),mapRevision);}
  }
@@ -41,10 +41,10 @@ export function discussionGraph(meeting,graph){
  return model;
 }
 export function discussionMarkdown(m,t=x=>x){
- const kind={add:'새 판단',update:'기존 판단 수정',question:'다음에 확인할 질문'};
+ const kind={add:'새 결정',update:'기존 결정 수정',question:'다음에 확인할 질문'};
  const state={excluded:'제외',pending:'검토 필요'};
  return ['# '+m.question,'',...Object.values(m.results||{}).flatMap(r=>{
   const target=m.resultGraph?.nodes.find(n=>n.id===r.targetId);
-  return ['## '+(state[r.status]?t(state[r.status])+' / ':'')+t(kind[r.kind])+(r.kind==='add'?' / '+t(NODE_TYPES.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 판단')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
+  return ['## '+(state[r.status]?t(state[r.status])+' / ':'')+t(kind[r.kind])+(r.kind==='add'?' / '+t(NODE_TYPES.nodes[r.role]?.label||r.role):''),'',r.text,...(target?['',t('관련된 결정')+': '+target.content]:[]),...reasonMarkdown(r.reason,t).flatMap(s=>['',s]),...(r.quote?['',t('출처')+': '+r.quote]:[]),''];
  }),...(m.document?.trim()?['## '+t('회의 문서'),'',m.document]:[])].join('\n');
 }

@@ -55,8 +55,8 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  function previewList(){
   const model=discussionGraph(m,g),ORDER=['audience','problem','difference','effect','feasibility','verification','result','solution','feature','screen','data','mechanism','technology','rule','issue'];
   const kept=model.nodes.filter(n=>!n.temporary&&!n.removed&&!n.rejectedPreview&&n.content?.trim()&&!['rejected','alternative'].includes(n.decision?.status));
-  const mark=n=>n.added||(n.kind==='memo'&&n.outcome)?'new':n.outcome&&n.context===false?'changed':'';
-  const groups=[...ORDER.map(r=>[r,kept.filter(n=>n.kind!=='memo'&&n.role===r)]),['question',kept.filter(n=>n.kind==='memo'&&n.outcome)]].filter(([,rows])=>rows.length);
+  const mark=n=>n.context===true?'':n.context===false?'changed':'new';
+  const groups=[...ORDER.map(r=>[r,kept.filter(n=>n.kind!=='memo'&&n.role===r)]),['question',kept.filter(n=>n.kind==='memo'&&n.context!==true)]].filter(([,rows])=>rows.length);
   const chipFor=r=>`<span class="neighbor-symbol idea-kind ${r==='question'?'is-question':`role-${r}`}" aria-hidden="true">${icon(r==='question'?'question':NODE_TYPES.nodes[r]?.icon||'problem')}</span>`;
   const row=n=>{const k=mark(n);return `<tr class="${k?`is-${k}`:''}"><td><div class="idea-judgment-text"><article class="markdown-body">${renderMarkdown(n.content)}</article></div></td><td class="idea-state-cell">${k?`<span class="result-mark is-${k}">${esc(t(k==='new'?'새로':'바뀜'))}</span>`:''}</td></tr>`;};
   return `<div class="collaboration-preview idea-validity"><div class="idea-table-wrap idea-panel"><table aria-label="${esc(t('아이디어 맵'))}"><colgroup><col><col class="idea-col-state"></colgroup>${groups.map(([r,rows])=>`<tbody><tr class="idea-group"><th colspan="2" scope="rowgroup"><span class="idea-group-name">${chipFor(r)}<span>${esc(t(r==='question'?'다음에 확인할 질문':NODE_TYPES.nodes[r]?.label||r))}</span></span></th></tr>${rows.map(row).join('')}</tbody>`).join('')}</table></div></div>`;
