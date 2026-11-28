@@ -50,7 +50,14 @@ export async function handleNodify(request,db,deps){
   if(input.action==='nodify.wake'){await deps.wake();return {ok:true};}
   // 함께 논의하기 결과 정리 (discussion-pipeline.mjs): the verified steps over the meeting document, written as the meeting's
   // results with the system's first state. Here rather than in workspace for the longer time the steps take.
-  if(input.action==='nodify.discussion')return discussionAction('discussions.suggest',raw||{},{db,uid,suggest:task=>pipelineSuggestions(task.text,task.project,deps),verdicts:deps.verdicts});
+  if(input.action==='nodify.discussion'){
+    // The page names a run (runId) and reads its stage with nodify.get while the steps work; the run keeps no meeting text.
+    const {runId,...rest}=raw||{};if(runId!==undefined&&(typeof runId!=='string'||!/^[a-f\d]{24}$/.test(runId)))fail('invalid-argument','기록을 확인해 주세요.');
+    const ref=runId?runs.doc(runId):null;if(ref){try{await ref.create({by:uid,at:Date.now(),kind:'discussion',engine:'discussion',title:'',text:'',status:'running',stage:'find'});}catch{fail('already-exists','같은 기록이 이미 있어요. 다시 해 주세요.');}}
+    const stage=s=>ref?.update({stage:s}).catch(()=>{});
+    try{const out=await discussionAction('discussions.suggest',rest,{db,uid,suggest:task=>pipelineSuggestions(task.text,task.project,deps,stage),verdicts:deps.verdicts});await ref?.update({status:'done',stage:'done'}).catch(()=>{});return out;}
+    catch(error){await ref?.update({status:'failed'}).catch(()=>{});throw error;}
+  }
   if(input.action!=='nodify.run')fail('invalid-argument','지원하지 않는 요청입니다.');
   const engineName=input.engine;
   const original=typeof input.text==='string'?input.text.replace(/\r\n?/g,'\n').trim():'';

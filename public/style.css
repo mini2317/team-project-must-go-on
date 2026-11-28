@@ -4044,3 +4044,21 @@ tr.decision-placement-slot td{padding:0;height:0;border-top:3px solid #5367df}
 .impl-tree>.impl-node::before,.impl-tree>li>.impl-node::before{display:none}
 .impl-tree .document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding:2px 4px}
 @media(max-width:640px){.impl-branches,.impl-works{margin-left:6px;padding-left:16px}.impl-node::before,.impl-branches>.impl-node:not(:last-child)::after{left:-16px}.impl-node::before{width:10px}}
+button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){background:#33405c;color:#fff}
+/* 진행 체크리스트 (2026-11-29) */
+.progress-checklist{display:grid;gap:10px;margin:8px 0 16px;padding:16px 18px;list-style:none;border:1px solid #dfe4ec;border-radius:10px;background:#fff}
+.progress-checklist li{display:flex;align-items:center;gap:10px;font-size:15px;color:#9aa3b2}
+.progress-checklist li.is-done{color:#1f2a40}.progress-checklist li.is-now{color:#1f2a40;font-weight:700}
+.progress-mark{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:2px solid #c3c9d3;flex:none}
+.progress-mark .icon{width:12px;height:12px;stroke-width:3}
+.is-done .progress-mark{background:#2f8a4c;border-color:#2f8a4c;color:#fff}
+.is-now .progress-mark{border-color:#5367df;border-top-color:transparent;animation:progress-spin .9s linear infinite}
+@keyframes progress-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.is-now .progress-mark{animation:none;border-top-color:#5367df}}
+.decision-progress{display:grid;gap:8px}
+/* 이유 접기 */
+.decision-reason-fold{border-top:1px solid #e3e7ef;padding-top:8px}
+.decision-reason-fold>summary{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#526078;cursor:pointer;list-style:none}
+.decision-reason-fold>summary::-webkit-details-marker{display:none}
+.decision-reason-fold>summary small{font-weight:400;color:#9aa3b2}
+.decision-reason-fold[open]>summary{margin-bottom:6px}
