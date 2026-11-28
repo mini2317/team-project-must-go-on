@@ -60,6 +60,7 @@ test('MCP requires a real answer, reflects confirmed judgments immediately, and 
  await send('submit_work',input);assert.equal([...db.data.keys()].filter(k=>k.includes('/workRecords/')).length,1);
  assert.equal((await send('submit_work',{...input,confirmation:'다른 답'})).isError,true);assert.ok(synced.length);
  const read=await workAction('mcp.tokens',{projectId:PID,op:'create',label:'읽기',write:false},{db,uid:'member'});assert.match(read.token,/^tmgo_/);
+ await assert.rejects(workAction('mcp.tokens',{projectId:PID,op:'revoke',id:read.id},{db,uid:'owner'}),/다른 팀원의 연결/,'not even the owner disconnects a teammate');
  await workAction('mcp.tokens',{projectId:PID,op:'revoke',id:read.id},{db,uid:'member'});assert.ok(!db.data.has(`tmgo_mcp_tokens/${hash(read.token)}`));
 });
 

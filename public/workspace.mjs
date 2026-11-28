@@ -674,14 +674,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderTeamAiConnections(w){
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
     // Every teammate's connections, so the team sees who connected which AI and when it was last used (2026-11-20).
-    // Disconnect is offered on one's own rows, and on every row for the project owner (as the server allows).
     const tokens=w.tokens||[],me=state.user?.uid,team=w.team||tokens.map(k=>({...k,uid:me})),idle=k=>!lastUse(k)||Date.now()-lastUse(k)>7*86400000;
-    const teamRow=k=>`<li class="${idle(k)?'is-idle':''}"><span class="int-tile is-${connectedTool(k.label)||'other'}" aria-hidden="true">${clientIcon(connectedTool(k.label)||'other')}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(k.label)}</span></strong><small>${k.runner?runnerState(k):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(k.write?'작업 올리기 허용':'읽기만')}, ${lastUse(k)?t('마지막 사용 {when}',{when:ago(lastUse(k))}):t('아직 쓰지 않음')}</small></div>${k.uid===me||project.ownerId===me&&!k.follow?disconnectAiButton(k):''}</li>`;
-    const tokenList=team.length?`<details class="ai-team-connections"><summary>${t('팀원 연결')} <span>${team.length}</span></summary><ul class="int-tokens">${team.map(teamRow).join('')}</ul></details>`:'';
+    // 사람과 도구마다 한 줄 (2026-11-28, user: "연결이 이렇게 중복으로 많은 건 이상한 일 아니야?"): every approval is its own grant, so one
+    // person's Claude Code shows up as the chat, the runner and older plugin approvals. They are one row here, with the newest use
+    // and the runner's state if one of them is a runner. Only one's own rows can be disconnected (2026-11-28, user: "다른 사람
+    // 연결을 끊는 건 못 하게 막아"); the server checks the same.
+    const groups=[...team.reduce((m,k)=>{const key=k.uid+'|'+(connectedTool(k.label)||'other');(m.get(key)||m.set(key,[]).get(key)).push(k);return m;},new Map()).values()];
+    const teamRow=list=>{const k=[...list].sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],tool=connectedTool(k.label)||'other',use=Math.max(...list.map(x=>lastUse(x)||0))||null,mine=k.uid===me,ids=list.map(x=>x.id);
+      return `<li class="${!use||Date.now()-use>7*86400000?'is-idle':''}"><span class="int-tile is-${tool}" aria-hidden="true">${clientIcon(tool)}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(t(aiClients[tool]||k.label))}</span></strong><small>${runner?runnerState(runner):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(list.some(x=>x.write)?'작업 올리기 허용':'읽기만')}, ${use?t('마지막 사용 {when}',{when:ago(use)}):t('아직 쓰지 않음')}${list.length>1?`, ${t('승인 {n}개',{n:list.length})}`:''}</small></div>${mine&&ids.length?`<button type="button" class="icon-button ai-disconnect" aria-label="${t('연결 해제')}" title="${t('연결 해제')}" data-workspace-action="mcp-token-revoke" data-id="${esc(ids.join(','))}" data-label="${esc(t(aiClients[tool]||k.label))}">${icon('close')}</button>`:''}</li>`;};
+    const tokenList=groups.length?`<details class="ai-team-connections" open><summary>${t('팀원 연결')} <span>${groups.length}</span></summary><ul class="int-tokens">${groups.map(teamRow).join('')}</ul></details>`:'';
     return `<div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
         <div class="ai-mine-actions">${aiSwitch('ai-access',project.id,w.aiAllowed!==false,t('내 AI 접근'))}</div></div>
-      <section class="ai-personal-setup" aria-labelledby="project-ai-connect-title"><h3 id="project-ai-connect-title" tabindex="-1">${t('내 AI 연결하기')}</h3>${renderAiConnection()}</section>
-      ${tokenList||`<p class="ai-empty">${t('아직 이 프로젝트에 연결된 AI가 없어요.')}</p>`}<p class="workspace-status" data-workspace-status role="status" hidden></p>`;
+      ${tokenList||`<p class="ai-empty">${t('아직 이 프로젝트에 연결된 AI가 없어요.')}</p>`}
+      <section class="ai-personal-setup" aria-labelledby="project-ai-connect-title"><h3 id="project-ai-connect-title" tabindex="-1">${t('내 AI 연결하기')}</h3>${renderAiConnection()}</section><p class="workspace-status" data-workspace-status role="status" hidden></p>`;
   }
   function renderAiConnection(panelOnly=false,token){
     const fresh=aiTokenValue(token),SETUP=MCP_URL.replace(/\/mcp$/,'');
@@ -767,7 +772,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
         ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
-        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('아래 팀원 연결 목록의 내 연결에 ‘내 AI 연결 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 · 켜짐')}`)}
+        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('위 팀원 연결 목록의 내 연결에 ‘내 AI 연결 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 · 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
         ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어요. 다른 프로젝트로 일하려면 팀플에서 그 프로젝트를 먼저 여세요.',{tool:esc(tool)})}</p>`)}
       </ol>
@@ -2113,7 +2118,7 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       return;
     }
     if(action==='mcp-deny'){try{const result=await call('mcp.approve',{requestId:mcpRequest,deny:true});location.assign(result.redirect);}catch(error){message(errorText(error));}return;}
-    if(action==='mcp-token-revoke'){if(busy||!await confirmAiDisconnect(button)||busy||!button.isConnected)return;busy=true;try{await call('mcp.tokens',{projectId:project.id,op:'revoke',id:button.dataset.id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();if(state.user)void paintAiMine();return;}
+    if(action==='mcp-token-revoke'){if(busy||!await confirmAiDisconnect(button)||busy||!button.isConnected)return;busy=true;try{for(const id of button.dataset.id.split(',').filter(Boolean))await call('mcp.tokens',{projectId:project.id,op:'revoke',id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();if(state.user)void paintAiMine();return;}
     if(action==='topic-decide'){const c=lobbyTopics().find(x=>'topic:'+x.id===button.dataset.id),decision=app.querySelector('[data-topic-decision]')?.value.trim(),reason=app.querySelector('[data-topic-reason]')?.value.trim();
       if(!c||!meetingNotes)return;if(!decision){message(t('정한 것을 적어 주세요.'));return;}
       // The decision goes on the map at once as a node of the topic's kind (map.decide); topics that are not map kinds
