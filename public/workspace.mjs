@@ -410,7 +410,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const upkeepHead=n=>`${t('정비')} <span>${n}</span>${upkeepPerson()?`<small class="upkeep-person">${t('이번 주 {name}',{name:esc(upkeepPerson())})}</small>`:''}`;
   const upkeepNote=c=>`<div class="upkeep-card"><p><strong>${t(UPKEEP[c.kind][0])}</strong>${esc(t(UPKEEP[c.kind][1],{days:c.days||0}))}</p>${c.question?`<p class="upkeep-question">${esc(c.question)}</p>`:''}<div class="upkeep-actions">${c.kind==='proposal'?`<button type="button" class="text" data-workspace-action="project-tab" data-tab="ai">${t('AI 작업 열기')}</button>`:''}<button type="button" class="text" data-workspace-action="upkeep-keep" data-id="${esc(c.key)}">${t('그대로 두기')}</button></div></div>`;
   // 원자료 for 자료실: each finished meeting's document and each AI work record, as they were put in.
-  const rawSources=()=>[...(opening?.history||[]).map(m=>({id:`raw:meeting:${m.id}`,raw:'meeting',title:t('회의록 · {title}',{title:nodeTitle(m.question||'')||t('회의')}),
+  const rawSources=()=>[...(opening?.history||[]).map(m=>({id:`raw:meeting:${m.id}`,raw:'meeting',title:nodeTitle(m.question||'')||t('회의'),
     text:meetingMarkdown(m,opening.history,{members,t,dateLabel,timeLabel}),at:m.completedAt})),
     ...(opening?.work?.records||[]).map(r=>({id:`raw:work:${r.id}`,raw:'work',title:r.summary,text:r.details||'',links:r.artifacts||[],at:r.createdAt}))];
   // 담당자 먼저 (functions/mcp-work.mjs submitWork): the team sees what the assignee passed on; held items wait with the assignee.
@@ -1136,7 +1136,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // What this outline has made: one quiet link on the same row instead of a card above the editor (2026-11-22, user: "너무 너저분").
     const results=Object.values(opening?.decks||{}).filter(d=>(d.outlineId||'')===(outlineId||'')).length;
     if(outlineNaming)return `<form class="document-outline-name" data-workspace-form="outline-name"><label><span>${t('개요 이름')}</span><input name="name" maxlength="100" value="${outlineNaming==='rename'?esc(name):''}" placeholder="${t('예: 중간 발표, 최종 발표')}" required></label><button type="submit" class="primary">${t(outlineNaming==='new'?'개요 만들기':'이름 저장')}</button><button type="button" class="text" data-workspace-action="outline-name-cancel">${t('취소')}</button></form>`;
-    return `<nav class="document-outline-bar" aria-label="${t('개요 목록')}"><div class="document-outline-tabs">${documents.map(([id,doc])=>`<span class="document-outline-tab${id===outlineId?' is-current':''}"><button type="button" aria-pressed="${id===outlineId}" data-workspace-action="outline-select" data-id="${esc(id)}">${icon('document-outline')}${esc(doc.name||t('보고서 1'))}</button>${id&&state.user?`<button type="button" class="document-outline-close" data-workspace-action="outline-remove" data-id="${esc(id)}" aria-label="${esc(t('{name} 지우기',{name:doc.name||''}))}" title="${t('지우기')}">${icon('close')}</button>`:''}</span>`).join('')}<button type="button" class="document-outline-add" data-workspace-action="outline-add" aria-label="${t('보고서 추가')}" title="${t('보고서 추가')}">${icon('plus')}</button></div><button type="button" class="icon-button" aria-label="${t('개요 이름 바꾸기')}" title="${t('개요 이름 바꾸기')}" data-workspace-action="outline-name" data-id="rename">${icon('edit')}</button>${results?`<button type="button" class="text document-outline-results" data-workspace-action="project-tab" data-tab="results">${t('결과물 {n}개',{n:results})}${icon('next')}</button>`:''}</nav>`;
+    return `<nav class="document-outline-bar" aria-label="${t('개요 목록')}"><div class="document-outline-tabs">${documents.map(([id,doc])=>`<span class="document-outline-tab${id===outlineId?' is-current':''}"><button type="button" aria-pressed="${id===outlineId}" data-workspace-action="outline-select" data-id="${esc(id)}">${icon('document-outline')}${esc(doc.name||t('보고서 1'))}</button>${id&&state.user?`<button type="button" class="document-outline-close" data-workspace-action="outline-remove" data-id="${esc(id)}" aria-label="${esc(t('{name} 지우기',{name:doc.name||''}))}" title="${t('지우기')}">${icon('close')}</button>`:''}</span>`).join('')}<button type="button" class="document-outline-add" data-workspace-action="outline-add" aria-label="${t('보고서 추가')}" title="${t('보고서 추가')}">${icon('plus')}</button></div>${results?`<button type="button" class="text document-outline-results" data-workspace-action="project-tab" data-tab="results">${t('결과물 {n}개',{n:results})}${icon('next')}</button>`:''}</nav>`;
   }
   function selectOutline(id){
     outlineId=id;outlineNaming=null;
@@ -1178,7 +1178,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(resultsHost){
       if(discussionResults){resultsHost.replaceWith(discussionResults.host);discussionResults.receive(opening.meeting,sharedGraph(opening,project.projectType),opening.map?.revision||0,{notes:opening.meetingNotes?.text||'',notesRevision:opening.meetingNotes?.revision||0,board:opening.board,documents:opening.meetingNotes?.documents,jobs:opening.work?.deckJobs});}
       else discussionResults=mountDiscussionResults(resultsHost,{meeting:opening.meeting,notes:opening.meetingNotes,board:opening.board,initialJobs:opening.work?.deckJobs||[],graph:sharedGraph(opening,project.projectType),mapRevision:opening.map?.revision||0,positions:graphPositions,owner:!!state.user,t,esc,icon,
-        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),requestAi:input=>call('discussions.ai',{projectId:project.id,...input}),cancelAi:id=>call('decks.cancel',{projectId:project.id,request:id}),aiOptions:()=>(myRunner(),delegateOptions(null,{t,esc,icon})),aiInput:chosen,aiReady:()=>{myRunner();const r=chosenReceiver();return !!r&&r.on!==false&&!!r.lastUsedAt;},showSource:source=>meetingNotes?.showSource(source),changed:m=>{opening.meeting=m;},
+        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),requestAi:input=>call('discussions.ai',{projectId:project.id,...input}),cancelAi:id=>call('decks.cancel',{projectId:project.id,request:id}),aiOptions:()=>(myRunner(),delegateOptions(null,{t,esc,icon})),aiInput:chosen,aiReady:()=>{myRunner();const r=chosenReceiver();return !!r&&r.on!==false&&!!r.lastUsedAt;},showSource:source=>meetingNotes?.showSource(source),pickMaterial:target=>pickMaterial(target),loadImages:root=>loadImages(root),changed:m=>{opening.meeting=m;},
         flushNotes:async()=>{await meetingNotes?.flush();if(meetingNotes?.dirty())throw Error(t('회의 문서 저장을 먼저 마쳐 주세요.'));},
         pull:async()=>{const v=await call('projects.get',{projectId:project.id});return {meeting:v.opening.meeting,graph:sharedGraph(v.opening,project.projectType),mapRevision:v.opening.map?.revision||0,notesRevision:v.opening.meetingNotes?.revision||0,notes:v.opening.meetingNotes,board:v.opening.board,jobs:v.opening.work?.deckJobs};},
         attach:async({nodeId,url,text})=>{const r=await call('map.material',{projectId:project.id,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0,nodeId,material:{text,blocks:[{kind:'link',url}]}});if(r?.map)opening.map=r.map;},
@@ -1750,6 +1750,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const ideaRow=id=>[...app.querySelectorAll('[data-judgment-row]')].find(row=>row.dataset.judgmentRow===id);
   const focusIdeaRow=id=>(ideaRow(id)?.querySelector('[data-workspace-action="node-locate"]')||app.querySelector('[data-validity-kind]'))?.focus({preventScroll:true});
   app.addEventListener('keydown',tabKey);
+  // 보고서 이름 바꾸기 (2026-11-28, user: "원래 있던 탭 디자인에서 사용자가 더블클릭같은 거 하면 수정할 수 있게"): double-click a tab's
+  // name to edit it in place; Enter or leaving saves, Esc cancels.
+  app.addEventListener('dblclick',event=>{
+    const tab=event.target.closest?.('.document-outline-tab [data-workspace-action="outline-select"]');if(!tab||!state.user||busy)return;
+    const id=tab.dataset.id||null,doc=outlineDocument(opening.outline,id),old=doc?.name||t('보고서 1');
+    const input=document.createElement('input');input.className='document-outline-rename';input.value=old;input.maxLength=100;input.setAttribute('aria-label',t('보고서 이름'));
+    tab.replaceWith(input);input.focus();input.select();let done=false;
+    const finish=async save=>{if(done)return;done=true;const name=input.value.trim();
+      if(save&&name&&name!==old){busy=true;try{await projectDataController?.flush?.();await saveProjectData('project-data.save',{kind:'outline',...(id?{outlineId:id}:{}),expectedRevision:doc?.revision||0,value:{name,sections:doc?.sections||[]}});}catch(error){message(errorText(error));}finally{busy=false;}}
+      renderProject();};
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void finish(true);}else if(e.key==='Escape'){e.preventDefault();void finish(false);}});
+    input.addEventListener('blur',()=>void finish(true));
+  });
   mountReordering(app,async(key,from,to)=>{
     if(!key.startsWith('map:')||busy||loading)return;
     const nodeId=key.slice(4),node=sharedGraph(opening,project.projectType).nodes.find(n=>n.id===nodeId);if(!node?.material)return;
@@ -1841,6 +1854,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='judgment-add'){showManualJudgment();return;}
     if(action==='judgment-source'){openJudgmentSource(button.dataset.id);return;}
     if(action==='open-material'){materialPick=button.dataset.id;materialSection=null;projectTab='materials';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=materials&source=${encodeURIComponent(materialPick)}`);renderProject();globalThis.scrollTo?.({top:0,left:0});return;}
+    // 원문에서 보기 (기록): opens the meeting document with the decision's sentence marked and brings it into view.
+    if(action==='history-source-quote'){recordView='minutes';recordSelection=null;renderProject();const mark=app.querySelector(`#src-${CSS.escape(button.dataset.id)}`);if(mark){mark.scrollIntoView({behavior:'smooth',block:'center'});mark.classList.add('is-flash');setTimeout(()=>mark.classList.remove('is-flash'),1600);}return;}
     if(action==='history-view'){if(!['graph','minutes','markdown','timeline'].includes(button.dataset.id))return;recordView=button.dataset.id;recordSelection=null;renderProject();return;}
     if(action==='history-notion'){const area=app.querySelector('[data-history-markdown]');if(area)await exportToNotion({kind:'record:'+(recordMeeting||'latest'),markdown:area.value,title:t('회의 기록'),t,esc,icon});return;}
     if(action==='notion-connect'){button.disabled=true;try{await connectNotion();}catch(error){button.disabled=false;message(errorText(error));}return;}
