@@ -249,3 +249,9 @@ test('two people editing different blocks both land; the same block written mean
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:add('a','add','A를 다르게','node:s')},'member'),/먼저 고쳤어요/);
  assert.ok(base<one.revision);
 });
+
+test('an edit made before its parent block was written is refused',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('A를 하자.');const seen=m.revision;
+ m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('a','add','A를 한다','node:s')})).meeting;
+ await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:{id:'q',kind:'question',targetId:m.results.a.nodeId,text:'A를 확인하자',quote:''}},'member'),/먼저 고쳤어요/);
+});
