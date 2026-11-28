@@ -1346,3 +1346,21 @@ test('members directly add judgments, edit titled table materials and link them 
  v=await call(member,'projects.get',{projectId});const attached=await call(member,'sources.attach',{projectId,nodeId,sourceId:source.id,sourceRevision:2,expectedRevision:v.opening.map.revision});
  assert(attached.resources.find(s=>s.id===source.id).uses.some(u=>u.nodeId===nodeId));
 });
+
+test('meeting documents are member-only, merge separate edits, protect removal and keep source snapshots',async()=>{
+ const owner=await savedUser('docowner'),member=await savedUser('docmember'),outsider=await savedUser('docoutsider');
+ const projectId=(await call(owner,'projects.create',{name:'문서별 회의',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId})).code});
+ const m=(await call(owner,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'함께 문서를 고칩니다',method:'explore'})).meeting;
+ const add={projectId,meetingId:m.id,op:'add',documentId:'second',title:'두 번째 문서',text:'두 번째 원문',source:'file'};
+ await rejects(call(outsider,'meetings.document',add),'PERMISSION_DENIED');await rejects(call(null,'meetings.document',add),'UNAUTHENTICATED');
+ await call(owner,'meetings.document',add);
+ await Promise.all([call(owner,'meetings.document',{projectId,meetingId:m.id,op:'edit',documentId:'main',documentRevision:0,base:'',text:'첫 번째 원문'}),call(member,'meetings.document',{projectId,meetingId:m.id,op:'edit',documentId:'second',documentRevision:1,base:'두 번째 원문',text:'두 번째 원문 수정'})]);
+ let n=(await call(owner,'projects.get',{projectId})).opening.meetingNotes;assert.equal(n.documents[0].text,'첫 번째 원문');assert.equal(n.documents[1].text,'두 번째 원문 수정');
+ await rejects(call(owner,'meetings.document',{projectId,meetingId:m.id,op:'remove',documentId:'second',documentRevision:1}),'FAILED_PRECONDITION');
+ await call(member,'meetings.document',{projectId,meetingId:m.id,op:'remove',documentId:'second',documentRevision:2});
+ n=(await call(owner,'projects.get',{projectId})).opening.meetingNotes;assert.equal(n.documents.length,1);assert.equal(n.removedDocuments[0].text,'두 번째 원문 수정');
+ await rejects(call(owner,'meetings.notes',{projectId,meetingId:m.id,expectedRevision:n.revision,base:n.text,text:'이전 클라이언트의 덮어쓰기'}),'FAILED_PRECONDITION');
+ await rejects(call(outsider,'discussions.ai',{projectId,meetingId:m.id}),'PERMISSION_DENIED');await rejects(call(owner,'discussions.ai',{projectId,meetingId:m.id}),'FAILED_PRECONDITION');
+ const done=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:n.revision});assert.equal(done.meeting.documents[0].text,'첫 번째 원문');assert.equal(done.meeting.removedDocuments[0].text,'두 번째 원문 수정');
+});

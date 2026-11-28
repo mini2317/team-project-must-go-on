@@ -60,3 +60,20 @@ export async function exportToNotion({kind,markdown,title,t,esc,icon}){
   try{const url=await sendToNotion({markdown,title,key:`${context.projectId}:${kind}`.replace(/[^\w:.-]/g,'-').slice(0,200),t,esc,icon});if(url!==null)notice({t,icon,title:'노션으로 보냈어요',text:esc(t('노션 페이지를 만들었어요.')),url});}
   catch(err){notice({t,icon,title:'노션으로 보내지 못했어요',text:esc(err.message)});}
 }
+
+// Keep the shared meeting open while OAuth runs in a separate window.
+export async function importNotionPage(options){
+ const state=await notionStatus(true);if(!state.configured)throw Error(options.t('노션 연결이 아직 준비되지 않았어요.'));
+ if(state.connected)return pickNotionPage(options);
+ const d=dialogShell({...options,title:'노션에서 가져오기'}),body=d.querySelector('[data-notion-body]');
+ return new Promise((resolve,reject)=>{body.innerHTML=`<p>${options.t('노션을 연결하면 페이지를 새 문서 탭으로 가져올 수 있어요.')}</p><button type="button" class="primary" data-import-connect>${options.t('노션 연결')}</button><p role="alert"></p>`;
+  const close=()=>{d.close();d.remove();resolve(null);};d.addEventListener('cancel',e=>{e.preventDefault();close();});d.querySelector('[data-notion-close]').onclick=close;
+  body.querySelector('[data-import-connect]').onclick=async()=>{const popup=window.open('about:blank','tmgo-notion-import','width=620,height=760');if(!popup){body.querySelector('[role=alert]').textContent=options.t('노션 연결 창을 열 수 있도록 팝업을 허용해 주세요.');return;}
+   let timer;const clean=()=>{window.removeEventListener('message',receive);clearInterval(timer);};
+   const receive=async e=>{if(e.origin!==location.origin||e.source!==popup||!['tmgo-notion-connected','tmgo-notion-cancelled'].includes(e.data?.type))return;clean();if(e.data.type==='tmgo-notion-cancelled'){body.querySelector('[role=alert]').textContent=options.t('노션 연결을 마치지 않았어요. 다시 연결할 수 있어요.');return;}status=null;d.close();d.remove();try{resolve(await pickNotionPage(options));}catch(err){reject(err);}};window.addEventListener('message',receive);
+   timer=setInterval(()=>{if(popup.closed){clean();body.querySelector('[role=alert]').textContent=options.t('연결 창을 닫았어요. 다시 연결할 수 있어요.');}},500);
+   d.addEventListener('close',()=>{clean();if(!popup.closed)popup.close();},{once:true});
+   try{const {url}=await call('notion.start');popup.location.assign(url);}catch(err){clean();popup.close();body.querySelector('[role=alert]').textContent=err.message;}
+  };
+ });
+}

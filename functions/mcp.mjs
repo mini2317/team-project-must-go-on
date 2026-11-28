@@ -83,7 +83,7 @@ async function markUsed(db,tok,tokenRef,h,runnerVersion=''){
   await db.runTransaction(async tx=>{
     const own=(await tx.get(pref)).data()||{},project=ref&&(await tx.get(ref)).data(),entry=tok.follow&&own.mcpTokens?.[tok.grant];
     if(!aiAllowed(own,tok.projectId)||tok.follow&&!entry||ref&&(!project||project.deletedAt||!project.memberIds?.includes(tok.uid)))return;
-    tx.update(tokenRef,tok.chat?{chatUsedAt:now,chatProject:tok.projectId||null}:{usedAt:now,...(tok.follow?{usedProject:tok.projectId||null}:{})});
+    tx.update(tokenRef,tok.chat?{chatUsedAt:now,chatProject:tok.projectId||null}:{usedAt:now,...(runnerVersion?{runnerVersion}:{}),...(tok.follow?{usedProject:tok.projectId||null}:{})});
     if(entry){
       // The runner's version (x-tmgo-runner-version), so the service can tell when it is too old for what is asked of it.
       const version=!tok.chat&&runnerVersion?{runnerVersion}:{};

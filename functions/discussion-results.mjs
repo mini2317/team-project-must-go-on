@@ -5,6 +5,7 @@ import {evidenceContent} from './evidence-types.mjs';
 export const DISCUSSION_SCHEMA=DISCUSSION_CATALOG.collaboration.schema;
 export const DISCUSSION_METHODS=DISCUSSION_CATALOG.collaboration.methods;
 export const OUTCOME_ROLES=AGENDA_ITEMS.filter(x=>x.id!=='evidence'&&NODE_TYPES.nodes[x.id]).map(x=>({id:x.id,label:NODE_TYPES.nodes[x.id]?.label||x.label}));
+export const CURRENT_OUTCOME_ROLES=OUTCOME_ROLES.filter(r=>r.id!=='goal'&&!AGENDA_ITEMS.find(x=>x.id===r.id)?.retired);
 export const isDiscussion=m=>m?.schema===DISCUSSION_SCHEMA;
 // Only published project context and the current shared document are selectable; choosing a source never proves it true.
 export function discussionSources(graph,{notes='',notesRevision=0,board={},mapRevision=0}={}){

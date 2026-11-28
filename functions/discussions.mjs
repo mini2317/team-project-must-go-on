@@ -1,3 +1,4 @@
+import {documentSources,meetingDocuments} from './meeting-documents.mjs';
 import {randomBytes} from 'node:crypto';
 import {DISCUSSION_SCHEMA,DISCUSSION_METHODS,OUTCOME_ROLES,isDiscussion,resultConnection,discussionGraph,discussionSources} from './discussion-results.mjs';
 import {error,object,projectId,joined,projectGraph,mapState,meetingSize,hash,logged} from './workspace-common.mjs';
@@ -73,24 +74,8 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   return db.runTransaction(async tx=>{
    const cur=(await tx.get(ref)).data();joined(cur,uid);const old=cur.openingMeeting,now=Date.now(),g=projectGraph(cur);
    if(old?.id!==m.id||old.phase!=='active'||(cur.meetingNotes?.revision||0)!==revision||old.extracted?.notesRevision===revision)return {meeting:old};
-   const results={...old.results},seen=new Set([...Object.values(results).map(r=>r.text.trim()),...g.nodes.map(n=>String(n.content||'').trim())]);
-   found.forEach((c,i)=>{
-    if(seen.has(c.text.trim())||Object.keys(results).length>=MAX_RESULTS)return;seen.add(c.text.trim());
-    const v=picked.candidates[i]||{status:'pending',kind:c.kind},kind=v.kind==='update'&&c.targetId?'update':c.kind==='update'&&!c.targetId?'add':v.kind;
-    const id='auto:'+hash(old.id+':'+c.text).slice(0,20);
-    // A 해결법 found in the same document (discussion-pipeline.mjs targetIndex): the node that result becomes, if it was kept.
-    const sibling=Number.isInteger(c.targetIndex)&&found[c.targetIndex]?'auto:'+hash(old.id+':'+found[c.targetIndex].text).slice(0,20):null;
-    const siblingNode=sibling&&results[sibling]?results[sibling].nodeId:null;
-    let r={id,kind,text:c.text,...(Array.isArray(c.links)&&c.links.length?{links:c.links.slice(0,MAX_LINKS).map(url=>({url}))}:{}),role:kind==='add'?c.role:undefined,targetId:c.targetId||siblingNode||null,quote:c.quote,status:v.status,reason:c.reason?{key:null,text:c.reason}:null};
-    if(kind==='add'&&!OUTCOME_ROLES.some(x=>x.id===r.role))return;
-    const scope=discussionGraph({...old,results},g);
-    if(kind==='add'&&r.targetId&&!resultConnection(scope,r.role,r.targetId))r.targetId=null;
-    if(kind==='add'&&!r.targetId&&IMPLEMENTATION_ROLES.includes(r.role))r.targetId=onlySolution(scope,r.role,'draft:outcome')?.id||null;
-    try{results[id]=storedResult(r,{old:{...old,results},graph:g,sources:[],now,uid:'system',existing:null});}catch{}
-   });
-   const judgments={...old.judgments};
-   for(const [id,status] of Object.entries(picked.personal||{}))if(status&&!judgments[id])judgments[id]={status,by:'system',at:now};
-   const meeting={...old,revision:old.revision+1,results,judgments,extracted:{notesRevision:revision,at:now}};
+   if((cur.mapRevision||0)!==(p.mapRevision||0))error('failed-precondition','프로젝트 결정이 바뀌었어요. 다시 정리해 주세요.');
+   const meeting=discussionCandidates(old,g,found,picked,now,uid,revision,cur.meetingNotes);
    const update={openingMeeting:meeting,updatedAt:now};meetingSize(cur,update);tx.update(ref,update);return {meeting};
   });
  }
@@ -119,22 +104,23 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
     meeting.judgments={...old.judgments,[nodeId]:{status,by:uid,at:now}};
    }else if(input.removeId!==undefined){if(!Object.hasOwn(results,input.removeId)||input.result!==undefined)error('invalid-argument','지울 결과를 확인해 주세요.');delete results[input.removeId];}
    else{
-    const r=input.result;object(r,['id','kind','text','role','targetId','quote','reason','status','links']);
+    const r=input.result;object(r,['id','kind','text','role','targetId','quote','reason','status','links','documentId']);
     if(!idOK(r.id)||!['add','update','question'].includes(r.kind)||typeof r.text!=='string'||!r.text.trim()||r.text.length>4000||typeof r.quote!=='string'||r.quote.length>4000||r.status!==undefined&&!Object.hasOwn(JUDGMENT_STATUS,r.status))error('invalid-argument','남길 결과를 확인해 주세요.');
     const text=p.meetingNotes?.meetingId===old.id?p.meetingNotes.text:'';
     if(r.quote&&!text.includes(r.quote))error('failed-precondition','출처 문서가 바뀌었어요. 인용한 내용을 다시 확인해 주세요.');
     if(!results[r.id]&&Object.keys(results).length>=MAX_RESULTS)error('resource-exhausted','결과는 30개까지 담을 수 있어요.');
-    results[r.id]=storedResult(r,{old,graph,sources:discussionSources(graph,{notes:text,notesRevision:p.meetingNotes?.revision||0,board:p.board,mapRevision:p.mapRevision||0}),now,uid,existing:results[r.id]});
+    results[r.id]=storedResult(r,{old,graph,sources:discussionSources(graph,{notes:text,notesRevision:p.meetingNotes?.revision||0,board:p.board,mapRevision:p.mapRevision||0}),now,uid,existing:results[r.id]});results[r.id].sources=documentSources(p.meetingNotes,r.quote).filter(d=>!r.documentId||d.id===r.documentId);
    }
    meeting.results=results;const update={openingMeeting:meeting,updatedAt:now};meetingSize(p,update);tx.update(ref,update);return {meeting};
   }
   if(input.mapRevision!==(p.mapRevision||0)||input.notesRevision!==(p.meetingNotes?.revision||0))error('failed-precondition','맵이나 논의 문서가 바뀌었어요. 최신 내용을 확인한 뒤 마쳐 주세요.');
+  if(meeting.extracted&&meeting.extracted.notesRevision!==(p.meetingNotes?.revision||0))error('failed-precondition','정리한 뒤 문서가 바뀌었어요. 내용을 다시 정리해 주세요.');
   if(input.closeQuestion!==undefined&&typeof input.closeQuestion!=='boolean')error('invalid-argument','질문 확인 상태를 확인해 주세요.');
-  if(Object.values(meeting.results).some(r=>needsSolution(r)&&!r.targetId))error('failed-precondition','구현 결정은 어느 해결법에 딸린 것인지 골라 주세요.');
+  if(Object.values(meeting.results).some(r=>needsSolution(r)&&!r.targetId))error('failed-precondition','구현 결정을 연결할 결정을 골라 주세요.');
   const nodes={...p.mapNodes},edits={...p.mapEdits},questions={...p.mapQuestions},mapJudgments={...p.mapJudgments},changed=new Set();
   for(const r of Object.values(meeting.results)){
    const status=statusOf(r);if(status==='excluded')continue;
-   const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{})};
+   const source={meetingId:meeting.id,resultId:r.id,question:meeting.question,quote:r.quote,...(r.reason?{reason:r.reason}:{}),...(r.sources?.length?{documents:r.sources}:{})};
    if(r.quote&&!(p.meetingNotes?.text||'').includes(r.quote))error('failed-precondition','결과의 출처 문서가 바뀌었어요. 해당 결과를 다시 확인해 주세요.');
    const host=r.targetId&&r.kind!=='update'?Object.values(meeting.results).find(x=>x.kind==='add'&&x.nodeId===r.targetId):null;
    if(host&&statusOf(host)==='excluded')error('failed-precondition','이어진 결정을 제외했어요. 잇는 결정을 다시 골라 주세요.');
@@ -159,10 +145,33 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
   // 팀원 AI 판단: what the meeting chose becomes the team's, as map.judgment does (workspace.mjs). Others stay as they were.
   const personalIds=new Set(personalOf(graph).map(n=>n.id)),judged=Object.entries(meeting.judgments||{}).filter(([id,j])=>personalIds.has(id)&&Object.hasOwn(JUDGMENT_STATUS,j?.status));
   for(const [id,j] of judged){mapJudgments[id]={status:j.status,by:uid,at:now,meetingId:meeting.id};edits[id]={...edits[id],personal:false,review:{by:uid,at:now,choice:j.status,meetingId:meeting.id}};}
-  meeting.document=p.meetingNotes?.text||'';meeting.completedAt=now;meeting.phase='completed';
+  if(p.meetingNotes?.removedDocuments?.length)meeting.removedDocuments=p.meetingNotes.removedDocuments;meeting.documents=meetingDocuments(p.meetingNotes);meeting.document=p.meetingNotes?.text||'';meeting.completedAt=now;meeting.phase='completed';
   meeting.resultGraph=JSON.parse(JSON.stringify(discussionGraph(meeting,graph)));
   const applied=Object.values(meeting.results).filter(r=>statusOf(r)!=='excluded');
   const changedMap=applied.length>0||judged.length>0||!!(meeting.questionId&&input.closeQuestion),update={mapNodes:nodes,mapEdits:edits,mapQuestions:questions,mapJudgments,mapRevision:(p.mapRevision||0)+(changedMap?1:0),openingMeeting:meeting,openingMeetings:{...p.openingMeetings,[meeting.id]:meeting},updatedAt:now,...logged(p,uid,now,{type:'discussion.finish',meetingId:meeting.id,before:[],after:applied.map(r=>({id:r.nodeId,label:r.role||r.kind,content:r.text}))})};
   meetingSize(p,update);tx.update(ref,update);return {meeting,map:mapState({...p,...update})};
  });
+}
+
+export function discussionCandidates(old,g,found,picked,now,uid,revision,notes){
+ const results={...old.results},seen=new Set([...Object.values(results).map(r=>r.text.trim()),...g.nodes.map(n=>String(n.content||'').trim())]);
+   found.forEach((c,i)=>{
+    if(seen.has(c.text.trim())||Object.keys(results).length>=MAX_RESULTS)return;seen.add(c.text.trim());
+    const v=picked.candidates[i]||{status:'pending',kind:c.kind},kind=v.kind==='update'&&c.targetId?'update':c.kind==='update'&&!c.targetId?'add':v.kind;
+    const id='auto:'+hash(old.id+':'+c.text).slice(0,20);
+    // A 해결법 found in the same document (discussion-pipeline.mjs targetIndex): the node that result becomes, if it was kept.
+    const sibling=Number.isInteger(c.targetIndex)&&found[c.targetIndex]?'auto:'+hash(old.id+':'+found[c.targetIndex].text).slice(0,20):null;
+    const siblingNode=sibling&&results[sibling]?results[sibling].nodeId:null;
+    let r={id,kind,text:c.text,...(Array.isArray(c.links)&&c.links.length?{links:c.links.slice(0,MAX_LINKS).map(url=>({url}))}:{}),role:kind==='add'?c.role:undefined,targetId:c.targetId||siblingNode||null,quote:c.quote,status:v.status,reason:c.reason?{key:null,text:c.reason}:null};
+    if(kind==='add'&&!OUTCOME_ROLES.some(x=>x.id===r.role))return;
+    const scope=discussionGraph({...old,results},g);
+    if(kind==='add'&&r.targetId&&!resultConnection(scope,r.role,r.targetId))r.targetId=null;
+    if(kind==='add'&&!r.targetId&&IMPLEMENTATION_ROLES.includes(r.role))r.targetId=onlySolution(scope,r.role,'draft:outcome')?.id||null;
+    try{results[id]=storedResult(r,{old:{...old,results},graph:g,sources:[],now,uid:'system',existing:null});results[id].sources=documentSources(notes,c.quote);}catch{}
+   });
+   const judgments={...old.judgments};
+   for(const [id,status] of Object.entries(picked.personal||{}))if(status&&!judgments[id])judgments[id]={status,by:'system',at:now};
+   const meeting={...old,revision:old.revision+1,results,judgments,extracted:{notesRevision:revision,at:now}};
+ return meeting;
+
 }

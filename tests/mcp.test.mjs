@@ -679,6 +679,7 @@ test('one runner connection takes what I ask in any of my projects; what its AI 
     await handleMcp({method:'POST',path:'/mcp',body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_project',arguments:{}}},get:h=>h==='authorization'?`Bearer ${tok.access_token}`:h==='x-tmgo-runner-version'?v:''},res,db,{});};
   await versioned('5');await new Promise(r=>setTimeout(r,30));
   assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].runnerVersion,'5');
+  const accessDoc=[...db.data.entries()].find(([k,v])=>k.startsWith('tmgo_mcp_tokens/')&&!v.refresh&&v.grant===grant);assert.equal(accessDoc[1].runnerVersion,'5');const markedAt=accessDoc[1].usedAt;await versioned('5');await new Promise(r=>setTimeout(r,20));assert.equal(db.data.get(accessDoc[0]).usedAt,markedAt,'an unchanged runner version does not write again on every call');
   // A runner started in the team repository asks for the team setup once: not when it is applied or already waiting.
   assert.equal(JSON.parse(await tool('request_setup',{},PID)).queued,false,'already applied');
   db.data.set(`tmgo_projects/${PID}`,{...db.data.get(`tmgo_projects/${PID}`),aiTeamPackages:['unslop','ponytail']});
@@ -1005,7 +1006,7 @@ test('a dropped network ends one round, not the runner: it looks again and keeps
 
 test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
  const {SIGNAL_ACTIONS,signalUid,liveMirror}=await import('../functions/live.mjs');
- for(const a of ['decks.request','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
+ for(const a of ['discussions.ai','decks.request','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
  assert.equal(signalUid('abc'),'runner-abc');
  const writes=[];const live=liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,typeof v])})}));await live.signal('abc');
  assert.deepEqual(writes,[['runnerSignals/abc','number']]);

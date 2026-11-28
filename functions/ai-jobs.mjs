@@ -1,3 +1,5 @@
+import {isDiscussion} from './discussion-results.mjs';
+import {discussionCandidates} from './discussions.mjs';
 // 내 AI에게 바로 맡기기 (2026-11-22, user: "모델을 내 AI로 하면 왜 복사를 자꾸하라고 하냐 그냥 AI한테 바로 시켜버려서 연결을 내 모델이
 // 짓게 하라고", "이슈가 있는데 AI한테 고치라고 해야할 거 아니야"): the document runner (public/tmgo-document-runner.mjs) takes two
 // more kinds of request beside PPT and report, through the same queue (project.deckRequests) and the same claim/progress/fail:
@@ -93,16 +95,38 @@ function claimedJob(project,own,token,request,run,kind){
 }
 const done=(project,request)=>{const next={...project.deckRequests};delete next[request];return next;};
 
+export async function requestDiscussion(db,uid,input){
+ const ref=db.doc(`tmgo_projects/${input.projectId}`),own=(await db.doc(`tmgo_private/${uid}`).get()).data()||{};
+ return db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);const m=p.openingMeeting,n=p.meetingNotes;
+  if(!isDiscussion(m)||m.phase!=='active'||m.id!==input.meetingId||!n?.text?.trim())error('failed-precondition','정리할 회의 문서를 확인해 주세요.');
+  const route=runnerConnection(p,input.projectId,uid,own,input.recipient);if(!route)error('failed-precondition','요청을 받을 내 AI 연결을 켜 주세요.');
+  const existing=Object.values(p.deckRequests||{}).find(j=>j.discussion?.meetingId===m.id&&j.uid===uid&&!j.failure);
+  if(existing)return {request:existing.id};
+  const runId=randomBytes(12).toString('hex');tx.set(ref.collection('nodifyRuns').doc(runId),{status:'running',text:n.text,at:Date.now(),by:uid,engine:route.runner,title:m.question});
+  const request=queueJob(tx,ref,p,{uid,kind:'record',title:m.question,runId,recipient:route.id,runner:route.runner,...execution(input,route),target:'discussion:'+m.id,discussion:{meetingId:m.id,notesRevision:n.revision,mapRevision:p.mapRevision||0}});return {request};});
+}
+
 export async function submitRecord(db,token,{request,run,judgments}){
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data(),own=(await tx.get(db.doc(`tmgo_private/${token.uid}`))).data();
     const job=claimedJob(project,own,token,request,run,'record'),runRef=ref.collection('nodifyRuns').doc(job.runId);
     const stored=(await tx.get(runRef)).data();if(stored?.status!=='running')error('failed-precondition','이 정리는 이미 끝났거나 취소됐어요.');
-    const result=recordResult({judgments},mapForAi(project),Math.round((Date.now()-stored.at)/1000));
-    const now=Date.now();
+    const result=job.discussion&&Array.isArray(judgments)&&!judgments.length?{nodes:[],links:[],proposals:[],clusters:[]}:recordResult({judgments},mapForAi(project),Math.round((Date.now()-stored.at)/1000));
+    const now=Date.now();let discussion;
+    if(job.discussion){const d=job.discussion,m=project.openingMeeting,n=project.meetingNotes;
+      if(m?.phase!=='active'||m.id!==d.meetingId||n?.revision!==d.notesRevision||(project.mapRevision||0)!==d.mapRevision)error('failed-precondition','회의 문서나 프로젝트 결정이 바뀌었어요. 다시 정리해 주세요.');
+      const ids=new Map(judgments.map((j,i)=>[j.id,i]));
+      const found=judgments.map(j=>{const quote=typeof j.quote==='string'?j.quote:(n.text.includes(j.text)?j.text:'');if(quote&&!n.text.includes(quote))error('invalid-argument','문서에 없는 인용문이에요.');
+        return {kind:j.updates?'update':'add',role:ROLE_OF[j.type]?.[0],text:j.text,quote,reason:typeof j.reason==='string'&&n.text.includes(j.reason)?j.reason:null,targetId:j.updates||(!ids.has(j.parent)?j.parent:null)||null,...(ids.has(j.parent)?{targetIndex:ids.get(j.parent)}:{})};});
+      // Put parents before children, retaining indices into found for sibling references.
+      const order=[];const visit=(i,path=new Set())=>{if(order.includes(i)||path.has(i))return;path.add(i);if(Number.isInteger(found[i].targetIndex))visit(found[i].targetIndex,path);order.push(i);};found.forEach((_,i)=>visit(i));
+      const sorted=order.map(i=>found[i]);for(const f of sorted)if(Number.isInteger(f.targetIndex))f.targetIndex=order.indexOf(f.targetIndex);
+      if(judgments.length>30)error('invalid-argument','한 번에 결정 30개까지 정리할 수 있어요.');
+      discussion=discussionCandidates(m,projectGraph(project),sorted,{candidates:sorted.map(r=>({kind:r.kind,status:'pending'})),personal:{}},now,token.uid,n.revision,n);discussion.extracted.request=request;
+    }
     tx.set(runRef,{...stored,status:'done',partial:null,result});
-    tx.update(ref,{deckRequests:done(project,request),workRevision:(project.workRevision||0)+1,updatedAt:now});
+    tx.update(ref,{...(discussion?{openingMeeting:discussion}:{}),deckRequests:done(project,request),workRevision:(project.workRevision||0)+1,updatedAt:now});
     return {judgments:result.nodes.length};
   });
 }

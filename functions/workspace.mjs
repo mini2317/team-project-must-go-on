@@ -1,3 +1,4 @@
+import {changeDocument} from './meeting-documents.mjs';
 import {DISCUSSION_ACTIONS,discussionAction} from './discussions.mjs';
 import {isReviewable,judgmentStatus,JUDGMENT_STATUS} from './project-schema.mjs';
 import {fileKey} from './deck-brief.mjs';
@@ -27,7 +28,7 @@ import {scheduleInput} from './schedule.mjs';
 import {error,hash,required,syncLive,object,profileInput,preparationInput,materialsInput,blockInput,projectId,inviteCode,ownProfile,sharedProfile,openingPhase,summary,joined,onboard,validInvite,inviteStatus,inviteSummary,projectAgendas,queuedPlan,answerAgenda,answerRequirements,projectAnswers,meetingAnswers,projectScope,roundInput,currentQuestion,mapState,snapshot,logged,activeTarget,resourceCatalog,projectGraph,meetingGraph,editGraph,meetingSize,limit} from './workspace-common.mjs';
 import {MEETING_ACTIONS,meetingAction} from './meetings.mjs';
 import {WORK_ACTIONS,resultFiles,workAction,workView} from './mcp-work.mjs';
-import {agentRequest} from './ai-jobs.mjs';
+import {agentRequest,requestDiscussion} from './ai-jobs.mjs';
 import {SIGNAL_ACTIONS} from './live.mjs';
 import {OAUTH_ACTIONS,oauthAction} from './mcp-oauth.mjs';
 import {upkeepCards} from './upkeep.mjs';
@@ -41,7 +42,7 @@ async function executeWorkspace(request,db,services={}) {
   object(request.data,['action','input','expectedUid']);
   if(request.data.expectedUid!==uid)error('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
   const {action,input={}}=request.data;
-  const actions=[...DISCUSSION_ACTIONS,'ai.job','text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.judgment','map.review','map.alternative','map.image','map.material','map.add','map.decide','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
+  const actions=[...DISCUSSION_ACTIONS,'discussions.ai','ai.job','text.structure','text.translate','account','profile.save','project-data.save','sources.save','sources.dismissQuestion','map.rebuttal','meetings.notes','meetings.document','meetings.workbench','sources.attach','sources.detach','projects.create','projects.rename','projects.leave','projects.remove','projects.delete','projects.transfer','projects.get','projects.requirements','projects.start','projects.answer','elaborations.save','projects.connect','meetings.start','meetings.prepare','meetings.review','meetings.finish','meetings.memo','map.edit','map.plan','map.judgment','map.review','map.alternative','map.image','map.material','map.add','map.decide','map.link','map.remove','map.memo','memos.recommend','questions.recommend','agendas.recommend','agendas.weights','schedule.review','goals.suggest','evidence.classify','relations.check','preparation.detect','preparation.extract','preparation.summarize','preparation.needsSummary','slides.classify','links.preview','agendas.capacity','agendas.scope','agendas.choose','agendas.start','agendas.drop','invites.get','invites.create','invites.preview','invites.accept','invites.revoke',...WORK_ACTIONS,...OAUTH_ACTIONS,'upkeep.keep'];
   if(!actions.includes(action))error('invalid-argument','지원하지 않는 요청입니다.');
   await limit(db,uid,action);
   const profileRef=db.doc(`tmgo_profiles/${uid}`);
@@ -172,6 +173,13 @@ async function executeWorkspace(request,db,services={}) {
       meetingSize(project,update);tx.update(ref,update);return {workbench};
     });
   }
+  if(action==='meetings.document'){
+    object(input,['projectId','meetingId','op','documentId','documentRevision','title','text','base','source']);
+    const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
+    return db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);if(p.openingMeeting?.phase!=='active'||p.openingMeeting.id!==input.meetingId)error('failed-precondition','진행 중인 회의를 확인해 주세요.');
+      let notes;try{notes=changeDocument(p.meetingNotes?.meetingId===input.meetingId?p.meetingNotes:{meetingId:input.meetingId,revision:0,text:''},input);}catch(e){error('failed-precondition',e.message);}
+      meetingSize(p,{meetingNotes:notes});tx.update(ref,{meetingNotes:notes,updatedAt:Date.now()});return {notes};});
+  }
   if(action==='meetings.notes'){
     object(input,['projectId','meetingId','expectedRevision','base','text']);
     if(typeof input.text!=='string'||input.text.length>20000||input.base!==undefined&&(typeof input.base!=='string'||input.base.length>20000)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)error('invalid-argument','회의 문서를 확인해 주세요.');
@@ -181,6 +189,7 @@ async function executeWorkspace(request,db,services={}) {
       if(meeting?.phase!=='active'||meeting.id!==input.meetingId)error('failed-precondition','진행 중인 회의에서만 함께 적을 수 있어요.');
       const current=project.meetingNotes?.meetingId===meeting.id?project.meetingNotes:{meetingId:meeting.id,revision:0,text:''};
       if(current.revision!==input.expectedRevision&&input.base===undefined)error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
+      if(current.documents)error('failed-precondition','문서별 편집으로 바뀌었어요. 화면을 새로 열어 주세요.');
       const text=current.revision===input.expectedRevision?input.text:mergeText(input.base,input.text,current.text);if(text.length>20000)error('invalid-argument','회의 문서는 20,000자까지 적을 수 있어요.');
       const notes={meetingId:meeting.id,revision:current.revision+1,text};tx.update(ref,{meetingNotes:notes,updatedAt:Date.now()});return {notes};
     });
@@ -657,6 +666,7 @@ async function executeWorkspace(request,db,services={}) {
       const now=Date.now(),kept=Object.fromEntries(Object.entries({...project.upkeepKept,[input.key]:{by:uid,at:now}}).sort((a,b)=>b[1].at-a[1].at).slice(0,300));
       tx.update(ref,{upkeepKept:kept,updatedAt:now});return {ok:true};});
   }
+  if(action==='discussions.ai'){object(input,['projectId','meetingId','recipient','model','effort']);projectId(input.projectId);return requestDiscussion(db,uid,input);}
   if(action==='ai.job')return agentRequest(db,uid,input);
   if(WORK_ACTIONS.includes(action))return workAction(action,input,{db,uid});
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.
