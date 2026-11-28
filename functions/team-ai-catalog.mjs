@@ -4,6 +4,8 @@ const entries=[
   ['promptfoo','harness','promptfoo','프롬프트 회귀 검사','check','입력과 기대 결과를 정해 프롬프트 변경을 비교해요.','promptfoo/promptfoo','0fc519130226bf0d5384856df596300caeef09fe'],
   ['spec-kit','harness','GitHub Spec Kit','개발 작업 흐름','branch','명세, 구현 계획, 작업 목록을 이어서 관리해요.','github/spec-kit','a4d571229e164e440f8950cac034607bae7b7518'],
   ['paper-orchestra','harness','PaperOrchestra','학술 글쓰기','book','아이디어와 실험 기록으로 문헌 검토, 본문, 도표와 LaTeX 논문을 만드는 Python 하네스예요. 별도 모델 API 인증과 PDF를 만들 LaTeX 환경이 필요해요.','google-research/paper-orchestra','d9bae997e793a015ed38bb1605be9eb58c00284f'],
+  // 보고서와 발표의 흐름 그림 (2026-11-28, user: "PaperOrchestra 빼고 너가 그 보고서에 들어가는 전체 흐름 그릴 때 쓴 스킬 넣어라", D382: visual-explainer로 전체 흐름 그림). v0.16.0.
+  ['visual-explainer','skill','Visual Explainer','흐름 그림','map','개념과 흐름을 한 장의 HTML 그림으로 설명해요. 보고서와 발표의 전체 흐름 그림에 써요.','nicobailon/visual-explainer','147ecdc8c5a096f1ddd6319db8be9ee7f6ee9821','plugins/visual-explainer'],
   ['pptx','skill','PPTX','발표','slides','슬라이드를 만들고 배치와 잘림을 확인해요.',...anthropic,'skills/pptx'],
   ['docx','skill','DOCX','보고서','report','Word 보고서를 만들고 페이지 서식을 확인해요.',...anthropic,'skills/docx'],
   ['frontend-design','skill','Frontend Design','디자인','solution','서비스에 맞는 화면 구성과 시각 방향을 잡아요.',...anthropic,'skills/frontend-design'],
@@ -12,7 +14,7 @@ const entries=[
 ];
 // 어디에 쓰나 (2026-11-23, user: "필터별로 뭐 어디에 쓰는 애들인지 볼 수 있게"): the purposes the catalog tab filters by.
 export const AI_PURPOSES=['발표','보고서','디자인','개발','검사','조사','기타'];
-const PURPOSE={inspector:'검사',promptfoo:'검사','spec-kit':'개발','paper-orchestra':'보고서',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
+const PURPOSE={'visual-explainer':'보고서',inspector:'검사',promptfoo:'검사','spec-kit':'개발','paper-orchestra':'보고서',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
 const paperOrchestraSetup={
   requirements:['Python 3.11','Gemini API 또는 Vertex AI 인증(개요 단계에서 필요)','pdflatex와 BibTeX(PDF 생성)'],
   instructions:[
@@ -25,7 +27,7 @@ const paperOrchestraSetup={
 };
 export const TEAM_AI_CATALOG=Object.fromEntries(entries.map(([id,category,name,area,icon,description,repo,ref,path])=>[id,{
   id,category,name,area,icon,description,repo,ref,purpose:PURPOSE[id]||'기타',
-  url:`https://github.com/${repo}/tree/${ref}${path?'/'+path:''}`,...(path?{path}:{}),...(id==='paper-orchestra'?{setup:paperOrchestraSetup}:{})
+  url:`https://github.com/${repo}/tree/${ref}${path?'/'+path:''}`,...(id==='paper-orchestra'?{hidden:true}:{}),...(path?{path}:{}),...(id==='paper-orchestra'?{setup:paperOrchestraSetup}:{})
 }]));
 
 // 팀이 직접 넣은 도구 (2026-11-23, user: "Github 주소같은 거 넣으면 그것도 목록에 추가되는 걸로 하자"): a GitHub address, read as

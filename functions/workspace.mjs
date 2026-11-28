@@ -266,6 +266,12 @@ async function executeWorkspace(request,db,services={}) {
           object(input.value,['items']);const value=stale?{items:mergeOutline(input.base,input.value.items,project.qa?.items||[])}:input.value;stored=value;
           if(!Array.isArray(value.items)||value.items.length>60)error('invalid-argument','예상 질문은 60개까지 적을 수 있어요.');const ids=new Set();
           for(const item of value.items){object(item,['id','question','answer','from']);if(typeof item.id!=='string'||!/^qa:[a-f\d-]{36}$/.test(item.id)||ids.has(item.id)||typeof item.question!=='string'||item.question.length>500||typeof item.answer!=='string'||item.answer.length>4000||item.from!==undefined&&(typeof item.from!=='string'||!/^[\w:.-]{1,300}$/.test(item.from)))error('invalid-argument','예상 질문을 확인해 주세요.');ids.add(item.id);}
+        }else if(input.kind==='outline'&&input.value===null){
+          // 보고서 지우기 (2026-11-28, user: "구글 탭처럼 X 도 넣어두고 지울 수 있게"): an added report goes; the first one stays.
+          if(!outlineId||!outline)error('failed-precondition','지울 수 있는 보고서를 확인해 주세요.');
+          if(stale)error('failed-precondition','다른 팀원이 수정했어요. 다시 열어 주세요.');
+          const previous=project.outline||{sections:[],revision:0},documents={...previous.documents};delete documents[outlineId];
+          update={outline:{...previous,documents,revision:previous.revision+1},updatedAt:Date.now()};
         }else{
           object(input.value,['sections','name']);
           const value=stale?{...input.value,sections:mergeOutline(input.base,input.value.sections,outline?.sections||[])}:input.value;
@@ -276,10 +282,12 @@ async function executeWorkspace(request,db,services={}) {
           const sources=new Set(resourceCatalog(project).map(s=>s.id)),ids=new Set();for(const section of value.sections){object(section,['id','title','nodeIds','kind','sourceIds','memo']);if(!validSlideKind(section.kind)||section.memo!==undefined&&(typeof section.memo!=='string'||section.memo.length>4000)||section.sourceIds!==undefined&&(!Array.isArray(section.sourceIds)||section.sourceIds.length>20||new Set(section.sourceIds).size!==section.sourceIds.length||section.sourceIds.some(id=>!sources.has(id))))error('invalid-argument','슬라이드 종류와 자료를 확인해 주세요.');if(typeof section.id!=='string'||!/^section:[a-f\d-]{36}$/.test(section.id)||ids.has(section.id)||section.title!==undefined&&(typeof section.title!=='string'||section.title.length>100)||!Array.isArray(section.nodeIds)||section.nodeIds.length>60||new Set(section.nodeIds).size!==section.nodeIds.length||section.nodeIds.some(id=>!known.has(id)))error('invalid-argument','구성에 넣을 노드를 확인해 주세요.');ids.add(section.id);}
           stored.sections=stored.sections.map(section=>({...section,title:section.title?.trim()?section.title:''}));
         }
+        if(input.value!==null){
         const previous=project.outline||{sections:[],revision:0};
         const nextOutline=outlineId?{...previous,defaultRevision:outlineDocument(previous).revision,documents:{...previous.documents,[outlineId]:{...stored,revision:revision+1}},revision:previous.revision+1}:
           {...previous,...stored,revision:previous.revision+1,...(previous.documents?{defaultRevision:revision+1}:{})};
         update={[input.kind]:input.kind==='outline'?nextOutline:{...stored,revision:revision+1},updatedAt:Date.now()};
+        }
       }
       meetingSize(project,update);tx.update(ref,update);const next={...project,...update};if(update.outline||update.qa)saved=next;return {...(updatedSourceId?{sourceId:updatedSourceId}:{}),board:next.board||null,outline:next.outline||null,qa:next.qa||null,resources:resourceCatalog(next),map:mapState(next)};
     });

@@ -45,13 +45,14 @@ export function mountProjectData(root,{resultSlot=null,decks={},deckBrief,deckFi
    const tabs=workspaceTabs(SECTIONS.map(([id,title,test])=>({id,title:t(title),symbol:symbols[id],...(id==='results'?{}:{count:all.filter(test).length})})),section,{esc,icon,label:t('자료 묶음'),attribute:'data-source-section',panel:'source-panel'});
    if(section==='results'){
     const items=archive.loaded?archive.items:decks;
-    root.innerHTML=`<section class="source-library${resultsOnly?' results-page':''}"><header class="data-page-heading"><h2>${t(resultsOnly?'결과물':'자료실')}</h2>${resultsOnly?`<p>${t('팀원 AI가 만든 발표 자료와 보고서예요.')}</p>`:''}</header>${resultsOnly?'':tabs}
+    // 결과물 (2026-11-28, user: "로딩이 되는 거 같냐 … 없으면 아이콘이랑 해서 … 결과물이란 글자랑 … 말도 지워"): no heading, what is
+    // already here shows at once, and an empty shelf says so with an icon once the archive has answered.
+    root.innerHTML=`<section class="source-library${resultsOnly?' results-page':''}">${resultsOnly?'':`<header class="data-page-heading"><h2>${t('자료실')}</h2></header>${tabs}`}
      <section id="source-panel" role="tabpanel" aria-labelledby="source-panel-results" class="deck-list library-results">
       <p class="workspace-status" data-deck-canva-status role="status" hidden></p>
       ${deckResultCards(items,{members,t,esc,icon,slot:resultSlot})}
       ${archive.error?`<p role="alert">${esc(archive.error)}</p><button type="button" data-result-retry>${t('다시 시도')}</button>`:''}
-      ${archive.loading?`<p role="status">${t('결과물을 불러오는 중…')}</p>`:''}
-      ${archive.loaded&&!Object.keys(items).length?`<p class="library-detail-empty">${t('아직 받은 결과물이 없어요.')}</p>`:''}
+      ${archive.loaded&&!Object.keys(items).length?`<div class="project-empty-view results-empty"><div class="project-empty-content">${icon('slides')}<h3>${t('아직 받은 결과물이 없어요.')}</h3><p>${t('보고서 / PPT 탭에서 내 AI에 맡기면 여기에 올라와요.')}</p></div></div>`:''}
       ${archive.next?`<button type="button" data-result-more ${archive.loading?'disabled':''}>${t('더 보기')}</button>`:''}
      </section></section>`;
     if(imageUrl)loadImages();

@@ -32,7 +32,7 @@ test('implementation is design context: only saved decisions, reasons and eviden
  assert.equal(root.items[0].children[0].node.id,'m');assert.equal(root.items[0].children[0].children[0].node.id,'t');
  assert.deepEqual(tree,implementationTree(graph,{work:{records:[]}}),'work records do not change the design context');
  const ui={t:s=>s,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`};const html=renderImplementationTree(graph,opening,ui);
- for(const text of ['구현 맥락','말로 주문을 받는다','전화 주문 누락을 줄인다','주문 기록 20건','녹음은 저장하지 않는다','오프라인에서도 쓸 수 있나?'])assert.ok(html.includes(text),text);
+ for(const text of ['idea-implementation','말로 주문을 받는다','전화 주문 누락을 줄인다','주문 기록 20건','녹음은 저장하지 않는다','오프라인에서도 쓸 수 있나?'])assert.ok(html.includes(text),text);
  assert.doesNotMatch(html,/work-done|work-assign|implementation-filter|구현 끝|진행 중|작업 전|저장소 미적용 시험 패치/);
 });
 
@@ -45,7 +45,7 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:n=>`[${n}]`,markdown:s=>s,nodeButton:(n,l)=>`<b>${l}</b>`,canReview:()=>true};
  const html=renderValidityTable(graph,opening,'all',ui);
  assert.deepEqual([...html.matchAll(/class="idea-group-name">[^]*?<span>([^<]+)<\/span>/g)].map(m=>m[1]),['해결할 문제','기대효과']);
- assert.match(html,/1\/2 채택/);
+ assert.doesNotMatch(html,/1\/2 채택/);
  assert.match(html,/class="is-confirmed" aria-pressed="true" data-workspace-action="map-judgment" data-id="e" data-status="confirmed">채택/,'one toggle with three states');
  assert.match(html,/class="is-excluded" aria-pressed="false" data-workspace-action="map-judgment" data-id="e" data-status="excluded">제외/);
  assert.match(html,/class="is-pending" aria-pressed="true" data-workspace-action="map-judgment" data-id="e2" data-status="pending">검토 필요/);
