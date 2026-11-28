@@ -22,8 +22,8 @@ import {deckExt,CONTINUABLE} from './decks.mjs';
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
 export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
-  skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 판단만 바로 반영한다.',
-  rules:'사용자가 확인한 판단은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
+  skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 결정만 바로 반영한다.',
+  rules:'사용자가 확인한 결정은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
   harness:'작업에 맞는 검사와 테스트를 실행하고, 실행한 것과 확인하지 못한 것을 기록한다.',
   plugins:'필요한 경우 팀에서 승인한 읽기 도구로 공식 문서와 저장소 원문을 확인하고, 출처 링크를 남긴다.'
 };
@@ -816,5 +816,5 @@ export async function workView(db,id,project,uid,own={}){
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId&&!r.from),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt),github:project.github?.connectedAt?{connectedAt:project.github.connectedAt}:null};
+  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt)};
 }

@@ -8,6 +8,15 @@ import {renderMarkdown} from './markdown-preview.mjs';
 import {meetingGraph,decisionMark,proposalDecision} from './meeting.mjs';
 import {nodeIcon} from './workspace-graph.mjs';
 
+// Compare only a matching saved result with the current text. Missing IDs never match each other.
+export function decisionSnapshot(node,meeting){
+ const entries=Object.entries(meeting?.results||{}),sourceId=node.source?.resultId;
+ const result=(sourceId?entries.find(([key,r])=>key===sourceId||r.id===sourceId)?.[1]:null)
+  ||entries.map(([,r])=>r).findLast(r=>r.nodeId===node.id||(r.kind==='update'&&r.targetId===node.id));
+ const saved=meeting?.resultGraph?.nodes?.find(n=>n.id===node.id);
+ return {then:String(result?.text??saved?.content??node.source?.quote??'').trim(),now:String(node.content||'').trim()};
+}
+
 const statuses={accepted:'채택',alternative:'대안',rejected:'제외'};
 const belongs=(id,c)=>typeof id==="string"&&(id===`purpose:${c.id}`||id.startsWith(`purpose:${c.id}:`)||id.startsWith(`gap:purpose:${c.id}:`));
 

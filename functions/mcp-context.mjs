@@ -70,7 +70,7 @@ export function contextMarkdown(project,{solution=null,kinds=null}={}){
   if(!solution){const dropped=droppedOptions(project,graph);if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다. 다시 꺼내려면 claims로 제안)',...dropped.map(d=>`- [${d.id}] (${d.label}, ${d.status==='alternative'?'대안으로 둠':'뺌'}) ${d.text}${d.reason?`\n  - 이유: ${d.reason}`:''}`),'');}
   if(!solution){
     const pending=graph.nodes.filter(n=>isReviewable(n)&&judgmentStatus(n,project.mapJudgments?.[n.id])==='pending'&&pick({kind:roleOf(n),label:n.label}));
-    if(pending.length)out.push('## 검토할 판단 (채택이 아님)',...pending.map(n=>`- [${n.id}] (${label(roleOf(n))}) ${n.content.replace(/\n+/g,' ')}`),'');
+    if(pending.length)out.push('## 검토할 결정 (채택이 아님)',...pending.map(n=>`- [${n.id}] (${label(roleOf(n))}) ${n.content.replace(/\n+/g,' ')}`),'');
   }
   const open=openItems(project).rebuttals;if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   // 예상 질문: what the team expects to be asked in the presentation, and whether it has an answer yet. An agent may add
@@ -109,7 +109,7 @@ export function contextBundle(project,id){
   out.push('## 지킬 것',...(keep.length||fromAbove.length||team.length?[...keep.map(one),...fromAbove.map(x=>`${one(x)} (위 [${x.from.id}]에서)`),...team.map(x=>`${one(x)} (팀 규칙)`)]:['(맵에 이어진 것이 없다. 화면, 데이터, 규칙을 정했으면 마칠 때 new_judgments로 올린다.)']),'');
   if(open.length)out.push('## 아직 논의 중 (확정이 아님)',...open.map(r=>`- [${r.nodeId}] ${r.question}`),'');
   if(dropped.length)out.push('## 버리거나 대안으로 둔 것 (지금 결정이 아니다)',...dropped.map(o=>`- [${o.id}] (${o.label}) ${o.text}`),'');
-  out.push('판단이 없거나 다르면 원래 AI 대화의 사용자에게 먼저 묻는다. 실제 답을 받으면 confirmation과 request_id를 넣어 new_judgments 또는 claims(changes/refines/replaces)로 즉시 반영한다. 별도 올리기 지시를 요구하지 않는다. 회의 원문이나 논의 내용은 코드, 커밋, PR, 문서에 옮기지 않고 결정 [id]로만 가리킨다.');
+  out.push('결정이 없거나 다르면 원래 AI 대화의 사용자에게 먼저 묻는다. 실제 답을 받으면 confirmation과 request_id를 넣어 new_judgments 또는 claims(changes/refines/replaces)로 즉시 반영한다. 별도 올리기 지시를 요구하지 않는다. 회의 원문이나 논의 내용은 코드, 커밋, PR, 문서에 옮기지 않고 결정 [id]로만 가리킨다.');
   return out.join('\n').trim()+'\n';
 }
 
@@ -128,6 +128,6 @@ export function explainDecision(project,id,{archived=[]}={}){
   const touches=e=>e.nodeId===id||e.before?.id===id||e.after?.id===id||(Array.isArray(e.after)&&e.after.some(a=>a.id===id));
   const recent=new Set((project.mapLog||[]).map(e=>e.id)),log=[...archived.filter(e=>!recent.has(e.id)),...(project.mapLog||[])].sort((a,b)=>(a.at||0)-(b.at||0));
   const changes=log.filter(touches).map(e=>({at:e.at,type:e.type,before:e.before?.content||null,after:Array.isArray(e.after)?null:e.after?.content||null}));
-  // open: questions the team raised on this decision and has not settled (아직 논의 중); the PR check warns on them (D294).
+  // open: questions the team raised on this decision and has not settled (아직 논의 중).
   return {...d,meetings,changes,work:project.mapImplemented?.[id]||[],open:openItems(project).rebuttals.filter(r=>r.nodeId===id).map(r=>r.question)};
 }
