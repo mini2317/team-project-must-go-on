@@ -3340,5 +3340,17 @@
   "아이디어 맵에서 보기": "View on idea map",
   "기록에서 결정 변경 보기": "See decision changes in records",
   "보고서 이름": "Report name",
-  "다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.": "A teammate changed this decision first. Check the latest version."
+  "다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.": "A teammate changed this decision first. Check the latest version.",
+  "이전 단계": "Previous",
+  "다음 단계": "Next",
+  "같은 결정 묶기": "Group the same decisions",
+  "해결법 정하기": "Assign solutions",
+  "맵과 대조": "Compare with the map",
+  "이유 찾기": "Find reasons",
+  "처음 상태 고르기": "Pick first states",
+  "회의 문서 읽기": "Read the meeting document",
+  "결정 찾고 정리하기": "Find and organize decisions",
+  "찾은 결정 올리기": "Upload found decisions",
+  "왜 이렇게 정했는지 적어 주세요.": "Write why you decided this.",
+  "찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 추가할 수 있어요.": "No decisions found. Select a sentence in the meeting document to add it, or add one yourself."
 }
