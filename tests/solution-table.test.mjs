@@ -113,3 +113,14 @@ test('a job made in conversation shows only sent, received and back in 결과물
  assert.match(chatting,/올려 달라고 하면 결과물에 올라와요/);assert.doesNotMatch(chatting,/분째|요청과 팀 결정 읽기/);
  assert.match(runTimeline({kind:'ppt',running:true,stage:'writing',startedAt:Date.now()},t),/요청과 팀 결정 읽기/,'an AI working alone keeps its steps');
 });
+
+test('the implementation tree filters by state and kind but keeps the solution above a match', async () => {
+  const {renderImplementationTree}=await import('../public/idea-context.mjs');
+  const graph={nodes:[{id:'s',kind:'element',role:'solution',content:'발 분석 추천'},{id:'f',kind:'element',role:'feature',content:'사진 올리기'},{id:'t',kind:'element',role:'technology',content:'OpenCV'}],edges:[{from:'s',to:'f'},{from:'f',to:'t'}]};
+  const opening={map:{judgments:{f:{status:'excluded'},t:{status:'confirmed'},s:{status:'confirmed'}}}};
+  const ui={t:s=>s,esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`};
+  const tech=renderImplementationTree(graph,opening,{...ui,kindFilter:'technology'});
+  assert.match(tech,/OpenCV/);assert.match(tech,/발 분석 추천/,'its solution stays as context');assert.match(tech,/idea-filter-bar/);
+  const excluded=renderImplementationTree(graph,opening,ui,'excluded');
+  assert.match(excluded,/사진 올리기/);assert.doesNotMatch(excluded,/OpenCV/);
+});

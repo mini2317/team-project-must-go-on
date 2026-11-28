@@ -3259,5 +3259,7 @@
   "제외함": "Excluded",
   "상태를 바꿈": "Status changed",
   "회의 문서를 읽고 결정을 정리하고 있어요. 1분쯤 걸릴 수 있어요.": "Reading the meeting document and organizing decisions. This can take about a minute.",
-  "회의 문서에서 찾은 곳": "Where they were found in the meeting document"
+  "회의 문서에서 찾은 곳": "Where they were found in the meeting document",
+  "회의록 파일 올리기": "Upload minutes file",
+  "회의 문서는 2만 자까지 담을 수 있어요. 파일을 나눠 올려 주세요.": "The meeting document holds up to 20,000 characters. Upload the file in parts."
 }
