@@ -61,7 +61,7 @@ const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceive
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='17';
+export const RUNNER_CURRENT='18';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -142,7 +142,7 @@ export function chatButton(job,{t,esc,icon}){
     ?t('내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.')
     :canOpen?t('내 AI 연결이 켜진 컴퓨터에서 {ai} 대화를 바로 열어요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.',{ai:NAMES[provider]})
     :t(job.kind==='ppt'?'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.');
-  const buttons=canOpen?`<div class="delegate-chat-actions"><button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${aiMark(provider,icon)}${t(OPEN_LABELS[provider])}</button>${provider==='antigravity'?`<button type="button" data-workspace-action="open-chat-app" data-id="${esc(job.id)}" data-mode="app">${icon('external')}${t('Antigravity 앱 열기')}</button>`:''}</div>`:'';
+  const buttons=canOpen?`<div class="delegate-chat-actions"><button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${aiMark(provider,icon)}${t(OPEN_LABELS[provider])}</button>${provider==='antigravity'?`<button type="button" data-workspace-action="open-chat-app" data-id="${esc(job.id)}" data-mode="ide">${icon('external')}${t('Antigravity IDE 열기')}</button>`:''}</div>`:'';
   return command?`<div class="delegate-chat"><p>${desc}</p>${buttons}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${canOpen?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
 }
 export function resumeButton(session,{t,esc,icon}){

@@ -3508,5 +3508,11 @@
   "기본 양식 없이 내용에 맞춰 구성해요": "Lay out content directly without a default template",
   "자유 레이아웃": "Free layout",
   "기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.": "No default template is attached. The AI designs the layout freely from your outline and brief.",
-  "고정 양식을 선택하지 않았어요. 개요와 청중, 요청 조건에 맞춰 구성을 자유롭게 설계해요.": "No fixed template was chosen. Design the structure freely for the outline, audience, and request brief."
+  "고정 양식을 선택하지 않았어요. 개요와 청중, 요청 조건에 맞춰 구성을 자유롭게 설계해요.": "No fixed template was chosen. Design the structure freely for the outline, audience, and request brief.",
+  "Antigravity IDE 열기": "Open Antigravity IDE",
+  "Antigravity IDE에서 작업 폴더를 열어요. 새 대화에 붙여넣기(⌘V)하면 시작 문장이 바로 들어가요.": "Opening the folder in Antigravity IDE. Paste (⌘V) into a new chat to fill in the starter prompt.",
+  "장 수 정하기": "Slide count mode",
+  "시간 맞춤 자동": "Auto by duration",
+  "장 수 직접 지정": "Custom range",
+  "약 {min}~{max}장": "About {min}~{max} slides"
 }

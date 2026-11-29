@@ -35,7 +35,13 @@ export function setupManifest(project){
 }
 // 맡긴 일에도 팀 스킬 (2026-11-23, user: "스킬도 적용되게 해"): the skills and plugins the team picked, at the commit they were pinned to,
 // for the runner to put in the job's folder (public/tmgo-document-runner.mjs placeSkills). Harnesses are tools, not instructions.
-export const teamSkills=project=>setupManifest(project).packages.filter(p=>['skill','plugins'].includes(p.category)).map(({id,name,repo,ref,path})=>({id,name,repo,ref,...(path?{path}:{})}));
+// Document jobs (report/ppt) only receive document/research skills so coding plugins like Ponytail are not copied into every doc folder.
+export const teamSkills=(project,{kind=null}={})=>setupManifest(project).packages.filter(p=>{
+  if(!['skill','plugins'].includes(p.category))return false;
+  if(kind==='report')return (p.purpose==='보고서'||p.purpose==='조사')&&p.id!=='pptx';
+  if(kind==='ppt')return p.purpose==='발표'||p.id==='visual-explainer';
+  return true;
+}).map(({id,name,repo,ref,path})=>({id,name,repo,ref,...(path?{path}:{})}));
 export function setupUpdate(project,own,id){
   const manifest=setupManifest(project),applied=own?.aiSetupApplied?.[id],requested=own?.aiSetupRequests?.[id];
   const chosen=manifest.packages.map(p=>p.id),before=applied?.refs||{};

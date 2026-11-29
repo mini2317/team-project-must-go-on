@@ -206,7 +206,7 @@ export async function mcpCall(msg,ctx){
           const full=await Promise.all(requests.map(async r=>{
             // A record to organize: the (masked) record text and the map it hangs on.
             // The AI's instructions for the other requests, and the project the runner pins for the job.
-            const skills=token.runner&&r.kind!=='setup'?teamSkills(pr):[];
+            const skills=token.runner&&r.kind!=='setup'?teamSkills(pr,{kind:r.kind}):[];
             if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id]),...(skills.length?{skills}:{})};
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
             const b=r.brief,out={...r,documentKit:DOCUMENT_KIT,...(skills.length?{skills}:{})};if(!b)return out;
