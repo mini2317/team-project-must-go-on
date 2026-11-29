@@ -30,10 +30,18 @@ export const HELP_GUIDE={
   ['결과물을 확인하고 이어서 고쳐요','결과물에서 파일을 미리 보거나 내려받으세요. 이어서 작업할 수 있는 파일은 이전 요청과 작업 맥락을 함께 가져와 수정하고 다음 버전으로 남겨요. 참고 문서와 회의록은 자료실, 결정의 변경은 기록에서 찾아요.']
  ]}
 };
-export const helpTopicForTab=tab=>({sessions:'meeting',ideas:'decisions',ai:'ai',outline:'documents',results:'documents',materials:'decisions',versions:'decisions'}[tab]||'start');
+export const HELP_EXAMPLES={
+ start:{file:'help-review.webp',width:1100,height:494,alt:'회의에서 나온 결정을 확인하고 기존 결정 아래에 연결하는 예시 화면',caption:'회의록에서 정리한 항목을 확인하고, 오른쪽 트리에서 어디에 연결할지 정해요.'},
+ meeting:{file:'help-meeting.webp',width:1100,height:708,alt:'가져온 회의록이 문서별 탭과 표로 열리는 예시 화면',caption:'파일이나 노션에서 가져온 문서는 탭마다 따로 열려요. 본문과 표를 누르면 바로 수정할 수 있어요.'},
+ decisions:{file:'help-decisions.webp',width:1100,height:459,alt:'종류별로 정리된 프로젝트 결정과 채택 상태를 보여주는 예시 화면',caption:'아이디어에서 현재 결정과 상태를 읽고 고쳐요. 연결한 자료와 기록에서 근거를 확인할 수 있어요.'},
+ ai:{file:'help-ai.webp',width:850,height:491,alt:'AI 도구를 선택하고 연결 안내를 받는 예시 화면',caption:'내가 쓰는 도구를 고르고 연결 프롬프트를 복사해 그 AI에 붙여 넣으세요. 연결이 끝나면 상태를 확인해요.'},
+ documents:{file:'help-documents.webp',width:1020,height:655,alt:'발표 양식과 청중 및 출력 형식을 고르는 예시 화면',caption:'개요를 적은 다음 양식과 청중, 받을 파일 형식을 정해요. 내 AI에 요청하면 선택한 조건을 함께 전달해요.'}
+};
 export function helpGuideContent(topic,{t=x=>x}={}){
- const page=HELP_GUIDE[topic]||HELP_GUIDE.start;
- return `<h3>${escape(t(page.title))}</h3><p class="help-intro">${escape(t(page.intro))}</p><ol class="help-steps">${page.steps.map(([title,body],i)=>`<li><span class="help-step-number" aria-hidden="true">${i+1}</span><div><h4>${escape(t(title))}</h4><p>${escape(t(body))}</p></div></li>`).join('')}</ol>${page.note?`<p class="help-note">${escape(t(page.note))}</p>`:''}`;
+ const key=Object.hasOwn(HELP_GUIDE,topic)?topic:'start',page=HELP_GUIDE[key],example=HELP_EXAMPLES[key];
+ const figure=`<figure class="help-example"><a href="./${example.file}" target="_blank" rel="noopener" aria-label="${escape(t('예시 화면 크게 보기'))}"><img src="./${example.file}" alt="${escape(t(example.alt))}" width="${example.width}" height="${example.height}"></a><figcaption><span>${escape(t('예시 화면'))}<a class="help-image-expand" href="./${example.file}" target="_blank" rel="noopener">${escape(t('크게 보기'))} ↗</a></span>${escape(t(example.caption))}</figcaption></figure>`;
+ const steps=`<ol class="help-steps">${page.steps.map(([title,body],i)=>`<li><span class="help-step-number" aria-hidden="true">${i+1}</span><div><h4>${escape(t(title))}</h4><p>${escape(t(body))}</p></div></li>`).join('')}</ol>`;
+ return `<h3>${escape(t(page.title))}</h3><p class="help-intro">${escape(t(page.intro))}</p>${key==='start'?steps+figure:figure+steps}${page.note?`<p class="help-note">${escape(t(page.note))}</p>`:''}`;
 }
 let active=null;
 export function openHelpGuide({topic='start',t=x=>x,doc=globalThis.document,returnFocus}={}){
