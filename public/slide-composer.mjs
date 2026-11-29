@@ -122,7 +122,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
  let others=[],tell=()=>{},pointer={},queuedRemote=null,writers=null;
  const briefDrafts={},referenceLinks={},dirtyBriefs=new Set(),execution={ppt:{},report:{}};
- let briefBusy=false,briefStatus='',briefError='',advancedOpen=false;
+ let briefBusy=false,briefStatus='',briefError='',advancedOpen=false,customSlides=null;
  const receivers=automaticRun?aiConnections.filter(ai=>ai.runner):aiConnections;
  // The AI picked on the hand-off card (public/delegate-control.mjs), remembered on this browser.
  const receiver=()=>(setReceivers(receivers),chosenReceiver());
@@ -177,9 +177,13 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const customCard=source?`<div class="brief-style-card is-custom is-selected"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-uploaded" aria-hidden="true"><span class="m-ext">${extBadge}</span></span><span class="brief-style-check" aria-hidden="true">${icon('check')}</span></span><span class="brief-style-body"><strong class="brief-custom-name" title="${fileName(source)}">${fileName(source)}</strong><span class="brief-style-desc">${t('올린 양식을 적용해요')}</span><span class="brief-custom-actions">${upload?`<label class="brief-inline-action">${t('바꾸기')}<input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"></label>`:''}<button type="button" class="brief-inline-action is-danger" data-brief-remove="template">${t('빼기')}</button></span></span></div>`
    :upload?`<label class="brief-style-card is-upload"><input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-empty" aria-hidden="true">${icon('plus')}</span></span><span class="brief-style-body"><strong>${t('직접 양식 넣기')}</strong><span class="brief-style-desc">${t('정해진 파일이 있으면 올려요')}</span><small class="brief-style-flow">${esc(fileAccept[kind].split(',').join(', '))}</small></span></label>`:'';
   const stylePicker=`<div class="brief-style-grid${upload||source?' is-four':''}" role="radiogroup" aria-label="${esc(t('양식'))}">${styleCards}${noneCard}${customCard}</div>${doc?.markdown?`<details class="brief-template"><summary>${t('읽어 온 양식 내용')}</summary><pre>${esc(doc.markdown)}</pre>${doc.cut?`<p>${t('미리보기는 일부만 보여요. AI에도 원본 파일을 보내요.')}</p>`:''}</details>`:source&&readTemplate?`<button type="button" class="text brief-template-read" data-brief-read>${t('양식 내용 읽기')}</button>`:''}`;
+  const hasSlides=(b.slideMin===undefined?b.slides?.min:b.slideMin)!=null||(b.slideMax===undefined?b.slides?.max:b.slideMax)!=null;
+  const manualSlides=customSlides!==null?customSlides:hasSlides;
+  const autoMins=Number(b.minutes)||10,autoMin=Math.max(1,Math.round(autoMins/1.5)),autoMax=autoMins;
+  const lengthControl=`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('장 수 정하기'))}"><button type="button" class="brief-format-option" role="radio" aria-checked="${!manualSlides}" data-brief-slides-mode="auto">${t('시간 맞춤 자동')}</button><button type="button" class="brief-format-option" role="radio" aria-checked="${manualSlides}" data-brief-slides-mode="custom">${t('장 수 직접 지정')}</button></div>${manualSlides?`<div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,String(autoMin))}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,String(autoMax))}<span>${t('장')}</span></div>`:`<span class="brief-auto-range" data-brief-auto-range>${esc(t('약 {min}~{max}장',{min:autoMin,max:autoMax}))}</span>`}</div>`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
-   ${isPpt?row('발표 길이',`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,b.minutes?Math.max(1,Math.round(b.minutes/1.5)):'7')}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,b.minutes||'10')}<span>${t('장')}</span></div></div>`,'장 수를 비워 두면 발표 시간에 맞춰 범위를 정해요.'):''}
+   ${isPpt?row('발표 길이',lengthControl):''}
    ${row(isPpt?'발표 대상':'보고서 대상',`<input type="text" data-brief-field="audience" maxlength="120" placeholder="${t(isPpt?'예: 지도교수와 수강생':'예: 팀원과 지도교수')}" value="${esc(b.audience||'')}">`,'',true)}
    ${isPpt?row('함께 받기',`<span class="brief-checks">${check('notes','장마다 발표자 노트')}${check('script','발표 대본 (따로 읽는 글)')}</span>`):''}
    ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):noneSelected?'기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.':'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
@@ -289,7 +293,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(!alive()||!data)return;
   if(data.deckBrief&&(data.deckBrief.revision||0)>(deckBrief.revision||0)&&!dirtyBriefs.size){
    deckBrief=data.deckBrief;deckFiles={...deckFiles,...data.deckFiles};
-   delete briefDrafts.ppt;delete briefDrafts.report;
+   delete briefDrafts.ppt;delete briefDrafts.report;customSlides=null;
    if(['ppt','report'].includes(mode)&&!root.ownerDocument?.activeElement?.closest?.('.deck-brief'))render();
   }
   if(drag){queuedRemote=data;return;}const latest=data.outline||{revision:0,sections:[]},changed=data.stamp!==remoteStamp;remoteStamp=data.stamp;
@@ -336,8 +340,10 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(!field)return;
   updateBrief(mode,{[field]:['notes','script'].includes(field)?e.target.checked:['minutes','slideMin','slideMax'].includes(field)?value===''?null:Number(value):value});
   if(field==='minutes'){
+   const mins=Number(value)||10,autoMin=Math.max(1,Math.round(mins/1.5));
+   const badge=root.querySelector('[data-brief-auto-range]');if(badge)badge.textContent=t('약 {min}~{max}장',{min:autoMin,max:mins});
    const [min,max]=['slideMin','slideMax'].map(k=>root.querySelector(`[data-brief-field="${k}"]`));
-   if(min&&max){min.placeholder=value?Math.max(1,Math.round(Number(value)/1.5)):'';max.placeholder=value;}
+   if(min&&max){min.placeholder=String(autoMin);max.placeholder=String(mins);}
   }
  });
  root.addEventListener('change',e=>{const i=e.target.dataset?.slideKind;if(i===undefined)return;const s=draft.sections[+i];if(!s)return;if(e.target.value==='auto'){if(!s.kind?.manual)return;delete s.kind;}else if(slideKind(e.target.value))s.kind={id:e.target.value,manual:true};else return;changed();render();});
@@ -349,6 +355,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(el.dataset.composerMode){const before=tabPosition(el);mode=el.dataset.composerMode;rememberOutlineMode(mode);render(before);return;}
   if(el.hasAttribute('data-outline-preview-toggle')){preview=!preview;render();return;}
   if(el.dataset.briefFormat){updateBrief(mode,{format:el.dataset.briefFormat});render();return;}
+  if(el.dataset.briefSlidesMode){customSlides=el.dataset.briefSlidesMode==='custom';if(!customSlides)updateBrief('ppt',{slideMin:null,slideMax:null,slides:null});render();if(customSlides)root.querySelector('[data-brief-field="slideMin"]')?.focus?.();return;}
   if(el.dataset.briefStyle){updateBrief(mode,{style:el.dataset.briefStyle,template:null});render();return;}
   if(el.hasAttribute('data-brief-save')){
    const kind=mode;await briefAction(async()=>{await persistBrief(kind);briefStatus=t('요청 조건을 저장했어요.');});return;

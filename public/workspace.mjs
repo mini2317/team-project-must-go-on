@@ -2275,7 +2275,7 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     if(action==='open-chat-app'){
       if(busy)return;busy=true;button.disabled=true;
       const mode=button.dataset.mode;
-      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id,...(mode?{mode}:{})});message(t(['app','ide'].includes(mode)?'Antigravity 앱을 열어요. 새 대화에 붙여넣기(⌘V)하면 시작 문장이 바로 들어가요.':'내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
+      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id,...(mode?{mode}:{})});message(t(['app','ide'].includes(mode)?'Antigravity IDE에서 작업 폴더를 열어요. 새 대화에 붙여넣기(⌘V)하면 시작 문장이 바로 들어가요.':'내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }

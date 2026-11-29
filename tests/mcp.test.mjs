@@ -936,7 +936,7 @@ test('a report is made in a conversation: the runner readies the folder and stop
   assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'&&/^~\/\.tmgo-work\//.test(c.args.workDir)),'the run says it waits for the conversation and reports its folder');
   assert.ok(!calls.some(c=>c.name==='submit_deck'),'nothing goes up before the person says so');
   const chat=await readFile(join(dir,'chat.md'),'utf8');
-  assert.match(chat,/node ~\/\.tmgo\/tmgo-runner\.mjs codex --submit/);assert.match(chat,/올리라고 말했을 때만/);assert.match(chat,/request\.json/);
+  assert.match(chat,/## 5\. 마치기[^\n]*올리라고 말했을 때만[\s\S]*node ~\/\.tmgo\/tmgo-runner\.mjs codex --submit[\s\S]*## 이 문서는/);assert.match(chat,/request\.json/);
   await assert.rejects(submitChat({provider:'codex',origin,auth,dir,stateDir:temp}),/AI가 요청한 형식의 결과 파일을 만들지 못했어요/,'no file yet: nothing is sent');
   await writeFile(join(dir,'result.md'),'# 최종 보고서\n\n본문');await writeFile(join(dir,'meta.json'),'{"title":"대화로 고친 보고서"}');
   await submitChat({provider:'codex',origin,auth,dir,stateDir:temp});
@@ -1007,16 +1007,17 @@ test('앱/터미널에서 열기: the requester asks, the runner opens its own f
   assert.equal(await openChatApp({at:now+4,open:{request,run,provider:'antigravity',mode:'app'}},{root,stateDir:root,open,launchTerminal,launchGui,seen,now}),true);
   assert.deepEqual(guiOpened,[{dir:repoWork,prov:'codex',mode:''},{dir:repoWork,prov:'antigravity',mode:'app'}]);
   assert.equal(opened.length,1);
-  // openInGui prefers Antigravity.app on macOS and copies the starter prompt to clipboard.
+  // openInGui uses Antigravity IDE (since Antigravity.app ignores folder arguments), copies the starter prompt, and returns false if Antigravity IDE is absent.
   const spawned=[],copied=[];
-  assert.equal(await openInGui(repoWork,'antigravity',{kind:'report',title:'최종 보고서'},{mode:'app',platform:'darwin',hasAntigravityApp:true,hasAgyIde:true,copy:async t=>{copied.push(t);return true;},spawnImpl:(cmd,args)=>{spawned.push([cmd,args]);return {once(){},unref(){}};}}),true);
-  assert.deepEqual(spawned,[['open',['-a','Antigravity',repoWork]]]);
+  assert.equal(await openInGui(repoWork,'antigravity',{kind:'report',title:'최종 보고서'},{mode:'ide',platform:'darwin',hasAntigravityApp:true,hasAgyIde:true,copy:async t=>{copied.push(t);return true;},spawnImpl:(cmd,args)=>{spawned.push([cmd,args]);return {once(){},unref(){}};}}),true);
+  assert.deepEqual(spawned,[['open',['-a','Antigravity IDE',repoWork]]]);
   assert.deepEqual(copied,['[보고서] 최종 보고서 - chat.md를 읽고 시작해 줘']);
+  assert.equal(await openInGui(repoWork,'antigravity',{kind:'report',title:'최종 보고서'},{mode:'ide',platform:'darwin',hasAntigravityApp:true,hasAgyIde:false,copy:async()=>true,spawnImpl:()=>({once(){},unref(){}})}),false);
  }finally{await rm(root,{recursive:true,force:true});}
  const ui={t:x=>x,esc:String,icon:()=>''};
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Claude 앱에서 열기/);
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Codex에서 열기/);
- assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기[\s\S]*data-mode="app".*Antigravity 앱 열기/);
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기[\s\S]*data-mode="ide".*Antigravity IDE 열기/);
 });
 
 test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
@@ -1109,11 +1110,13 @@ test('decision-scoped context keeps accepted scope on the work and its ancestors
 });
 
 test('the team\'s skills go into a job\'s folder, pinned to their commit, and the AI is told to read them',async()=>{
- const {placeSkills,skillsPrompt}=await import('../public/tmgo-document-runner.mjs');
+ const {placeSkills,skillsPrompt,prepareDocumentRuntime}=await import('../public/tmgo-document-runner.mjs');
  const {teamSkills}=await import('../functions/mcp-work.mjs');
  assert.deepEqual(teamSkills({aiTeamPackages:['unslop','inspector','ponytail']}).map(p=>p.id),['ponytail','unslop'],'skills and plugins, not harnesses');
+ assert.deepEqual(teamSkills({aiTeamPackages:['docx','pptx','visual-explainer','ponytail','unslop']},{kind:'report'}).map(p=>p.id),['docx','visual-explainer'],'report jobs exclude coding plugins and pptx');
+ assert.deepEqual(teamSkills({aiTeamPackages:['docx','pptx','visual-explainer','ponytail','unslop']},{kind:'ppt'}).map(p=>p.id),['pptx','visual-explainer'],'ppt jobs exclude coding plugins and docx');
  assert.match(teamSkills({aiTeamPackages:['unslop']})[0].ref,/^[0-9a-f]{40}$/);
- const {mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process');
+ const {mkdtemp,mkdir,writeFile,readFile,rm,lstat}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{execFileSync}=await import('node:child_process');
  const root=await mkdtemp(join(tmpdir(),'tmgo-skills-test-')),ref='a'.repeat(40);
  try{
   const src=join(root,'src','skills-'+ref);await mkdir(join(src,'skills','unslop'),{recursive:true});
@@ -1130,6 +1133,17 @@ test('the team\'s skills go into a job\'s folder, pinned to their commit, and th
   await placeSkills(join(root,'job2'),skills.slice(0,1),{cache:join(root,'cache'),get});assert.equal(asked.length,1,'a downloaded commit is kept');
   assert.match(skillsPrompt(placed),/팀이 고른 스킬[^]*Unslop: team-skills\/unslop\/SKILL\.md/);
   assert.equal(skillsPrompt([]),'');
+  // Shared document runtime installs once into cacheDir and symlinks into subsequent job directories.
+  const cacheDir=join(root,'runtimes'),jobA=join(root,'jobA'),jobB=join(root,'jobB'),binDir=process.platform==='win32'?'Scripts':'bin',pyName=process.platform==='win32'?'python.exe':'python';
+  let runs=0;
+  const run=async(cmd,args)=>{runs++;if(cmd==='npm'||cmd==='npm.cmd'){const prefix=args[args.indexOf('--prefix')+1];await mkdir(join(prefix,'node_modules','docx'),{recursive:true});await writeFile(join(prefix,'node_modules','docx','package.json'),'{}');}else if(args.includes('venv')){const v=args.at(-1);await mkdir(join(v,binDir),{recursive:true});await writeFile(join(v,binDir,pyName),'');}};
+  const envA=await prepareDocumentRuntime(jobA,[{id:'docx'}],{run,cacheDir}),firstRuns=runs;
+  const envB=await prepareDocumentRuntime(jobB,[{id:'docx'}],{run,cacheDir});
+  assert.equal(firstRuns,4);
+  assert.equal(runs,firstRuns,'second job reuses the shared cached runtime without reinstalling');
+  assert.equal((await lstat(join(jobA,'.venv'))).isSymbolicLink(),true);
+  assert.equal((await lstat(join(jobB,'node_modules'))).isSymbolicLink(),true);
+  assert.equal(envA.NODE_PATH,envB.NODE_PATH);
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
