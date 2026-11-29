@@ -61,7 +61,7 @@ const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceive
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='14';
+export const RUNNER_CURRENT='15';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -84,10 +84,13 @@ export function offFix(job,{t,esc,icon}){
   return `<p class="run-fix"><button type="button" class="text" data-workspace-action="copy-code" data-value="${esc(runnerCommand(jobReceiver(job)?.runner))}">${icon('copy')}${t('켜는 명령 복사')}</button><span>${t(job?.kind==='setup'?'팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.':'터미널이나 AI 채팅에 붙여 넣으면 최신 내 AI 연결이 켜지고 이 일을 바로 가져가요.')}</span></p>`;
 }
 
-// The runner keeps each job's folder (~/.tmgo-work/{request}-{run}) and the AI's session there (functions/mcp-work.mjs keepSession).
+// The runner keeps each job's folder (.tmgo/work/{slug} or ~/.tmgo-work/{slug}) and the AI's session there (functions/mcp-work.mjs keepSession).
+const SAFE_WORK_DIR=/^(?:~\/\.tmgo-work|\.tmgo\/work)\/[\p{L}\p{N}._-]{1,120}$/u;
+const safeWorkDir=d=>typeof d==='string'&&!d.includes('..')&&SAFE_WORK_DIR.test(d)?d:'';
 export function resumeCommand(session){
-  if(typeof session?.id!=='string'||!/^[\w][\w-]*$/.test(session.id)||!/^~\/\.tmgo-work\/[\w-]+$/.test(session.dir||''))return '';
-  return session.provider==='claude'?`cd ${session.dir} && claude --resume ${session.id}`:session.provider==='codex'?`cd ${session.dir} && codex resume ${session.id}`:session.provider==='antigravity'?`cd ${session.dir} && agy --conversation ${session.id}`:'';
+  const dir=safeWorkDir(session?.dir);
+  if(typeof session?.id!=='string'||!/^[\w][\w-]*$/.test(session.id)||!dir)return '';
+  return session.provider==='claude'?`cd ${dir} && claude --resume ${session.id}`:session.provider==='codex'?`cd ${dir} && codex resume ${session.id}`:session.provider==='antigravity'?`cd ${dir} && agy --conversation ${session.id}`:'';
 }
 export const aiMark=(provider,icon)=>provider==='codex'||provider==='antigravity'?`<img class="ai-tool-mark" src="./${provider}-mark.${provider==='codex'?'png':'svg'}" alt="" width="18" height="18">`:icon(provider==='claude'?'claude':'spark');
 const modelName=(provider,model)=>(modelsFor(provider).find(([id])=>id===model)?.[1]||'').replace(/^Claude /,'');
@@ -116,21 +119,30 @@ export function delegateOptions(_provider,{t,esc,icon=()=>''}){
 // 대화하며 만들기 (functions/mcp-work.mjs CHAT_HOLD): the command that opens a conversation with the person's AI in the folder the runner
 // readied for the report (chat.md tells the AI what to do and how to send the file).
 // The AI, model and effort the person picked when asking go into the command (QA 2026-11-26: the AI came as true, so no command).
+function chatAsk(job){
+  const clean=String(job?.title||'').replace(/["'`$\\;\r\n]/g,' ').replace(/\s+/g,' ').trim().slice(0,50);
+  return clean?`[${job.kind==='ppt'?'발표':'보고서'}] ${clean} - chat.md를 읽고 시작해 줘`:'chat.md를 읽고 시작해 줘';
+}
 export function chatCommand(job){
   if(!/^[a-f\d]{24}$/.test(job?.id||'')||!/^[a-f\d]{24}$/.test(job?.chat||''))return '';
   const w=job.chatWith||{provider:job.provider},model=/^[\w.:-]{1,100}$/.test(w.model||'')?w.model:'',effort=EFFORTS.some(([e])=>e===w.effort)?w.effort:'';
-  const dir=`~/.tmgo-work/${job.id}-${job.chat}`,ask='"chat.md를 읽고 시작해 줘"';
+  const dir=safeWorkDir(job.chatDir)||`~/.tmgo-work/${job.id}-${job.chat}`,ask=JSON.stringify(chatAsk(job));
   const flags={claude:[model&&`--model ${model}`,effort&&`--effort ${effort}`],codex:[model&&`-m ${model}`,effort&&`-c model_reasoning_effort=${effort}`],antigravity:[model&&`--model ${model}`,!model&&effort&&`--effort ${effort}`]}[w.provider];
   if(!flags)return '';
   // agy takes the first message as the value of -i, after its other options.
   const cli={claude:'claude',codex:'codex',antigravity:'agy'}[w.provider];
   return `cd ${dir} && ${[cli,...flags.filter(Boolean),w.provider==='antigravity'?`-i ${ask}`:ask].join(' ')}`;
 }
+const OPEN_LABELS={claude:'Claude 앱에서 열기',codex:'Codex에서 열기',antigravity:'Antigravity에서 열기'};
 export function chatButton(job,{t,esc,icon}){
   const command=chatCommand(job);
-  // Claude: the runner opens the conversation in the Claude app on its computer (decks.openChat); the command stays for a terminal.
-  const app=(job.chatWith||{provider:job.provider}).provider==='claude';
-  return command?`<div class="delegate-chat"><p>${t(app?'내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.':job.kind==='ppt'?'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.')}</p>${app?`<button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${icon('claude')}${t('Claude 앱에서 열기')}</button>`:''}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${app?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
+  const provider=(job.chatWith||{provider:job.provider}).provider;
+  const canOpen=['claude','codex','antigravity'].includes(provider);
+  const desc=provider==='claude'
+    ?t('내 AI 연결이 켜진 컴퓨터의 Claude 앱에 대화를 열어요. 터미널에서 하려면 명령을 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.')
+    :canOpen?t('내 AI 연결이 켜진 컴퓨터에서 {ai} 대화를 바로 열어요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.',{ai:NAMES[provider]})
+    :t(job.kind==='ppt'?'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 발표 자료를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.':'명령을 터미널에 붙여 넣으면 내 AI와 대화하며 보고서를 고쳐요. 다 되면 AI에게 올려 달라고 하세요.');
+  return command?`<div class="delegate-chat"><p>${desc}</p>${canOpen?`<button type="button" class="primary" data-workspace-action="open-chat-app" data-id="${esc(job.id)}">${aiMark(provider,icon)}${t(OPEN_LABELS[provider])}</button>`:''}<div class="copy-field ai-manual-value"><code>${esc(command)}</code><button type="button"${canOpen?'':' class="primary"'} data-workspace-action="copy-code" data-value="${esc(command)}"><span data-copy-icon>${icon('copy')}</span>${t('명령 복사')}</button></div></div>`:'';
 }
 export function resumeButton(session,{t,esc,icon}){
   const command=resumeCommand(session);
