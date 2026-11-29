@@ -124,3 +124,43 @@ test('the implementation tree filters by state and kind but keeps the solution a
   const excluded=renderImplementationTree(graph,opening,ui,'excluded');
   assert.match(excluded,/사진 올리기/);assert.doesNotMatch(excluded,/OpenCV/);
 });
+
+test('current project decisions exclude historical rejected candidates but keep an explicitly excluded decision recoverable',async()=>{
+  const {renderValidityTable}=await import('../public/idea-context.mjs');
+  const graph={nodes:[{id:'current',role:'effect',content:'현재 결정'},{id:'excluded',role:'effect',content:'현재 맥락에서 제외한 결정'},
+    {id:'old',role:'effect',content:';',rejectedPreview:true},{id:'alternative',role:'verification',content:'예전 대안',decision:{status:'alternative'}}],edges:[]};
+  const ui={t:s=>s,esc:String,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>`<b>${l}</b>`,canReview:()=>true};
+  const opening={map:{judgments:{excluded:{status:'excluded'}}}},before=structuredClone(graph);
+  const html=renderValidityTable(graph,opening,'all',ui),excluded=renderValidityTable(graph,opening,'excluded',ui);
+  assert.match(html,/data-judgment-row="current"/);
+  assert.match(excluded,/data-judgment-row="excluded"/);
+  assert.match(excluded,/data-id="excluded" data-status="confirmed"/,'the excluded decision can be adopted again');
+  for(const id of ['old','alternative'])assert.doesNotMatch(html,new RegExp(`data-judgment-row="${id}"`));
+  assert.deepEqual(graph,before,'display changes never rewrite history or its candidates');
+});
+
+test('related decisions are identified by kind and omit historical or excluded targets',async()=>{
+  const {renderValidityTable}=await import('../public/idea-context.mjs');
+  const graph={nodes:[{id:'e',role:'effect',content:'시간 단축'},{id:'p',role:'problem',content:'결정이 늦다'},
+    {id:'v',role:'verification',content:'다음 회의 측정'},{id:'out',role:'problem',content:'제외한 문제'},{id:'past',role:'problem',content:'과거 문제',rejectedPreview:true}],
+    edges:[{from:'p',to:'e'},{from:'e',to:'v'},{from:'out',to:'e'},{from:'past',to:'e'}]};
+  const ui={t:s=>s,esc:String,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>`<button data-node="${n.id}">${l}</button>`,canReview:()=>true};
+  const html=renderValidityTable(graph,{map:{judgments:{out:{status:'excluded'}}}},'all',{...ui,kindFilter:'effect'});
+  assert.match(html,/연결된 결정/);assert.match(html,/해결할 문제[^]*결정이 늦다/);assert.match(html,/확인 방법[^]*다음 회의 측정/);
+  assert.doesNotMatch(html,/data-related-decision="(?:out|past)"/);
+});
+
+test('evidence exposes its title, usage, content and source without a second generic navigation button',async()=>{
+  const {renderValidityTable,renderImplementationTree}=await import('../public/idea-context.mjs');
+  const material={title:'사용성 자료 <원문>',text:'효과성, 효율성, 만족도를 다루는 자료',blocks:[{kind:'link',url:'https://www.iso.org/standard/63500.html',preview:{title:'ISO 9241-11',site:'ISO'}}]};
+  const n={id:'v',role:'verification',content:'사용성을 측정한다',evidence:[{id:'source-1',usage:'측정 항목을 고르는 근거',material}]};
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ui={t:s=>s,esc,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>l,canReview:()=>true};
+  const html=renderValidityTable({nodes:[n],edges:[]},{map:{judgments:{v:{status:'excluded'}}}},'excluded',ui);
+  assert.match(html,/사용성 자료 &lt;원문&gt;/);assert.match(html,/측정 항목을 고르는 근거/);assert.match(html,/효과성, 효율성, 만족도/);
+  assert.match(html,/data-workspace-action="open-material" data-id="source-1">자료 열기/);assert.match(html,/ISO 9241-11/);
+  assert.doesNotMatch(html,/자료와 연결된 결정 보기/);
+  const attachmentOnly={id:'f',role:'feature',content:'사진 첨부',evidence:[{material:{blocks:[{kind:'file',file:{name:'검증.pdf',path:'projects/p/test.pdf',size:123}}]}}]};
+  const tree=renderImplementationTree({nodes:[attachmentOnly],edges:[]},{},ui);
+  assert.match(tree,/검증.pdf/);assert.match(tree,/material-download/,'a file-only source must not disappear because it has no description');
+});

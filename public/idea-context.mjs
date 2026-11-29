@@ -45,9 +45,13 @@ const kindChip=(r,icon)=>`<span class="neighbor-symbol idea-kind role-${r}" aria
 // Sources a judgment rests on, each for or against it (D195: 뒷받침 / 반박·한계).
 function sourcesOf(n,graph,nodes){
   const attached=graph.edges.filter(e=>!e.memo&&!e.alt&&e.to===n.id).map(e=>nodes.get(e.from)).filter(s=>role(s)==='evidence'&&s.material&&!s.rejectedPreview);
-  return [...(n.evidence||[]),...attached.map(s=>({material:s.material,usage:s.usage||s.material.usage||(!s.material.text?s.content:'')}))].map(e=>({text:e.usage||e.material?.text||'',material:e.material,sourceId:e.material?.sourceId||e.material?.id||e.sourceId,against:e.material?.category?.kind==='limitation'}));
+  return [...(n.evidence||[]),...attached.map(s=>({material:s.material,usage:s.usage||s.material.usage||(!s.material.text?s.content:'')}))].map(e=>({text:e.usage||e.material?.text||'',material:e.material,sourceId:e.material?.sourceId||e.material?.id||e.sourceId||e.id,against:e.material?.category?.kind==='limitation'}));
 }
-function evidenceBody(s,{t,esc,icon}){return `${s.material&&s.text&&s.text!==s.material.text?`<article class="markdown-body material-usage">${renderMarkdown(s.text)}</article>`:''}${s.material?renderMaterials(s.material,{t,esc,icon}):`<article class="markdown-body">${renderMarkdown(s.text||t('관련 자료'))}</article>`}${s.sourceId?`<button type="button" class="text" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${icon('file')} ${esc(t('자료와 연결된 결정 보기'))}</button>`:''}`;}
+function evidenceBody(s,{t,esc,icon}){
+  const usage=s.material&&s.text&&s.text!==s.material.text?s.text:'',material=s.material;
+  return `<article class="idea-evidence-card${s.against?' is-against':' is-support'}"><header class="idea-evidence-heading"><span class="idea-ev ${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}${esc(t(s.against?'반박·한계':'뒷받침'))}</span>${s.sourceId?`<button type="button" class="text idea-evidence-open" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${esc(t('자료 열기'))}${icon('next')}</button>`:''}</header>
+    ${material?.title?`<strong class="idea-evidence-title">${esc(material.title)}</strong>`:''}${usage?`<article class="markdown-body material-usage">${renderMarkdown(usage)}</article>`:''}${material?renderMaterials(material,{t,esc,icon}):`<article class="markdown-body">${renderMarkdown(s.text||t('관련 자료'))}</article>`}</article>`;
+}
 // 상태와 종류 거르기: the same bar over 타당성 and 구현 (2026-11-28, user: "구현쪽도 타당성쪽처럼 필터가 있어야 할 듯").
 function filterBar(counts,filter,kinds,kindFilter,{t,esc,icon}){
   if(!counts.all)return '';
@@ -57,7 +61,8 @@ function filterBar(counts,filter,kinds,kindFilter,{t,esc,icon}){
 export function renderValidityTable(graph,opening,filter,ui){
   const {t,esc,icon,markdown,nodeButton,kindFilter='all'}=ui,saved=opening.map?.judgments||{},nodes=new Map(graph.nodes.map(n=>[n.id,n]));
   const statusOf=n=>judgmentStatus(n,saved[n.id]);
-  const judgments=graph.nodes.filter(isValidityJudgment).sort((a,b)=>VALIDITY_ROLES.indexOf(role(a))-VALIDITY_ROLES.indexOf(role(b)));
+  // Old rejected meeting candidates belong to the record, not the current context or its status counts.
+  const judgments=graph.nodes.filter(n=>isValidityJudgment(n)&&!decidedOut(n)).sort((a,b)=>VALIDITY_ROLES.indexOf(role(a))-VALIDITY_ROLES.indexOf(role(b)));
   const counts={all:judgments.length,pending:0,confirmed:0,excluded:0};
   const kinds=[...new Set(judgments.map(role))],matching=judgments.filter(n=>!kinds.includes(kindFilter)||role(n)===kindFilter);
   counts.all=matching.length;
@@ -66,14 +71,14 @@ export function renderValidityTable(graph,opening,filter,ui){
     const status=statusOf(n),editable=!decidedOut(n)&&ui.canReview(n);
     const sources=sourcesOf(n,graph,nodes),support=sources.filter(s=>!s.against).length,against=sources.length-support;
     const relations=[...new Map(graph.edges.filter(e=>!e.memo&&!e.alt&&(e.to===n.id||e.from===n.id)).map(e=>nodes.get(e.to===n.id?e.from:e.to))
-      .filter(o=>o&&isValidityJudgment(o)&&!o.rejectedPreview).map(o=>[o.id,o])).values()].slice(0,3);
+      .filter(o=>o&&isValidityJudgment(o)&&!decidedOut(o)&&statusOf(o)!=='excluded').map(o=>[o.id,o])).values()];
     const talks=openTalks(opening.map,n.id).length;
     const evidence=sources.length||n.reason?`<details class="idea-evidence"><summary>${support?`<span class="idea-ev is-support">${icon('evidence')}${esc(t('뒷받침 {n}',{n:support}))}</span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박·한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
-      ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<ul>${sources.map(s=>`<li class="${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}<div class="idea-evidence-body">${evidenceBody(s,ui)}</div></li>`).join('')}</ul>`:''}</details>`:'';
-    const meta=[evidence,relations.length?`<span class="idea-related">${icon('link')}${relations.map(o=>nodeButton(o,title(o))).join('')}</span>`:'',
+      ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`:'';
+    const meta=[evidence,relations.length?`<div class="idea-related"><span class="idea-related-label">${icon('link')}${esc(t('연결된 결정'))}</span><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></div>`:'',
       talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:''].filter(Boolean).join('');
     const control=`<div class="idea-row-controls">${judgmentControls(n,status,{t,esc,editable})}</div>`;
-    return `<tr class="is-${status}${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><td>
+    return `<tr class="is-${status}${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><td class="idea-judgment-cell">
       <div class="idea-judgment-text">${n.personal?ui.personMark?.(n)||'':''}${editable?`<textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${esc(t('결정 내용'))}" hidden>${esc(n.content||'')}</textarea>`:`<article class="markdown-body">${markdown(n.content)}</article>`}</div>
       ${meta?`<div class="idea-meta">${meta}</div>`:''}</td>
       <td class="idea-state-cell">${control}</td></tr>`;
@@ -113,12 +118,12 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
   const filtering=filter!=='all'||kinds.includes(kindFilter);
   const prune=i=>{const children=i.children.map(prune).filter(Boolean);return match(i.node)||children.length?{...i,children}:null;};
   const solutions=tree.solutions.map(s=>({...s,items:s.items.map(prune).filter(Boolean)})).filter(s=>!filtering||match(s.node)||s.items.length),loose=tree.loose.map(prune).filter(Boolean);
-  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes).filter(s=>s.text?.trim()),questions=openTalks(opening.map,n.id);
+  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes),questions=openTalks(opening.map,n.id);
     // 한 사람 동의 (D393): a judgment only the person whose AI sent it agreed to says so here too, where the team reads the tree.
     const person=n.personal?ui.personMark?.(n)||'':'';
     return `<li class="impl-node${n.personal?' is-person':''} is-${statusOf(n)}"><div class="impl-node-head" data-judgment-row="${esc(n.id)}">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}${person}</small>${ui.nodeText?ui.nodeText(n):nodeButton(n,n.content)}</span>${controls(n)}</div>
       ${n.reason?`<p class="impl-context-reason">${esc(n.reason)}</p>`:''}
-      ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${icon(s.against?'warning':'file')}<div class="idea-evidence-body">${evidenceBody(s,ui)}</div></li>`).join('')}</ul>`:''}
+      ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}
       ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
       ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
   const branch=(label,items,show=false)=>items.length||show?`<li class="impl-root"><header>${label}</header><ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';

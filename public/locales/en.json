@@ -3352,5 +3352,8 @@
   "결정 찾고 정리하기": "Find and organize decisions",
   "찾은 결정 올리기": "Upload found decisions",
   "왜 이렇게 정했는지 적어 주세요.": "Write why you decided this.",
-  "찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 추가할 수 있어요.": "No decisions found. Select a sentence in the meeting document to add it, or add one yourself."
+  "찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 추가할 수 있어요.": "No decisions found. Select a sentence in the meeting document to add it, or add one yourself.",
+  "연결된 결정": "Related decisions",
+  "자료 열기": "Open material",
+  "반박·한계": "Counterevidence and limitations"
 }
