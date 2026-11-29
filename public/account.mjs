@@ -1,8 +1,7 @@
 import {firebaseConfig,firebaseRuntime} from './firebase-config.mjs';
 import {t,language,watchLanguage} from './locale.mjs';
 import {openHelpGuide} from './help-guide.mjs';
-import {cachedProjectFile,cachedProjectFileUrl,preloadProjectFiles,preloadStaticImages,warmImage} from './image-cache.mjs';
-export {cachedProjectFileUrl,preloadProjectFiles,preloadStaticImages,warmImage};
+import {cachedProjectFile} from './image-cache.mjs';
 // The preview build sets this to 'Preview' (scripts/build.mjs FUNCTION_SUFFIX) so it calls the preview-only functions.
 const FUNCTION_SUFFIX='';
 
