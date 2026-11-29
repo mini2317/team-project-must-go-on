@@ -3481,5 +3481,18 @@
   "회의록 파일을 읽고 있어요. 완료된 뒤 정리해 주세요.": "The meeting file is still being read. Wait for it to finish before organizing.",
   "회의 내용 정리에서 정리 방식을 고르고 다음 단계를 누르면 결정 후보가 나와요. 문구와 근거를 확인하고 채택, 제외, 검토 필요를 고르세요. 정리만으로 현재 결정이 바뀌지는 않아요.": "In Organize meeting content, choose a method and press Next step to see candidate decisions. Check the wording and evidence, then choose Adopt, Exclude, or Needs review. Organizing alone does not change current decisions.",
   "관련 있는 결정 아래로 항목을 옮겨 연결을 확인하세요. 맵에 넣고 마치기를 누르면 아이디어 화면에서 팀이 사용할 맥락으로 볼 수 있어요.": "Place items under related decisions and check their relationships. Choose Add to map and finish to see the context your team can use in Ideas.",
-  "문구와 인용한 원문, 기존 결정과의 연결을 확인하세요. 마지막으로 맵에 넣고 마치기를 눌러요.": "Check the wording, quoted source, and connections to existing decisions. Then choose Add to map and finish."
+  "문구와 인용한 원문, 기존 결정과의 연결을 확인하세요. 마지막으로 맵에 넣고 마치기를 눌러요.": "Check the wording, quoted source, and connections to existing decisions. Then choose Add to map and finish.",
+  "회의에서 나온 결정을 확인하고 기존 결정 아래에 연결하는 예시 화면": "Example of reviewing meeting decisions and connecting them under an existing decision",
+  "회의록에서 정리한 항목을 확인하고, 오른쪽 트리에서 어디에 연결할지 정해요.": "Review the items from your minutes, then choose where they belong in the tree on the right.",
+  "가져온 회의록이 문서별 탭과 표로 열리는 예시 화면": "Example of imported minutes opened in document tabs with an editable table",
+  "파일이나 노션에서 가져온 문서는 탭마다 따로 열려요. 본문과 표를 누르면 바로 수정할 수 있어요.": "Files and Notion pages open in separate tabs. Click the text or table to edit it directly.",
+  "종류별로 정리된 프로젝트 결정과 채택 상태를 보여주는 예시 화면": "Example of project decisions grouped by type with their adoption status",
+  "아이디어에서 현재 결정과 상태를 읽고 고쳐요. 연결한 자료와 기록에서 근거를 확인할 수 있어요.": "Read and edit current decisions and their status in Ideas. Linked materials and history show their evidence.",
+  "AI 도구를 선택하고 연결 안내를 받는 예시 화면": "Example of selecting an AI tool and viewing connection instructions",
+  "내가 쓰는 도구를 고르고 연결 프롬프트를 복사해 그 AI에 붙여 넣으세요. 연결이 끝나면 상태를 확인해요.": "Choose your tool, copy the connection prompt, and paste it into that AI. Check its status when setup finishes.",
+  "발표 양식과 청중 및 출력 형식을 고르는 예시 화면": "Example of choosing a presentation template, audience, and output format",
+  "개요를 적은 다음 양식과 청중, 받을 파일 형식을 정해요. 내 AI에 요청하면 선택한 조건을 함께 전달해요.": "Write an outline, then choose a template, audience, and file format. These choices are sent with your request to your AI.",
+  "예시 화면 크게 보기": "Enlarge example screenshot",
+  "크게 보기": "Enlarge",
+  "예시 화면": "Example screenshot"
 }

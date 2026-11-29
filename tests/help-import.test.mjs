@@ -4,7 +4,8 @@ import {createRequire} from 'node:module';
 import {readMeetingImport} from '../functions/templates.mjs';
 import {changeDocument,meetingDocuments} from '../functions/meeting-documents.mjs';
 import {readMeetingFile,MEETING_FILE_ACCEPT} from '../public/meeting-import.mjs';
-import {HELP_GUIDE,helpGuideContent,helpTopicForTab} from '../public/help-guide.mjs';
+import {existsSync,readFileSync} from 'node:fs';
+import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent} from '../public/help-guide.mjs';
 const require=createRequire(new URL('../functions/package.json',import.meta.url)),JSZip=require('jszip');
 const pid='a'.repeat(32),path=`projects/${pid}/files/member/회의록.pdf`;
 function fixture({markdown='회의에서 정한 내용',buffer=Buffer.from('%PDF-1.7\n%%EOF'),size=buffer.length}={}){
@@ -58,8 +59,16 @@ test('source file references survive edits and removal snapshots, with project i
  assert.throws(()=>changeDocument(n,{...add,documentId:'other',sourceFile:{...sourceFile,path:path.replace(pid,'b'.repeat(32))}}),/프로젝트/);
 });
 test('help covers the whole path and escapes translated text',()=>{
- assert.equal(HELP_GUIDE.start.steps.length,5);assert.equal(helpTopicForTab('ideas'),'decisions');assert.equal(helpTopicForTab('outline'),'documents');
+ assert.equal(HELP_GUIDE.start.steps.length,5);
  for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.doesNotMatch(html,/undefined/);}
  assert.equal(helpGuideContent('unknown'),helpGuideContent('start'));
  assert.doesNotMatch(helpGuideContent('start',{t:()=>'<script>x</script>'}),/<script>/);
+});
+
+test('each guide topic has a shipped example screenshot, caption and translations',()=>{
+ for(const topic of Object.keys(HELP_GUIDE)){
+  const example=HELP_EXAMPLES[topic];assert.ok(existsSync(new URL('../public/'+example.file,import.meta.url)));
+  const html=helpGuideContent(topic);assert.equal(html.indexOf('help-steps')<html.indexOf('help-example'),topic==='start');assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));
+  for(const lang of ['ko','en','ja','zh']){const dictionary=JSON.parse(readFileSync(new URL('../public/locales/'+lang+'.json',import.meta.url)));for(const key of [example.alt,example.caption,'예시 화면 크게 보기','크게 보기','예시 화면'])assert.ok(dictionary[key],lang+': '+key);}
+ }
 });
