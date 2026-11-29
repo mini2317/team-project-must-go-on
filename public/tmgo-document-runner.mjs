@@ -311,22 +311,22 @@ export async function placeDocumentKit(dir,request,{origin=site,get=fetch,cache=
     if(data.length>1024*1024||createHash('sha256').update(data).digest('hex')!==DOCUMENT_KIT_SHA)throw Error('기본 문서 양식의 버전을 확인하지 못했어요. 내 AI 연결을 업데이트해 주세요.');
     await mkdir(cache,{recursive:true,mode:0o700});await writeFile(file,data,{mode:0o600});
   }
-  const kit=JSON.parse(data.toString('utf8')),kind=request.kind||'ppt';
-  const id=kit.styles[request.brief?.style]?.kind===kind?request.brief.style:kind==='report'?'project-report':'project-presentation';
-  const style=kit.styles[id],custom=!!(request.previous||request.brief?.template),dest=join(dir,'document-kit');
+  const kit=JSON.parse(data.toString('utf8')),kind=request.kind||'ppt',none=request.brief?.style==='none';
+  const id=none?'none':kit.styles[request.brief?.style]?.kind===kind?request.brief.style:kind==='report'?'project-report':'project-presentation';
+  const style=none?{name:'선택 안 함',template:null}:kit.styles[id],custom=!!(request.previous||request.brief?.template),dest=join(dir,'document-kit');
   await mkdir(dest,{recursive:true,mode:0o700});
-  for(const name of ['SKILL.md','report.typ',...(!custom?[style.template]:[])]){
+  for(const name of ['SKILL.md',...(none?[]:['report.typ']),...(!custom&&!none?[style.template]:[])]){
     if(!/^[\w.-]+$/.test(name))throw Error('문서 양식의 파일 이름을 확인해 주세요.');
     const entry=kit.files[name],body=Buffer.from(entry.data,'base64');
     if(createHash('sha256').update(body).digest('hex')!==entry.sha256)throw Error('기본 문서 양식이 손상되었어요.');
     await writeFile(join(dest,name),body,{mode:0o600});
   }
-  const selection={version:kit.version,sha256:DOCUMENT_KIT_SHA,style:id,name:style.name,custom,template:custom?null:style.template};
+  const selection={version:kit.version,sha256:DOCUMENT_KIT_SHA,style:id,name:style.name,custom,template:custom||none?null:style.template};
   await writeFile(join(dest,'selection.json'),JSON.stringify(selection,null,2),{mode:0o600});
   return selection;
 }
 export function documentPrompt(request,format,out){
-  const ppt=(request.kind||'ppt')==='ppt',b=request.brief||{},draft='draft.'+format;
+  const ppt=(request.kind||'ppt')==='ppt',b=request.brief||{},draft='draft.'+format,noStyle=!request.previous&&!b.template&&b.style==='none';
   const range=b.slides?`${b.slides.min}~${b.slides.max}장`:'';
   return [`팀플 문서 제작 요청입니다. 작업 폴더의 request.json과 document-kit/SKILL.md, document-kit/selection.json을 먼저 끝까지 읽으세요. outline은 팀이 짠 구성(장마다 제목, 본문, 붙인 아이디어 노드와 자료), brief는 요청 조건, files는 첨부(양식, 디자인 참고), context는 팀 결정입니다. 결과는 ${format.toUpperCase()} 파일 하나입니다.`,
   `## 1. 쓰기 전에 정하기 (plan.md에 적기)
@@ -334,7 +334,7 @@ export function documentPrompt(request,format,out){
 - ${ppt?`장마다 한 메시지. 장 제목을 쓸 때는 그 장의 결론을 말하는 문장으로 씁니다(예: "현재 방식은 회의 기록이 흩어진다"). ${range?`장 수는 ${range} 안에서.`:''}${b.minutes?` 발표 시간은 ${b.minutes}분.`:''}`:'절마다 한 주장. 개요와 선택한 양식의 구조를 따르며 문서 길이와 목적에 맞춰 표지·목차·장 번호를 사용합니다.'}
 ${b.note?'- brief.note는 팀이 이 문서에 대해 AI에게 직접 전한 말입니다. 구성과 강조점을 정할 때 가장 먼저 따릅니다.\n':''}- outline의 순서와 팀이 쓴 내용을 따릅니다. 노드 글을 그대로 붙여 넣지 말고 청중이 읽을 문장으로 다듬되, 사실, 수치, 고유명사는 바꾸지 않습니다. outline과 context에 없는 수치, 출처, 사례를 지어내지 않습니다. 근거 자료가 붙은 주장에는 출처를 작게 적습니다.`,
   `## 2. 디자인 규칙
-${request.previous?'- draft 파일의 현재 디자인을 유지합니다. 사용자가 양식 변경을 요청한 경우에만 바꿉니다.':b.template?'- 첨부한 양식(role: template)이 있습니다. 그 파일을 바탕으로 열어 마스터, 레이아웃, 글꼴, 색, 칸을 그대로 쓰고 내용만 채웁니다. 양식에 없는 장식을 더하지 않습니다.':`- document-kit/selection.json이 지정한 실제 기본 템플릿을 열어 서식과 레이아웃을 사용합니다. ${format==='pdf'?'보고서 PDF는 report.typ의 report 함수를 사용하고, 발표 PDF는 PPTX 템플릿으로 만든 뒤 PDF로 변환합니다. ':''}${format==='hwpx'?'HWPX는 DOCX 기본 양식의 제목 단계·표·간격을 참고해 같은 서식으로 작성합니다. ':''}글꼴은 Noto Sans CJK KR을 우선하고 이 컴퓨터에 없으면 설치된 한글 글꼴로 바꿉니다. 템플릿 예시 문장·숫자를 실제 내용으로 바꾸고 남은 예시는 삭제합니다.`}
+${request.previous?'- draft 파일의 현재 디자인을 유지합니다. 사용자가 양식 변경을 요청한 경우에만 바꿉니다.':b.template?'- 첨부한 양식(role: template)이 있습니다. 그 파일을 바탕으로 열어 마스터, 레이아웃, 글꼴, 색, 칸을 그대로 쓰고 내용만 채웁니다. 양식에 없는 장식을 더하지 않습니다.':noStyle?'- 고정 기본 양식을 선택하지 않았습니다. 개요와 청중, 디자인 참고에 맞춰 레이아웃과 스타일을 처음부터 깔끔하게 설계합니다. 글꼴은 Noto Sans CJK KR을 우선하고 이 컴퓨터에 없으면 설치된 한글 글꼴로 바꿉니다.':`- document-kit/selection.json이 지정한 실제 기본 템플릿을 열어 서식과 레이아웃을 사용합니다. ${format==='pdf'?'보고서 PDF는 report.typ의 report 함수를 사용하고, 발표 PDF는 PPTX 템플릿으로 만든 뒤 PDF로 변환합니다. ':''}${format==='hwpx'?'HWPX는 DOCX 기본 양식의 제목 단계·표·간격을 참고해 같은 서식으로 작성합니다. ':''}글꼴은 Noto Sans CJK KR을 우선하고 이 컴퓨터에 없으면 설치된 한글 글꼴로 바꿉니다. 템플릿 예시 문장·숫자를 실제 내용으로 바꾸고 남은 예시는 삭제합니다.`}
 ${(b.references||[]).length?'- 디자인 참고(role: reference, 링크)를 열어 배치, 여백, 색의 분위기를 참고합니다. 내용과 로고는 가져오지 않습니다.':''}
 ${ppt?`- 16:9. 가장자리 여백을 일정하게(약 0.5in) 두고 모든 요소를 같은 격자에 맞춥니다.
 - 글자 크기: 제목 28pt 이상, 본문 18pt 이상, 출처와 주석 12pt 이상. 한 장의 본문은 짧은 항목 3~5개 또는 도식 하나, 표 하나.
@@ -342,11 +342,11 @@ ${ppt?`- 16:9. 가장자리 여백을 일정하게(약 0.5in) 두고 모든 요�
 - 표지, 차례(6장 이상일 때), 본문, 마무리 순서. 표지와 마무리를 뺀 장에 쪽 번호.`:`- A4 세로, 본문 10.5~11pt, 줄 간격 160%, 제목 단계는 세 단계까지. 표와 그림에는 번호와 캡션.
 - 문단은 주장 한 문장으로 시작합니다. 목록은 꼭 필요할 때만 씁니다.`}`,
   `## 3. 만들기
-- 이 환경에 ${ppt?'pptx':'docx'} 스킬(anthropics/skills)이 있으면 그 지침과 도구를 따릅니다. 없으면 ${ppt?'python-pptx나 pptxgenjs':format==='hwpx'?'HWPX(zip 안의 XML)를 양식 파일에서 고치는 방법':format==='md'?'Markdown':format==='pdf'&&!b.template?'Python의 typst.compile("source.typ", output="draft.pdf")와 document-kit/report.typ':format==='pdf'?'첨부 양식에 맞는 문서를 만든 뒤 PDF로 변환하는 방법':'python-docx나 docx(npm)'}로 만듭니다. ${ppt?'실제 PPTX 템플릿을 열어 편집하려면 python-pptx의 Presentation을 사용합니다. PPTX를 새로 만드는 pptxgenjs는 기존 PPTX를 읽어들이지 못하므로 양식을 버리고 처음부터 만들지 않습니다.':''}
-- 이 작업 폴더의 ${process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'}와 node_modules에 준비된 라이브러리를 사용합니다. 다른 프로젝트나 전역 환경을 바꾸지 않습니다.${format==='pdf'&&!ppt&&!b.template?' PDF 보고서의 수정 원본은 source.typ에 남깁니다.':''}
+- 이 환경에 ${ppt?'pptx':'docx'} 스킬(anthropics/skills)이 있으면 그 지침과 도구를 따릅니다. 없으면 ${ppt?'python-pptx나 pptxgenjs':format==='hwpx'?'HWPX(zip 안의 XML)를 양식 파일에서 고치는 방법':format==='md'?'Markdown':format==='pdf'&&!b.template&&!noStyle?'Python의 typst.compile("source.typ", output="draft.pdf")와 document-kit/report.typ':format==='pdf'&&noStyle?'Python의 typst.compile("source.typ", output="draft.pdf") 또는 HTML/Markdown을 PDF로 변환하는 방법':format==='pdf'?'첨부 양식에 맞는 문서를 만든 뒤 PDF로 변환하는 방법':'python-docx나 docx(npm)'}로 만듭니다. ${ppt&&!noStyle?'실제 PPTX 템플릿을 열어 편집하려면 python-pptx의 Presentation을 사용합니다. PPTX를 새로 만드는 pptxgenjs는 기존 PPTX를 읽어들이지 못하므로 양식을 버리고 처음부터 만들지 않습니다.':''}
+- 이 작업 폴더의 ${process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'}와 node_modules에 준비된 라이브러리를 사용합니다. 다른 프로젝트나 전역 환경을 바꾸지 않습니다.${format==='pdf'&&!ppt&&!b.template&&!noStyle?' PDF 보고서의 수정 원본은 source.typ에 남깁니다.':''}
 - 먼저 ${draft}에 저장합니다. ${out}은 마지막 단계 전까지 만들지 않습니다.${b.notes?'\n- 장마다 발표자 노트에 그 장에서 말할 내용을 2~4문장으로 넣습니다.':''}`,
   `## 4. 눈으로 확인하고 고치기
-- ${format==='md'?'Markdown을 다시 읽어 제목 단계와 표가 맞는지 확인합니다.':format==='pdf'&&!ppt&&!b.template?`Python으로 \`.venv/bin/python -c "import typst; typst.compile('source.typ', output='page-{p}.png', format='png', ppi=144)"\` 를 실행해 쪽마다 PNG로 바꾸고 직접 봅니다(pdftoppm이나 pdfinfo가 없어도 동작합니다).`:`LibreOffice가 있으면 soffice --headless --convert-to pdf ${draft} 로 PDF를 만들고, 쪽마다 PNG로 바꿔 직접 봅니다.`}
+- ${format==='md'?'Markdown을 다시 읽어 제목 단계와 표가 맞는지 확인합니다.':format==='pdf'&&!ppt&&!b.template&&!noStyle?`Python으로 \`.venv/bin/python -c "import typst; typst.compile('source.typ', output='page-{p}.png', format='png', ppi=144)"\` 를 실행해 쪽마다 PNG로 바꾸고 직접 봅니다(pdftoppm이나 pdfinfo가 없어도 동작합니다).`:`LibreOffice가 있으면 soffice --headless --convert-to pdf ${draft} 로 PDF를 만들고, 쪽마다 PNG로 바꿔 직접 봅니다.`}
 - 찾을 것: 한글이 실제로 보이는지(빈 칸이나 네모로 나오면 글꼴이 없는 것이니 이 컴퓨터에 설치된 한글 글꼴로 바꿈), 넘치거나 잘린 글자, 겹친 요소, 빈 장, 너무 작은 글자, 낮은 대비, 격자에서 어긋난 요소, 장 수 범위.
 - 고친 뒤 다시 확인합니다. 문제가 없을 때까지 반복합니다.`,
   `## 5. 마치기 (이 순서를 지킵니다)
@@ -962,8 +962,49 @@ export async function openInTerminal(dir,provider,job,{platform=process.platform
   }
   return false;
 }
-export async function openChatApp(value,{provider='claude',root=workRoot(),stateDir=home(),open=openLink,launchTerminal=openInTerminal,hasClaudeApp=null,now=Date.now(),seen=new Set()}={}){
-  const {request,run}=value?.open||{};
+export function copyClipboard(text,{platform=process.platform,spawnImpl=spawn}={}){
+  return new Promise(resolve=>{
+    try{
+      const [cmd,args]=platform==='darwin'?['pbcopy',[]]:platform==='win32'?['clip.exe',[]]:['xclip',['-selection','clipboard']];
+      const child=spawnImpl(cmd,args,{stdio:['pipe','ignore','ignore']});
+      child.once('error',()=>resolve(false));
+      child.once('close',code=>resolve(!code));
+      child.stdin?.end(String(text||''));
+    }catch{resolve(false);}
+  });
+}
+export async function openInGui(dir,provider,job,{mode='',platform=process.platform,spawnImpl=spawn,copy=copyClipboard,exists=existsSync,homeDir=homedir(),hasCodexApp=null,hasAgyIde=null,hasAntigravityApp=null}={}){
+  const ask=chatPromptAsk(job);
+  if(provider==='codex'){
+    const codexGui=hasCodexApp!==null?hasCodexApp:(platform==='darwin'&&exists('/Applications/Codex.app'));
+    if(!codexGui)return false;
+    await copy(ask).catch(()=>{});
+    const child=spawnImpl('codex',['app',dir],{cwd:dir,stdio:'ignore',detached:true});
+    child.once?.('error',()=>{});child.unref?.();return true;
+  }
+  if(provider==='antigravity'&&mode==='ide'){
+    const agyIdeBin=[join(homeDir,'.antigravity-ide','antigravity-ide','bin','agy-ide'),join(homeDir,'.local','bin','agy-ide')].find(p=>exists(p));
+    const ideApp=hasAgyIde!==null?hasAgyIde:(platform==='darwin'&&exists('/Applications/Antigravity IDE.app')||!!agyIdeBin);
+    const app2=hasAntigravityApp!==null?hasAntigravityApp:(platform==='darwin'&&exists('/Applications/Antigravity.app'));
+    if(!ideApp&&!app2)return false;
+    await copy(ask).catch(()=>{});
+    if(platform==='darwin'&&(exists('/Applications/Antigravity IDE.app')||hasAgyIde===true)){
+      const child=spawnImpl('open',['-a','Antigravity IDE',dir],{stdio:'ignore',detached:true});
+      child.once?.('error',()=>{});child.unref?.();return true;
+    }
+    if(agyIdeBin){
+      const child=spawnImpl(agyIdeBin,['-n',dir],{cwd:dir,stdio:'ignore',detached:true});
+      child.once?.('error',()=>{});child.unref?.();return true;
+    }
+    if(platform==='darwin'&&app2){
+      const child=spawnImpl('open',['-a','Antigravity',dir],{stdio:'ignore',detached:true});
+      child.once?.('error',()=>{});child.unref?.();return true;
+    }
+  }
+  return false;
+}
+export async function openChatApp(value,{provider='claude',root=workRoot(),stateDir=home(),open=openLink,launchTerminal=openInTerminal,launchGui=openInGui,hasClaudeApp=null,hasCodexApp=null,now=Date.now(),seen=new Set()}={}){
+  const {request,run,mode}=value?.open||{};
   if(!/^[a-f\d]{24}$/.test(request||'')||!/^[a-f\d]{24}$/.test(run||'')||!(Math.abs(now-value.at)<300000)||seen.has(`${request}-${run}-${value.at}`))return false;
   seen.add(`${request}-${run}-${value.at}`);
   const dir=await findWorkDir(stateDir,request,run,root),job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8').catch(()=>'null'));
@@ -974,7 +1015,14 @@ export async function openChatApp(value,{provider='claude',root=workRoot(),state
     if(!useApp)return launchTerminal(dir,'claude',job);
     open(chatAppLink(dir,ask));return true;
   }
-  if(['codex','antigravity'].includes(target))return launchTerminal(dir,target,job);
+  if(target==='codex'){
+    if(await launchGui(dir,'codex',job,{hasCodexApp}))return true;
+    return launchTerminal(dir,'codex',job);
+  }
+  if(target==='antigravity'){
+    if(mode==='ide'&&await launchGui(dir,'antigravity',job,{mode:'ide'}))return true;
+    return launchTerminal(dir,'antigravity',job);
+  }
   return false;
 }
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
@@ -1097,7 +1145,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 13: audience-aware writing skill and checked default templates for document requests.
 // 14: discovers live local CLI models (agy models, codex models_cache) and reports them to the service picker.
 // 15: places work folders inside bound repo (.tmgo/work/<slug>), auto-uploads chatting results past sandboxes, and opens Codex/Antigravity/Claude chats directly.
-export const RUNNER_VERSION='15';
+// 16: supports style:'none' (no fixed default template) and opens Codex Desktop / Antigravity IDE GUI when requested.
+export const RUNNER_VERSION='16';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file

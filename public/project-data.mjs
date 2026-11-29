@@ -11,6 +11,7 @@ import {scheduleOf,daysUntil,validDate,addEvents} from '../functions/schedule.mj
 import {mountScheduleImport} from './schedule-import.mjs';
 import {pickNotionPage} from './notion.mjs';
 import {mountImageEditor} from './image-editor.mjs';
+import {cachedProjectFileUrl} from './image-cache.mjs';
 
 export function mountProjectData(root,{resultSlot=null,decks={},deckBrief,deckFiles,saveBrief,readTemplate,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,loadDecks,aiCanSend=false,deckPending=false,reportPending=false,deckSeen=false,reportSeen=false,requestDeck,attachSource,sessionFor=()=>null,outlineMode,rememberOutlineMode,members=[],materialSection,resultsOnly=false,rememberMaterialSection=()=>{},projectName='',kind,integrated=false,owner=false,editGoal=()=>{},editPurpose=()=>{},value,cached,remember=()=>{},sources=[],raw=[],select=null,graph,constraints={},copy,save,reload,saveSource,questions=[],upload,imageUrl,locate,t,esc,icon,classify,classifySlide,linkPreview}){
  if(kind==='outline')return mountSlideComposer(root,{decks,deckBrief,deckFiles,saveBrief,readTemplate,upload,aiConnections,automaticRun,pptJob,reportJob,cancelDeck,aiCanSend,deckPending,reportPending,deckSeen,reportSeen,requestDeck,sessionFor,outlineMode,rememberOutlineMode,members,value,cached,graph,sources,questions,classifySlide,remember,save,reload,copy,imageUrl,constraints,title:projectName,t,esc,icon});
@@ -104,7 +105,7 @@ export function mountProjectData(root,{resultSlot=null,decks={},deckBrief,deckFi
   if(e.type==='goal'){next.goals=next.goals.filter(g=>g.id!==e.value.id);if(next.focusGoalId===e.value.id)next.focusGoalId=next.goals[0]?.id||null;}
   await commitBoard(next);
  }
- const loadImages=()=>{for(const img of root.querySelectorAll('img[data-storage-src]:not([src])'))imageUrl(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});};
+ const loadImages=()=>{for(const img of root.querySelectorAll('img[data-storage-src]:not([src])')){const cached=cachedProjectFileUrl?.(img.dataset.storageSrc);if(cached){img.src=cached;continue;}imageUrl(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});}};
  root.addEventListener('input',e=>{
   if(e.target.dataset.scheduleField&&scheduleEditor){scheduleEditor.value[e.target.dataset.scheduleField]=e.target.value;error='';}
   if(e.target.hasAttribute('data-source-search')){query=e.target.value.toLocaleLowerCase();const rows=[...root.querySelectorAll('[data-source-row]')];rows.forEach(row=>row.hidden=row.hasAttribute('data-filtered')||!row.dataset.search.includes(query));const none=root.querySelector('[data-source-none]');if(none)none.hidden=rows.some(row=>!row.hidden);}

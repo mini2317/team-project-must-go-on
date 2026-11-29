@@ -73,7 +73,21 @@ test('PPT and report requests save the chosen format and presentation settings b
  await click([],{briefFormat:'hwpx'});await click([],{briefStyle:'academic-report'});await click(['data-deck-request']);
  assert.equal(saved[1].brief.format,'hwpx');assert.equal(saved[1].brief.style,'academic-report');
  assert.equal(sent[1].kind,'report');assert.equal(sent[1].briefRevision,2);
+ await click([],{briefStyle:'none'});
+ assert.match(root.innerHTML,/aria-checked="true"[^>]*data-brief-style="none"/);
+ await click(['data-brief-save']);
+ assert.equal(saved[2].brief.style,'none');
  controller.dispose();
+});
+
+test('cached Storage images render with synchronous src and project image collector gathers unique paths',async()=>{
+ const {cachedProjectFile,cachedProjectFileUrl,collectProjectImagePaths,preloadProjectFiles}=await import('../public/image-cache.mjs');
+ const path='projects/p1/files/u1/img.png';
+ assert.equal(cachedProjectFileUrl(path),'');
+ await preloadProjectFiles([path,path,''],{load:p=>cachedProjectFile(p,async()=>'blob:cached-test')});
+ assert.equal(cachedProjectFileUrl(path),'blob:cached-test');
+ assert.match(sourcePreview({text:'참고',blocks:[{kind:'image',file:{path,name:'chart.png'}}]},ui),/src="blob:cached-test" data-storage-src="projects\/p1\/files\/u1\/img\.png"/);
+ assert.deepEqual(collectProjectImagePaths({resources:[{material:{blocks:[{kind:'image',file:{path:'a.png'}}]}}],map:{nodes:[{material:{blocks:[{kind:'image',file:{path:'a.png'}},{kind:'image',file:{path:'b.png'}}]},evidence:[{material:{blocks:[{kind:'image',file:{path:'c.png'}}]}}]}]},history:[{nodes:[{material:{blocks:[{kind:'image',file:{path:'d.png'}}]}}]}]}).sort(),['a.png','b.png','c.png','d.png']);
 });
 test('text-only and attached evidence stays visibly separated from the claim and source previews preserve metadata safely',()=>{
  const material={text:'설문 요약',blocks:[{kind:'file',file:{name:'survey.pdf',path:'projects/p/f.pdf'}},{kind:'quote',quote:'비교하기 어렵다',source:'참여자 인터뷰'}]},node={id:'p',content:'문제',evidence:[{id:'source',material},{id:'text',material:{text:'현장에서 관찰한 내용',blocks:[]}}]};

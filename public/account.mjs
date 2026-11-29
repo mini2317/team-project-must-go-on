@@ -1,6 +1,7 @@
 import {firebaseConfig,firebaseRuntime} from './firebase-config.mjs';
 import {t,language,watchLanguage} from './locale.mjs';
 import {openHelpGuide} from './help-guide.mjs';
+import {cachedProjectFile} from './image-cache.mjs';
 // The preview build sets this to 'Preview' (scripts/build.mjs FUNCTION_SUFFIX) so it calls the preview-only functions.
 const FUNCTION_SUFFIX='';
 
@@ -45,10 +46,8 @@ export async function uploadProjectFile(projectId,file) {
   return {path,name:String(file.name||'file').slice(0,200),size:file.size,type:String(file.type||'').slice(0,100)};
 }
 // Images are read through the same rules and shown from a local object URL, cached per path for this page.
-const objectUrls=new Map();
 export function projectFileUrl(path){
-  if(!objectUrls.has(path))objectUrls.set(path,storage().then(({sdk,bucket})=>sdk.getBlob(sdk.ref(bucket,path))).then(blob=>URL.createObjectURL(blob)).catch(error=>{objectUrls.delete(path);throw error;}));
-  return objectUrls.get(path);
+  return cachedProjectFile(path,()=>storage().then(({sdk,bucket})=>sdk.getBlob(sdk.ref(bucket,path))).then(blob=>URL.createObjectURL(blob)));
 }
 export async function downloadProjectFile(path,name) {
   const {sdk,bucket}=await storage(),blob=await sdk.getBlob(sdk.ref(bucket,path)),url=URL.createObjectURL(blob),link=Object.assign(document.createElement('a'),{href:url,download:name||'file'});

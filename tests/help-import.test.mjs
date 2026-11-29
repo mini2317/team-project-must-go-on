@@ -5,7 +5,7 @@ import {readMeetingImport} from '../functions/templates.mjs';
 import {changeDocument,meetingDocuments} from '../functions/meeting-documents.mjs';
 import {readMeetingFile,MEETING_FILE_ACCEPT} from '../public/meeting-import.mjs';
 import {existsSync,readFileSync} from 'node:fs';
-import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent} from '../public/help-guide.mjs';
+import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent,openHelpGuide} from '../public/help-guide.mjs';
 const require=createRequire(new URL('../functions/package.json',import.meta.url)),JSZip=require('jszip');
 const pid='a'.repeat(32),path=`projects/${pid}/files/member/회의록.pdf`;
 function fixture({markdown='회의에서 정한 내용',buffer=Buffer.from('%PDF-1.7\n%%EOF'),size=buffer.length}={}){
@@ -71,4 +71,20 @@ test('each guide topic has a shipped example screenshot, caption and translation
   const html=helpGuideContent(topic);assert.equal(html.indexOf('help-steps')<html.indexOf('help-example'),topic==='start');assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));
   for(const lang of ['ko','en','ja','zh']){const dictionary=JSON.parse(readFileSync(new URL('../public/locales/'+lang+'.json',import.meta.url)));for(const key of [example.alt,example.caption,'예시 화면 크게 보기','크게 보기','예시 화면'])assert.ok(dictionary[key],lang+': '+key);}
  }
+});
+
+test('clicking the usage guide backdrop closes the dialog while clicking inside does not',()=>{
+ const listeners={},handlers={close:[]};let closed=0,removed=0;
+ const content={innerHTML:'',scrollTop:0,closest:()=>null};
+ const dialog={className:'',attributes:{},setAttribute(k,v){this.attributes[k]=v;},set innerHTML(_v){},
+  querySelectorAll:()=>[],querySelector:s=>s==='.help-content'?content:null,
+  getBoundingClientRect:()=>({left:100,top:100,right:900,bottom:700,width:800,height:600}),
+  addEventListener(type,fn){(listeners[type]??=[]).push(fn);},
+  showModal(){},close(){closed++;listeners.close?.forEach(fn=>fn());},remove(){removed++;}};
+ const doc={activeElement:null,createElement:()=>dialog,body:{append(){}},querySelector:()=>null};
+ openHelpGuide({doc});
+ listeners.click.forEach(fn=>fn({target:content,clientX:200,clientY:200}));
+ assert.equal(closed,0);
+ listeners.click.forEach(fn=>fn({target:dialog,clientX:20,clientY:20}));
+ assert.equal(closed,1);assert.equal(removed,1);
 });

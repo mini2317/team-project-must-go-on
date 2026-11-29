@@ -50,7 +50,13 @@ export function openHelpGuide({topic='start',t=x=>x,doc=globalThis.document,retu
  dialog.className='help-dialog';dialog.setAttribute('aria-labelledby','help-guide-title');
  dialog.innerHTML=`<header><h2 id="help-guide-title">${escape(t('사용 안내'))}</h2><button type="button" class="icon-button help-close" aria-label="${escape(t('닫기'))}" data-help-close>×</button></header><div class="help-layout"><nav aria-label="${escape(t('안내 주제'))}">${Object.entries(HELP_GUIDE).map(([id,page])=>`<button type="button" data-help-topic="${id}">${escape(t(page.label))}</button>`).join('')}</nav><article class="help-content"></article></div>`;
  const choose=id=>{const key=Object.hasOwn(HELP_GUIDE,id)?id:'start';for(const button of dialog.querySelectorAll('[data-help-topic]'))button.setAttribute('aria-current',button.dataset.helpTopic===key?'page':'false');const content=dialog.querySelector('.help-content');content.innerHTML=helpGuideContent(key,{t});content.scrollTop=0;};
- dialog.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-help-close'))dialog.close();else if(b.dataset.helpTopic)choose(b.dataset.helpTopic);});
+ dialog.addEventListener('click',e=>{
+  if(e.target===dialog){
+   const r=dialog.getBoundingClientRect?.();
+   if(!r||!r.width||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){dialog.close();return;}
+  }
+  const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-help-close'))dialog.close();else if(b.dataset.helpTopic)choose(b.dataset.helpTopic);
+ });
  dialog.addEventListener('close',()=>{if(active===dialog)active=null;dialog.remove();const focus=before?.isConnected?before:doc.querySelector('[data-workspace-action="help"]');focus?.focus?.({preventScroll:true});},{once:true});
  doc.body.append(dialog);choose(topic);dialog.showModal();dialog.querySelector('[aria-current="page"]')?.focus();return dialog;
 }

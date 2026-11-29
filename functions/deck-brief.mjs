@@ -5,7 +5,7 @@
 // tool gets the same Markdown, and the original stays in the project's files for the AI to follow or fill.
 import {createHash,randomBytes} from 'node:crypto';
 import {error} from './workspace-common.mjs';
-import {DOCUMENT_STYLES,defaultDocumentStyle} from './document-styles.mjs';
+import {DOCUMENT_STYLES,NO_DOCUMENT_STYLE,defaultDocumentStyle} from './document-styles.mjs';
 
 export const DECK_FORMATS={ppt:['pptx','pdf'],report:['docx','hwpx','pdf','md']};
 export const TEMPLATE_TYPES={ppt:['pptx','potx','pdf'],report:['hwp','hwpx','docx','pdf']};
@@ -53,7 +53,7 @@ export function briefInput(kind,input,saved={},projectId){
   }
   if(has('audience'))out.audience=text(input.audience,120);
   if(has('style')){
-    if(input.style!=null&&DOCUMENT_STYLES[input.style]?.kind!==kind)error('invalid-argument','문서 종류에 맞는 기본 양식을 골라 주세요.');
+    if(input.style!=null&&input.style!==NO_DOCUMENT_STYLE&&DOCUMENT_STYLES[input.style]?.kind!==kind)error('invalid-argument','문서 종류에 맞는 기본 양식을 골라 주세요.');
     out.style=input.style||defaultDocumentStyle(kind);
   }
   if(has('note'))out.note=text(input.note,4000);
@@ -78,7 +78,7 @@ export function briefSnapshot(kind,brief={}){
   const b=brief[kind];
   if(!b)return {style:defaultDocumentStyle(kind)};
   const slides=b.slides||suggestedSlides(b.minutes);
-  return {format:b.format||DECK_FORMATS[kind][0],style:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
+  return {format:b.format||DECK_FORMATS[kind][0],style:b.style===NO_DOCUMENT_STYLE?NO_DOCUMENT_STYLE:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
     ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};
 }

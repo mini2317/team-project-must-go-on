@@ -55,6 +55,7 @@ const ICONS = {
   edit:'<path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14v6Z"/>',
   highlighter:'<path d="m14 3 7 7-9 9H5v-7l9-9ZM5 16l3 3m-5 2h8m3-14 3 3"/>',
   next:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  external:'<path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/>',
   check:'<path d="m5 12 4 4L20 5"/>',
   eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
