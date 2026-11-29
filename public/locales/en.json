@@ -3499,5 +3499,12 @@
   "Antigravity에서 열기": "Open in Antigravity",
   "내 AI 연결이 켜진 컴퓨터에서 {ai} 대화를 바로 열어요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.": "Opens the {ai} conversation on the computer running your AI connection. If it does not open, paste the command below into a terminal. When it is done, ask the AI to upload it.",
   "내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.": "Sent to your AI connection. The conversation will open shortly. If it does not open, paste the command below into a terminal.",
-  "대화하며 만드는 문서를 찾지 못했어요.": "Could not find a document being written in conversation."
+  "내 AI 연결에 알렸어요. IDE 창이 열리면 클립보드에 복사된 시작 문장을 붙여 넣어 주세요.": "Sent to your AI connection. When the IDE window opens, paste the starter prompt copied to your clipboard.",
+  "대화하며 만드는 문서를 찾지 못했어요.": "Could not find a document being written in conversation.",
+  "IDE에서 열기": "Open in IDE",
+  "선택 안 함": "None",
+  "기본 양식 없이 내용에 맞춰 구성해요": "Lay out content directly without a default template",
+  "자유 레이아웃": "Free layout",
+  "기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.": "No default template is attached. The AI designs the layout freely from your outline and brief.",
+  "고정 양식을 선택하지 않았어요. 개요와 청중, 요청 조건에 맞춰 구성을 자유롭게 설계해요.": "No fixed template was chosen. Design the structure freely for the outline, audience, and request brief."
 }

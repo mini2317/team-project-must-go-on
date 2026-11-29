@@ -451,10 +451,11 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
   // so the computer's absolute path still never reaches the service.
   if(action==='decks.openChat'){
     if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
+    const mode=input.mode==='ide'?'ide':null;
     const project=(await ref.get()).data();joined(project,uid);
     const job=project.deckRequests?.[input.request];
     if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||!['claude','codex','antigravity'].includes(job.run.provider))error('not-found','대화하며 만드는 문서를 찾지 못했어요.');
-    return {open:{request:input.request,run:job.run.id,provider:job.run.provider}};
+    return {open:{request:input.request,run:job.run.id,provider:job.run.provider,...(mode?{mode}:{})}};
   }
   // 이어서 작업 (decks.mjs BUNDLE_FILES): any teammate continues from a result. The job goes to their own runner, which opens a
   // conversation in a folder holding that version's file and working context; what it sends back is the line's next version.

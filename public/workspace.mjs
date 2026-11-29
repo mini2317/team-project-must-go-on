@@ -41,6 +41,8 @@ import qrcode from './qrcode.mjs';
 import {withSlots,owners,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
 import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
+import {cachedProjectFileUrl,collectProjectImagePaths,preloadProjectFiles,preloadStaticImages} from './image-cache.mjs';
+const STATIC_IMAGES=['./help-review.webp','./help-meeting.webp','./help-decisions.webp','./help-ai.webp','./help-documents.webp','./setup-run-claude.png','./setup-run-codex.png','./setup-run-antigravity.png','./setup-consent-claude.png','./setup-consent-codex.png','./setup-consent-antigravity.png','./setup-runner-on.png','./setup-timeline.png','./codex-mark.png','./antigravity-mark.svg','./inspector-mark.svg','./promptfoo-mark.svg','./spec-kit-mark.webp','./ponytail-mark.png'];
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
 import {notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext} from './notion.mjs';
 import {nodeText,nodeDescription,renderNodeAssets,renderMaterial,renderMaterials,renderNodeContent,renderNodeDocument,formDraft,mountPreparationForm,formSubmission,pickSource} from './preparation-form.mjs';
@@ -1073,7 +1075,17 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       <p class="workspace-status" data-workspace-status role="alert" hidden></p><footer><button type="button" data-workspace-action="material-cancel">${t('취소')}</button><button type="submit" class="${d.mode==='remove'?'danger':'primary'}">${t(d.mode==='remove'?'빼기':'저장')}</button></footer></form></dialog>`;
   }
   // Images are loaded through the storage rules after each render; one that cannot be read shows its name instead.
-  function loadImages(root=app){for(const img of root.querySelectorAll?.('img[data-storage-src]:not([src])')||[])projectFileUrl(img.dataset.storageSrc).then(url=>{img.src=url;},()=>{img.replaceWith(Object.assign(document.createElement('span'),{className:'image-missing',textContent:img.alt}));});}
+  function loadImages(root=app){for(const img of root.querySelectorAll?.('img[data-storage-src]:not([src])')||[]){const cached=typeof cachedProjectFileUrl==='function'?cachedProjectFileUrl(img.dataset.storageSrc):'';if(cached){img.src=cached;continue;}projectFileUrl(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.replaceWith(Object.assign(document.createElement('span'),{className:'image-missing',textContent:img.alt}));});}}
+  let preloadedStatic=false;
+  function warmImagesForProject(){
+    if(!preloadedStatic&&typeof preloadStaticImages==='function'&&typeof Image!=='undefined'){
+      preloadedStatic=true;
+      const run=()=>preloadStaticImages(STATIC_IMAGES);
+      if(typeof globalThis.requestIdleCallback==='function')globalThis.requestIdleCallback(run,{timeout:1500});
+      else setTimeout(run,300);
+    }
+    if(opening&&typeof preloadProjectFiles==='function')void preloadProjectFiles(collectProjectImagePaths(opening),{load:projectFileUrl});
+  }
   const linkPreview=url=>call('links.preview',{projectId:project.id,url}).then(result=>result.preview);
   const classifyEvidence=(material,targets=[])=>call('evidence.classify',{projectId:project.id,material:{...material,category:undefined},...(targets.length?{targets:targets.map(c=>({label:String(c.label||'').slice(0,60),content:String(c.content||'').slice(0,2000)}))}:{})});
   const saveEvidenceCategory=async material=>{if(!material.sourceId)return;const source=opening?.resources?.find(s=>s.id===material.sourceId);if(!source)throw Error(t('자료를 찾지 못했어요.'));await saveProjectData('sources.save',{sourceId:source.id,expectedRevision:source.revision,material:{...source.material,category:material.category}});};
@@ -1249,6 +1261,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     translationFragments=[...new Set([...readableModels.flatMap(g=>g.nodes.flatMap(n=>[nodeDescription(n),...(n.evidence||[]).flatMap(e=>[e.usage,e.material?.text])])),...(opening?.resources||[]).map(s=>s.material?.text),...(opening?.board?.events||[]).map(e=>e.title),...(opening?.board?.conditions||[]).map(c=>c.text),...(opening?.board?.goals||[]).flatMap(g=>[g.title,...g.checks.map(c=>c.text)])].filter(Boolean).flatMap(text=>[text,String(text).replace(/\s+/g,' ').trim()]))];
     contentTranslations.refresh();
     syncLiveProject();
+    warmImagesForProject();
     coachLater();
   }
   async function createWithGoal(input){
@@ -2236,7 +2249,8 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     // 앱/터미널에서 열기 (delegate-control.mjs chatButton): the runner on the person's computer opens it (decks.openChat).
     if(action==='open-chat-app'){
       if(busy)return;busy=true;button.disabled=true;
-      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id});message(t('내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
+      const mode=button.dataset.mode;
+      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id,...(mode?{mode}:{})});message(t(mode==='ide'?'내 AI 연결에 알렸어요. IDE 창이 열리면 클립보드에 복사된 시작 문장을 붙여 넣어 주세요.':'내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }

@@ -76,3 +76,17 @@ test('writing and continued conversations preserve explicit audience and uploade
  const continued=documentPrompt({kind:'ppt',previous:{version:2}},'pptx','result.pptx');
  assert.match(continued,/draft 파일의 현재 디자인을 유지/);
 });
+
+test('style none omits fixed default template files and directs AI to lay out freely',async()=>{
+ assert.equal(briefInput('ppt',{style:'none'},undefined,'p').style,'none');
+ assert.equal(briefSnapshot('report',{report:{style:'none'}}).style,'none');
+ const root=await mkdtemp(join(tmpdir(),'tmgo-kit-none-'));
+ try{
+  const selected=await placeDocumentKit(join(root,'job'),{kind:'ppt',brief:{style:'none'}},{get,cache:join(root,'cache')});
+  assert.equal(selected.style,'none');assert.equal(selected.template,null);assert.equal(selected.custom,false);
+  assert.deepEqual((await readdir(join(root,'job','document-kit'))).sort(),['SKILL.md','selection.json']);
+  const prompt=documentPrompt({kind:'ppt',brief:{style:'none'}},'pptx','result.pptx');
+  assert.match(prompt,/고정 기본 양식을 선택하지 않았습니다/);
+  assert.doesNotMatch(prompt,/document-kit\/selection\.json이 지정한 실제 기본 템플릿을 열어/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

@@ -1,5 +1,5 @@
 import {DOCUMENT_MODELS,documentProvider} from '../functions/document-models.mjs';
-import {DOCUMENT_STYLES,documentStyle} from '../functions/document-styles.mjs';
+import {DOCUMENT_STYLES,NO_DOCUMENT_STYLE,documentStyle} from '../functions/document-styles.mjs';
 import {delegateButton,resumeButton,chatButton,setReceivers,chosenReceiver,chosenInput,aiMark,offReason,offFix} from './delegate-control.mjs';
 import {peerColor} from './live-slides.mjs';
 // The run as a timeline, like a task list (2026-11-22, user: "작업같은 건 너가 하는 것처럼 타임차트로 보여주면 좋을 거 같은데"):
@@ -46,6 +46,7 @@ export function runningStatus(job,t,now=Date.now()){
 import {nodeTitle} from './node-preview.mjs';
 import {mergeDraft,sameDraft} from './draft-merge.mjs';
 import {documentPrompt} from './document-prompt.mjs';
+import {cachedProjectFileUrl} from './image-cache.mjs';
 import {outlineMarkdown} from './outline-markdown.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
 import {NODE_TYPES,CLAIMS,claimOf} from '../functions/project-types.mjs';
@@ -170,16 +171,18 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
    const selected=!source&&id===style;
    return `<button type="button" class="brief-style-card${selected?' is-selected':''}" role="radio" aria-checked="${selected}" data-brief-style="${id}"><span class="brief-style-stage">${stylePreview(id)}<span class="brief-style-check" aria-hidden="true">${icon('check')}</span></span><span class="brief-style-body"><strong>${t(s.name)}</strong><span class="brief-style-desc">${t(s.description)}</span><small class="brief-style-flow">${t(styleFlows[id])}</small></span></button>`;
   }).join('');
+  const noneSelected=!source&&style===NO_DOCUMENT_STYLE;
+  const noneCard=`<button type="button" class="brief-style-card is-none${noneSelected?' is-selected':''}" role="radio" aria-checked="${noneSelected}" data-brief-style="${NO_DOCUMENT_STYLE}"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-none" aria-hidden="true"><i class="m-free"></i></span><span class="brief-style-check" aria-hidden="true">${icon('check')}</span></span><span class="brief-style-body"><strong>${t('선택 안 함')}</strong><span class="brief-style-desc">${t('기본 양식 없이 내용에 맞춰 구성해요')}</span><small class="brief-style-flow">${t('자유 레이아웃')}</small></span></button>`;
   const extBadge=esc(String(source?.ext||source?.name?.split('.').at(-1)||'').toUpperCase()||'FILE');
   const customCard=source?`<div class="brief-style-card is-custom is-selected"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-uploaded" aria-hidden="true"><span class="m-ext">${extBadge}</span></span><span class="brief-style-check" aria-hidden="true">${icon('check')}</span></span><span class="brief-style-body"><strong class="brief-custom-name" title="${fileName(source)}">${fileName(source)}</strong><span class="brief-style-desc">${t('올린 양식을 적용해요')}</span><span class="brief-custom-actions">${upload?`<label class="brief-inline-action">${t('바꾸기')}<input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"></label>`:''}<button type="button" class="brief-inline-action is-danger" data-brief-remove="template">${t('빼기')}</button></span></span></div>`
    :upload?`<label class="brief-style-card is-upload"><input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-empty" aria-hidden="true">${icon('plus')}</span></span><span class="brief-style-body"><strong>${t('직접 양식 넣기')}</strong><span class="brief-style-desc">${t('정해진 파일이 있으면 올려요')}</span><small class="brief-style-flow">${esc(fileAccept[kind].split(',').join(', '))}</small></span></label>`:'';
-  const stylePicker=`<div class="brief-style-grid${upload||source?'':' is-two'}" role="radiogroup" aria-label="${esc(t('양식'))}">${styleCards}${customCard}</div>${doc?.markdown?`<details class="brief-template"><summary>${t('읽어 온 양식 내용')}</summary><pre>${esc(doc.markdown)}</pre>${doc.cut?`<p>${t('미리보기는 일부만 보여요. AI에도 원본 파일을 보내요.')}</p>`:''}</details>`:source&&readTemplate?`<button type="button" class="text brief-template-read" data-brief-read>${t('양식 내용 읽기')}</button>`:''}`;
+  const stylePicker=`<div class="brief-style-grid${upload||source?' is-four':''}" role="radiogroup" aria-label="${esc(t('양식'))}">${styleCards}${noneCard}${customCard}</div>${doc?.markdown?`<details class="brief-template"><summary>${t('읽어 온 양식 내용')}</summary><pre>${esc(doc.markdown)}</pre>${doc.cut?`<p>${t('미리보기는 일부만 보여요. AI에도 원본 파일을 보내요.')}</p>`:''}</details>`:source&&readTemplate?`<button type="button" class="text brief-template-read" data-brief-read>${t('양식 내용 읽기')}</button>`:''}`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
    ${isPpt?row('발표 길이',`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,b.minutes?Math.max(1,Math.round(b.minutes/1.5)):'7')}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,b.minutes||'10')}<span>${t('장')}</span></div></div>`,'장 수를 비워 두면 발표 시간에 맞춰 범위를 정해요.'):''}
    ${row(isPpt?'발표 대상':'보고서 대상',`<input type="text" data-brief-field="audience" maxlength="120" placeholder="${t(isPpt?'예: 지도교수와 수강생':'예: 팀원과 지도교수')}" value="${esc(b.audience||'')}">`,'',true)}
    ${isPpt?row('함께 받기',`<span class="brief-checks">${check('notes','장마다 발표자 노트')}${check('script','발표 대본 (따로 읽는 글)')}</span>`):''}
-   ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
+   ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):noneSelected?'기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.':'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
    ${isPpt?row('디자인 참고',`${refs.length?`<span class="brief-files">${refs.map((f,i)=>chip(f,i,'참고 자료 빼기')).join('')}</span>`:''}${refs.length<5?`<span class="brief-inline brief-link"><input type="url" data-brief-link aria-label="${t('참고 자료 링크')}" placeholder="https://" value="${esc(referenceLinks[kind]||'')}"><button type="button" data-brief-add-link>${t('링크 추가')}</button>${upload?picker('reference','파일',fileAccept.reference):''}</span>`:''}`,'닮았으면 하는 발표 자료의 링크나 파일을 5개까지 넣어요.',true):''}
    <div class="brief-row brief-row-wide"><span class="brief-label">${t('AI에게 전할 내용')}</span><div class="brief-value brief-note"><textarea data-brief-field="note" data-brief-writer maxlength="4000" rows="3">${esc(b.note||'')}</textarea></div></div>
    ${hideFooter?'':`<div class="brief-footer">${briefStatus?`<span class="brief-status" role="status">${esc(briefStatus)}</span>`:''}<button type="button" class="text" data-brief-save>${t('요청 조건 저장')}</button></div>`}
@@ -262,7 +265,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  }
  function say(){const el=root.ownerDocument?.activeElement,field=el&&root.contains(el)?el.dataset?.sectionTitle!==undefined?'title':el.dataset?.sectionMemo!==undefined?'memo':null:null;tell({slide:draft.sections[current]?.id||null,field,...pointer});}
  function fitTitle(){const el=root.querySelector('[data-section-title]');if(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}}
- function loadImages(){for(const img of root.querySelectorAll('img[data-storage-src]'))imageUrl?.(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});}
+ function loadImages(){for(const img of root.querySelectorAll('img[data-storage-src]:not([src])')){const cached=cachedProjectFileUrl?.(img.dataset.storageSrc);if(cached){img.src=cached;continue;}imageUrl?.(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.alt=t('사진을 불러오지 못했어요.');});}}
  function schedule(){clearTimeout(timer);timer=setTimeout(()=>{void flush().catch(()=>{});},600);}
  function changed(){dirty=true;error='';keep();update();schedule();askLater();}
  function askLater(){clearTimeout(kindTimer);if(classifySlide)kindTimer=setTimeout(askKinds,1000);}
