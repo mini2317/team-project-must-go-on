@@ -75,7 +75,8 @@ export function briefInput(kind,input,saved={},projectId){
 
 // What a request carries: the brief as it stood when the request was sent (later edits do not change a sent request).
 export function briefSnapshot(kind,brief={}){
-  const b=brief[kind]||{};
+  const b=brief[kind];
+  if(!b)return {style:defaultDocumentStyle(kind)};
   const slides=b.slides||suggestedSlides(b.minutes);
   return {format:b.format||DECK_FORMATS[kind][0],style:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),

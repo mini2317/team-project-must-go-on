@@ -1226,7 +1226,8 @@ test('a personal AI observes per-project access and sends one requested presenta
  const waiting=JSON.parse((await request('list_deck_requests')).result.content[0].text);
  assert.equal(waiting.find(r=>r.id===id),undefined);
  const selectedRequests=JSON.parse((await request('list_deck_requests',{},chosenToken)).result.content[0].text);
- assert.deepEqual(selectedRequests.find(r=>r.id===id),{id,title:'AI 발표 검증',outline:'# 첫 장',execution:{model:'team-model',effort:'high'}});
+ const {DOCUMENT_KIT}=await import('../functions/document-styles.mjs');
+ assert.deepEqual(selectedRequests.find(r=>r.id===id),{id,title:'AI 발표 검증',outline:'# 첫 장',brief:{style:'project-presentation'},documentKit:DOCUMENT_KIT,execution:{model:'team-model',effort:'high'}});
  assert.equal(waiting.find(r=>r.id===report).kind,'report');
  const markdown=Buffer.from('# 발표 보고서').toString('base64');
  assert.ok((await request('submit_deck',{request:id,title:'잘못된 파일',type:'text/markdown',data:markdown},chosenToken)).result.isError);

@@ -60,6 +60,8 @@ test('an uploaded template or continued version keeps its design while receiving
 test('the brief snapshots default styles without requiring a form and rejects cross-kind styles',()=>{
  assert.equal(briefSnapshot('ppt').style,'project-presentation');
  assert.equal(briefSnapshot('report').style,'project-report');
+ assert.equal(Object.hasOwn(briefSnapshot('ppt'),'format'),false,'a default style does not force a file type on a legacy request');
+ assert.equal(Object.hasOwn(briefSnapshot('report'),'format'),false,'old report requests can still return Markdown');
  const saved=briefInput('report',{style:'academic-report',audience:'팀원'},undefined,'p');
  assert.equal(briefSnapshot('report',{report:saved}).style,'academic-report');
  assert.throws(()=>briefInput('ppt',{style:'academic-report'},undefined,'p'),/문서 종류/);
