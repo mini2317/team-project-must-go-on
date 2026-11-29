@@ -10,7 +10,7 @@ import {nodeProse,nodeTitle} from './node-preview.mjs';
 import {mapMarkdown} from './map-markdown.mjs';
 import {mountNodify,nodifyPicks,clearNodifyPicks,sourceView,sourceRanges} from './nodify-view.mjs';
 import {coachTour} from './coach-marks.mjs';
-import {openHelpGuide} from './help-guide.mjs';
+import {openHelpGuide,helpGuidePage,helpGuideContent} from './help-guide.mjs';
 import {nodifyAdditions,resolutions,applyResolutions} from '../functions/nodify-map.mjs';
 import {methodsFor,mountMethodPreparation} from './method-preparation.mjs';
 import {renderMarkdown} from './markdown-preview.mjs';
@@ -140,7 +140,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const navMedia=globalThis.matchMedia?.('(max-width:700px)');
   let graphPositions={},graphSelection=null,loading=false,firstDraft=null,requirementsDraft=null,editingRequirements=false,projectDanger=null,transferTarget='';
   let liveProject=null,liveProjectKey='',liveRefresh=null,goalController=null,projectDataController=null,evidenceController=null,graphControllers=[],translationFragments=[],painting=false,translationEnabled=false,translationDraft=null;
-  let currentRender=null,settingsDraft=null,projectNameDraft=null,lastLanguage=language(),view=params.get('view')==='settings'?'settings':'projects';
+  let currentRender=null,settingsDraft=null,projectNameDraft=null,lastLanguage=language(),helpTopic='start',view=params.get('view')==='settings'?'settings':params.get('view')==='help'?'help':'projects';
   const accountRoot=globalThis.document?.querySelector('#account');
   const translationContext=()=>({projectId:project?.id,language:language(),fragments:translationFragments,enabled:translationEnabled&&view==='projects'&&!!app.querySelector('.workspace-project')});
   setWriterTranslation({context:translationContext,translate:input=>call('text.translate',input)});
@@ -161,7 +161,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(projectScreen&&project&&projectTab==='results')try{globalThis.localStorage?.setItem(seenKey,String(Date.now()));}catch{}
     const freshResults=projectScreen&&project&&opening&&projectTab!=='results'?Object.values(opening.decks||{}).filter(d=>(d.createdAt||0)>seenAt).length:0;
     const navLink=([id,label,symbol])=>`<a href="?workspace=${esc(activeProjectId)}&amp;tab=${id}" data-workspace-action="project-tab" data-tab="${id}" ${id==='settings'?`aria-label="${t('프로젝트 설정')}"`:''} ${projectTab===id&&view!=='settings'?'aria-current="page"':''}>${icon(symbol,projectTab===id&&view!=='settings')}<span>${t(label)}</span>${id==='questions'&&waiting?`<span class="nav-badge" aria-label="${t('답하지 않은 질문 {n}개',{n:waiting})}">${waiting>99?'99+':waiting}</span>`:''}${id==='results'&&freshResults?`<span class="nav-badge" aria-label="${t('새 결과물 {n}개',{n:freshResults})}">${freshResults>99?'99+':freshResults}</span>`:''}</a>`;
-    const helpNavigation=`<button type="button" class="workspace-help sidebar-help" data-workspace-action="help" data-topic="start">${icon('info')}<span>${t('사용 안내')}</span></button>`;
+    const helpNavigation=`<button type="button" class="workspace-help sidebar-help" data-workspace-action="help" data-topic="${!projectScreen&&active==='help'?esc(helpTopic):'start'}"${!projectScreen&&active==='help'?' aria-current="page"':''}>${icon('info')}<span>${t('사용 안내')}</span></button>`;
     const navigation=projectScreen?`<div class="nav-primary">${projectTabs.filter(([id])=>NAV_TABS[0].includes(id)).sort((a,b)=>NAV_TABS[0].indexOf(a[0])-NAV_TABS[0].indexOf(b[0])).map(navLink).join('')}${helpNavigation}</div><div class="nav-secondary">${projectTabs.filter(([id])=>NAV_TABS[1].includes(id)).map(navLink).join('')}</div>`:`<a href="./" data-workspace-action="home" ${active==='projects'?'aria-current="page"':''}>${icon('projects',active==='projects')}${t('프로젝트')}</a>${helpNavigation}`;
     // Account listeners stay attached while only the workspace content is replaced.
     accountRoot?.remove();
@@ -351,10 +351,19 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const ordered=[...projects].sort((a,b)=>projectSort==='name'?a.name.localeCompare(b.name,language()):(Number(b[projectSort==='created'?'createdAt':'updatedAt'])||0)-(Number(a[projectSort==='created'?'createdAt':'updatedAt'])||0));
     paint(renderHome,t('프로젝트'),`<section class="home-projects">${ordered.length>1?`<div class="project-list-tools"><label for="project-sort">${t('정렬')}</label><select id="project-sort" data-project-sort>${[['updated','최근 업데이트순'],['name','이름순'],['created','프로젝트 생성일순']].map(([value,label])=>`<option value="${value}" ${projectSort===value?'selected':''}>${t(label)}</option>`).join('')}</select></div>`:''}<div class="cloud-project-list">${ordered.map(p=>`<a class="cloud-project" href="?workspace=${esc(p.id)}"><div class="project-file-icon">${icon('session')}</div><div><h2>${esc(p.name)}</h2><span>${t('수정 {date}',{date:dateLabel(p.updatedAt)})}</span></div>${icon('next')}</a>`).join('')}<button class="new-project-row" data-workspace-action="create">${icon('plus')}<span>${t('새 프로젝트')}</span>${icon('next')}</button></div>${!projects.length?`<p class="home-empty-note">${t('새로 시작하거나 팀원에게 받은 초대 코드로 참여할 수 있어요.')}</p>`:''}<p class="workspace-status" data-workspace-status role="status" hidden></p></section><dialog id="workspace-dialog"></dialog>`,'projects',`<button class="home-join" data-workspace-action="join">${icon('subject')} ${t('초대 코드로 참여')}</button>`);
   }
+  function renderHelp(){
+    paint(renderHelp,t('사용 안내'),typeof helpGuidePage==='function'?helpGuidePage({topic:helpTopic,t}):'','help');
+  }
   function renderWelcome(){
     // Signed out: no workspace navigation, just the product intro and sign-in.
     currentRender=renderWelcome;accountRoot?.remove();
     const start=state.emulators?`<button class="primary welcome-test-login" data-workspace-action="login" ${state.configured?'':'disabled'}>${t('테스트 계정으로 시작하기')} ${icon('next')}</button>`:`<button class="google-signin" data-workspace-action="login" ${state.configured?'':'disabled'}>${GOOGLE_G}<span>${t('Google 계정으로 로그인')}</span></button>`;
+    if(view==='help'){
+      app.innerHTML=`<div class="welcome-page is-help"><header class="welcome-brand"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></header><main class="welcome-help-shell"><div class="welcome-help-bar"><button type="button" class="text" data-workspace-action="welcome-back">${icon('back')} ${t('돌아가기')}</button><h2>${t('사용 안내')}</h2></div>${typeof helpGuidePage==='function'?helpGuidePage({topic:helpTopic,t}):''}</main><footer class="welcome-legal">${legalLinks()}</footer><div class="welcome-account"></div></div>`;
+      if(accountRoot)app.querySelector('.welcome-account').append(accountRoot);
+      if(globalThis.document){document.documentElement.lang=language();document.title=t('팀플은 계속되어야 한다');}
+      return;
+    }
     app.innerHTML=`<div class="welcome-page"><header class="welcome-brand"><span class="brand-symbol" aria-hidden="true">${icon('map')}</span><span>${t('팀플은 계속되어야 한다')}</span></header><main class="home-welcome"><h1>${t('팀이 정한 내용을 다음 작업까지 이어가요.')}</h1><p>${t('회의록을 팀의 결정과 근거로 정리하고, 각자의 AI가 그 맥락을 읽고 작업해요.')}</p>${start}<button type="button" class="text welcome-guide" data-workspace-action="help" data-topic="start">${icon('info')} ${t('처음이라면 사용 흐름부터 보기')}</button><ol class="welcome-loop" aria-label="${t('이렇게 써요')}">${[['session','회의 문서','회의록을 가져오거나 함께 적어요'],['check','정리와 검토','정리한 내용과 근거를 확인해요'],['map','공동 맥락','팀이 사용할 결정을 연결해 남겨요'],['spark','내 AI 활용','같은 맥락을 읽고 다음 작업을 해요']].map(([ic,title,note],i)=>`<li><span class="welcome-loop-mark" aria-hidden="true">${icon(ic)}</span><small>${i+1}</small><strong>${t(title)}</strong><p>${t(note)}</p></li>`).join('')}</ol>${state.configured===false?`<p class="welcome-note">${t('Firebase 웹 설정 후 로그인할 수 있습니다.')}</p>`:''}</main><footer class="welcome-legal">${legalLinks()}</footer><div class="welcome-account"></div></div>`;
     if(accountRoot)app.querySelector('.welcome-account').append(accountRoot);
     if(globalThis.document){document.documentElement.lang=language();document.title=t('팀플은 계속되어야 한다');}
@@ -1625,6 +1634,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       loading=false;
       if(creation){renderCreation();return;}
       if(aiIntro){renderAiIntro();return;}
+      if(view==='help'){renderHelp();return;}
       renderHome();
     } catch(error) {
       if(version!==epoch)return;loading=false;
@@ -1849,9 +1859,22 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     }
     const brand=event.target.closest?.('.workspace-brand');if(brand&&formControllers[0]?.flush&&formControllers[0].dirty()){event.preventDefault();try{await formControllers[0].flush();location.assign(brand.href);}catch{}return;}if(brand&&projectDataController?.flush&&projectDataController.dirty()){event.preventDefault();try{await projectDataController.flush();location.assign(brand.href);}catch{}return;}
     if(!event.target.closest('[data-account-menu]'))accountRoot?.querySelector('[data-account-menu]')?.removeAttribute('open');
+    const helpTopicButton=event.target.closest?.('[data-help-inline] [data-help-topic]');
+    if(helpTopicButton?.dataset?.helpTopic!==undefined&&!helpTopicButton.dataset.workspaceAction){
+      helpTopic=helpTopicButton.dataset.helpTopic||'start';
+      const inline=app.querySelector('[data-help-inline]');
+      if(inline?.querySelector?.('.help-content')){
+        for(const btn of inline.querySelectorAll('[data-help-topic]'))btn.setAttribute('aria-current',btn.dataset.helpTopic===helpTopic?'page':'false');
+        const content=inline.querySelector('.help-content');
+        content.innerHTML=typeof helpGuideContent==='function'?helpGuideContent(helpTopic,{t}):'';
+        content.scrollTop=0;
+      }else if(state?.user&&profile)renderHelp();else renderWelcome();
+      return;
+    }
     if(event.target.matches?.('[data-meeting-editor],[data-map-editor]'))return;const card=memoLinking&&event.target.closest('[data-cloud-node]'),button=card?.dataset.workspaceAction==='memo-link-target'?card:event.target.closest('[data-workspace-action]');if(!button)return;
     const action=button.dataset.workspaceAction;
-    if(action==='help'){event.preventDefault?.();openHelpGuide({topic:button.dataset.topic||'start',t});return;}
+    if(action==='help'){event.preventDefault?.();const topic=button.dataset.topic||'start';if(workspaceId&&project){openHelpGuide({topic,t});return;}helpTopic=topic;view='help';setNavigation(false,false);if(state?.user&&profile){globalThis.history?.replaceState?.(null,'',`${location.pathname}?view=help`);renderHelp();}else renderWelcome();return;}
+    if(action==='welcome-back'){view='projects';globalThis.history?.replaceState?.(null,'',location.pathname);renderWelcome();return;}
     clicked=true;if(busy||meetingSaveTimer!==null||loading||firstDraft?.busy){event.preventDefault?.();return;}
     if(formControllers[0]?.flush&&formControllers[0].dirty()){event.preventDefault?.();try{await formControllers[0].flush();}catch{return;}}
     if(projectDataController?.flush&&projectDataController.dirty()){event.preventDefault?.();try{await projectDataController.flush();}catch{return;}}
@@ -2252,7 +2275,7 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     if(action==='open-chat-app'){
       if(busy)return;busy=true;button.disabled=true;
       const mode=button.dataset.mode;
-      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id,...(mode?{mode}:{})});message(t(mode==='ide'?'내 AI 연결에 알렸어요. IDE 창이 열리면 클립보드에 복사된 시작 문장을 붙여 넣어 주세요.':'내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
+      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id,...(mode?{mode}:{})});message(t(['app','ide'].includes(mode)?'Antigravity 앱을 열어요. 새 대화에 붙여넣기(⌘V)하면 시작 문장이 바로 들어가요.':'내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }

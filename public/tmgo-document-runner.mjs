@@ -982,22 +982,22 @@ export async function openInGui(dir,provider,job,{mode='',platform=process.platf
     const child=spawnImpl('codex',['app',dir],{cwd:dir,stdio:'ignore',detached:true});
     child.once?.('error',()=>{});child.unref?.();return true;
   }
-  if(provider==='antigravity'&&mode==='ide'){
+  if(provider==='antigravity'&&['app','ide'].includes(mode)){
     const agyIdeBin=[join(homeDir,'.antigravity-ide','antigravity-ide','bin','agy-ide'),join(homeDir,'.local','bin','agy-ide')].find(p=>exists(p));
-    const ideApp=hasAgyIde!==null?hasAgyIde:(platform==='darwin'&&exists('/Applications/Antigravity IDE.app')||!!agyIdeBin);
     const app2=hasAntigravityApp!==null?hasAntigravityApp:(platform==='darwin'&&exists('/Applications/Antigravity.app'));
-    if(!ideApp&&!app2)return false;
+    const ideApp=hasAgyIde!==null?hasAgyIde:(platform==='darwin'&&exists('/Applications/Antigravity IDE.app')||!!agyIdeBin);
+    if(!app2&&!ideApp)return false;
     await copy(ask).catch(()=>{});
+    if(platform==='darwin'&&app2&&(mode==='app'||!ideApp)){
+      const child=spawnImpl('open',['-a','Antigravity',dir],{stdio:'ignore',detached:true});
+      child.once?.('error',()=>{});child.unref?.();return true;
+    }
     if(platform==='darwin'&&(exists('/Applications/Antigravity IDE.app')||hasAgyIde===true)){
       const child=spawnImpl('open',['-a','Antigravity IDE',dir],{stdio:'ignore',detached:true});
       child.once?.('error',()=>{});child.unref?.();return true;
     }
     if(agyIdeBin){
       const child=spawnImpl(agyIdeBin,['-n',dir],{cwd:dir,stdio:'ignore',detached:true});
-      child.once?.('error',()=>{});child.unref?.();return true;
-    }
-    if(platform==='darwin'&&app2){
-      const child=spawnImpl('open',['-a','Antigravity',dir],{stdio:'ignore',detached:true});
       child.once?.('error',()=>{});child.unref?.();return true;
     }
   }
@@ -1020,7 +1020,7 @@ export async function openChatApp(value,{provider='claude',root=workRoot(),state
     return launchTerminal(dir,'codex',job);
   }
   if(target==='antigravity'){
-    if(mode==='ide'&&await launchGui(dir,'antigravity',job,{mode:'ide'}))return true;
+    if(['app','ide'].includes(mode)&&await launchGui(dir,'antigravity',job,{mode}))return true;
     return launchTerminal(dir,'antigravity',job);
   }
   return false;
@@ -1146,7 +1146,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 14: discovers live local CLI models (agy models, codex models_cache) and reports them to the service picker.
 // 15: places work folders inside bound repo (.tmgo/work/<slug>), auto-uploads chatting results past sandboxes, and opens Codex/Antigravity/Claude chats directly.
 // 16: supports style:'none' (no fixed default template) and opens Codex Desktop / Antigravity IDE GUI when requested.
-export const RUNNER_VERSION='16';
+// 17: prefers Antigravity desktop app over Antigravity IDE when opening Antigravity GUI (mode:'app').
+export const RUNNER_VERSION='17';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
