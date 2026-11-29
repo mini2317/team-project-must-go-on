@@ -3363,5 +3363,21 @@
   "기술·실험 발표": "Technical presentation",
   "양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.": "Without an uploaded template, we use a default style and explain the conclusion and evidence for your audience.",
   "청중의 배경과 판단 목적에 맞춰 결론과 근거를 설명하세요. 장단점은 청중의 선택에 영향을 주는 실제 이점과 비용만 쓰고, 개수를 맞추려고 만들지 마세요.": "Explain conclusions and evidence for the audience’s background and decision. Discuss supported benefits and costs that affect that decision; do not invent pros or cons to balance a list.",
-  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 표와 수치 그래프는 편집 가능한 표와 차트로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Create the actual .pptx from this outline. Use editable tables and charts for numeric data. Render a PNG for each slide and submit title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(file base64), and slides(PNG base64 list) using tmgo submit_deck. If tmgo is unavailable, return the file."
+  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 표와 수치 그래프는 편집 가능한 표와 차트로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Create the actual .pptx from this outline. Use editable tables and charts for numeric data. Render a PNG for each slide and submit title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(file base64), and slides(PNG base64 list) using tmgo submit_deck. If tmgo is unavailable, return the file.",
+  "결론과 근거를 먼저 전하는 보고서": "Leads with key conclusions and evidence",
+  "문제, 방법, 결과를 설명하는 보고서": "Structured by problem, method, and results",
+  "문제와 해결법을 설명하는 발표": "Focuses on problem, flow, and solution",
+  "방법과 비교 결과를 설명하는 발표": "Highlights methods, comparisons, and charts",
+  "핵심 결론 · 문제 · 해결법 · 비교표": "Summary · Problem · Solution · Table",
+  "요약 · 연구 질문 · 방법 · 결과표": "Abstract · Question · Method · Results",
+  "결론 표지 · 문제 · 흐름 · 비교표": "Cover · Problem · Flow · Comparison",
+  "결론 표지 · 흐름 · 비교표 · 차트": "Cover · Flow · Comparison · Chart",
+  "직접 양식 넣기": "Upload custom template",
+  "정해진 파일이 있으면 올려요": "Use your school or team file",
+  "올린 양식을 적용해요": "Using your uploaded template",
+  "외부 하네스 추가": "Add external harness",
+  "외부 스킬 추가": "Add external skill",
+  "외부 플러그인 추가": "Add external plugin",
+  "외부 도구 추가": "Add external tool",
+  "GitHub 저장소나 폴더 주소를 넣으면 팀 목록에 추가해요.": "Paste a GitHub repository or folder URL to add it to the team list."
 }
