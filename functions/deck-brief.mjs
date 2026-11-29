@@ -5,6 +5,7 @@
 // tool gets the same Markdown, and the original stays in the project's files for the AI to follow or fill.
 import {createHash,randomBytes} from 'node:crypto';
 import {error} from './workspace-common.mjs';
+import {DOCUMENT_STYLES,defaultDocumentStyle} from './document-styles.mjs';
 
 export const DECK_FORMATS={ppt:['pptx','pdf'],report:['docx','hwpx','pdf','md']};
 export const TEMPLATE_TYPES={ppt:['pptx','potx','pdf'],report:['hwp','hwpx','docx','pdf']};
@@ -51,6 +52,10 @@ export function briefInput(kind,input,saved={},projectId){
     out.references=input.references.map(r=>referenceInput(r,projectId));
   }
   if(has('audience'))out.audience=text(input.audience,120);
+  if(has('style')){
+    if(input.style!=null&&DOCUMENT_STYLES[input.style]?.kind!==kind)error('invalid-argument','문서 종류에 맞는 기본 양식을 골라 주세요.');
+    out.style=input.style||defaultDocumentStyle(kind);
+  }
   if(has('note'))out.note=text(input.note,4000);
   if(kind==='ppt'){
     if(has('minutes')){if(input.minutes!=null&&!int(input.minutes,1,60))error('invalid-argument','발표 시간은 1~60분이에요.');out.minutes=input.minutes??null;}
@@ -64,14 +69,16 @@ export function briefInput(kind,input,saved={},projectId){
     if(has('script')){if(typeof input.script!=='boolean')error('invalid-argument','발표 대본 여부를 확인해 주세요.');out.script=input.script;}
   }
   if(!out.format)out.format=DECK_FORMATS[kind][0];
+  if(!out.style)out.style=defaultDocumentStyle(kind);
   return out;
 }
 
 // What a request carries: the brief as it stood when the request was sent (later edits do not change a sent request).
 export function briefSnapshot(kind,brief={}){
-  const b=brief[kind];if(!b)return null;
+  const b=brief[kind];
+  if(!b)return {style:defaultDocumentStyle(kind)};
   const slides=b.slides||suggestedSlides(b.minutes);
-  return {format:b.format||DECK_FORMATS[kind][0],...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
+  return {format:b.format||DECK_FORMATS[kind][0],style:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
     ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};
 }

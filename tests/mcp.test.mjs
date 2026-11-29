@@ -7,6 +7,8 @@ import {handleMcp as handleMcpRaw,mcpCall} from '../functions/mcp.mjs';
 const handleMcp=(req,res,db,deps={})=>handleMcpRaw(req,res,db,{inspectWork:async()=>({verdict:'continue',summary:'Unit transport fixture',questions:[]}),workReviewModel:'test-fixture',...deps});
 import {hash} from '../functions/workspace-common.mjs';
 
+const documentKitFixture=await (await import('node:fs/promises')).readFile(new URL('../public/tmgo-document-kit-v1.json',import.meta.url));
+const kitResponse=(req,res)=>{if(req.url!=='/tmgo-document-kit-v1.json')return false;res.writeHead(200,{'content-type':'application/json'}).end(documentKitFixture);return true;};
 const PID='c'.repeat(32);
 const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:0,
   mapNodes:{'added:s':{role:'solution',content:'음성으로 주문하는 앱',from:[],to:[],by:'owner',createdAt:1},'added:f':{role:'feature',content:'말로 메뉴를 주문한다',from:['added:s'],to:[],by:'owner',createdAt:1},
@@ -879,7 +881,7 @@ test('a quick AI job saves its session before its result clears the request',asy
  let reported=false,submitted=false;const priorPath=process.env.PATH;
  const cli=`#!/usr/bin/env node\nlet input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('result.md','# Done'));console.log(JSON.stringify({type:'thread.started',thread_id:'${session}'}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'done'}}));});`;
  await writeFile(join(temp,'codex'),cli,{mode:0o700});
- const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;let answer;
+ const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;let answer;
   if(name==='list_deck_requests')answer=JSON.stringify([{id,kind:'ppt',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
   else if(name==='claim_deck_request')answer=JSON.stringify({run});
   else if(name==='get_context')answer='Team context';
@@ -918,7 +920,7 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const {mkdtemp,writeFile,readFile,rm,access}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-chat-')),id=randomBytes(12).toString('hex'),claimed=randomBytes(12).toString('hex'),priorPath=process.env.PATH,calls=[];
  await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(temp,'started'))},'1');`,{mode:0o700});
- const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;calls.push({name,args,project:req.headers['x-tmgo-project']});
+ const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;calls.push({name,args,project:req.headers['x-tmgo-project']});
   const answer=name==='list_deck_requests'?JSON.stringify([{id,kind:'report',title:'최종 보고서',outline:'# 개요',brief:{format:'md'},project:PID}]):name==='get_context'?'Team context':name==='submit_deck'?'saved':JSON.stringify({run:claimed});
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:answer}]}}));});});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -993,7 +995,7 @@ test('Claude 앱에서 열기: the requester asks, the runner opens its own fold
 test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
  const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-drop-')),stop=new AbortController();let lists=0;
- const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;
+ const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;
   if(name==='list_deck_requests'&&++lists===1)return req.socket.destroy();
   if(name==='list_deck_requests'&&lists>=3)stop.abort();
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:name==='list_deck_requests'?'[]':'null'}]}}));});});
@@ -1137,7 +1139,7 @@ test('a runner started before any project was open binds its repository to the f
  const {mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-bind-later-')),calls=[],stop=new AbortController();let open=null,polls=0;
  execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
- const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
+ const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
   const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args,project:req.headers['x-tmgo-project']||null});
   if(name==='list_deck_requests'){polls++;if(args.fix_projects.includes(PID)||polls>50)stop.abort();else if(polls===2)open={id:PID,name:'첫 프로젝트'};}
   const answer=name==='runner_project'?open:name==='list_deck_requests'?[]:{};
@@ -1160,7 +1162,7 @@ test('a Python harness is not marked applied until its AI confirms runtime readi
  const priorPath=process.env.PATH,priorReport=process.env.TMGO_TEST_HARNESS_REPORT;
  execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
  await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nprocess.stdin.resume();process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('.tmgo-setup-${id}-${run}.json',process.env.TMGO_TEST_HARNESS_REPORT));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'checked'}}));});`,{mode:0o700});
- const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
+ const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
   if(req.url==='/tmgo-skill.md'){res.end('<!-- tmgo-setup v24 -->\n# 팀 결정');return;}
   if(req.url==='/tmgo-agents.md'){res.end('<!-- tmgo:start v24 -->\n## 팀 결정\n<!-- tmgo:end -->\n');return;}
   const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args});
@@ -1389,14 +1391,14 @@ test('the runner readies a conversation on the version it continues and sends th
   const {writeDocument,workingContext}=await import('../public/tmgo-document-runner.mjs'),{mkdtemp,readFile,writeFile,readdir}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
   const home=await mkdtemp(join(tmpdir(),'tmgo-continue-')),before={HOME:process.env.HOME,fetch:globalThis.fetch},origin='https://example.test';
   const served={['1'.repeat(48)]:'PK v2',['2'.repeat(48)]:JSON.stringify({outline:'# 중간발표\n## 1. 문제',context:'옛 결정'}),['3'.repeat(48)]:'# 계획',['4'.repeat(48)]:'- 표지를 넣었다'};
-  process.env.HOME=home;globalThis.fetch=async url=>{const b=served[new URL(url).pathname.split('/').at(-1)];return {ok:b!=null,arrayBuffer:async()=>new TextEncoder().encode(b).buffer};};
+  process.env.HOME=home;globalThis.fetch=async url=>{if(new URL(url).pathname==='/tmgo-document-kit-v1.json')return new Response(documentKitFixture);const b=served[new URL(url).pathname.split('/').at(-1)];return {ok:b!=null,arrayBuffer:async()=>new TextEncoder().encode(b).buffer};};
   try{
     const link=(role,name,k)=>({role,name,url:`${origin}/mcp/file/${k.repeat(48)}`});
     const request={id:'a'.repeat(24),kind:'ppt',title:'중간발표',named:true,outline:'',brief:{format:'pptx'},previous:{id:'b'.repeat(16),version:2,title:'중간발표'},files:[link('previous','draft.pptx','1'),link('request','request.json','2'),link('plan','plan.md','3'),link('changes','changes.md','4')]};
     const calls=[],live={};
-    assert.equal(await writeDocument(origin,'claude',request,'# 지금 팀 결정','c'.repeat(24),async(n,a)=>{calls.push([n,a]);return '{}';},undefined,live),'chat','a continued PPT is made in conversation too');
+    assert.equal(await writeDocument(origin,'claude',request,'# 지금 팀 결정','c'.repeat(24),async(n,a)=>{calls.push([n,a]);return '{}';},undefined,live,{prepareRuntime:async()=>({})}),'chat','a continued PPT is made in conversation too');
     const dir=live.dir,names=await readdir(dir);
-    assert.deepEqual(names.filter(n=>!n.startsWith('.')).sort(),['changes.md','chat.md','draft.pptx','plan.md','request.json'],'the version to edit, its plan and changes; no second request file');
+    assert.deepEqual(names.filter(n=>!n.startsWith('.')).sort(),['changes.md','chat.md','document-kit','draft.pptx','plan.md','request.json'],'the version to edit, its plan and changes; no second request file');
     assert.equal(await readFile(join(dir,'draft.pptx'),'utf8'),'PK v2');
     const read=JSON.parse(await readFile(join(dir,'request.json'),'utf8'));
     assert.deepEqual([read.outline,read.context,read.previous.version],['# 중간발표\n## 1. 문제','# 지금 팀 결정',2],'the outline it was made from, the decisions as they are now');

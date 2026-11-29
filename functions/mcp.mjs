@@ -7,6 +7,7 @@ import {contextMarkdown,contextBundle,findDecisions,explainDecision,decisions} f
 import {documentRun,startWork,submitWork,declaredItems,workItems,researchRequests,markRequestsSeen,submitResearch,RELATIONS,aiAllowed,teamSetup,teamSkills,deckRequests,setupManifest,setupUpdate,completeSetupUpdate,workAction} from './mcp-work.mjs';
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck,deckExt,BUNDLE_FILES} from './decks.mjs';
+import {DOCUMENT_KIT} from './document-styles.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath} from './deck-brief.mjs';
 const MAX_LINK_FILE=20*1024*1024;
@@ -206,8 +207,8 @@ export async function mcpCall(msg,ctx){
             const skills=token.runner&&r.kind!=='setup'?teamSkills(pr):[];
             if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id]),...(skills.length?{skills}:{})};
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
-            const b=r.brief;if(!b)return skills.length?{...r,skills}:r;
-            const out={...r,brief:{...b},...(skills.length?{skills}:{})},links=[];
+            const b=r.brief,out={...r,documentKit:DOCUMENT_KIT,...(skills.length?{skills}:{})};if(!b)return out;
+            out.brief={...b};const links=[];
             const link=async(role,name,path)=>{const l=fileLink(token.projectId,token.uid,path);await db.doc(l.doc).set(l.data);links.push({role,name,url:`${ORIGIN_URL}/mcp/file/${l.key}`,expiresInMinutes:60});};
             // 이어서 작업 (decks.mjs BUNDLE_FILES): the version it continues, as its file and the working context kept with it.
             if(r.from){

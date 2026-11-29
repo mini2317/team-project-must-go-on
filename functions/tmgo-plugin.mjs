@@ -5,7 +5,7 @@
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 
 // The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
-export const SETUP_VERSION='v29',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const SETUP_VERSION='v30',ORIGIN_URL='https://team-project-must-go-on.web.app';
 export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
 const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
 // Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the
@@ -24,16 +24,17 @@ export const mcpServer=provider=>({command:'node',args:['-e',MCP_LOADER,provider
 const mcpJson=(provider,name='tmgo')=>JSON.stringify({mcpServers:{[name]:mcpServer(provider)}},null,2)+'\n';
 
 // The tmgo plugin's files, by path inside the zip.
-export function pluginFiles(skill,runner){
+export function pluginFiles(skill,runner,writingSkill){
   return {
     '.claude-plugin/plugin.json':JSON.stringify({name:'tmgo',version:PLUGIN_VERSION,description:'팀플은 계속되어야 한다: 팀 결정을 읽고 작업을 돌려주는 MCP 서버와 팀 결정 스킬',homepage:ORIGIN_URL},null,2)+'\n',
     '.mcp.json':mcpJson('claude'),
     'skills/team-decisions/SKILL.md':skill,
+    ...(writingSkill?{'skills/audience-document/SKILL.md':writingSkill}:{}),
     ...(runner?{'scripts/tmgo-document-runner.mjs':runner}:{})
   };
 }
 
-export function codexPluginFiles(skill,runner){
+export function codexPluginFiles(skill,runner,writingSkill){
   const name='tmgo',displayName='팀플은 계속되어야 한다',root='plugins/tmgo';
   const manifest={name,version:PLUGIN_VERSION,description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL,
     skills:'./skills/',mcpServers:'./.mcp.json',interface:{displayName}};
@@ -45,17 +46,19 @@ export function codexPluginFiles(skill,runner){
     [root+'/.codex-plugin/plugin.json']:JSON.stringify(manifest,null,2)+'\n',
     [root+'/.mcp.json']:mcpJson('codex'),
     [root+'/skills/team-decisions/SKILL.md']:shared['skills/team-decisions/SKILL.md'],
+    ...(writingSkill?{[root+'/skills/audience-document/SKILL.md']:writingSkill}:{}),
     ...(runner?{[root+'/scripts/tmgo-document-runner.mjs']:runner}:{})
   };
 }
 
-export function antigravityPluginFiles(skill,runner){
+export function antigravityPluginFiles(skill,runner,writingSkill){
   const manifest={$schema:'https://antigravity.google/schemas/v1/plugin.json',name:'tmgo',displayName:'팀플은 계속되어야 한다',version:PLUGIN_VERSION,
     description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL};
   return {
     'plugin.json':JSON.stringify(manifest,null,2)+'\n',
     'mcp_config.json':mcpJson('antigravity','team'),
     'skills/team-decisions/SKILL.md':skill,
+    ...(writingSkill?{'skills/audience-document/SKILL.md':writingSkill}:{}),
     ...(runner?{'scripts/tmgo-document-runner.mjs':runner}:{})
   };
 }
