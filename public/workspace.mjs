@@ -1078,13 +1078,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function loadImages(root=app){for(const img of root.querySelectorAll?.('img[data-storage-src]:not([src])')||[]){const cached=typeof cachedProjectFileUrl==='function'?cachedProjectFileUrl(img.dataset.storageSrc):'';if(cached){img.src=cached;continue;}projectFileUrl(img.dataset.storageSrc).then(url=>{if(img.isConnected)img.src=url;},()=>{img.replaceWith(Object.assign(document.createElement('span'),{className:'image-missing',textContent:img.alt}));});}}
   let preloadedStatic=false;
   function warmImagesForProject(){
-    if(!preloadedStatic&&typeof preloadStaticImages==='function'&&typeof Image!=='undefined'){
-      preloadedStatic=true;
-      const run=()=>preloadStaticImages(STATIC_IMAGES);
-      if(typeof globalThis.requestIdleCallback==='function')globalThis.requestIdleCallback(run,{timeout:1500});
-      else setTimeout(run,300);
-    }
-    if(opening&&typeof preloadProjectFiles==='function')void preloadProjectFiles(collectProjectImagePaths(opening),{load:projectFileUrl});
+    try{
+      if(!preloadedStatic&&typeof preloadStaticImages==='function'&&typeof Image!=='undefined'){
+        preloadedStatic=true;
+        const run=()=>preloadStaticImages(STATIC_IMAGES);
+        if(typeof globalThis.requestIdleCallback==='function')globalThis.requestIdleCallback(run,{timeout:1500});
+        else setTimeout(run,300);
+      }
+      if(opening&&typeof preloadProjectFiles==='function')void preloadProjectFiles(collectProjectImagePaths(opening),{load:projectFileUrl});
+    }catch{}
   }
   const linkPreview=url=>call('links.preview',{projectId:project.id,url}).then(result=>result.preview);
   const classifyEvidence=(material,targets=[])=>call('evidence.classify',{projectId:project.id,material:{...material,category:undefined},...(targets.length?{targets:targets.map(c=>({label:String(c.label||'').slice(0,60),content:String(c.content||'').slice(0,2000)}))}:{})});
