@@ -32,15 +32,17 @@ export async function preloadProjectFiles(paths=[],{concurrency=4,load}={}){
   await Promise.all(Array.from({length:Math.min(concurrency,queue.length)},worker));
 }
 
+const listOf=v=>Array.isArray(v)?v:v&&typeof v==='object'?Object.values(v):[];
 export function collectProjectImagePaths(opening){
   const paths=new Set();
-  const scanBlocks=blocks=>{for(const b of blocks||[])if(b?.kind==='image'&&typeof b.file?.path==='string'&&b.file.path)paths.add(b.file.path);};
-  const scanMaterial=m=>{if(!m)return;scanBlocks(m.blocks);for(const page of m.pages||[])scanBlocks(page?.blocks);};
-  const scanNode=n=>{if(!n)return;scanMaterial(n.material);for(const ev of n.evidence||[])scanMaterial(ev?.material);};
-  for(const s of opening?.resources||[])scanMaterial(s?.material);
-  for(const n of opening?.map?.nodes||[])scanNode(n);
-  for(const a of [...(opening?.preparations||[]),...(opening?.proposals||[]),...(opening?.collaborations||[])])for(const m of a?.preparation?.materials||[])scanMaterial(m);
-  for(const c of opening?.meeting?.candidates||[])for(const m of c?.preparation?.materials||[])scanMaterial(m);
-  for(const h of opening?.history||[])for(const n of h?.nodes||[])scanNode(n);
+  const scanBlocks=blocks=>{for(const b of listOf(blocks))if(b?.kind==='image'&&typeof b.file?.path==='string'&&b.file.path)paths.add(b.file.path);};
+  const scanMaterial=m=>{if(!m)return;scanBlocks(m.blocks);for(const page of listOf(m.pages))scanBlocks(page?.blocks);};
+  const scanNode=n=>{if(!n)return;scanMaterial(n.material);for(const ev of listOf(n.evidence))scanMaterial(ev?.material);};
+  for(const s of listOf(opening?.resources))scanMaterial(s?.material);
+  for(const n of listOf(opening?.map?.nodes))scanNode(n);
+  for(const s of listOf(opening?.map?.resources))scanMaterial(s?.material);
+  for(const a of [...listOf(opening?.preparations),...listOf(opening?.proposals),...listOf(opening?.collaborations)])for(const m of listOf(a?.preparation?.materials))scanMaterial(m);
+  for(const c of listOf(opening?.meeting?.candidates))for(const m of listOf(c?.preparation?.materials))scanMaterial(m);
+  for(const h of listOf(opening?.history))for(const n of listOf(h?.nodes))scanNode(n);
   return [...paths];
 }
