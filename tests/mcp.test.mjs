@@ -977,12 +977,13 @@ test('앱/터미널에서 열기: the requester asks, the runner opens its own f
  assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'codex'}});
  p.deckRequests[request].run.provider='antigravity';
  assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'antigravity'}});
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request,mode:'app'},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'antigravity',mode:'app'}});
  assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request,mode:'ide'},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'antigravity',mode:'ide'}});
  p.deckRequests[request].run={...p.deckRequests[request].run,provider:'claude',stage:'writing'};await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only while it waits for the conversation');
  const {liveMirror}=await import('../functions/live.mjs'),writes=[];await liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,v])})})).signal('member',{request,run,provider:'codex'});
  assert.equal(writes[0][0],'runnerSignals/member');assert.deepEqual(writes[0][1].open,{request,run,provider:'codex'});assert.ok(Math.abs(writes[0][1].at-Date.now())<5000);
  // The runner: resolves custom folders from work-dirs.json, checks against .tmgo-job.json, opens Claude URI or launches Codex/Antigravity terminal.
- const {openChatApp,chatAppLink}=await import('../public/tmgo-document-runner.mjs'),{chatButton}=await import('../public/delegate-control.mjs');
+ const {openChatApp,openInGui,chatAppLink}=await import('../public/tmgo-document-runner.mjs'),{chatButton}=await import('../public/delegate-control.mjs');
  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const root=await mkdtemp(join(tmpdir(),'tmgo-open-')),dir=join(root,`${request}-${run}`),opened=[],launched=[],seen=new Set(),now=Date.now(),open=url=>opened.push(url),launchTerminal=async(d,prov,job)=>{launched.push({dir:d,prov,title:job.title});return true;};
  try{
@@ -1003,14 +1004,19 @@ test('앱/터미널에서 열기: the requester asks, the runner opens its own f
   assert.equal(await openChatApp({at:now+2,open:{request,run,provider:'antigravity'}},{root,stateDir:root,open,launchTerminal,launchGui,seen,now}),true);
   assert.deepEqual(launched,[{dir:repoWork,prov:'codex',title:'최종 보고서'},{dir:repoWork,prov:'antigravity',title:'최종 보고서'}]);
   assert.equal(await openChatApp({at:now+3,open:{request,run,provider:'codex'}},{root,stateDir:root,open,launchTerminal,launchGui,hasCodexApp:true,seen,now}),true);
-  assert.equal(await openChatApp({at:now+4,open:{request,run,provider:'antigravity',mode:'ide'}},{root,stateDir:root,open,launchTerminal,launchGui,seen,now}),true);
-  assert.deepEqual(guiOpened,[{dir:repoWork,prov:'codex',mode:''},{dir:repoWork,prov:'antigravity',mode:'ide'}]);
+  assert.equal(await openChatApp({at:now+4,open:{request,run,provider:'antigravity',mode:'app'}},{root,stateDir:root,open,launchTerminal,launchGui,seen,now}),true);
+  assert.deepEqual(guiOpened,[{dir:repoWork,prov:'codex',mode:''},{dir:repoWork,prov:'antigravity',mode:'app'}]);
   assert.equal(opened.length,1);
+  // openInGui prefers Antigravity.app on macOS and copies the starter prompt to clipboard.
+  const spawned=[],copied=[];
+  assert.equal(await openInGui(repoWork,'antigravity',{kind:'report',title:'최종 보고서'},{mode:'app',platform:'darwin',hasAntigravityApp:true,hasAgyIde:true,copy:async t=>{copied.push(t);return true;},spawnImpl:(cmd,args)=>{spawned.push([cmd,args]);return {once(){},unref(){}};}}),true);
+  assert.deepEqual(spawned,[['open',['-a','Antigravity',repoWork]]]);
+  assert.deepEqual(copied,['[보고서] 최종 보고서 - chat.md를 읽고 시작해 줘']);
  }finally{await rm(root,{recursive:true,force:true});}
  const ui={t:x=>x,esc:String,icon:()=>''};
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Claude 앱에서 열기/);
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Codex에서 열기/);
- assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기[\s\S]*data-mode="ide".*IDE에서 열기/);
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기[\s\S]*data-mode="app".*Antigravity 앱 열기/);
 });
 
 test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {

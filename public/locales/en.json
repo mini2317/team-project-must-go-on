@@ -3502,6 +3502,8 @@
   "내 AI 연결에 알렸어요. IDE 창이 열리면 클립보드에 복사된 시작 문장을 붙여 넣어 주세요.": "Sent to your AI connection. When the IDE window opens, paste the starter prompt copied to your clipboard.",
   "대화하며 만드는 문서를 찾지 못했어요.": "Could not find a document being written in conversation.",
   "IDE에서 열기": "Open in IDE",
+  "Antigravity 앱 열기": "Open Antigravity App",
+  "Antigravity 앱을 열어요. 새 대화에 붙여넣기(⌘V)하면 시작 문장이 바로 들어가요.": "Opening the Antigravity app. Paste (⌘V) into a new chat to fill in the starter prompt.",
   "선택 안 함": "None",
   "기본 양식 없이 내용에 맞춰 구성해요": "Lay out content directly without a default template",
   "자유 레이아웃": "Free layout",

@@ -43,6 +43,11 @@ export function helpGuideContent(topic,{t=x=>x}={}){
  const steps=`<ol class="help-steps">${page.steps.map(([title,body],i)=>`<li><span class="help-step-number" aria-hidden="true">${i+1}</span><div><h4>${escape(t(title))}</h4><p>${escape(t(body))}</p></div></li>`).join('')}</ol>`;
  return `<h3>${escape(t(page.title))}</h3><p class="help-intro">${escape(t(page.intro))}</p>${key==='start'?steps+figure:figure+steps}${page.note?`<p class="help-note">${escape(t(page.note))}</p>`:''}`;
 }
+export function helpGuidePage({topic='start',t=x=>x}={}){
+ const key=Object.hasOwn(HELP_GUIDE,topic)?topic:'start';
+ const nav=Object.entries(HELP_GUIDE).map(([id,page])=>`<button type="button" data-help-topic="${id}" aria-current="${id===key?'page':'false'}">${escape(t(page.label))}</button>`).join('');
+ return `<section class="help-inline" data-help-inline><div class="help-layout"><nav aria-label="${escape(t('안내 주제'))}">${nav}</nav><article class="help-content">${helpGuideContent(key,{t})}</article></div></section>`;
+}
 let active=null;
 export function openHelpGuide({topic='start',t=x=>x,doc=globalThis.document,returnFocus}={}){
  closeCoach();if(active){active.close();active.remove();active=null;}

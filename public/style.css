@@ -4306,3 +4306,10 @@ button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){b
  .workspace-project #account{padding:8px 10px}
 }
 @media(max-width:600px){.help-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}.help-dialog>header{padding:14px 16px}.help-layout{grid-template-columns:minmax(0,1fr)}.help-layout>nav{flex-direction:row;overflow-x:auto;padding:8px;gap:2px}.help-layout>nav button{padding:9px 10px;font-size:13px;flex:none}.help-content{padding:20px 16px;max-height:calc(100dvh - 170px)}.help-content h3{font-size:19px}.help-example img{max-height:260px}.help-example figcaption{padding:10px 12px}}
+.workspace-sidebar nav .sidebar-help[aria-current="page"]{background:#edf0ff;color:#4d60c7}
+.help-inline{max-width:1040px;border:1px solid #dce2eb;border-radius:14px;background:#fff;overflow:hidden}
+.help-inline .help-layout{min-height:480px}
+.help-inline .help-content{max-height:none;overflow:visible}
+.welcome-help-shell{max-width:1040px;width:100%;margin:24px auto 40px;padding:0 20px;box-sizing:border-box}
+.welcome-help-bar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.welcome-help-bar h2{margin:0;font-size:22px}
