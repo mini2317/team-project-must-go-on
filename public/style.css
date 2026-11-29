@@ -3671,19 +3671,24 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .brief-value{display:grid;gap:8px;min-width:0;justify-items:start}
 .brief-help{margin:0!important;font-size:12.5px!important;color:#6d798f;line-height:1.55}
 .brief-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:#4c5870}
-.brief-unit{display:inline-flex;align-items:center;gap:6px}
-.brief-gap{width:10px}
+.brief-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.deck-brief.brief-form label.brief-metric,.brief-metric{display:inline-flex;align-items:center;gap:2px;height:38px;margin:0;padding:0 11px 0 4px;border:1px solid #d8e0ec;border-radius:7px;background:#fff;font-size:13.5px;font-weight:500;color:#627086;transition:border-color .14s,box-shadow .14s}
+.brief-metric:focus-within{border-color:#6375e7;box-shadow:0 0 0 2px #5367df16}
+.deck-brief.brief-form .brief-metric .brief-number{width:50px;min-height:0;height:34px;padding:0 6px;border:0;border-radius:5px;background:transparent;box-shadow:none;text-align:center;font-size:14px;font-weight:550;color:#1d263b}
+.deck-brief.brief-form .brief-metric .brief-number:focus{border:0;box-shadow:none}
+.brief-metric .brief-sep{color:#8a95aa;padding:0 2px}
 .deck-brief.brief-form input:not([type=checkbox],[type=file]),.deck-brief.brief-form select{min-height:38px;padding:8px 12px;font-size:14px;border-color:#d8e0ec;border-radius:7px}
-.deck-brief.brief-form .brief-number{width:72px;text-align:right}
 .deck-brief.brief-form select{width:auto;min-width:140px}
-.deck-brief.brief-form input[type=text]{max-width:440px}
+.deck-brief.brief-form input[type=text]{max-width:none;width:100%}
 .brief-format-group{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:8px;background:#eef1f6;border:1px solid #e4e8f0}
 .ppt-request .brief-format-option{min-height:32px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:#5b677e;font-size:13px;font-weight:550;transition:background-color .14s,color .14s,box-shadow .14s}
 .ppt-request .brief-format-option:hover:not(:disabled){background:rgba(255,255,255,.55);color:#263149}
 .ppt-request .brief-format-option[aria-checked=true]{background:#fff;color:#1d263b;font-weight:600;box-shadow:0 1px 2px rgba(24,35,58,.08)}
-.brief-checks{display:flex;gap:8px 20px;flex-wrap:wrap;padding-top:6px}
-.deck-brief.brief-form label.brief-check{display:inline-flex;gap:8px;align-items:center;margin:0;font-size:13.5px;font-weight:400;color:#25304a;cursor:pointer}
-.brief-check input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.brief-checks{display:flex;gap:8px 10px;flex-wrap:wrap}
+.deck-brief.brief-form label.brief-check{display:inline-flex;gap:8px;align-items:center;min-height:36px;margin:0;padding:0 12px;border:1px solid #dce2ec;border-radius:7px;background:#fff;font-size:13.5px;font-weight:450;color:#2c3852;cursor:pointer;transition:border-color .14s,background-color .14s}
+.deck-brief.brief-form label.brief-check:hover{border-color:#bfc9de;background:#fafbfd}
+.deck-brief.brief-form label.brief-check:has(input:checked){border-color:#5367df;background:#f5f7ff;color:#1d263b}
+.brief-check input{width:15px;height:15px;margin:0;accent-color:var(--accent)}
 .brief-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .brief-chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:3px 3px 3px 10px;font-size:13px;max-width:100%;overflow-wrap:anywhere;background:#fff}
 .brief-chip .icon{width:15px;height:15px;flex:none}
@@ -3833,7 +3838,11 @@ label.deck-file-picker{position:relative}
 .team-ai-add .workspace-status{margin:0}
 @media(max-width:640px){.team-ai-add{padding:14px 12px}.team-ai-add-row{grid-template-columns:minmax(0,1fr)}.team-ai-add-controls{display:grid;grid-template-columns:minmax(0,1fr) auto}.team-ai-add .team-ai-purpose-field select{width:100%;min-width:0}}
 /* 예전 버전의 내 AI 연결 (2026-11-23): 이유와 명령 하나. */
-.runner-old{color:#b54708;font-weight:600}.runner-update{display:inline-flex;align-items:center;gap:4px;font-size:12px;vertical-align:baseline}.runner-update .icon{width:13px;height:13px}
+.int-token-actions{display:inline-flex;align-items:center;gap:6px;flex:none}
+.runner-old{color:#b54708;font-weight:600}
+.runner-update{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid #d7deea;border-radius:7px;background:#fff;color:#263149;font-size:12px;font-weight:600;white-space:nowrap}
+.runner-update:hover:not(:disabled){background:#eef1fd;border-color:#b4c0ec;color:#3649b8}
+.runner-update .icon{width:13px;height:13px}
 
 /* 담당자 먼저, 직접 쓰기, 판단마다 생기는 확인 질문 (2026-11-24) */
 .work-own-answer{flex-basis:100%;margin-top:2px}
@@ -4037,11 +4046,16 @@ dialog.judgment-source-dialog::backdrop{background:#1f2a4066}
 .source-library .source-list{display:grid;gap:8px}
 /* 좌측 탭: 스크롤바 없이 높이에 맞춘다 (2026-11-28, user: "좌측 탭 스크롤 안 생기게") */
 
-.document-outline-tab{display:inline-flex;align-items:center;border-radius:8px}
-.document-outline-tab>button:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
-.project-home .document-outline-close{display:grid;place-items:center;width:26px;height:26px;min-height:26px;margin-left:-4px;padding:0;border:0;border-radius:6px;background:transparent;color:#7a8596}
-.project-home .document-outline-close:hover{background:#eef1f6;color:#c62828}
-.document-outline-close .icon{width:13px;height:13px}
+.document-outline-tab{display:inline-flex;align-items:center;gap:2px;padding-right:3px;border-radius:7px;background:transparent;transition:background-color .14s,box-shadow .14s}
+.document-outline-tab:not(.is-current):hover{background:rgba(255,255,255,.55)}
+.document-outline-tab.is-current{background:#fff;box-shadow:0 1px 3px rgba(35,49,74,.12)}
+.project-home .document-outline-select{display:inline-flex;align-items:center;gap:7px;min-height:34px;margin:0;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#526078;font-size:13.5px;font-weight:500;white-space:nowrap}
+.project-home .document-outline-select:hover:not(:disabled){background:transparent;color:#1d263b}
+.project-home .document-outline-tab.is-current .document-outline-select{color:#1d263b;font-weight:600}
+.project-home .document-outline-action,.project-home .document-outline-close{display:inline-grid;place-items:center;width:24px;height:24px;min-height:24px;margin:0;padding:0;border:0;border-radius:5px;background:transparent;color:#8490a6;flex:none}
+.project-home .document-outline-action:hover:not(:disabled){background:#eef1f6;color:#263149}
+.project-home .document-outline-close:hover:not(:disabled){background:#fdeced;color:#c62828}
+.document-outline-action .icon,.document-outline-close .icon{width:13px;height:13px}
 dialog.topic-suggest-dialog{width:min(520px,calc(100vw - 32px));padding:0;border:1px solid #dfe4ec;border-radius:14px}
 dialog.topic-suggest-dialog::backdrop{background:#1f2a4066}
 .topic-suggest-dialog>header{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 8px}

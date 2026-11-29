@@ -74,9 +74,9 @@ export function scheduleCandidates(pages,{today=new Date(),termStart=''}={}){
     // In a table row the name is the date's own cell, or the next cell that says something, not the whole row.
     const cells=line.split('\t'),cellAt=at=>{let pos=0;for(const [i,c] of cells.entries()){if(at<pos+c.length+1)return i;pos+=c.length+1;}return cells.length-1;};
     const titleFor=at=>{if(cells.length<2)return tidy(cut).slice(0,100);let pos=0;const parts=cells.map(c=>{const part=cut.slice(pos,pos+c.length);pos+=c.length+1;return tidy(part);}),i=cellAt(at);return (parts[i]||parts.slice(i+1).find(Boolean)||parts.slice(0,i).reverse().find(Boolean)||'').slice(0,100);};
-    const md=date=>date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'),shown=line.replace(/\t/g,' · ');
+    const md=date=>date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'),shown=line.replace(/\t/g,' - ');
     // A short or label-style name (모집 : 8/31, 수업시간) says little alone, so it takes the bullet it sits under.
-    const parent=parentOf(l),named=(at,name)=>parent&&name&&(name.length<=6||/[:：]\s*$/.test(line.slice(0,at)))?`${tidy(parent)} · ${name}`:name;
+    const parent=parentOf(l),named=(at,name)=>parent&&name&&(name.length<=6||/[:：]\s*$/.test(line.slice(0,at)))?`${tidy(parent)} - ${name}`:name;
     for(const f of spans)push({date:f.date,title:named(f.start,titleFor(f.start)).slice(0,100)+(f.until&&f.until!==f.date?` (~${md(f.until)})`:''),line:shown,...(parent?{parent}:{}),page:p+1});
     for(const w of weeks)push({date:termStart&&validDate(termStart)?shift(termStart,7*(w.week-1)):'',week:w.week,title:named(w.start,titleFor(w.start)).slice(0,100),line:shown,...(parent?{parent}:{}),page:p+1});
   });});

@@ -9,8 +9,8 @@ import {sharedPreparationReady,sharedPreparation} from './project-types.mjs';
 export const SIGNAL_ACTIONS=['discussions.ai','decks.request','ai.job','topics.research','mcp.setupUpdate'];
 export const signalUid=uid=>`runner-${uid}`;
 export function liveMirror(database){
- // open: a report conversation for the runner to open in the Claude app (mcp-work.mjs decks.openChat).
- return {signal:(uid,open=null)=>database().ref(`runnerSignals/${uid}`).set(open?{at:Date.now(),open}:Date.now()),
+ // open: a report conversation for the runner to open in the Claude app (mcp-work.mjs decks.openChat); update: ask a running runner to check for a new version now.
+ return {signal:(uid,payload=null)=>database().ref(`runnerSignals/${uid}`).set(payload?{at:Date.now(),...(payload.update?{update:true}:{open:payload})}:Date.now()),
  async sync(id,project){
   const ref=database().ref(`live/${id}`);
   if(!project)return;

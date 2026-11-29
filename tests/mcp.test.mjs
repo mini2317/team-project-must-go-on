@@ -574,8 +574,8 @@ test('담당 바꾸기: the 담당자, the sender or the owner hands a work to a
 
 test('document runs report their stage and start, and the screen says where a run is', async () => {
   const {runningStatus}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
-  assert.equal(runningStatus({stage:'reading',startedAt:1},t,30000),'요청과 팀 결정을 읽고 있어요 · 방금 시작');
-  assert.equal(runningStatus({stage:'writing',startedAt:1},t,3*60000+1),'AI가 문서를 만들고 있어요 · 3분째');
+  assert.equal(runningStatus({stage:'reading',startedAt:1},t,30000),'요청과 팀 결정을 읽고 있어요, 방금 시작');
+  assert.equal(runningStatus({stage:'writing',startedAt:1},t,3*60000+1),'AI가 문서를 만들고 있어요, 3분째');
   assert.match(runningStatus({stage:'writing',startedAt:1},t,9*60000+1),/오래 걸리고 있어요/);
   const {settledFile}=await import('../public/tmgo-document-runner.mjs');const {mkdtemp,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');const {tmpdir}=await import('node:os');
   const dir=await mkdtemp(join(tmpdir(),'settle-'));await writeFile(join(dir,'r.pptx'),'abc');
@@ -592,7 +592,7 @@ test('a run beats with what the AI wrote, goes stale without beats, and says why
   assert.equal(beatText(1000,t,13000),'12초 전 신호');
   assert.match(beatText(1000,t,1000+3*60000),/3분째 없어요/);
   const live=runTimeline({automatic:true,seen:true,running:true,stage:'writing',startedAt:1,activity:'make.py 3KB',beatAt:1000},t,101000);
-  assert.match(live,/make\.py 3KB · <span[^>]*>내 AI 연결 신호가 1분째 없어요/);assert.match(live,/run-now is-stale/);
+  assert.match(live,/make\.py 3KB, <span[^>]*>내 AI 연결 신호가 1분째 없어요/);assert.match(live,/run-now is-stale/);
   const failed=runTimeline({automatic:true,seen:true,failure:'run-failed',stage:'writing',failureReason:'11분 안에 끝나지 않아 멈췄어요.'},t);
   assert.match(failed,/is-failed[^]*11분 안에 끝나지 않아 멈췄어요/);
   assert.match(runTimeline({automatic:true,seen:false},t),/is-active[^]*켜 둔 내 AI가 가져가기를 기다리고 있어요/);
@@ -1453,4 +1453,19 @@ test('runners discover live local CLI models, report them via runner_models, and
   const html=delegateOptions(null,{t:s=>s,esc:String,icon:()=>''});
   assert.match(html,/Gemini 4 Neon[\s\S]*Orchestrator \(Neon\)[\s\S]*Claude Opus 5\.5/);
   assert.equal(chosenInput().model,'gemini-4-neon-high');
+});
+
+
+test('mcp.runnerUpdate sends a direct update signal for the caller own connected runner',async()=>{
+  const {handleWorkspace}=await import('../functions/workspace.mjs');
+  const db=fakeDb({
+    'tmgo_profiles/owner':{name:'Owner',completedAt:1},
+    'tmgo_profiles/stranger':{name:'Stranger',completedAt:1},
+    'tmgo_private/owner':{mcpTokens:{g1:{label:'Antigravity',runner:'antigravity',write:true}}},
+  });
+  const signals=[];
+  const res=await handleWorkspace({auth:{uid:'owner'},data:{action:'mcp.runnerUpdate',input:{},expectedUid:'owner'}},db,{live:{signal:async(uid,payload)=>signals.push([uid,payload])}});
+  assert.deepEqual(res,{update:true});
+  assert.deepEqual(signals,[['owner',{update:true}]]);
+  await assert.rejects(handleWorkspace({auth:{uid:'stranger'},data:{action:'mcp.runnerUpdate',input:{},expectedUid:'stranger'}},db,{}),/실행기가 없어요/);
 });

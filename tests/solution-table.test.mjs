@@ -54,7 +54,7 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
  const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
  assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
- assert.match(html,/뒷받침 1[^]*반박·한계 1/);assert.match(html,/논의 중 1/);
+ assert.match(html,/뒷받침 1[^]*반박\/한계 1/);assert.match(html,/논의 중 1/);
  assert.doesNotMatch(html,/work-decide/,'AI proposals are in the 논의 tab, not here');
  assert.doesNotMatch(renderValidityTable(graph,opening,'pending',ui),/data-judgment-row="e"/);
 });

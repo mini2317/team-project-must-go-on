@@ -273,14 +273,14 @@ function result(s,{t,esc,icon}){
   const row=n=>{const r0=role(n),canPick=!s.run.pending&&s.pick&&takeable(r,n),on=!!s.picks?.includes(n.id),why=note(n),st=setOf(n.id),d=disc(n.id),m=mats(n.id);
     const up=parentOf(n),skip=below(n.id),found=nodes.filter(o=>!skip.has(o.id)&&!gone(o)&&role(o));
     const parent=canPick&&r0?`<label class="found-parent"><span>${t('붙을 위 결정')}</span><select data-nodify-parent="${n.id}"><option value="">${t('붙이지 않음')}</option>
-        ${found.length?`<optgroup label="${esc(t('이번 기록에서 찾은 결정'))}">${found.map(o=>`<option value="${o.id}" ${o.id===up?'selected':''}>${esc(kindName(o))} · ${esc(cut(s.edits?.[o.id]??o.text,40))}</option>`).join('')}</optgroup>`:''}
-        ${mapNodes.length?`<optgroup label="${esc(t('아이디어 맵'))}">${mapNodes.map(o=>`<option value="${esc(o.id)}" ${o.id===up?'selected':''}>${esc(t(NODE_TYPES.nodes[o.span?.label||o.role]?.label||o.label||''))} · ${esc(cut(o.content,40))}</option>`).join('')}</optgroup>`:''}</select></label>`
+        ${found.length?`<optgroup label="${esc(t('이번 기록에서 찾은 결정'))}">${found.map(o=>`<option value="${o.id}" ${o.id===up?'selected':''}>${esc(kindName(o))} - ${esc(cut(s.edits?.[o.id]??o.text,40))}</option>`).join('')}</optgroup>`:''}
+        ${mapNodes.length?`<optgroup label="${esc(t('아이디어 맵'))}">${mapNodes.map(o=>`<option value="${esc(o.id)}" ${o.id===up?'selected':''}>${esc(t(NODE_TYPES.nodes[o.span?.label||o.role]?.label||o.label||''))} - ${esc(cut(o.content,40))}</option>`).join('')}</optgroup>`:''}</select></label>`
       :up?`<p class="found-parent is-static"><span>${t('붙을 위 결정')}</span>${esc(cut(RUN_ID.test(up)?s.edits?.[up]??N[up]?.text:mapNodes.find(o=>o.id===up)?.content,40))}</p>`:'';
     const decideBtns=canPick?`<div class="found-decide" role="group" aria-label="${esc(t('결정'))}">${[['adopt','확정','check',on],['exclude','제외','close',!on&&s.decisions?.[n.id]==='exclude']].map(([k,l,ic,p])=>`<button type="button" data-nodify-decide="${k}" data-id="${n.id}" aria-pressed="${p}">${icon(ic)}${t(l)}</button>`).join('')}</div>`:'';
     return `<li class="found-row${on?' is-picked':''}${gone(n)?' is-gone':''}${fresh.includes(n.id)?' is-arriving':''}" data-found-row="${n.id}" ${canPick?`data-nodify-node="${n.id}"`:''}>
       <span class="found-kind${r0?' role-'+r0:''}">${r0?icon(NODE_TYPES.nodes[r0].icon):''}<span>${esc(kindName(n))}</span></span>
       <div class="found-body"><p data-nodify-text="${n.id}" ${canPick?`title="${esc(t('눌러서 고치기'))}"`:''}>${esc(s.edits?.[n.id]??(n.grouped||!(n.blocks?.length>1)?n.text:n.blocks.map(b=>'• '+b.text).join('\n')))}</p>
-        ${why||st?`<p class="found-note">${why?esc(t(why)):''}${st?`<span class="nodify-set is-${st.kind}">${icon(st.kind==='alt'?'branch':'link')}${esc(t(st.kind==='alt'?'대안':'같은 대상'))} ${st.nodes.indexOf(n.id)+1}/${st.nodes.length}${st.topic?` · ${esc(st.topic)}`:''}</span>`:''}</p>`:''}
+        ${why||st?`<p class="found-note">${why?esc(t(why)):''}${st?`<span class="nodify-set is-${st.kind}">${icon(st.kind==='alt'?'branch':'link')}${esc(t(st.kind==='alt'?'대안':'같은 대상'))} ${st.nodes.indexOf(n.id)+1}/${st.nodes.length}${st.topic?`, ${esc(st.topic)}`:''}</span>`:''}</p>`:''}
         ${d.length||m.length?`<details class="found-talk"><summary>${t('논의')} ${d.length}${m.length?`, ${t('자료')} ${m.length}`:''}</summary>${talkList(n,d,m,{t,esc})}</details>`:''}${parent}</div>
       ${decideBtns}</li>`;};
   const isProblem=n=>(n.span?.label||n.role)==='problem'&&!n.temporary&&!['memo','question'].includes(n.kind);
@@ -290,7 +290,7 @@ function result(s,{t,esc,icon}){
   const guide=all.length?`<div class="nodify-guide"><p>${t('확정한 결정만 회의를 마칠 때 맵에 들어가요. 글은 눌러서 고치고, 붙을 위 결정을 바꿀 수 있어요.')}${asked.length?` ${t('대안 묶음은 할 것을 확정해요. 여러 개도 돼요.')}${openSets?` ${t('아직 다 고르지 않은 묶음 {n}개.',{n:openSets})}`:''}`:''}</p><span>${t('{count} / {total}개 확정',{count:picked,total:all.length})}</span></div>`:'';
   const mine=s.run.pending&&s.run.engine==='mine';
   const status=mine?`<div class="nodify-progress is-mine" role="status">${runTimeline({automatic:true,...s.run.job},t,Date.now(),{writing:MINE_STEPS.writing,uploading:MINE_STEPS.uploading,reading:MINE_STEPS.reading})}${s.run.job?.running?`<p>${t('내 AI가 회의록을 정리하고 있어요. 끝나면 찾은 결정이 여기에 나와요.')}</p>`:''}</div>`
-    :s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?` · ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`:'';
+    :s.run.pending?`<p class="nodify-progress" role="status"><i></i>${t('정리하는 중이에요. 찾는 대로 하나씩 보여 줘요.')}${nodes.length?`, ${t('정한 것 {count}개',{count:nodes.length})}`:''}</p>`:'';
   const resume=s.run?.engine==='mine'&&delegate?.resume?delegate.resume(s.run.id):'';
   return head+guide+status+resume+(nodes.length?`<ol class="found-list" aria-label="${esc(t('찾은 결정'))}">${nodes.map(row).join('')}</ol>`:s.run.pending?'':`<p class="nodify-follow-empty">${t('이 기록에서 찾은 결정이 없어요.')}</p>`)
     +(noProblem?`<p class="found-gap">${icon(NODE_TYPES.nodes.problem?.icon||'info')} ${t('해결할 문제가 아직 없어요. 회의를 마치면 맵에 빈 자리로 남아요.')}</p>`:'');

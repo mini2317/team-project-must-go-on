@@ -49,7 +49,7 @@ function sourcesOf(n,graph,nodes){
 }
 function evidenceBody(s,{t,esc,icon}){
   const usage=s.material&&s.text&&s.text!==s.material.text?s.text:'',material=s.material;
-  return `<article class="idea-evidence-card${s.against?' is-against':' is-support'}"><header class="idea-evidence-heading"><span class="idea-ev ${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}${esc(t(s.against?'반박·한계':'뒷받침'))}</span>${s.sourceId?`<button type="button" class="text idea-evidence-open" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${esc(t('자료 열기'))}${icon('next')}</button>`:''}</header>
+  return `<article class="idea-evidence-card${s.against?' is-against':' is-support'}"><header class="idea-evidence-heading"><span class="idea-ev ${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}${esc(t(s.against?'반박/한계':'뒷받침'))}</span>${s.sourceId?`<button type="button" class="text idea-evidence-open" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${esc(t('자료 열기'))}${icon('next')}</button>`:''}</header>
     ${material?.title?`<strong class="idea-evidence-title">${esc(material.title)}</strong>`:''}${usage?`<article class="markdown-body material-usage">${renderMarkdown(usage)}</article>`:''}${material?renderMaterials(material,{t,esc,icon}):`<article class="markdown-body">${renderMarkdown(s.text||t('관련 자료'))}</article>`}</article>`;
 }
 // 상태와 종류 거르기: the same bar over 타당성 and 구현 (2026-11-28, user: "구현쪽도 타당성쪽처럼 필터가 있어야 할 듯").
@@ -73,7 +73,7 @@ export function renderValidityTable(graph,opening,filter,ui){
     const relations=[...new Map(graph.edges.filter(e=>!e.memo&&!e.alt&&(e.to===n.id||e.from===n.id)).map(e=>nodes.get(e.to===n.id?e.from:e.to))
       .filter(o=>o&&isValidityJudgment(o)&&!decidedOut(o)&&statusOf(o)!=='excluded').map(o=>[o.id,o])).values()];
     const talks=openTalks(opening.map,n.id).length;
-    const evidence=sources.length||n.reason?`<details class="idea-evidence"><summary>${support?`<span class="idea-ev is-support">${icon('evidence')}${esc(t('뒷받침 {n}',{n:support}))}</span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박·한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
+    const evidence=sources.length||n.reason?`<details class="idea-evidence"><summary>${support?`<span class="idea-ev is-support">${icon('evidence')}${esc(t('뒷받침 {n}',{n:support}))}</span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
       ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`:'';
     const meta=[evidence,relations.length?`<div class="idea-related"><span class="idea-related-label">${icon('link')}${esc(t('연결된 결정'))}</span><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></div>`:'',
       talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:''].filter(Boolean).join('');

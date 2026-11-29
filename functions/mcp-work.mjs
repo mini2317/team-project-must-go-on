@@ -20,7 +20,7 @@ import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 import {deckExt,CONTINUABLE} from './decks.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.runnerUpdate','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 결정만 바로 반영한다.',
   rules:'사용자가 확인한 결정은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -421,6 +421,11 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     const personal=Object.entries(own.mcpTokens||{}).map(([g,t])=>({...connection('u:'+g,t),projectId:null,projectName:null}));
     const inProjects=live.flatMap(d=>Object.entries(d.data().mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow).map(([id,t])=>({...connection(id,t),projectId:d.id,projectName:String(d.data().name||'')})));
     return {connections:[...personal,...inProjects].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)),projects:live.map(d=>({id:d.id,name:String(d.data().name||''),aiAllowed:aiAllowed(own,d.id)}))};
+  }
+  if(action==='mcp.runnerUpdate'){
+    const own=(await db.doc(`tmgo_private/${uid}`).get()).data()||{};
+    if(!Object.values(own.mcpTokens||{}).some(t=>t.runner))error('not-found','연결된 내 AI 실행기가 없어요.');
+    return {update:true};
   }
   const ref=db.doc(`tmgo_projects/${typeof input?.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 확인해 주세요.')}`);
   if(action==='decks.list'){

@@ -128,7 +128,7 @@ export function mountPreparationForm(root,d,{t,icon,esc,save,addAnother,remember
   d.extras??={};for(const item of items)if(item.id!=='evidence')d.extras[item.id]??=[];d.materials??=[];const pageAt={};
   // 해결법 구체화 is built as cards around the solution, not asked question by question: an optional item shows once someone adds it.
   // A link's public title and description come from the server once typing stops; a changed address drops the old one.
-  const loading=new WeakSet(),linkLine=m=>loading.has(m)?t('링크 정보를 불러오는 중이에요.'):m.preview&&m.preview.url===m.url?.trim()?esc([m.preview.title,m.preview.site].filter(Boolean).join(' · ')||m.preview.description):'';
+  const loading=new WeakSet(),linkLine=m=>loading.has(m)?t('링크 정보를 불러오는 중이에요.'):m.preview&&m.preview.url===m.url?.trim()?esc([m.preview.title,m.preview.site].filter(Boolean).join(', ')||m.preview.description):'';
   const previewTimers=new WeakMap();
   const fetchPreview=(m,i)=>{clearTimeout(previewTimers.get(m));const url=m.url?.trim();if(m.preview&&m.preview.url!==url)delete m.preview;if(!linkPreview||!url||!materialUrl(url)||m.preview?.url===url){loading.delete(m);return;}
     previewTimers.set(m,setTimeout(async()=>{loading.add(m);const slot=()=>root.querySelector?.(`[data-link-preview="${i}"]`);if(slot())slot().innerHTML=linkLine(m);let preview=null;try{preview=await linkPreview(url);}catch{}loading.delete(m);
