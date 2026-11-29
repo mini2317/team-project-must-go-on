@@ -3355,5 +3355,13 @@
   "찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 추가할 수 있어요.": "No decisions found. Select a sentence in the meeting document to add it, or add one yourself.",
   "연결된 결정": "Related decisions",
   "자료 열기": "Open material",
-  "반박·한계": "Counterevidence and limitations"
+  "반박·한계": "Counterevidence and limitations",
+  "기본 양식": "Default style",
+  "프로젝트 보고서": "Project report",
+  "학술 보고서": "Academic report",
+  "프로젝트 발표": "Project presentation",
+  "기술·실험 발표": "Technical presentation",
+  "양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.": "Without an uploaded template, we use a default style and explain the conclusion and evidence for your audience.",
+  "청중의 배경과 판단 목적에 맞춰 결론과 근거를 설명하세요. 장단점은 청중의 선택에 영향을 주는 실제 이점과 비용만 쓰고, 개수를 맞추려고 만들지 마세요.": "Explain conclusions and evidence for the audience’s background and decision. Discuss supported benefits and costs that affect that decision; do not invent pros or cons to balance a list.",
+  "이 구성대로 실제 .pptx 파일을 만들어 주세요. 표와 수치 그래프는 편집 가능한 표와 차트로 넣고, 장마다 PNG 미리보기를 만든 뒤 tmgo의 submit_deck으로 title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(파일 base64), slides(PNG base64 목록)를 올려 주세요. tmgo가 연결돼 있지 않으면 파일만 만들어 주세요.": "Create the actual .pptx from this outline. Use editable tables and charts for numeric data. Render a PNG for each slide and submit title, type(application/vnd.openxmlformats-officedocument.presentationml.presentation), data(file base64), and slides(PNG base64 list) using tmgo submit_deck. If tmgo is unavailable, return the file."
 }

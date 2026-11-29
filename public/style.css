@@ -3680,6 +3680,15 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .brief-chip .icon{width:15px;height:15px;flex:none}
 .brief-link{width:100%}.deck-brief.brief-form .brief-link input{flex:1 1 220px;width:auto}.brief-link>button,.brief-link>label.deck-file-picker{min-height:42px;padding-top:0;padding-bottom:0}
 .brief-template{width:100%}
+.deck-brief.brief-form .brief-default-style{display:inline-flex;align-items:center;gap:10px;min-width:0}
+label.deck-file-picker{position:relative}
+.deck-file-picker input.sr-only{position:absolute;width:1px!important;height:1px;left:0;top:0;margin:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+.document-style-swatch{display:grid;align-content:center;gap:4px;width:38px;height:48px;padding:8px 6px;border:1px solid #d7e0e5;border-radius:3px;background:white;flex:none}
+.document-style-swatch i{height:2px;width:100%;background:#c2ccd5}
+.document-style-swatch i:first-child{height:4px;width:75%;background:#16776d;margin-bottom:3px}
+.document-style-swatch.academic i:first-child{background:#223047;width:100%}
+.document-style-swatch.presentation,.document-style-swatch.technical{width:58px;height:34px;padding:6px 7px}
+.document-style-swatch.technical i:first-child{background:#2858a5}
 .brief-row-wide .brief-value{justify-items:stretch}
 .brief-note .document-writer{margin:0;border:1px solid var(--line);border-radius:8px}
 .brief-note .writing-page{padding:12px 14px 20px 52px}.brief-note .writing-page .ProseMirror{min-height:72px}

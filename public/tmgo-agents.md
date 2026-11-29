@@ -1,5 +1,5 @@
 
-<!-- tmgo:start v29 -->
+<!-- tmgo:start v30 -->
 ## 팀 결정 (팀플은 계속되어야 한다)
 
 이 팀의 결정은 이 저장소의 `.tmgo/context`(로컬 사본)에 있다. 사본은 대화를 열 때 바뀐 파일만 받는다. `tmgo` MCP 서버(https://team-project-must-go-on.web.app/mcp)는 서비스에 올리기와 요청 읽기에 쓴다.

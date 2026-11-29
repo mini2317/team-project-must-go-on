@@ -10,6 +10,8 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const site='https://team-project-must-go-on.web.app';
+export const DOCUMENT_KIT_SHA='3475199004d9b62090cb55a9ac55d73e8d70dad51af5021fb40dd5d0c8c60b7d';
+const DOCUMENT_KIT_FILE='tmgo-document-kit-v1.json';
 const labels={codex:'Codex',claude:'Claude Code',antigravity:'Antigravity'};
 const fileTypes={pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',hwpx:'application/hwp+zip',pdf:'application/pdf',md:'text/markdown'};
 const key=()=>randomBytes(32).toString('base64url');
@@ -108,7 +110,7 @@ async function pdfPreview(dir,out,signal){
     const ok=await new Promise(resolve=>{const child=spawn(command,['--headless','--convert-to','pdf','--outdir',dir,join(dir,out)],{env,stdio:'ignore',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(90000)]):AbortSignal.timeout(90000)});
       child.once('error',()=>resolve(false));child.once('exit',code=>resolve(code===0));});
     if(!ok)continue;
-    try{const pdf=await open(join(dir,out.replace(/\.pptx$/,'.pdf')),constants.O_RDONLY|constants.O_NOFOLLOW);try{const size=(await pdf.stat()).size;if(size>0&&size<=20*1024*1024)return (await pdf.readFile()).toString('base64');}finally{await pdf.close();}}catch{}
+    try{const pdf=await open(join(dir,out.replace(/\.(pptx|docx)$/,'.pdf')),constants.O_RDONLY|constants.O_NOFOLLOW);try{const size=(await pdf.stat()).size;if(size>0&&size<=20*1024*1024)return (await pdf.readFile()).toString('base64');}finally{await pdf.close();}}catch{}
     return null;
   }
   return null;
@@ -201,24 +203,51 @@ async function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={
 // message before the file, one design system, render and look at every page, then hand the file over last. The runner stops the
 // AI a few seconds after the result file settles (settledFile), so the AI works on a draft and copies it to the result name as
 // its final step, after meta.json (its title) and script.md (the spoken script, when asked).
+export async function placeDocumentKit(dir,request,{origin=site,get=fetch,cache=join(home(),'document-kits'),signal}={}){
+  const file=join(cache,DOCUMENT_KIT_SHA+'.json');
+  let data;try{data=await readFile(file);}catch{}
+  if(!data||createHash('sha256').update(data).digest('hex')!==DOCUMENT_KIT_SHA){
+    const url=new URL('/'+DOCUMENT_KIT_FILE,origin);
+    if(url.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(url.hostname))throw Error('문서 양식의 배포 주소를 확인해 주세요.');
+    const response=await get(url,{redirect:'error',signal:signal||AbortSignal.timeout(40000)});
+    if(!response.ok)throw Error('기본 문서 양식을 받지 못했어요. 연결을 확인한 뒤 다시 요청해 주세요.');
+    data=Buffer.from(await response.arrayBuffer());
+    if(data.length>1024*1024||createHash('sha256').update(data).digest('hex')!==DOCUMENT_KIT_SHA)throw Error('기본 문서 양식의 버전을 확인하지 못했어요. 내 AI 연결을 업데이트해 주세요.');
+    await mkdir(cache,{recursive:true,mode:0o700});await writeFile(file,data,{mode:0o600});
+  }
+  const kit=JSON.parse(data.toString('utf8')),kind=request.kind||'ppt';
+  const id=kit.styles[request.brief?.style]?.kind===kind?request.brief.style:kind==='report'?'project-report':'project-presentation';
+  const style=kit.styles[id],custom=!!(request.previous||request.brief?.template),dest=join(dir,'document-kit');
+  await mkdir(dest,{recursive:true,mode:0o700});
+  for(const name of ['SKILL.md','report.typ',...(!custom?[style.template]:[])]){
+    if(!/^[\w.-]+$/.test(name))throw Error('문서 양식의 파일 이름을 확인해 주세요.');
+    const entry=kit.files[name],body=Buffer.from(entry.data,'base64');
+    if(createHash('sha256').update(body).digest('hex')!==entry.sha256)throw Error('기본 문서 양식이 손상되었어요.');
+    await writeFile(join(dest,name),body,{mode:0o600});
+  }
+  const selection={version:kit.version,sha256:DOCUMENT_KIT_SHA,style:id,name:style.name,custom,template:custom?null:style.template};
+  await writeFile(join(dest,'selection.json'),JSON.stringify(selection,null,2),{mode:0o600});
+  return selection;
+}
 export function documentPrompt(request,format,out){
   const ppt=(request.kind||'ppt')==='ppt',b=request.brief||{},draft='draft.'+format;
   const range=b.slides?`${b.slides.min}~${b.slides.max}장`:'';
-  return [`팀플 문서 제작 요청입니다. 작업 폴더의 request.json을 먼저 끝까지 읽으세요. outline은 팀이 짠 구성(장마다 제목, 본문, 붙인 아이디어 노드와 자료), brief는 요청 조건, files는 첨부(양식, 디자인 참고), context는 팀 결정입니다. 결과는 ${format.toUpperCase()} 파일 하나입니다.`,
+  return [`팀플 문서 제작 요청입니다. 작업 폴더의 request.json과 document-kit/SKILL.md, document-kit/selection.json을 먼저 끝까지 읽으세요. outline은 팀이 짠 구성(장마다 제목, 본문, 붙인 아이디어 노드와 자료), brief는 요청 조건, files는 첨부(양식, 디자인 참고), context는 팀 결정입니다. 결과는 ${format.toUpperCase()} 파일 하나입니다.`,
   `## 1. 쓰기 전에 정하기 (plan.md에 적기)
-- 청중(${b.audience||'지도교수와 수강생'})이 이 ${ppt?'발표':'보고서'}를 보고 기억할 한 문장.
-- ${ppt?`장마다 한 메시지. 장 제목은 그 장의 결론을 말하는 문장으로 씁니다(예: "현재 방식은 회의 기록이 흩어진다"). ${range?`장 수는 ${range} 안에서.`:''}${b.minutes?` 발표 시간은 ${b.minutes}분.`:''}`:'절마다 한 주장. 표지, 목차, 번호 붙은 장과 절, 결론, 참고 자료 순서.'}
+- 청중(${b.audience||'이 프로젝트를 처음 보는 독자'})이 이 ${ppt?'발표':'보고서'}를 보고 이해하고 판단할 것. 청중의 배경지식에 맞춰 결론, 근거, 이점과 비용을 설명합니다. 장단점은 판단에 영향을 주는 것만 쓰고 개수를 맞추려고 만들지 않습니다. 자세한 기준은 document-kit/SKILL.md를 따릅니다.
+- ${ppt?`장마다 한 메시지. 장 제목을 쓸 때는 그 장의 결론을 말하는 문장으로 씁니다(예: "현재 방식은 회의 기록이 흩어진다"). ${range?`장 수는 ${range} 안에서.`:''}${b.minutes?` 발표 시간은 ${b.minutes}분.`:''}`:'절마다 한 주장. 개요와 선택한 양식의 구조를 따르며 문서 길이와 목적에 맞춰 표지·목차·장 번호를 사용합니다.'}
 ${b.note?'- brief.note는 팀이 이 문서에 대해 AI에게 직접 전한 말입니다. 구성과 강조점을 정할 때 가장 먼저 따릅니다.\n':''}- outline의 순서와 팀이 쓴 내용을 따릅니다. 노드 글을 그대로 붙여 넣지 말고 청중이 읽을 문장으로 다듬되, 사실, 수치, 고유명사는 바꾸지 않습니다. outline과 context에 없는 수치, 출처, 사례를 지어내지 않습니다. 근거 자료가 붙은 주장에는 출처를 작게 적습니다.`,
   `## 2. 디자인 규칙
-${b.template?'- 첨부한 양식(role: template)이 있습니다. 그 파일을 바탕으로 열어 마스터, 레이아웃, 글꼴, 색, 칸을 그대로 쓰고 내용만 채웁니다. 양식에 없는 장식을 더하지 않습니다.':'- 디자인 한 벌을 정하고 끝까지 지킵니다: 글꼴 한 종류(한글은 Pretendard, 없으면 Noto Sans KR, 없으면 맑은 고딕. 이 컴퓨터에 실제로 설치된 것을 fc-list :lang=ko family 로 확인해 고릅니다), 색은 주색 하나와 강조색 하나, 나머지는 흰 바탕과 회색 계열.'}
+${request.previous?'- draft 파일의 현재 디자인을 유지합니다. 사용자가 양식 변경을 요청한 경우에만 바꿉니다.':b.template?'- 첨부한 양식(role: template)이 있습니다. 그 파일을 바탕으로 열어 마스터, 레이아웃, 글꼴, 색, 칸을 그대로 쓰고 내용만 채웁니다. 양식에 없는 장식을 더하지 않습니다.':`- document-kit/selection.json이 지정한 실제 기본 템플릿을 열어 서식과 레이아웃을 사용합니다. ${format==='pdf'?'보고서 PDF는 report.typ의 report 함수를 사용하고, 발표 PDF는 PPTX 템플릿으로 만든 뒤 PDF로 변환합니다. ':''}${format==='hwpx'?'HWPX는 DOCX 기본 양식의 제목 단계·표·간격을 참고해 같은 서식으로 작성합니다. ':''}글꼴은 Noto Sans CJK KR을 우선하고 이 컴퓨터에 없으면 설치된 한글 글꼴로 바꿉니다. 템플릿 예시 문장·숫자를 실제 내용으로 바꾸고 남은 예시는 삭제합니다.`}
 ${(b.references||[]).length?'- 디자인 참고(role: reference, 링크)를 열어 배치, 여백, 색의 분위기를 참고합니다. 내용과 로고는 가져오지 않습니다.':''}
 ${ppt?`- 16:9. 가장자리 여백을 일정하게(약 0.5in) 두고 모든 요소를 같은 격자에 맞춥니다.
 - 글자 크기: 제목 28pt 이상, 본문 18pt 이상, 출처와 주석 12pt 이상. 한 장의 본문은 짧은 항목 3~5개 또는 도식 하나, 표 하나.
-- 흐름, 비교, 구조는 글 대신 도형과 선으로 그립니다(단계 흐름, 두 열 비교, 표). 스톡 그림, 클립아트, 장식용 그라데이션, 그림자, 이모지는 쓰지 않습니다.
+- 흐름, 비교, 구조는 글 대신 도형과 선으로 그립니다(단계 흐름, 두 열 비교, 표). 표와 수치 그래프는 수정 가능한 네이티브 표·차트로 만듭니다. 스톡 그림, 클립아트, 장식용 그라데이션, 그림자, 이모지는 쓰지 않습니다.
 - 표지, 차례(6장 이상일 때), 본문, 마무리 순서. 표지와 마무리를 뺀 장에 쪽 번호.`:`- A4 세로, 본문 10.5~11pt, 줄 간격 160%, 제목 단계는 세 단계까지. 표와 그림에는 번호와 캡션.
 - 문단은 주장 한 문장으로 시작합니다. 목록은 꼭 필요할 때만 씁니다.`}`,
   `## 3. 만들기
-- 이 환경에 ${ppt?'pptx':'docx'} 스킬(anthropics/skills)이 있으면 그 지침과 도구를 따릅니다. 없으면 ${ppt?'python-pptx나 pptxgenjs':format==='hwpx'?'HWPX(zip 안의 XML)를 양식 파일에서 고치는 방법':format==='md'?'Markdown':'python-docx나 docx(npm)'}로 만듭니다.
+- 이 환경에 ${ppt?'pptx':'docx'} 스킬(anthropics/skills)이 있으면 그 지침과 도구를 따릅니다. 없으면 ${ppt?'python-pptx나 pptxgenjs':format==='hwpx'?'HWPX(zip 안의 XML)를 양식 파일에서 고치는 방법':format==='md'?'Markdown':format==='pdf'&&!b.template?'Python의 typst.compile("source.typ", output="draft.pdf")와 document-kit/report.typ':format==='pdf'?'첨부 양식에 맞는 문서를 만든 뒤 PDF로 변환하는 방법':'python-docx나 docx(npm)'}로 만듭니다. ${ppt?'실제 PPTX 템플릿을 열어 편집하려면 python-pptx의 Presentation을 사용합니다. PPTX를 새로 만드는 pptxgenjs는 기존 PPTX를 읽어들이지 못하므로 양식을 버리고 처음부터 만들지 않습니다.':''}
+- 이 작업 폴더의 ${process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'}와 node_modules에 준비된 라이브러리를 사용합니다. 다른 프로젝트나 전역 환경을 바꾸지 않습니다.${format==='pdf'&&!ppt&&!b.template?' PDF 보고서의 수정 원본은 source.typ에 남깁니다.':''}
 - 먼저 ${draft}에 저장합니다. ${out}은 마지막 단계 전까지 만들지 않습니다.${b.notes?'\n- 장마다 발표자 노트에 그 장에서 말할 내용을 2~4문장으로 넣습니다.':''}`,
   `## 4. 눈으로 확인하고 고치기
 - ${format==='md'?'Markdown을 다시 읽어 제목 단계와 표가 맞는지 확인합니다.':`LibreOffice가 있으면 soffice --headless --convert-to pdf ${draft} 로 PDF를 만들고, 쪽마다 PNG로 바꿔 직접 봅니다.`}
@@ -243,17 +272,18 @@ const SKILL_ARCHIVE_MAX=60*1024*1024;
 const runCmd=(cmd,args,options={})=>new Promise((resolve,reject)=>{const child=spawn(cmd,args,{stdio:'ignore',...options});child.once('error',reject);child.once('exit',code=>code?reject(Error(`${cmd} ${code}`)):resolve());});
 export async function prepareDocumentRuntime(dir,skills=[],{run=runCmd,signal}={}){
   const dependencies={docx:'docx@9.6.1',pptx:'pptxgenjs@4.0.1'},packages=[...new Set(skills.map(s=>dependencies[s.id]).filter(Boolean))].sort();
-  if(!packages.length)return {};
+  const typst=skills.some(s=>s.id==='typst');
+  if(!packages.length&&!typst)return {};
   const python=join(dir,'.venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python'),bin=dirname(python),marker=join(dir,'.tmgo-runtime.json');
-  const pinned={packages,python:['lxml==6.1.1','defusedxml==0.7.1','Pillow==12.3.0','python-pptx==1.0.2']};
+  const pinned={packages,python:['lxml==6.1.1','defusedxml==0.7.1','Pillow==12.3.0','python-pptx==1.0.2','python-docx==1.2.0',...(typst?['typst==0.15.2']:[])]};
   let previous;try{previous=JSON.parse(await readFile(marker,'utf8'));}catch{}
   if(JSON.stringify(previous)!==JSON.stringify(pinned)||!existsSync(python)||packages.some(p=>!existsSync(join(dir,'node_modules',p.split('@')[0],'package.json')))){
     try{
       await mkdir(dir,{recursive:true});
-      await run(process.platform==='win32'?'npm.cmd':'npm',['install','--prefix',dir,'--no-audit','--no-fund','--ignore-scripts',...packages],{signal});
+      if(packages.length)await run(process.platform==='win32'?'npm.cmd':'npm',['install','--prefix',dir,'--no-audit','--no-fund','--ignore-scripts',...packages],{signal});
       if(!existsSync(python))await run(process.platform==='win32'?'python':'python3',['-m','venv',join(dir,'.venv')],{signal});
       await run(python,['-m','pip','install','--disable-pip-version-check',...pinned.python],{signal});
-      await run(python,['-c','import lxml, defusedxml, PIL, pptx'],{signal});
+      await run(python,['-c','import lxml, defusedxml, PIL, pptx, docx'+(typst?', typst':'')],{signal});
       await writeFile(marker,JSON.stringify(pinned));
     }catch(error){throw Error(`문서 스킬 실행 환경을 준비하지 못했어요. Node/npm과 Python을 확인해 주세요: ${error.message}`);}
   }
@@ -327,7 +357,7 @@ export function mergeGuide(before,guide){
   return previous?Number(previous[1])<Number(next[1])?before.replace(marker,next[0]):before:before+(before&&!before.endsWith('\n')?'\n':'')+guide;
 }
 
-export async function writeDocument(origin,provider,request,context,run,call,signal,live){
+export async function writeDocument(origin,provider,request,context,run,call,signal,live,{prepareRuntime=prepareDocumentRuntime}={}){
   const format=request.brief?.format||(request.kind==='report'?'docx':'pptx');
   if(!Object.hasOwn(fileTypes,format))throw Error('지원하는 파일 형식을 확인해 주세요.');
   const dir=await workDir(request.id,{run}),out='result.'+format;await mkdir(dir,{mode:0o700});live.dir=dir;
@@ -346,10 +376,12 @@ export async function writeDocument(origin,provider,request,context,run,call,sig
       const name=kept||`attachment-${i+1}${ext}`;await writeFile(join(dir,name),Buffer.from(data));
       if(!kept)files.push({name,role:file.role});
     }
-    const input={title:request.title,kind:request.kind||'ppt',outline:previous?String(before.outline||''):request.outline,brief:request.brief,files,context,...(previous?{previous:{version:previous.version,title:previous.title}}:{})};
+    const documentKit=await placeDocumentKit(dir,request,{origin,signal});
+    const input={title:request.title,kind:request.kind||'ppt',outline:previous?String(before.outline||''):request.outline,brief:request.brief,files,context,documentKit,...(previous?{previous:{version:previous.version,title:previous.title}}:{})};
     await writeFile(join(dir,'request.json'),JSON.stringify(input,null,2));
     const placed=await placeSkills(dir,request.skills,{signal});
-    const environment=await prepareDocumentRuntime(dir,(request.skills||[]).filter(s=>s.id===format),{signal});
+    const tool=format==='pptx'||format==='pdf'&&request.kind!=='report'?'pptx':['docx','hwpx','pdf'].includes(format)?'docx':null;
+    const environment=await prepareRuntime(dir,[...(tool?[{id:tool}]:[]),...(format==='pdf'&&request.kind==='report'&&!request.brief?.template?[{id:'typst'}]:[])],{signal});
     // 대화하며 만들기 (functions/mcp-work.mjs CHAT_HOLD): a report is written with the person, not handed over. The folder gets the
     // instructions (chat.md) and what --submit needs (JOB_FILE); the runner stops here and the service shows the command to open it.
     if(request.kind==='report'||previous){
@@ -371,7 +403,7 @@ async function uploadDocument(dir,request,format,out,run,call,signal,provider){
       const stat=await file.stat();
       if(!stat.isFile()||stat.size<1||stat.size>20*1024*1024)throw Error('반환 파일을 확인해 주세요.');
       const data=(await file.readFile()).toString('base64');
-      const previewPdf=format==='pptx'?await pdfPreview(dir,out,signal):null;
+      const previewPdf=['pptx','docx'].includes(format)?await pdfPreview(dir,out,signal):null;
       await call('progress_deck_request',{request:request.id,run,stage:'uploading'}).catch(()=>{});
       const {title,script}=await documentExtras(dir,request),bundle=await workingContext(dir);
       await call('submit_deck',{request:request.id,run,title,agent:labels[provider],type:fileTypes[format],data,...(previewPdf?{previewPdf}:{}),...(script?{script}:{}),...(Object.keys(bundle).length?{bundle}:{})});
@@ -881,7 +913,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 10 (2026-11-26): a failed round (a dropped network) no longer ends the loop, and the listener stops with the loop.
 // 11 (2026-11-27): continues a result from the 결과물 tab in a conversation, and sends the working context up with the file.
 // 12 (2026-11-28): registers itself to start at login, so it is on again after a reboot (startupEntry).
-export const RUNNER_VERSION='12';
+// 13: audience-aware writing skill and checked default templates for document requests.
+export const RUNNER_VERSION='13';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
