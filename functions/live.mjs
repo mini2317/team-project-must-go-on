@@ -6,7 +6,7 @@ import {sharedPreparationReady,sharedPreparation} from './project-types.mjs';
 // 맡긴 일 알림 (2026-11-26, user: "몇 분마다 AI가 확인하게 하는 것보다 hook 걸어두는게 더 좋은 거 아님?", D408, D409): when a job for
 // the person's runner is created, runnerSignals/{uid} changes; the runner listens there (its own sign-in can read only that,
 // database.rules.json) and takes the job at once instead of asking every 8 seconds.
-export const SIGNAL_ACTIONS=['discussions.ai','decks.request','ai.job','topics.research','mcp.setupUpdate'];
+export const SIGNAL_ACTIONS=['discussions.ai','decks.request','decks.continue','ai.job','topics.research','mcp.setupUpdate'];
 export const signalUid=uid=>`runner-${uid}`;
 export function liveMirror(database){
  // open: a report conversation for the runner to open in the Claude app (mcp-work.mjs decks.openChat); update: ask a running runner to check for a new version now.

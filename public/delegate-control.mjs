@@ -120,7 +120,7 @@ export function chatCommand(job){
   if(!/^[a-f\d]{24}$/.test(job?.id||'')||!/^[a-f\d]{24}$/.test(job?.chat||''))return '';
   const w=job.chatWith||{provider:job.provider},model=/^[\w.:-]{1,100}$/.test(w.model||'')?w.model:'',effort=EFFORTS.some(([e])=>e===w.effort)?w.effort:'';
   const dir=`~/.tmgo-work/${job.id}-${job.chat}`,ask='"chat.md를 읽고 시작해 줘"';
-  const flags={claude:[model&&`--model ${model}`,effort&&`--effort ${effort}`],codex:[model&&`-m ${model}`,effort&&`-c model_reasoning_effort=${effort}`],antigravity:[model&&`--model ${model}`,effort&&`--effort ${effort}`]}[w.provider];
+  const flags={claude:[model&&`--model ${model}`,effort&&`--effort ${effort}`],codex:[model&&`-m ${model}`,effort&&`-c model_reasoning_effort=${effort}`],antigravity:[model&&`--model ${model}`,!model&&effort&&`--effort ${effort}`]}[w.provider];
   if(!flags)return '';
   // agy takes the first message as the value of -i, after its other options.
   const cli={claude:'claude',codex:'codex',antigravity:'agy'}[w.provider];

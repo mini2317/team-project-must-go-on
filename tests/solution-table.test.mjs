@@ -146,7 +146,8 @@ test('related decisions are identified by kind and omit historical or excluded t
     edges:[{from:'p',to:'e'},{from:'e',to:'v'},{from:'out',to:'e'},{from:'past',to:'e'}]};
   const ui={t:s=>s,esc:String,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>`<button data-node="${n.id}">${l}</button>`,canReview:()=>true};
   const html=renderValidityTable(graph,{map:{judgments:{out:{status:'excluded'}}}},'all',{...ui,kindFilter:'effect'});
-  assert.match(html,/연결된 결정/);assert.match(html,/해결할 문제[^]*결정이 늦다/);assert.match(html,/확인 방법[^]*다음 회의 측정/);
+  assert.match(html,/<details class="idea-related">[^]*연결된 결정[^]*2/);assert.match(html,/해결할 문제[^]*결정이 늦다/);assert.match(html,/확인 방법[^]*다음 회의 측정/);
+  assert.doesNotMatch(html,/<details class="idea-related" open>/,'related decisions stay collapsed by default');
   assert.doesNotMatch(html,/data-related-decision="(?:out|past)"/);
 });
 
@@ -157,6 +158,7 @@ test('evidence exposes its title, usage, content and source without a second gen
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const ui={t:s=>s,esc,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>l,canReview:()=>true};
   const html=renderValidityTable({nodes:[n],edges:[]},{map:{judgments:{v:{status:'excluded'}}}},'excluded',ui);
+  assert.match(html,/<details class="idea-evidence" open>/,'supporting/rebuttal materials are expanded by default');
   assert.match(html,/사용성 자료 &lt;원문&gt;/);assert.match(html,/측정 항목을 고르는 근거/);assert.match(html,/효과성, 효율성, 만족도/);
   assert.match(html,/data-workspace-action="open-material" data-id="source-1">자료 열기/);assert.match(html,/ISO 9241-11/);
   assert.doesNotMatch(html,/자료와 연결된 결정 보기/);

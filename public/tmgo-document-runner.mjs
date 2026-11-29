@@ -38,10 +38,18 @@ export function parseAgyModels(output){
   }
   return {models,raw};
 }
+const AGY_EFFORTS=['low','medium','high','xhigh','max'];
 export function resolveAgyModel(model,effort,rawIds=agyModelIds){
   if(!model||!effort||!rawIds?.size)return model;
-  const candidate=`${model.replace(AGY_EFFORT_SUFFIX,'')}-${effort}`;
-  return rawIds.has(candidate)?candidate:model;
+  const base=model.replace(AGY_EFFORT_SUFFIX,'');
+  const candidate=`${base}-${effort}`;
+  if(rawIds.has(candidate))return candidate;
+  const want=AGY_EFFORTS.indexOf(effort);
+  if(want>=0){
+    const variants=AGY_EFFORTS.map((e,i)=>({id:`${base}-${e}`,dist:Math.abs(i-want),higher:i>want})).filter(v=>rawIds.has(v.id));
+    if(variants.length)return variants.sort((a,b)=>a.dist-b.dist||Number(a.higher)-Number(b.higher))[0].id;
+  }
+  return model;
 }
 export function parseCodexModels(data){
   if(!Array.isArray(data?.models))return [];
@@ -93,7 +101,8 @@ export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,
   // --mode auto is not offered to every account (2026-11-22: "not available for this account; continuing in the default mode"),
   // and print mode cannot ask, so tool use is approved inside the terminal sandbox instead.
   // agy -p does not take its instructions from stdin (2026-11-22: given them there, it wandered the tmgo tools), so they go in -p.
-  if(provider==='antigravity')return [agyCommand(),['--sandbox','--dangerously-skip-permissions','--output-format','stream-json','-p',prompt,'--print-timeout','20m',...modelArgs,...(effort?['--effort',effort]:[])],{}];
+  // agy encodes effort in model IDs (-low/-medium/-high/-xhigh) and rejects conflicting or unsupported --effort alongside --model.
+  if(provider==='antigravity')return [agyCommand(),['--sandbox','--dangerously-skip-permissions','--output-format','stream-json','-p',prompt,'--print-timeout','20m',...modelArgs,...(!effectiveModel&&effort?['--effort',effort]:[])],{}];
   throw Error('codex, claude, antigravity 중에서 골라 주세요.');
 }
 
