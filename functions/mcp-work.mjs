@@ -1,5 +1,5 @@
 import {SETUP_VERSION} from './tmgo-plugin.mjs';
-import {DOCUMENT_MODELS,documentProvider} from './document-models.mjs';
+import {documentProvider,modelAllowed,sanitizeModels} from './document-models.mjs';
 import {outlineDocument,validOutlineId} from './outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES,CUSTOM_LIMIT,parseGithubUrl} from './team-ai-catalog.mjs';
 // Teammates' AI agents and the team's decisions (wiki/mcp-design.md v0~v2, 2026-11-19, user: "v2까지 싹 다 해봐"). Three
@@ -562,7 +562,7 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       const model=typeof input.model==='string'?input.model.trim():'',effort=input.effort??'';
       if(input.model!=null&&typeof input.model!=='string'||model.length>100||!['','low','medium','high','xhigh','max'].includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
       const provider=route?.runner||documentProvider(route?.label);
-      if(runner&&model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
+      if(runner&&model&&!modelAllowed(provider,model,route?.models))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
       const execution=model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
       const brief=briefSnapshot(kind,savedBrief);
       tx.update(ref,{[`deckRequests.${id}`]:{id,uid,kind,title:outline.name||project.name,...(outline.name?{named:true}:{}),outline:input.outline,...(outlineId?{outlineId}:{}),...(brief?{brief}:{}),...(recipient?{recipient}:{}),...(runner?{runner}:{}),...(execution?{execution}:{}),createdAt:Date.now()}});
@@ -803,7 +803,7 @@ const connection=(id,t)=>({id,label:t.label,write:t.write,createdAt:t.createdAt,
 
 export function mineConnections(project,uid,own={}){
   return [...Object.entries(project.mcpTokens||{}).filter(([,t])=>t.uid===uid&&!t.follow),
-    ...Object.entries(own?.mcpTokens||{}).map(([id,t])=>['u:'+id,t])].map(([id,t])=>connection(id,t));
+    ...Object.entries(own?.mcpTokens||{}).map(([id,t])=>['u:'+id,t])].map(([id,t])=>{const models=sanitizeModels(t.models);return {...connection(id,t),...(models.length?{models}:{})};});
 }
 
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).

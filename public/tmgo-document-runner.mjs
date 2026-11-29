@@ -19,10 +19,68 @@ const key=()=>randomBytes(32).toString('base64url');
 // The Antigravity CLI installs to ~/.local/bin (official installer) and the Antigravity app keeps one in ~/.gemini/bin; neither is
 // always on PATH (2026-11-22, user: "안티그래비티가 CLI 설치해야한다는 말도 없이"), so the runner looks there too.
 export const agyCommand=(home=homedir(),exists=existsSync)=>[join(home,'.local','bin','agy'),join(home,'.gemini','bin','agy')].find(path=>exists(path))||'agy';
+const agyModelIds=new Set();
+const AGY_EFFORT_SUFFIX=/-(low|medium|high|xhigh|max)$/i;
+export function parseAgyModels(output){
+  const clean=String(output||'').replace(/\x1b\[[0-9;]*[a-zA-Z]/g,''),models=[],raw=[],seen=new Map();
+  for(const rawLine of clean.split('\n')){
+    const line=rawLine.split('\r').at(-1).trim();
+    const m=line.match(/^([a-zA-Z0-9._:/-]{1,100})(?:\t+|\s{2,})(.+)$/);
+    if(!m)continue;
+    const id=m[1].trim(),label=m[2].trim().replace(/\s*\((Low|Medium|High|XHigh|Max)\)\s*$/i,'').trim().slice(0,80);
+    if(!id||!label)continue;
+    raw.push(id);
+    const existing=seen.get(label);
+    if(existing){if(/-low$/i.test(existing.id)&&/-(high|medium)$/i.test(id))existing.id=id;continue;}
+    const entry={id,label};
+    seen.set(label,entry);models.push(entry);
+    if(models.length>=30)break;
+  }
+  return {models,raw};
+}
+export function resolveAgyModel(model,effort,rawIds=agyModelIds){
+  if(!model||!effort||!rawIds?.size)return model;
+  const candidate=`${model.replace(AGY_EFFORT_SUFFIX,'')}-${effort}`;
+  return rawIds.has(candidate)?candidate:model;
+}
+export function parseCodexModels(data){
+  if(!Array.isArray(data?.models))return [];
+  const models=[],seen=new Set();
+  for(const m of data.models){
+    const id=typeof m?.slug==='string'?m.slug.trim():'';
+    const label=String(m?.display_name||id).trim().slice(0,80);
+    if(!id||!label||m.visibility!=='list'||m.supported_in_api===false||seen.has(id))continue;
+    seen.add(id);models.push({id,label});
+    if(models.length>=30)break;
+  }
+  return models;
+}
+export async function discoverModels(provider,{exec,read=readFile,homeDir=homedir()}={}){
+  try{
+    if(provider==='antigravity'){
+      const out=exec?await exec(agyCommand(homeDir),['models']):await new Promise((resolve,reject)=>{
+        const child=spawn(agyCommand(homeDir),['models'],{stdio:['ignore','pipe','ignore']});
+        let text='';const timer=setTimeout(()=>{child.kill();resolve(text);},20000);
+        child.stdout.on('data',d=>{text+=d;});
+        child.on('error',err=>{clearTimeout(timer);reject(err);});
+        child.on('close',()=>{clearTimeout(timer);resolve(text);});
+      });
+      const parsed=parseAgyModels(out);
+      if(parsed.raw.length){agyModelIds.clear();for(const id of parsed.raw)agyModelIds.add(id);}
+      return parsed.models;
+    }
+    if(provider==='codex'){
+      const raw=await read(join(homeDir,'.codex','models_cache.json'),'utf8');
+      return parseCodexModels(JSON.parse(raw));
+    }
+  }catch{}
+  return [];
+}
 // tmgo: the job's own tmgo connection ({url, token, project, config}) for the requests the AI answers with the plugin's tools
 // (자료조사, 회의 기록 정리); web: web search for 자료조사. Without them the AI only has its work folder.
 export function documentCommand(provider,{model='',effort=''}={},cwd,{tmgo=null,web=false,prompt=''}={}){
-  const modelArgs=model?['--model',model]:[];
+  const effectiveModel=provider==='antigravity'?resolveAgyModel(model,effort):model;
+  const modelArgs=effectiveModel?['--model',effectiveModel]:[];
   if(provider==='codex')return ['codex',[...(web?['--search']:[]),'--ask-for-approval','never','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--ignore-user-config','--cd',cwd,...modelArgs,...(effort?['-c',`model_reasoning_effort=${JSON.stringify(effort)}`]:[]),
     ...(tmgo?['-c',`mcp_servers.tmgo.url=${JSON.stringify(tmgo.url)}`,'-c','mcp_servers.tmgo.bearer_token_env_var="TMGO_RUNNER_TOKEN"','-c','mcp_servers.tmgo.default_tools_approval_mode="approve"','-c',`mcp_servers.tmgo.http_headers={"x-tmgo-project"=${JSON.stringify(tmgo.project)}}`]:[]),'-'],tmgo?{TMGO_RUNNER_TOKEN:tmgo.token}:{}];
   if(provider==='claude'){
@@ -811,7 +869,7 @@ function caller(origin,store,ready){
   };
   return call;
 }
-export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home(),self=null}){
+export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home(),self=null,discover=once?null:discoverModels}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const root=new URL(origin);
   if(root.origin!==origin||root.protocol!=='https:'&&!(root.protocol==='http:'&&root.hostname==='127.0.0.1'))throw Error('연결 주소를 확인해 주세요.');
@@ -822,6 +880,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   await ready();
   let state=await store.read();
   const call=caller(origin,store,ready);
+  // Report the models this person's local AI CLI actually offers so the web picker shows them (2026-11-29).
+  if(discover)Promise.resolve(discover(provider)).then(models=>{if(models?.length)return call('runner_models',{models});}).catch(()=>{});
   // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
   const repo=await gitRoot(cwd);
   const bind=async()=>{const active=JSON.parse(await call('runner_project').catch(()=>'null'));if(!active?.id)return false;
@@ -914,7 +974,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 11 (2026-11-27): continues a result from the 결과물 tab in a conversation, and sends the working context up with the file.
 // 12 (2026-11-28): registers itself to start at login, so it is on again after a reboot (startupEntry).
 // 13: audience-aware writing skill and checked default templates for document requests.
-export const RUNNER_VERSION='13';
+// 14: discovers live local CLI models (agy models, codex models_cache) and reports them to the service picker.
+export const RUNNER_VERSION='14';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file

@@ -14,16 +14,16 @@ import {NODE_TYPES} from './project-types.mjs';
 import {ROLE_OF} from './nodify-map.mjs';
 import {aiAllowed,mineConnections,submitWork} from './mcp-work.mjs';
 import {decisions} from './mcp-context.mjs';
-import {DOCUMENT_MODELS} from './document-models.mjs';
+import {modelAllowed} from './document-models.mjs';
 
 export const JOB_KINDS=['record','fix'];
 // 맡길 때 고른 모델과 추론 강도 (public/delegate-control.mjs; 2026-11-22, user: "어떤 모델로, 어떤 추론 강도로 맡길지"): checked
 // against the AI that takes the job and kept on it as execution, which the runner passes to that AI's CLI.
 export const EFFORTS=['','low','medium','high','xhigh','max'];
-export function executionInput(input,provider){
+export function executionInput(input,provider,availableModels){
   const model=typeof input?.model==='string'?input.model.trim():'',effort=input?.effort??'';
   if(input?.model!=null&&typeof input.model!=='string'||model.length>100||!EFFORTS.includes(effort))error('invalid-argument','모델과 추론 강도를 확인해 주세요.');
-  if(model&&!DOCUMENT_MODELS[provider]?.some(([id])=>id===model))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
+  if(model&&!modelAllowed(provider,model,availableModels))error('invalid-argument','이 AI에서 쓸 수 있는 모델을 골라 주세요.');
   return model||effort?{...(model?{model}:{}),...(effort?{effort}:{})}:null;
 }
 // 다른 요청도 내 AI가 바로 (2026-11-22, user: "다른 요청들도 그냥 AI가 플러그인으로 다 해줘야지", "설마 그냥 다시 사용자가 프롬프트를 치라고
@@ -52,7 +52,7 @@ export const mapForAi=project=>projectGraph(project).nodes.filter(n=>!n.temporar
   .map(n=>({id:n.id,kind:labelOf(n.role||n.span?.label),text:n.content.slice(0,600)}));
 
 // Put a job on the person's runner. tx is the caller's transaction (project read in it).
-export const execution=(input,route)=>{const e=executionInput(input,route.runner);return e?{execution:e}:{};};
+export const execution=(input,route)=>{const e=executionInput(input,route.runner,route.models);return e?{execution:e}:{};};
 export function queueJob(tx,ref,project,job){
   const current=project.deckRequests||{};
   if(Object.keys(current).length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');

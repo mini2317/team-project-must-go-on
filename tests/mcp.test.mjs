@@ -1422,3 +1422,35 @@ test('results of one line are one card: the newest version on top, the older one
   assert.deepEqual(slots,[['ppt','b',false],['ppt','a',false],['ppt','c',true]],'a PDF is not continued');
   assert.doesNotMatch(deckResultCards(decks,{members:[],t,esc,icon}),/slot/,'no hand-off where the host gives none');
 });
+
+
+test('runners discover live local CLI models, report them via runner_models, and the picker and validator honor them',async()=>{
+  const {parseAgyModels,parseCodexModels,resolveAgyModel,discoverModels}=await import('../public/tmgo-document-runner.mjs');
+  const {executionInput}=await import('../functions/ai-jobs.mjs');
+  const {mineConnections}=await import('../functions/mcp-work.mjs');
+  const {setReceivers,delegateOptions,chosenInput}=await import('../public/delegate-control.mjs');
+  const agyOut='\r⠋ Fetching available models...\rgemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\ngemini-4-neon-low              Gemini 4 Neon (Low)\ngemini-pro-orchestrator-neon\tOrchestrator (Neon)\nclaude-opus-5-5-high\tClaude Opus 5.5 (High)\nclaude-opus-5-5-medium         Claude Opus 5.5 (Medium)\n';
+  const parsed=parseAgyModels(agyOut);
+  assert.deepEqual(parsed.models,[{id:'gemini-4-neon-high',label:'Gemini 4 Neon'},{id:'gemini-pro-orchestrator-neon',label:'Orchestrator (Neon)'},{id:'claude-opus-5-5-high',label:'Claude Opus 5.5'}]);
+  assert.equal(resolveAgyModel('gemini-4-neon-high','xhigh',new Set(parsed.raw)),'gemini-4-neon-xhigh');
+  assert.equal(resolveAgyModel('gemini-pro-orchestrator-neon','high',new Set(parsed.raw)),'gemini-pro-orchestrator-neon');
+  const codexParsed=parseCodexModels({models:[{slug:'gpt-6.2-sol',display_name:'GPT-6.2-Sol',visibility:'list',supported_in_api:true},{slug:'gpt-reserve',display_name:'GPT-Reserve',visibility:'hide',supported_in_api:true},{slug:'gpt-6.1-terra',display_name:'GPT-6.1 Terra',visibility:'list'}]});
+  assert.deepEqual(codexParsed,[{id:'gpt-6.2-sol',label:'GPT-6.2-Sol'},{id:'gpt-6.1-terra',label:'GPT-6.1 Terra'}]);
+  const liveAgy=await discoverModels('antigravity',{exec:async()=>agyOut});
+  assert.deepEqual(liveAgy,parsed.models);
+
+  const tok='tmgo_'+'d'.repeat(48),grant='grant-agy',db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_private/owner`]:{activeProject:PID,mcpTokens:{[grant]:{label:'Antigravity',write:true,createdAt:1,oauth:true,follow:true,runner:'antigravity'}}},[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'owner',grant,follow:true,write:true,runner:'antigravity'}});
+  let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
+  await handleMcpRaw({method:'POST',get:()=>`Bearer ${tok}`,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_models',arguments:{models:liveAgy}}}},res,db,{});
+  assert.deepEqual(JSON.parse(out.result.content[0].text),{count:3});
+  const own=db.data.get('tmgo_private/owner');
+  const mine=mineConnections(db.data.get(`tmgo_projects/${PID}`),'owner',own);
+  assert.deepEqual(mine[0].models,liveAgy);
+  assert.deepEqual(executionInput({model:'claude-opus-5-5-high',effort:'high'},'antigravity',mine[0].models),{model:'claude-opus-5-5-high',effort:'high'});
+  assert.throws(()=>executionInput({model:'not-offered'},'antigravity',mine[0].models),/쓸 수 있는 모델/);
+
+  setReceivers([{...mine[0],lastUsedAt:Date.now()}]);
+  const html=delegateOptions(null,{t:s=>s,esc:String,icon:()=>''});
+  assert.match(html,/Gemini 4 Neon[\s\S]*Orchestrator \(Neon\)[\s\S]*Claude Opus 5\.5/);
+  assert.equal(chosenInput().model,'gemini-4-neon-high');
+});

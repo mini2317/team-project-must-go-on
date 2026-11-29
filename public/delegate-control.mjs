@@ -8,7 +8,7 @@
 // menu with the AI, the model and the effort slider. The effort steps are the ones the three CLIs take (claude --effort,
 // codex model_reasoning_effort, agy --effort: low…max); nothing is left to an unnamed "default", so what the button says is
 // what is sent.
-import {DOCUMENT_MODELS} from '../functions/document-models.mjs';
+import {DOCUMENT_MODELS,sanitizeModels} from '../functions/document-models.mjs';
 
 export const EFFORTS=[['low','낮음'],['medium','보통'],['high','높음'],['xhigh','엑스트라'],['max','최대']];
 const DEFAULT_EFFORT='high';
@@ -16,9 +16,15 @@ const NAMES={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity'};
 const KEY=provider=>`tmgo.delegate.${provider}`,TO='tmgo.delegate.recipient';
 const read=key=>{try{return globalThis.localStorage?.getItem(key)||'';}catch{return '';}};
 const write=(key,value)=>{try{globalThis.localStorage?.setItem(key,value);}catch{}};
+function modelsFor(provider){
+  const r=receivers.find(c=>c.runner===provider);
+  const live=sanitizeModels(r?.models);
+  if(live.length)return live.map(m=>[m.id,m.label]);
+  return DOCUMENT_MODELS[provider]||[];
+}
 export function delegateChoice(provider){
   let saved={};try{saved=JSON.parse(read(KEY(provider))||'{}')||{};}catch{}
-  const models=DOCUMENT_MODELS[provider]||[];
+  const models=modelsFor(provider);
   return {model:models.some(([id])=>id===saved.model)?saved.model:models[0]?.[0]||'',effort:EFFORTS.some(([e])=>e===saved.effort)?saved.effort:DEFAULT_EFFORT};
 }
 const saveChoice=(provider,choice)=>write(KEY(provider),JSON.stringify(choice));
@@ -44,7 +50,7 @@ export function chosenReceiver(){
 }
 export const receiverName=r=>NAMES[r?.runner]||r?.label||'';
 // What a request sends with the hand-off (functions/ai-jobs.mjs executionInput checks it).
-export function delegateInput(provider){return DOCUMENT_MODELS[provider]?delegateChoice(provider):{};}
+export function delegateInput(provider){return modelsFor(provider).length?delegateChoice(provider):{};}
 export function chosenInput(){const r=chosenReceiver();return r?{recipient:r.id,...delegateInput(r.runner)}:{};}
 
 // Why a job has not been taken (2026-11-23, user: "걍 실패한 거 아님..? 왜 실패한 건지를 보여줘야 하지 않나?"): the connection it went to
@@ -55,7 +61,7 @@ const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceive
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='13';
+export const RUNNER_CURRENT='14';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -84,12 +90,12 @@ export function resumeCommand(session){
   return session.provider==='claude'?`cd ${session.dir} && claude --resume ${session.id}`:session.provider==='codex'?`cd ${session.dir} && codex resume ${session.id}`:session.provider==='antigravity'?`cd ${session.dir} && agy --conversation ${session.id}`:'';
 }
 export const aiMark=(provider,icon)=>provider==='codex'||provider==='antigravity'?`<img class="ai-tool-mark" src="./${provider}-mark.${provider==='codex'?'png':'svg'}" alt="" width="18" height="18">`:icon(provider==='claude'?'claude':'spark');
-const modelName=(provider,model)=>((DOCUMENT_MODELS[provider]||[]).find(([id])=>id===model)?.[1]||'').replace(/^Claude /,'');
+const modelName=(provider,model)=>(modelsFor(provider).find(([id])=>id===model)?.[1]||'').replace(/^Claude /,'');
 const effortName=effort=>EFFORTS.find(([e])=>e===effort)?.[1]||'';
 
 // The button: the AI's mark, its model and effort ("Opus 높음") and whether it is on.
 function pickSummary(picked,{t,esc,icon},now){
-  const {model,effort}=delegateChoice(picked.runner),on=receiverOn(picked,now),tuned=!!DOCUMENT_MODELS[picked.runner];
+  const {model,effort}=delegateChoice(picked.runner),on=receiverOn(picked,now),tuned=modelsFor(picked.runner).length>0;
   return `${aiMark(picked.runner,icon)}<span class="delegate-pick-model">${esc(tuned?modelName(picked.runner,model):receiverName(picked))}</span>${tuned?`<span class="delegate-pick-effort">${esc(t(effortName(effort)))}</span>`:''}<i class="delegate-dot${on?' is-on':''}" aria-hidden="true"></i><span class="sr-only">, ${esc(receiverName(picked))}, ${t(on?'켜져 있어요':'꺼져 있어요')}</span>`;
 }
 // The menu: which AI (and whether it is on), its models, and the effort slider.
@@ -97,7 +103,7 @@ function pickMenu(picked,{t,esc,icon},now){
   const check=on=>on?`<span class="delegate-check" aria-hidden="true">${icon('check')}</span>`:'';
   const {model,effort}=delegateChoice(picked.runner),at=Math.max(0,EFFORTS.findIndex(([e])=>e===effort));
   const ais=receivers.length>1?`<p class="delegate-menu-label">${t('맡길 AI')}</p><div role="radiogroup" aria-label="${esc(t('맡길 AI'))}">${receivers.map(r=>`<button type="button" role="radio" aria-checked="${r.id===picked.id}" data-delegate-to="${esc(r.id)}">${aiMark(r.runner,icon)}<span>${esc(receiverName(r))}</span><small class="${receiverOn(r,now)?'is-on':''}">${t(receiverOn(r,now)?'켜짐':'꺼짐')}</small>${check(r.id===picked.id)}</button>`).join('')}</div>`:'';
-  const models=DOCUMENT_MODELS[picked.runner];if(!models)return ais;
+  const models=modelsFor(picked.runner);if(!models.length)return ais;
   return `${ais}<p class="delegate-menu-label">${t('모델')}</p><div role="radiogroup" aria-label="${esc(t('모델'))}">${models.map(([id,label])=>`<button type="button" role="radio" aria-checked="${id===model}" data-delegate-model="${esc(id)}"><span>${esc(label)}</span>${check(id===model)}</button>`).join('')}</div>
     <label class="delegate-effort"><span class="delegate-menu-label">${t('추론 강도')}<output data-delegate-effort-label>${t(EFFORTS[at][1])}</output></span><input type="range" min="0" max="${EFFORTS.length-1}" step="1" value="${at}" data-delegate-effort aria-valuetext="${esc(t(EFFORTS[at][1]))}"><span class="delegate-ticks" aria-hidden="true">${EFFORTS.map(([,label])=>`<i>${t(label)}</i>`).join('')}</span></label>`;
 }
