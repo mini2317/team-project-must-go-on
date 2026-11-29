@@ -174,7 +174,7 @@ async function executeWorkspace(request,db,services={}) {
     });
   }
   if(action==='meetings.document'){
-    object(input,['projectId','meetingId','op','documentId','documentRevision','title','text','base','source']);
+    object(input,['projectId','meetingId','op','documentId','documentRevision','title','text','base','source','sourceFile']);
     const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
     return db.runTransaction(async tx=>{const p=(await tx.get(ref)).data();joined(p,uid);if(p.openingMeeting?.phase!=='active'||p.openingMeeting.id!==input.meetingId)error('failed-precondition','진행 중인 회의를 확인해 주세요.');
       let notes;try{notes=changeDocument(p.meetingNotes?.meetingId===input.meetingId?p.meetingNotes:{meetingId:input.meetingId,revision:0,text:''},input);}catch(e){error('failed-precondition',e.message);}

@@ -27,7 +27,7 @@ import {recommendMemo} from './memo-suggestions.mjs';
 import {onCall,onRequest,HttpsError} from 'firebase-functions/v2/https';
 import {handleNotion,handleNotionCallback} from './notion.mjs';
 import {handleWorkspace} from './workspace.mjs';
-import {readTemplate} from './templates.mjs';
+import {readTemplate,readMeetingImport} from './templates.mjs';
 import {handleNodify,nodifyDeps} from './nodify-handler.mjs';
 
 initializeApp();
@@ -52,9 +52,9 @@ export const memoSuggestionsPreview=onCall({region:'asia-northeast3',maxInstance
 export const templates=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'1GiB',timeoutSeconds:120},request=>{
   const uid=request.auth?.uid;if(!uid)throw new HttpsError('unauthenticated','Google 로그인이 필요합니다.');
   const {action,input,expectedUid}=request.data||{};
-  if(action!=='templates.read')throw new HttpsError('invalid-argument','지원하지 않는 요청입니다.');
+  if(!['templates.read','templates.meeting'].includes(action))throw new HttpsError('invalid-argument','지원하지 않는 요청입니다.');
   if(expectedUid!==uid)throw new HttpsError('permission-denied','계정이 변경되었습니다. 다시 열어 주세요.');
-  return readTemplate({db:getFirestore(),bucket:getStorage().bucket(),uid,input});
+  return (action==='templates.meeting'?readMeetingImport:readTemplate)({db:getFirestore(),bucket:getStorage().bucket(),uid,input});
 });
 
 // Notion (D208): separate functions so the workspace function never holds Notion credentials. Both secrets must be set

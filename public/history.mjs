@@ -268,7 +268,8 @@ const RECORD_GROUPS=[['confirmed','채택','check'],['changed','결정 변경','
 function discussionGroup(r){const s=r.status||'confirmed';return r.kind==='question'?'question':r.kind==='update'&&s==='confirmed'?'changed':s;}
 function discussionRecord(meeting,{t,esc,icon},view){
   const results=Object.values(meeting.results||{}),roleOf=r=>r.kind==='add'?r.role:r.kind==='update'?(meeting.resultGraph?.nodes||[]).find(n=>n.id===r.targetId)?.role:null;
-  if(view==='minutes')return meeting.document?.trim()?`<section class="minutes-document history-source-doc"><div class="markdown-preview">${markedDocument(meeting.document,results,{t,esc})}</div></section>`:`<p class="history-no-content">${t('회의 문서가 없어요.')}</p>`;
+  const originals=(meeting.documents||[]).filter(d=>d.sourceFile).map(d=>`<div class="meeting-document-source"><span>${icon('file')} ${esc(d.sourceFile.name)}</span><button type="button" class="text" data-workspace-action="material-download" data-id="${esc(d.sourceFile.path)}" data-tab="${esc(d.sourceFile.name)}">${icon('download')} ${t('원본 내려받기')}</button></div>`).join('');
+  if(view==='minutes')return meeting.document?.trim()?`<section class="minutes-document history-source-doc">${originals}<div class="markdown-preview">${markedDocument(meeting.document,results,{t,esc})}</div></section>`:`<p class="history-no-content">${t('회의 문서가 없어요.')}</p>`;
   if(!results.length)return `<p class="history-no-content">${t('이 회의에서 남긴 결정이 없어요.')}</p>`;
   const card=r=>{const role=roleOf(r),node=r.kind==='update'?r.targetId:r.kind==='add'?r.nodeId:null,kind=r.kind==='question'?'다음에 확인할 질문':NODE_TYPES.nodes[role]?.label||role||'결정';
     const source=r.quote&&meeting.document?.includes(String(r.quote).trim())?`<button type="button" class="icon-button" data-workspace-action="history-source-quote" data-id="${esc(r.id)}" aria-label="${esc(t('원문에서 보기'))}" title="${esc(t('원문에서 보기'))}">${icon('quote')}</button>`:'';

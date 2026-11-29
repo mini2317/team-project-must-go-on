@@ -4224,3 +4224,23 @@ button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){b
 .decision-reason-fold>summary::-webkit-details-marker{display:none}
 .decision-reason-fold>summary small{font-weight:400;color:#9aa3b2}
 .decision-reason-fold[open]>summary{margin-bottom:6px}
+.workspace-help{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:none;font-size:13px}
+.workspace-help .icon{width:16px;height:16px}
+.welcome-guide{margin:16px 0 0;display:inline-flex;gap:6px;align-items:center}
+.help-dialog{width:min(880px,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:0;border:1px solid #dce2eb;border-radius:14px;color:#27344a;background:#fff;box-shadow:0 16px 64px #18253a24}
+.help-dialog::backdrop{background:#18253a55}
+.help-dialog>header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid #e7ebf1}
+.help-dialog>header h2{margin:0;font-size:20px}.help-close{font-size:26px;font-weight:600;line-height:1}
+.help-layout{display:grid;grid-template-columns:164px minmax(0,1fr);min-height:380px}
+.help-layout>nav{padding:16px 10px;background:#f5f7fa;display:flex;flex-direction:column;gap:4px}
+.help-layout>nav button{border:0;box-shadow:none;background:transparent;text-align:left;white-space:nowrap;padding:10px 12px;color:#637087;font-size:14px}
+.help-layout>nav button[aria-current=page]{background:#fff;color:#25334b;font-weight:700;border-radius:7px}
+.help-content{padding:24px 28px;max-height:calc(100dvh - 120px);overflow:auto;line-height:1.65;min-width:0;overflow-wrap:anywhere}
+.help-content h3{margin:0 0 12px;font-size:21px;line-height:1.45}.help-intro{margin:0 0 26px;color:#5b687c;font-size:14px}
+.help-steps{list-style:none;margin:0;padding:0;display:grid;gap:24px}.help-steps>li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px}
+.help-step-number{padding-top:1px;font-size:20px;font-weight:700;color:#16806c}.help-steps h4{margin:0 0 6px;font-size:16px}.help-steps p{margin:0;font-size:14px;color:#495970}
+.help-note{margin:26px 0 0;padding-top:16px;border-top:1px solid #e7ebf1;font-size:13px;color:#637087}
+.meeting-import-help,.meeting-import-status{margin:8px 0;font-size:13px;line-height:1.6;color:#657389}.meeting-import-status{color:#365ea0}
+.meeting-document-source{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 12px;font-size:13px;color:#637087;flex-wrap:wrap}.meeting-document-source>span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}.meeting-document-source .icon{width:16px;height:16px;flex:none}.meeting-document-source button{display:inline-flex;align-items:center;gap:5px}
+.collaboration-content{grid-template-columns:minmax(0,1fr)}.collaboration-content>*{min-width:0}.meeting-notes,.meeting-document-tabs,.meeting-document-page{min-width:0;max-width:100%}
+@media(max-width:600px){.help-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}.help-dialog>header{padding:14px 16px}.help-layout{grid-template-columns:minmax(0,1fr)}.help-layout>nav{flex-direction:row;overflow-x:auto;padding:8px;gap:2px}.help-layout>nav button{padding:9px 10px;font-size:13px;flex:none}.help-content{padding:20px 16px;max-height:calc(100dvh - 170px)}.help-content h3{font-size:19px}.workspace-help{font-size:12px;gap:3px}.workspace-page-heading .workspace-help{margin-left:auto}}
