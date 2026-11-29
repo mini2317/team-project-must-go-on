@@ -2233,10 +2233,10 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }
-    // Claude 앱에서 열기 (delegate-control.mjs chatButton): the runner on the person's computer opens it (decks.openChat).
+    // 앱/터미널에서 열기 (delegate-control.mjs chatButton): the runner on the person's computer opens it (decks.openChat).
     if(action==='open-chat-app'){
       if(busy)return;busy=true;button.disabled=true;
-      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id});message(t('내 AI 연결에 알렸어요. Claude 앱이 열리면 보내기를 누르세요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
+      try{await call('decks.openChat',{projectId:project.id,request:button.dataset.id});message(t('내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.'),true);}
       catch(error){message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }

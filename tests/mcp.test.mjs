@@ -875,9 +875,10 @@ test('a session belongs to its requester and keeps the exact run folder after th
 
 
 test('a quick AI job saves its session before its result clears the request',async()=>{
- const {runDocumentQueue,workRoot}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
+ const {runDocumentQueue,workRoot,workFolderName}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
  const {mkdtemp,writeFile,readFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-quick-ai-')),id=randomBytes(12).toString('hex'),run=randomBytes(12).toString('hex'),session='conversation-fast-123';
+ const folder=join(workRoot(),workFolderName({id,kind:'ppt',title:'Quick'},run));
  let reported=false,submitted=false;const priorPath=process.env.PATH;
  const cli=`#!/usr/bin/env node\nlet input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('result.md','# Done'));console.log(JSON.stringify({type:'thread.started',thread_id:'${session}'}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'done'}}));});`;
  await writeFile(join(temp,'codex'),cli,{mode:0o700});
@@ -891,9 +892,9 @@ test('a quick AI job saves its session before its result clears the request',asy
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:answer}]}}));
  });});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- try{process.env.PATH=temp+':'+priorPath;await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,once:true});
-  assert.equal(submitted,true,'the result waits for the session report');assert.equal(await readFile(join(workRoot(),id+'-'+run,'result.md'),'utf8'),'# Done');
- }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(join(workRoot(),id+'-'+run),{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
+ try{process.env.PATH=temp+':'+priorPath;await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,stateDir:temp,once:true});
+  assert.equal(submitted,true,'the result waits for the session report');assert.equal(await readFile(join(folder,'result.md'),'utf8'),'# Done');
+ }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(folder,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
 });
 
 test('a report is made in a conversation: the runner readies the folder and stops, the run holds, and --submit sends the file',async()=>{
@@ -902,45 +903,47 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const request='c'.repeat(24),run='d'.repeat(24),token={uid:'member',projectId:PID,write:true,runner:'claude',grant:'g'},p=project();
  p.mcpTokens={g:{uid:'member',runner:'claude',write:true,oauth:true}};p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'보고서',run:{id:run,until:Date.now()+60000,stage:'reading'}}};
  const db=fakeDb({[`tmgo_projects/${PID}`]:p});
- await documentRun(db,token,{request,run,stage:'chatting'},'progress');
+ await documentRun(db,token,{request,run,stage:'chatting',workDir:'.tmgo/work/보고서-1130-cccc'},'progress');
  const held=db.data.get(`tmgo_projects/${PID}`).deckRequests[request],view=jobView(held);
  assert.ok(held.run.until>=Date.now()+CHAT_HOLD-5000,'it does not lapse back to the queue');assert.equal(view.chat,run);assert.equal(view.running,true);
- assert.equal(chatCommand(view),`cd ~/.tmgo-work/${request}-${run} && claude "chat.md를 읽고 시작해 줘"`);
- assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-4-neon-high',effort:'max'}}),`cd ~/.tmgo-work/${request}-${run} && agy --model gemini-4-neon-high -i "chat.md를 읽고 시작해 줘"`,'agy omits conflicting --effort when --model is passed');
- assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',effort:'high'}}),`cd ~/.tmgo-work/${request}-${run} && agy --effort high -i "chat.md를 읽고 시작해 줘"`,'agy keeps --effort when no model is passed');
+ assert.equal(view.chatDir,'.tmgo/work/보고서-1130-cccc');
+ assert.equal(chatCommand(view),`cd .tmgo/work/보고서-1130-cccc && claude "[보고서] 보고서 - chat.md를 읽고 시작해 줘"`);
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-4-neon-high',effort:'max'}}),`cd .tmgo/work/보고서-1130-cccc && agy --model gemini-4-neon-high -i "[보고서] 보고서 - chat.md를 읽고 시작해 줘"`,'agy omits conflicting --effort when --model is passed');
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',effort:'high'}}),`cd .tmgo/work/보고서-1130-cccc && agy --effort high -i "[보고서] 보고서 - chat.md를 읽고 시작해 줘"`,'agy keeps --effort when no model is passed');
  // A request saved before the AI's name was kept (runner: true) still gets the command: the run names the AI that took it (QA 2026-11-26).
  const legacy='e'.repeat(24);p.deckRequests[legacy]={id:legacy,uid:'member',kind:'report',runner:true,recipient:'g',title:'예전 요청',execution:{model:'gpt-6.2-sol',effort:'xhigh'},run:{id:run,until:Date.now()+60000,stage:'reading'}};
  const t2={...token,runner:'codex'};p.mcpTokens.g.runner='codex';
  const db2=fakeDb({[`tmgo_projects/${PID}`]:p});await documentRun(db2,t2,{request:legacy,run,stage:'chatting'},'progress');
- assert.equal(chatCommand(jobView(db2.data.get(`tmgo_projects/${PID}`).deckRequests[legacy])),`cd ~/.tmgo-work/${legacy}-${run} && codex -m gpt-6.2-sol -c model_reasoning_effort=xhigh "chat.md를 읽고 시작해 줘"`,'the AI, model and effort the person picked');
+ assert.equal(chatCommand(jobView(db2.data.get(`tmgo_projects/${PID}`).deckRequests[legacy])),`cd ~/.tmgo-work/${legacy}-${run} && codex -m gpt-6.2-sol -c model_reasoning_effort=xhigh "[보고서] 예전 요청 - chat.md를 읽고 시작해 줘"`,'the AI, model and effort the person picked');
  assert.equal(chatCommand({id:legacy,chat:run,chatWith:{provider:'claude',model:'x; rm -rf ~'}}),`cd ~/.tmgo-work/${legacy}-${run} && claude "chat.md를 읽고 시작해 줘"`,'an odd model name is left out of the command');
  assert.equal(chatCommand({...view,chat:'../../x'}),'','only a run id makes a command');
  assert.equal(jobView({...held,run:{...held.run,stage:'writing'}}).chat,undefined,'a document the AI writes alone has no conversation');
  // The runner: the folder gets chat.md and the job file, the AI is not started, and --submit sends what the person approved.
- const {runDocumentQueue,submitChat,workRoot}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
+ const {runDocumentQueue,submitChat,workRoot,workFolderName}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
  const {mkdtemp,writeFile,readFile,rm,access}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-chat-')),id=randomBytes(12).toString('hex'),claimed=randomBytes(12).toString('hex'),priorPath=process.env.PATH,calls=[];
+ const dir=join(workRoot(),workFolderName({id,kind:'report',title:'최종 보고서'},claimed));
  await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(temp,'started'))},'1');`,{mode:0o700});
  const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;calls.push({name,args,project:req.headers['x-tmgo-project']});
   const answer=name==='list_deck_requests'?JSON.stringify([{id,kind:'report',title:'최종 보고서',outline:'# 개요',brief:{format:'md'},project:PID}]):name==='get_context'?'Team context':name==='submit_deck'?'saved':JSON.stringify({run:claimed});
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:answer}]}}));});});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const origin='http://127.0.0.1:'+server.address().port,auth={access_token:'test',expires_in:3600},dir=join(workRoot(),id+'-'+claimed);
+ const origin='http://127.0.0.1:'+server.address().port,auth={access_token:'test',expires_in:3600};
  try{
   process.env.PATH=temp+':'+priorPath;
-  await runDocumentQueue({provider:'codex',origin,auth,cwd:temp,once:true});
+  await runDocumentQueue({provider:'codex',origin,auth,cwd:temp,stateDir:temp,once:true});
   await assert.rejects(access(join(temp,'started')),'the AI is not run on its own');
-  assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'),'the run says it waits for the conversation');
+  assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'&&/^~\/\.tmgo-work\//.test(c.args.workDir)),'the run says it waits for the conversation and reports its folder');
   assert.ok(!calls.some(c=>c.name==='submit_deck'),'nothing goes up before the person says so');
   const chat=await readFile(join(dir,'chat.md'),'utf8');
   assert.match(chat,/node ~\/\.tmgo\/tmgo-runner\.mjs codex --submit/);assert.match(chat,/올리라고 말했을 때만/);assert.match(chat,/request\.json/);
-  await assert.rejects(submitChat({provider:'codex',origin,auth,dir}),/AI가 요청한 형식의 결과 파일을 만들지 못했어요/,'no file yet: nothing is sent');
+  await assert.rejects(submitChat({provider:'codex',origin,auth,dir,stateDir:temp}),/AI가 요청한 형식의 결과 파일을 만들지 못했어요/,'no file yet: nothing is sent');
   await writeFile(join(dir,'result.md'),'# 최종 보고서\n\n본문');await writeFile(join(dir,'meta.json'),'{"title":"대화로 고친 보고서"}');
-  await submitChat({provider:'codex',origin,auth,dir});
+  await submitChat({provider:'codex',origin,auth,dir,stateDir:temp});
   const sent=calls.find(c=>c.name==='submit_deck');
   assert.deepEqual({request:sent.args.request,run:sent.args.run,type:sent.args.type,title:sent.args.title,project:sent.project},{request:id,run:claimed,type:'text/markdown',title:'대화로 고친 보고서',project:PID});
   assert.equal(Buffer.from(sent.args.data,'base64').toString(),'# 최종 보고서\n\n본문');
-  await assert.rejects(submitChat({provider:'codex',origin,auth,dir:temp}),/대화하며 만드는 작업 폴더/,'only from a conversation folder');
+  await assert.rejects(submitChat({provider:'codex',origin,auth,dir:temp,stateDir:temp}),/대화하며 만드는 작업 폴더/,'only from a conversation folder');
  }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(dir,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
 });
 
@@ -964,33 +967,45 @@ test('the runner listens for a new job: a sign-in for its own signal, a look at 
  assert.ok(!states2.includes(true));
 });
 
-test('Claude 앱에서 열기: the requester asks, the runner opens its own folder in the Claude app, and no path goes to the service', async () => {
+test('앱/터미널에서 열기: the requester asks, the runner opens its own folder for Claude/Codex/Antigravity, and no absolute path goes to the service', async () => {
  const request='c'.repeat(24),run='d'.repeat(24),p=project();
- p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'보고서',run:{id:run,until:Date.now()+60000,stage:'chatting',provider:'claude'}}};
+ p.deckRequests={[request]:{id:request,uid:'member',kind:'report',runner:'claude',recipient:'g',title:'최종 보고서',run:{id:run,until:Date.now()+60000,stage:'chatting',provider:'claude'}}};
  const db=fakeDb({[`tmgo_projects/${PID}`]:p});
- assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db,uid:'member'}),{open:{request,run}});
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db,uid:'member'}),{open:{request,run,provider:'claude'}});
  await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db,uid:'owner'}),/찾지 못했어요/,'only the requester');
- p.deckRequests[request].run.provider='codex';await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only a Claude conversation');
+ p.deckRequests[request].run.provider='codex';
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'codex'}});
+ p.deckRequests[request].run.provider='antigravity';
+ assert.deepEqual(await workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),{open:{request,run,provider:'antigravity'}});
  p.deckRequests[request].run={...p.deckRequests[request].run,provider:'claude',stage:'writing'};await assert.rejects(workAction('decks.openChat',{projectId:PID,request},{db:fakeDb({[`tmgo_projects/${PID}`]:p}),uid:'member'}),/찾지 못했어요/,'only while it waits for the conversation');
- const {liveMirror}=await import('../functions/live.mjs'),writes=[];await liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,v])})})).signal('member',{request,run});
- assert.equal(writes[0][0],'runnerSignals/member');assert.deepEqual(writes[0][1].open,{request,run});assert.ok(Math.abs(writes[0][1].at-Date.now())<5000);
- // The runner: its own folder, checked against the job file there, opened once, and an old signal heard again on reconnect is left.
+ const {liveMirror}=await import('../functions/live.mjs'),writes=[];await liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,v])})})).signal('member',{request,run,provider:'codex'});
+ assert.equal(writes[0][0],'runnerSignals/member');assert.deepEqual(writes[0][1].open,{request,run,provider:'codex'});assert.ok(Math.abs(writes[0][1].at-Date.now())<5000);
+ // The runner: resolves custom folders from work-dirs.json, checks against .tmgo-job.json, opens Claude URI or launches Codex/Antigravity terminal.
  const {openChatApp,chatAppLink}=await import('../public/tmgo-document-runner.mjs'),{chatButton}=await import('../public/delegate-control.mjs');
  const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
- const root=await mkdtemp(join(tmpdir(),'tmgo-open-')),dir=join(root,`${request}-${run}`),opened=[],seen=new Set(),now=Date.now(),open=url=>opened.push(url);
+ const root=await mkdtemp(join(tmpdir(),'tmgo-open-')),dir=join(root,`${request}-${run}`),opened=[],launched=[],seen=new Set(),now=Date.now(),open=url=>opened.push(url),launchTerminal=async(d,prov,job)=>{launched.push({dir:d,prov,title:job.title});return true;};
  try{
-  await mkdir(dir);await writeFile(join(dir,'.tmgo-job.json'),JSON.stringify({request,run}));
-  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),true);
-  assert.deepEqual(opened,[chatAppLink(dir)]);assert.match(opened[0],/^claude:\/\/code\/new\?q=[^&]+&folder=/);assert.equal(new URL(opened[0]).searchParams.get('folder'),dir);
-  assert.equal(await openChatApp({at:now,open:{request,run}},{root,open,seen,now}),false,'the same press opens once');
-  assert.equal(await openChatApp({at:now-600000,open:{request,run}},{root,open,now}),false,'an old press is not opened again');
-  assert.equal(await openChatApp({at:now,open:{request:'e'.repeat(24),run}},{root,open,now}),false,'no such folder');
-  assert.equal(await openChatApp({at:now,open:{request:'../x',run}},{root,open,now}),false,'ids only');
+  await mkdir(dir);await writeFile(join(dir,'.tmgo-job.json'),JSON.stringify({request,run,kind:'report',title:'최종 보고서',provider:'claude'}));
+  assert.equal(await openChatApp({at:now,open:{request,run,provider:'claude'}},{root,stateDir:root,open,launchTerminal,seen,now}),true);
+  assert.deepEqual(opened,[chatAppLink(dir,'[보고서] 최종 보고서 - chat.md를 읽고 시작해 줘')]);assert.match(opened[0],/^claude:\/\/code\/new\?q=[^&]+&folder=/);assert.equal(new URL(opened[0]).searchParams.get('folder'),dir);
+  assert.equal(await openChatApp({at:now,open:{request,run,provider:'claude'}},{root,stateDir:root,open,launchTerminal,seen,now}),false,'the same press opens once');
+  assert.equal(await openChatApp({at:now-600000,open:{request,run}},{root,stateDir:root,open,launchTerminal,now}),false,'an old press is not opened again');
+  assert.equal(await openChatApp({at:now,open:{request:'e'.repeat(24),run}},{root,stateDir:root,open,launchTerminal,now}),false,'no such folder');
+  assert.equal(await openChatApp({at:now,open:{request:'../x',run}},{root,stateDir:root,open,launchTerminal,now}),false,'ids only');
+  // Repo-local folder stored in work-dirs.json opens Codex and Antigravity in terminal.
+  const repoWork=join(root,'repo','.tmgo','work','보고서-최종-1130-cccc');
+  await mkdir(repoWork,{recursive:true});
+  await writeFile(join(root,'work-dirs.json'),JSON.stringify({[`${request}-${run}`]:{request,run,dir:repoWork,provider:'codex',chatting:true,at:now}}));
+  await writeFile(join(repoWork,'.tmgo-job.json'),JSON.stringify({request,run,kind:'report',title:'최종 보고서',provider:'codex'}));
+  assert.equal(await openChatApp({at:now+1,open:{request,run,provider:'codex'}},{root,stateDir:root,open,launchTerminal,seen,now}),true);
+  assert.equal(await openChatApp({at:now+2,open:{request,run,provider:'antigravity'}},{root,stateDir:root,open,launchTerminal,seen,now}),true);
+  assert.deepEqual(launched,[{dir:repoWork,prov:'codex',title:'최종 보고서'},{dir:repoWork,prov:'antigravity',title:'최종 보고서'}]);
   assert.equal(opened.length,1);
  }finally{await rm(root,{recursive:true,force:true});}
  const ui={t:x=>x,esc:String,icon:()=>''};
- assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}"/);
- assert.doesNotMatch(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/open-chat-app/,'the Claude app opens only Claude');
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'claude'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Claude 앱에서 열기/);
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'codex'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Codex에서 열기/);
+ assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기/);
 });
 
 test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
@@ -1474,4 +1489,43 @@ test('mcp.runnerUpdate sends a direct update signal for the caller own connected
   assert.deepEqual(res,{update:true});
   assert.deepEqual(signals,[['owner',{update:true}]]);
   await assert.rejects(handleWorkspace({auth:{uid:'stranger'},data:{action:'mcp.runnerUpdate',input:{},expectedUid:'stranger'}},db,{}),/실행기가 없어요/);
+});
+
+test('workLocation uses bound repo .tmgo/work with readable name and flushReadyChats uploads sandboxed results',async()=>{
+  const {workLocation,submitChat,flushReadyChats}=await import('../public/tmgo-document-runner.mjs');
+  const {mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+  const temp=await mkdtemp(join(tmpdir(),'tmgo-flush-')),repo=join(temp,'team-repo'),stateDir=join(temp,'state'),fallback=join(temp,'home-work');
+  const id='a1'.repeat(12),run='b2'.repeat(12);
+  try{
+    await mkdir(repo,{recursive:true});
+    const inRepo=await workLocation(id,{run,repo,kind:'report',title:'최종 보고서',now:new Date(2026,10,30)});
+    assert.equal(inRepo.display,'.tmgo/work/보고서-최종-보고서-1130-a1a1');
+    assert.equal(inRepo.dir,join(repo,'.tmgo','work','보고서-최종-보고서-1130-a1a1'));
+    assert.equal(await readFile(join(repo,'.tmgo','.gitignore'),'utf8'),'*\n');
+
+    const offRepo=await workLocation(id,{run,root:fallback,kind:'ppt',title:'중간발표',now:new Date(2026,10,30)});
+    assert.equal(offRepo.display,'~/.tmgo-work/발표-중간발표-1130-a1a1');
+
+    await mkdir(inRepo.dir,{recursive:true});
+    await writeFile(join(inRepo.dir,'.tmgo-job.json'),JSON.stringify({request:id,run,project:PID,format:'md',kind:'report',title:'최종 보고서',provider:'codex'}));
+    await writeFile(join(inRepo.dir,'result.md'),'# 완성본');
+    await writeFile(join(inRepo.dir,'meta.json'),'{"title":"팀 보고서"}');
+
+    const realFetch=globalThis.fetch;
+    globalThis.fetch=async()=>{throw Object.assign(TypeError('fetch failed'),{cause:{code:'ENOTFOUND'}});};
+    try{
+      const queued=await submitChat({provider:'codex',origin:'https://example.invalid',dir:inRepo.dir,stateDir,auth:{access_token:'t',expires_in:3600}});
+      assert.deepEqual(queued,{queued:true});
+    }finally{globalThis.fetch=realFetch;}
+
+    await mkdir(stateDir,{recursive:true});
+    await writeFile(join(stateDir,'work-dirs.json'),JSON.stringify({[`${id}-${run}`]:{request:id,run,project:PID,provider:'codex',format:'md',dir:inRepo.dir,chatting:true,at:Date.now()}}));
+    const uploaded=[];
+    const remaining=await flushReadyChats({provider:'codex',stateDir,settleMs:60000,call:async(name,args,project)=>{uploaded.push({name,stage:args.stage,title:args.title,project});return 'ok';}});
+    assert.equal(remaining,0);
+    assert.deepEqual(uploaded,[{name:'progress_deck_request',stage:'uploading',title:undefined,project:PID},{name:'submit_deck',stage:undefined,title:'팀 보고서',project:PID}]);
+    // Second pass skips already-submitted job without re-uploading.
+    const second=await flushReadyChats({provider:'codex',stateDir,call:async()=>{throw Error('should not re-upload');}});
+    assert.equal(second,0);
+  }finally{await rm(temp,{recursive:true,force:true});}
 });

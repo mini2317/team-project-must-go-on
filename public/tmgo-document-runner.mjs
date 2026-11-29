@@ -237,13 +237,42 @@ export function aiEvent(provider,line){
   if(it.type==='file_change')return {action:toolAction('Write',{path:it.changes?.[0]?.path})};
   return null;
 }
-// Keep every attempt's folder: users may continue editing there after the automated job ends.
+// Keep every attempt's folder: inside a bound team repository (.tmgo/work/<slug>) when available, else ~/.tmgo-work/<slug>.
 export const workRoot=(home=homedir())=>join(home,'.tmgo-work');
-export async function workDir(id,{run,root=workRoot()}={}){
-  if(!/^[a-f\d]{24}$/.test(id)||!/^[a-f\d]{24}$/.test(run||''))throw Error('작업과 실행 ID를 확인해 주세요.');
-  await mkdir(root,{recursive:true,mode:0o700});
-  return join(root,`${id}-${run}`);
+const KIND_NAMES={ppt:'발표',report:'보고서',record:'회의록',research:'자료조사',ingest:'기록정리',fix:'수정'};
+export function workFolderName({id='',kind='ppt',title=''}={},run='',now=new Date()){
+  const prefix=KIND_NAMES[kind]||KIND_NAMES.ppt;
+  const clean=String(title||'').replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^[-.]+|[-.]+$/g,'').slice(0,32);
+  const head=clean?(clean.startsWith(prefix)?clean:`${prefix}-${clean}`):prefix;
+  const mm=String(now.getMonth()+1).padStart(2,'0'),dd=String(now.getDate()).padStart(2,'0');
+  return `${head}-${mm}${dd}-${String(id).slice(0,4)}`.slice(0,80);
 }
+export async function workLocation(id,{run,root=workRoot(),repo=null,kind='ppt',title='',now=new Date()}={}){
+  if(!/^[a-f\d]{24}$/.test(id)||!/^[a-f\d]{24}$/.test(run||''))throw Error('작업과 실행 ID를 확인해 주세요.');
+  const inRepo=!!(repo&&kind!=='fix'&&existsSync(repo));
+  if(inRepo){
+    const tmgoDir=join(repo,'.tmgo'),base=join(tmgoDir,'work');
+    await mkdir(base,{recursive:true,mode:0o700});
+    if(!existsSync(join(tmgoDir,'.gitignore')))await writeFile(join(tmgoDir,'.gitignore'),'*\n',{mode:0o600}).catch(()=>{});
+    let name=workFolderName({id,kind,title},run,now);
+    if(existsSync(join(base,name)))name=`${name.slice(0,75)}-${String(run).slice(0,4)}`;
+    return {dir:join(base,name),display:`.tmgo/work/${name}`};
+  }
+  await mkdir(root,{recursive:true,mode:0o700});
+  if(title){
+    let name=workFolderName({id,kind,title},run,now);
+    if(existsSync(join(root,name)))name=`${name.slice(0,75)}-${String(run).slice(0,4)}`;
+    return {dir:join(root,name),display:`~/.tmgo-work/${name}`};
+  }
+  return {dir:join(root,`${id}-${run}`),display:`~/.tmgo-work/${id}-${run}`};
+}
+export async function workDir(id,opts={}){return (await workLocation(id,opts)).dir;}
+const workRegistryPath=(dir=home())=>join(dir,'work-dirs.json');
+async function readWorkRegistry(stateDir=home()){try{const data=JSON.parse(await readFile(workRegistryPath(stateDir),'utf8'));return data&&typeof data==='object'?data:{};}catch{return {};}}
+async function writeWorkRegistry(stateDir,data){await mkdir(stateDir,{recursive:true,mode:0o700});await writeFile(workRegistryPath(stateDir),JSON.stringify(data,null,1),{mode:0o600});}
+async function recordWorkDir(stateDir,entry){const reg=await readWorkRegistry(stateDir);reg[`${entry.request}-${entry.run}`]=entry;const trimmed=Object.fromEntries(Object.entries(reg).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,50));await writeWorkRegistry(stateDir,trimmed);}
+async function untrackWorkDir(stateDir,key){const reg=await readWorkRegistry(stateDir);if(!reg[key])return;delete reg[key];await writeWorkRegistry(stateDir,reg);}
+async function findWorkDir(stateDir,request,run,root=workRoot()){const reg=await readWorkRegistry(stateDir),hit=reg[`${request}-${run}`]?.dir;if(hit&&existsSync(hit))return hit;return join(root,`${request}-${run}`);}
 // said: the AI's final answer (the report of a fix). live.action: its last step, for the beat.
 async function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
   await fontEnv();
@@ -317,7 +346,7 @@ ${ppt?`- 16:9. 가장자리 여백을 일정하게(약 0.5in) 두고 모든 요�
 - 이 작업 폴더의 ${process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'}와 node_modules에 준비된 라이브러리를 사용합니다. 다른 프로젝트나 전역 환경을 바꾸지 않습니다.${format==='pdf'&&!ppt&&!b.template?' PDF 보고서의 수정 원본은 source.typ에 남깁니다.':''}
 - 먼저 ${draft}에 저장합니다. ${out}은 마지막 단계 전까지 만들지 않습니다.${b.notes?'\n- 장마다 발표자 노트에 그 장에서 말할 내용을 2~4문장으로 넣습니다.':''}`,
   `## 4. 눈으로 확인하고 고치기
-- ${format==='md'?'Markdown을 다시 읽어 제목 단계와 표가 맞는지 확인합니다.':`LibreOffice가 있으면 soffice --headless --convert-to pdf ${draft} 로 PDF를 만들고, 쪽마다 PNG로 바꿔 직접 봅니다.`}
+- ${format==='md'?'Markdown을 다시 읽어 제목 단계와 표가 맞는지 확인합니다.':format==='pdf'&&!ppt&&!b.template?`Python으로 \`.venv/bin/python -c "import typst; typst.compile('source.typ', output='page-{p}.png', format='png', ppi=144)"\` 를 실행해 쪽마다 PNG로 바꾸고 직접 봅니다(pdftoppm이나 pdfinfo가 없어도 동작합니다).`:`LibreOffice가 있으면 soffice --headless --convert-to pdf ${draft} 로 PDF를 만들고, 쪽마다 PNG로 바꿔 직접 봅니다.`}
 - 찾을 것: 한글이 실제로 보이는지(빈 칸이나 네모로 나오면 글꼴이 없는 것이니 이 컴퓨터에 설치된 한글 글꼴로 바꿈), 넘치거나 잘린 글자, 겹친 요소, 빈 장, 너무 작은 글자, 낮은 대비, 격자에서 어긋난 요소, 장 수 범위.
 - 고친 뒤 다시 확인합니다. 문제가 없을 때까지 반복합니다.`,
   `## 5. 마치기 (이 순서를 지킵니다)
@@ -424,10 +453,11 @@ export function mergeGuide(before,guide){
   return previous?Number(previous[1])<Number(next[1])?before.replace(marker,next[0]):before:before+(before&&!before.endsWith('\n')?'\n':'')+guide;
 }
 
-export async function writeDocument(origin,provider,request,context,run,call,signal,live,{prepareRuntime=prepareDocumentRuntime}={}){
+export async function writeDocument(origin,provider,request,context,run,call,signal,live,{prepareRuntime=prepareDocumentRuntime,repo=null,stateDir=home()}={}){
   const format=request.brief?.format||(request.kind==='report'?'docx':'pptx');
   if(!Object.hasOwn(fileTypes,format))throw Error('지원하는 파일 형식을 확인해 주세요.');
-  const dir=await workDir(request.id,{run}),out='result.'+format;await mkdir(dir,{mode:0o700});live.dir=dir;
+  const {dir,display}=await workLocation(request.id,{run,repo,kind:request.kind||'ppt',title:request.title||''}),out='result.'+format;
+  await mkdir(dir,{mode:0o700});live.dir=dir;live.display=display;
     // 이어서 작업 (functions/decks.mjs BUNDLE_FILES): the version it continues comes as the draft to edit, with its plan and its
     // record of changes; the request that version was made from gives the outline. The rest are the brief's attachments.
     const files=[],previous=request.previous||null;let before={};
@@ -453,8 +483,9 @@ export async function writeDocument(origin,provider,request,context,run,call,sig
     // instructions (chat.md) and what --submit needs (JOB_FILE); the runner stops here and the service shows the command to open it.
     if(request.kind==='report'||previous){
       await writeFile(join(dir,'chat.md'),[chatPrompt(request,format,out,provider),skillsPrompt(placed)].filter(Boolean).join('\n\n'));
-      await writeFile(join(dir,JOB_FILE),JSON.stringify({request:request.id,run,project:request.project||null,format,kind:request.kind,title:request.title,named:!!request.named,brief:request.brief||null}),{mode:0o600});
-      await call('progress_deck_request',{request:request.id,run,stage:'chatting',detail:labels[provider]});
+      await writeFile(join(dir,JOB_FILE),JSON.stringify({request:request.id,run,project:request.project||null,format,kind:request.kind,title:request.title,named:!!request.named,brief:request.brief||null,provider,execution:request.execution||null,display}),{mode:0o600});
+      await recordWorkDir(stateDir,{request:request.id,run,project:request.project||null,provider,format,dir,display,chatting:true,at:Date.now()}).catch(()=>{});
+      await call('progress_deck_request',{request:request.id,run,stage:'chatting',detail:labels[provider],workDir:display});
       return 'chat';
     }
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?', '+request.execution.model:''}`}).catch(()=>{});
@@ -503,21 +534,66 @@ ${start}
 - 초안을 만들거나 고칠 때마다 무엇을 바꿨는지 짧게 말하세요. 사용자가 직접 열어 볼 수 있게 ${draft}와 확인용 PDF의 위치도 알려 주세요.
 - 고칠 때마다 changes.md 맨 아래에 무엇을 바꿨고 왜 바꿨는지(사용자가 한 말) 한 줄씩 적으세요.${v?` 앞 기록은 그대로 두고 그 아래에 \`## 버전 ${v}에서 이어서\` 제목을 달고 적습니다.`:''} plan.md, changes.md, request.json은 결과물과 함께 결과물 탭에 남아 다른 팀원이 이어서 작업할 때 읽습니다. 팀에 남기면 안 되는 내용은 적지 않습니다.
 - 5의 마치기(meta.json, ${out}으로 복사)는 사용자가 "올려 줘"처럼 올리라고 말했을 때만 합니다. 그 전에는 ${out}을 만들지 않습니다.
-- ${out}을 만든 뒤 이 폴더에서 \`node ~/.tmgo/tmgo-runner.mjs ${provider} --submit\`을 실행하세요. 내 AI 연결이 이 폴더의 ${out}을 팀플 자료실에 올립니다. 이 명령은 위의 '작업 폴더 밖 접근 금지'의 예외로 허락된 것입니다. 나온 결과를 사용자에게 그대로 알려 주세요.`;
+- ${out}을 만든 뒤 이 폴더에서 \`node ~/.tmgo/tmgo-runner.mjs ${provider} --submit\`을 실행하세요. 내 AI 연결이 이 폴더의 ${out}을 팀플 자료실에 올립니다. 샌드박스에서 네트워크가 막혀 있으면 켜져 있는 백그라운드 내 AI 연결이 몇 초 안에 자동으로 감지해 올립니다. 나온 결과를 사용자에게 그대로 알려 주세요.`;
 }
 // 대화하며 만들기, 올리기: run by the AI in the folder when the person says so, with the runner's own approval (the AI never sees it).
+// When the AI runs inside a network-blocked sandbox, drop .tmgo-submit once result.<format> exists so the live runner uploads it.
+const isNetworkBlock=err=>err?.message==='fetch failed'||['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ENETUNREACH','EPERM','EACCES'].includes(err?.cause?.code);
 export async function submitChat({provider,origin=site,dir=process.cwd(),stateDir=home(),auth}={}){
   let job;try{job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8'));}catch{throw Error('대화하며 만드는 작업 폴더에서 실행해 주세요.');}
   if(!/^[a-f\d]{24}$/.test(job?.request||'')||!/^[a-f\d]{24}$/.test(job?.run||'')||!Object.hasOwn(fileTypes,job.format))throw Error('작업 폴더의 요청 정보를 확인해 주세요.');
+  const out='result.'+job.format;
   const store=credentialStore({provider,origin,dir:stateDir,auth}),call=caller(origin,store,()=>store.token());
-  await uploadDocument(dir,{id:job.request,kind:job.kind,title:job.title,named:job.named,brief:job.brief},job.format,'result.'+job.format,job.run,(name,args)=>call(name,args,job.project),undefined,provider);
+  try{
+    await uploadDocument(dir,{id:job.request,kind:job.kind,title:job.title,named:job.named,brief:job.brief},job.format,out,job.run,(name,args)=>call(name,args,job.project),undefined,provider);
+    await writeFile(join(dir,'.tmgo-submitted.json'),JSON.stringify({at:Date.now(),provider}),{mode:0o600}).catch(()=>{});
+    await rm(join(dir,'.tmgo-submit'),{force:true}).catch(()=>{});
+    await untrackWorkDir(stateDir,`${job.request}-${job.run}`).catch(()=>{});
+    return {uploaded:true};
+  }catch(err){
+    if(!isNetworkBlock(err))throw err;
+    const s=await stat(join(dir,out)).catch(()=>null);
+    if(!s?.isFile()||s.size<1)throw Object.assign(Error('AI가 요청한 형식의 결과 파일을 만들지 못했어요.'),{noFile:true});
+    await writeFile(join(dir,'.tmgo-submit'),JSON.stringify({at:Date.now(),provider}),{mode:0o600});
+    return {queued:true};
+  }
+}
+export async function flushReadyChats({provider,stateDir=home(),call,signal,settleMs=1500}={}){
+  const reg=await readWorkRegistry(stateDir);
+  const mine=Object.entries(reg).filter(([,e])=>e&&e.provider===provider&&e.chatting);
+  let remaining=0;
+  for(const [key,entry] of mine){
+    if(signal?.aborted)break;
+    if(!existsSync(entry.dir)||existsSync(join(entry.dir,'.tmgo-submitted.json'))){await untrackWorkDir(stateDir,key).catch(()=>{});continue;}
+    const out='result.'+entry.format,outPath=join(entry.dir,out),markerPath=join(entry.dir,'.tmgo-submit');
+    const st=await stat(outPath).catch(()=>null);
+    if(!st?.isFile()||st.size<1||(Date.now()-st.mtimeMs<settleMs&&!existsSync(markerPath))){remaining++;continue;}
+    let job;try{job=JSON.parse(await readFile(join(entry.dir,JOB_FILE),'utf8'));}catch{await untrackWorkDir(stateDir,key).catch(()=>{});continue;}
+    if(!/^[a-f\d]{24}$/.test(job?.request||'')||!/^[a-f\d]{24}$/.test(job?.run||'')||!Object.hasOwn(fileTypes,job.format)){await untrackWorkDir(stateDir,key).catch(()=>{});continue;}
+    try{
+      await uploadDocument(entry.dir,{id:job.request,kind:job.kind,title:job.title,named:job.named,brief:job.brief},job.format,out,job.run,(n,a)=>call(n,a,job.project),signal,provider);
+      await writeFile(join(entry.dir,'.tmgo-submitted.json'),JSON.stringify({at:Date.now(),provider}),{mode:0o600}).catch(()=>{});
+      await rm(markerPath,{force:true}).catch(()=>{});
+      await untrackWorkDir(stateDir,key).catch(()=>{});
+      console.log(`대화하며 만든 ${job.kind==='ppt'?'발표 자료':'보고서'}를 팀플 자료실에 올렸어요.`);
+    }catch(err){
+      if(isNetworkBlock(err)){remaining++;continue;}
+      if(err?.status===400||err?.status===404||/찾지 못했어요|취소|이미|확인해 주세요/.test(err?.message||'')){
+        await writeFile(join(entry.dir,'.tmgo-submitted.json'),JSON.stringify({at:Date.now(),provider,error:String(err.message||'').slice(0,200)}),{mode:0o600}).catch(()=>{});
+        await rm(markerPath,{force:true}).catch(()=>{});
+        await untrackWorkDir(stateDir,key).catch(()=>{});
+        console.error(`올리지 못했어요: ${err.message}`);
+      }else remaining++;
+    }
+  }
+  return remaining;
 }
 
 // 회의록 정리 (ai-jobs.mjs record): the AI reads the record and the map and writes the judgments it finds, each hung under a
 // found judgment or a map node. They go back as proposals; the team confirms them in the meeting wrap-up.
 const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','기존과 다른 점','기능','화면과 흐름','처리 방식','데이터','기술','지킬 조건','기대효과','범위','확인 방법','확인 결과','개발 중 이슈'];
-async function organizeRecord(provider,request,context,run,call,signal,live){
-  const dir=await workDir(request.id,{run}),out='result.json';await mkdir(dir,{mode:0o700});live.dir=dir;
+async function organizeRecord(provider,request,context,run,call,signal,live,{repo=null}={}){
+  const {dir,display}=await workLocation(request.id,{run,repo,kind:'record',title:request.title||'회의록'}),out='result.json';await mkdir(dir,{mode:0o700});live.dir=dir;live.display=display;
     await writeFile(join(dir,'request.json'),JSON.stringify({title:request.title,record:request.text,map:request.map,types:RECORD_TYPES,context},null,2));
     await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?', '+request.execution.model:''}, 회의록 ${request.text.length.toLocaleString()}자 읽기`}).catch(()=>{});
     await invoke(provider,request.execution,dir,`팀플 회의록 정리 요청입니다. 작업 폴더의 request.json을 읽으세요. record는 팀 회의 기록, map은 지금 아이디어 맵의 결정(id, kind, text)입니다.
@@ -578,8 +654,8 @@ ${context}`,signal,null,live);
 // 자료조사, 회의 기록 정리 (functions/ai-jobs.mjs AGENT_KINDS): the AI gets the job's project through its own tmgo
 // connection (an access token fresh for the job, never the refresh token) and answers with the plugin's tools. The runner then
 // asks the service whether anything came back; a run where the AI sent nothing shows as failed.
-async function agentTask(provider,request,run,call,signal,live,tmgo){
-  const dir=await workDir(request.id,{run}),conf=await mkdtemp(join(tmpdir(),'tmgo-conn-'));await mkdir(dir,{mode:0o700});live.dir=dir;
+async function agentTask(provider,request,run,call,signal,live,tmgo,{repo=null}={}){
+  const {dir,display}=await workLocation(request.id,{run,repo,kind:request.kind,title:request.title||''}),conf=await mkdtemp(join(tmpdir(),'tmgo-conn-'));await mkdir(dir,{mode:0o700});live.dir=dir;live.display=display;
   try{
     const config=join(conf,'mcp.json'),headers={authorization:'Bearer '+tmgo.token,'x-tmgo-project':request.project};
     await writeFile(config,JSON.stringify({mcpServers:{tmgo:{type:'http',url:tmgo.url,headers}}}),{mode:0o600});
@@ -852,20 +928,54 @@ export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},
     if(!signal?.aborted)await delay(connected?1000:CHECK_EVERY,undefined,{signal}).catch(()=>{});
   }
 }
-// Claude 앱에서 열기 (functions/mcp-work.mjs decks.openChat): the service sends only the request and run; the folder is this
-// computer's own, so its path never leaves it. The link fills the Claude app's new Code session (claude://code/new) and the person
-// presses send. A signal older than 5 minutes is not acted on: a reconnect also hears the last one again.
-// ponytail: 5-minute window against the computer's clock; a clock off by more than that drops the press (press again).
-export const chatAppLink=dir=>`claude://code/new?q=${encodeURIComponent('chat.md를 읽고 시작해 줘')}&folder=${encodeURIComponent(dir)}`;
+// 대화 열기 (functions/mcp-work.mjs decks.openChat): opens the chat folder in the Claude app (claude://code/new) or a
+// new terminal window for Codex / Antigravity. Only request/run/provider leave the server; absolute paths stay local.
+const shq=s=>"'"+String(s).replaceAll("'","'\\''")+"'";
+export function chatPromptAsk(job){
+  const clean=String(job?.title||'').replace(/["'`$\\;\r\n]/g,' ').replace(/\s+/g,' ').trim().slice(0,50);
+  return clean?`[${job.kind==='ppt'?'발표':'보고서'}] ${clean} - chat.md를 읽고 시작해 줘`:'chat.md를 읽고 시작해 줘';
+}
+export const chatAppLink=(dir,ask='chat.md를 읽고 시작해 줘')=>`claude://code/new?q=${encodeURIComponent(ask)}&folder=${encodeURIComponent(dir)}`;
 const openLink=url=>{const [command,args]=process.platform==='darwin'?['open',[url]]:process.platform==='win32'?['rundll32',['url.dll,FileProtocolHandler',url]]:['xdg-open',[url]];
-  const child=spawn(command,args,{stdio:'ignore',detached:true});child.once('error',error=>console.error(`Claude 앱을 열지 못했어요: ${error.message}`));child.unref();};
-export async function openChatApp(value,{root=workRoot(),open=openLink,now=Date.now(),seen=new Set()}={}){
+  const child=spawn(command,args,{stdio:'ignore',detached:true});child.once('error',error=>console.error(`대화를 열지 못했어요: ${error.message}`));child.unref();};
+export async function openInTerminal(dir,provider,job,{platform=process.platform,spawnImpl=spawn}={}){
+  const ask=chatPromptAsk(job),exec=job?.execution||{},model=/^[\w.:-]{1,100}$/.test(exec.model||'')?exec.model:'',effort=['low','medium','high','xhigh','max'].includes(exec.effort)?exec.effort:'';
+  let argv;
+  if(provider==='claude')argv=['claude',...(model?['--model',model]:[]),...(effort?['--effort',effort]:[]),ask];
+  else if(provider==='codex')argv=['codex',...(model?['-m',model]:[]),...(effort?['-c',`model_reasoning_effort=${effort}`]:[]),ask];
+  else if(provider==='antigravity'){const eff=resolveAgyModel(model,effort);argv=[agyCommand(),...(eff?['--model',eff]:[]),...(!eff&&effort?['--effort',effort]:[]),'-i',ask];}
+  else return false;
+  if(platform==='darwin'){
+    const script=join(dir,'.tmgo-open.command');
+    await writeFile(script,`#!/bin/sh\ncd ${shq(dir)} || exit 1\nexec ${argv.map(shq).join(' ')}\n`,{mode:0o700});
+    const child=spawnImpl('open',[script],{stdio:'ignore',detached:true});child.once('error',()=>{});child.unref();return true;
+  }
+  if(platform==='win32'){
+    const script=join(dir,'.tmgo-open.ps1');
+    await writeFile(script,`Set-Location -LiteralPath ${ps(dir)}\n& ${argv.map(ps).join(' ')}\n`,{mode:0o600});
+    const child=spawnImpl('cmd.exe',['/c','start','','powershell.exe','-NoExit','-ExecutionPolicy','Bypass','-File',script],{stdio:'ignore',detached:true,windowsHide:true});child.once('error',()=>{});child.unref();return true;
+  }
+  const script=join(dir,'.tmgo-open.sh');
+  await writeFile(script,`#!/bin/sh\ncd ${shq(dir)} || exit 1\nexec ${argv.map(shq).join(' ')}\n`,{mode:0o700});
+  for(const term of ['x-terminal-emulator','gnome-terminal','konsole','xterm']){
+    try{const args=term==='gnome-terminal'?['--',script]:['-e',script];const child=spawnImpl(term,args,{stdio:'ignore',detached:true});child.once('error',()=>{});child.unref();return true;}catch{}
+  }
+  return false;
+}
+export async function openChatApp(value,{provider='claude',root=workRoot(),stateDir=home(),open=openLink,launchTerminal=openInTerminal,hasClaudeApp=null,now=Date.now(),seen=new Set()}={}){
   const {request,run}=value?.open||{};
   if(!/^[a-f\d]{24}$/.test(request||'')||!/^[a-f\d]{24}$/.test(run||'')||!(Math.abs(now-value.at)<300000)||seen.has(`${request}-${run}-${value.at}`))return false;
   seen.add(`${request}-${run}-${value.at}`);
-  const dir=join(root,`${request}-${run}`),job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8').catch(()=>'null'));
+  const dir=await findWorkDir(stateDir,request,run,root),job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8').catch(()=>'null'));
   if(job?.request!==request||job?.run!==run)return false;
-  open(chatAppLink(dir));return true;
+  const target=value.open.provider||job.provider||provider,ask=chatPromptAsk(job);
+  if(target==='claude'){
+    const useApp=hasClaudeApp!==null?hasClaudeApp:(open!==openLink||process.platform!=='darwin'||existsSync('/Applications/Claude.app'));
+    if(!useApp)return launchTerminal(dir,'claude',job);
+    open(chatAppLink(dir,ask));return true;
+  }
+  if(['codex','antigravity'].includes(target))return launchTerminal(dir,target,job);
+  return false;
 }
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
 function caller(origin,store,ready){
@@ -912,14 +1022,15 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   // The listener ends with the loop: a runner whose loop stopped must not look on (2026-11-26: a dropped network ended the loop at
   // 15:40, the listener kept the process alive, and it took no job and no update until someone looked).
   const opened=new Set(),quit=new AbortController(),listenFor=signal?AbortSignal.any([signal,quit.signal]):quit.signal;
-  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else{if(value?.update)nextCheck=0;wake?.();}},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
-  let failed='';
+  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(value?.open&&(!value.open.provider||value.open.provider===provider))openChatApp(value,{provider,stateDir,seen:opened}).then(done=>done&&console.log(`${labels[provider]}에서 대화 창을 열었어요.`)).catch(()=>{});else{if(value?.update)nextCheck=0;wake?.();}},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
+  let failed='',activeChats=0;
   try{do{
     try{
     if(waiting)waiting=!await bind();
     const bound=repos();
     for(const [project,path] of Object.entries(bound))if(!copied.has(project+path)){copied.add(project+path);
       await syncContext(call,project,path).then(changed=>{if(changed.length)console.log(`팀 저장소 ${basename(path)}에 로컬 사본(.tmgo/context)을 받았어요. 이후에는 이 저장소에서 대화를 열 때 바뀐 파일만 받아요.`);},error=>console.error(`로컬 사본을 받지 못했어요: ${error.message}`));}
+    activeChats=await flushReadyChats({provider,stateDir,call,signal});
     const request=JSON.parse(await call('list_deck_requests',{kinds,continues:true,fix_projects:Object.keys(bound)}))[0];
     if(request){
       // Every call for the job names its project (the connection follows the person, not one project).
@@ -928,9 +1039,9 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
       if(run){
         // The run beats every 20 seconds with its stage and what the AI is doing, so the requester sees it is alive
         // (and the claim does not lapse). The tasks name their work folder in live.dir; their stage calls go through tracked.
-        const live={stage:'reading',dir:null,repo:false,action:''};
+        const live={stage:'reading',dir:null,display:'',repo:false,action:''};
         const tracked=async(name,args)=>{if(name==='progress_deck_request')live.stage=args.stage;if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
-        const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity,...(live.session?{session:live.session}:{})}).catch(()=>{});};
+        const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity,...(live.session?{session:live.session}:{}),...(live.display?{workDir:live.display}:{})}).catch(()=>{});};
         // The AI's session id goes up as soon as it starts, so 이어서 대화하기 works even for a job shorter than a beat.
         live.report=()=>live.reporting=pulse();
         const beat=setInterval(pulse,20000);void pulse();
@@ -939,12 +1050,12 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
           if(request.kind==='setup')await setupTask(provider,request,run,tracked,stop,live,bound[pin]||null,origin);
           else if(['research','ingest'].includes(request.kind)){
             // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
-            await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})});
+            await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})},{repo:bound[pin]||null});
           }else{
             const context=await jobCall('get_context');
-            if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live);
+            if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live,{repo:bound[pin]||null});
             else if(request.kind==='fix')await fixIssue(provider,request,context,run,tracked,stop,bound[pin]||repo,live);
-            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live)==='chat')console.log(`${request.previous?`버전 ${request.previous.version}에서 이어서 작업할`:'보고서를 대화하며 만들'} 폴더를 준비했어요: ${live.dir}. 팀플의 요청 자리에 나온 명령을 터미널에서 실행하세요.`);
+            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live,{repo:bound[pin]||null,stateDir})==='chat'){activeChats++;console.log(`${request.previous?`버전 ${request.previous.version}에서 이어서 작업할`:'보고서를 대화하며 만들'} 폴더를 준비했어요: ${live.display||live.dir}. 팀플의 요청 자리에 나온 열기 버튼이나 명령을 사용하세요.`);}
             else console.log('문서 한 건을 자료실에 보냈어요.');
           }
         }catch(error){
@@ -964,7 +1075,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
     }
     if(self&&!once&&!signal?.aborted&&Date.now()>=nextCheck){nextCheck=Date.now()+UPDATE_EVERY;if(await replaceRunner(origin,self)){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}}
     if(!once&&!signal?.aborted)await new Promise(resolve=>{
-      const done=()=>{clearTimeout(timer);wake=null;signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,listening?CHECK_EVERY:interval);
+      const wait=activeChats>0?Math.min(listening?CHECK_EVERY:interval,3000):(listening?CHECK_EVERY:interval);
+      const done=()=>{clearTimeout(timer);wake=null;signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,wait);
       wake=done;signal?.addEventListener('abort',done,{once:true});
     });
   }while(!once&&!signal?.aborted);}finally{quit.abort();}
@@ -984,7 +1096,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 12 (2026-11-28): registers itself to start at login, so it is on again after a reboot (startupEntry).
 // 13: audience-aware writing skill and checked default templates for document requests.
 // 14: discovers live local CLI models (agy models, codex models_cache) and reports them to the service picker.
-export const RUNNER_VERSION='14';
+// 15: places work folders inside bound repo (.tmgo/work/<slug>), auto-uploads chatting results past sandboxes, and opens Codex/Antigravity/Claude chats directly.
+export const RUNNER_VERSION='15';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
@@ -1042,7 +1155,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const origin=process.env.TMGO_ORIGIN||site,u=new URL(origin);
   if(u.origin!==origin||u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='127.0.0.1')){console.error('연결 주소를 확인해 주세요.');process.exit(1);}
   if(flag==='--mcp'){await serveMcp(provider,{origin,dir:home()});process.exit(0);}
-  if(flag==='--submit'){try{await submitChat({provider,origin});console.log('팀플 자료실에 올렸어요. 결과물 탭에서 확인할 수 있어요.');process.exit(0);}catch(error){console.error(`올리지 못했어요: ${error.message}`);process.exit(1);}}
+  if(flag==='--submit'){try{const res=await submitChat({provider,origin});console.log(res?.queued?'샌드박스에서 네트워크가 막혀 켜져 있는 내 AI 연결에 올리기를 넘겼어요. 몇 초 안에 자료실에 올라가요.':'팀플 자료실에 올렸어요. 결과물 탭에서 확인할 수 있어요.');process.exit(0);}catch(error){console.error(`올리지 못했어요: ${error.message}`);process.exit(1);}}
   // Started again by the runner it replaces (a new version): wait for that one to end first.
   const replaces=Number(process.env.TMGO_REPLACES)||0;for(let i=0;replaces&&i<100&&alive(replaces);i++)await delay(100);
   let other=await running(provider);

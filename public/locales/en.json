@@ -3494,5 +3494,10 @@
   "개요를 적은 다음 양식과 청중, 받을 파일 형식을 정해요. 내 AI에 요청하면 선택한 조건을 함께 전달해요.": "Write an outline, then choose a template, audience, and file format. These choices are sent with your request to your AI.",
   "예시 화면 크게 보기": "Enlarge example screenshot",
   "크게 보기": "Enlarge",
-  "예시 화면": "Example screenshot"
+  "예시 화면": "Example screenshot",
+  "Codex에서 열기": "Open in Codex",
+  "Antigravity에서 열기": "Open in Antigravity",
+  "내 AI 연결이 켜진 컴퓨터에서 {ai} 대화를 바로 열어요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요. 다 되면 AI에게 올려 달라고 하세요.": "Opens the {ai} conversation on the computer running your AI connection. If it does not open, paste the command below into a terminal. When it is done, ask the AI to upload it.",
+  "내 AI 연결에 알렸어요. 잠시 뒤 대화가 열려요. 열리지 않으면 아래 명령을 터미널에 붙여 넣으세요.": "Sent to your AI connection. The conversation will open shortly. If it does not open, paste the command below into a terminal.",
+  "대화하며 만드는 문서를 찾지 못했어요.": "Could not find a document being written in conversation."
 }

@@ -78,7 +78,9 @@ export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','repo
  .filter(r=>r.uid===uid&&(runner?r.runner&&r.recipient===recipient&&!r.failure&&(!r.run||r.run.until<=Date.now())&&kinds.includes(r.kind||'ppt')&&(!r.from||continues):!r.runner&&(recipient===undefined||!r.recipient||r.recipient===recipient)))
  .map(({id,title,named,outline,kind,brief,execution,outlineId,runId,issue,note,from})=>({id,title,...(named?{named}:{}),outline,...(from?{from}:{}),...(note?{note}:{}),...(outlineId?{outlineId}:{}),...(kind&&kind!=='ppt'?{kind}:{}),...(brief?{brief}:{}),...(execution?{execution}:{}),...(runId?{runId}:{}),...(issue?{issue}:{})}));
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
-export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
+const SAFE_WORK_DIR=/^(?:~\/\.tmgo-work|\.tmgo\/work)\/[\p{L}\p{N}._-]{1,120}$/u;
+const validWorkDir=v=>typeof v==='string'&&!v.includes('..')&&SAFE_WORK_DIR.test(v)?v:'';
+export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,...(run.workDir?{chatDir:run.workDir}:{}),...(title?{title}:{}),chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','chatting','uploading'];
 // 대화하며 만들기 (2026-11-26, user: "보고서 쓰라고 하면 그냥 AI가 자동으로 던져주는데 그렇게 말고 사용자가 대화하며 수정할 수 있도록 세션을
@@ -90,13 +92,14 @@ export const CHAT_HOLD=7*24*3600000;
 //없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
 // 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
 // session id; the person's last session per hand-off spot (kind:target) is kept, newest 20, for the 이어서 대화하기 command.
-// The folder is ~/.tmgo-work/{request}-{run}; the person's absolute machine path is never sent.
+// The folder is .tmgo/work/{slug} or ~/.tmgo-work/{slug}; the person's absolute machine path is never sent.
 export const sessionKey=job=>`${job.kind||'ppt'}:${job.target||job.outlineId||job.runId||''}`;
 export function keepSession(sessions={},job,provider,id,now){
-  const next={...sessions,[sessionKey(job)]:{provider,id,dir:`~/.tmgo-work/${job.id}${job.run?.id?'-'+job.run.id:''}`,title:String(job.title||'').slice(0,80),at:now}};
+  const dir=validWorkDir(job.run?.workDir)||`~/.tmgo-work/${job.id}${job.run?.id?'-'+job.run.id:''}`;
+  const next={...sessions,[sessionKey(job)]:{provider,id,dir,title:String(job.title||'').slice(0,80),at:now}};
   return Object.fromEntries(Object.entries(next).sort((a,b)=>b[1].at-a[1].at).slice(0,20));
 }
-export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason,session},action){
+export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason,session,workDir},action){
   if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
   return db.runTransaction(async tx=>{
@@ -109,10 +112,11 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if(action==='claim'&&(job.failure||job.run?.until>now))return null;
     if((action==='fail'||action==='progress')&&(!job.run||job.run.id!==run))return null;
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
+    const safeDir=action==='progress'?validWorkDir(workDir):'';
     const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
-    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(stage==='chatting'?{provider:token.runner}:{}),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
+    const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(stage==='chatting'?{provider:token.runner}:{}),...(safeDir?{workDir:safeDir}:{}),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
     const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
-    tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],job,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
+    tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],next,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
     return action==='progress'?run:claimed?.id||null;
   });
 }
@@ -449,8 +453,8 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
     if(typeof input.request!=='string'||!/^[a-f\d]{24}$/.test(input.request))error('invalid-argument','요청을 확인해 주세요.');
     const project=(await ref.get()).data();joined(project,uid);
     const job=project.deckRequests?.[input.request];
-    if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||job.run.provider!=='claude')error('not-found','Claude로 대화하며 만드는 보고서를 찾지 못했어요.');
-    return {open:{request:input.request,run:job.run.id}};
+    if(job?.uid!==uid||job.run?.stage!=='chatting'||!(job.run.until>Date.now())||!['claude','codex','antigravity'].includes(job.run.provider))error('not-found','대화하며 만드는 문서를 찾지 못했어요.');
+    return {open:{request:input.request,run:job.run.id,provider:job.run.provider}};
   }
   // 이어서 작업 (decks.mjs BUNDLE_FILES): any teammate continues from a result. The job goes to their own runner, which opens a
   // conversation in a folder holding that version's file and working context; what it sends back is the line's next version.
