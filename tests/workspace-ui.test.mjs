@@ -59,7 +59,7 @@ test('PPT and report requests save the chosen format and presentation settings b
  const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
  const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
  assert.match(root.innerHTML,/받을 형식[\s\S]*PPTX[\s\S]*PDF/);
- assert.match(root.innerHTML,/프로젝트 발표[\s\S]*문제와 해결법을 설명하는 발표[\s\S]*기술·실험 발표[\s\S]*방법과 비교 결과를 설명하는 발표/);
+ assert.match(root.innerHTML,/프로젝트 발표[\s\S]*문제와 해결법을 설명하는 발표[\s\S]*기술 실험 발표[\s\S]*방법과 비교 결과를 설명하는 발표/);
  assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*발표 대본/);assert.doesNotMatch(root.innerHTML,/data-brief-details/);
  await click([],{briefFormat:'pdf'});await click([],{briefStyle:'technical-presentation'});
  input('minutes','12');input('slideMin','6');input('slideMax','8');input('notes','',true);

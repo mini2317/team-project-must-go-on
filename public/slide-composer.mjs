@@ -23,7 +23,7 @@ export function runTimeline(job,t,now=Date.now(),labels={}){
   const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(blocked||job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'내 AI 연결 창에서 오류를 확인해 주세요.'))}</p>${blocked&&labels.blockedFix||''}`
     :state==='active'&&!job.running?`<p class="run-now">${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
     :state==='active'&&talk?`<p class="run-now">${t(job.stage==='uploading'?'결과물에 올리는 중이에요.':'대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
-    :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)} · <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
+    :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)}, <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
   return `<ol class="run-timeline">${order.map((k,i)=>{const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
 }
@@ -41,7 +41,7 @@ export function runningStatus(job,t,now=Date.now()){
   const stage={reading:'요청과 팀 결정을 읽고 있어요',writing:'AI가 문서를 만들고 있어요',uploading:'만든 문서를 올리고 있어요'}[job.stage]||'AI가 문서를 만들고 있어요';
   const minutes=job.startedAt?Math.max(0,Math.floor((now-job.startedAt)/60000)):null;
   const when=minutes===null?'':minutes<1?t('방금 시작'):t('{n}분째',{n:minutes});
-  return `${t(stage)}${when?` · ${when}`:''}${minutes>=8?` ${t('오래 걸리고 있어요. 내 AI 연결 창을 확인해 주세요.')}`:''}`;
+  return `${t(stage)}${when?`, ${when}`:''}${minutes>=8?` ${t('오래 걸리고 있어요. 내 AI 연결 창을 확인해 주세요.')}`:''}`;
 }
 import {nodeTitle} from './node-preview.mjs';
 import {mergeDraft,sameDraft} from './draft-merge.mjs';
@@ -143,10 +143,10 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  }
  const fileName=f=>esc(f.name||f.title||f.url||'');
  const styleFlows={
-  'project-report':'핵심 결론 · 문제 · 해결법 · 비교표',
-  'academic-report':'요약 · 연구 질문 · 방법 · 결과표',
-  'project-presentation':'결론 표지 · 문제 · 흐름 · 비교표',
-  'technical-presentation':'결론 표지 · 흐름 · 비교표 · 차트'
+  'project-report':'핵심 결론, 문제, 해결법, 비교표',
+  'academic-report':'요약, 연구 질문, 방법, 결과표',
+  'project-presentation':'결론 표지, 문제, 흐름, 비교표',
+  'technical-presentation':'결론 표지, 흐름, 비교표, 차트'
  };
  const stylePreview=id=>{
   if(id==='project-report')return '<span class="brief-mini brief-mini-doc is-report" aria-hidden="true"><i class="m-bar"></i><i class="m-callout"></i><i class="m-line"></i><i class="m-line is-short"></i><span class="m-table"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>';
@@ -172,12 +172,12 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   }).join('');
   const extBadge=esc(String(source?.ext||source?.name?.split('.').at(-1)||'').toUpperCase()||'FILE');
   const customCard=source?`<div class="brief-style-card is-custom is-selected"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-uploaded" aria-hidden="true"><span class="m-ext">${extBadge}</span></span><span class="brief-style-check" aria-hidden="true">${icon('check')}</span></span><span class="brief-style-body"><strong class="brief-custom-name" title="${fileName(source)}">${fileName(source)}</strong><span class="brief-style-desc">${t('올린 양식을 적용해요')}</span><span class="brief-custom-actions">${upload?`<label class="brief-inline-action">${t('바꾸기')}<input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"></label>`:''}<button type="button" class="brief-inline-action is-danger" data-brief-remove="template">${t('빼기')}</button></span></span></div>`
-   :upload?`<label class="brief-style-card is-upload"><input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-empty" aria-hidden="true">${icon('plus')}</span></span><span class="brief-style-body"><strong>${t('직접 양식 넣기')}</strong><span class="brief-style-desc">${t('정해진 파일이 있으면 올려요')}</span><small class="brief-style-flow">${esc(fileAccept[kind].split(',').join(' · '))}</small></span></label>`:'';
+   :upload?`<label class="brief-style-card is-upload"><input type="file" data-brief-file="template" accept="${fileAccept[kind]}" class="sr-only"><span class="brief-style-stage"><span class="brief-mini ${isPpt?'brief-mini-slide':'brief-mini-doc'} is-empty" aria-hidden="true">${icon('plus')}</span></span><span class="brief-style-body"><strong>${t('직접 양식 넣기')}</strong><span class="brief-style-desc">${t('정해진 파일이 있으면 올려요')}</span><small class="brief-style-flow">${esc(fileAccept[kind].split(',').join(', '))}</small></span></label>`:'';
   const stylePicker=`<div class="brief-style-grid${upload||source?'':' is-two'}" role="radiogroup" aria-label="${esc(t('양식'))}">${styleCards}${customCard}</div>${doc?.markdown?`<details class="brief-template"><summary>${t('읽어 온 양식 내용')}</summary><pre>${esc(doc.markdown)}</pre>${doc.cut?`<p>${t('미리보기는 일부만 보여요. AI에도 원본 파일을 보내요.')}</p>`:''}</details>`:source&&readTemplate?`<button type="button" class="text brief-template-read" data-brief-read>${t('양식 내용 읽기')}</button>`:''}`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
-   ${isPpt?row('발표 길이',`<span class="brief-inline"><span class="brief-unit">${number('minutes','발표 시간(분)',b.minutes,60)}<span>${t('분')}</span></span><span class="brief-gap" aria-hidden="true"></span><span class="brief-unit">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,b.minutes?Math.max(1,Math.round(b.minutes/1.5)):'')}<span>~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,b.minutes||'')}<span>${t('장')}</span></span></span>`,'장 수를 비워 두면 발표 시간에 맞춰 범위를 정해요.'):''}
-   ${row(isPpt?'발표 대상':'보고서 대상',`<input type="text" data-brief-field="audience" maxlength="120" placeholder="${t(isPpt?'예: 지도교수와 수강생':'예: 팀원과 지도교수')}" value="${esc(b.audience||'')}">`)}
+   ${isPpt?row('발표 길이',`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,b.minutes?Math.max(1,Math.round(b.minutes/1.5)):'7')}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,b.minutes||'10')}<span>${t('장')}</span></div></div>`,'장 수를 비워 두면 발표 시간에 맞춰 범위를 정해요.'):''}
+   ${row(isPpt?'발표 대상':'보고서 대상',`<input type="text" data-brief-field="audience" maxlength="120" placeholder="${t(isPpt?'예: 지도교수와 수강생':'예: 팀원과 지도교수')}" value="${esc(b.audience||'')}">`,'',true)}
    ${isPpt?row('함께 받기',`<span class="brief-checks">${check('notes','장마다 발표자 노트')}${check('script','발표 대본 (따로 읽는 글)')}</span>`):''}
    ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
    ${isPpt?row('디자인 참고',`${refs.length?`<span class="brief-files">${refs.map((f,i)=>chip(f,i,'참고 자료 빼기')).join('')}</span>`:''}${refs.length<5?`<span class="brief-inline brief-link"><input type="url" data-brief-link aria-label="${t('참고 자료 링크')}" placeholder="https://" value="${esc(referenceLinks[kind]||'')}"><button type="button" data-brief-add-link>${t('링크 추가')}</button>${upload?picker('reference','파일',fileAccept.reference):''}</span>`:''}`,'닮았으면 하는 발표 자료의 링크나 파일을 5개까지 넣어요.',true):''}

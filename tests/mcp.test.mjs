@@ -1454,3 +1454,18 @@ test('runners discover live local CLI models, report them via runner_models, and
   assert.match(html,/Gemini 4 Neon[\s\S]*Orchestrator \(Neon\)[\s\S]*Claude Opus 5\.5/);
   assert.equal(chosenInput().model,'gemini-4-neon-high');
 });
+
+
+test('mcp.runnerUpdate sends a direct update signal for the caller own connected runner',async()=>{
+  const {handleWorkspace}=await import('../functions/workspace.mjs');
+  const db=fakeDb({
+    'tmgo_profiles/owner':{name:'Owner',completedAt:1},
+    'tmgo_profiles/stranger':{name:'Stranger',completedAt:1},
+    'tmgo_private/owner':{mcpTokens:{g1:{label:'Antigravity',runner:'antigravity',write:true}}},
+  });
+  const signals=[];
+  const res=await handleWorkspace({auth:{uid:'owner'},data:{action:'mcp.runnerUpdate',input:{},expectedUid:'owner'}},db,{live:{signal:async(uid,payload)=>signals.push([uid,payload])}});
+  assert.deepEqual(res,{update:true});
+  assert.deepEqual(signals,[['owner',{update:true}]]);
+  await assert.rejects(handleWorkspace({auth:{uid:'stranger'},data:{action:'mcp.runnerUpdate',input:{},expectedUid:'stranger'}},db,{}),/실행기가 없어요/);
+});

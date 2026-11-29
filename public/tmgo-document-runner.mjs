@@ -177,7 +177,7 @@ async function pdfPreview(dir,out,signal){
 // wrote in the work folder (not the request or attachments the runner put there), or for a fix how many files it changed.
 const kb=n=>n<1024?`${n}B`:n<1048576?`${Math.round(n/1024)}KB`:`${(n/1048576).toFixed(1)}MB`;
 export async function workActivity(dir,repo=false){
-  if(repo){const n=(await git(dir,['status','--porcelain']).catch(()=>'')).split('\n').filter(Boolean).length;return n?`파일 ${n}개 고치는 중`:'코드 읽는 중 · 아직 바꾼 파일 없음';}
+  if(repo){const n=(await git(dir,['status','--porcelain']).catch(()=>'')).split('\n').filter(Boolean).length;return n?`파일 ${n}개 고치는 중`:'코드 읽는 중, 아직 바꾼 파일 없음';}
   const files=[];
   for(const name of await readdir(dir).catch(()=>[])){
     if(name==='request.json'||name.startsWith('attachment-'))continue;
@@ -185,7 +185,7 @@ export async function workActivity(dir,repo=false){
   }
   if(!files.length)return '아직 쓴 파일 없음';
   const last=files.sort((a,b)=>b.at-a.at)[0];
-  return `${last.name} ${kb(last.size)}${files.length>1?` · 파일 ${files.length}개`:''}`;
+  return `${last.name} ${kb(last.size)}${files.length>1?`, 파일 ${files.length}개`:''}`;
 }
 // Why a run stopped, in words the requester can act on (shown under the step it stopped at).
 export function failureReason(error,provider,{timedOut=false,stopped=false,limit=0}={}){
@@ -448,7 +448,7 @@ export async function writeDocument(origin,provider,request,context,run,call,sig
       await call('progress_deck_request',{request:request.id,run,stage:'chatting',detail:labels[provider]});
       return 'chat';
     }
-    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''}`}).catch(()=>{});
+    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?', '+request.execution.model:''}`}).catch(()=>{});
     await invoke(provider,request.execution,dir,[documentPrompt(request,format,out),skillsPrompt(placed)].filter(Boolean).join('\n\n'),signal,out,live,{environment});
     await uploadDocument(dir,request,format,out,run,call,signal,provider);
 }
@@ -510,7 +510,7 @@ const RECORD_TYPES=['대상 사용자','해결할 문제','해결법','기존과
 async function organizeRecord(provider,request,context,run,call,signal,live){
   const dir=await workDir(request.id,{run}),out='result.json';await mkdir(dir,{mode:0o700});live.dir=dir;
     await writeFile(join(dir,'request.json'),JSON.stringify({title:request.title,record:request.text,map:request.map,types:RECORD_TYPES,context},null,2));
-    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''} · 회의록 ${request.text.length.toLocaleString()}자 읽기`}).catch(()=>{});
+    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?', '+request.execution.model:''}, 회의록 ${request.text.length.toLocaleString()}자 읽기`}).catch(()=>{});
     await invoke(provider,request.execution,dir,`팀플 회의록 정리 요청입니다. 작업 폴더의 request.json을 읽으세요. record는 팀 회의 기록, map은 지금 아이디어 맵의 결정(id, kind, text)입니다.
 기록에서 팀이 정했거나 분명히 말한 결정만 찾으세요. 새로 결정하거나 덧붙이지 마세요. 맵에 이미 같은 내용이 있으면 빼세요.
 결정마다 붙을 위 결정(parent)을 정하세요: 같은 기록에서 찾은 결정의 id, 또는 map의 id(예: 해결법 아래 기능, 기능 아래 처리 방식, 해결할 문제 아래 해결법). 붙을 곳이 없으면 parent를 비우세요.
@@ -536,7 +536,7 @@ async function fixIssue(provider,request,context,run,call,signal,repo,live){
     if(declaration?.submitted){await call('submit_fix',{request:request.id,run,work_id:declaration.work_id});return;}
     const resultFile=`.tmgo-result-${request.id}.json`;
     const base=await git(dir,['rev-parse','HEAD']);
-    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]} · ${basename(repo)} · 새 브랜치 ${branch}`}).catch(()=>{});
+    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}, ${basename(repo)}, 새 브랜치 ${branch}`}).catch(()=>{});
     const report=await invoke(provider,request.execution,dir,`팀플에서 맡긴 ${request.issue?.implement?'구현':'고치기'} 요청입니다. 이 폴더는 팀 저장소의 새 브랜치(${branch}) 작업 폴더입니다.
 ${request.issue?.implement?'팀이 정한 결정대로 구현할 것':'고칠 것'}(${request.issue?.kind||'이슈'}): ${request.issue?.text||request.title}
 ${request.issue?.work?`이 이슈가 나온 작업: ${request.issue.work}
@@ -556,7 +556,7 @@ ${context}`,signal,null,live);
       finally{await rm(join(dir,resultFile),{force:true});}
       if(typeof answer.summary!=='string'||!answer.summary.trim()||!Array.isArray(answer.outcomes))throw Error('AI가 남긴 작업 요약과 결정별 결과를 확인해 주세요.');
     }
-    await call('progress_deck_request',{request:request.id,run,stage:'uploading',detail:`${basename(repo)} · ${branch}에 커밋`}).catch(()=>{});
+    await call('progress_deck_request',{request:request.id,run,stage:'uploading',detail:`${basename(repo)}, ${branch}에 커밋`}).catch(()=>{});
     await git(dir,['add','-A']);
     if(await git(dir,['status','--porcelain']))await git(dir,['commit','-m',`tmgo: ${request.title}`.slice(0,72),'-m',`팀플 고치기 요청 ${request.id}`]);
     const commits=(await git(dir,['log','--format=%h %s',`${base}..HEAD`])).split('\n').filter(Boolean).slice(0,20);
@@ -577,7 +577,7 @@ async function agentTask(provider,request,run,call,signal,live,tmgo){
     // Antigravity reads the workspace's own MCP settings; the token lives there only for this run.
     if(provider==='antigravity'){await mkdir(join(dir,'.agents'));await writeFile(join(dir,'.agents','mcp_config.json'),JSON.stringify({mcpServers:{tmgo:{serverUrl:tmgo.url,headers}}}),{mode:0o600});}
     const placed=await placeSkills(dir,request.skills,{signal});
-    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?' · '+request.execution.model:''}`}).catch(()=>{});
+    await call('progress_deck_request',{request:request.id,run,stage:'writing',detail:`${labels[provider]}${request.execution?.model?', '+request.execution.model:''}`}).catch(()=>{});
     const said=await invoke(provider,request.execution,dir,[request.prompt,skillsPrompt(placed)].filter(Boolean).join('\n\n'),signal,null,live,{tmgo:{...tmgo,project:request.project,config,dir:conf},web:request.kind==='research'});
     const r=JSON.parse(await call('finish_deck_request',{request:request.id,run}));
     if(!r.done)throw Object.assign(Error('AI가 결과를 올리지 않고 끝났어요.'),{reported:true});
@@ -903,7 +903,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   // The listener ends with the loop: a runner whose loop stopped must not look on (2026-11-26: a dropped network ended the loop at
   // 15:40, the listener kept the process alive, and it took no job and no update until someone looked).
   const opened=new Set(),quit=new AbortController(),listenFor=signal?AbortSignal.any([signal,quit.signal]):quit.signal;
-  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else wake?.();},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
+  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(provider==='claude'&&value?.open)openChatApp(value,{seen:opened}).then(done=>done&&console.log('보고서 대화를 Claude 앱에 열었어요. 보내기를 누르면 시작해요.')).catch(()=>{});else{if(value?.update)nextCheck=0;wake?.();}},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
   let failed='';
   try{do{
     try{

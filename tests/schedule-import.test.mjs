@@ -45,12 +45,12 @@ test('a PDF without text says it cannot be read',async()=>{
 test('a table row is named by the date’s own cell or the next one, not the whole row; list markers are dropped',()=>{
   const got=scheduleCandidates([['3\t10/20\t중간 발표\t공학관 301','10/27 (화)\t중간 점검\t온라인','1. 11/3 (월) 제안서 제출','① 12/1 최종 발표','- 12/8 회고']],{today}).map(c=>c.title);
   assert.deepEqual(got,['중간 발표','중간 점검','제안서 제출','최종 발표','회고']);
-  assert.equal(scheduleCandidates([['3\t10/20\t중간 발표']],{today})[0].line,'3 · 10/20 · 중간 발표','the source line shows its cells readably');
+  assert.equal(scheduleCandidates([['3\t10/20\t중간 발표']],{today})[0].line,'3 - 10/20 - 중간 발표','the source line shows its cells readably');
 });
 test('short or label-style names take the bullet they sit under, particles stay with the date, and 3주차 이후 is not week 3',()=>{
   const page=['평가 방법','• TOPCIT 추가점수','○ 모집 : 08월31일~9월 10일','○ 시험 날짜 : 10월 10일','주요 일정','• 6주차 (10월16일) : 제안서 발표','• 팀 선정','○ 자기소개서 기반으로 드래프트 방식','▪ 9월 8일까지 자기소개서 제출','○ 9월 11일 수업시간','○ 3주차 이후 각 조별로 지도교수 선정'];
   const got=scheduleCandidates([page],{today}).map(c=>[c.date,c.title,c.week||0]);
-  assert.deepEqual(got,[['2026-08-31','TOPCIT 추가점수 · 모집 (~9/10)',0],['2026-10-10','TOPCIT 추가점수 · 시험 날짜',0],['2026-10-16','제안서 발표',0],['2026-09-08','자기소개서 제출',0],['2026-09-11','팀 선정 · 수업시간',0]]);
+  assert.deepEqual(got,[['2026-08-31','TOPCIT 추가점수 - 모집 (~9/10)',0],['2026-10-10','TOPCIT 추가점수 - 시험 날짜',0],['2026-10-16','제안서 발표',0],['2026-09-08','자기소개서 제출',0],['2026-09-11','팀 선정 - 수업시간',0]]);
 });
 
 test('an import rejected by the goal limit keeps the selection open for correction',async()=>{
