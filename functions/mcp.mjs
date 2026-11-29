@@ -8,6 +8,7 @@ import {documentRun,startWork,submitWork,declaredItems,workItems,researchRequest
 import {reviewGuideMarkdown} from './review-guide.mjs';
 import {submitDeck,deckExt,BUNDLE_FILES} from './decks.mjs';
 import {DOCUMENT_KIT} from './document-styles.mjs';
+import {sanitizeModels} from './document-models.mjs';
 import {submitRecord,submitFix,mapForAi,RUNNER_KINDS,AGENT_KINDS,agentPrompt,agentResult,finishAgent,recipientOf} from './ai-jobs.mjs';
 import {fileKey,fileLink,briefFilePath} from './deck-brief.mjs';
 const MAX_LINK_FILE=20*1024*1024;
@@ -138,6 +139,7 @@ export async function mcpCall(msg,ctx){
       if(token.runner&&token.follow&&!ctx.pinned){
         // 맡긴 일 알림 (live.mjs SIGNAL_ACTIONS): a sign-in that can read only this person's runnerSignals entry.
         if(p.name==='runner_signal'){const t=deps.signalToken&&await deps.signalToken(token.uid);return text(JSON.stringify(t?{token:t,path:`runnerSignals/${token.uid}`}:null));}
+        if(p.name==='runner_models'){const models=sanitizeModels(a.models);if(models.length)await db.doc(`tmgo_private/${token.uid}`).set({mcpTokens:{[token.grant]:{models}}},{merge:true});return text(JSON.stringify({count:models.length}));}
         if(p.name==='runner_project'){const active=token.projectId&&(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();
           return text(JSON.stringify(active&&!active.deletedAt&&active.memberIds?.includes(token.uid)?{id:token.projectId,name:String(active.name||'')}:null));}
         if(p.name==='list_deck_requests'){const found=await runnerProject(db,token,a,ctx.own);if(!found)return text('[]');token={...token,projectId:found};}
