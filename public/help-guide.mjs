@@ -1,0 +1,48 @@
+import {closeCoach} from './coach-marks.mjs';
+const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const HELP_GUIDE={
+ start:{label:'처음 시작하기',title:'팀이 정한 내용을 다음 작업까지 이어가요.',intro:'회의에서 무엇을 정했는지와 그 이유를 모아 두면, 팀원과 각자의 AI가 같은 기준을 읽고 작업할 수 있어요.',steps:[
+  ['프로젝트에 참여해요','프로젝트를 만들거나 팀원에게 받은 초대 코드로 들어오세요. 같은 프로젝트 안에서 회의 문서와 결정을 함께 봐요.'],
+  ['회의 내용을 모아요','논의에서 함께 논의하기를 눌러 회의 문서를 열어요. 평소처럼 회의하고 내용을 적거나, 이미 작성한 회의록을 파일이나 노션에서 가져오세요.'],
+  ['정리한 내용을 확인해요','회의 내용 정리에서 정리 방식을 고르고 다음 단계를 누르면 결정 후보가 나와요. 문구와 근거를 확인하고 채택, 제외, 검토 필요를 고르세요. 정리만으로 현재 결정이 바뀌지는 않아요.'],
+  ['기존 결정에 연결하고 반영해요','관련 있는 결정 아래로 항목을 옮겨 연결을 확인하세요. 맵에 넣고 마치기를 누르면 아이디어 화면에서 팀이 사용할 맥락으로 볼 수 있어요.'],
+  ['각자의 AI와 이어서 작업해요','AI 작업에서 내 AI를 연결하면 팀의 결정과 근거를 읽으며 작업할 수 있어요. 보고서와 PPT도 개요를 정해 요청하고 결과물에서 받아요. AI 연결은 회의 정리를 시작한 뒤에도 할 수 있어요.']
+ ]},
+ meeting:{label:'회의록 정리',title:'회의 내용에서 다음 작업의 기준을 남겨요.',intro:'회의 문서는 나눈 이야기를 모으는 곳이에요. 정리 결과를 검토하고 반영하는 순서로 진행해요.',steps:[
+  ['문서마다 나눠 가져와요','PDF, DOCX, 텍스트 파일과 노션 문서를 각각의 탭으로 가져올 수 있어요. 가져온 본문은 그 자리에서 수정하고 표도 편집할 수 있어요. 원본 파일은 내려받을 수 있어요.'],
+  ['정리 방식과 결과를 확인해요','서비스에서 정리 또는 내 AI로 정리를 고르세요. 결과에서 추출한 문구와 인용한 원문을 확인하고, 잘못 읽었으면 고치세요.'],
+  ['연결을 확인한 뒤 마쳐요','추출한 항목은 트리에서 관련 결정 아래로 끌어 놓을 수 있어요. 휴대폰에서는 항목과 연결할 대상을 차례로 고르세요. 마지막 반영 전까지는 현재 맥락이 바뀌지 않아요.']
+ ],note:'파일은 10MB, 회의 문서 전체는 합계 20,000자까지예요. 스캔한 PDF는 글자를 선택할 수 있는 PDF로 변환해 가져와 주세요.'},
+ decisions:{label:'결정과 근거',title:'무엇을 정했고 왜 정했는지 함께 읽어요.',intro:'공동 맥락은 팀과 각자가 확인한 결정, 그 이유와 관련 자료를 모아 둔 내용이에요. 아이디어 화면은 이 내용을 읽고 고치는 곳이에요.',steps:[
+  ['프로젝트와 구현은 무엇이 다른가요?','프로젝트에서는 해결할 문제, 해결법, 기대효과와 범위 등을 종류별로 봐요. 구현에서는 해결법 아래에 기능, 기술과 규칙 등을 연결한 트리로 봐요.'],
+  ['채택, 제외, 검토 필요는 무엇인가요?','채택은 현재 사용할 결정이에요. 제외는 현재 기준에서 빼는 것이며 기록은 남아요. 검토 필요는 다시 확인할 내용이에요. 결정 옆의 관련 자료와 기록을 열면 근거와 바뀐 이유를 읽을 수 있어요.'],
+  ['이름이 붙은 동그라미는 무엇인가요?','한 사람이 확인해 올린 결정에는 그 사람의 이름과 다른 테두리가 표시돼요. 이미 공동 맥락에 반영된 내용이며 팀원 모두가 동의했다는 뜻은 아니에요. 팀은 논의에서 다시 확인하거나 고칠 수 있어요.']
+ ]},
+ ai:{label:'내 AI 연결',title:'팀의 맥락을 내가 쓰는 AI와 함께 써요.',intro:'Claude Code, Codex, Antigravity 중 내가 쓰는 도구를 연결해요. 개인 설정과 프로젝트의 AI 작업에서 같은 연결을 관리할 수 있어요.',steps:[
+  ['한 번 연결하고 접근을 정해요','AI 연결에서 도구를 골라 안내대로 연결하세요. 연결 프로그램이 켜져 있어야 서비스에서 보낸 요청을 받아요. 프로젝트별 접근은 설정에서 켜거나 끌 수 있어요.'],
+  ['팀이 고른 환경을 적용해요','팀 AI 설정에서 사용할 스킬과 도구를 고르고, 적용하기로 내 환경에 반영해요. 적용이 필요한 항목이나 연결 상태는 AI 작업 화면에서 확인하세요.'],
+  ['기준과 다르면 사용자에게 물어요','AI는 작업에 관련된 결정과 자료를 읽어요. 기존 결정과 다르거나 새 선택이 필요하면 원래 AI 대화에서 사용자에게 확인하고, 확인한 결정을 맥락에 올려요. 서비스 안에서 다시 대화할 필요는 없어요.']
+ ]},
+ documents:{label:'보고서와 PPT',title:'개요와 근거를 정하고 파일로 받아요.',intro:'보고서 / PPT에서 중간 발표나 최종 발표처럼 목적이 다른 개요를 따로 만들 수 있어요.',steps:[
+  ['개요와 청중을 정해요','전달할 순서와 내용을 쓰고 관련 결정을 담으세요. 받을 형식과 청중을 고르면 AI가 그 조건에 맞춰 문서를 만들어요.'],
+  ['양식을 고르고 내 AI에 요청해요','양식을 넣지 않으면 기본 양식을 적용해요. 학교나 팀이 정한 파일이 있으면 그 양식을 우선해요. 요청을 받을 AI와 모델도 선택할 수 있어요.'],
+  ['보고서는 내 AI와 대화하며 만들어요','요청 카드에서 AI 대화를 열거나 표시된 명령을 터미널에 붙여 넣으세요. 함께 고친 뒤 AI에게 올려 달라고 말하면 결과물에 저장돼요.'],
+  ['결과물을 확인하고 이어서 고쳐요','결과물에서 파일을 미리 보거나 내려받으세요. 이어서 작업할 수 있는 파일은 이전 요청과 작업 맥락을 함께 가져와 수정하고 다음 버전으로 남겨요. 참고 문서와 회의록은 자료실, 결정의 변경은 기록에서 찾아요.']
+ ]}
+};
+export const helpTopicForTab=tab=>({sessions:'meeting',ideas:'decisions',ai:'ai',outline:'documents',results:'documents',materials:'decisions',versions:'decisions'}[tab]||'start');
+export function helpGuideContent(topic,{t=x=>x}={}){
+ const page=HELP_GUIDE[topic]||HELP_GUIDE.start;
+ return `<h3>${escape(t(page.title))}</h3><p class="help-intro">${escape(t(page.intro))}</p><ol class="help-steps">${page.steps.map(([title,body],i)=>`<li><span class="help-step-number" aria-hidden="true">${i+1}</span><div><h4>${escape(t(title))}</h4><p>${escape(t(body))}</p></div></li>`).join('')}</ol>${page.note?`<p class="help-note">${escape(t(page.note))}</p>`:''}`;
+}
+let active=null;
+export function openHelpGuide({topic='start',t=x=>x,doc=globalThis.document,returnFocus}={}){
+ closeCoach();if(active){active.close();active.remove();active=null;}
+ const before=returnFocus||doc.activeElement,dialog=doc.createElement('dialog');active=dialog;
+ dialog.className='help-dialog';dialog.setAttribute('aria-labelledby','help-guide-title');
+ dialog.innerHTML=`<header><h2 id="help-guide-title">${escape(t('사용 안내'))}</h2><button type="button" class="icon-button help-close" aria-label="${escape(t('닫기'))}" data-help-close>×</button></header><div class="help-layout"><nav aria-label="${escape(t('안내 주제'))}">${Object.entries(HELP_GUIDE).map(([id,page])=>`<button type="button" data-help-topic="${id}">${escape(t(page.label))}</button>`).join('')}</nav><article class="help-content"></article></div>`;
+ const choose=id=>{const key=Object.hasOwn(HELP_GUIDE,id)?id:'start';for(const button of dialog.querySelectorAll('[data-help-topic]'))button.setAttribute('aria-current',button.dataset.helpTopic===key?'page':'false');const content=dialog.querySelector('.help-content');content.innerHTML=helpGuideContent(key,{t});content.scrollTop=0;};
+ dialog.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-help-close'))dialog.close();else if(b.dataset.helpTopic)choose(b.dataset.helpTopic);});
+ dialog.addEventListener('close',()=>{if(active===dialog)active=null;dialog.remove();const focus=before?.isConnected?before:doc.querySelector('[data-workspace-action="help"]');focus?.focus?.({preventScroll:true});},{once:true});
+ doc.body.append(dialog);choose(topic);dialog.showModal();dialog.querySelector('[aria-current="page"]')?.focus();return dialog;
+}

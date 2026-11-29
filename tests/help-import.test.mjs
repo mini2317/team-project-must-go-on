@@ -1,0 +1,65 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {readMeetingImport} from '../functions/templates.mjs';
+import {changeDocument,meetingDocuments} from '../functions/meeting-documents.mjs';
+import {readMeetingFile,MEETING_FILE_ACCEPT} from '../public/meeting-import.mjs';
+import {HELP_GUIDE,helpGuideContent,helpTopicForTab} from '../public/help-guide.mjs';
+const require=createRequire(new URL('../functions/package.json',import.meta.url)),JSZip=require('jszip');
+const pid='a'.repeat(32),path=`projects/${pid}/files/member/회의록.pdf`;
+function fixture({markdown='회의에서 정한 내용',buffer=Buffer.from('%PDF-1.7\n%%EOF'),size=buffer.length}={}){
+ const project={memberIds:['member'],openingMeeting:{id:'meeting',phase:'active'}},cache=new Map();let downloads=0,parses=0;
+ const db={doc:()=>({get:async()=>({data:()=>project}),collection:()=>({doc:key=>({get:async()=>({data:()=>cache.get(key)}),set:async data=>cache.set(key,data)})})})};
+ const bucket={file:()=>({getMetadata:async()=>[{size:String(size)}],download:async()=>{downloads++;return [buffer];}})};
+ const input={projectId:pid,path,meetingId:'meeting',name:'회의록.pdf'};
+ return {project,cache,input,read:async(overrides={})=>readMeetingImport({db,bucket,uid:'member',input,parse:async()=>{parses++;return {markdown,fileType:'pdf',pages:2};},...overrides}),counts:()=>({downloads,parses})};
+}
+
+test('meeting import returns the full readable body, caches it and preserves the original file',async()=>{
+ const f=fixture({markdown:'본문'.repeat(4500)}),r=await f.read();assert.equal(r.markdown.length,9000,'not the 6,000-character template preview');
+ assert.equal(r.sourceFile.path,path);assert.equal(r.sourceFile.type,'application/pdf');assert.equal(r.pages,2);
+ assert.deepEqual(await f.read(),r);assert.deepEqual(f.counts(),{downloads:1,parses:1});
+ f.project.memberIds=[];await assert.rejects(f.read(),/멤버|팀원|권한/,'cached imports remain private');
+});
+test('membership, project path and active meeting are checked before a file is read',async()=>{
+ const a=fixture();a.project.memberIds=[];await assert.rejects(a.read());assert.equal(a.counts().downloads,0);
+ const b=fixture();b.input.path=path.replace(pid,'b'.repeat(32));await assert.rejects(b.read(),/프로젝트/);assert.equal(b.counts().downloads,0);
+ const c=fixture();c.input.meetingId='old';await assert.rejects(c.read(),/진행 중/);assert.equal(c.counts().downloads,0);
+ const d=fixture();await assert.rejects(d.read({parse:async()=>{d.project.memberIds=[];return {markdown:'private'};}}));assert.equal(d.cache.size,0,'revocation during parsing prevents storage and return');
+});
+test('failed parsing, oversized files, scans and long documents are never silently imported',async()=>{
+ const large=fixture({size:10*1024*1024+1});await assert.rejects(large.read(),/10MB/);assert.equal(large.counts().downloads,0);
+ await assert.rejects(fixture({buffer:Buffer.from('not a PDF')}).read(),/올바른 PDF/);
+ await assert.rejects(fixture({markdown:''}).read(),/스캔/);
+ const long=fixture({markdown:'x'.repeat(20001)});await assert.rejects(long.read(),/20,000/);assert.equal(long.cache.size,0);
+ await assert.rejects(fixture().read({parse:async()=>{throw Error('encrypted');}}),/암호/);
+});
+test('a DOCX has to be a real Word package before conversion',async()=>{
+ const zip=new JSZip();zip.file('word/document.xml','<document>회의 문서</document>');const buffer=await zip.generateAsync({type:'nodebuffer'});
+ const f=fixture({buffer});f.input.path=path.replace('.pdf','.docx');f.input.name='회의록.docx';const r=await f.read();assert.match(r.sourceFile.type,/wordprocessingml/);
+ const wrong=fixture();wrong.input.path=path.replace('.pdf','.docx');await assert.rejects(wrong.read(),/DOCX/);
+});
+test('browser imports binary documents through the server and keeps text imports readable',async()=>{
+ assert.match(MEETING_FILE_ACCEPT,/\.pdf/);assert.match(MEETING_FILE_ACCEPT,/\.docx/);
+ const file={name:'회의.docx',size:100,text:async()=>{throw Error('never decode binary as UTF-8');}};
+ const result=await readMeetingFile(file,{readDocument:async f=>{assert.equal(f,file);return {markdown:'## 정한 내용\r\n\r\n| 항목 | 값 |',sourceFile:{path:'kept'}};}});
+ assert.equal(result.title,'회의');assert.equal(result.sourceFile.path,'kept');assert.doesNotMatch(result.text,/\r/);
+ assert.equal((await readMeetingFile({name:'회의.md',size:12,text:async()=>'\uFEFF# 회의\r\n내용'})).text,'# 회의\n내용');
+ await assert.rejects(readMeetingFile({...file,name:'bad.exe'}),/회의록/);
+ await assert.rejects(readMeetingFile({...file,size:0}),/10MB/);
+ await assert.rejects(readMeetingFile({...file,name:'long.txt',text:async()=>'x'.repeat(20001)}),/20,000/);
+});
+test('source file references survive edits and removal snapshots, with project isolation',()=>{
+ const sourceFile={path,name:'원본.pdf',size:100},add={projectId:pid,op:'add',documentId:'pdf1',title:'회의',text:'정한 내용',source:'file',sourceFile};
+ const n=changeDocument({meetingId:'meeting',documents:[],revision:0},add),doc=meetingDocuments(n)[0];
+ const edited=changeDocument(n,{op:'edit',documentId:doc.id,documentRevision:1,base:doc.text,text:'수정한 내용'});
+ assert.equal(edited.documents[0].sourceFile.path,path);
+ const removed=changeDocument(edited,{op:'remove',documentId:doc.id,documentRevision:2});assert.equal(removed.removedDocuments[0].sourceFile.path,path);
+ assert.throws(()=>changeDocument(n,{...add,documentId:'other',sourceFile:{...sourceFile,path:path.replace(pid,'b'.repeat(32))}}),/프로젝트/);
+});
+test('help covers the whole path and escapes translated text',()=>{
+ assert.equal(HELP_GUIDE.start.steps.length,5);assert.equal(helpTopicForTab('ideas'),'decisions');assert.equal(helpTopicForTab('outline'),'documents');
+ for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.doesNotMatch(html,/undefined/);}
+ assert.equal(helpGuideContent('unknown'),helpGuideContent('start'));
+ assert.doesNotMatch(helpGuideContent('start',{t:()=>'<script>x</script>'}),/<script>/);
+});

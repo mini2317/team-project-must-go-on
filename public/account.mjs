@@ -1,5 +1,6 @@
 import {firebaseConfig,firebaseRuntime} from './firebase-config.mjs';
 import {t,language,watchLanguage} from './locale.mjs';
+import {openHelpGuide} from './help-guide.mjs';
 // The preview build sets this to 'Preview' (scripts/build.mjs FUNCTION_SUFFIX) so it calls the preview-only functions.
 const FUNCTION_SUFFIX='';
 
@@ -129,6 +130,7 @@ export async function mountAccount(root,config,loadSdk=loadFirebase,runtime={}) 
   watchLanguage(()=>{if(client?.auth)client.auth.languageCode=language()==='zh'?'zh-CN':language();render(lastMessage);});
   // The help submenu opens on hover/focus; a tap toggles it for touch screens.
   root.querySelector('[data-account-help-toggle]')?.addEventListener('click',event=>{const help=event.currentTarget.closest('[data-account-help]'),open=!help.classList.contains('is-open');help.classList.toggle('is-open',open);event.currentTarget.setAttribute('aria-expanded',String(open));});
+  root.querySelector('[data-account-guide]')?.addEventListener('click',()=>{root.querySelector('[data-account-menu]')?.removeAttribute('open');openHelpGuide({t,returnFocus:root.querySelector('[data-account-menu]>summary')});});
   root.addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=root.querySelector('[data-account-menu]');menu?.removeAttribute('open');menu?.querySelector('summary')?.focus();}});
   publish({emulators:!!runtime.emulators});
   if(!config){render('Firebase 설정 후 로그인할 수 있습니다.');publish({ready:true,configured:false,user:null});return;}

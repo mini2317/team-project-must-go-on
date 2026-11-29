@@ -120,8 +120,8 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
  // 결과 정리: once, when the meeting ends, for a document revision not read yet (the server checks it again).
  async function read(){
   if(reading||!host.isConnected)return;
-  reading=true;error='';stage='find';step='results';render();
-  try{await flushNotes();await receiveLatest();
+  reading=true;error='';render();
+  try{await flushNotes();await receiveLatest();stage='find';step='results';render();
    if(method==='mine'){const r=await requestAi({meetingId:m.id,...aiInput()});jobId=r.request;await receiveLatest();return;}
    if(context.notes.trim()&&m.extracted?.notesRevision!==context.notesRevision){
     const runId=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');

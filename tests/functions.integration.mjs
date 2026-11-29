@@ -1365,3 +1365,30 @@ test('meeting documents are member-only, merge separate edits, protect removal a
  await rejects(call(outsider,'discussions.ai',{projectId,meetingId:m.id}),'PERMISSION_DENIED');await rejects(call(owner,'discussions.ai',{projectId,meetingId:m.id}),'FAILED_PRECONDITION');
  const done=await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:n.revision});assert.equal(done.meeting.documents[0].text,'첫 번째 원문');assert.equal(done.meeting.removedDocuments[0].text,'두 번째 원문 수정');
 });
+
+test('PDF and DOCX meeting imports preserve full text and originals behind membership and meeting checks',async()=>{
+ const owner=await savedUser('binarynotes'),outsider=await savedUser('binaryoutsider');
+ const projectId=(await call(owner,'projects.create',{name:'회의록 파일 가져오기',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+ const m=(await call(owner,'discussions.start',{projectId,expectedRevision:0,mapRevision:0,question:'파일로 회의록 가져오기',method:'explore'})).meeting;
+ const require=createRequire(new URL('../functions/package.json',import.meta.url)),admin=require('firebase-admin/app'),{getStorage}=require('firebase-admin/storage');
+ const app=admin.initializeApp({projectId:project,storageBucket:project+'.appspot.com'},'meeting-file-'+randomUUID());
+ const {readFile}=await import('node:fs/promises');
+ const read=async(who,input)=>{const res=await fetch(callable.replace(/workspace$/,'templates'),{method:'POST',headers:{'content-type':'application/json',...(who?{authorization:`Bearer ${who.token}`}:{})},body:JSON.stringify({data:{action:'templates.meeting',input,expectedUid:who?.uid}})});return res.json();};
+ try{
+  for(const ext of ['pdf','docx']){
+   const path=`projects/${projectId}/files/${owner.uid}/meeting.${ext}`;
+   await getStorage(app).bucket().file(path).save(await readFile(new URL(`./fixtures/meeting-import.${ext}`,import.meta.url)));
+   const input={projectId,meetingId:m.id,path,name:`회의록.${ext}`};
+   assert.equal((await read(null,input)).error.status,'UNAUTHENTICATED');assert.equal((await read(outsider,input)).error.status,'PERMISSION_DENIED');
+   const response=await read(owner,input);assert.equal(response.error,undefined,JSON.stringify(response));const parsed=response.result;
+   assert.match(parsed.markdown,/일정표는 주간 보기로 표시한다/);if(ext==='docx')assert.match(parsed.markdown,/\| 항목 \| 결정 \|/);
+   assert.equal(parsed.sourceFile.path,path);
+   await call(owner,'meetings.document',{projectId,meetingId:m.id,op:'add',documentId:ext,title:`회의록 ${ext}`,text:parsed.markdown,source:'file',sourceFile:parsed.sourceFile});
+   assert.deepEqual((await read(owner,input)).result,parsed,'repeated imports use the checked result');
+  }
+  const notes=(await call(owner,'projects.get',{projectId})).opening.meetingNotes;
+  const done=(await call(owner,'discussions.finish',{projectId,meetingId:m.id,expectedRevision:m.revision,mapRevision:0,notesRevision:notes.revision})).meeting;
+  assert.equal(done.documents.filter(d=>d.sourceFile).length,2);assert.match(done.document,/주간 보기/);
+  const stale=await read(owner,{projectId,meetingId:m.id,path:`projects/${projectId}/files/${owner.uid}/meeting.pdf`});assert.equal(stale.error.status,'FAILED_PRECONDITION');
+ }finally{await admin.deleteApp(app);}
+});
