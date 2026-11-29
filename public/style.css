@@ -3937,10 +3937,18 @@ label.deck-file-picker{position:relative}
 .project-home .judgment-toggle button:disabled{color:#b6bdc9;cursor:not-allowed;background:#fff}
 
 /* Related decisions show their kind; evidence stays readable even when its decision is excluded. */
-.idea-meta>.idea-related{display:grid;flex-basis:100%;align-items:start;gap:6px;margin:2px 0 0}
-.idea-related-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#768297}
+.idea-meta>.idea-related{display:block;flex-basis:100%;margin:4px 0 0}
+.idea-related>summary{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 4px;border-radius:6px;list-style:none;cursor:pointer;font-size:12px;font-weight:600;color:#66738a}
+.idea-related>summary::-webkit-details-marker{display:none}
+.idea-related>summary:hover{background:#f1f4f9;color:#26344d}
 .idea-related-label>.icon{width:14px;height:14px}
-.idea-related-links{display:grid;gap:5px;margin:0;padding:0;list-style:none}
+.idea-related-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#eaeff6;color:#526078;font-size:11px;font-weight:650;font-variant-numeric:tabular-nums}
+.idea-fold-caret{display:inline-flex;align-items:center;justify-content:center;color:#8592a6;transition:transform .14s ease;transform:rotate(-90deg)}
+.idea-fold-caret .icon{width:13px;height:13px}
+details[open]>summary>.idea-fold-caret{transform:rotate(0deg)}
+.idea-evidence>summary{display:inline-flex;align-items:center;gap:8px;padding:3px 8px 3px 4px;border-radius:6px;list-style:none;cursor:pointer}
+.idea-evidence>summary:hover{background:#f1f4f9}
+.idea-related-links{display:grid;gap:5px;margin:8px 0 0;padding:0 0 0 4px;list-style:none}
 .idea-related-links>li{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .idea-related-kind{display:inline-flex;align-items:center;gap:5px;flex:none;min-width:90px;color:#657189;font-size:12px;line-height:24px}
 .idea-related-kind .idea-kind{width:20px;height:20px;border-radius:5px}

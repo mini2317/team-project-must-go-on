@@ -906,7 +906,8 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const held=db.data.get(`tmgo_projects/${PID}`).deckRequests[request],view=jobView(held);
  assert.ok(held.run.until>=Date.now()+CHAT_HOLD-5000,'it does not lapse back to the queue');assert.equal(view.chat,run);assert.equal(view.running,true);
  assert.equal(chatCommand(view),`cd ~/.tmgo-work/${request}-${run} && claude "chat.md를 읽고 시작해 줘"`);
- assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-3.5-pro',effort:'high'}}),`cd ~/.tmgo-work/${request}-${run} && agy --model gemini-3.5-pro --effort high -i "chat.md를 읽고 시작해 줘"`,'agy takes the message after its options');
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',model:'gemini-4-neon-high',effort:'max'}}),`cd ~/.tmgo-work/${request}-${run} && agy --model gemini-4-neon-high -i "chat.md를 읽고 시작해 줘"`,'agy omits conflicting --effort when --model is passed');
+ assert.equal(chatCommand({...view,chatWith:{provider:'antigravity',effort:'high'}}),`cd ~/.tmgo-work/${request}-${run} && agy --effort high -i "chat.md를 읽고 시작해 줘"`,'agy keeps --effort when no model is passed');
  // A request saved before the AI's name was kept (runner: true) still gets the command: the run names the AI that took it (QA 2026-11-26).
  const legacy='e'.repeat(24);p.deckRequests[legacy]={id:legacy,uid:'member',kind:'report',runner:true,recipient:'g',title:'예전 요청',execution:{model:'gpt-6.2-sol',effort:'xhigh'},run:{id:run,until:Date.now()+60000,stage:'reading'}};
  const t2={...token,runner:'codex'};p.mcpTokens.g.runner='codex';
@@ -1008,7 +1009,7 @@ test('a dropped network ends one round, not the runner: it looks again and keeps
 
 test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
  const {SIGNAL_ACTIONS,signalUid,liveMirror}=await import('../functions/live.mjs');
- for(const a of ['discussions.ai','decks.request','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
+ for(const a of ['discussions.ai','decks.request','decks.continue','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
  assert.equal(signalUid('abc'),'runner-abc');
  const writes=[];const live=liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,typeof v])})}));await live.signal('abc');
  assert.deepEqual(writes,[['runnerSignals/abc','number']]);
@@ -1425,7 +1426,7 @@ test('results of one line are one card: the newest version on top, the older one
 
 
 test('runners discover live local CLI models, report them via runner_models, and the picker and validator honor them',async()=>{
-  const {parseAgyModels,parseCodexModels,resolveAgyModel,discoverModels}=await import('../public/tmgo-document-runner.mjs');
+  const {parseAgyModels,parseCodexModels,resolveAgyModel,discoverModels,documentCommand}=await import('../public/tmgo-document-runner.mjs');
   const {executionInput}=await import('../functions/ai-jobs.mjs');
   const {mineConnections}=await import('../functions/mcp-work.mjs');
   const {setReceivers,delegateOptions,chosenInput}=await import('../public/delegate-control.mjs');
@@ -1433,11 +1434,16 @@ test('runners discover live local CLI models, report them via runner_models, and
   const parsed=parseAgyModels(agyOut);
   assert.deepEqual(parsed.models,[{id:'gemini-4-neon-high',label:'Gemini 4 Neon'},{id:'gemini-pro-orchestrator-neon',label:'Orchestrator (Neon)'},{id:'claude-opus-5-5-high',label:'Claude Opus 5.5'}]);
   assert.equal(resolveAgyModel('gemini-4-neon-high','xhigh',new Set(parsed.raw)),'gemini-4-neon-xhigh');
+  assert.equal(resolveAgyModel('gemini-4-neon-high','max',new Set(parsed.raw)),'gemini-4-neon-xhigh');
   assert.equal(resolveAgyModel('gemini-pro-orchestrator-neon','high',new Set(parsed.raw)),'gemini-pro-orchestrator-neon');
-  const codexParsed=parseCodexModels({models:[{slug:'gpt-6.2-sol',display_name:'GPT-6.2-Sol',visibility:'list',supported_in_api:true},{slug:'gpt-reserve',display_name:'GPT-Reserve',visibility:'hide',supported_in_api:true},{slug:'gpt-6.1-terra',display_name:'GPT-6.1 Terra',visibility:'list'}]});
-  assert.deepEqual(codexParsed,[{id:'gpt-6.2-sol',label:'GPT-6.2-Sol'},{id:'gpt-6.1-terra',label:'GPT-6.1 Terra'}]);
   const liveAgy=await discoverModels('antigravity',{exec:async()=>agyOut});
   assert.deepEqual(liveAgy,parsed.models);
+  const [,agyArgs]=documentCommand('antigravity',{model:'gemini-4-neon-high',effort:'max'},'/tmp/w',{prompt:'hi'});
+  assert.ok(agyArgs.includes('gemini-4-neon-xhigh')&&!agyArgs.includes('--effort'),'agy resolves nearest effort into model id and omits conflicting --effort');
+  const [,orchArgs]=documentCommand('antigravity',{model:'gemini-pro-orchestrator-neon',effort:'high'},'/tmp/w',{prompt:'hi'});
+  assert.ok(orchArgs.includes('gemini-pro-orchestrator-neon')&&!orchArgs.includes('--effort'),'agy omits unsupported --effort on orchestrator models');
+  const codexParsed=parseCodexModels({models:[{slug:'gpt-6.2-sol',display_name:'GPT-6.2-Sol',visibility:'list',supported_in_api:true},{slug:'gpt-reserve',display_name:'GPT-Reserve',visibility:'hide',supported_in_api:true},{slug:'gpt-6.1-terra',display_name:'GPT-6.1 Terra',visibility:'list'}]});
+  assert.deepEqual(codexParsed,[{id:'gpt-6.2-sol',label:'GPT-6.2-Sol'},{id:'gpt-6.1-terra',label:'GPT-6.1 Terra'}]);
 
   const tok='tmgo_'+'d'.repeat(48),grant='grant-agy',db=fakeDb({[`tmgo_projects/${PID}`]:project(),[`tmgo_private/owner`]:{activeProject:PID,mcpTokens:{[grant]:{label:'Antigravity',write:true,createdAt:1,oauth:true,follow:true,runner:'antigravity'}}},[`tmgo_mcp_tokens/${hash(tok)}`]:{uid:'owner',grant,follow:true,write:true,runner:'antigravity'}});
   let out;const res={set(){return res;},status(){return res;},json(b){out=b;return res;},send(){return res;}};
