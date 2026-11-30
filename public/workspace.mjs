@@ -690,9 +690,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const connRows=groups.map(([tool,list])=>{
       const ids=list.map(x=>x.id),runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0];
       const folder=tool==='claude'?'.claude/skills':['codex','antigravity'].includes(tool)?'.agents/skills':'.claude/skills, .agents/skills';
-      const stateText=runner?(runner.lastUsedAt&&Date.now()-runner.lastUsedAt<300000?t('내 AI 연결 켜짐'):t('내 AI 연결 꺼짐')):t('채팅 연결');
+      const isOnline=!!runner&&!!runner.lastUsedAt&&Date.now()-runner.lastUsedAt<300000;
+      const stateText=runner?(isOnline?t('내 AI 연결 켜짐'):t('내 AI 연결 꺼짐')):t('채팅 연결');
       const checked=!hasMatch||ids.some(id=>appliedConns.has(id));
-      return `<li><label class="setup-apply-conn"><input type="checkbox" name="connection" value="${esc(ids.join(','))}" data-tool="${esc(tool)}"${checked?' checked':''}><span class="int-tile is-${esc(tool)}" aria-hidden="true">${clientIcon(tool)}</span><span class="setup-apply-conn-copy"><strong>${esc(t(aiClients[tool]||list[0]?.label||tool))}</strong><small><code>${esc(folder)}</code><span>${esc(stateText)}</span></small></span></label></li>`;
+      return `<li><label class="setup-apply-conn"><input type="checkbox" name="connection" value="${esc(ids.join(','))}" data-tool="${esc(tool)}"${checked?' checked':''}><span class="int-tile is-${esc(tool)}" aria-hidden="true">${clientIcon(tool)}</span><span class="setup-apply-conn-copy"><strong>${esc(t(aiClients[tool]||list[0]?.label||tool))}</strong><code>${esc(folder)}</code></span><span class="setup-apply-conn-state${isOnline?' is-on':''}">${esc(stateText)}</span></label></li>`;
     }).join('');
     const isFirst=!update.changes;
     const addedSet=new Set(isFirst?selectedIds:(update.changes.added||[]));
