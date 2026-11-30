@@ -121,11 +121,34 @@ test('a reply in flight is discarded if the folder changes before it arrives',as
 test('browser status reads require the approved nonce and exact service origin; remote mutation remains blocked',async t=>{
  const {dir,repo}=await fixture(t),nonce='e'.repeat(32);const binding=await setProjectFolder({dir,origin,project:A,path:repo});
  const page=await folderManager({dir,origin,project:A,browserNonce:nonce,openPage:null,log:()=>{}});t.after(page.close);
+ const html=await (await fetch(page.url)).text();
+ assert.doesNotMatch(html,/id="disconnect"|id="remove"/,'disconnect and context removal live in the web service dialog, not the local picker page');
  const url=page.url+'status';assert.equal((await fetch(url)).status,403);assert.equal((await fetch(url,{headers:{origin:'https://evil.test'}})).status,403);
  const r=await fetch(url,{headers:{origin}});assert.equal(r.headers.get('access-control-allow-origin'),origin);assert.equal((await r.json()).folder,binding.repo);
  assert.equal((await fetch(page.url,{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,403);
  const stop=new AbortController(),events=await fetch(page.url+'events',{headers:{origin},signal:stop.signal});const reader=events.body.getReader(),decode=new TextDecoder();let text=decode.decode((await reader.read()).value);assert.match(text,/"connected":true/);
  await setProjectFolder({dir,origin,project:A,path:null,revision:binding.revision});while(!text.includes('"connected":false'))text+=decode.decode((await reader.read()).value);assert.match(text,/"connected":false/);stop.abort();await reader.cancel().catch(()=>{});
+});
+
+test('browser loopback disconnect requires origin and CSRF, rejects paths, and deletes context copy only when asked',async t=>{
+ const {dir,repo}=await fixture(t),nonce='f'.repeat(32),copy=join(repo,'.tmgo','context');
+ const binding=await setProjectFolder({dir,origin,project:A,path:repo});
+ await mkdir(copy,{recursive:true});await writeFile(join(copy,'manifest.json'),JSON.stringify({project:A}));
+ await writeFile(join(repo,'code.mjs'),'keep');await mkdir(join(repo,'.tmgo','work'));await writeFile(join(repo,'.tmgo','work','result.pdf'),'keep');
+ const page=await folderManager({dir,origin,project:A,browserNonce:nonce,openPage:null,log:()=>{}});t.after(page.close);
+ const status=await (await fetch(page.url+'status',{headers:{origin}})).json();
+ assert.equal(status.revision,binding.revision);assert.ok(status.csrf);
+ const pre=await fetch(page.url+'disconnect',{method:'OPTIONS',headers:{origin,'access-control-request-method':'POST','access-control-request-private-network':'true'}});
+ assert.equal(pre.status,204);assert.equal(pre.headers.get('access-control-allow-origin'),origin);assert.equal(pre.headers.get('access-control-allow-private-network'),'true');
+ assert.equal((await fetch(page.url+'disconnect',{method:'OPTIONS',headers:{origin:'https://evil.test'}})).status,403);
+ assert.equal((await fetch(page.url+'disconnect',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'})).status,403,'missing CSRF is rejected');
+ assert.equal((await fetch(page.url+'disconnect',{method:'POST',headers:{origin:'https://evil.test','content-type':'application/json','x-tmgo-csrf':status.csrf},body:'{}'})).status,403,'wrong origin is rejected');
+ assert.equal((await fetch(page.url+'disconnect',{method:'POST',headers:{origin,'content-type':'application/json','x-tmgo-csrf':status.csrf},body:JSON.stringify({removeCopy:true,path:'/outside'})})).status,400,'paths are rejected on loopback disconnect');
+ const ok=await fetch(page.url+'disconnect',{method:'POST',headers:{origin,'content-type':'application/json','x-tmgo-csrf':status.csrf},body:JSON.stringify({removeCopy:true,revision:status.revision})});
+ assert.equal(ok.status,200);
+ assert.equal(await readProjectFolder({dir,origin}),null);
+ await assert.rejects(stat(copy),{code:'ENOENT'});
+ assert.equal(await readFile(join(repo,'code.mjs'),'utf8'),'keep');assert.equal(await readFile(join(repo,'.tmgo','work','result.pdf'),'utf8'),'keep');
 });
 
 

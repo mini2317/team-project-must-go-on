@@ -3559,5 +3559,13 @@
   "다른 프로젝트의 폴더가 연결되어 있어요.": "A folder for another project is connected.",
   "로컬 연결을 허용한 뒤 다시 확인하세요. 관리 창에서도 확인할 수 있어요.": "Allow the local connection and try again. You can also check in the management window.",
   "폴더 경로는 이 컴퓨터에서만 표시돼요.": "The folder path is shown only on this computer.",
-  "{ai} 연결이 요청을 받지 못했어요. 이 컴퓨터에서 내 AI 연결이 꺼져 있거나 네트워크가 끊겨 있을 수 있어요.": "{ai} did not pick up the request. Your AI connection on this computer may be off or offline."
+  "{ai} 연결이 요청을 받지 못했어요. 이 컴퓨터에서 내 AI 연결이 꺼져 있거나 네트워크가 끊겨 있을 수 있어요.": "{ai} did not pick up the request. Your AI connection on this computer may be off or offline.",
+  "폴더 연결 해제": "Disconnect folder",
+  "프로젝트 폴더 연결을 해제할까요?": "Disconnect this project folder?",
+  "로컬 맥락 사본(.tmgo/context)도 함께 지우기": "Also delete the local context copy (.tmgo/context)",
+  "프로젝트 파일과 결과물은 지우지 않아요.": "Project files and deliverables will not be deleted.",
+  "프로젝트 폴더 연결을 해제했어요.": "Disconnected the project folder.",
+  "프로젝트 폴더 연결을 해제하고 로컬 맥락 사본을 지웠어요.": "Disconnected the project folder and deleted the local context copy.",
+  "연결 확인을 먼저 눌러 주세요.": "Check the connection first.",
+  "폴더 연결을 해제하지 못했어요.": "Could not disconnect the project folder."
 }

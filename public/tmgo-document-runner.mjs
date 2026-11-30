@@ -856,7 +856,7 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
   if(!/^[a-f\d]{32}$/.test(project||''))throw Error('프로젝트를 확인해 주세요.');
   if(browserNonce!==null&&!/^[a-f\d]{32}$/.test(browserNonce))throw Error('폴더 연결 요청을 확인해 주세요.');
   const capability=browserNonce||key(),csrf=key(),nonce=key(),clients=new Set();let address,selecting=false;
-  const snapshot=async()=>{const current=await readProjectFolder({dir,origin}),same=current?.project===project;return {project,connected:!!same,folder:same?current.repo:null,otherProject:current&&!same?current.name:null};};
+  const snapshot=async()=>{const current=await readProjectFolder({dir,origin}),same=current?.project===project;return {project,connected:!!same,folder:same?current.repo:null,otherProject:current&&!same?current.name:null,revision:same?current.revision||null:null};};
   const push=async()=>{const value=await snapshot();for(const client of clients)client.write('data: '+JSON.stringify(value)+'\n\n');};
   const server=createServer(async(req,res)=>{
     const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-frame-options':'DENY','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`};
@@ -865,9 +865,26 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
     if(browserNonce&&req.method==='GET'&&[`/${capability}/status`,`/${capability}/events`].includes(req.url)){
       try{
       if(req.headers.origin!==origin)return respond(403,'');
-      if(req.url.endsWith('/status')){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');return respond(200,await snapshot(),true);}
+      if(req.url.endsWith('/status')){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');return respond(200,{...await snapshot(),csrf},true);}
       res.writeHead(200,{...headers,'content-type':'text/event-stream','access-control-allow-origin':origin,'vary':'Origin','connection':'keep-alive'});clients.add(res);req.on('close',()=>clients.delete(res));await push();return;
       }catch{if(res.headersSent)res.end();else respond(503,{},true);return;}
+    }
+    if(browserNonce&&req.url===`/${capability}/disconnect`&&['OPTIONS','POST'].includes(req.method)){
+      if(req.headers.origin!==origin)return respond(403,'');
+      const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin'};
+      if(req.method==='OPTIONS'){
+        if(req.headers['access-control-request-private-network']==='true')cors['Access-Control-Allow-Private-Network']='true';
+        return res.writeHead(204,{...headers,...cors,'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'content-type, x-tmgo-csrf','Access-Control-Max-Age':'60'}).end();
+      }
+      for(const [k,v] of Object.entries(cors))res.setHeader(k,v);
+      if(req.headers['x-tmgo-csrf']!==csrf||req.headers['content-type']!=='application/json')return respond(403,'');
+      try{
+        let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>1024)return respond(413,'');}
+        const input=JSON.parse(raw);
+        if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['removeCopy','revision'].includes(k)))return respond(400,{error:'요청을 확인해 주세요.'},true);
+        await setProjectFolder({dir,origin,project,name,path:null,revision:input.revision??null,removeCopy:input.removeCopy===true});
+        await onChange();await push();return respond(200,{ok:true},true);
+      }catch(error){return respond(400,{error:error.message},true);}
     }
     if(req.url!==`/${capability}/`||!['GET','POST'].includes(req.method))return respond(404,'');
     if(req.headers['sec-fetch-site']&& !['none','same-origin'].includes(req.headers['sec-fetch-site']))return respond(403,'');
@@ -885,7 +902,7 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
         await onChange();return respond(200,{ok:true},true);
       }
       const current=await readProjectFolder({dir,origin}),same=current?.project===project;
-      respond(200,`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>프로젝트 폴더 연결</title><style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#202938;font:15px/1.6 system-ui,sans-serif}main{max-width:620px;margin:64px auto;padding:32px;background:white;border:1px solid #e0e4ea;border-radius:16px}h1{font-size:23px;margin:0 0 8px}p{margin:8px 0 24px;color:#5d6878}.current{padding:16px;background:#f4f6f8;border-radius:10px;margin:24px 0;overflow-wrap:anywhere}label{display:block;margin:16px 0 8px}input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #bdc6d2;border-radius:8px}button{font:inherit;cursor:pointer;padding:10px 16px;border:1px solid #cbd2dd;border-radius:8px;background:white;color:inherit}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.primary{background:#233548;color:white;border-color:#233548}#status{margin-top:16px}small{color:#5d6878}</style><main><h1>프로젝트 폴더</h1><p>${html(name)}에서 사용할 폴더를 연결하세요.<br>폴더 경로는 이 컴퓨터에만 저장돼요.</p><div class="current"><strong>현재 연결</strong><br>${current?`${html(current.name)}<br><code>${html(current.repo)}</code>`:'연결된 폴더가 없어요.'}</div><form id="form"><label for="path">연결할 폴더</label><input id="path" type="text" autocomplete="off" placeholder="프로젝트 폴더 경로" value="${same?html(current.repo):''}"><div class="actions"><button id="pick" type="button">폴더 선택</button><button class="primary" type="submit">${current?'연결 변경':'연결하기'}</button>${same?'<button id="disconnect" type="button">연결 해제</button>':''}</div>${current&&!same?'<p>새로 연결하면 이 컴퓨터의 기존 프로젝트 연결을 해제해요.</p>':''}${same?'<label><input id="remove" type="checkbox"> 연결 해제할 때 로컬 맥락 사본도 삭제</label><small>프로젝트 파일과 결과물은 지우지 않아요.</small>':''}<p id="status" role="status"></p></form></main><script nonce="${nonce}">const $=id=>document.getElementById(id);const revision=${JSON.stringify(current?.revision||null)};async function send(data){for(const b of document.querySelectorAll('button'))b.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json','x-tmgo-csrf':${JSON.stringify(csrf)}},body:JSON.stringify({...data,revision})});const v=await r.json();if(!r.ok)throw Error(v.error||'요청을 처리하지 못했어요.');return v;}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}$('pick').onclick=async()=>{try{const v=await send({action:'pick'});if(v.path)$('path').value=v.path;}catch(e){$('status').textContent=e.message;}};$('form').onsubmit=async e=>{e.preventDefault();${current?'if(!confirm("현재 연결을 이 폴더로 바꿀까요?"))return;':''}try{await send({action:'connect',path:$('path').value});location.reload();}catch(e){$('status').textContent=e.message;}};if($('disconnect'))$('disconnect').onclick=async()=>{if(!confirm('이 프로젝트의 폴더 연결을 해제할까요?'))return;try{await send({action:'disconnect',removeCopy:$('remove').checked});location.reload();}catch(e){$('status').textContent=e.message;}};</script></html>`);
+      respond(200,`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>프로젝트 폴더 연결</title><style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#202938;font:15px/1.6 system-ui,sans-serif}main{max-width:620px;margin:64px auto;padding:32px;background:white;border:1px solid #e0e4ea;border-radius:16px}h1{font-size:23px;margin:0 0 8px}p{margin:8px 0 24px;color:#5d6878}.current{padding:16px;background:#f4f6f8;border-radius:10px;margin:24px 0;overflow-wrap:anywhere}label{display:block;margin:16px 0 8px}input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #bdc6d2;border-radius:8px}button{font:inherit;cursor:pointer;padding:10px 16px;border:1px solid #cbd2dd;border-radius:8px;background:white;color:inherit}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.primary{background:#233548;color:white;border-color:#233548}#status{margin-top:16px}small{color:#5d6878}</style><main><h1>프로젝트 폴더</h1><p>${html(name)}에서 사용할 폴더를 연결하세요.<br>폴더 경로는 이 컴퓨터에만 저장돼요.</p><div class="current"><strong>현재 연결</strong><br>${current?`${html(current.name)}<br><code>${html(current.repo)}</code>`:'연결된 폴더가 없어요.'}</div><form id="form"><label for="path">연결할 폴더</label><input id="path" type="text" autocomplete="off" placeholder="프로젝트 폴더 경로" value="${same?html(current.repo):''}"><div class="actions"><button id="pick" type="button">폴더 선택</button><button class="primary" type="submit">${current?'연결 변경':'연결하기'}</button></div>${current&&!same?'<p>새로 연결하면 이 컴퓨터의 기존 프로젝트 연결을 해제해요.</p>':''}<p id="status" role="status"></p></form></main><script nonce="${nonce}">const $=id=>document.getElementById(id);const revision=${JSON.stringify(current?.revision||null)};async function send(data){for(const b of document.querySelectorAll('button'))b.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json','x-tmgo-csrf':${JSON.stringify(csrf)}},body:JSON.stringify({...data,revision})});const v=await r.json();if(!r.ok)throw Error(v.error||'요청을 처리하지 못했어요.');return v;}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}$('pick').onclick=async()=>{try{const v=await send({action:'pick'});if(v.path)$('path').value=v.path;}catch(e){$('status').textContent=e.message;}};$('form').onsubmit=async e=>{e.preventDefault();${current?'if(!confirm("현재 연결을 이 폴더로 바꿀까요?"))return;':''}try{await send({action:'connect',path:$('path').value});location.reload();}catch(e){$('status').textContent=e.message;}};</script></html>`);
     }catch(error){respond(400,{error:error.message},true);}
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
@@ -1321,7 +1338,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
 // 17: prefers Antigravity desktop app over Antigravity IDE when opening Antigravity GUI (mode:'app').
 // 18: caches shared document runtimes under ~/.tmgo/runtimes, restores Antigravity IDE open, and clarifies --submit in chat.md.
 // 19: applies team skills and settings selectively to chosen client folders (.claude/skills vs .agents/skills).
-export const RUNNER_VERSION='26';
+export const RUNNER_VERSION='27';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
