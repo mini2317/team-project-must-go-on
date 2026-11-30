@@ -133,7 +133,8 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
       ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
   const branch=(label,node,items,show=false)=>{const sources=sourcesOf(node,graph,nodes),addMaterial=addMaterialButton(node,editable(node),ui);
     return items.length||show?`<li class="impl-root"><header>${label}</header>${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}<ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';};
-  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}${s.node.personal?ui.personMark?.(s.node)||'':''}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.node,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
+  const rootLabel=node=>`<small class="impl-root-label">${esc(t(kindLabel('solution')))}${node.personal?ui.personMark?.(node)||'':''}</small>`;
+  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${rootLabel(s.node)}${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.node,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
   return `<section class="idea-implementation">${filterBar(counts,filter,kinds,kindFilter,ui)}
     ${roots.length?`<div class="idea-panel"><ul class="impl-tree impl-context-tree">${roots.join('')}</ul></div>`:`<div class="idea-context-empty idea-panel"><p>${esc(t(filtering?'이 상태의 결정이 없어요.':'아직 구현에 관한 결정이 없어요.'))}</p></div>`}</section>`;
 }
