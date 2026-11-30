@@ -109,7 +109,9 @@ test('a job made in conversation shows only sent, received and back in 결과물
  const steps=html=>[...html.matchAll(/<li class="is-(\w+)"><span aria-hidden="true"><\/span><div>([^<]+)/g)].map(m=>[m[1],m[2]]);
  assert.deepEqual(steps(runTimeline({kind:'report',running:false},t)),[['done','요청 보냄'],['active','내 AI가 받기'],['todo','결과물에 올라옴']]);
  const chatting=runTimeline({kind:'ppt',target:'result:abc',running:true,stage:'chatting',chat:'x',startedAt:Date.now()-600000},t);
- assert.deepEqual(steps(chatting),[['done','요청 보냄'],['done','내 AI가 받음'],['active','결과물에 올라옴']]);
+ assert.deepEqual(steps(chatting),[['done','요청 보냄'],['done','내 AI가 받음'],['waiting','결과물에 올라옴']]);
+ const uploading=runTimeline({kind:'ppt',target:'result:abc',running:true,stage:'uploading',chat:'x',startedAt:Date.now()-600000},t);
+ assert.deepEqual(steps(uploading),[['done','요청 보냄'],['done','내 AI가 받음'],['active','결과물에 올라옴']]);
  assert.match(chatting,/올려 달라고 하면 결과물에 올라와요/);assert.doesNotMatch(chatting,/분째|요청과 팀 결정 읽기/);
  assert.match(runTimeline({kind:'ppt',running:true,stage:'writing',startedAt:Date.now()},t),/요청과 팀 결정 읽기/,'an AI working alone keeps its steps');
 });

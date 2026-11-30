@@ -438,6 +438,8 @@ ${placed.map(p=>`- ${p.name}: ${p.path}`).join('\n')}`:'';
 
 // Each client discovers real SKILL.md files; a list of plugin names is not an installation.
 export async function repositorySkills(repo,skills,options={}){
+  const targets=Array.isArray(options.targets)&&options.targets.length?options.targets:['claude','agents'];
+  const folders=[...(targets.includes('agents')?['.agents/skills']:[]),...(targets.includes('claude')?['.claude/skills']:[])];
   const placed=await placeSkills(repo,skills,{...options,directory:'.tmgo/team-skills'}),wanted=new Set();
   if(options.core){
     const path=join('.tmgo','team-skills','team-decisions','SKILL.md');await mkdir(dirname(join(repo,path)),{recursive:true});await writeFile(join(repo,path),options.core);
@@ -446,7 +448,7 @@ export async function repositorySkills(repo,skills,options={}){
   for(const p of placed){
     const src=join(repo,dirname(p.path)),leaf=basename(src),name=`tmgo-${p.id}${leaf===p.id?'':'-'+leaf}`;
     wanted.add(name);
-    for(const folder of ['.agents/skills','.claude/skills']){
+    for(const folder of folders){
       const dest=join(repo,folder,name),marker=join(dest,'.tmgo-source');
       if(existsSync(dest)&&!existsSync(marker))throw Error(`${folder}/${name}에 기존 개인 스킬이 있어 보존했어요.`);
       await rm(dest,{recursive:true,force:true});
@@ -454,7 +456,7 @@ export async function repositorySkills(repo,skills,options={}){
       await writeFile(marker,JSON.stringify({id:p.id,ref:p.ref}));
     }
   }
-  for(const folder of ['.agents/skills','.claude/skills'])for(const name of await readdir(join(repo,folder)).catch(()=>[])){
+  for(const folder of folders)for(const name of await readdir(join(repo,folder)).catch(()=>[])){
     if(name.startsWith('tmgo-')&&!wanted.has(name)&&existsSync(join(repo,folder,name,'.tmgo-source')))await rm(join(repo,folder,name),{recursive:true,force:true});
   }
   return placed;
@@ -699,9 +701,11 @@ export async function applySetup(repo,update){
   const ignorePath=join(repo,'.gitignore'),ignore=await readFile(ignorePath,'utf8').catch(()=>'');
   const missing=['.tmgo/','.agents/skills/tmgo-*/','.claude/skills/tmgo-*/'].filter(line=>!ignore.split(/\r?\n/).includes(line));
   if(missing.length)await writeFile(ignorePath,ignore+(ignore&&!ignore.endsWith('\n')?'\n':'')+missing.join('\n')+'\n');
-  const agentsPath=join(repo,'AGENTS.md'),before=await readFile(agentsPath,'utf8').catch(()=>''),block=teamBlock(update);
-  await writeFile(agentsPath,TEAM_BLOCK.test(before)?before.replace(TEAM_BLOCK,block):`${before}${before&&!before.endsWith('\n')?'\n':''}${before?'\n':''}${block}`);
-  const claude=update.claude?.settings;if(!claude)return;
+  if(update.includeRules!==false){
+    const agentsPath=join(repo,'AGENTS.md'),before=await readFile(agentsPath,'utf8').catch(()=>''),block=teamBlock(update);
+    await writeFile(agentsPath,TEAM_BLOCK.test(before)?before.replace(TEAM_BLOCK,block):`${before}${before&&!before.endsWith('\n')?'\n':''}${before?'\n':''}${block}`);
+  }
+  const claude=update.claude?.settings;if(!claude||Array.isArray(update.targets)&&!update.targets.includes('claude'))return;
   const path=join(repo,'.claude','settings.json'),text=await readFile(path,'utf8').catch(()=>null);
   let current={};if(text!=null){try{current=JSON.parse(text)||{};}catch{throw Error('저장소의 .claude/settings.json을 읽지 못해 Claude Code 설정은 바꾸지 않았어요. 파일을 고친 뒤 다시 적용해 주세요.');}}
   const market=Object.keys(claude.extraKnownMarketplaces||{})[0],picked=new Set((update.packages||[]).map(p=>p.id));
@@ -719,9 +723,9 @@ async function setupTask(provider,request,run,call,signal,live,repo,origin=site)
     const r=await fetch(`${origin}/${file}`,{signal});if(!r.ok)throw Error('최신 팀 안내 파일을 받지 못했어요.');return r.text();
   }));
   if(!core.includes(`<!-- tmgo-setup ${update.setupVersion} -->`))throw Error('팀 결정 스킬 버전이 다릅니다. 연결 업데이트를 확인해 주세요.');
-  const skillFiles=await repositorySkills(repo,skills,{signal,core,setupVersion:update.setupVersion});
+  const skillFiles=await repositorySkills(repo,skills,{signal,core,setupVersion:update.setupVersion,targets:update.targets});
   const environment=await prepareDocumentRuntime(join(repo,'.tmgo','tools','documents'),skills,{signal});
-  const agents=join(repo,'AGENTS.md');await writeFile(agents,mergeGuide(await readFile(agents,'utf8').catch(()=>''),guide));
+  if(update.includeRules!==false){const agents=join(repo,'AGENTS.md');await writeFile(agents,mergeGuide(await readFile(agents,'utf8').catch(()=>''),guide));}
   await applySetup(repo,{...update,skillFiles,documentRuntime:!!environment.NODE_PATH});
   const tools=(update.packages||[]).filter(p=>p.category==='harness'||p.setup?.requirements?.length);
   if(tools.length){
@@ -1153,7 +1157,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 16: supports style:'none' (no fixed default template) and opens Codex Desktop / Antigravity IDE GUI when requested.
 // 17: prefers Antigravity desktop app over Antigravity IDE when opening Antigravity GUI (mode:'app').
 // 18: caches shared document runtimes under ~/.tmgo/runtimes, restores Antigravity IDE open, and clarifies --submit in chat.md.
-export const RUNNER_VERSION='18';
+// 19: applies team skills and settings selectively to chosen client folders (.claude/skills vs .agents/skills).
+export const RUNNER_VERSION='19';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file

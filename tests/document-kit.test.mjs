@@ -80,6 +80,9 @@ test('writing and continued conversations preserve explicit audience and uploade
 test('style none omits fixed default template files and directs AI to lay out freely',async()=>{
  assert.equal(briefInput('ppt',{style:'none'},undefined,'p').style,'none');
  assert.equal(briefSnapshot('report',{report:{style:'none'}}).style,'none');
+ assert.equal(Object.hasOwn(briefSnapshot('ppt',{ppt:{minutes:5}}),'slides'),false,'auto mode sends minutes without auto-locking slide count');
+ assert.equal(briefSnapshot('ppt',{ppt:{minutes:5}}).minutes,5);
+ assert.deepEqual(briefSnapshot('ppt',{ppt:{minutes:5,slides:{min:6,max:8}}}).slides,{min:6,max:8});
  const root=await mkdtemp(join(tmpdir(),'tmgo-kit-none-'));
  try{
   const selected=await placeDocumentKit(join(root,'job'),{kind:'ppt',brief:{style:'none'}},{get,cache:join(root,'cache')});

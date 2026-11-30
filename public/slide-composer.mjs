@@ -22,9 +22,11 @@ export function runTimeline(job,t,now=Date.now(),labels={}){
   // Under the step it is on: what the AI has written so far and when the runner last beat; under a failed step, why.
   const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(blocked||job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'내 AI 연결 창에서 오류를 확인해 주세요.'))}</p>${blocked&&labels.blockedFix||''}`
     :state==='active'&&!job.running?`<p class="run-now">${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
-    :state==='active'&&talk?`<p class="run-now">${t(job.stage==='uploading'?'결과물에 올리는 중이에요.':'대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
+    :state==='waiting'?`<p class="run-now">${t('대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
+    :state==='active'&&talk?`<p class="run-now">${t('결과물에 올리는 중이에요.')}</p>`
     :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)}, <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
-  return `<ol class="run-timeline">${order.map((k,i)=>{const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':'active'):'todo';
+  return `<ol class="run-timeline">${order.map((k,i)=>{const waiting=talk&&k==='back'&&i===at&&!failed&&job.stage!=='uploading';
+    const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':waiting?'waiting':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
 }
 // How fresh the runner's last beat is (it beats every 20 seconds): past a minute and a half it has probably stopped.
@@ -122,7 +124,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
  let others=[],tell=()=>{},pointer={},queuedRemote=null,writers=null;
  const briefDrafts={},referenceLinks={},dirtyBriefs=new Set(),execution={ppt:{},report:{}};
- let briefBusy=false,briefStatus='',briefError='',advancedOpen=false,customSlides=null;
+ let briefBusy=false,briefStatus='',briefError='',advancedOpen=false,customSlides=null,briefTimer=null,briefSaving=null,briefEditSeq=0;
  const receivers=automaticRun?aiConnections.filter(ai=>ai.runner):aiConnections;
  // The AI picked on the hand-off card (public/delegate-control.mjs), remembered on this browser.
  const receiver=()=>(setReceivers(receivers),chosenReceiver());
@@ -131,16 +133,31 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  const formats={ppt:['pptx','pdf'],report:['docx','hwpx','pdf','md']};
  const briefFor=kind=>briefDrafts[kind]??=structuredClone(deckBrief[kind]||{});
  const fileAccept={report:'.hwp,.hwpx,.docx,.pdf',ppt:'.pptx,.potx,.pdf',reference:'.png,.jpg,.jpeg,.webp,.pdf,.pptx'};
- const updateBrief=(kind,patch)=>{Object.assign(briefFor(kind),patch);dirtyBriefs.add(kind);briefStatus='';};
+ const updateBrief=(kind,patch)=>{Object.assign(briefFor(kind),patch);dirtyBriefs.add(kind);briefEditSeq++;briefStatus='';briefError='';};
  async function persistBrief(kind){
-  if(!saveBrief||!dirtyBriefs.has(kind)&&deckBrief[kind])return;
-  const current=briefFor(kind),{slideMin,slideMax,...brief}=current,range=current.slides||{};
-  if(kind==='ppt'&&(slideMin!==undefined||slideMax!==undefined)){
-   const min=slideMin===undefined?range.min:slideMin,max=slideMax===undefined?range.max:slideMax;
-   brief.slides=min==null&&max==null?null:{min,max};
+  clearTimeout(briefTimer);briefTimer=null;
+  if(briefSaving)await briefSaving;
+  if(!saveBrief||(!dirtyBriefs.has(kind)&&deckBrief[kind]))return;
+  while(dirtyBriefs.has(kind)||!deckBrief[kind]){
+   const seq=briefEditSeq,current=briefFor(kind),{slideMin,slideMax,...brief}=current,range=current.slides||{};
+   if(kind==='ppt'&&(slideMin!==undefined||slideMax!==undefined)){
+    const min=slideMin===undefined?range.min:slideMin,max=slideMax===undefined?range.max:slideMax;
+    brief.slides=min==null&&max==null?null:{min,max};
+   }
+   const run=(async()=>{
+    deckBrief=await saveBrief({kind,revision:deckBrief.revision||0,brief:{...brief,format:brief.format||formats[kind][0]}});
+    if(briefEditSeq===seq){briefDrafts[kind]=structuredClone(deckBrief[kind]);dirtyBriefs.delete(kind);}
+   })();
+   briefSaving=run;
+   try{await run;}finally{if(briefSaving===run)briefSaving=null;}
+   if(disposed)break;
   }
-  deckBrief=await saveBrief({kind,revision:deckBrief.revision||0,brief:{...brief,format:brief.format||formats[kind][0]}});
-  briefDrafts[kind]=structuredClone(deckBrief[kind]);dirtyBriefs.delete(kind);
+ }
+ function scheduleBriefSave(kind,immediate=false){
+  if(!saveBrief||!alive())return;
+  clearTimeout(briefTimer);briefTimer=null;
+  const run=()=>{void persistBrief(kind).catch(err=>{briefError=err.message;if(alive())render();});};
+  if(immediate)run();else briefTimer=setTimeout(run,600);
  }
  const fileName=f=>esc(f.name||f.title||f.url||'');
  const styleFlows={
@@ -180,7 +197,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const hasSlides=(b.slideMin===undefined?b.slides?.min:b.slideMin)!=null||(b.slideMax===undefined?b.slides?.max:b.slideMax)!=null;
   const manualSlides=customSlides!==null?customSlides:hasSlides;
   const autoMins=Number(b.minutes)||10,autoMin=Math.max(1,Math.round(autoMins/1.5)),autoMax=autoMins;
-  const lengthControl=`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('장 수 정하기'))}"><button type="button" class="brief-format-option" role="radio" aria-checked="${!manualSlides}" data-brief-slides-mode="auto">${t('시간 맞춤 자동')}</button><button type="button" class="brief-format-option" role="radio" aria-checked="${manualSlides}" data-brief-slides-mode="custom">${t('장 수 직접 지정')}</button></div>${manualSlides?`<div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,String(autoMin))}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,String(autoMax))}<span>${t('장')}</span></div>`:`<span class="brief-auto-range" data-brief-auto-range>${esc(t('약 {min}~{max}장',{min:autoMin,max:autoMax}))}</span>`}</div>`;
+  const lengthControl=`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('장 수 정하기'))}"><button type="button" class="brief-format-option" role="radio" aria-checked="${!manualSlides}" data-brief-slides-mode="auto">${t('시간 맞춤 자동')}</button><button type="button" class="brief-format-option" role="radio" aria-checked="${manualSlides}" data-brief-slides-mode="custom">${t('장 수 직접 지정')}</button></div>${manualSlides?`<div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,String(autoMin))}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,String(autoMax))}<span>${t('장')}</span></div>`:''}</div>`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
    ${isPpt?row('발표 길이',lengthControl):''}
@@ -189,7 +206,6 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
    ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):noneSelected?'기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.':'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
    ${isPpt?row('디자인 참고',`${refs.length?`<span class="brief-files">${refs.map((f,i)=>chip(f,i,'참고 자료 빼기')).join('')}</span>`:''}${refs.length<5?`<span class="brief-inline brief-link"><input type="url" data-brief-link aria-label="${t('참고 자료 링크')}" placeholder="https://" value="${esc(referenceLinks[kind]||'')}"><button type="button" data-brief-add-link>${t('링크 추가')}</button>${upload?picker('reference','파일',fileAccept.reference):''}</span>`:''}`,'닮았으면 하는 발표 자료의 링크나 파일을 5개까지 넣어요.',true):''}
    <div class="brief-row brief-row-wide"><span class="brief-label">${t('AI에게 전할 내용')}</span><div class="brief-value brief-note"><textarea data-brief-field="note" data-brief-writer maxlength="4000" rows="3">${esc(b.note||'')}</textarea></div></div>
-   ${hideFooter?'':`<div class="brief-footer">${briefStatus?`<span class="brief-status" role="status">${esc(briefStatus)}</span>`:''}<button type="button" class="text" data-brief-save>${t('요청 조건 저장')}</button></div>`}
   </fieldset>`;
  }
  async function briefAction(action){
@@ -244,12 +260,11 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const deckKind=report?'report':'ppt';
   const setup=`<div class="deck-runner-setup"><h4>${t('내 AI 연결')}</h4><p>${t('AI 연결 설정에서 내 AI를 한 번 연결하면, 여기서 요청한 문서를 이 컴퓨터의 AI가 바로 만들어 자료실에 돌려줘요.')}</p><button type="button" class="primary" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('연결 확인')}</button></div>`;
   const requestStatus=job?.failure?t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'문서 생성에 실패했어요. 내 AI 연결에서 상태를 확인하세요.'):job?.running?runningStatus(job,t):job?.automatic||automaticRun&&!seen?t('내 AI가 요청을 가져가기를 기다리고 있어요.'):t(seen?'AI가 요청을 확인했어요.':'AI가 요청을 읽기를 기다리고 있어요.');
-  const inlineSave=!!saveBrief&&!pending&&readyToSend&&!!requestDeck;
   const documentRequest=`<section class="ppt-request"><span class="ppt-request-icon" aria-hidden="true">${icon(report?'report':'slides')}</span><div>
     <header class="ppt-request-head"><h3>${t(report?'보고서 만들기':'발표 자료 만들기')}</h3><p>${t(report?'지금 구성과 관련 자료로 보고서를 요청해요.':'지금 구성과 관련 자료로 발표 파일을 요청해요.')}</p></header>
-    ${renderBrief(deckKind,{hideFooter:inlineSave})}
+    ${renderBrief(deckKind)}
     ${briefError?`<p class="deck-brief-error" role="alert">${esc(briefError)}</p>`:''}
-    <div class="ppt-request-actions${inlineSave?' has-save':''}">${inlineSave?`<div class="ppt-request-save"><button type="button" class="brief-save-button" data-brief-save ${requestingDeck||briefBusy?'disabled':''}>${t('요청 조건 저장')}</button>${briefStatus?`<span class="brief-status" role="status">${esc(briefStatus)}</span>`:''}</div>`:''}${pending?`<div class="ai-request-status${job?.automatic?' is-automatic':''}">${job?.automatic?(receiver(),runTimeline(job,t,Date.now(),{blocked:offReason(job,t),blockedFix:offFix(job,{t,esc,icon})})+chatButton(job,{t,esc,icon})):`<p role="status"><strong>${requestStatus}</strong> ${automaticRun?'':t(seen?'파일이 오면 자료실의 결과물 탭에도 쌓여요.':report?'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 보고서 만들어 줘”라고 말해 보세요.':'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 PPT 만들어 줘”라고 말해 보세요.')}</p><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`}${resumeButton(sessionFor(deckKind),{t,esc,icon})}${typeof pending==='string'&&cancelDeck?`<button type="button" data-deck-cancel="${esc(pending)}">${t(job?.failure?'요청 지우기':'요청 취소')}</button>`:''}</div>`:readyToSend&&requestDeck?(receiver(),delegateButton({label:report?'내 AI에 보고서 맡기기':'내 AI에 PPT 맡기기',attrs:` data-deck-request${requestingDeck?' disabled':''}`,session:sessionFor(deckKind),t,esc,icon})):automaticRun?setup:`<button type="button" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button>`}</div>
+    <div class="ppt-request-actions">${pending?`<div class="ai-request-status${job?.automatic?' is-automatic':''}">${job?.automatic?(receiver(),runTimeline(job,t,Date.now(),{blocked:offReason(job,t),blockedFix:offFix(job,{t,esc,icon})})+chatButton(job,{t,esc,icon})):`<p role="status"><strong>${requestStatus}</strong> ${automaticRun?'':t(seen?'파일이 오면 자료실의 결과물 탭에도 쌓여요.':report?'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 보고서 만들어 줘”라고 말해 보세요.':'연결한 AI에서 이 프로젝트를 열고 “팀플에 맡긴 PPT 만들어 줘”라고 말해 보세요.')}</p><button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`}${resumeButton(sessionFor(deckKind),{t,esc,icon})}${typeof pending==='string'&&cancelDeck?`<button type="button" data-deck-cancel="${esc(pending)}">${t(job?.failure?'요청 지우기':'요청 취소')}</button>`:''}</div>`:readyToSend&&requestDeck?(receiver(),delegateButton({label:report?'내 AI에 보고서 맡기기':'내 AI에 PPT 맡기기',attrs:` data-deck-request${requestingDeck?' disabled':''}`,session:sessionFor(deckKind),t,esc,icon})):automaticRun?setup:`<button type="button" data-workspace-action="open-ai-settings">${t('AI 연결 설정')}</button>`}</div>
     ${deckError?`<p class="workspace-status" role="alert">${esc(deckError)}</p>`:''}</div></section>`;
   const editor=slide?`<section class="slide-composer"><div class="slide-composer-toolbar">${tabs('composer-mode',[['nodes','장 편집','slides'],['markdown','마크다운','file'],['report','보고서','report'],['ppt','PPT','slides']],mode,'구성 보기')}${reload?`<button type="button" class="icon-button" data-slide-refresh aria-label="${t('팀원 변경 불러오기')}" title="${t('팀원 변경 불러오기')}">${icon('refresh')}</button>`:''}${mode==='nodes'?`<button type="button" class="icon-button" data-section-remove="${current}" aria-label="${t('슬라이드 지우기')}">${icon('trash')}</button>`:''}</div>${mode==='nodes'?`<div class="slide-canvas" data-slide-drop="${current}"><div class="slide-peers" data-slide-peers aria-hidden="true"></div><span class="slide-peer-typing" data-peer-typing="title"></span>${kindMenu(slide,current)}<textarea class="slide-direct-title" data-section-title="${current}" aria-label="${t('슬라이드 제목')}" maxlength="100" rows="1" placeholder="${esc(t('제목 없이 작성할 수 있어요.'))}">${esc(slide.title||'')}</textarea><label class="slide-memo"><span>${t('본문')}</span><span class="slide-peer-typing" data-peer-typing="memo"></span><textarea data-section-memo="${current}" maxlength="4000" rows="6" placeholder="${t('이 장에서 할 이야기를 자유롭게 적어 주세요.')}">${esc(slide.memo||'')}</textarea></label><div class="slide-canvas-nodes">${cards||(attached?'':`<div class="slide-canvas-empty">${icon('slides')}<p>${t('노드나 자료를 이 장에 담으세요.')}</p></div>`)}</div>${attached?`<section class="slide-sources"><h4>${t('자료')}</h4>${attached}</section>`:''}</div>`:['ppt','report'].includes(mode)?documentRequest:`<section class="document-prompt"><header><p>${t(mode==='markdown'?'장 순서와 본문, 결정의 맥락과 자료를 글로 이었어요. 고치려면 장 구성을 바꾸세요.':'위 마크다운 초안을 바탕으로 보고서를 쓰게 하는 프롬프트예요.')}</p><div class="prompt-actions">${mode==='markdown'?`<button type="button" class="markdown-toggle" role="switch" aria-checked="${preview}" data-outline-preview-toggle>${t('미리보기')}<span aria-hidden="true"></span></button>`:''}${mode==='markdown'?`<button type="button" class="text notion-action" data-slide-notion>${icon('notion')} ${t('노션으로 보내기')}</button>`:''}<button type="button" data-prompt-copy aria-label="${t(mode==='markdown'?'마크다운 복사':'프롬프트 복사')}"><span data-copy-icon>${icon('copy')}</span></button></div></header>${mode==='markdown'?(preview?`<article class="outline-document markdown-body" data-outline-preview>${renderMarkdown(markdown())}</article>`:`<textarea class="outline-text" data-outline-text readonly aria-label="${t('마크다운')}" rows="22">${esc(markdown())}</textarea>`):`<textarea data-prompt-text readonly aria-label="${t('생성할 문서의 프롬프트')}" rows="22">${esc(output())}</textarea>`}</section>`}</section>`:`<section class="slide-start slide-canvas-empty">${icon('slides')}<h2>${t('발표와 보고서의 흐름을 만들어 보세요.')}</h2><p>${t('팀원들과 발표 논리와 흐름을 정리해보세요.')}</p><button type="button" class="primary" data-section-add>${icon('plus')} ${t('첫 장 만들기')}</button></section>`;
   // Results live in their own tab (2026-11-22); the outline bar links there (workspace.mjs documentOutlineBar).
@@ -324,6 +339,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
    const saved=await upload(file);
    if(type==='template'){updateBrief(kind,{template:saved});if(readTemplate)await readBriefFile(saved);}
    else updateBrief(kind,{references:[...(briefFor(kind).references||[]),saved]});
+   await persistBrief(kind);
   });
  });
  root.addEventListener('input',e=>{
@@ -341,10 +357,10 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   updateBrief(mode,{[field]:['notes','script'].includes(field)?e.target.checked:['minutes','slideMin','slideMax'].includes(field)?value===''?null:Number(value):value});
   if(field==='minutes'){
    const mins=Number(value)||10,autoMin=Math.max(1,Math.round(mins/1.5));
-   const badge=root.querySelector('[data-brief-auto-range]');if(badge)badge.textContent=t('약 {min}~{max}장',{min:autoMin,max:mins});
    const [min,max]=['slideMin','slideMax'].map(k=>root.querySelector(`[data-brief-field="${k}"]`));
    if(min&&max){min.placeholder=String(autoMin);max.placeholder=String(mins);}
   }
+  scheduleBriefSave(mode,['notes','script'].includes(field));
  });
  root.addEventListener('change',e=>{const i=e.target.dataset?.slideKind;if(i===undefined)return;const s=draft.sections[+i];if(!s)return;if(e.target.value==='auto'){if(!s.kind?.manual)return;delete s.kind;}else if(slideKind(e.target.value))s.kind={id:e.target.value,manual:true};else return;changed();render();});
  root.addEventListener('input',e=>{if(e.target.dataset?.sectionMemo!==undefined){const s=draft.sections[+e.target.dataset.sectionMemo];if(s){if(e.target.value.trim())s.memo=e.target.value;else delete s.memo;changed();}return;}if(e.target.dataset.sectionTitle!==undefined){draft.sections[+e.target.dataset.sectionTitle].title=e.target.value;fitTitle();const title=root.querySelector(`[data-thumbnail-title="${e.target.dataset.sectionTitle}"]`);if(title)title.textContent=e.target.value.trim()||t('제목 없음');changed();}if(e.target.hasAttribute('data-slide-search')){query=e.target.value.toLocaleLowerCase();root.querySelector('[data-slide-library]').innerHTML=shelf==='nodes'?palette():shelfSources();loadImages();}});
@@ -354,12 +370,9 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(el.dataset.slideResolve&&incoming){receive(incoming,el.dataset.slideResolve);void flush().catch(()=>{});return;}
   if(el.dataset.composerMode){const before=tabPosition(el);mode=el.dataset.composerMode;rememberOutlineMode(mode);render(before);return;}
   if(el.hasAttribute('data-outline-preview-toggle')){preview=!preview;render();return;}
-  if(el.dataset.briefFormat){updateBrief(mode,{format:el.dataset.briefFormat});render();return;}
-  if(el.dataset.briefSlidesMode){customSlides=el.dataset.briefSlidesMode==='custom';if(!customSlides)updateBrief('ppt',{slideMin:null,slideMax:null,slides:null});render();if(customSlides)root.querySelector('[data-brief-field="slideMin"]')?.focus?.();return;}
-  if(el.dataset.briefStyle){updateBrief(mode,{style:el.dataset.briefStyle,template:null});render();return;}
-  if(el.hasAttribute('data-brief-save')){
-   const kind=mode;await briefAction(async()=>{await persistBrief(kind);briefStatus=t('요청 조건을 저장했어요.');});return;
-  }
+  if(el.dataset.briefFormat){updateBrief(mode,{format:el.dataset.briefFormat});scheduleBriefSave(mode,true);render();return;}
+  if(el.dataset.briefSlidesMode){customSlides=el.dataset.briefSlidesMode==='custom';if(!customSlides)updateBrief('ppt',{slideMin:null,slideMax:null,slides:null});scheduleBriefSave('ppt',true);render();if(customSlides)root.querySelector('[data-brief-field="slideMin"]')?.focus?.();return;}
+  if(el.dataset.briefStyle){updateBrief(mode,{style:el.dataset.briefStyle,template:null});scheduleBriefSave(mode,true);render();return;}
   if(el.hasAttribute('data-brief-read')){
    const file=briefFor(mode).template;if(file)await briefAction(()=>readBriefFile(file));return;
   }
@@ -370,12 +383,13 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
     const refs=briefFor(kind).references||[];
     if(refs.length<5)updateBrief(kind,{references:[...refs,{url:url.href}]});
     referenceLinks[kind]='';
+    await persistBrief(kind);
    });return;
   }
   if(el.dataset.briefRemove!==undefined){
    const kind=mode,key=el.dataset.briefRemove;
    updateBrief(kind,key==='template'?{template:null}:{references:(briefFor(kind).references||[]).filter((_,i)=>String(i)!==key)});
-   render();return;
+   scheduleBriefSave(kind,true);render();return;
   }
   if(el.dataset.deckCancel&&cancelDeck){
     const kind=mode;await briefAction(async()=>{await cancelDeck(el.dataset.deckCancel);if(kind==='report'){reportPending=false;reportJob=null;}else{deckPending=false;pptJob=null;}});return;
@@ -422,5 +436,5 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  mountReordering(root,(list,from,to)=>{if(list!=='outline')return;const selected=draft.sections[current]?.id;if(moveItem(draft.sections,from,to)){current=draft.sections.findIndex(s=>s.id===selected);changed();render();}});
  root.addEventListener('focusin',say);root.addEventListener('focusout',()=>setTimeout(say));
  root.addEventListener('pointermove',e=>{const canvas=e.target.closest?.('.slide-canvas');if(!canvas){if(pointer.x!==undefined){pointer={};say();}return;}const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;pointer={x:Math.min(1,Math.max(0,(e.clientX-box.left)/box.width)),y:Math.min(1,Math.max(0,(e.clientY-box.top)/box.height))};say();});
- render();if(dirty)schedule();askLater();if(reload)void refresh();return {dirty:()=>dirty,flush,dispose:()=>{disposed=true;writers?.dispose();clearTimeout(timer);clearTimeout(kindTimer);clearDrag();},receive:outline=>receive({outline}),follow(id){const i=draft.sections.findIndex(s=>s.id===id);if(i>=0&&i!==current){current=i;render();}},peers(list){others=list;paintPeers();},onPresence(fn){tell=fn;say();}};
+ render();if(dirty)schedule();askLater();if(reload)void refresh();return {dirty:()=>dirty,flush,dispose:()=>{disposed=true;writers?.dispose();clearTimeout(timer);clearTimeout(kindTimer);clearTimeout(briefTimer);clearDrag();},receive:outline=>receive({outline}),follow(id){const i=draft.sections.findIndex(s=>s.id===id);if(i>=0&&i!==current){current=i;render();}},peers(list){others=list;paintPeers();},onPresence(fn){tell=fn;say();}};
 }
