@@ -1,4 +1,4 @@
-# Team Project Must Go On: set up teammates' AI connection in this folder (the team repository).
+# TMGO: set up teammates' AI connection in this folder (the team repository).
 # Claude Code: the tmgo plugin (MCP server and team skill, project .claude/settings.json; .mcp.json and the skill file without the claude command), AGENTS.md note (added, or its block replaced when older),
 # and .gitignore lines for personal settings and secrets (the GITIGNORE list in public/workspace.mjs).
 # No token is written; each person signs in.

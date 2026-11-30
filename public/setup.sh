@@ -1,5 +1,5 @@
 #!/bin/sh
-# 팀플은 계속되어야 한다: 이 폴더(팀 저장소)에 팀원 AI 연결을 세팅한다.
+# 팀고(TMGO): 이 폴더(팀 저장소)에 팀원 AI 연결을 세팅한다.
 # - Claude Code: tmgo 플러그인(MCP 서버와 팀 결정 스킬, 프로젝트 범위 .claude/settings.json)
 #   claude 명령이 없으면 .mcp.json과 .claude/skills/team-decisions/SKILL.md로
 # - 다른 AI 도구를 위한 AGENTS.md 안내 (없으면 덧붙이고, 버전이 낮으면 블록 안만 바꿈)
