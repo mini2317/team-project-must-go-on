@@ -26,7 +26,7 @@ const mcpJson=(provider,name='tmgo')=>JSON.stringify({mcpServers:{[name]:mcpServ
 // The tmgo plugin's files, by path inside the zip.
 export function pluginFiles(skill,runner,writingSkill){
   return {
-    '.claude-plugin/plugin.json':JSON.stringify({name:'tmgo',version:PLUGIN_VERSION,description:'팀플은 계속되어야 한다: 팀 결정을 읽고 작업을 돌려주는 MCP 서버와 팀 결정 스킬',homepage:ORIGIN_URL},null,2)+'\n',
+    '.claude-plugin/plugin.json':JSON.stringify({name:'tmgo',version:PLUGIN_VERSION,description:'팀고(TMGO): 팀 결정을 읽고 작업을 돌려주는 MCP 서버와 팀 결정 스킬',homepage:ORIGIN_URL},null,2)+'\n',
     '.mcp.json':mcpJson('claude'),
     'skills/team-decisions/SKILL.md':skill,
     ...(writingSkill?{'skills/audience-document/SKILL.md':writingSkill}:{}),
@@ -35,7 +35,7 @@ export function pluginFiles(skill,runner,writingSkill){
 }
 
 export function codexPluginFiles(skill,runner,writingSkill){
-  const name='tmgo',displayName='팀플은 계속되어야 한다',root='plugins/tmgo';
+  const name='tmgo',displayName='팀고(TMGO)',root='plugins/tmgo';
   const manifest={name,version:PLUGIN_VERSION,description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL,
     skills:'./skills/',mcpServers:'./.mcp.json',interface:{displayName}};
   const catalog={name:'tmgo-codex',interface:{displayName},
@@ -52,7 +52,7 @@ export function codexPluginFiles(skill,runner,writingSkill){
 }
 
 export function antigravityPluginFiles(skill,runner,writingSkill){
-  const manifest={$schema:'https://antigravity.google/schemas/v1/plugin.json',name:'tmgo',displayName:'팀플은 계속되어야 한다',version:PLUGIN_VERSION,
+  const manifest={$schema:'https://antigravity.google/schemas/v1/plugin.json',name:'tmgo',displayName:'팀고(TMGO)',version:PLUGIN_VERSION,
     description:'팀 결정과 슬라이드·보고서 요청을 읽고 결과를 올립니다.',homepage:ORIGIN_URL};
   return {
     'plugin.json':JSON.stringify(manifest,null,2)+'\n',
@@ -67,7 +67,7 @@ export function marketplace(zipSha256){
   const entry=p=>ENTRY_MANIFEST.has(p.repo)
     ?{name:p.id,description:p.description,source:{source:'git-subdir',url:`https://github.com/${p.repo}.git`,path:p.path,sha:p.ref},strict:false,skills:['./']}
     :{name:p.id,description:p.description,source:{source:'github',repo:p.repo,sha:p.ref}};
-  return {name:MARKETPLACE,owner:{name:'팀플은 계속되어야 한다',url:ORIGIN_URL},metadata:{description:'팀플은 계속되어야 한다의 팀 결정 연결과 팀 AI 카탈로그'},
+  return {name:MARKETPLACE,owner:{name:'팀고(TMGO)',url:ORIGIN_URL},metadata:{description:'팀고(TMGO)의 팀 결정 연결과 팀 AI 카탈로그'},
     plugins:[{name:'tmgo',description:'팀 결정 MCP 서버와 팀 결정 스킬',version:PLUGIN_VERSION,source:{source:'archive',url:PLUGIN_ZIP,sha256:zipSha256}},
       ...Object.values(TEAM_AI_CATALOG).filter(isPlugin).map(entry)]};
 }

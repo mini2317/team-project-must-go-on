@@ -15,7 +15,7 @@ import {error,hash,joined} from './workspace-common.mjs';
 export const ORIGIN='https://team-project-must-go-on.web.app';
 export const RESOURCE=`${ORIGIN}/mcp`;
 export const RESOURCE_METADATA_URL=`${ORIGIN}/.well-known/oauth-protected-resource/mcp`;
-export const resourceMetadata={resource:RESOURCE,authorization_servers:[ORIGIN],bearer_methods_supported:['header'],scopes_supported:['read','write'],resource_name:'팀플은 계속되어야 한다'};
+export const resourceMetadata={resource:RESOURCE,authorization_servers:[ORIGIN],bearer_methods_supported:['header'],scopes_supported:['read','write'],resource_name:'팀고(TMGO)'};
 export const serverMetadata={issuer:ORIGIN,authorization_endpoint:`${ORIGIN}/mcp/authorize`,token_endpoint:`${ORIGIN}/mcp/token`,registration_endpoint:`${ORIGIN}/mcp/register`,
   response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none'],scopes_supported:['read','write']};
 
