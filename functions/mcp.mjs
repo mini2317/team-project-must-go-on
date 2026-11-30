@@ -1,3 +1,4 @@
+import {limitPublicOAuth} from './mcp-public-limit.mjs';
 // The MCP endpoint teammates connect their AI agents to (wiki/mcp-design.md, 2026-11-19). Streamable HTTP with plain JSON
 // responses: each POST carries one JSON-RPC message (or a batch) and gets the answer in the body; no server-sent stream.
 // A personal access token (Authorization: Bearer tmgo_…) picks the person and the project; membership is checked on every
@@ -138,7 +139,13 @@ export async function mcpCall(msg,ctx){
       // connection for every project. Not pinned to one (x-tmgo-project), it looks for its next job across their projects.
       if(token.runner&&token.follow&&!ctx.pinned){
         // 맡긴 일 알림 (live.mjs SIGNAL_ACTIONS): a sign-in that can read only this person's runnerSignals entry.
-        if(p.name==='runner_signal'){const t=deps.signalToken&&await deps.signalToken(token.uid);return text(JSON.stringify(t?{token:t,path:`runnerSignals/${token.uid}`}:null));}
+        if(p.name==='runner_signal'){const t=deps.signalToken&&await deps.signalToken(token.uid);return text(JSON.stringify(t?{token:t,path:`runnerSignals/${token.uid}`,releasePath:'runnerRelease'}:null));}
+        if(p.name==='runner_folder_reply'){
+          const pending=(await db.doc(`tmgo_private/${token.uid}`).get()).data()?.folderRequest;
+          if(Object.keys(a).some(k=>!['nonce','project','port'].includes(k))||!/^[a-f\d]{32}$/.test(a.nonce||'')||!Number.isInteger(a.port)||a.port<1024||a.port>65535||pending?.nonce!==a.nonce||pending.project!==a.project||pending.provider!==token.runner||Date.now()-pending.at>120000)throw Object.assign(Error('폴더 연결 요청을 다시 확인해 주세요.'),{code:-32001});
+          const project=(await db.doc(`tmgo_projects/${a.project}`).get()).data();if(!project||project.deletedAt||!project.memberIds?.includes(token.uid))throw Object.assign(Error('이 프로젝트의 팀원이 아니에요.'),{code:-32001});
+          await deps.live?.folderReply?.(token.uid,{nonce:a.nonce,project:a.project,port:a.port,at:Date.now()});return text('{}');
+        }
         if(p.name==='runner_models'){const models=sanitizeModels(a.models);if(models.length)await db.doc(`tmgo_private/${token.uid}`).set({mcpTokens:{[token.grant]:{models}}},{merge:true});return text(JSON.stringify({count:models.length}));}
         if(p.name==='runner_project'){const active=token.projectId&&(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();
           return text(JSON.stringify(active&&!active.deletedAt&&active.memberIds?.includes(token.uid)?{id:token.projectId,name:String(active.name||'')}:null));}
@@ -316,6 +323,11 @@ export async function handleMcp(req,res,db,deps={}){
   const path=String(req.path||'/');
   if(req.method==='GET'&&path.startsWith('/.well-known/oauth-protected-resource')){res.status(200).json(resourceMetadata);return;}
   if(req.method==='GET'&&path.startsWith('/.well-known/oauth-authorization-server')){res.status(200).json(serverMetadata);return;}
+  const publicStage=path.endsWith('/register')&&req.method==='POST'?'register':path.endsWith('/authorize')&&req.method==='GET'?'authorize':path.endsWith('/token')&&req.method==='POST'?'token':null;
+  if(publicStage){
+    try{if(!await limitPublicOAuth(db,req,publicStage)){res.status(429).set('Retry-After','60').json({error:'temporarily_unavailable',error_description:'연결 요청이 많아요. 1분 뒤 다시 시도해 주세요.'});return;}}
+    catch{res.status(503).json({error:'temporarily_unavailable'});return;}
+  }
   if(path.endsWith('/register')&&req.method==='POST'){const r=await register(db,req.body);res.status(r.status).json(r.body);return;}
   if(path.endsWith('/authorize')&&req.method==='GET'){const r=await authorize(db,req.query||{});if(r.redirect)res.redirect(302,r.redirect);else res.status(r.status).type('text/plain; charset=utf-8').send(r.text);return;}
   if(path.endsWith('/token')&&req.method==='POST'){const r=await oauthToken(db,req.body||{});res.status(r.status).json(r.body);return;}

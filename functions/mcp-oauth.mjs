@@ -1,3 +1,4 @@
+import {Timestamp} from 'firebase-admin/firestore';
 import {validDocumentProvider} from './document-models.mjs';
 // MCP v3 (wiki/mcp-design.md §4): OAuth 2.1 so a standard MCP client connects with a browser sign-in instead of a pasted token.
 // The app's Hosting origin is the issuer and the resource (Hosting rewrites /mcp and /.well-known to the mcp function).
@@ -26,25 +27,25 @@ const okRedirect=u=>{try{const x=new URL(u);if(x.hash)return false;if(x.protocol
 const back=(redirect,params)=>{const u=new URL(redirect);for(const [k,v] of Object.entries(params))if(v)u.searchParams.set(k,v);return u.toString();};
 const fail=(status,code,description)=>({status,body:{error:code,error_description:description}});
 
-// RFC 7591. ponytail: open registration writes one small document per client; add a cleanup TTL if unused clients pile up.
+// New dynamic clients expire after 30 days without use; existing grants can still refresh.
 export async function register(db,body){
   const uris=body?.redirect_uris,name=typeof body?.client_name==='string'?body.client_name.trim().slice(0,80):'';
   if(!Array.isArray(uris)||!uris.length||uris.length>5||!uris.every(u=>typeof u==='string'&&u.length<=500&&okRedirect(u)))return fail(400,'invalid_redirect_uri','redirect_uris는 https, 이 컴퓨터의 http, 또는 앱 주소여야 해요.');
   const clientId=id(),now=Date.now();
-  await db.doc(`tmgo_mcp_clients/${clientId}`).set({name:name||'MCP 클라이언트',redirectUris:uris,createdAt:now});
+  await db.doc(`tmgo_mcp_clients/${clientId}`).set({name:name||'MCP 클라이언트',redirectUris:uris,createdAt:now,expiresAt:now+30*86400000,cleanupAt:Timestamp.fromMillis(now+30*86400000)});
   return {status:201,body:{client_id:clientId,client_id_issued_at:Math.floor(now/1000),client_name:name||'MCP 클라이언트',redirect_uris:uris,token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']}};
 }
 
 // GET /mcp/authorize: a bad client or redirect is answered here (never redirected); the rest goes back to the client.
 export async function authorize(db,q){
   const client=typeof q.client_id==='string'&&/^[a-f\d]{32}$/.test(q.client_id)?(await db.doc(`tmgo_mcp_clients/${q.client_id}`).get()).data():null;
-  if(!client||!client.redirectUris.includes(q.redirect_uri))return {status:400,text:'등록되지 않은 클라이언트거나 돌아갈 주소가 달라요.'};
+  if(!client||client.expiresAt&&client.expiresAt<=Date.now()||!client.redirectUris.includes(q.redirect_uri))return {status:400,text:'등록되지 않은 클라이언트거나 돌아갈 주소가 달라요.'};
   const state=typeof q.state==='string'?q.state.slice(0,500):'';
   if(q.response_type!=='code')return {redirect:back(q.redirect_uri,{error:'unsupported_response_type',state})};
   if(q.code_challenge_method!=='S256'||!/^[A-Za-z\d._~-]{43,128}$/.test(q.code_challenge||''))return {redirect:back(q.redirect_uri,{error:'invalid_request',error_description:'PKCE S256이 필요해요.',state})};
   const requestId=id(),scope=typeof q.scope==='string'?q.scope.split(/\s+/):[];
   const runner=validDocumentProvider(q.document_runner)&&/^127\.0\.0\.1:\d+$/.test(new URL(q.redirect_uri).host)?q.document_runner:null;
-  await db.doc(`tmgo_mcp_requests/${requestId}`).set({clientId:q.client_id,name:client.name,redirectUri:q.redirect_uri,challenge:q.code_challenge,state,...(runner?{runner}:{}),write:!scope.length||scope.includes('write'),createdAt:Date.now()});
+  await db.doc(`tmgo_mcp_requests/${requestId}`).set({clientId:q.client_id,name:client.name,redirectUri:q.redirect_uri,challenge:q.code_challenge,state,...(runner?{runner}:{}),write:!scope.length||scope.includes('write'),createdAt:Date.now(),cleanupAt:Timestamp.fromMillis(Date.now()+TEN_MINUTES)});
   return {redirect:`${ORIGIN}/?mcp_authorize=${requestId}`};
 }
 
@@ -73,6 +74,8 @@ export async function oauthAction(action,input,{db,uid}){
 // A new access token for a grant; the one it replaces is deleted.
 async function issue(db,grant,{uid,projectId,write,clientId,follow=false,runner},old){
   const access=secret(),refresh=secret(),now=Date.now(),ah=hash(access),rh=hash(refresh);
+  const clientRef=db.doc(`tmgo_mcp_clients/${clientId}`),client=(await clientRef.get()).data();
+  if(client?.expiresAt&&client.expiresAt-now<29*86400000)await clientRef.update({expiresAt:now+30*86400000,cleanupAt:Timestamp.fromMillis(now+30*86400000)});
   if(old){await db.doc(`tmgo_mcp_tokens/${old.hash}`).delete();if(old.access)await db.doc(`tmgo_mcp_tokens/${old.access}`).delete();}
   await db.doc(`tmgo_mcp_tokens/${ah}`).set({uid,projectId,write,grant,expiresAt:now+HOUR,createdAt:now,...(follow?{follow:true}:{}),...(runner?{runner}:{})});
   await db.doc(`tmgo_mcp_tokens/${rh}`).set({uid,projectId,write,grant,clientId,refresh:true,access:ah,createdAt:now,...(follow?{follow:true}:{}),...(runner?{runner}:{})});

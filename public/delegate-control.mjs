@@ -39,9 +39,8 @@ export function setReceivers(list){
   for(const r of connections)if(!latest.has(r.runner)||at(r)>at(latest.get(r.runner)))latest.set(r.runner,r);
   receivers=[...latest.values()];
 }
-// A runner beats about every minute while it is on (functions/mcp.mjs); past three minutes it is probably off.
-// The runner looks by itself every 2.5 minutes (tmgo-document-runner.mjs CHECK_EVERY); 5 minutes covers a missed look.
-export const receiverOn=(r,now=Date.now())=>!!r?.lastUsedAt&&now-r.lastUsedAt<300000;
+// This is an authorized connection. A request acknowledgment proves the local process is running.
+export const receiverOn=r=>!!r?.runner;
 // The AI picked on this browser if it is still connected, else the one on now that checked in last.
 export function chosenReceiver(){
   const saved=connections.find(r=>r.id===read(TO));
@@ -53,15 +52,12 @@ export const receiverName=r=>NAMES[r?.runner]||r?.label||'';
 export function delegateInput(provider){return modelsFor(provider).length?delegateChoice(provider):{};}
 export function chosenInput(){const r=chosenReceiver();return r?{recipient:r.id,...delegateInput(r.runner)}:{};}
 
-// Why a job has not been taken (2026-11-23, user: "걍 실패한 거 아님..? 왜 실패한 건지를 보여줘야 하지 않나?"): the connection it went to
-// is off. All the server knows is when that connection last checked in, so that is what is said.
-const since=(at,now)=>{const m=Math.round((now-at)/60000),rt=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});
-  return m<60?rt.format(-Math.max(1,m),'minute'):m<1440?rt.format(-Math.round(m/60),'hour'):rt.format(-Math.round(m/1440),'day');};
+// A quiet connection is not evidence that its process is off.
 const jobReceiver=job=>connections.find(c=>c.id===job?.recipient)||chosenReceiver();
 // 예전 연결 (2026-11-23, user: "서비스에서 그걸 잘 안내해 최대한 프롬프트 한 번으로 끝내고"): the runner says its version on every call
 // (functions/mcp.mjs markUsed, runnerVersion). One from before RUNNER_CURRENT (public/tmgo-document-runner.mjs RUNNER_VERSION; a
 // test keeps the two equal) cannot apply the team setup or update itself, so the person runs one command once.
-export const RUNNER_CURRENT='19';
+export const RUNNER_CURRENT='26';
 export const receiverOld=r=>!!r?.runner&&Number(r.runnerVersion||0)<Number(RUNNER_CURRENT);
 // One command for every case: download the latest runner and start it in the background. A newer runner stops an older one
 // still running, and from then on it updates itself.
@@ -70,13 +66,18 @@ export function runnerCommand(provider){
   const origin=/^https:\/\/[\w.-]+$/.test(globalThis.location?.origin||'')?globalThis.location.origin:SITE;
   return `mkdir -p ~/.tmgo && curl -fsSL ${origin}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${provider||'claude'} --background`;
 }
+export const CLAIM_TIMEOUT_MS=20000;
 export function offReason(job,t,now=Date.now()){
   if(!job||job.running||job.failure)return '';
   const r=jobReceiver(job),ai=receiverName(r)||t('내 AI');
-  // 이어서 작업 needs runner 11 (functions/mcp-work.mjs deckRequests continues); an older one updates itself within 15 minutes.
-  if(r&&receiverOn(r,now))return job.kind==='setup'&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai})
-    :String(job.target||'').startsWith('result:')&&receiverOld(r)?t('{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai}):'';
-  return r?.lastUsedAt?t('{ai} 연결이 꺼져 있어서 가져가지 못했어요. 마지막 신호는 {when}이에요.',{ai,when:since(r.lastUsedAt,now)}):t('{ai} 연결이 아직 한 번도 켜지지 않아서 가져가지 못했어요.',{ai});
+  // Setup needs runner 4; continuing a result needs runner 11.
+  if(r&&receiverOn(r,now)){
+    if(job.kind==='setup'&&Number(r.runnerVersion||0)<4)return t('{ai} 연결이 예전 버전이라 팀 설정 적용을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai});
+    if(String(job.target||'').startsWith('result:')&&Number(r.runnerVersion||0)<11)return t('{ai} 연결이 예전 버전이라 이어서 작업을 받지 못해요. 아래 명령을 한 번 실행하면 최신으로 바뀌고, 그 뒤로는 저절로 바뀌어요.',{ai});
+    if(job.createdAt&&now-Number(job.createdAt)>=CLAIM_TIMEOUT_MS)return t('{ai} 연결이 요청을 받지 못했어요. 이 컴퓨터에서 내 AI 연결이 꺼져 있거나 네트워크가 끊겨 있을 수 있어요.',{ai});
+    return '';
+  }
+  return r?'':t('이 요청을 받을 AI 연결이 없어요.');
 }
 // Under the reason: the command that brings that connection up to date and turns it on, to copy. The job stays queued and is taken
 // once it is on. The team setup goes to the repository the runner starts in, so that command is for the team repository.
@@ -99,13 +100,13 @@ const effortName=effort=>EFFORTS.find(([e])=>e===effort)?.[1]||'';
 // The button: the AI's mark, its model and effort ("Opus 높음") and whether it is on.
 function pickSummary(picked,{t,esc,icon},now){
   const {model,effort}=delegateChoice(picked.runner),on=receiverOn(picked,now),tuned=modelsFor(picked.runner).length>0;
-  return `${aiMark(picked.runner,icon)}<span class="delegate-pick-model">${esc(tuned?modelName(picked.runner,model):receiverName(picked))}</span>${tuned?`<span class="delegate-pick-effort">${esc(t(effortName(effort)))}</span>`:''}<i class="delegate-dot${on?' is-on':''}" aria-hidden="true"></i><span class="sr-only">, ${esc(receiverName(picked))}, ${t(on?'켜져 있어요':'꺼져 있어요')}</span>`;
+  return `${aiMark(picked.runner,icon)}<span class="delegate-pick-model">${esc(tuned?modelName(picked.runner,model):receiverName(picked))}</span>${tuned?`<span class="delegate-pick-effort">${esc(t(effortName(effort)))}</span>`:''}<i class="delegate-dot${on?' is-on':''}" aria-hidden="true"></i><span class="sr-only">, ${esc(receiverName(picked))}, ${t(on?'연결 확인됨':'연결 전')}</span>`;
 }
 // The menu: which AI (and whether it is on), its models, and the effort slider.
 function pickMenu(picked,{t,esc,icon},now){
   const check=on=>on?`<span class="delegate-check" aria-hidden="true">${icon('check')}</span>`:'';
   const {model,effort}=delegateChoice(picked.runner),at=Math.max(0,EFFORTS.findIndex(([e])=>e===effort));
-  const ais=receivers.length>1?`<p class="delegate-menu-label">${t('맡길 AI')}</p><div role="radiogroup" aria-label="${esc(t('맡길 AI'))}">${receivers.map(r=>`<button type="button" role="radio" aria-checked="${r.id===picked.id}" data-delegate-to="${esc(r.id)}">${aiMark(r.runner,icon)}<span>${esc(receiverName(r))}</span><small class="${receiverOn(r,now)?'is-on':''}">${t(receiverOn(r,now)?'켜짐':'꺼짐')}</small>${check(r.id===picked.id)}</button>`).join('')}</div>`:'';
+  const ais=receivers.length>1?`<p class="delegate-menu-label">${t('맡길 AI')}</p><div role="radiogroup" aria-label="${esc(t('맡길 AI'))}">${receivers.map(r=>`<button type="button" role="radio" aria-checked="${r.id===picked.id}" data-delegate-to="${esc(r.id)}">${aiMark(r.runner,icon)}<span>${esc(receiverName(r))}</span><small class="${receiverOn(r,now)?'is-on':''}">${t(receiverOn(r,now)?'연결 확인됨':'연결 전')}</small>${check(r.id===picked.id)}</button>`).join('')}</div>`:'';
   const models=modelsFor(picked.runner);if(!models.length)return ais;
   return `${ais}<p class="delegate-menu-label">${t('모델')}</p><div role="radiogroup" aria-label="${esc(t('모델'))}">${models.map(([id,label])=>`<button type="button" role="radio" aria-checked="${id===model}" data-delegate-model="${esc(id)}"><span>${esc(label)}</span>${check(id===model)}</button>`).join('')}</div>
     <label class="delegate-effort"><span class="delegate-menu-label">${t('추론 강도')}<output data-delegate-effort-label>${t(EFFORTS[at][1])}</output></span><input type="range" min="0" max="${EFFORTS.length-1}" step="1" value="${at}" data-delegate-effort aria-valuetext="${esc(t(EFFORTS[at][1]))}"><span class="delegate-ticks" aria-hidden="true">${EFFORTS.map(([,label])=>`<i>${t(label)}</i>`).join('')}</span></label>`;

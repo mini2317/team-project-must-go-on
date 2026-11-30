@@ -1,3 +1,4 @@
+import {confirmedFolder} from './confirmed-folder-fixture.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {decisions,contextMarkdown,findDecisions,explainDecision} from '../functions/mcp-context.mjs';
@@ -818,14 +819,21 @@ test('a hand-off carries the chosen model and effort, and the AI session can be 
   store.set('tmgo.delegate.claude',JSON.stringify({model:'opus',effort:'high'}));store.set('tmgo.delegate.codex',JSON.stringify({model:'opus',effort:'turbo'}));
   assert.deepEqual(delegateInput('claude'),{model:'opus',effort:'high'});
   assert.deepEqual(delegateInput('codex'),{model:'gpt-6.2-sol',effort:'high'},'a model or effort the AI does not have falls back to a named one, never an unnamed default');
-  const {setReceivers,chosenReceiver,chosenInput,offReason,RUNNER_CURRENT}=await import('../public/delegate-control.mjs'),now=Date.now();
+  const {setReceivers,chosenReceiver,chosenInput,offReason,offFix,CLAIM_TIMEOUT_MS,RUNNER_CURRENT}=await import('../public/delegate-control.mjs'),now=Date.now();
+  const {jobView}=await import('../functions/mcp-work.mjs');
+  const {runTimeline}=await import('../public/slide-composer.mjs');
   setReceivers([{id:'a1',runner:'antigravity',lastUsedAt:now-86400000},{id:'a2',runner:'antigravity',lastUsedAt:now-1000},{id:'c1',runner:'claude',lastUsedAt:now-7200000}]);
   store.set('tmgo.delegate.recipient','a1');
   assert.equal(chosenReceiver().id,'a2','the same AI twice shows once, as the connection that checked in last');
   store.set('tmgo.delegate.recipient','c1');assert.deepEqual(chosenInput(),{recipient:'c1',model:'opus',effort:'high'});
   const t=(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]);
-  assert.match(offReason({recipient:'c1'},t,now),/Claude Code 연결이 꺼져 있어서 가져가지 못했어요/,'an AI that is off says so instead of waiting');
+  assert.equal(offReason({recipient:'c1'},t,now),'','an old last-response time does not prove the local process is off');
   assert.equal(offReason({recipient:'a2'},t,now),'','an AI that is on is not blamed');
+  assert.equal(offReason({recipient:'a2',createdAt:now-CLAIM_TIMEOUT_MS+1000},t,now),'','a freshly queued request waits before reporting unclaimed failure');
+  assert.match(offReason({recipient:'a2',createdAt:now-CLAIM_TIMEOUT_MS},t,now),/Antigravity 연결이 요청을 받지 못했어요/,'an unclaimed request reports offline/network cause after claim timeout');
+  assert.match(offFix({recipient:'a2'},{t,esc:String,icon:()=>''}),/켜는 명령 복사/);
+  assert.equal(jobView({id:'j1',kind:'ppt',runner:'antigravity',recipient:'a2',createdAt:12345}).createdAt,12345);
+  assert.match(runTimeline({automatic:true,seen:false,createdAt:12345},t,12345),/data-claim-at="12345"/);
   assert.equal(offReason({recipient:'c1',running:true},t,now),'');
   setReceivers([{id:'o1',runner:'codex',lastUsedAt:now-1000},{id:'n1',runner:'claude',lastUsedAt:now-1000,runnerVersion:RUNNER_CURRENT}]);
   assert.match(offReason({recipient:'o1',kind:'setup'},t,now),/Codex 연결이 예전 버전이라 팀 설정 적용을 받지 못해요/,'an old runner that is on cannot take the setup');
@@ -878,12 +886,12 @@ test('a quick AI job saves its session before its result clears the request',asy
  const {runDocumentQueue,workRoot,workFolderName}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
  const {mkdtemp,writeFile,readFile,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-quick-ai-')),id=randomBytes(12).toString('hex'),run=randomBytes(12).toString('hex'),session='conversation-fast-123';
- const folder=join(workRoot(),workFolderName({id,kind:'ppt',title:'Quick'},run));
+ const folder=join(temp,'.tmgo','work',workFolderName({id,project:PID,kind:'ppt',title:'Quick'},run));
  let reported=false,submitted=false;const priorPath=process.env.PATH;
  const cli=`#!/usr/bin/env node\nlet input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',async()=>{await import('node:fs/promises').then(fs=>fs.writeFile('result.md','# Done'));console.log(JSON.stringify({type:'thread.started',thread_id:'${session}'}));console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'done'}}));});`;
  await writeFile(join(temp,'codex'),cli,{mode:0o700});
  const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;let answer;
-  if(name==='list_deck_requests')answer=JSON.stringify([{id,kind:'ppt',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
+  if(name==='list_deck_requests')answer=JSON.stringify([{id,project:PID,kind:'ppt',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
   else if(name==='claim_deck_request')answer=JSON.stringify({run});
   else if(name==='get_context')answer='Team context';
   else if(name==='progress_deck_request'&&args.session){setTimeout(()=>{reported=true;res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify({run})}]}}));},120);return;}
@@ -892,7 +900,7 @@ test('a quick AI job saves its session before its result clears the request',asy
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:answer}]}}));
  });});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- try{process.env.PATH=temp+':'+priorPath;await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,stateDir:temp,once:true});
+ try{await confirmedFolder(temp,'http://127.0.0.1:'+server.address().port,PID);process.env.PATH=temp+':'+priorPath;await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,stateDir:temp,once:true});
   assert.equal(submitted,true,'the result waits for the session report');assert.equal(await readFile(join(folder,'result.md'),'utf8'),'# Done');
  }finally{process.env.PATH=priorPath;server.closeAllConnections();server.close();await rm(folder,{recursive:true,force:true});await rm(temp,{recursive:true,force:true});}
 });
@@ -922,7 +930,7 @@ test('a report is made in a conversation: the runner readies the folder and stop
  const {runDocumentQueue,submitChat,workRoot,workFolderName}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{randomBytes}=await import('node:crypto');
  const {mkdtemp,writeFile,readFile,rm,access}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
  const temp=await mkdtemp(join(tmpdir(),'tmgo-chat-')),id=randomBytes(12).toString('hex'),claimed=randomBytes(12).toString('hex'),priorPath=process.env.PATH,calls=[];
- const dir=join(workRoot(),workFolderName({id,kind:'report',title:'최종 보고서'},claimed));
+ const dir=join(temp,'.tmgo','work',workFolderName({id,kind:'report',title:'최종 보고서'},claimed));
  await writeFile(join(temp,'codex'),`#!/usr/bin/env node\nrequire('fs').writeFileSync(${JSON.stringify(join(temp,'started'))},'1');`,{mode:0o700});
  const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const body=JSON.parse(raw),name=body.params.name,args=body.params.arguments;calls.push({name,args,project:req.headers['x-tmgo-project']});
   const answer=name==='list_deck_requests'?JSON.stringify([{id,kind:'report',title:'최종 보고서',outline:'# 개요',brief:{format:'md'},project:PID}]):name==='get_context'?'Team context':name==='submit_deck'?'saved':JSON.stringify({run:claimed});
@@ -930,10 +938,10 @@ test('a report is made in a conversation: the runner readies the folder and stop
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const origin='http://127.0.0.1:'+server.address().port,auth={access_token:'test',expires_in:3600};
  try{
-  process.env.PATH=temp+':'+priorPath;
+  await confirmedFolder(temp,origin,PID);process.env.PATH=temp+':'+priorPath;
   await runDocumentQueue({provider:'codex',origin,auth,cwd:temp,stateDir:temp,once:true});
   await assert.rejects(access(join(temp,'started')),'the AI is not run on its own');
-  assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'&&/^~\/\.tmgo-work\//.test(c.args.workDir)),'the run says it waits for the conversation and reports its folder');
+  assert.ok(calls.some(c=>c.name==='progress_deck_request'&&c.args.stage==='chatting'&&/^\.tmgo\/work\//.test(c.args.workDir)),'the run says it waits for the conversation and reports its folder');
   assert.ok(!calls.some(c=>c.name==='submit_deck'),'nothing goes up before the person says so');
   const chat=await readFile(join(dir,'chat.md'),'utf8');
   assert.match(chat,/## 5\. 마치기[^\n]*올리라고 말했을 때만[\s\S]*node ~\/\.tmgo\/tmgo-runner\.mjs codex --submit[\s\S]*## 이 문서는/);assert.match(chat,/request\.json/);
@@ -1020,18 +1028,18 @@ test('앱/터미널에서 열기: the requester asks, the runner opens its own f
  assert.match(chatButton({id:request,chat:run,chatWith:{provider:'antigravity'}},ui),/data-workspace-action="open-chat-app" data-id="c{24}".*Antigravity에서 열기[\s\S]*data-mode="ide".*Antigravity IDE 열기/);
 });
 
-test('a dropped network ends one round, not the runner: it looks again and keeps going', async () => {
+test('a dropped request waits for reconnection before checking again', async () => {
  const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs'),{createServer}=await import('node:http'),{mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
- const temp=await mkdtemp(join(tmpdir(),'tmgo-drop-')),stop=new AbortController();let lists=0;
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-drop-')),stop=new AbortController();let lists=0,events;
  const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;
-  if(name==='list_deck_requests'&&++lists===1)return req.socket.destroy();
-  if(name==='list_deck_requests'&&lists>=3)stop.abort();
+  if(name==='list_deck_requests'&&++lists===1){setTimeout(()=>{events.onState(false);events.onState(true);},25);return req.socket.destroy();}
+  if(name==='list_deck_requests'&&lists>=2)stop.abort();
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:name==='list_deck_requests'?'[]':'null'}]}}));});});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const errors=[],prior=console.error;console.error=m=>errors.push(String(m));
- try{await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,interval:5,signal:stop.signal});}
+ try{await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,signal:stop.signal,listen:async options=>{events=options;}});}
  finally{console.error=prior;server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
- assert.ok(lists>=3,'it looked again after the failed round');assert.equal(errors.filter(m=>/팀플에 연결하지 못해/.test(m)).length,1);
+ assert.equal(lists,2,'it checked once after reconnecting');assert.equal(errors.filter(m=>/팀플 요청을 확인하지 못했어요/.test(m)).length,1);
 });
 
 test('a job the person asks for signals their runner, and the signal sign-in can read only that person', async () => {
@@ -1039,13 +1047,13 @@ test('a job the person asks for signals their runner, and the signal sign-in can
  for(const a of ['discussions.ai','decks.request','decks.continue','ai.job','topics.research','mcp.setupUpdate'])assert.ok(SIGNAL_ACTIONS.includes(a),a);
  assert.equal(signalUid('abc'),'runner-abc');
  const writes=[];const live=liveMirror(()=>({ref:path=>({set:async v=>writes.push([path,typeof v])})}));await live.signal('abc');
- assert.deepEqual(writes,[['runnerSignals/abc','number']]);
+ assert.deepEqual(writes,[['runnerSignals/abc','object']]);
  const {readFile}=await import('node:fs/promises');const rules=JSON.parse(await readFile(new URL('../firebase/database.rules.json',import.meta.url),'utf8')).rules;
  assert.equal(rules.runnerSignals.$uid['.read'],"auth != null && auth.uid === 'runner-' + $uid");assert.equal(rules.runnerSignals.$uid['.write'],undefined,'only the service writes');
  const {mcpCall}=await import('../functions/mcp.mjs');
  const p=project();p.mcpTokens={};const db=fakeDb({[`tmgo_projects/${PID}`]:p});
  const answer=await mcpCall({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'runner_signal',arguments:{}}},{db,token:{uid:'member',projectId:PID,runner:'claude',follow:true,write:true,grant:'g'},deps:{signalToken:async uid=>'token-for-'+uid},own:{}});
- assert.deepEqual(JSON.parse(answer.content[0].text),{token:'token-for-member',path:'runnerSignals/member'});
+ assert.deepEqual(JSON.parse(answer.content[0].text),{token:'token-for-member',path:'runnerSignals/member',releasePath:'runnerRelease'});
 });
 
 test('team tools from a GitHub address, a chosen AI, the note and the script reach the job and the file', async () => {
@@ -1174,25 +1182,14 @@ test('the runner applies the team setup by itself: AGENTS.md team block and Clau
 });
 
 
-test('a runner started before any project was open binds its repository to the first project opened',async()=>{
- const {runDocumentQueue}=await import('../public/tmgo-document-runner.mjs');
- const {createServer}=await import('node:http'),{execFileSync}=await import('node:child_process');
- const {mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
- const temp=await mkdtemp(join(tmpdir(),'tmgo-bind-later-')),calls=[],stop=new AbortController();let open=null,polls=0;
- execFileSync('git',['init'],{cwd:temp,stdio:'ignore'});
- const server=createServer((req,res)=>{if(kitResponse(req,res))return;let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{
-  const {name,arguments:args}=JSON.parse(raw).params;calls.push({name,args,project:req.headers['x-tmgo-project']||null});
-  if(name==='list_deck_requests'){polls++;if(args.fix_projects.includes(PID)||polls>50)stop.abort();else if(polls===2)open={id:PID,name:'첫 프로젝트'};}
-  const answer=name==='runner_project'?open:name==='list_deck_requests'?[]:{};
-  res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(answer)}]}}));
- });});
- await new Promise(r=>server.listen(0,'127.0.0.1',r));
- try{
-  await runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,interval:5,signal:stop.signal}).catch(error=>{if(!stop.signal.aborted)throw error;});
-  assert.ok(calls.some(c=>c.name==='list_deck_requests'&&c.args.fix_projects.includes(PID)),'the repository went with the project once it was opened');
-  assert.equal(calls.filter(c=>c.name==='request_setup').length,1);assert.equal(calls.find(c=>c.name==='request_setup').project,PID,'and asked for that project\'s team setup');
-  const bound=calls.findIndex(c=>c.name==='request_setup');assert.ok(!calls.slice(bound+1).some(c=>c.name==='runner_project'),'it stops looking once bound');
- }finally{server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
+test('opening a service project never implicitly binds the runner repository',async()=>{
+ const {runDocumentQueue,readProjectFolder}=await import('../public/tmgo-document-runner.mjs');
+ const {createServer}=await import('node:http'),{mkdtemp,rm}=await import('node:fs/promises'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+ const temp=await mkdtemp(join(tmpdir(),'tmgo-no-auto-bind-')),calls=[];
+ const server=createServer((req,res)=>{let raw='';req.on('data',d=>raw+=d);req.on('end',()=>{const name=JSON.parse(raw).params.name;calls.push(name);res.end(JSON.stringify({result:{content:[{text:name==='runner_project'?JSON.stringify({id:PID}):'[]'}]}}));});});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+ try{await runDocumentQueue({provider:'codex',origin,auth:{access_token:'test',expires_in:3600},cwd:temp,stateDir:temp,once:true});assert.equal(await readProjectFolder({dir:temp,origin}),null);assert.ok(!calls.includes('runner_project'));assert.ok(!calls.includes('request_setup'));}
+ finally{server.closeAllConnections();server.close();await rm(temp,{recursive:true,force:true});}
 });
 
 test('a Python harness is not marked applied until its AI confirms runtime readiness',async()=>{
@@ -1211,8 +1208,9 @@ test('a Python harness is not marked applied until its AI confirms runtime readi
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify(answer)}]}}));
  });});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const runOnce=()=>runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,once:true});
+ const runOnce=()=>runDocumentQueue({provider:'codex',origin:'http://127.0.0.1:'+server.address().port,auth:{access_token:'test',expires_in:3600},cwd:temp,stateDir:temp,once:true});
  try{
+  await confirmedFolder(temp,'http://127.0.0.1:'+server.address().port,PID);
   process.env.PATH=temp+':'+priorPath;process.env.TMGO_TEST_HARNESS_REPORT=JSON.stringify({ready:false,reason:'GEMINI_API_KEY 준비가 필요해요.'});
   await assert.rejects(runOnce(),/GEMINI_API_KEY/);
   assert.ok(!calls.some(c=>c.name==='complete_setup_update'));assert.ok(calls.some(c=>c.name==='fail_deck_request'));
@@ -1523,6 +1521,7 @@ test('workLocation uses bound repo .tmgo/work with readable name and flushReadyC
   const id='a1'.repeat(12),run='b2'.repeat(12);
   try{
     await mkdir(repo,{recursive:true});
+    const {setProjectFolder}=await import('../public/tmgo-document-runner.mjs');const {execFileSync}=await import('node:child_process');execFileSync('git',['init','-q'],{cwd:repo});await setProjectFolder({dir:stateDir,origin:'https://example.invalid',project:PID,path:repo});
     const inRepo=await workLocation(id,{run,repo,kind:'report',title:'최종 보고서',now:new Date(2026,10,30)});
     assert.equal(inRepo.display,'.tmgo/work/보고서-최종-보고서-1130-a1a1');
     assert.equal(inRepo.dir,join(repo,'.tmgo','work','보고서-최종-보고서-1130-a1a1'));
@@ -1546,11 +1545,11 @@ test('workLocation uses bound repo .tmgo/work with readable name and flushReadyC
     await mkdir(stateDir,{recursive:true});
     await writeFile(join(stateDir,'work-dirs.json'),JSON.stringify({[`${id}-${run}`]:{request:id,run,project:PID,provider:'codex',format:'md',dir:inRepo.dir,chatting:true,at:Date.now()}}));
     const uploaded=[];
-    const remaining=await flushReadyChats({provider:'codex',stateDir,settleMs:60000,call:async(name,args,project)=>{uploaded.push({name,stage:args.stage,title:args.title,project});return 'ok';}});
+    const remaining=await flushReadyChats({provider:'codex',origin:'https://example.invalid',stateDir,settleMs:60000,call:async(name,args,project)=>{uploaded.push({name,stage:args.stage,title:args.title,project});return 'ok';}});
     assert.equal(remaining,0);
     assert.deepEqual(uploaded,[{name:'progress_deck_request',stage:'uploading',title:undefined,project:PID},{name:'submit_deck',stage:undefined,title:'팀 보고서',project:PID}]);
     // Second pass skips already-submitted job without re-uploading.
-    const second=await flushReadyChats({provider:'codex',stateDir,call:async()=>{throw Error('should not re-upload');}});
+    const second=await flushReadyChats({provider:'codex',origin:'https://example.invalid',stateDir,call:async()=>{throw Error('should not re-upload');}});
     assert.equal(second,0);
   }finally{await rm(temp,{recursive:true,force:true});}
 });
@@ -1628,4 +1627,36 @@ test('decks.continue with branch:true starts a separate deliverable line and dec
   assert.equal(pDeleted.decks[bDeck],undefined);
   assert.equal(d.data.get(`tmgo_projects/${PID}/deckResults/${bDeck}`),undefined);
   assert.equal([...files.keys()].some(k=>k.includes(bDeck)),false);
+});
+
+test('project folder management sends only a project identity to the caller own approved runner',async()=>{
+ const {handleWorkspace}=await import('../functions/workspace.mjs');
+ const db=fakeDb({[`tmgo_projects/${PID}`]:project(),'tmgo_profiles/stranger':{name:'Stranger',completedAt:1},'tmgo_profiles/member':{name:'Member',completedAt:1},'tmgo_private/member':{mcpTokens:{g:{runner:'codex',runnerVersion:'26',write:true,oauth:true}}}}),signals=[];
+ const nonce='b'.repeat(32);const request=(uid,input)=>({auth:{uid},data:{action:'mcp.projectFolder',input,expectedUid:uid}});
+ const result=await handleWorkspace(request('member',{projectId:PID,nonce}),db,{live:{signal:async(uid,payload)=>signals.push({uid,payload})}});
+ assert.deepEqual(result,{folder:{project:PID,name:'음성 주문',provider:'codex',nonce,mode:'manage'}});assert.deepEqual(signals,[{uid:'member',payload:result}]);
+ await assert.rejects(handleWorkspace(request('member',{projectId:PID,path:'/private/folder'}),db),/폴더 경로/);
+ await assert.rejects(handleWorkspace(request('stranger',{projectId:PID}),db),/팀원|참여|프로젝트/);
+ await db.doc('tmgo_private/member').update({aiDisabledProjects:[PID]});
+ assert.equal((await handleWorkspace(request('member',{projectId:PID}),db)).folder.project,PID,'folder management remains available for disconnect while AI access is off');
+});
+
+
+test('public OAuth limits use the last trusted hop and a shared ceiling before creating clients',async()=>{
+ const {limitPublicOAuth,oauthPeer}=await import('../functions/mcp-public-limit.mjs');const {hash}=await import('../functions/workspace-common.mjs');const db=fakeDb({}),now=Date.now();
+ const req={get:k=>k==='x-forwarded-for'?'198.51.100.77, 203.0.113.8':null};assert.equal(oauthPeer(req),'203.0.113.8');
+ for(let i=0;i<20;i++)assert.equal(await limitPublicOAuth(db,req,'register',now),true);assert.equal(await limitPublicOAuth(db,req,'register',now),false);assert.equal(await limitPublicOAuth(db,req,'register',now+60001),true);
+ await db.doc('tmgo_limits/'+hash('oauth:register:global')).set({count:500,start:now});assert.equal(await limitPublicOAuth(db,{ip:'203.0.113.9'},'register',now),false);
+ assert.ok([...db.data.values()].every(d=>d.cleanupAt||d.count===500));
+});
+
+test('new OAuth clients expire when unused, while legacy clients are preserved',async()=>{
+ const {register,authorize}=await import('../functions/mcp-oauth.mjs');const db=fakeDb({}),r=await register(db,{redirect_uris:['http://127.0.0.1:1234/tmgo']});const path='tmgo_mcp_clients/'+r.body.client_id,c=db.data.get(path);assert.ok(c.expiresAt>Date.now());assert.ok(c.cleanupAt);
+ await db.doc(path).update({expiresAt:1});const result=await authorize(db,{client_id:r.body.client_id,redirect_uri:c.redirectUris[0]});assert.equal(result.status,400);
+});
+
+test('folder readiness replies reject paths and require the exact requester, project and nonce',async()=>{
+ const nonce='f'.repeat(32),key=`tmgo_projects/${PID}`,db=fakeDb({[key]:project(),'tmgo_private/member':{folderRequest:{project:PID,nonce,provider:'codex',at:Date.now()}}}),sent=[];
+ const token={uid:'member',runner:'codex',follow:true,grant:'g'},args={nonce,project:PID,port:45678},invoke=a=>mcpCall({method:'tools/call',params:{name:'runner_folder_reply',arguments:a}},{db,token,deps:{live:{folderReply:async(...a)=>sent.push(a)}}});
+ await invoke(args);assert.equal(sent.length,1);assert.deepEqual(Object.keys(sent[0][1]).sort(),['at','nonce','port','project']);await assert.rejects(invoke({...args,path:'/private'}));await assert.rejects(invoke({...args,nonce:'e'.repeat(32)}));
 });

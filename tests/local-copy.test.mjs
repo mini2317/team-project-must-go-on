@@ -9,7 +9,7 @@ import {Readable} from 'node:stream';
 import {contextSync} from '../functions/mcp-sources.mjs';
 import {mcpCall} from '../functions/mcp.mjs';
 import {hash} from '../functions/workspace-common.mjs';
-import {syncContext,serveMcp,statePath} from '../public/tmgo-document-runner.mjs';
+import {syncContext,serveMcp,statePath,setProjectFolder} from '../public/tmgo-document-runner.mjs';
 
 const PID='c'.repeat(32);
 const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','member'],mapRevision:0,
@@ -73,17 +73,19 @@ test('a chat in the repository is told where the copy is, and which files change
   const manifest=files=>writeFile(join(dir,'manifest.json'),JSON.stringify({project:PID,files,syncedAt:Date.now()}));
   await manifest({'index.md':'a','decisions/x.md':'b'});
   const origin='https://x.test';
+  await setProjectFolder({dir:state,origin,project:PID,path:repo});
   await writeFile(statePath('claude',state),JSON.stringify({origin,clientId:'c',refresh_token:'tmgo_'+'1'.repeat(48),access_token:'tmgo_'+'o'.repeat(48),expires_at:Date.now()+3600000}));
   let calls=0;
   const fetcher=async(url,init)=>{const m=JSON.parse(init.body);
     // The copy changes while the chat is open (the runner synced): the second tool reply says so.
-    if(m.method==='tools/call'&&++calls===1)await manifest({'index.md':'a2','decisions/y.md':'c'});
+    if(m.method==='tools/call'&&m.params?.name==='get_context'&&++calls===1)await manifest({'index.md':'a2','decisions/y.md':'c'});
     return new Response(JSON.stringify({jsonrpc:'2.0',id:m.id,result:m.method==='initialize'?{instructions:'팀 결정'}:{content:[{type:'text',text:'ok'}]}}));};
-  let out='';const lines=[];
-  const input=(async function*(){yield '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n';await new Promise(r=>setTimeout(r,50));
-    yield '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_context"}}\n';await new Promise(r=>setTimeout(r,50));
+  let out='',finishInit,finishFirst;const lines=[];
+  const initialized=new Promise(r=>finishInit=r),firstReplied=new Promise(r=>finishFirst=r);
+  const input=(async function*(){yield '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n';await initialized;
+    yield '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_context"}}\n';await firstReplied;
     yield '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_context"}}\n';})();
-  await serveMcp('claude',{origin,dir:state,fetcher,env:{},input:Readable.from(input),output:{write:t=>{out+=t;}},log:()=>{},cwd:repo});
+  await serveMcp('claude',{origin,dir:state,fetcher,env:{},input:Readable.from(input),output:{write:t=>{out+=t;const reply=JSON.parse(t);if(reply.id===1)finishInit();if(reply.id===2)finishFirst();}},log:()=>{},cwd:repo});
   for(const l of out.trim().split('\n'))lines[JSON.parse(l).id]=JSON.parse(l).result;
   assert.match(lines[1].instructions,/^팀 결정\n\n로컬 사본: 이 저장소의 .*\.tmgo\/context에 결정 맵과 LLM Wiki의 사본이 있다/);
   assert.equal(lines[2].content.length,2,'the copy changed during the first call: it says so');
@@ -95,6 +97,7 @@ test('a chat syncs the copy of its repository when the conversation opens, namin
   const repo=await mkdtemp(join(tmpdir(),'tmgo-open-')),state=await mkdtemp(join(tmpdir(),'tmgo-state-'));
   execFileSync('git',['init','-q'],{cwd:repo});const root=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:repo,encoding:'utf8'}).trim();
   const origin='https://x.test';
+  await setProjectFolder({dir:state,origin,project:PID,path:repo});
   await writeFile(statePath('codex',state),JSON.stringify({origin,repos:{[PID]:root},clientId:'c',refresh_token:'tmgo_'+'1'.repeat(48),access_token:'tmgo_'+'o'.repeat(48),expires_at:Date.now()+3600000}));
   const seen=[],all=[];
   const fetcher=async(url,init)=>{const m=JSON.parse(init.body);all.push(init.headers);

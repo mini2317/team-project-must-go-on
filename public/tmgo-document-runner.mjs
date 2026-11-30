@@ -2,8 +2,8 @@ import {spawn} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import {constants} from 'node:fs';
-import {chmod,cp,mkdir,mkdtemp,open,readdir,readFile,rename,rm,stat,symlink,writeFile} from 'node:fs/promises';
-import {existsSync,lstatSync,openSync} from 'node:fs';
+import {chmod,cp,mkdir,mkdtemp,open,readdir,readFile,rename,rm,stat,lstat,realpath,symlink,writeFile} from 'node:fs/promises';
+import {existsSync,lstatSync,openSync,watch} from 'node:fs';
 import {tmpdir,homedir} from 'node:os';
 import {basename,delimiter,dirname,join,relative} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -197,11 +197,13 @@ export async function workActivity(dir,repo=false){
   return `${last.name} ${kb(last.size)}${files.length>1?`, 파일 ${files.length}개`:''}`;
 }
 // Why a run stopped, in words the requester can act on (shown under the step it stopped at).
-export function failureReason(error,provider,{timedOut=false,stopped=false,limit=0}={}){
+export function failureReason(error,provider,{timedOut=false,stopped=false,limit=0,repo=null}={}){
   if(stopped)return '내 AI 연결을 멈췄어요.';
   if(timedOut)return `${limit}분 안에 끝나지 않아 멈췄어요.`;
   if(error?.code==='ENOENT')return `${labels[provider]} 명령을 찾지 못했어요. 이 컴퓨터에 설치됐는지 확인해 주세요.`;
-  return String(error?.message||'').slice(0,200)||'실행 중 오류가 났어요.';
+  let message=String(error?.message||'');
+  if(repo)message=message.replaceAll(repo,'[프로젝트 폴더]');
+  return message.replaceAll(homedir(),'~').slice(0,200)||'실행 중 오류가 났어요.';
 }
 // One line of the AI's event stream (Claude stream-json, Codex --json) → what it is doing now ({action}, sent with the beat)
 // or its final answer ({said}); folders are cut to the last name. Antigravity's stream includes the conversation id and result.
@@ -252,10 +254,12 @@ export async function workLocation(id,{run,root=workRoot(),repo=null,kind='ppt',
   const inRepo=!!(repo&&kind!=='fix'&&existsSync(repo));
   if(inRepo){
     const tmgoDir=join(repo,'.tmgo'),base=join(tmgoDir,'work');
+    await safeLocalPath(repo,base);
     await mkdir(base,{recursive:true,mode:0o700});
     if(!existsSync(join(tmgoDir,'.gitignore')))await writeFile(join(tmgoDir,'.gitignore'),'*\n',{mode:0o600}).catch(()=>{});
     let name=workFolderName({id,kind,title},run,now);
     if(existsSync(join(base,name)))name=`${name.slice(0,75)}-${String(run).slice(0,4)}`;
+    await safeLocalPath(repo,join(base,name));
     return {dir:join(base,name),display:`.tmgo/work/${name}`};
   }
   await mkdir(root,{recursive:true,mode:0o700});
@@ -440,6 +444,7 @@ ${placed.map(p=>`- ${p.name}: ${p.path}`).join('\n')}`:'';
 export async function repositorySkills(repo,skills,options={}){
   const targets=Array.isArray(options.targets)&&options.targets.length?options.targets:['claude','agents'];
   const folders=[...(targets.includes('agents')?['.agents/skills']:[]),...(targets.includes('claude')?['.claude/skills']:[])];
+  for(const folder of ['.tmgo/team-skills',...folders])await safeLocalPath(repo,join(repo,folder));
   const placed=await placeSkills(repo,skills,{...options,directory:'.tmgo/team-skills'}),wanted=new Set();
   if(options.core){
     const path=join('.tmgo','team-skills','team-decisions','SKILL.md');await mkdir(dirname(join(repo,path)),{recursive:true});await writeFile(join(repo,path),options.core);
@@ -450,6 +455,7 @@ export async function repositorySkills(repo,skills,options={}){
     wanted.add(name);
     for(const folder of folders){
       const dest=join(repo,folder,name),marker=join(dest,'.tmgo-source');
+      await safeLocalPath(repo,dest);
       if(existsSync(dest)&&!existsSync(marker))throw Error(`${folder}/${name}에 기존 개인 스킬이 있어 보존했어요.`);
       await rm(dest,{recursive:true,force:true});
       await cp(src,dest,{recursive:true,filter:f=>!lstatSync(f).isSymbolicLink()});
@@ -554,6 +560,7 @@ const isNetworkBlock=err=>err?.message==='fetch failed'||['ENOTFOUND','EAI_AGAIN
 export async function submitChat({provider,origin=site,dir=process.cwd(),stateDir=home(),auth}={}){
   let job;try{job=JSON.parse(await readFile(join(dir,JOB_FILE),'utf8'));}catch{throw Error('대화하며 만드는 작업 폴더에서 실행해 주세요.');}
   if(!/^[a-f\d]{24}$/.test(job?.request||'')||!/^[a-f\d]{24}$/.test(job?.run||'')||!Object.hasOwn(fileTypes,job.format))throw Error('작업 폴더의 요청 정보를 확인해 주세요.');
+  if(!await projectFolderFor(dir,{dir:stateDir,origin,project:job.project}))throw Error('이 프로젝트의 폴더 연결을 먼저 확인해 주세요.');
   const out='result.'+job.format;
   const store=credentialStore({provider,origin,dir:stateDir,auth}),call=caller(origin,store,()=>store.token());
   try{
@@ -570,7 +577,7 @@ export async function submitChat({provider,origin=site,dir=process.cwd(),stateDi
     return {queued:true};
   }
 }
-export async function flushReadyChats({provider,stateDir=home(),call,signal,settleMs=1500}={}){
+export async function flushReadyChats({provider,origin=site,stateDir=home(),call,signal,settleMs=1500}={}){
   const reg=await readWorkRegistry(stateDir);
   const mine=Object.entries(reg).filter(([,e])=>e&&e.provider===provider&&e.chatting);
   let remaining=0;
@@ -583,6 +590,7 @@ export async function flushReadyChats({provider,stateDir=home(),call,signal,sett
     let job;try{job=JSON.parse(await readFile(join(entry.dir,JOB_FILE),'utf8'));}catch{await untrackWorkDir(stateDir,key).catch(()=>{});continue;}
     if(!/^[a-f\d]{24}$/.test(job?.request||'')||!/^[a-f\d]{24}$/.test(job?.run||'')||!Object.hasOwn(fileTypes,job.format)){await untrackWorkDir(stateDir,key).catch(()=>{});continue;}
     try{
+      if(!await projectFolderFor(entry.dir,{dir:stateDir,origin,project:job.project})){remaining++;continue;}
       await uploadDocument(entry.dir,{id:job.request,kind:job.kind,title:job.title,named:job.named,brief:job.brief},job.format,out,job.run,(n,a)=>call(n,a,job.project),signal,provider);
       await writeFile(join(entry.dir,'.tmgo-submitted.json'),JSON.stringify({at:Date.now(),provider}),{mode:0o600}).catch(()=>{});
       await rm(markerPath,{force:true}).catch(()=>{});
@@ -599,6 +607,30 @@ export async function flushReadyChats({provider,stateDir=home(),call,signal,sett
     }
   }
   return remaining;
+}
+
+// Local file events replace the report upload scan; the one-shot delay waits for a finished file write.
+export async function watchReadyChats({provider,stateDir=home(),onReady,signal,settleMs=1600}={}){
+  const watchers=new Map();let timer=null,closed=false,refreshing=Promise.resolve(),signature='';
+  const ready=ms=>{if(ms===0){if(!closed)onReady();return;}clearTimeout(timer);timer=setTimeout(()=>{timer=null;if(!closed)onReady();},ms);timer.unref();};
+  const close=()=>{closed=true;clearTimeout(timer);for(const w of watchers.values())w.close();watchers.clear();signal?.removeEventListener('abort',close);};
+  const keep=(key,dir,changed)=>{
+    if(closed||watchers.has(key)||!existsSync(dir))return;
+    try{const w=watch(dir,changed);w.on('error',()=>{w.close();watchers.delete(key);});watchers.set(key,w);}catch{}
+  };
+  const refresh=()=>refreshing=refreshing.catch(()=>{}).then(async()=>{
+    if(closed)return false;
+    const registry=await readWorkRegistry(stateDir),next=JSON.stringify(registry);if(next===signature)return false;signature=next;
+    const dirs=new Set(Object.values(registry).filter(e=>e?.provider===provider&&e.chatting).map(e=>e.dir));
+    for(const [key,w] of watchers)if(key!=='registry'&&!dirs.has(key)){w.close();watchers.delete(key);}
+    for(const dir of dirs)keep(dir,dir,(_event,file)=>{
+      const name=String(file||'');if(name==='.tmgo-submit'||name.startsWith('result.'))ready(name==='.tmgo-submit'?0:settleMs);
+    });
+    return true;
+  });
+  keep('registry',stateDir,(_event,file)=>{if(String(file||'')==='work-dirs.json')void refresh().then(changed=>changed&&ready(0));});
+  if(signal?.aborted)close();else signal?.addEventListener('abort',close,{once:true});
+  await refresh();return {refresh,close};
 }
 
 // 회의록 정리 (ai-jobs.mjs record): the AI reads the record and the map and writes the judgments it finds, each hung under a
@@ -698,6 +730,7 @@ export function teamBlock(update){
   return `<!-- tmgo:team:start ${update.version} -->\n## 팀 설정 (tmgo)\n\n${lines.join('\n')||'- 팀이 정한 설정이 없어요.'}\n<!-- tmgo:team:end -->\n`;
 }
 export async function applySetup(repo,update){
+  for(const path of ['.gitignore',...(update.includeRules!==false?['AGENTS.md']:[]),...(update.claude?.settings&&(!Array.isArray(update.targets)||update.targets.includes('claude'))?['.claude/settings.json']:[])])await safeLocalPath(repo,join(repo,path));
   const ignorePath=join(repo,'.gitignore'),ignore=await readFile(ignorePath,'utf8').catch(()=>'');
   const missing=['.tmgo/','.agents/skills/tmgo-*/','.claude/skills/tmgo-*/'].filter(line=>!ignore.split(/\r?\n/).includes(line));
   if(missing.length)await writeFile(ignorePath,ignore+(ignore&&!ignore.endsWith('\n')?'\n':'')+missing.join('\n')+'\n');
@@ -723,6 +756,7 @@ async function setupTask(provider,request,run,call,signal,live,repo,origin=site)
     const r=await fetch(`${origin}/${file}`,{signal});if(!r.ok)throw Error('최신 팀 안내 파일을 받지 못했어요.');return r.text();
   }));
   if(!core.includes(`<!-- tmgo-setup ${update.setupVersion} -->`))throw Error('팀 결정 스킬 버전이 다릅니다. 연결 업데이트를 확인해 주세요.');
+  for(const path of ['.gitignore','.tmgo/tools/documents',...(update.includeRules!==false?['AGENTS.md']:[]),...(!Array.isArray(update.targets)||update.targets.includes('claude')?['.claude/settings.json']:[])])await safeLocalPath(repo,join(repo,path));
   const skillFiles=await repositorySkills(repo,skills,{signal,core,setupVersion:update.setupVersion,targets:update.targets});
   const environment=await prepareDocumentRuntime(join(repo,'.tmgo','tools','documents'),skills,{signal});
   if(update.includeRules!==false){const agents=join(repo,'AGENTS.md');await writeFile(agents,mergeGuide(await readFile(agents,'utf8').catch(()=>''),guide));}
@@ -771,6 +805,98 @@ async function withLock(provider,dir,fn){
   try{return await fn();}finally{await rm(path,{force:true});}
 }
 
+// Folder paths live only in this private file, shared by the local AI connections. Old implicit repos maps are not migrated.
+const folderFile=dir=>statePath('project-folder',dir);
+export async function readProjectFolder({dir=home(),origin=site}={}){
+  const value=JSON.parse(await readFile(folderFile(dir),'utf8').catch(()=>'null'));
+  return value?.origin===origin&&/^[a-f\d]{32}$/.test(value.project)?value:null;
+}
+async function safeLocalPath(base,path){
+  const tail=relative(base,path);if(tail.startsWith('..')||tail.startsWith('/'))throw Error('폴더 범위를 확인해 주세요.');
+  let current=base;
+  for(const part of tail.split(/[\\/]/).filter(Boolean)){current=join(current,part);const s=await lstat(current).catch(e=>{if(e.code==='ENOENT')return null;throw e;});if(s?.isSymbolicLink())throw Error('연결된 경로가 심볼릭 링크여서 접근하지 않았어요.');}
+}
+export async function setProjectFolder({dir=home(),origin=site,project,name='',path,revision=null,removeCopy=false}={}){
+  if(!/^[a-f\d]{32}$/.test(project||''))throw Error('프로젝트를 확인해 주세요.');
+  return withLock('project-folder',dir,async()=>{
+    const old=await readProjectFolder({dir,origin});
+    if((old?.revision||null)!==revision)throw Error('다른 창에서 연결을 바꿨어요. 화면을 다시 열어 주세요.');
+    let next=null;
+    if(path!==null){
+      if(typeof path!=='string'||!path.trim()||path.length>4096)throw Error('폴더를 선택해 주세요.');
+      const selected=await realpath(path.trim()),root=await gitRoot(selected);
+      if(!root)throw Error('Git 저장소 폴더를 선택해 주세요.');
+      const repo=await realpath(root),common=await realpath(await git(repo,['rev-parse','--path-format=absolute','--git-common-dir']));
+      await safeLocalPath(repo,join(repo,'.tmgo','context'));
+      next={origin,project,name:String(name).slice(0,120),repo,common,revision:key()};
+    }else if(!old||old.project!==project)throw Error('이 프로젝트에 연결된 폴더가 없어요.');
+    if(removeCopy&&old){
+      const copy=join(old.repo,'.tmgo','context');await safeLocalPath(old.repo,join(copy,'manifest.json'));
+      const manifest=JSON.parse(await readFile(join(copy,'manifest.json'),'utf8').catch(()=>'null'));
+      if(manifest?.project===old.project)await rm(copy,{recursive:true,force:true});
+    }
+    const file=folderFile(dir),tmp=file+'.'+key()+'.tmp';
+    await writeFile(tmp,JSON.stringify(next)+'\n',{mode:0o600});await rename(tmp,file);
+    return next;
+  });
+}
+export async function projectFolderFor(cwd,{dir=home(),origin=site,project=null}={}){
+  const binding=await readProjectFolder({dir,origin});if(!binding||project&&binding.project!==project)return null;
+  const root=await gitRoot(cwd);if(!root)return null;
+  const common=await realpath(await git(root,['rev-parse','--path-format=absolute','--git-common-dir'])).catch(()=>null);
+  return common===binding.common?binding:null;
+}
+const html=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function pickProjectFolder(){
+  const cmd=process.platform==='darwin'?['osascript',['-e','POSIX path of (choose folder with prompt "팀플에 연결할 프로젝트 폴더")']]:process.platform==='win32'?['powershell.exe',['-NoProfile','-STA','-Command','Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.FolderBrowserDialog;if($d.ShowDialog() -eq "OK"){$d.SelectedPath}']]:['zenity',['--file-selection','--directory','--title=프로젝트 폴더 선택']];
+  return new Promise((resolve,reject)=>{const child=spawn(cmd[0],cmd[1],{stdio:['ignore','pipe','ignore']});let out='';child.stdout.on('data',d=>{if(out.length<8192)out+=d;});child.once('error',()=>reject(Error('폴더 경로를 직접 입력해 주세요.')));child.once('close',code=>resolve(code===0?out.trim():''));});
+}
+// A short-lived loopback page handles the path. The remote site receives no URL, path or local status response.
+export async function folderManager({project,name='',origin=site,dir=home(),onChange=()=>{},pick=pickProjectFolder,signal,openPage=openLink,log=console.log,ttl=600000,browserNonce=null}={}){
+  if(!/^[a-f\d]{32}$/.test(project||''))throw Error('프로젝트를 확인해 주세요.');
+  if(browserNonce!==null&&!/^[a-f\d]{32}$/.test(browserNonce))throw Error('폴더 연결 요청을 확인해 주세요.');
+  const capability=browserNonce||key(),csrf=key(),nonce=key(),clients=new Set();let address,selecting=false;
+  const snapshot=async()=>{const current=await readProjectFolder({dir,origin}),same=current?.project===project;return {project,connected:!!same,folder:same?current.repo:null,otherProject:current&&!same?current.name:null};};
+  const push=async()=>{const value=await snapshot();for(const client of clients)client.write('data: '+JSON.stringify(value)+'\n\n');};
+  const server=createServer(async(req,res)=>{
+    const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-frame-options':'DENY','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`};
+    const respond=(status,value,json=false)=>res.writeHead(status,{...headers,'content-type':json?'application/json; charset=utf-8':'text/html; charset=utf-8'}).end(json?JSON.stringify(value):value);
+    if(req.headers.host!==new URL(address).host)return respond(404,'');
+    if(browserNonce&&req.method==='GET'&&[`/${capability}/status`,`/${capability}/events`].includes(req.url)){
+      try{
+      if(req.headers.origin!==origin)return respond(403,'');
+      if(req.url.endsWith('/status')){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');return respond(200,await snapshot(),true);}
+      res.writeHead(200,{...headers,'content-type':'text/event-stream','access-control-allow-origin':origin,'vary':'Origin','connection':'keep-alive'});clients.add(res);req.on('close',()=>clients.delete(res));await push();return;
+      }catch{if(res.headersSent)res.end();else respond(503,{},true);return;}
+    }
+    if(req.url!==`/${capability}/`||!['GET','POST'].includes(req.method))return respond(404,'');
+    if(req.headers['sec-fetch-site']&& !['none','same-origin'].includes(req.headers['sec-fetch-site']))return respond(403,'');
+    try{
+      if(req.method==='POST'){
+        if(req.headers.origin!==new URL(address).origin||req.headers['x-tmgo-csrf']!==csrf||req.headers['content-type']!=='application/json')return respond(403,'');
+        let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>12000)return respond(413,'');}
+        const input=JSON.parse(raw);
+        if(input.action==='pick'){
+          if(selecting)return respond(409,{error:'폴더 선택 창을 확인해 주세요.'},true);
+          selecting=true;try{return respond(200,{path:await pick()},true);}finally{selecting=false;}
+        }
+        if(!['connect','disconnect'].includes(input.action))return respond(400,{},true);
+        await setProjectFolder({dir,origin,project,name,path:input.action==='disconnect'?null:input.path,revision:input.revision,removeCopy:input.removeCopy===true});
+        await onChange();return respond(200,{ok:true},true);
+      }
+      const current=await readProjectFolder({dir,origin}),same=current?.project===project;
+      respond(200,`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>프로젝트 폴더 연결</title><style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#202938;font:15px/1.6 system-ui,sans-serif}main{max-width:620px;margin:64px auto;padding:32px;background:white;border:1px solid #e0e4ea;border-radius:16px}h1{font-size:23px;margin:0 0 8px}p{margin:8px 0 24px;color:#5d6878}.current{padding:16px;background:#f4f6f8;border-radius:10px;margin:24px 0;overflow-wrap:anywhere}label{display:block;margin:16px 0 8px}input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #bdc6d2;border-radius:8px}button{font:inherit;cursor:pointer;padding:10px 16px;border:1px solid #cbd2dd;border-radius:8px;background:white;color:inherit}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.primary{background:#233548;color:white;border-color:#233548}#status{margin-top:16px}small{color:#5d6878}</style><main><h1>프로젝트 폴더</h1><p>${html(name)}에서 사용할 폴더를 연결하세요.<br>폴더 경로는 이 컴퓨터에만 저장돼요.</p><div class="current"><strong>현재 연결</strong><br>${current?`${html(current.name)}<br><code>${html(current.repo)}</code>`:'연결된 폴더가 없어요.'}</div><form id="form"><label for="path">연결할 폴더</label><input id="path" type="text" autocomplete="off" placeholder="프로젝트 폴더 경로" value="${same?html(current.repo):''}"><div class="actions"><button id="pick" type="button">폴더 선택</button><button class="primary" type="submit">${current?'연결 변경':'연결하기'}</button>${same?'<button id="disconnect" type="button">연결 해제</button>':''}</div>${current&&!same?'<p>새로 연결하면 이 컴퓨터의 기존 프로젝트 연결을 해제해요.</p>':''}${same?'<label><input id="remove" type="checkbox"> 연결 해제할 때 로컬 맥락 사본도 삭제</label><small>프로젝트 파일과 결과물은 지우지 않아요.</small>':''}<p id="status" role="status"></p></form></main><script nonce="${nonce}">const $=id=>document.getElementById(id);const revision=${JSON.stringify(current?.revision||null)};async function send(data){for(const b of document.querySelectorAll('button'))b.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json','x-tmgo-csrf':${JSON.stringify(csrf)}},body:JSON.stringify({...data,revision})});const v=await r.json();if(!r.ok)throw Error(v.error||'요청을 처리하지 못했어요.');return v;}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}$('pick').onclick=async()=>{try{const v=await send({action:'pick'});if(v.path)$('path').value=v.path;}catch(e){$('status').textContent=e.message;}};$('form').onsubmit=async e=>{e.preventDefault();${current?'if(!confirm("현재 연결을 이 폴더로 바꿀까요?"))return;':''}try{await send({action:'connect',path:$('path').value});location.reload();}catch(e){$('status').textContent=e.message;}};if($('disconnect'))$('disconnect').onclick=async()=>{if(!confirm('이 프로젝트의 폴더 연결을 해제할까요?'))return;try{await send({action:'disconnect',removeCopy:$('remove').checked});location.reload();}catch(e){$('status').textContent=e.message;}};</script></html>`);
+    }catch(error){respond(400,{error:error.message},true);}
+  });
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  address=`http://127.0.0.1:${server.address().port}/${capability}/`;
+  const observer=watch(dir,(_event,file)=>{if(String(file)===basename(folderFile(dir)))push().catch(()=>{});});
+  const close=()=>{clearTimeout(timer);observer.close();for(const client of clients)client.end();clients.clear();server.close();server.closeAllConnections();signal?.removeEventListener('abort',close);};
+  const timer=setTimeout(close,ttl);timer.unref();signal?.addEventListener('abort',close,{once:true});
+  if(signal?.aborted)close();else{log('프로젝트 폴더 연결 화면: '+address);if(openPage)await openPage(address);}
+  return {url:address,port:server.address()?.port,close};
+}
+
 // One approval for the runner and the chat (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's
 // MCP server is the connector below, and it uses the runner's approval instead of the AI app signing in on its own. Both read
 // the access token from the same file and refresh it under the lock; the server rotates both tokens on a refresh, so whoever
@@ -811,20 +937,29 @@ export function credentialStore({provider,origin,dir=home(),auth=null,log=consol
 // hashes of the files it has and writes only what changed; manifest.json, written last, names the project, the hashes and when
 // it last synced. A project the person can no longer read (not a member, AI access off, deleted) takes its copy away.
 const COPY_PATH=/^(index|sources)\.md$|^(decisions|sources)\/[\w-]{1,120}\.md$/,sha=t=>createHash('sha256').update(t).digest('hex');
-export async function syncContext(call,project,repo,now=Date.now()){
+export async function syncContext(call,project,repo,now=Date.now(),scope=null){
+  await safeLocalPath(repo,join(repo,'.tmgo','context','manifest.json'));
+  await safeLocalPath(repo,join(repo,'.tmgo','context','.gitignore'));
+  for(const sub of ['decisions','sources'])await safeLocalPath(repo,join(repo,'.tmgo','context',sub));
   const dir=join(repo,'.tmgo','context'),manifest=join(dir,'manifest.json'),old=JSON.parse(await readFile(manifest,'utf8').catch(()=>'{}'));
-  if(old.project&&old.project!==project)await rm(dir,{recursive:true,force:true});
-  const known=old.project===project?Object.fromEntries(Object.entries(old.files||{}).filter(([path])=>existsSync(join(dir,path)))):{};
+  const mutate=fn=>scope?withLock('project-folder',scope.dir,async()=>{
+    if((await readProjectFolder(scope))?.revision!==scope.revision)throw Error('프로젝트 폴더 연결이 바뀌어 맥락 갱신을 중단했어요.');
+    return fn();
+  }):fn();
+  const known=old.project===project?Object.fromEntries(Object.entries(old.files||{}).filter(([path])=>COPY_PATH.test(path)&&existsSync(join(dir,path)))):{};
   let got;
   try{got=JSON.parse(await call('sync_context',{known},project));}
-  catch(error){if(error.code===-32001)await rm(dir,{recursive:true,force:true});throw error;}
-  const files={...known},changed=[];
-  for(const path of got.removed||[])if(COPY_PATH.test(path)){await rm(join(dir,path),{force:true});delete files[path];changed.push(path);}
-  for(const [path,body] of Object.entries(got.files||{})){if(!COPY_PATH.test(path)||typeof body!=='string')continue;
-    await mkdir(dirname(join(dir,path)),{recursive:true});await writeFile(join(dir,path),body);files[path]=sha(body);changed.push(path);}
-  await mkdir(dir,{recursive:true});await writeFile(join(dir,'.gitignore'),'*\n');
-  await writeFile(manifest,JSON.stringify({project,files,syncedAt:now},null,1)+'\n');
-  return changed;
+  catch(error){if(error.code===-32001)await mutate(()=>rm(dir,{recursive:true,force:true}));throw error;}
+  return mutate(async()=>{
+    if(old.project&&old.project!==project)await rm(dir,{recursive:true,force:true});
+    const files={...known},changed=[];
+    for(const path of got.removed||[])if(COPY_PATH.test(path)){await rm(join(dir,path),{force:true});delete files[path];changed.push(path);}
+    for(const [path,body] of Object.entries(got.files||{})){if(!COPY_PATH.test(path)||typeof body!=='string')continue;
+      await safeLocalPath(repo,join(dir,path));await mkdir(dirname(join(dir,path)),{recursive:true});await writeFile(join(dir,path),body);files[path]=sha(body);changed.push(path);}
+    await mkdir(dir,{recursive:true});await writeFile(join(dir,'.gitignore'),'*\n');
+    await writeFile(manifest,JSON.stringify({project,files,syncedAt:now},null,1)+'\n');
+    return changed;
+  });
 }
 // What the AI in a chat is told about the copy: where it is and when it was last synced (initialize), and which files changed
 // since it last heard (at the end of the next tool reply). It is not pushed into a chat between tool calls.
@@ -855,7 +990,13 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   const root=gitRoot(cwd),copy=root.then(r=>r&&join(r,'.tmgo','context'));let seen=null,lastSync=0,syncing=null,n=0;
   // The project this repository is bound to. Every call of a chat here goes to it, so what the AI reads (the copy) and what it
   // reads or submits through the tools are the same project (QA 2026-11-26: the copy was A, tool calls followed the browser's B).
-  const bound=async()=>{const repo=await root;if(!repo)return null;const repos=(await store.read()).repos||{};return Object.keys(repos).find(id=>repos[id]===repo)||null;};
+  let sessionBinding;
+  const bound=async()=>{
+    const binding=await projectFolderFor(cwd,{dir,origin,project:pin});
+    if(!binding)throw Error('먼저 팀플의 AI 연결에서 프로젝트 폴더를 연결해 주세요.');
+    if(sessionBinding&&sessionBinding.revision!==binding.revision)throw Error('프로젝트 폴더 연결이 바뀌었어요. 새 AI 대화를 열어 주세요.');
+    sessionBinding??=binding;return binding.project;
+  };
   const callTool=async(name,args,project)=>{
     const r=await send({jsonrpc:'2.0',id:`copy-${++n}`,method:'tools/call',params:{name,arguments:args}},false,project);
     if(r?.error||r?.result?.isError)throw Object.assign(Error(r.error?.message||r.result?.content?.[0]?.text||'sync failed'),{code:r.error?.code});
@@ -863,11 +1004,11 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   };
   const sync=()=>syncing??=(async()=>{
     const repo=await root,project=await bound();
-    if(pin||!project)return;lastSync=Date.now();await syncContext(callTool,project,repo);
+    if(pin||!project)return;lastSync=Date.now();await syncContext(callTool,project,repo,Date.now(),{dir,origin,revision:sessionBinding.revision});
   })().catch(()=>{}).finally(()=>{syncing=null;});
   const soon=(job,ms)=>Promise.race([job,delay(ms,undefined,{ref:false})]);
   const copyNote=async(message,result)=>{
-    const dir=await copy,m=dir&&JSON.parse(await readFile(join(dir,'manifest.json'),'utf8').catch(()=>'null'));if(!m?.files)return;
+    const dir=await copy,m=dir&&JSON.parse(await readFile(join(dir,'manifest.json'),'utf8').catch(()=>'null'));if(!m?.files||m.project!==sessionBinding?.project)return;
     if(message.method==='initialize'){seen=m.files;result.instructions=(result.instructions||'')+copyGuide(dir,m);return;}
     if(message.method!=='tools/call'||!Array.isArray(result.content))return;
     const before=seen||m.files,changed=[...new Set([...Object.keys(m.files),...Object.keys(before)])].filter(path=>m.files[path]!==before[path]);seen=m.files;
@@ -875,9 +1016,10 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   };
   const handle=async line=>{
     let message;try{message=JSON.parse(line);}catch{return;}
+    let project;try{project=await bound();}catch(error){if(!['initialize','ping','tools/list','resources/list','prompts/list','notifications/initialized','notifications/cancelled'].includes(message?.method)){if(message.id!==undefined)output.write(JSON.stringify({jsonrpc:'2.0',id:message.id,error:{code:-32001,message:error.message}})+'\n');return;}}
     const fresh=message?.method==='initialize'?soon(sync(),8000):message?.method==='tools/call'&&Date.now()-lastSync>60000?soon(sync(),5000):null;
-    const [reply]=await Promise.all([(async()=>send(message,false,pin?null:await bound().catch(()=>null)))().catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null),fresh]);
-    if(reply?.result)await copyNote(message,reply.result).catch(()=>{});
+    const [reply]=await Promise.all([(async()=>send(message,false,project||null))().catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null),fresh]);
+    if(reply?.result&&project){try{await bound();}catch(error){output.write(JSON.stringify({jsonrpc:'2.0',id:message.id,error:{code:-32001,message:error.message}})+'\n');return;}await copyNote(message,reply.result).catch(()=>{});}
     if(reply)output.write(JSON.stringify(reply)+'\n');
   };
   const pending=new Set();let rest='';
@@ -889,19 +1031,17 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   await Promise.all(pending);
 }
 
-// 스스로 새 버전으로 (2026-11-23, user: "연결 프로그램이 새 버전을 스스로 받도록" → "고쳐 줘"): between jobs, about every quarter hour,
-// the runner compares the runner the service serves with the code it is running. A different one (checked with node --check
-// first) replaces the file it was started from, and the runner asks to be started again from it (runDocumentQueue returns
-// 'restart'). Another runner that already replaced the file only restarts. A failed check keeps the running version.
-export const UPDATE_EVERY=15*60000;
-export async function replaceRunner(origin,self,{get=fetch}={}){
+// A release signal supplies the expected version and digest. Only between jobs does the runner fetch and validate that file.
+// A failed download/check keeps the running version; another release event or reconnect can retry it.
+export async function replaceRunner(origin,self,{get=fetch,release}={}){
   try{
-    const response=await get(origin+'/tmgo-document-runner.mjs',{cache:'no-store'});
+    const response=await get(origin+'/tmgo-document-runner.mjs',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
     if(!response.ok)return false;
     const next=await response.text();
     if(next===self.source||next.length>2000000||!next.includes('export async function runDocumentQueue'))return false;
+    if(release&&(createHash('sha256').update(next).digest('hex')!==release.sha256||next.match(/^export const RUNNER_VERSION=['"](\d{1,4})['"];$/m)?.[1]!==release.version))return false;
     if(await readFile(self.file,'utf8').catch(()=>'')!==next){
-      const tmp=self.file+'.next.mjs';await writeFile(tmp,next,{mode:0o600});
+      const tmp=self.file+`.next-${process.pid}-${randomBytes(4).toString('hex')}.mjs`;await writeFile(tmp,next,{mode:0o600});
       try{await runCmd(process.execPath,['--check',tmp]);}catch{await rm(tmp,{force:true});return false;}
       await rename(tmp,self.file);
     }
@@ -910,10 +1050,9 @@ export async function replaceRunner(origin,self,{get=fetch}={}){
 }
 // 맡긴 일 알림 (functions/live.mjs SIGNAL_ACTIONS, 2026-11-26, user: "몇 분마다 AI가 확인하게 하는 것보다 hook 걸어두는게 더 좋은 거
 // 아님?"): the runner listens to its person's runnerSignals entry in the Realtime Database (a sign-in from runner_signal that can
-// read only that entry, renewed before its hour ends) and looks for a job as soon as it changes. It still looks by itself every
-// CHECK_EVERY, which also keeps the service's '내 AI 연결 켜짐' (5 minutes) true; with no stream it looks every 8 seconds as before.
-export const CHECK_EVERY=150000;
-export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},get=fetch,renewAfter=50*60000}){
+// read only that entry and release metadata, renewed before its hour ends). Job requests are never polled.
+export async function listenSignals({origin,call,signal,onSignal,onUpdate=()=>{},onState=()=>{},get=fetch,renewAfter=50*60000}){
+  let retry=1000;
   while(!signal?.aborted){
     let connected=false;
     try{
@@ -924,22 +1063,27 @@ export async function listenSignals({origin,call,signal,onSignal,onState=()=>{},
       if(!login?.idToken)throw Error('sign-in failed');
       const stop=new AbortController(),renew=setTimeout(()=>stop.abort(),renewAfter);
       try{
-        const response=await get(`${config.databaseURL}/${grant.path}.json?auth=${encodeURIComponent(login.idToken)}`,{headers:{accept:'text/event-stream'},signal:signal?AbortSignal.any([signal,stop.signal]):stop.signal});
-        if(!response.ok||!response.body)throw Error('signal stream '+response.status);
-        connected=true;onState(true);
-        let rest='',event='';
-        for await(const chunk of response.body){
-          const lines=(rest+Buffer.from(chunk).toString()).split('\n');rest=lines.pop();
-          for(const line of lines){
-            if(line.startsWith('event:'))event=line.slice(6).trim();
-            else if(line.startsWith('data:')&&(event==='put'||event==='patch')){let value=null;try{value=JSON.parse(line.slice(5)).data;}catch{}onSignal(value);}
-            else if(line.startsWith('data:')&&(event==='cancel'||event==='auth_revoked'))throw Error(event);
+        const stream=async(path,accept,jobs=false)=>{
+          const response=await get(`${config.databaseURL}/${path}.json?auth=${encodeURIComponent(login.idToken)}`,{headers:{accept:'text/event-stream'},signal:signal?AbortSignal.any([signal,stop.signal]):stop.signal});
+          if(!response.ok||!response.body)throw Error('signal stream '+response.status);
+          if(jobs){connected=true;retry=1000;onState(true);}
+          let rest='',event='';
+          for await(const chunk of response.body){
+            const lines=(rest+Buffer.from(chunk).toString()).split('\n');rest=lines.pop();
+            for(const line of lines){
+              if(line.startsWith('event:'))event=line.slice(6).trim();
+              else if(line.startsWith('data:')&&(event==='put'||event==='patch')){let value=null;try{value=JSON.parse(line.slice(5)).data;}catch{}accept(value);}
+              else if(line.startsWith('data:')&&(event==='cancel'||event==='auth_revoked'))throw Error(event);
+            }
           }
-        }
-      }finally{clearTimeout(renew);}
+          throw Error('signal stream ended');
+        };
+        await Promise.all([stream(grant.path,onSignal,true),...(grant.releasePath==='runnerRelease'?[stream(grant.releasePath,onUpdate)]:[])]);
+      }finally{clearTimeout(renew);stop.abort();}
     }catch{if(signal?.aborted)break;}
     onState(false);
-    if(!signal?.aborted)await delay(connected?1000:CHECK_EVERY,undefined,{signal}).catch(()=>{});
+    if(!signal?.aborted)await delay(retry,undefined,{signal}).catch(()=>{});
+    if(!connected)retry=Math.min(retry*2,30000);
   }
 }
 // 대화 열기 (functions/mcp-work.mjs decks.openChat): opens the chat folder in the Claude app (claude://code/new) or a
@@ -1034,6 +1178,14 @@ export async function openChatApp(value,{provider='claude',root=workRoot(),state
   }
   return false;
 }
+async function openBoundChat(value,options){
+  if(!/^[a-f\d]{24}$/.test(value.open?.request||'')||!/^[a-f\d]{24}$/.test(value.open?.run||''))return false;
+  const dir=await findWorkDir(options.stateDir,value.open?.request,value.open?.run);
+  if(!dir)return false;
+  const job=JSON.parse(await readFile(join(dir,'.tmgo-job.json'),'utf8').catch(()=>'null'));
+  if(!job||!await projectFolderFor(dir,{dir:options.stateDir,origin:options.origin,project:job.project}))throw Error('이 프로젝트의 폴더 연결을 먼저 확인해 주세요.');
+  return openChatApp(value,options);
+}
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
 function caller(origin,store,ready){
   const call=async(name,args={},project=null,retry=true)=>{
@@ -1045,7 +1197,7 @@ function caller(origin,store,ready){
   };
   return call;
 }
-export async function runDocumentQueue({provider,origin=site,auth,signal,interval=8000,once=false,cwd=process.cwd(),stateDir=home(),self=null,discover=once?null:discoverModels}){
+export async function runDocumentQueue({provider,origin=site,auth,signal,once=false,cwd=process.cwd(),stateDir=home(),self=null,discover=once?null:discoverModels,listen=listenSignals}){
   if(!Object.hasOwn(labels,provider))throw Error('codex, claude, antigravity 중에서 골라 주세요.');
   const root=new URL(origin);
   if(root.origin!==origin||root.protocol!=='https:'&&!(root.protocol==='http:'&&root.hostname==='127.0.0.1'))throw Error('연결 주소를 확인해 주세요.');
@@ -1054,89 +1206,100 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
   await fontEnv();
   const ready=async(min)=>{try{return await store.token({min});}catch(error){if(!error.approval)throw error;console.log(error.message);return store.approve();}};
   await ready();
-  let state=await store.read();
   const call=caller(origin,store,ready);
-  // Report the models this person's local AI CLI actually offers so the web picker shows them (2026-11-29).
   if(discover)Promise.resolve(discover(provider)).then(models=>{if(models?.length)return call('runner_models',{models});}).catch(()=>{});
-  // Started in a team repository: it goes with the project the person has open now (code fixes come only for bound projects).
-  const repo=await gitRoot(cwd);
-  const bind=async()=>{const active=JSON.parse(await call('runner_project').catch(()=>'null'));if(!active?.id)return false;
-    if(state.repos?.[active.id]!==repo){state=await store.update({repos:{...state.repos,[active.id]:repo}});console.log(`팀 저장소 ${basename(repo)}를 프로젝트 ‘${active.name}’와 이었어요. 이 프로젝트의 팀 AI 설정은 '적용하기'만 눌러도 이 저장소에 적용돼요.`);}
-    // Started in the team repository: the team's AI setup is applied now if this repository does not have it yet, so the
-    // connection prompt alone sets everything up (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고").
-    await call('request_setup',{},active.id).catch(()=>{});return true;};
-  // Started before any project was open (right after signing up): the repository waits for the first project the person
-  // opens, looking again each round (2026-11-25, user: "고쳐 줘"). A repository already with a project does not take another.
-  let waiting=!!repo&&!await bind()&&!Object.values(state.repos||{}).includes(repo);
-  const repos=()=>Object.fromEntries(Object.entries(state.repos||{}).filter(([,path])=>existsSync(path)));
   const kinds=['ppt','report','record','research','ingest','fix','setup'];
-  console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 팀플에서 내 AI에 맡긴 일(문서, 회의록 정리, 자료조사, 회의 기록 정리${Object.keys(repos()).length?', 팀 AI 설정 적용':''})을 처리해요. 끄려면 Ctrl+C를 누르세요.`);
-  if(waiting)console.log(`팀플에서 프로젝트를 열면 팀 저장소 ${basename(repo)}를 그 프로젝트와 이어요.`);
-  else if(!repo&&!Object.keys(repos()).length)console.log('이 폴더는 Git 저장소가 아니라 팀 AI 설정을 적용할 곳이 없어요. 팀 저장소 폴더에서 내 AI 연결을 한 번 켜 주세요.');
-  let nextCheck=0;const copied=new Set();
+  console.log(`${labels[provider]} 내 AI 연결이 켜졌어요. 프로젝트 폴더는 팀플의 AI 연결에서 직접 연결하세요.`);
+  let jobsPending=true,chatsPending=true,pendingRelease=null,latestRelease=null;const copied=new Set();
+  const sourceHash=self?sha(self.source):null;
   let listening=false,wake=null;
   // A local trial server (http://127.0.0.1) has no Realtime Database to listen to.
   // The listener ends with the loop: a runner whose loop stopped must not look on (2026-11-26: a dropped network ended the loop at
   // 15:40, the listener kept the process alive, and it took no job and no update until someone looked).
   const opened=new Set(),quit=new AbortController(),listenFor=signal?AbortSignal.any([signal,quit.signal]):quit.signal;
-  if(!once&&root.protocol==='https:')listenSignals({origin,call,signal:listenFor,onSignal:value=>{if(value?.open&&(!value.open.provider||value.open.provider===provider))openChatApp(value,{provider,stateDir,seen:opened}).then(done=>done&&console.log(`${labels[provider]}에서 대화 창을 열었어요.`)).catch(()=>{});else{if(value?.update)nextCheck=0;wake?.();}},onState:on=>{if(on!==listening)console.log(on?'맡긴 일이 생기면 서비스가 바로 알려 줘요.':'알림 연결이 끊겨 8초마다 확인해요.');listening=on;}}).catch(()=>{});
-  let failed='',activeChats=0;
+  const notify=()=>{jobsPending=true;wake?.();};
+  let folderPage=null,activeJob=null;
+  const showFolder=async value=>{
+    if(value?.provider!==provider||!value?.project?.match(/^[a-f\d]{32}$/))return;
+    folderPage?.close();
+    folderPage=await folderManager({project:value.project,name:value.name,origin,dir:stateDir,signal:listenFor,browserNonce:value.nonce||null,...(value.mode==='status'?{openPage:null}:{}),onChange:()=>{
+      copied.clear();notify();readProjectFolder({dir:stateDir,origin}).then(binding=>{if(binding?.project===value.project)return call('request_setup',{},binding.project);}).catch(()=>{});
+    }});
+    if(value.nonce)await call('runner_folder_reply',{nonce:value.nonce,project:value.project,port:folderPage.port});
+  };
+  await mkdir(stateDir,{recursive:true,mode:0o700});
+  const bindingWatch=once?null:watch(stateDir,(_event,file)=>{if(String(file)===basename(folderFile(stateDir))){activeJob?.abort();copied.clear();chatsPending=true;notify();}});
+
+  const chatWatch=once?null:await watchReadyChats({provider,stateDir,signal:listenFor,onReady:()=>{chatsPending=true;wake?.();}});
+  if(!once&&(root.protocol==='https:'||listen!==listenSignals))listen({origin,call,signal:listenFor,onUpdate:release=>{
+    if(self&&/^\d{1,4}$/.test(release?.version||'')&&Number(release.version)>=Number(RUNNER_VERSION)&&/^[a-f\d]{64}$/.test(release?.sha256||'')&&release.sha256!==sourceHash){latestRelease=release;pendingRelease=release;wake?.();}
+  },onSignal:value=>{if(value?.folder){(async()=>{if(!value.nonce||!(Math.abs(Date.now()-value.at)<120000)||(await store.read()).folderSignal===value.nonce)return;await store.update({folderSignal:value.nonce});await showFolder(value.folder);})().catch(error=>console.error(error.message));}else if(value?.update){if(latestRelease){pendingRelease=latestRelease;wake?.();}}else if(value?.open&&(!value.open.provider||value.open.provider===provider))openBoundChat(value,{provider,stateDir,seen:opened,origin}).then(done=>done&&console.log(`${labels[provider]}에서 대화 창을 열었어요.`)).catch(()=>{});else notify();},onState:on=>{
+    if(on!==listening)console.log(on?'맡긴 일과 새 버전 알림을 받아요.':'알림 연결이 끊겼어요. 다시 연결되면 대기 요청을 확인해요.');
+    listening=on;if(on){chatsPending=true;notify();}
+  }}).catch(()=>{});
+  let failed='';
   try{do{
+    if(!jobsPending&&!chatsPending&&!pendingRelease&&!once&&!signal?.aborted)await new Promise(resolve=>{
+      const done=()=>{wake=null;signal?.removeEventListener('abort',done);resolve();};wake=done;signal?.addEventListener('abort',done,{once:true});
+    });
+    if(signal?.aborted)break;
+    if(pendingRelease){const release=pendingRelease;pendingRelease=null;if(await replaceRunner(origin,self,{release})){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}console.error('새 버전을 받지 못해 지금 버전을 유지해요.');}
     try{
-    if(waiting)waiting=!await bind();
-    const bound=repos();
+    if(chatsPending){chatsPending=false;await flushReadyChats({provider,origin,stateDir,call,signal});}
+    if(!jobsPending&&!once)continue;
+    jobsPending=false;
+    const binding=await readProjectFolder({dir:stateDir,origin});
+    const valid=binding&&await projectFolderFor(binding.repo,{dir:stateDir,origin,project:binding.project});
+    const bound=valid?{[valid.project]:valid.repo}:{};
     for(const [project,path] of Object.entries(bound))if(!copied.has(project+path)){copied.add(project+path);
-      await syncContext(call,project,path).then(changed=>{if(changed.length)console.log(`팀 저장소 ${basename(path)}에 로컬 사본(.tmgo/context)을 받았어요. 이후에는 이 저장소에서 대화를 열 때 바뀐 파일만 받아요.`);},error=>console.error(`로컬 사본을 받지 못했어요: ${error.message}`));}
-    activeChats=await flushReadyChats({provider,stateDir,call,signal});
+      await syncContext(call,project,path,Date.now(),{dir:stateDir,origin,revision:valid.revision}).then(changed=>{if(changed.length)console.log(`팀 저장소 ${basename(path)}에 로컬 사본(.tmgo/context)을 받았어요. 이후에는 이 저장소에서 대화를 열 때 바뀐 파일만 받아요.`);},error=>console.error(`로컬 사본을 받지 못했어요: ${error.message}`));}
     const request=JSON.parse(await call('list_deck_requests',{kinds,continues:true,fix_projects:Object.keys(bound)}))[0];
     if(request){
       // Every call for the job names its project (the connection follows the person, not one project).
       const pin=request.project||null,jobCall=(name,args)=>call(name,args,pin);
       const {run}=JSON.parse(await jobCall('claim_deck_request',{request:request.id}));
       if(run){
+        jobsPending=true;
         // The run beats every 20 seconds with its stage and what the AI is doing, so the requester sees it is alive
         // (and the claim does not lapse). The tasks name their work folder in live.dir; their stage calls go through tracked.
         const live={stage:'reading',dir:null,display:'',repo:false,action:''};
-        const tracked=async(name,args)=>{if(name==='progress_deck_request')live.stage=args.stage;if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
+        const tracked=async(name,args)=>{if(activeJob?.signal.aborted||(await readProjectFolder({dir:stateDir,origin}))?.revision!==valid?.revision)throw Error('프로젝트 폴더 연결이 바뀌어 작업을 중단했어요.');if(name==='progress_deck_request')live.stage=args.stage;if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
         const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity,...(live.session?{session:live.session}:{}),...(live.display?{workDir:live.display}:{})}).catch(()=>{});};
         // The AI's session id goes up as soon as it starts, so 이어서 대화하기 works even for a job shorter than a beat.
         live.report=()=>live.reporting=pulse();
         const beat=setInterval(pulse,20000);void pulse();
-        const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=signal?AbortSignal.any([signal,timer]):timer;
+        activeJob=new AbortController();
+        const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=AbortSignal.any([...(signal?[signal]:[]),timer,activeJob.signal]);
         try{
+          if(!pin||!bound[pin])throw Error('이 프로젝트의 폴더가 연결되지 않았어요. AI 연결 탭에서 프로젝트 폴더를 연결한 뒤 다시 요청해 주세요.');
+          await safeLocalPath(bound[pin],join(bound[pin],'.tmgo'));
           if(request.kind==='setup')await setupTask(provider,request,run,tracked,stop,live,bound[pin]||null,origin);
           else if(['research','ingest'].includes(request.kind)){
             // An access token that outlasts the job: nobody refreshes (and so ends) it while the AI works.
             await agentTask(provider,request,run,tracked,stop,live,{url:origin+'/mcp',token:await store.token({min:(minutes+5)*60000})},{repo:bound[pin]||null});
           }else{
-            const context=await jobCall('get_context');
+            const context=await tracked('get_context');
             if(request.kind==='record')await organizeRecord(provider,request,context,run,tracked,stop,live,{repo:bound[pin]||null});
-            else if(request.kind==='fix')await fixIssue(provider,request,context,run,tracked,stop,bound[pin]||repo,live);
-            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live,{repo:bound[pin]||null,stateDir})==='chat'){activeChats++;console.log(`${request.previous?`버전 ${request.previous.version}에서 이어서 작업할`:'보고서를 대화하며 만들'} 폴더를 준비했어요: ${live.display||live.dir}. 팀플의 요청 자리에 나온 열기 버튼이나 명령을 사용하세요.`);}
+            else if(request.kind==='fix')await fixIssue(provider,request,context,run,tracked,stop,bound[pin],live);
+            else if(await writeDocument(origin,provider,request,context,run,tracked,stop,live,{repo:bound[pin]||null,stateDir})==='chat'){await chatWatch?.refresh();console.log(`${request.previous?`버전 ${request.previous.version}에서 이어서 작업할`:'보고서를 대화하며 만들'} 폴더를 준비했어요: ${live.display||live.dir}. 팀플의 요청 자리에 나온 열기 버튼이나 명령을 사용하세요.`);}
             else console.log('문서 한 건을 자료실에 보냈어요.');
           }
         }catch(error){
           clearInterval(beat);
           await live.reporting;
-          if(!error.reported)await jobCall('fail_deck_request',{request:request.id,run,failure:error.noFile?'no-file':'run-failed',reason:failureReason(error,provider,{stopped:!!signal?.aborted,timedOut:timer.aborted,limit:minutes})}).catch(()=>{});
+          if(!error.reported)await jobCall('fail_deck_request',{request:request.id,run,failure:error.noFile?'no-file':'run-failed',reason:failureReason(error,provider,{stopped:!!signal?.aborted,timedOut:timer.aborted,limit:minutes,repo:bound[pin]})}).catch(()=>{});
           console.error(error.message);
           if(once)throw error;
-        }finally{clearInterval(beat);}
+        }finally{clearInterval(beat);activeJob=null;}
       }
     }
     failed='';
     }catch(error){
-      // A dropped network or a service error ends this round, not the runner: it looks again after the usual wait.
+      // A failed round waits for another signal or reconnect; it does not start a polling loop.
       if(once)throw error;
-      if(error.message!==failed)console.error(`팀플에 연결하지 못해 잠시 뒤 다시 확인해요: ${error.message}`);failed=error.message;
+      if(error.message!==failed)console.error(`팀플 요청을 확인하지 못했어요. 다음 알림이나 재접속 때 다시 확인해요: ${error.message}`);failed=error.message;
     }
-    if(self&&!once&&!signal?.aborted&&Date.now()>=nextCheck){nextCheck=Date.now()+UPDATE_EVERY;if(await replaceRunner(origin,self)){console.log('새 버전의 내 AI 연결을 받았어요. 새 버전으로 다시 켜요.');return 'restart';}}
-    if(!once&&!signal?.aborted)await new Promise(resolve=>{
-      const wait=activeChats>0?Math.min(listening?CHECK_EVERY:interval,3000):(listening?CHECK_EVERY:interval);
-      const done=()=>{clearTimeout(timer);wake=null;signal?.removeEventListener('abort',done);resolve();},timer=setTimeout(done,wait);
-      wake=done;signal?.addEventListener('abort',done,{once:true});
-    });
-  }while(!once&&!signal?.aborted);}finally{quit.abort();}
+  }while(!once&&!signal?.aborted);}finally{quit.abort();chatWatch?.close();bindingWatch?.close();folderPage?.close();}
 }
 
 // Background (--background): the setup prompt starts the runner once and it keeps running after the AI chat ends; its log is
@@ -1158,7 +1321,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,interva
 // 17: prefers Antigravity desktop app over Antigravity IDE when opening Antigravity GUI (mode:'app').
 // 18: caches shared document runtimes under ~/.tmgo/runtimes, restores Antigravity IDE open, and clarifies --submit in chat.md.
 // 19: applies team skills and settings selectively to chosen client folders (.claude/skills vs .agents/skills).
-export const RUNNER_VERSION='19';
+export const RUNNER_VERSION='26';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file
