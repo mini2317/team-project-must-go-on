@@ -1,7 +1,29 @@
 {
   "indexes": [],
   "fieldOverrides": [
-    {"collectionGroup": "tmgo_invites", "fieldPath": "cleanupAt", "ttl": true, "indexes": []},
-    {"collectionGroup": "tmgo_limits", "fieldPath": "cleanupAt", "ttl": true, "indexes": []}
+    {
+      "collectionGroup": "tmgo_invites",
+      "fieldPath": "cleanupAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "tmgo_limits",
+      "fieldPath": "cleanupAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "tmgo_mcp_clients",
+      "fieldPath": "cleanupAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "tmgo_mcp_requests",
+      "fieldPath": "cleanupAt",
+      "ttl": true,
+      "indexes": []
+    }
   ]
 }

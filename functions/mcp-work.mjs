@@ -20,7 +20,7 @@ import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 import {deckExt,CONTINUABLE} from './decks.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.runnerUpdate','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','decks.delete','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.runnerUpdate','mcp.projectFolder','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','decks.delete','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 결정만 바로 반영한다.',
   rules:'사용자가 확인한 결정은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -91,7 +91,7 @@ export const deckRequests=(project,uid,recipient,runner=false,kinds=['ppt','repo
 // A job as its requester sees it: where the runner is (the stage, since when, what it runs) or why it stopped.
 const SAFE_WORK_DIR=/^(?:~\/\.tmgo-work|\.tmgo\/work)\/[\p{L}\p{N}._-]{1,120}$/u;
 const validWorkDir=v=>typeof v==='string'&&!v.includes('..')&&SAFE_WORK_DIR.test(v)?v:'';
-export const jobView=({id,outlineId,kind,seenAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,...(run.workDir?{chatDir:run.workDir}:{}),...(title?{title}:{}),chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
+export const jobView=({id,outlineId,kind,seenAt,createdAt,run,runner,recipient,failure,failureReason,title,target,execution})=>({id,outlineId:outlineId||'',kind:kind||'ppt',seen:!!seenAt,...(createdAt?{createdAt}:{}),...(runner?{provider:runner,recipient:recipient||''}:{}),running:!!run&&run.until>Date.now(),...(run&&run.until>Date.now()&&run.stage==='chatting'?{chat:run.id,...(run.workDir?{chatDir:run.workDir}:{}),...(title?{title}:{}),chatWith:{provider:run.provider||(typeof runner==='string'?runner:''),...(execution?.model?{model:execution.model}:{}),...(execution?.effort?{effort:execution.effort}:{})}}:{}),...(run&&run.until>Date.now()?{stage:run.stage||'writing',startedAt:run.startedAt||null,...(run.detail?{detail:run.detail}:{}),...(run.activity?{activity:run.activity,beatAt:run.beatAt||null}:{})}:{}),automatic:!!runner,failure:failure||null,...(failure&&failureReason?{failureReason}:{}),...(target?{title,target}:{})});
 // A run reports where it is (2026-11-22, user: "어디까지 했는지 못 보나?"): reading the request, writing the file, uploading.
 export const RUN_STAGES=['reading','writing','chatting','uploading'];
 // 대화하며 만들기 (2026-11-26, user: "보고서 쓰라고 하면 그냥 AI가 자동으로 던져주는데 그렇게 말고 사용자가 대화하며 수정할 수 있도록 세션을
@@ -443,6 +443,19 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl,bucket}){
     return {update:true};
   }
   const ref=db.doc(`tmgo_projects/${typeof input?.projectId==='string'&&/^[a-f\d]{32}$/.test(input.projectId)?input.projectId:error('invalid-argument','프로젝트를 확인해 주세요.')}`);
+  if(action==='mcp.projectFolder'){
+    if(Object.keys(input).some(k=>!['projectId','recipient','nonce','mode'].includes(k)))error('invalid-argument','폴더 경로는 이 컴퓨터의 연결 화면에서만 선택해 주세요.');
+    const project=(await ref.get()).data();joined(project,uid);
+    const own=(await db.doc(`tmgo_private/${uid}`).get()).data()||{};
+    // Managing a local folder stays possible when AI access is off, so the person can disconnect it.
+    const route=mineConnections(project,uid,own).filter(t=>t.runner&&t.write&&(t.oauth||t.lastUsedAt)&&(!input.recipient||t.id===input.recipient)).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0))[0];
+    if(!route)error('failed-precondition','먼저 내 AI 연결을 켜 주세요.');
+    if(Number(route.runnerVersion||0)<26)error('failed-precondition','내 AI 연결을 업데이트한 뒤 폴더를 연결해 주세요.');
+    const nonce=input.nonce||randomBytes(16).toString('hex'),mode=input.mode||'manage';
+    if(!/^[a-f\d]{32}$/.test(nonce)||!['status','manage'].includes(mode))error('invalid-argument','폴더 연결 요청을 확인해 주세요.');
+    await db.doc(`tmgo_private/${uid}`).set({folderRequest:{nonce,project:ref.id,provider:route.runner,at:Date.now()}},{merge:true});
+    return {folder:{project:ref.id,name:String(project.name||'').slice(0,120),provider:route.runner,nonce,mode}};
+  }
   if(action==='decks.list'){
     const project=(await ref.get()).data();joined(project,uid);
     if(!project.deckArchiveReady)return {items:resultFiles(project.decks),next:null};

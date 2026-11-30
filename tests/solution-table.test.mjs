@@ -52,9 +52,13 @@ test('the validity checklist groups judgments by kind, checks confirmed ones and
  assert.match(html,/class="judgment-remove" data-workspace-action="map-remove" data-id="e2"/,'a bold X removes the judgment');
  assert.doesNotMatch(html,/idea-row-menu|···|role="switch"/,'no menu to open');
  assert.doesNotMatch(html,/role="checkbox"|맵에서 보기/);
- const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
- assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
- assert.match(html,/뒷받침 1[^]*반박\/한계 1/);assert.match(html,/논의 중 1/);
+  const effects=renderValidityTable(graph,opening,'all',{...ui,kindFilter:'effect'});
+  assert.doesNotMatch(effects,/data-judgment-row="p"/);assert.match(effects,/data-judgment-row="e"/);
+  assert.match(html,/class="idea-ev is-materials">[^<]*\[evidence\]<span>자료<\/span><span class="idea-related-count">2<\/span><\/span>[^]*반박\/한계 1/);
+  assert.match(html,/idea-evidence-heading"><span class="idea-ev">\[evidence\]자료<\/span>/,'unclassified material says 자료 instead of 뒷받침');
+  assert.doesNotMatch(html,/뒷받침 1/);assert.match(html,/논의 중 1/);
+  const supported=renderValidityTable({nodes:[{id:'p',role:'problem',content:'문제'},{id:'v',role:'evidence',content:'근거',material:{text:'근거',category:{kind:'support'}}}],edges:[{from:'v',to:'p'}]},{map:{}},'all',ui);
+  assert.match(supported,/idea-evidence-heading"><span class="idea-ev is-support">\[evidence\]뒷받침<\/span>/);
  assert.doesNotMatch(html,/work-decide/,'AI proposals are in the 논의 tab, not here');
  assert.doesNotMatch(renderValidityTable(graph,opening,'pending',ui),/data-judgment-row="e"/);
 });

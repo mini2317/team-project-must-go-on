@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {sharedPreparationReady,sharedPreparation} from './project-types.mjs';
 // Member-only live copies contain slides, shared preparation and the current public meeting.
 // Personal preparations enter only as a hash of who is at which stage, so teammates know to refresh the meeting entry.
@@ -8,9 +8,16 @@ import {sharedPreparationReady,sharedPreparation} from './project-types.mjs';
 // database.rules.json) and takes the job at once instead of asking every 8 seconds.
 export const SIGNAL_ACTIONS=['discussions.ai','decks.request','decks.continue','ai.job','topics.research','mcp.setupUpdate'];
 export const signalUid=uid=>`runner-${uid}`;
+// Also used by the retrying Firestore trigger, so a committed request survives an interrupted HTTP response/RTDB write.
+export function jobSignalRecipients(before={},after={}){
+  const old=before.deckRequests||{},next=after.deckRequests||{},uids=new Set();
+  for(const [id,r] of Object.entries(next))if(r.runner&&r.uid&&(!old[id]||old[id].recipient!==r.recipient||old[id].failure&&!r.failure))uids.add(r.uid);
+  for(const [id,r] of Object.entries(old))if(r.runner&&r.uid&&!next[id])uids.add(r.uid);
+  return [...uids];
+}
 export function liveMirror(database){
  // open: a report conversation for the runner to open in the Claude app (mcp-work.mjs decks.openChat); update: ask a running runner to check for a new version now.
- return {signal:(uid,payload=null)=>database().ref(`runnerSignals/${uid}`).set(payload?{at:Date.now(),...(payload.update?{update:true}:{open:payload})}:Date.now()),
+ return {folderReply:(uid,value)=>database().ref(`runnerFolderReplies/${uid}`).set(value),signal:(uid,payload=null)=>database().ref(`runnerSignals/${uid}`).set(payload?{at:Date.now(),nonce:randomUUID(),...(payload.update?{update:true}:payload.folder?{folder:payload.folder}:{open:payload})}:{at:Date.now(),nonce:randomUUID()}),
  async sync(id,project){
   const ref=database().ref(`live/${id}`);
   if(!project)return;

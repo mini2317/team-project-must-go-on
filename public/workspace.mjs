@@ -1,5 +1,6 @@
+import {connectLocalFolder} from './local-project-folder.mjs';
 import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
-import {delegateButton,delegateOptions,resumeButton,chatButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
+import {CLAIM_TIMEOUT_MS,delegateButton,delegateOptions,resumeButton,chatButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
 import {renderValidityTable,renderImplementationTree,statusMark,kindLabel,judgmentControls} from './idea-context.mjs';
@@ -123,6 +124,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
+  let localFolder={state:'idle'},folderConnection=null;
   let aiPanel=null,aiClient='claude',aiMine=null,teamSetupTab='rules',catalogPurpose='all',outlineMode='nodes',aiIntro=false,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
   // Codex mark from the official desktop app. Antigravity mark from https://antigravity.google/press.
@@ -169,6 +171,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(accountRoot)app.querySelector('.sidebar-account').append(accountRoot);
     if(globalThis.document){document.documentElement.lang=language();document.title=t('팀플은 계속되어야 한다');}
     // Notion (D208): settings show the connection once known; a project screen offers Notion where it is connected.
+    if(projectTab==='ai'&&project)paintLocalFolder();
     if(render===renderSettings&&state?.user&&accountLoaded&&!aiMine)void paintAiMine();
     if(render===renderSettings&&state?.user)void paintNotionSettings().then(()=>{const done=params.get('notion');if(done){if(globalThis.name==='tmgo-notion-import'&&globalThis.opener){globalThis.opener.postMessage({type:done==='connected'?'tmgo-notion-connected':'tmgo-notion-cancelled'},globalThis.location.origin);globalThis.close();return;}message(t({connected:'노션을 연결했어요.',cancelled:'노션 연결을 취소했어요.',error:'노션을 연결하지 못했어요. 다시 시도해 주세요.'}[done]||''),done==='connected');params.delete('notion');globalThis.history?.replaceState(null,'','?'+params.toString());}});
     if(projectScreen&&state?.user)void refreshNotion();
@@ -228,16 +231,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   const aiSwitch=(action,id,enabled,label,disabled=false)=>`<button type="button" class="ai-switch" role="switch" aria-checked="${enabled}" aria-label="${esc(label)}" data-workspace-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}></button>`;
   const aiStatus=connected=>`<span class="ai-client-status" role="img" aria-label="${t(connected?'연결 확인됨':'연결 전')}" title="${t(connected?'연결 확인됨':'연결 전')}">${connected?`<span class="decision-mark decision-accepted" aria-hidden="true">${icon('check')}</span>`:`<span class="ai-client-unlinked" aria-hidden="true"></span>`}</span>`;
-  // A runner is the person's AI on their computer taking what they ask in the service; it checks in about every minute while on.
+  // Idle connections do not send heartbeat reads; request progress shows whether a job was received.
   // Update controls appear only on the person's own connection: an online runner updates directly via signal, an offline one keeps the copy command.
   const runnerState=(k,mine=true)=>{
-    const on=!!k.lastUsedAt&&Date.now()-k.lastUsedAt<300000;
+    const on=!!k.runner;
     const old=mine&&k.lastUsedAt&&receiverOld(k);
-    return `${t('채팅과 내 AI 연결')}, ${on?`<span class="runner-on">${t('내 AI 연결 켜짐')}</span>`:t('내 AI 연결 꺼짐')}${old?`, <span class="runner-old">${t('예전 버전')}</span>`:''}`;
+    return `${t('채팅과 내 AI 연결')}, ${on?`<span class="runner-on">${t('연결 확인됨')}</span>`:t('연결 전')}${old?`, <span class="runner-old">${t('예전 버전')}</span>`:''}`;
   };
   const runnerUpdateButton=(k,mine=true)=>{
     if(!mine||!k?.runner||!k.lastUsedAt||!receiverOld(k))return '';
-    const on=Date.now()-k.lastUsedAt<300000;
+    const on=!!k.runner;
     return on
       ?`<button type="button" class="runner-update" data-workspace-action="runner-update" title="${esc(t('켜져 있는 내 AI 연결에 업데이트를 바로 보내요.'))}">${icon('refresh')}${t('바로 업데이트')}</button>`
       :`<button type="button" class="runner-update" data-workspace-action="copy-code" data-value="${esc(runnerCommand(k.runner))}" title="${esc(t('팀 저장소를 연 터미널이나 AI 채팅에 붙여 넣으면 최신으로 바뀌어요. 그 뒤로는 저절로 바뀌어요.'))}">${icon('copy')}${t('업데이트 명령 복사')}</button>`;
@@ -634,14 +637,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     myRunner();const job=(w.deckJobs||[]).find(j=>j.kind==='setup'),blocked=job?offReason(job,t):'';
     const title=job?.failure?'적용하지 못했어요':job?.running?'내 AI 연결이 저장소에 적용하는 중':blocked?'적용을 시작하지 못했어요':job?'내 AI 연결이 적용하기를 기다리는 중':update.pending?'내 AI의 적용을 기다리는 중':applied?'이 버전 적용 확인됨':update.changes?'팀 설정이 바뀌었어요':'아직 내 AI에 적용하지 않았어요';
     const guidance=job?.failure?job.failureReason||'내 AI 연결 창에서 오류를 확인해 주세요.':job?.running?job.activity||'팀 저장소에서 설정을 적용하고 있어요.':blocked?blocked:
-      job?'팀 저장소 폴더에서 켠 내 AI 연결이 가져가 적용해요. 저장소 폴더에서 연결을 켠 적이 없으면 한 번 켜 주세요.':
+      job?'AI 연결 탭에서 직접 연결한 프로젝트 폴더에 적용해요. 폴더를 먼저 연결해 주세요.':
       update.pending?'팀 저장소를 연 AI에게 “팀플 설정을 적용해 줘”라고 말하세요. AI가 적용 완료를 보내면 여기에 표시돼요.':
       applied&&ready?'다른 작업 환경에 같은 설정을 적용하려면 다시 요청할 수 있어요.':
       ready?'팀 설정을 보내고, 저장소를 연 AI에서 적용을 이어가세요.':
       w.aiAllowed===false?'이 프로젝트에서 내 AI 접근을 켜야 적용할 수 있어요.':'작업 올리기가 허용된 AI 연결이 필요해요.';
     const action=job?.failure&&ready?`<button type="button" class="primary" data-workspace-action="team-setup-update">${icon('refresh')}${t('다시 적용하기')}</button>`:blocked?offFix(job,{t,esc,icon}):update.pending?`<button type="button" data-workspace-action="request-refresh">${icon('refresh')} ${t('결과 확인')}</button>`:ready?`<button type="button" class="${applied?'':'primary'}" data-workspace-action="team-setup-update">${icon(applied||update.changes?'refresh':'next')}${t(applied?'다시 적용하기':update.changes?'변경 적용하기':'적용하기')}</button>`:
       `${applied?'':`<button type="button" class="primary" disabled>${t(update.changes?'변경 적용하기':'적용하기')}</button>`}<button type="button" class="text" data-workspace-action="ai-panel" data-id="tools">${t('팀 연결 열기')}</button>`;
-    const status=`<div class="team-ai-apply-copy"><strong>${t(title)}</strong><p>${t(guidance)}</p></div>${action?`<div class="team-ai-apply-actions">${action}</div>`:''}`;
+    const status=`<div class="team-ai-apply-copy"${job&&!job.running&&!job.failure&&!blocked&&job.createdAt?` data-claim-at="${Number(job.createdAt)}"`:''}><strong>${t(title)}</strong><p>${t(guidance)}</p></div>${action?`<div class="team-ai-apply-actions">${action}</div>`:''}`;
     const names=ids=>ids.map(id=>TEAM_AI_CATALOG[id]?.name||id).join(', '),change=update.changes;
     const changes=change&&!update.applied?[
       change.rules?t('팀 지침 변경'):'',change.added.length?t('추가된 도구 {names}',{names:names(change.added)}):'',
@@ -690,10 +693,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const connRows=groups.map(([tool,list])=>{
       const ids=list.map(x=>x.id),runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0];
       const folder=tool==='claude'?'.claude/skills':['codex','antigravity'].includes(tool)?'.agents/skills':'.claude/skills, .agents/skills';
-      const isOnline=!!runner&&!!runner.lastUsedAt&&Date.now()-runner.lastUsedAt<300000;
-      const stateText=runner?(isOnline?t('내 AI 연결 켜짐'):t('내 AI 연결 꺼짐')):t('채팅 연결');
+      const stateText=runner?t('연결 확인됨'):t('채팅 연결');
       const checked=!hasMatch||ids.some(id=>appliedConns.has(id));
-      return `<li><label class="setup-apply-conn"><input type="checkbox" name="connection" value="${esc(ids.join(','))}" data-tool="${esc(tool)}"${checked?' checked':''}><span class="int-tile is-${esc(tool)}" aria-hidden="true">${clientIcon(tool)}</span><span class="setup-apply-conn-copy"><strong>${esc(t(aiClients[tool]||list[0]?.label||tool))}</strong><code>${esc(folder)}</code></span><span class="setup-apply-conn-state${isOnline?' is-on':''}">${esc(stateText)}</span></label></li>`;
+      return `<li><label class="setup-apply-conn"><input type="checkbox" name="connection" value="${esc(ids.join(','))}" data-tool="${esc(tool)}"${checked?' checked':''}><span class="int-tile is-${esc(tool)}" aria-hidden="true">${clientIcon(tool)}</span><span class="setup-apply-conn-copy"><strong>${esc(t(aiClients[tool]||list[0]?.label||tool))}</strong><code>${esc(folder)}</code></span><span class="setup-apply-conn-state${runner?' is-on':''}">${esc(stateText)}</span></label></li>`;
     }).join('');
     const isFirst=!update.changes;
     const addedSet=new Set(isFirst?selectedIds:(update.changes.added||[]));
@@ -770,11 +772,23 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const groups=[...team.reduce((m,k)=>{const key=k.uid+'|'+(connectedTool(k.label)||'other');(m.get(key)||m.set(key,[]).get(key)).push(k);return m;},new Map()).values()];
     const teamRow=list=>{const k=[...list].sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],tool=connectedTool(k.label)||'other',use=Math.max(...list.map(x=>lastUse(x)||0))||null,mine=k.uid===me,ids=list.map(x=>x.id);
       return `<li class="${!use||Date.now()-use>7*86400000?'is-idle':''}"><span class="int-tile is-${tool}" aria-hidden="true">${clientIcon(tool)}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(t(aiClients[tool]||k.label))}</span></strong><small>${runner?runnerState(runner,mine):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(list.some(x=>x.write)?'작업 올리기 허용':'읽기만')}, ${use?t('마지막 사용 {when}',{when:ago(use)}):t('아직 쓰지 않음')}${list.length>1?`, ${t('승인 {n}개',{n:list.length})}`:''}</small></div>${mine?`<span class="int-token-actions">${runnerUpdateButton(runner,true)}${ids.length?`<button type="button" class="icon-button ai-disconnect" aria-label="${t('연결 해제')}" title="${t('연결 해제')}" data-workspace-action="mcp-token-revoke" data-id="${esc(ids.join(','))}" data-label="${esc(t(aiClients[tool]||k.label))}">${icon('close')}</button>`:''}</span>`:''}</li>`;};
+    const ownRunners=tokens.filter(k=>k.runner&&k.write);
+    const folderPanel=ownRunners.length?`<section class="ai-project-folder" aria-label="${t('프로젝트 폴더')}"><span class="int-tile" aria-hidden="true">${icon('file')}</span><div class="ai-folder-copy"><h3>${t('프로젝트 폴더')}</h3><div data-local-folder-status data-local-only role="status" aria-live="polite"></div></div><div class="ai-folder-actions"><button type="button" data-workspace-action="project-folder-status">${t('연결 확인')}</button><button type="button" data-workspace-action="project-folder">${icon('link')}${t('폴더 연결 관리')}</button></div></section>`:'';
     const tokenList=groups.length?`<details class="ai-team-connections" open><summary>${t('팀원 연결')} <span>${groups.length}</span></summary><ul class="int-tokens">${groups.map(teamRow).join('')}</ul></details>`:'';
-    return `<div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
+    return `<div class="ai-mine-group"><div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
         <div class="ai-mine-actions">${aiSwitch('ai-access',project.id,w.aiAllowed!==false,t('내 AI 접근'))}</div></div>
-      ${tokenList||`<p class="ai-empty">${t('아직 이 프로젝트에 연결된 AI가 없어요.')}</p>`}
-      <section class="ai-personal-setup" aria-labelledby="project-ai-connect-title"><h3 id="project-ai-connect-title" tabindex="-1">${t('내 AI 연결하기')}</h3>${renderAiConnection()}</section><p class="workspace-status" data-workspace-status role="status" hidden></p>`;
+      ${folderPanel}</div>${tokenList}
+      ${ownRunners.length?`<details class="ai-personal-setup ai-add-connection"><summary>${t('AI 추가 연결')}</summary>${renderAiConnection()}</details>`:`<section class="ai-personal-setup" aria-labelledby="project-ai-connect-title"><h3 id="project-ai-connect-title" tabindex="-1">${t('내 AI 연결하기')}</h3>${renderAiConnection()}</section>`}<p class="workspace-status" data-workspace-status role="status" hidden></p>`;
+  }
+  function paintLocalFolder(){
+    const target=app.querySelector('[data-local-folder-status]');if(!target?.replaceChildren||!globalThis.document?.createElement)return;
+    target.replaceChildren();
+    const value=document.createElement(localFolder.state==='connected'?'code':'span');value.className='ai-folder-value';
+    const text={idle:'이 컴퓨터에 연결된 폴더를 확인하세요.',checking:'이 컴퓨터의 연결을 확인하고 있어요.',unbound:'이 프로젝트에 연결된 폴더가 없어요.',other:'다른 프로젝트의 폴더가 연결되어 있어요.',unavailable:'로컬 연결을 허용한 뒤 다시 확인하세요. 관리 창에서도 확인할 수 있어요.'};
+    value.textContent=localFolder.state==='connected'?localFolder.folder:t(text[localFolder.state]||text.idle);
+    if(localFolder.state==='connected'){value.classList.add('is-connected');value.title=localFolder.folder;}
+    target.append(value);
+    const note=document.createElement('small');note.textContent=t('폴더 경로는 이 컴퓨터에서만 표시돼요.');target.append(note);
   }
   function renderAiConnection(panelOnly=false,token){
     const fresh=aiTokenValue(token),SETUP=MCP_URL.replace(/\/mcp$/,'');
@@ -804,16 +818,16 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const repoIntro=t('이 팀 저장소를 팀플은 계속되어야 한다에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
     // 빈 프로젝트에서 시작하는 사람 (2026-11-25, user: "고쳐 줘"): the runner goes with a project only in a Git repository, and the
     // AI reads the project last opened in 팀플, so the prompt checks both before installing anything.
-    const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 내 AI 연결은 Git 저장소에서 켜야 팀플 프로젝트와 이어지고 팀 AI 설정이 적용돼. 그리고 팀플에서 이 저장소로 작업할 프로젝트를 열어 두라고 알려 줘. AI는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어.');
+    const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 인증이 끝나면 팀플에서 작업할 프로젝트의 AI 연결 탭을 열고 폴더 연결 관리에서 이 저장소를 직접 선택하라고 알려 줘. 폴더를 확인하기 전에는 프로젝트 맥락이나 팀 AI 설정이 적용되지 않아. 경로는 이 컴퓨터에만 저장돼.');
     const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
     // 프롬프트 한 번 (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고"): the runner started in the team repository applies the team's
     // AI setup there by itself (request_setup, then the setup job), so nothing is left to say to the AI afterwards.
-    const teamStep=t('팀 AI 설정은 팀 저장소에서 켜진 내 AI 연결이 이 저장소에 바로 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
+    const teamStep=t('팀 AI 설정은 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
     // 작업 올리기 허용 is on the chat connection's approval only (the runner's has no choice); an AI applied it to the runner (2026-11-22).
     const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
-    const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 열린 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
+    const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 연결한 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
     // 연결 하나 (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's MCP server is the connector in the
     // runner file and uses the runner's approval, so there is no second sign-in in the AI app (functions/tmgo-plugin.mjs MCP_LOADER).
     const claudeAuth=t('Claude Code를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요.');
@@ -823,7 +837,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
     const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
     const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 이 저장소에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 직접 연결한 폴더에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
       t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{p})];
     // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
     // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
@@ -860,11 +874,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
         ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
-        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('위 팀원 연결 목록의 내 연결에 ‘내 AI 연결 켜짐’이 보이면 끝이에요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 켜짐')}`)}
+        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('인증을 마치면 위의 폴더 연결 관리에서 프로젝트 폴더를 선택하세요. 현재 연결된 폴더는 이 컴퓨터의 연결 화면에서 확인할 수 있어요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
-        ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 팀플에서 마지막으로 연 프로젝트의 결정을 읽어요. 다른 프로젝트로 일하려면 팀플에서 그 프로젝트를 먼저 여세요.',{tool:esc(tool)})}</p>`)}
+        ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 AI 연결 탭에서 확인한 프로젝트 폴더의 결정을 읽어요. 다른 프로젝트로 바꾸려면 폴더 연결 관리에서 변경하세요.',{tool:esc(tool)})}</p>`)}
       </ol>
-      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 팀 저장소 폴더에서 아래 명령으로 켜세요. 팀 AI 설정이 그 저장소에 적용되고, 새 버전은 스스로 받아요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
+      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 아래 명령으로 켜세요. AI 연결 탭에서 프로젝트 폴더를 직접 연결하면 팀 설정을 적용할 수 있어요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
     const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}
         <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
@@ -1278,7 +1292,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(resultsHost){
       if(discussionResults){resultsHost.replaceWith(discussionResults.host);discussionResults.receive(opening.meeting,sharedGraph(opening,project.projectType),opening.map?.revision||0,{notes:opening.meetingNotes?.text||'',notesRevision:opening.meetingNotes?.revision||0,board:opening.board,documents:opening.meetingNotes?.documents,jobs:opening.work?.deckJobs});}
       else discussionResults=mountDiscussionResults(resultsHost,{meeting:opening.meeting,notes:opening.meetingNotes,board:opening.board,initialJobs:opening.work?.deckJobs||[],graph:sharedGraph(opening,project.projectType),mapRevision:opening.map?.revision||0,positions:graphPositions,owner:!!state.user,t,esc,icon,
-        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),requestAi:input=>call('discussions.ai',{projectId:project.id,...input}),cancelAi:id=>call('decks.cancel',{projectId:project.id,request:id}),aiOptions:()=>(myRunner(),delegateOptions(null,{t,esc,icon})),aiInput:chosen,aiReady:()=>{myRunner();const r=chosenReceiver();return !!r&&r.on!==false&&!!r.lastUsedAt;},showSource:source=>meetingNotes?.showSource(source),pickMaterial:target=>pickMaterial(target),runStage:runId=>call('nodify.get',{projectId:project.id,runId}).then(r=>r.run),loadImages:root=>loadImages(root),changed:m=>{opening.meeting=m;},
+        save:input=>call('discussions.result',{projectId:project.id,...input}),suggest:input=>call('nodify.discussion',{projectId:project.id,...input}),requestAi:input=>call('discussions.ai',{projectId:project.id,...input}),cancelAi:id=>call('decks.cancel',{projectId:project.id,request:id}),aiOptions:()=>(myRunner(),delegateOptions(null,{t,esc,icon})),aiInput:chosen,aiReady:()=>{myRunner();const r=chosenReceiver();return !!r&&r.on!==false&&(r.oauth||!!r.lastUsedAt);},showSource:source=>meetingNotes?.showSource(source),pickMaterial:target=>pickMaterial(target),runStage:runId=>call('nodify.get',{projectId:project.id,runId}).then(r=>r.run),loadImages:root=>loadImages(root),changed:m=>{opening.meeting=m;},
         flushNotes:async()=>{if(meetingNotes?.importing?.())throw Error(t('회의록 파일을 읽고 있어요. 완료된 뒤 정리해 주세요.'));await meetingNotes?.flush();if(meetingNotes?.dirty())throw Error(t('회의 문서 저장을 먼저 마쳐 주세요.'));},
         pull:async()=>{const v=await call('projects.get',{projectId:project.id});return {meeting:v.opening.meeting,graph:sharedGraph(v.opening,project.projectType),mapRevision:v.opening.map?.revision||0,notesRevision:v.opening.meetingNotes?.revision||0,notes:v.opening.meetingNotes,board:v.opening.board,jobs:v.opening.work?.deckJobs};},
         attach:async({nodeId,url,text})=>{const r=await call('map.material',{projectId:project.id,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0,nodeId,material:{text,blocks:[{kind:'link',url}]}});if(r?.map)opening.map=r.map;},
@@ -1313,7 +1327,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       readTemplate:async path=>{const id=project.id,result=await call('templates.read',{projectId:id,path});if(project?.id===id)(opening.deckFiles||={})[path]=result;return result;},loadDecks:after=>call('decks.list',{projectId:project.id,...(after?{after}:{})}),
       automaticRun:true,pptJob:deckJob,reportJob,aiConnections:(opening?.work?.tokens||[]).filter(ai=>ai.write&&(ai.oauth||ai.lastUsedAt)),
       cancelDeck:async request=>{await call('decks.cancel',{projectId:project.id,request});opening.work.deckJobs=(opening.work.deckJobs||[]).filter(r=>r.id!==request);},
-      sessionFor:kind=>sessionFor(kind,docId||''),aiCanSend:!!opening?.work?.canSend,deckPending:deckJob?.id,reportPending:reportJob?.id,deckSeen:!!deckJob?.seen,reportSeen:!!reportJob?.seen,outlineMode,rememberOutlineMode:mode=>{outlineMode=mode;},materialSection:projectTab==='results'?'results':materialSection,resultsOnly:projectTab==='results',rememberMaterialSection:value=>{materialSection=value;},requestDeck:async(input)=>{const result=await call('decks.request',{projectId:project.id,...(docId?{outlineId:docId}:{}),...input});(opening.work.deckJobs||=[]).push({id:result.id,outlineId:docId,kind:input.kind,seen:false});return result.id;},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:(dataTab==='outline'?outlineDocument(opening?.outline,docId)?.name:null)||project.name,kind:dataTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:dataTab==='outline'?outlineDocument(opening?.outline,docId):opening?.[dataTab],cached:dataDrafts[draftKey],remember:d=>{dataDrafts[draftKey]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:showIdeaNode,save:async input=>{const result=await saveProjectData('project-data.save',docId?{...input,outlineId:docId}:input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return dataTab==='outline'?{...result,outline:outlineDocument(result.outline,docId)}:result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision','deckBrief','outlineBriefs','deckFiles'])opening[key]=fresh[key];return {outline:outlineDocument(fresh.outline,docId),graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,deckBrief:currentBrief(),deckFiles:fresh.deckFiles||{},stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),attachSource:input=>saveProjectData('sources.attach',{...input,expectedRevision:opening.map?.revision||0}),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
+      sessionFor:kind=>sessionFor(kind,docId||''),aiCanSend:!!opening?.work?.canSend,deckPending:deckJob?.id,reportPending:reportJob?.id,deckSeen:!!deckJob?.seen,reportSeen:!!reportJob?.seen,outlineMode,rememberOutlineMode:mode=>{outlineMode=mode;},materialSection:projectTab==='results'?'results':materialSection,resultsOnly:projectTab==='results',rememberMaterialSection:value=>{materialSection=value;},requestDeck:async(input)=>{const result=await call('decks.request',{projectId:project.id,...(docId?{outlineId:docId}:{}),...input});(opening.work.deckJobs||=[]).push({id:result.id,outlineId:docId,kind:input.kind,seen:false,automatic:true,recipient:chosenInput()?.recipient||'',createdAt:Date.now()});return result.id;},members,raw:projectTab==='materials'?rawSources():[],select:projectTab==='materials'?materialPick:null,projectName:(dataTab==='outline'?outlineDocument(opening?.outline,docId)?.name:null)||project.name,kind:dataTab,integrated:projectTab==='board',owner:!!state.user&&opening?.meeting?.phase!=='active',editGoal:(id,eventId)=>goalController?.openGoal?.(id,eventId),editPurpose:()=>goalController?.openPurpose?.(),copy:copyValue,constraints:opening?.board,value:dataTab==='outline'?outlineDocument(opening?.outline,docId):opening?.[dataTab],cached:dataDrafts[draftKey],remember:d=>{dataDrafts[draftKey]=d;},sources:opening?.resources||[],graph:sharedGraph(opening,project.projectType),t,esc,icon,upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,locate:showIdeaNode,save:async input=>{const result=await saveProjectData('project-data.save',docId?{...input,outlineId:docId}:input);if(dataTab==='board'){dataDrafts.board=null;renderProject();}return dataTab==='outline'?{...result,outline:outlineDocument(result.outline,docId)}:result;},reload:async()=>{const id=project.id,uid=state.user.uid,version=epoch,result=await call('projects.get',{projectId:id});if(version!==epoch||project?.id!==id||state.user?.uid!==uid)throw Error(t('계정이 변경되었습니다. 다시 열어 주세요.'));const fresh=result.opening;for(const key of ['outline','board','resources','map','sharedMappings','sharedRevision','deckBrief','outlineBriefs','deckFiles'])opening[key]=fresh[key];return {outline:outlineDocument(fresh.outline,docId),graph:sharedGraph(fresh,project.projectType),sources:fresh.resources||[],constraints:fresh.board,deckBrief:currentBrief(),deckFiles:fresh.deckFiles||{},stamp:[fresh.outline?.revision||0,fresh.map?.revision||0,fresh.sharedRevision||0,fresh.board?.revision||0].join(':')};},saveSource:input=>saveProjectData('sources.save',input),attachSource:input=>saveProjectData('sources.attach',{...input,expectedRevision:opening.map?.revision||0}),questions:opening?.qa?.items||[],classify:classifyEvidence,classifySlide:slide=>call('slides.classify',{projectId:project.id,slide}),linkPreview});
     const goalHost=app.querySelector('[data-goal-planner]');
     if(goalHost)goalController=mountRoutePlanner(goalHost,{opening,projectType:project.projectType,owner:project.ownerId===state.user.uid&&opening.meeting?.phase!=='active',t,esc,icon,
       save:async input=>{if(projectDataController?.dirty())throw Error(t('일정의 변경 사항을 먼저 저장해 주세요.'));const result=await saveProjectData('project-data.save',input);renderProject();return result;}});
@@ -1678,6 +1692,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(formControllers[0]?.flush&&formControllers[0].dirty())try{await formControllers[0].flush();}catch{return;}
     if(projectDataController?.flush&&projectDataController.dirty())try{await projectDataController.flush();}catch{return;}
     const version=++epoch;
+    folderConnection?.close();folderConnection=null;localFolder={state:'idle'};
     loading=true;
     if(state.error){loading=false;paint(refresh,t('계정'),`<h2>${t('계정을 확인하지 못했습니다.')}</h2><p>${esc(t(state.error))}</p>`);return;}
     if(!state.ready){let signedIn=true;try{if(globalThis.localStorage)signedIn=globalThis.localStorage.getItem('tmgo.signedIn')==='1';}catch{}if(!signedIn&&!workspaceId&&!invitation&&!mcpRequest&&view!=='settings'){loading=false;renderWelcome();}else renderPending();return;}
@@ -2331,6 +2346,16 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
       return;
     }
+    if(action==='project-folder'||action==='project-folder-status'){
+      if(busy)return;
+      const version=epoch,id=project.id,uid=state.user?.uid;
+      folderConnection?.close();
+      folderConnection=connectLocalFolder({uid,project:id,call,mode:action==='project-folder'?'manage':'status',onState:value=>{
+        if(version!==epoch||project?.id!==id||state.user?.uid!==uid)return;
+        localFolder=value;paintLocalFolder();
+      }});
+      return;
+    }
     if(action==='runner-update'){
       if(busy)return;busy=true;button.disabled=true;
       try{await call('mcp.runnerUpdate',{});message(t('내 AI 연결에 업데이트를 보냈어요. 잠시 뒤 최신 버전으로 다시 켜져요.'),true);}
@@ -2749,7 +2774,15 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
   });
   const stopLanguage=watchLanguage(localize);
   app.addEventListener?.('nodify-picks',()=>{if(meetingConfirming)renderProject();});
-  const beats=globalThis.setInterval?.(()=>tickBeats(app,t),5000);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){aiMine=null;aiClient='claude';prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();outlineMode='nodes';outlineId=validOutlineId(new URLSearchParams(location.search).get('outline'))?new URLSearchParams(location.search).get('outline'):'';outlineNaming=null;prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'minutes';profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
-  return ()=>{globalThis.clearInterval?.(beats);prepWriter?.dispose();discussionResults?.dispose();meetingNotes?.dispose();liveProject?.dispose();clearTimeout(liveRefresh);projectDataController?.dispose?.();goalController?.dispose();contentTranslations.dispose();evidenceController?.dispose();for(const form of formControllers)form?.dispose?.();stopLanguage();stopAccount?.();navMedia?.removeEventListener?.('change',navigationResize);globalThis.document?.removeEventListener?.('keydown',navigationKey);};
+  const beats=globalThis.setInterval?.(()=>{
+    tickBeats(app,t);
+    const now=Date.now(),claimExpired=el=>{const at=Number(el?.dataset?.claimAt);return at>0&&now-at>=CLAIM_TIMEOUT_MS;};
+    if([...(app.querySelectorAll?.('[data-claim-at]')||[])].some(claimExpired)){
+      if([...(app.querySelectorAll?.('[data-ai-job] [data-claim-at]')||[])].some(claimExpired))paintAiJobs();
+      if([...(app.querySelectorAll?.('[data-team-setup-status] [data-claim-at]')||[])].some(claimExpired)&&opening?.work)paintTeamAiStatus(opening.work);
+      if([...(app.querySelectorAll?.('.ppt-request [data-claim-at]')||[])].some(claimExpired)&&!app.ownerDocument?.activeElement?.matches?.('input,textarea,select')&&project&&opening&&view==='project')renderProject();
+    }
+  },5000);
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){folderConnection?.close();folderConnection=null;localFolder={state:'idle'};aiMine=null;aiClient='claude';prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();outlineMode='nodes';outlineId=validOutlineId(new URLSearchParams(location.search).get('outline'))?new URLSearchParams(location.search).get('outline'):'';outlineNaming=null;prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'minutes';profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
+  return ()=>{folderConnection?.close();globalThis.clearInterval?.(beats);prepWriter?.dispose();discussionResults?.dispose();meetingNotes?.dispose();liveProject?.dispose();clearTimeout(liveRefresh);projectDataController?.dispose?.();goalController?.dispose();contentTranslations.dispose();evidenceController?.dispose();for(const form of formControllers)form?.dispose?.();stopLanguage();stopAccount?.();navMedia?.removeEventListener?.('change',navigationResize);globalThis.document?.removeEventListener?.('keydown',navigationKey);};
 }

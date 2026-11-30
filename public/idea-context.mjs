@@ -45,11 +45,13 @@ const kindChip=(r,icon)=>`<span class="neighbor-symbol idea-kind role-${r}" aria
 // Sources a judgment rests on, each for or against it (D195: 뒷받침 / 반박·한계).
 function sourcesOf(n,graph,nodes){
   const attached=graph.edges.filter(e=>!e.memo&&!e.alt&&e.to===n.id).map(e=>nodes.get(e.from)).filter(s=>role(s)==='evidence'&&s.material&&!s.rejectedPreview);
-  return [...(n.evidence||[]),...attached.map(s=>({material:s.material,usage:s.usage||s.material.usage||(!s.material.text?s.content:'')}))].map(e=>({text:e.usage||e.material?.text||'',material:e.material,sourceId:e.material?.sourceId||e.material?.id||e.sourceId||e.id,against:e.material?.category?.kind==='limitation'}));
+  return [...(n.evidence||[]),...attached.map(s=>({material:s.material,usage:s.usage||s.material.usage||(!s.material.text?s.content:'')}))].map(e=>{const kind=e.material?.category?.kind||'';return {text:e.usage||e.material?.text||'',material:e.material,sourceId:e.material?.sourceId||e.material?.id||e.sourceId||e.id,kind,against:kind==='limitation'};});
 }
 function evidenceBody(s,{t,esc,icon}){
   const usage=s.material&&s.text&&s.text!==s.material.text?s.text:'',material=s.material;
-  return `<article class="idea-evidence-card${s.against?' is-against':' is-support'}"><header class="idea-evidence-heading"><span class="idea-ev ${s.against?'is-against':'is-support'}">${icon(s.against?'warning':'evidence')}${esc(t(s.against?'반박/한계':'뒷받침'))}</span>${s.sourceId?`<button type="button" class="text idea-evidence-open" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${esc(t('자료 열기'))}${icon('next')}</button>`:''}</header>
+  const tone=s.against?' is-against':s.kind==='support'?' is-support':'';
+  const heading=s.against?'반박/한계':s.kind==='support'?'뒷받침':'자료';
+  return `<article class="idea-evidence-card${tone}"><header class="idea-evidence-heading"><span class="idea-ev${tone}">${icon(s.against?'warning':'evidence')}${esc(t(heading))}</span>${s.sourceId?`<button type="button" class="text idea-evidence-open" data-workspace-action="open-material" data-id="${esc(s.sourceId)}">${esc(t('자료 열기'))}${icon('next')}</button>`:''}</header>
     ${material?.title?`<strong class="idea-evidence-title">${esc(material.title)}</strong>`:''}${usage?`<article class="markdown-body material-usage">${renderMarkdown(usage)}</article>`:''}${material?renderMaterials(material,{t,esc,icon}):`<article class="markdown-body">${renderMarkdown(s.text||t('관련 자료'))}</article>`}</article>`;
 }
 // 상태와 종류 거르기: the same bar over 타당성 and 구현 (2026-11-28, user: "구현쪽도 타당성쪽처럼 필터가 있어야 할 듯").
@@ -69,11 +71,11 @@ export function renderValidityTable(graph,opening,filter,ui){
   for(const n of matching)counts[statusOf(n)]++;
   const row=n=>{
     const status=statusOf(n),editable=!decidedOut(n)&&ui.canReview(n);
-    const sources=sourcesOf(n,graph,nodes),support=sources.filter(s=>!s.against).length,against=sources.length-support;
+    const sources=sourcesOf(n,graph,nodes),against=sources.filter(s=>s.against).length;
     const relations=[...new Map(graph.edges.filter(e=>!e.memo&&!e.alt&&(e.to===n.id||e.from===n.id)).map(e=>nodes.get(e.to===n.id?e.from:e.to))
       .filter(o=>o&&isValidityJudgment(o)&&!decidedOut(o)&&statusOf(o)!=='excluded').map(o=>[o.id,o])).values()];
     const talks=openTalks(opening.map,n.id).length;
-    const evidence=sources.length||n.reason?`<details class="idea-evidence" open><summary><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${support?`<span class="idea-ev is-support">${icon('evidence')}${esc(t('뒷받침 {n}',{n:support}))}</span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
+    const evidence=sources.length||n.reason?`<details class="idea-evidence" open><summary><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${sources.length?`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
       ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`:'';
     const meta=[evidence,relations.length?`<details class="idea-related"><summary class="idea-related-label"><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${icon('link')}<span>${esc(t('연결된 결정'))}</span><span class="idea-related-count">${relations.length}</span></summary><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></details>`:'',
       talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:''].filter(Boolean).join('');

@@ -13,7 +13,10 @@
     "kordoc": "4.25.3"
   },
   "overrides": {
-    "onnxruntime-node": "1.21.0"
+    "onnxruntime-node": "1.21.0",
+    "google-gax": {
+      "rimraf": "6.1.4"
+    }
   },
   "license": "MIT"
 }

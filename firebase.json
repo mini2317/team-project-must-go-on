@@ -121,6 +121,9 @@
           "region": "asia-northeast3"
         }
       }
+    ],
+    "postdeploy": [
+      "node scripts/publish-runner-release.mjs"
     ]
   },
   "storage": {
