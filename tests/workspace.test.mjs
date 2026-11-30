@@ -2343,11 +2343,11 @@ test('active discussion shows 논의로 돌아가기 and cancels empty meeting w
  }finally{globalThis.confirm=realConfirm;}
 });
 
-test('service brand uses 팀고(TMGO) and ./tmgo-logo.svg on welcome and workspace sidebar',async()=>{
+test('service brand uses 팀고 and ./tmgo-logo.png on welcome and workspace sidebar',async()=>{
  const welcome={innerHTML:'',addEventListener(){},querySelector:()=>null};
  mount({app:welcome,icon:()=>'',esc:String,call:async()=>({}),watch:next=>next({ready:true,user:null,configured:true})});
- assert.match(welcome.innerHTML,/src="\.\/tmgo-logo\.svg"/);assert.match(welcome.innerHTML,/<span>팀고\(TMGO\)<\/span>/);
+ assert.match(welcome.innerHTML,/src="\.\/tmgo-logo\.png"/);assert.match(welcome.innerHTML,/<span>팀고<\/span>/);
  assert.doesNotMatch(welcome.innerHTML,/팀플은 계속되어야 한다/);
  const f=await projectFixture({schema:'purpose-v1',answers:[],map:{revision:0,nodes:{}},work:{records:[],tokens:[]}},'owner');
- assert.match(f.app.innerHTML,/class="workspace-brand"[^>]*>[\s\S]*src="\.\/tmgo-logo\.svg"[\s\S]*<span>팀고\(TMGO\)<\/span>/);
+ assert.match(f.app.innerHTML,/class="workspace-brand"[^>]*>[\s\S]*src="\.\/tmgo-logo\.png"[\s\S]*<span>팀고<\/span>/);
 });
