@@ -227,6 +227,26 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     app.append(dialog);dialog.showModal();
     return new Promise(resolve=>dialog.addEventListener('close',()=>{const confirmed=dialog.returnValue==='disconnect';dialog.remove();if(!confirmed)button.focus();resolve(confirmed);},{once:true}));
   }
+  function confirmFolderDisconnect(button,folderPath){
+    const dialog=app.ownerDocument?.createElement('dialog');
+    if(!dialog)return Promise.resolve({confirmed:false,removeCopy:false});
+    dialog.className='scope-dialog ai-disconnect-dialog folder-disconnect-dialog';
+    dialog.setAttribute('aria-labelledby','folder-disconnect-title');
+    dialog.setAttribute('aria-describedby','folder-disconnect-note');
+    dialog.innerHTML=`<form method="dialog"><span class="ai-disconnect-mark" aria-hidden="true">${icon('unlink')}</span>
+      <h3 id="folder-disconnect-title">${t('프로젝트 폴더 연결을 해제할까요?')}</h3>
+      <p id="folder-disconnect-note"><code class="folder-disconnect-path"></code></p>
+      <label class="folder-disconnect-option"><input type="checkbox" name="removeCopy"><span>${t('로컬 맥락 사본(.tmgo/context)도 함께 지우기')}</span></label>
+      <small class="folder-disconnect-note">${t('프로젝트 파일과 결과물은 지우지 않아요.')}</small>
+      <footer><button type="submit" value="cancel" autofocus>${t('취소')}</button><button type="submit" class="danger" value="disconnect">${t('연결 해제')}</button></footer></form>`;
+    const code=dialog.querySelector('.folder-disconnect-path');
+    if(code)code.textContent=folderPath||'';
+    app.append(dialog);dialog.showModal();
+    return new Promise(resolve=>dialog.addEventListener('close',()=>{
+      const confirmed=dialog.returnValue==='disconnect',removeCopy=!!dialog.querySelector('input[name="removeCopy"]')?.checked;
+      dialog.remove();if(!confirmed)button.focus();resolve({confirmed,removeCopy});
+    },{once:true}));
+  }
   function message(text,success=false) {const target=app.querySelector('dialog[open] [data-workspace-status]')||app.ownerDocument?.activeElement?.closest('.settings-ai')?.querySelector('[data-workspace-status]')||app.querySelector('[data-workspace-status]');if(target){target.textContent=text;target.hidden=false;target.classList.toggle('is-success',success);}}
   // 연결된 서비스 (D208): Notion's state is asked after the page paints, so settings never wait on it.
   const aiSwitch=(action,id,enabled,label,disabled=false)=>`<button type="button" class="ai-switch" role="switch" aria-checked="${enabled}" aria-label="${esc(label)}" data-workspace-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}></button>`;
@@ -773,7 +793,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const teamRow=list=>{const k=[...list].sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0],tool=connectedTool(k.label)||'other',use=Math.max(...list.map(x=>lastUse(x)||0))||null,mine=k.uid===me,ids=list.map(x=>x.id);
       return `<li class="${!use||Date.now()-use>7*86400000?'is-idle':''}"><span class="int-tile is-${tool}" aria-hidden="true">${clientIcon(tool)}</span><div><strong>${esc(nameOf(k.uid))} <span class="ai-connection-label">${esc(t(aiClients[tool]||k.label))}</span></strong><small>${runner?runnerState(runner,mine):t(k.follow?'연 프로젝트를 따라감':k.oauth?'로그인 연결':'토큰')}, ${t(list.some(x=>x.write)?'작업 올리기 허용':'읽기만')}, ${use?t('마지막 사용 {when}',{when:ago(use)}):t('아직 쓰지 않음')}${list.length>1?`, ${t('승인 {n}개',{n:list.length})}`:''}</small></div>${mine?`<span class="int-token-actions">${runnerUpdateButton(runner,true)}${ids.length?`<button type="button" class="icon-button ai-disconnect" aria-label="${t('연결 해제')}" title="${t('연결 해제')}" data-workspace-action="mcp-token-revoke" data-id="${esc(ids.join(','))}" data-label="${esc(t(aiClients[tool]||k.label))}">${icon('close')}</button>`:''}</span>`:''}</li>`;};
     const ownRunners=tokens.filter(k=>k.runner&&k.write);
-    const folderPanel=ownRunners.length?`<section class="ai-project-folder" aria-label="${t('프로젝트 폴더')}"><span class="int-tile" aria-hidden="true">${icon('file')}</span><div class="ai-folder-copy"><h3>${t('프로젝트 폴더')}</h3><div data-local-folder-status data-local-only role="status" aria-live="polite"></div></div><div class="ai-folder-actions"><button type="button" data-workspace-action="project-folder-status">${t('연결 확인')}</button><button type="button" data-workspace-action="project-folder">${icon('link')}${t('폴더 연결 관리')}</button></div></section>`:'';
+    const folderPanel=ownRunners.length?`<section class="ai-project-folder" aria-label="${t('프로젝트 폴더')}"><span class="int-tile" aria-hidden="true">${icon('file')}</span><div class="ai-folder-copy"><h3>${t('프로젝트 폴더')}</h3><div data-local-folder-status data-local-only role="status" aria-live="polite"></div></div><div class="ai-folder-actions"><button type="button" data-workspace-action="project-folder-status">${t('연결 확인')}</button><button type="button" data-workspace-action="project-folder">${icon('link')}${t('폴더 연결 관리')}</button><button type="button" class="icon-button ai-disconnect ai-folder-disconnect" data-workspace-action="project-folder-disconnect" aria-label="${t('폴더 연결 해제')}" title="${t('폴더 연결 해제')}"${localFolder.state==='connected'?'':' hidden'}>${icon('close')}</button></div></section>`:'';
     const tokenList=groups.length?`<details class="ai-team-connections" open><summary>${t('팀원 연결')} <span>${groups.length}</span></summary><ul class="int-tokens">${groups.map(teamRow).join('')}</ul></details>`:'';
     return `<div class="ai-mine-group"><div class="ai-mine-card"><span class="int-tile">${icon('settings')}</span><div><strong>${t('내 AI 접근')}</strong><small>${t('계정에서 연결한 AI가 이 프로젝트의 맥락을 읽고 작업할 수 있어요.')}</small></div>
         <div class="ai-mine-actions">${aiSwitch('ai-access',project.id,w.aiAllowed!==false,t('내 AI 접근'))}</div></div>
@@ -781,6 +801,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       ${ownRunners.length?`<details class="ai-personal-setup ai-add-connection"><summary>${t('AI 추가 연결')}</summary>${renderAiConnection()}</details>`:`<section class="ai-personal-setup" aria-labelledby="project-ai-connect-title"><h3 id="project-ai-connect-title" tabindex="-1">${t('내 AI 연결하기')}</h3>${renderAiConnection()}</section>`}<p class="workspace-status" data-workspace-status role="status" hidden></p>`;
   }
   function paintLocalFolder(){
+    const disconnect=app.querySelector('[data-workspace-action="project-folder-disconnect"]');
+    if(disconnect)disconnect.hidden=localFolder.state!=='connected';
     const target=app.querySelector('[data-local-folder-status]');if(!target?.replaceChildren||!globalThis.document?.createElement)return;
     target.replaceChildren();
     const value=document.createElement(localFolder.state==='connected'?'code':'span');value.className='ai-folder-value';
@@ -2354,6 +2376,18 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
         if(version!==epoch||project?.id!==id||state.user?.uid!==uid)return;
         localFolder=value;paintLocalFolder();
       }});
+      return;
+    }
+    if(action==='project-folder-disconnect'){
+      if(busy||localFolder.state!=='connected'||!folderConnection?.disconnect)return;
+      const choice=await confirmFolderDisconnect(button,localFolder.folder);
+      if(!choice.confirmed||busy||!button.isConnected)return;
+      busy=true;button.disabled=true;
+      try{
+        await folderConnection.disconnect({removeCopy:choice.removeCopy});
+        message(t(choice.removeCopy?'프로젝트 폴더 연결을 해제하고 로컬 맥락 사본을 지웠어요.':'프로젝트 폴더 연결을 해제했어요.'),true);
+      }catch(error){if(button.isConnected)message(errorText(error));}
+      finally{busy=false;if(button.isConnected)button.disabled=false;}
       return;
     }
     if(action==='runner-update'){

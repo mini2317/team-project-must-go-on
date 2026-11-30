@@ -23,3 +23,24 @@ test('stale, wrong-project or malformed replies cannot initiate local requests',
 test('a denied local permission gives a recoverable state without retry polling',async()=>{
  let receive,reads=0;const states=[];const c=connectLocalFolder({uid:'me',project,nonce,call:async()=>{},onState:v=>states.push(v),subscribe:async(_uid,next)=>{receive=next;return ()=>{};},get:async()=>{reads++;throw Error('denied');}});await tick();await receive({project,nonce,port:45678,at:Date.now()});await tick();assert.equal(reads,1);assert.equal(states.at(-1).state,'unavailable');c.close();
 });
+
+test('connectLocalFolder().disconnect sends loopback CSRF POST with removeCopy and switches to unbound',async()=>{
+ const calls=[],states=[],requests=[];let receive;
+ const c=connectLocalFolder({uid:'me',project,nonce,call:async(...args)=>calls.push(args),onState:v=>states.push(v),subscribe:async(_uid,next)=>{receive=next;return ()=>{};},
+  get:async(url,init)=>{requests.push({url,init});return url.endsWith('/status')?new Response(JSON.stringify({project,connected:true,folder,revision:'rev1',csrf:'tok123'})):new Response(JSON.stringify({ok:true}));},
+  events:()=>({close(){}})
+ });
+ await tick();await receive({project,nonce,port:45678,at:Date.now()});
+ assert.equal(states.at(-1).state,'connected');
+ await c.disconnect({removeCopy:true});
+ const post=requests.find(r=>r.url.endsWith('/disconnect'));
+ assert.equal(post.url,`http://127.0.0.1:45678/${nonce}/disconnect`);
+ assert.equal(post.init.method,'POST');
+ assert.equal(post.init.credentials,'omit');
+ assert.equal(post.init.referrerPolicy,'no-referrer');
+ assert.equal(post.init.headers['x-tmgo-csrf'],'tok123');
+ assert.deepEqual(JSON.parse(post.init.body),{removeCopy:true,revision:'rev1'});
+ assert.ok(!JSON.stringify(calls).includes(folder));
+ assert.equal(states.at(-1).state,'unbound');
+ c.close();
+});
