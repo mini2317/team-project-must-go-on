@@ -71,8 +71,9 @@ export async function submitDeck(db,projectId,uid,input,{bucket,recipient,runner
       if(((await tx.get(db.doc(`tmgo_private/${uid}`))).data()?.aiDisabledProjects||[]).includes(projectId))error('permission-denied','이 프로젝트의 내 AI 접근이 꺼져 있어요.');
       const archive=ref.collection('deckResults'),from=queued?.from,parent=from?(await tx.get(archive.doc(from))).data()||project.decks?.[from]:null;
       if(from&&!parent)error('failed-precondition','이어서 작업한 결과물을 찾지 못했어요.');
-      const root=parent?parent.root||from:null,version=parent?Math.max(project.deckLines?.[root]||1,parent.version||1)+1:null;
-      const line=parent?{root,version,parent:from,...(parent.outlineId?{outlineId:parent.outlineId,outlineName:parent.outlineName}:{})}:{};
+      const branched=!!queued?.branch;
+      const root=parent&&!branched?parent.root||from:null,version=parent&&!branched?Math.max(project.deckLines?.[root]||1,parent.version||1)+1:null;
+      const line=parent?(branched?{branchedFrom:{id:from,title:parent.title,version:parent.version||1},...(parent.outlineId?{outlineId:parent.outlineId,outlineName:parent.outlineName}:{})}:{root,version,parent:from,...(parent.outlineId?{outlineId:parent.outlineId,outlineName:parent.outlineName}:{})}):{};
       const deck={...(queued?.outlineId?{outlineId:queued.outlineId,outlineName:queued.title}:{}),...line,...(kind==='report'?{kind}:{}),title:input.title.trim(),by:uid,agent:typeof input.agent==='string'?input.agent.slice(0,80):'',note:typeof input.note==='string'?input.note.slice(0,1000):'',createdAt:now,file:{path:`${base}.${ext}`,name,size:file.length,type:input.type},previews,...(previewPdf?{previewPdf:`${base}-preview.pdf`}:{}),...(script?{script:`${base}-script.md`}:{}),...(Object.keys(kept).length?{bundle:kept}:{}),...(queued?.brief?{brief:queued.brief}:{}),...(slideCount!=null?{slideCount}:{}),...(asked?{asked}:{})};
       const decks=Object.fromEntries(Object.entries({...project.decks,[id]:deck}).sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,10));
       const requests={...project.deckRequests};if(request)delete requests[request];

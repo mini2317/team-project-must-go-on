@@ -3533,5 +3533,11 @@
   "제외됨": "Skipped",
   "팀 목록에서 빠진 항목은 함께 정리돼요: {names}": "Items removed from the team list will also be cleaned up: {names}",
   "선택한 내용 적용하기": "Apply selected items",
-  "적용할 연결을 하나 이상 골라 주세요.": "Select at least one AI connection to apply to."
+  "적용할 연결을 하나 이상 골라 주세요.": "Select at least one AI connection to apply to.",
+  "새 결과물로 분기": "Branch as new result",
+  "이 맥락에서 새 결과물로 분기": "Branch from this context",
+  "{title} 버전 {n}에서 분기": "Branched from {title} v{n}",
+  "결과물 지우기": "Delete deliverable",
+  "「{name}」 결과물을 지울까요?": "Delete “{name}”?",
+  "올린 사람이나 프로젝트 소유자만 지울 수 있어요.": "Only the uploader or project owner can delete this deliverable."
 }

@@ -89,12 +89,13 @@ const agentProvider=a=>/claude/i.test(a||'')?'claude':/codex/i.test(a||'')?'code
 // for continuing from a version (workspace.mjs resultSlot): the latest version always has it, an older one a short button.
 // Only files that can be edited again are continued (functions/decks.mjs CONTINUABLE; PDF is not).
 export const CONTINUABLE=['pptx','docx','hwpx','md'];
-export function deckResultCards(decks,{members=[],t,esc,icon,slot=null}){
+export function deckResultCards(decks,{members=[],t,esc,icon,slot=null,canDelete=()=>false}){
  const member=uid=>members.find(m=>m.uid===uid)||{uid,name:t('팀원')};
  const person=m=>`<span class="deck-person"><span class="deck-avatar" style="--avatar:${esc(peerColor(m.uid,m.color))}" aria-hidden="true">${esc([...(m.name||'?')][0]||'?')}</span>${esc(m.name||t('팀원'))}</span>`;
  const extOf=d=>d.file.name?.includes('.')?d.file.name.split('.').at(-1).toLowerCase():'';
- const context=d=>d.bundle?`<button type="button" data-workspace-action="deck-context" data-name="${esc(d.title)}" data-changes="${esc(d.bundle.changes||'')}" data-plan="${esc(d.bundle.plan||'')}" data-request="${esc(d.bundle.request||'')}">${icon('history')} ${t('작업 맥락')}</button>`:'';
+ const context=(d,id)=>d.bundle?`<button type="button" data-workspace-action="deck-context" data-id="${esc(id)}" data-continuable="${CONTINUABLE.includes(extOf(d))}" data-name="${esc(d.title)}" data-changes="${esc(d.bundle.changes||'')}" data-plan="${esc(d.bundle.plan||'')}" data-request="${esc(d.bundle.request||'')}">${icon('history')} ${t('작업 맥락')}</button>`:'';
  const download=d=>`<button type="button" data-workspace-action="material-download" data-id="${esc(d.file.path)}" data-tab="${esc(d.file.name)}">${icon('download')} ${t('내려받기')}</button>`;
+ const removeBtn=(d,id)=>canDelete(d)?`<button type="button" class="icon-button deck-delete" data-workspace-action="deck-delete" data-id="${esc(id)}" data-name="${esc(d.title)}" aria-label="${esc(t('결과물 지우기'))}" title="${esc(t('결과물 지우기'))}">${icon('close')}</button>`:'';
  const lines=new Map();
  for(const [id,d] of Object.entries(decks)){const root=d.root||id;if(!lines.has(root))lines.set(root,[]);lines.get(root).push([id,d]);}
  for(const line of lines.values())line.sort((a,b)=>(b[1].version||1)-(a[1].version||1)||b[1].createdAt-a[1].createdAt);
@@ -104,13 +105,13 @@ export function deckResultCards(decks,{members=[],t,esc,icon,slot=null}){
   const file=`data-file="${esc(d.file.path)}" data-name="${esc(d.file.name)}"`,outside=d.asked&&d.slideCount!=null&&(d.slideCount<d.asked.min||d.slideCount>d.asked.max);
   const facts=[formatName(ext),count?t('{n}장',{n:count}):'',d.asked?t('요청 {min}~{max}장',{min:d.asked.min,max:d.asked.max}):'',line.length>1||version>1?t('버전 {n}',{n:version}):''].filter(Boolean);
   const from=line.find(([vid])=>vid===d.parent)?.[1],fromVersion=from?from.version||1:null;
-  const older=line.slice(1).map(([vid,v])=>`<li><strong>${t('버전 {n}',{n:v.version||1})}</strong>${person(member(v.by))}<time datetime="${new Date(v.createdAt).toISOString()}">${esc(new Date(v.createdAt).toLocaleDateString())}</time><span class="deck-version-actions">${context(v)}${download(v)}</span>${slot&&CONTINUABLE.includes(extOf(v))?slot(v.kind||'ppt',vid,false):''}</li>`).join('');
+  const older=line.slice(1).map(([vid,v])=>`<li><strong>${t('버전 {n}',{n:v.version||1})}</strong>${person(member(v.by))}<time datetime="${new Date(v.createdAt).toISOString()}">${esc(new Date(v.createdAt).toLocaleDateString())}</time><span class="deck-version-actions">${context(v,vid)}${download(v)}${removeBtn(v,vid)}</span>${slot&&CONTINUABLE.includes(extOf(v))?slot(v.kind||'ppt',vid,false):''}</li>`).join('');
   return `<article class="deck-item" data-deck-line="${esc(d.root||id)}"><div class="deck-head">${fileMark(ext)}<div class="deck-title"><strong>${esc(d.title)}</strong><span class="deck-facts${outside?' is-outside':''}">${facts.map(esc).join('<i aria-hidden="true"></i>')}</span></div>
   <div class="deck-actions">${/\.pdf$/i.test(d.file.name||'')||d.file.type==='application/pdf'||d.previewPdf?`<button type="button" data-workspace-action="deck-preview" data-file="${esc(d.previewPdf||d.file.path)}" data-name="${esc(d.file.name)}">${icon('eye')} ${t('미리보기')}</button>`:''}
   ${d.script?`<button type="button" data-workspace-action="deck-script" data-file="${esc(d.script)}" data-name="${esc(d.title)}">${icon('file')} ${t('대본')}</button>`:''}
-  ${context(d)}${download(d)}
-  ${canva&&canvaReady?`<button type="button" data-workspace-action="deck-canva" data-id="${esc(id)}" ${file}>${t('Canva에서 편집')}</button>`:''}</div></div>
-  <p class="deck-byline">${person(m)}${d.agent?`<span class="deck-tool">${provider?aiMark(provider,icon):icon('spark')}${esc(d.agent)}</span>`:''}${fromVersion&&fromVersion!==version-1?`<span class="deck-from">${esc(t('버전 {n}에서 이어서',{n:fromVersion}))}</span>`:''}<time datetime="${new Date(d.createdAt).toISOString()}">${esc(new Date(d.createdAt).toLocaleDateString())}</time></p>
+  ${context(d,id)}${download(d)}
+  ${canva&&canvaReady?`<button type="button" data-workspace-action="deck-canva" data-id="${esc(id)}" ${file}>${t('Canva에서 편집')}</button>`:''}${removeBtn(d,id)}</div></div>
+  <p class="deck-byline">${person(m)}${d.agent?`<span class="deck-tool">${provider?aiMark(provider,icon):icon('spark')}${esc(d.agent)}</span>`:''}${fromVersion&&fromVersion!==version-1?`<span class="deck-from">${esc(t('버전 {n}에서 이어서',{n:fromVersion}))}</span>`:''}${d.branchedFrom?.title?`<span class="deck-from">${esc(t('{title} 버전 {n}에서 분기',{title:d.branchedFrom.title,n:d.branchedFrom.version||1}))}</span>`:''}<time datetime="${new Date(d.createdAt).toISOString()}">${esc(new Date(d.createdAt).toLocaleDateString())}</time></p>
   ${d.note?`<p class="deck-note">${esc(d.note)}</p>`:''}
   ${d.previews?.length?`<div class="deck-previews">${d.previews.map((p,i)=>`<img data-storage-src="${esc(p)}" alt="${esc(t('{n}번째 장',{n:i+1}))}">`).join('')}</div>`:''}
   ${slot&&CONTINUABLE.includes(ext)?`<div class="deck-continue">${slot(d.kind||'ppt',id,true)}</div>`:''}
