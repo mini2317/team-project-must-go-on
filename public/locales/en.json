@@ -3580,5 +3580,6 @@
   "지금 비어 있는 곳": "Open gaps to fill",
   "작성 중인 회의 내용을 저장하지 않고 나갈까요?": "Leave without saving the meeting notes?",
   "팀고(TMGO)": "TMGO",
-  "이 팀 저장소를 팀고(TMGO)에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.": "Set up this team repository for TMGO: tmgo connection, team guide file, .gitignore protection, and the AI tools the team chose."
+  "이 팀 저장소를 팀고(TMGO)에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.": "Set up this team repository for TMGO: tmgo connection, team guide file, .gitignore protection, and the AI tools the team chose.",
+  "팀고": "TMGO"
 }
