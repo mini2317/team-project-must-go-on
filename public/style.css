@@ -2941,17 +2941,13 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
 .ai-client-settings.is-single .ai-client-manual[open]>summary{margin-bottom:6px}
 .ai-client-settings.is-single .ai-client-manual .ai-setup-actions,.ai-client-settings.is-single .mcp-new-token{margin-top:12px}
-.ai-install-box{margin:12px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#f7f8fb;display:grid;gap:8px}
-.ai-install-dir-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.ai-install-dir-head label{font-size:13px;font-weight:600;color:#25304a;margin:0}
-.ai-install-dir-head .text{padding:2px 6px;font-size:12px;color:var(--muted)}
-.ai-install-dir-row input{width:100%;min-width:0;margin:0;padding:8px 10px;border:1px solid #cbd2dd;border-radius:8px;background:#fff;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:#1f2433}
-.ai-install-dir-error{margin:0;font-size:12px;color:#b42318;line-height:1.45}
-.ai-install-summary{display:grid;gap:4px;font-size:12.5px;line-height:1.55;color:#4c5870}
+.ai-install-details{margin-top:10px;padding-top:0!important;border-top:0!important}
+.ai-install-details>summary{font-size:13px!important;color:var(--muted)!important}
+.ai-install-summary{display:grid;gap:4px;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#f8f9fb;font-size:13px;line-height:1.55;color:#4c5870}
 .ai-install-summary p{margin:0;overflow-wrap:anywhere}
 .ai-install-summary strong{color:#25304a;font-weight:600}
-.ai-install-summary code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#25304a}
-.ai-install-summary .ai-install-note{margin-top:2px;color:var(--muted)}
+.ai-install-summary code{padding:1px 5px;border-radius:4px;background:#eef1f6;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#25304a}
+.ai-install-summary .ai-install-note{margin-top:2px;font-size:12.5px;color:var(--muted)}
 .ai-clients{display:flex;flex-wrap:wrap;gap:8px}
 /* Right under 내 AI에게 맡기기 after the copy (2026-11-20): where to paste, where the result comes back. */
 .handoff-note{grid-column:2/-1;margin:6px 0 0;font-size:13px;line-height:1.55;color:#367058}
@@ -4240,11 +4236,17 @@ tr.decision-placement-slot td{padding:0;height:0;border-top:3px solid #5367df}
    draws its own elbow and, unless it is the last, the line down to the next sibling, so nothing runs past the last child and a
    node outside a branch has no stray stub. 2px in a darker grey. */
 .impl-branches,.impl-works{border-left:0;margin-left:12px;padding-left:24px}
+.impl-root>.impl-branches{margin-top:6px}
+.impl-root>header{align-items:flex-start;padding:12px 14px;background:#f3f8f5;border:1px solid #d4e4db;border-left:3px solid #3b9b6a;border-radius:10px}
+.impl-root>header:has(.judgment-author){border-style:dashed;border-color:#8ab09d;border-left-style:solid}
+.impl-root-label{display:flex;align-items:center;gap:8px;margin-bottom:3px;font-size:12px;font-weight:700;line-height:1.3;color:#246b47}
+.impl-context-tree .impl-root-text .ProseMirror,.impl-context-tree .impl-root-text .idea-node-link{font-size:17px;font-weight:650;color:#1a2433;line-height:1.5}
 .impl-node::before{left:-24px;top:0;width:16px;height:23px;border:0;border-left:2px solid #a9b4c4;border-bottom:2px solid #a9b4c4;border-bottom-left-radius:6px}
 .impl-branches>.impl-node:not(:last-child)::after{content:"";position:absolute;left:-24px;top:0;bottom:0;border-left:2px solid #a9b4c4}
 .impl-tree>.impl-node::before,.impl-tree>li>.impl-node::before{display:none}
 .impl-tree .document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding:2px 4px}
-@media(max-width:640px){.impl-branches,.impl-works{margin-left:6px;padding-left:16px}.impl-node::before,.impl-branches>.impl-node:not(:last-child)::after{left:-16px}.impl-node::before{width:10px}}
+.impl-tree .document-writer:has(>textarea[data-inline-judgment]) .writing-handles{display:none!important}
+@media(max-width:640px){.impl-root>header{flex-wrap:wrap}.impl-branches,.impl-works{margin-left:6px;padding-left:16px}.impl-node::before,.impl-branches>.impl-node:not(:last-child)::after{left:-16px}.impl-node::before{width:10px}}
 button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){background:#33405c;color:#fff}
 /* 진행 체크리스트 (2026-11-29) */
 .progress-checklist{display:grid;gap:10px;margin:8px 0 16px;padding:16px 18px;list-style:none;border:1px solid #dfe4ec;border-radius:10px;background:#fff}
