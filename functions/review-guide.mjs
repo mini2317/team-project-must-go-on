@@ -3,16 +3,16 @@
 // They are what those professors kept asking about, not an official rubric. An AI reads them through get_review_guide and
 // raises audience questions on this team's map; the team keeps or dismisses them in 예상 질문.
 export const REVIEW_THEMES=[
-  {id:'need',title:'필요성과 제공 가치',ask:'이 서비스가 왜 필요하고, 사용자에게 새로 주는 가치는 무엇인가?',looks:['해결할 문제','누구','제공하는 변화','기대효과'],refs:[2,4,9,11,27,28,30,34]},
+  {id:'need',title:'필요성과 제공 가치',ask:'이 서비스가 왜 필요하고, 사용자에게 새로 주는 가치는 무엇인가?',looks:['해결할 문제','대상 사용자','제공하는 변화','기대효과'],refs:[2,4,9,11,27,28,30,34]},
   {id:'difference',title:'기존 서비스와 차별점',ask:'비슷한 서비스나 선행 기술과 같은 항목으로 비교하면 무엇이 다른가?',looks:['기존과 다른 점','새롭게 제공하는 가치','해결법'],refs:[2,3,4,9,11,13,19,23,24,25,26,27,28,29]},
   {id:'scope',title:'한 학기 범위와 MVP',ask:'이번 학기에 실제로 만드는 핵심은 무엇이고, 뒤로 미룬 것은 무엇인가?',looks:['범위','기능','해결법'],refs:[1,5,6,12,19,20,35,36]},
   {id:'progress',title:'구현 현황과 남은 검증',ask:'계획 대비 무엇을 구현했고, 성능이나 효과는 어떤 수치로 확인했나? 남은 것은 무엇인가?',looks:['기능','확인 방법','확인 기준','확인 결과'],refs:[2,3,4,9,10,13,14,15,30]},
   {id:'design',title:'설계 문서와 코드의 연결',ask:'유스케이스, 시퀀스, 시스템 구성도가 실제 코드와 어떻게 이어지나?',looks:['처리 방식','화면과 흐름','데이터','기술'],refs:[6,7,14,15,16,20,22,25,35]},
   {id:'opensource',title:'오픈소스 활용과 직접 만든 부분',ask:'가져다 쓴 오픈소스와 직접 개발한 부분은 어디까지이고, 출처는 무엇인가?',looks:['기술','기술로 얻는 것'],refs:[7,8,17,21,33]},
   {id:'demo',title:'시연, 배포, 실행 방법',ask:'다른 사람이 설치하고 실행할 수 있나? 무엇을 시연하나?',looks:['기능','기술'],refs:[3,5,7,8,10]},
-  {id:'record',title:'협업 기록과 방향 변화',ask:'회의, 이슈, PR에 무엇을 남겼고, 방향이 바뀐 이유를 설명할 수 있나?',looks:['개발 중 이슈','규칙'],refs:[6,8,12,14,32,33,35]},
+  {id:'record',title:'협업 기록과 방향 변화',ask:'회의, 이슈, PR에 무엇을 남겼고, 방향이 바뀐 이유를 설명할 수 있나?',looks:['개발 중 이슈','지킬 조건'],refs:[6,8,12,14,32,33,35]},
   {id:'business',title:'사업성과 비용',ask:'운영 비용이나 수익, 실제 사용처에서 쓰일 가능성은 어떤가?',looks:['기대효과','범위'],refs:[11,12,30,31]},
-  {id:'chain',title:'대상, 문제, 방법, 효과의 연결',ask:'누구의 어떤 문제를 어떤 방법으로 풀어 어떤 효과를 내는지 한 줄로 이어지나?',looks:['누구','해결할 문제','해결법','기대효과'],refs:[18,21,28,30,34]}
+  {id:'chain',title:'대상, 문제, 방법, 효과의 연결',ask:'누구의 어떤 문제를 어떤 방법으로 풀어 어떤 효과를 내는지 한 줄로 이어지나?',looks:['대상 사용자','해결할 문제','해결법','기대효과'],refs:[18,21,28,30,34]}
 ];
 export const themeIds=new Set(REVIEW_THEMES.map(t=>t.id));
 export function reviewGuideMarkdown(){

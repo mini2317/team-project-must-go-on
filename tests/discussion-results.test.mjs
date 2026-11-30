@@ -255,3 +255,11 @@ test('an edit made before its parent block was written is refused',async()=>{
  m=(await f.call('discussions.result',{meetingId:m.id,expectedRevision:m.revision,result:add('a','add','A를 한다','node:s')})).meeting;
  await assert.rejects(f.call('discussions.result',{meetingId:m.id,expectedRevision:seen,result:{id:'q',kind:'question',targetId:m.results.a.nodeId,text:'A를 확인하자',quote:''}},'member'),/먼저 고쳤어요/);
 });
+
+test('discussions.start replaces preparing meetings cleanly and only blocks while another meeting is active',async()=>{
+ const p={ownerId:'owner',memberIds:['owner'],projectType:'problem-solving',mapRevision:1,mapNodes:{},openingMeeting:{id:'prep1',phase:'preparing',revision:2}};
+ const ref={get:async()=>({data:()=>structuredClone(p)})},db={doc:()=>ref,runTransaction:async fn=>fn({get:ref=>ref.get(),update:(_ref,value)=>{Object.assign(p,structuredClone(value));}})};
+ const started=await discussionAction('discussions.start',{projectId:id,expectedRevision:2,mapRevision:1,question:'오늘 회의',method:'explore'},{db,uid:'owner'});
+ assert.equal(started.meeting.phase,'active');assert.equal(started.meeting.revision,3);
+ await assert.rejects(discussionAction('discussions.start',{projectId:id,expectedRevision:3,mapRevision:1,question:'새 회의',method:'explore'},{db,uid:'owner'}),/진행하던 회의를 먼저 마쳐 주세요/);
+});

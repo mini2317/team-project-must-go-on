@@ -1,7 +1,7 @@
 {
   "role": "audience",
   "about": "이 프로젝트를 쓰거나 이 일을 겪는 사람이다.",
-  "label": "누구",
+  "label": "대상 사용자",
   "relation": "concerns_whom",
   "icon": "subject",
   "colors": {

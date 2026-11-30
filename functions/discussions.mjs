@@ -103,7 +103,7 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
    if((blockRev()||0)>input.expectedRevision||(parent?.rev||0)>input.expectedRevision||input.removeId!==undefined&&!old?.results?.[input.removeId])error('failed-precondition','다른 팀원이 이 결정을 먼저 고쳤어요. 최신 내용을 확인해 주세요.');
   }else if(stale)error('failed-precondition','팀의 논의가 바뀌었어요. 최신 내용을 확인해 주세요.');
   if(action==='discussions.start'){
-   if(['active','preparing'].includes(old?.phase))error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
+   if(old?.phase==='active')error('failed-precondition','진행하던 회의를 먼저 마쳐 주세요.');
    if(input.mapRevision!==(p.mapRevision||0))error('failed-precondition','아이디어 맵이 바뀌었어요. 다시 확인해 주세요.');
    if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500||!Object.hasOwn(DISCUSSION_METHODS,input.method))error('invalid-argument','함께 다룰 질문과 진행 방식을 확인해 주세요.');
    if(input.targetId&&!contentNode(graph,input.targetId))error('invalid-argument','관련 결정을 확인해 주세요.');

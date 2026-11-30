@@ -135,7 +135,8 @@ export const RELATIONS=['implements','refines','changes','replaces','questions']
 const str=(v,max)=>typeof v==='string'&&v.trim()&&v.length<=max;
 // Why the AI proposes it, and what it attaches (prepared by attachmentsFor before the record is written).
 const extras=x=>({...(typeof x?.reason==='string'&&x.reason.trim()?{reason:x.reason.trim().slice(0,1000)}:{}),...(x?.material?{material:x.material}:{})});
-const roleFrom=k=>NODE_TYPES.nodes[k]?k:Object.entries(NODE_TYPES.nodes).find(([,v])=>v.label===k)?.[0]||null;
+const LEGACY_ROLE={누구:'audience',규칙:'rule'};
+const roleFrom=k=>NODE_TYPES.nodes[k]?k:LEGACY_ROLE[k]||Object.entries(NODE_TYPES.nodes).find(([,v])=>v.label===k)?.[0]||null;
 
 // A submission checked against the decisions that hold now. Returns the items a work record keeps.
 // Who decides what (2026-11-21, user: "AI가 아무거나 다 공동 판단으로 올리는 건 되려 안 좋은데", "AI가 올린 건 논의 탭으로"): how a thing
