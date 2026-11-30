@@ -2,7 +2,7 @@
 name: team-decisions
 description: 이 저장소의 팀 프로젝트 작업(코드, 문서, 조사, 디자인)을 할 때마다 쓴다. 시작 전에 저장소의 로컬 사본(.tmgo/context), 없으면 tmgo MCP 서버에서 팀이 정한 지금 유효한 결정을 읽고 따르며, 사용자가 확인한 새 결정이나 변경을 submit_work로 즉시 반영한다. 팀플 슬라이드 탭의 PPT·보고서 요청을 받거나, 자료조사 요청을 맡았을 때도 쓴다.
 ---
-<!-- tmgo-setup v31 -->
+<!-- tmgo-setup v32 -->
 
 # 팀 결정을 따라 작업하기
 
@@ -79,4 +79,4 @@ Codex는 `tmgo@tmgo-codex`, Claude Code는 `tmgo@tmgo` 플러그인, Antigravity
 
 ## 문서 자동 실행 켜기
 
-사용자가 문서 자동 실행을 켜 달라고 하면, `node ~/.tmgo/tmgo-runner.mjs <AI> --background`로 내 AI 연결을 켜는 방법을 안내한다. Codex는 `codex`, Claude Code는 `claude`, Antigravity는 `antigravity`를 인자로 사용한다. 이 채팅의 tmgo 도구와 같은 승인을 쓰므로, 이미 연결했으면 다시 묻지 않는다. 내 AI 연결이 켜져 있는 동안 서비스에서 맡긴 요청을 가져가 새 CLI 작업을 열고 결과를 올린다. 토큰을 채팅이나 설정 파일에 복사하지 않는다. 사용자가 승인하기 전에 임의로 실행하거나 바탕 프로그램을 설치하지 않는다.
+사용자가 문서 자동 실행을 켜 달라고 하면, `~/.tmgo/tmgo-runner.mjs`(다른 폴더에 설치했으면 그 폴더의 `tmgo-runner.mjs`)로 `node <설치폴더>/tmgo-runner.mjs <AI> --background`를 실행해 내 AI 연결을 켜는 방법을 안내한다. Codex는 `codex`, Claude Code는 `claude`, Antigravity는 `antigravity`를 인자로 사용한다. 지울 때는 `--uninstall`(작업 기록 폴더까지 지우려면 `--uninstall --with-work`)을 안내한다. 이 채팅의 tmgo 도구와 같은 승인을 쓰므로, 이미 연결했으면 다시 묻지 않는다. 내 AI 연결이 켜져 있는 동안 서비스에서 맡긴 요청을 가져가 새 CLI 작업을 열고 결과를 올린다. 토큰을 채팅이나 설정 파일에 복사하지 않는다. 사용자가 승인하기 전에 임의로 실행하거나 바탕 프로그램을 설치하지 않는다.

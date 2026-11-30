@@ -5,7 +5,7 @@
 import {TEAM_AI_CATALOG} from './team-ai-catalog.mjs';
 
 // The setup files' version (public/tmgo-skill.md, tmgo-agents.md, the tmgo plugin). Raising it makes every connected AI offer to update them.
-export const SETUP_VERSION='v31',ORIGIN_URL='https://team-project-must-go-on.web.app';
+export const SETUP_VERSION='v32',ORIGIN_URL='https://team-project-must-go-on.web.app';
 export const MARKETPLACE='tmgo',MARKETPLACE_URL=`${ORIGIN_URL}/marketplace.json`,PLUGIN_ZIP=`${ORIGIN_URL}/plugins/tmgo.zip`;
 const PLUGIN_VERSION=`${SETUP_VERSION.slice(1)}.0.0`;
 // Repositories with no plugin.json of their own: the plugin root is the one skill folder (git-subdir) and the entry is the
@@ -19,7 +19,7 @@ export const isPlugin=p=>['skill','plugins'].includes(p.category);
 // the connector in the runner file the setup puts at ~/.tmgo/tmgo-runner.mjs (public/tmgo-document-runner.mjs serveMcp). It uses
 // the runner's browser approval, so the AI app does not sign in on its own and the person's connection list shows one line.
 // node -e finds the file from the home folder on every system without the app expanding ~ or $HOME.
-export const MCP_LOADER="const p=require('path').join(require('os').homedir(),'.tmgo','tmgo-runner.mjs');if(!require('fs').existsSync(p)){console.error('내 AI 연결이 없어요. 팀플의 AI 연결 프롬프트를 다시 실행해 주세요.');process.exit(1)}import(require('url').pathToFileURL(p).href).then(m=>m.serveMcp(process.argv[1])).catch(e=>{console.error(e.message);process.exit(1)})";
+export const MCP_LOADER="const fs=require('fs'),path=require('path'),os=require('os');let d=process.env.TMGO_STATE_DIR||'';if(!d){const ptr=process.platform==='win32'?path.join(process.env.APPDATA||path.join(os.homedir(),'AppData','Roaming'),'tmgo','install-dir'):path.join(process.env.XDG_CONFIG_HOME||path.join(os.homedir(),'.config'),'tmgo','install-dir');try{if(!fs.lstatSync(ptr).isSymbolicLink()){const s=fs.readFileSync(ptr,'utf8').trim();if(path.isAbsolute(s)&&fs.existsSync(path.join(s,'tmgo-runner.mjs')))d=s;}}catch{}}const p=path.join(d||path.join(os.homedir(),'.tmgo'),'tmgo-runner.mjs');if(!fs.existsSync(p)){console.error('내 AI 연결이 없어요. 팀플의 AI 연결 프롬프트를 다시 실행해 주세요.');process.exit(1)}import(require('url').pathToFileURL(p).href).then(m=>m.serveMcp(process.argv[1])).catch(e=>{console.error(e.message);process.exit(1)})";
 export const mcpServer=provider=>({command:'node',args:['-e',MCP_LOADER,provider]});
 const mcpJson=(provider,name='tmgo')=>JSON.stringify({mcpServers:{[name]:mcpServer(provider)}},null,2)+'\n';
 

@@ -15,8 +15,9 @@ if command -v claude >/dev/null 2>&1; then
   claude plugin install tmgo@tmgo --scope project >/dev/null 2>&1 || claude plugin update tmgo@tmgo --scope project >/dev/null
   echo "✓ Claude Code: tmgo 플러그인 (.claude/settings.json)"
   # The plugin's MCP server is the connector in the runner file; it signs in once in the browser for chat and runner alike.
-  mkdir -p "$HOME/.tmgo" && curl -fsSL "$BASE/tmgo-document-runner.mjs" -o "$HOME/.tmgo/tmgo-runner.mjs"
-  echo "✓ 팀플 연결 프로그램: ~/.tmgo/tmgo-runner.mjs"
+  RUNNER_DIR=${TMGO_INSTALL_DIR:-$HOME/.tmgo}
+  mkdir -p "$RUNNER_DIR" && curl -fsSL "$BASE/tmgo-document-runner.mjs" -o "$RUNNER_DIR/tmgo-runner.mjs"
+  echo "✓ 팀플 연결 프로그램: $RUNNER_DIR/tmgo-runner.mjs"
 else
   MCP_NAME=tmgo
   if [ ! -f "$SKILL/SKILL.md" ]; then

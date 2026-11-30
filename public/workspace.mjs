@@ -128,6 +128,18 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   let localFolder={state:'idle'},folderConnection=null,lobbyImportStatus='';
   let aiPanel=null,aiClient='claude',aiMine=null,teamSetupTab='rules',catalogPurpose='all',outlineMode='nodes',aiIntro=false,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
+  const DEFAULT_INSTALL_DIR='~/.tmgo';
+  function normalizeInstallDir(raw){
+    const trimmed=String(raw??'').trim().replace(/[\\/]+$/,'');
+    if(!trimmed)return {dir:DEFAULT_INSTALL_DIR,isDefault:true,error:''};
+    if(/[\r\n\0]/.test(trimmed)||/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(trimmed)||/^(?:~|\/|\\|[A-Za-z]:)$/.test(trimmed)||!/^(?:~\/|\/|[A-Za-z]:[\\/])/.test(trimmed)){
+      return {dir:DEFAULT_INSTALL_DIR,isDefault:true,error:'~/(홈 하위), /(절대 경로), C:\\... 형식으로 입력해 주세요. ..이나 최상위 폴더만 쓸 수 없어요.'};
+    }
+    return {dir:trimmed,isDefault:trimmed===DEFAULT_INSTALL_DIR,error:''};
+  }
+  let installDirRaw=DEFAULT_INSTALL_DIR;
+  try{const saved=globalThis.localStorage?.getItem('tmgo.installDir');if(saved)installDirRaw=saved;}catch{}
+  const installDirState=()=>normalizeInstallDir(installDirRaw);
   // Codex mark from the official desktop app. Antigravity mark from https://antigravity.google/press.
   const clientIcon=id=>id==='codex'||id==='antigravity'?`<img class="ai-tool-mark" src="./${id}-mark.${id==='codex'?'png':'svg'}" alt="" width="20" height="20">`:icon(id==='other'?'link':id);
   let selectedAgenda='',selectedProposal='',proposalDrafts={},proposalsLoaded=false,graphView={},meetingView={};
@@ -778,9 +790,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       <div class="team-ai-apply" data-team-setup-status role="status" tabindex="-1">${status}</div><div data-team-setup-changes>${changes}</div><div class="ai-tab-frame">${nav}<div class="ai-tab-panel" data-team-setup-panel>${renderTeamAiCategory(w)}</div></div>
       <p class="workspace-status" data-workspace-status role="status" hidden></p>`;
   }
-  const copyButton=(action,value,primary=false)=>`<button type="button"${primary?' class="primary"':''} data-workspace-action="copy-code" data-value="${esc(value)}"><span data-copy-icon>${icon('copy')}</span>${t(action)}</button>`;
+  const copyButton=(action,value,primary=false,extra='')=>`<button type="button"${primary?' class="primary"':''}${extra?` ${extra}`:''} data-workspace-action="copy-code" data-value="${esc(value)}"><span data-copy-icon>${icon('copy')}</span>${t(action)}</button>`;
   const copy=(label,value,action='복사',privateValue=false)=>`<div class="copy-field"><input ${privateValue?'type="password" ':''}readonly value="${esc(value)}" aria-label="${t(label)}">${copyButton(action,value)}</div>`;
-  const copyCommand=(value,action='명령 복사')=>`<div class="copy-field ai-manual-value"><code>${esc(value)}</code>${copyButton(action,value)}</div>`;
+  const copyCommand=(value,action='명령 복사',slot='')=>`<div class="copy-field ai-manual-value"${slot?` data-ai-cmd="${slot}"`:''}><code>${esc(value)}</code>${copyButton(action,value)}</div>`;
   const aiTokenValue=token=>token?`<div class="mcp-new-token"><p>${t('아래 값을 도구의 Authorization 헤더에 붙여 넣으세요. 이 값은 한 번만 표시됩니다.')}</p>${copy('Authorization 값',`Bearer ${token}`,'값 복사',true)}</div>`:'';
   function renderTeamAiConnections(w){
     const nameOf=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
@@ -813,8 +825,102 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     target.append(value);
     const note=document.createElement('small');note.textContent=t('폴더 경로는 이 컴퓨터에만 저장되고 맥락(.tmgo/context)이 동기화돼요. 해제해도 사본을 남기면 다시 연결할 때 이어 쓸 수 있어요.');target.append(note);
   }
+  function aiInstallSpec(client){
+    const SETUP=MCP_URL.replace(/\/mcp$/,'');
+    const {dir,isDefault,error}=installDirState();
+    const provider=({codex:'codex',antigravity:'antigravity'})[client]||'claude';
+    const sq=s=>"'"+String(s).replaceAll("'","'\\''")+"'",ps=s=>"'"+String(s).replaceAll("'","''")+"'";
+    const posixSafe=s=>/^[A-Za-z0-9_./@-]+$/.test(s);
+    const posixDir=d=>d.startsWith('~/')?(posixSafe(d.slice(2))?`~/${d.slice(2)}`:`"$HOME"/${sq(d.slice(2))}`):(posixSafe(d)?d:sq(d));
+    const posixRunner=d=>isDefault?'~/.tmgo/tmgo-runner.mjs':d.startsWith('~/')?(posixSafe(d.slice(2))?`~/${d.slice(2)}/tmgo-runner.mjs`:`"$HOME"/${sq(d.slice(2)+'/tmgo-runner.mjs')}`):(posixSafe(d)?`${d}/tmgo-runner.mjs`:sq(`${d}/tmgo-runner.mjs`));
+    const winDir=d=>d.startsWith('~/')?`Join-Path $HOME ${ps(d.slice(2))}`:ps(d);
+    const runnerUnix=isDefault?`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${provider} --background`
+      :`D=${posixDir(dir)}; mkdir -p "$D" && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o "$D/tmgo-runner.mjs" && node "$D/tmgo-runner.mjs" ${provider} --background`;
+    const runnerWindows=isDefault?`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${provider} --background`
+      :`$d=${winDir(dir)}; New-Item -ItemType Directory -Force $d | Out-Null; $r=Join-Path $d 'tmgo-runner.mjs'; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $r; node $r ${provider} --background`;
+    const runnerRef=posixRunner(dir);
+    const stopCmd=`node ${runnerRef} ${provider} --stop`;
+    const uninstallCmd=`node ${runnerRef} ${provider} --uninstall`;
+    const uninstallAllCmd=`node ${runnerRef} --uninstall`;
+    const setupSh=`curl -fsSL ${SETUP}/setup.sh | ${isDefault?'sh':`TMGO_INSTALL_DIR=${posixDir(dir)} sh`}`;
+    const setupPs1=isDefault?`irm ${SETUP}/setup.ps1 | iex`:`$env:TMGO_INSTALL_DIR=${dir.startsWith('~/')?`(Join-Path $HOME ${ps(dir.slice(2))})`:ps(dir)}; irm ${SETUP}/setup.ps1 | iex`;
+    const pointerNote=isDefault?t('다른 폴더로 바꾸면 ~/.config/tmgo/install-dir(Windows는 %APPDATA%\\tmgo\\install-dir)에 위치 기록 1줄이 생겨요.')
+      :t('설치 위치 기록 파일: ~/.config/tmgo/install-dir (Windows는 %APPDATA%\\tmgo\\install-dir)');
+    const globalSummary=client==='codex'
+      ?t('{dir}/ (연결 프로그램, Codex 플러그인 {dir}/plugins/tmgo-codex), 로그인 자동 실행 항목',{dir})
+      :t('{dir}/ (연결 프로그램, 인증 정보, 기록), 로그인 자동 실행 항목',{dir});
+    const repoSummary=client==='claude'?'.claude/settings.json, AGENTS.md, .gitignore':client==='antigravity'?'.agents/plugins/tmgo, AGENTS.md, .gitignore':'AGENTS.md, .gitignore';
+    const summaryHtml=`<p><strong>${t('이 컴퓨터 전역')}:</strong> <code>${esc(globalSummary)}</code></p>`
+      +`<p><strong>${t('현재 팀 저장소')}:</strong> <code>${esc(repoSummary)}</code></p>`
+      +`<p class="ai-install-note">${esc(t('연결 프롬프트를 붙여 넣으면 AI가 위 설치 위치를 먼저 보여 주고 확인을 받은 뒤 설치해요.'))}</p>`;
+    const confirmStep=[
+      t('설치할 위치 안내와 사용자 확인:'),
+      `- ${t('컴퓨터 전역: {dir}/ (tmgo-runner.mjs, runner-{p}.json, runner-{p}.log)',{dir,p:provider})}`,
+      `- ${pointerNote}`,
+      `- ${t('로그인 시 자동 실행 항목: ~/Library/LaunchAgents/app.tmgo.runner.{p}.plist (Linux는 ~/.config/autostart, Windows는 시작 프로그램)',{p:provider})}`,
+      ...(client==='codex'?[`- ${t('Codex 플러그인: {dir}/plugins/tmgo-codex (전역 마켓플레이스 tmgo-codex 등록)',{dir})}`]:[]),
+      ...(client==='antigravity'?[`- ${t('Antigravity CLI(agy): 없을 때만 사용자 공식 설치 경로(~/.local/bin 등)')}`]:[]),
+      `- ${t('현재 팀 저장소: {repo}',{repo:repoSummary})}`,
+      t('실제로 파일을 만들거나 명령을 실행하기 전에, 위 설치 위치를 나에게 먼저 보여 주고 이대로 진행할지(또는 전역 설치 폴더를 다른 곳으로 바꿀지) 확인을 받아 줘. 내가 확인하기 전에는 어떤 파일도 만들거나 수정하지 마. 내가 다른 전역 설치 폴더를 말하면 {dir} 대신 그 폴더에 설치하고 실행해 줘.',{dir})
+    ].join('\n');
+    const addClaude=[`claude plugin marketplace add ${SETUP}/marketplace.json --scope project`,'claude plugin install tmgo@tmgo --scope project'].join('\n');
+    const codexZip=`${SETUP}/plugins/tmgo-codex.zip`,installCodex='codex plugin marketplace add .\ncodex plugin add tmgo@tmgo-codex';
+    const antigravityZip=`${SETUP}/plugins/tmgo-antigravity.zip`;
+    const promptIntro=t('이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.');
+    const repoIntro=t('이 팀 저장소를 팀고(TMGO)에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
+    const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 인증이 끝나면 팀플에서 작업할 프로젝트의 AI 연결 탭을 열고 폴더 연결 관리에서 이 저장소를 직접 선택하라고 알려 줘. 폴더를 확인하기 전에는 프로젝트 맥락이나 팀 AI 설정이 적용되지 않아. 경로는 이 컴퓨터에만 저장돼.');
+    const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
+    const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
+    const teamStep=t('팀 AI 설정은 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
+    const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
+    const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
+    const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 연결한 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
+    const runnerStep=[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 직접 연결한 폴더에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘(내가 다른 전역 폴더를 골랐으면 그 폴더로 바꿔 실행해 줘). Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix,runnerWindows,
+      t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 {dir}/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{dir,p:provider})];
+    const chatStep=t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 내 AI 연결과 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 내 AI 연결이 켜졌는지, 팀 AI 설정이 적용됐는지, 바꾼 파일을 컴퓨터 전역과 팀 저장소로 나누어 전체 경로로 먼저 말하고, 지우는 명령(이 도구만: `node {runner} {p} --uninstall`, 전체 삭제: `node {runner} --uninstall`)도 함께 알려 줘. 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.',{runner:runnerRef,p:provider});
+    const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
+    const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS, Linux, Windows PowerShell 순서)으로 설치해 줘. 내 AI 연결이 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];
+    const prompts={
+      claude:[repoIntro,repoCheck,confirmStep,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
+        t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep,chatStep,verifyStep,teamStep],
+      codex:[repoIntro,repoCheck,confirmStep,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 {dir}/plugins/tmgo-codex 폴더에 풀어 줘(내가 다른 전역 설치 폴더를 골랐으면 그 폴더 아래 plugins/tmgo-codex). 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.',{dir}),codexZip,installCodex,
+        t('tmgo-codex 마켓플레이스가 이미 다른 위치로 등록돼 있으면 지우지 말고 그 마켓플레이스로 설치만 확인해 줘. codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
+        ...runnerStep,chatStep,verifyStep,teamStep],
+      antigravity:[repoIntro,repoCheck,confirmStep,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
+        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep,chatStep,
+        t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
+        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),verifyStep,teamStep],
+      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
+    };
+    return {SETUP,dir,isDefault,error,provider,summaryHtml,promptText:(prompts[client]||prompts.other).join('\n\n'),
+      commands:{unix:runnerUnix,windows:runnerWindows,stop:stopCmd,uninstall:uninstallCmd,'uninstall-all':uninstallAllCmd,'setup-sh':setupSh,'setup-ps1':setupPs1},
+      addClaude,addCodex:`codex mcp add tmgo --url ${MCP_URL}`,antigravityJson:JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2),AGY_UNIX,AGY_WINDOWS};
+  }
+  function syncAiInstallUi(activeView){
+    const panel=app.querySelector('[data-ai-client-panel]');if(!panel)return;
+    for(const other of panel.querySelectorAll('[data-ai-client-view]'))if(other!==activeView)other.remove();
+    const client=activeView?.dataset?.aiClientView||aiClient;
+    const spec=aiInstallSpec(client);
+    const reset=activeView?.querySelector('[data-workspace-action="ai-install-dir-reset"]');
+    if(reset)reset.hidden=!spec.error&&spec.isDefault;
+    const errEl=activeView?.querySelector('[data-ai-install-error]');
+    if(errEl){errEl.textContent=spec.error?t(spec.error):'';errEl.hidden=!spec.error;}
+    const summary=activeView?.querySelector('[data-ai-install-summary]');
+    if(summary)summary.innerHTML=spec.summaryHtml;
+    const copyBtn=activeView?.querySelector('[data-ai-prompt-copy]');
+    if(copyBtn)copyBtn.dataset.value=spec.promptText;
+    const pre=activeView?.querySelector('[data-ai-prompt-box] pre');
+    if(pre)pre.textContent=spec.promptText;
+    for(const [slot,val] of Object.entries(spec.commands)){
+      const box=activeView?.querySelector(`[data-ai-cmd="${slot}"]`);if(!box)continue;
+      const code=box.querySelector('code'),btn=box.querySelector('[data-workspace-action="copy-code"]');
+      if(code)code.textContent=val;if(btn)btn.dataset.value=val;
+    }
+  }
   function renderAiConnection(panelOnly=false,token){
-    const fresh=aiTokenValue(token),SETUP=MCP_URL.replace(/\/mcp$/,'');
+    const client=aiClient,spec=aiInstallSpec(client),fresh=aiTokenValue(token);
     const toolToken=`<div class="ai-token-options">
       <h4>${t('토큰으로 연결')}</h4>
       <p class="ai-setup-lead">${t('다른 도구가 브라우저 로그인을 지원하지 않을 때 사용하세요.')}</p>
@@ -827,83 +933,32 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       </form>`}
     </div>`;
     const serverAddress=copyCommand(MCP_URL,'주소 복사');
-    // Claude Code connects through the tmgo plugin from our marketplace (functions/tmgo-plugin.mjs): the server and the team skill in one.
-    const addClaude=[`claude plugin marketplace add ${SETUP}/marketplace.json --scope project`,'claude plugin install tmgo@tmgo --scope project'].join('\n');
-    const codexZip=`${SETUP}/plugins/tmgo-codex.zip`;
-    const installCodex='codex plugin marketplace add .\ncodex plugin add tmgo@tmgo-codex';
-    const addCodex=`codex mcp add tmgo --url ${MCP_URL}`;
-    const antigravityZip=`${SETUP}/plugins/tmgo-antigravity.zip`;
-    const antigravityJson=JSON.stringify({mcpServers:{tmgo:{serverUrl:MCP_URL}}},null,2);
-    const promptIntro=t('이 프로젝트의 팀 결정과 규칙을 읽을 수 있도록 MCP 서버 tmgo를 연결해 줘.');
-    // A repository gets the whole team setup, not only the server (2026-11-21, user: "안내도 단순 MCP가 아니라 좀 바꿔보고",
-    // "문제 될 법한 거 .gitignore에 박도록"): the AGENTS.md block replaced when older, personal and secret files kept out of
-    // Git, and the team's catalog applied through get_setup_update once signed in. The same list is in setup.sh and setup.ps1.
-    const repoIntro=t('이 팀 저장소를 팀고(TMGO)에 맞게 세팅해 줘. tmgo 연결, 팀 안내 파일, .gitignore 보호, 팀이 고른 AI 설정까지야.');
-    // 빈 프로젝트에서 시작하는 사람 (2026-11-25, user: "고쳐 줘"): the runner goes with a project only in a Git repository, and the
-    // AI reads the project last opened in 팀플, so the prompt checks both before installing anything.
-    const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 인증이 끝나면 팀플에서 작업할 프로젝트의 AI 연결 탭을 열고 폴더 연결 관리에서 이 저장소를 직접 선택하라고 알려 줘. 폴더를 확인하기 전에는 프로젝트 맥락이나 팀 AI 설정이 적용되지 않아. 경로는 이 컴퓨터에만 저장돼.');
-    const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
-    const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
-    // 프롬프트 한 번 (2026-11-23, user: "최대한 프롬프트 한 번으로 끝내고"): the runner started in the team repository applies the team's
-    // AI setup there by itself (request_setup, then the setup job), so nothing is left to say to the AI afterwards.
-    const teamStep=t('팀 AI 설정은 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
-    const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
-    // 작업 올리기 허용 is on the chat connection's approval only (the runner's has no choice); an AI applied it to the runner (2026-11-22).
-    const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
-    const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 연결한 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
-    // 연결 하나 (2026-11-22, user: "여전히 플러그인 연결이 2개인거니..? 하나로 하라니까"): the plugin's MCP server is the connector in the
-    // runner file and uses the runner's approval, so there is no second sign-in in the AI app (functions/tmgo-plugin.mjs MCP_LOADER).
     const claudeAuth=t('Claude Code를 다시 열면 처음 한 번 브라우저에 팀플 연결 승인 화면이 열려요. 연결하기를 누르세요.');
-    // 연결 하나 (2026-11-22, user: "왜 문서 읽고 뭐 하는거랑 플러그인 연결을 따로 두는거야?"): the same prompt installs the plugin and starts
-    // the runner (public/tmgo-document-runner.mjs) in the background; the runner signs in once in the browser and keeps it, and
-    // then takes everything the person asks of their AI in the service. A runner already running is left as it is.
-    const provider=client=>({codex:'codex',antigravity:'antigravity'})[client]||'claude';
-    const runnerUnix=p=>`mkdir -p ~/.tmgo && curl -fsSL ${SETUP}/tmgo-document-runner.mjs -o ~/.tmgo/tmgo-runner.mjs && node ~/.tmgo/tmgo-runner.mjs ${p} --background`;
-    const runnerWindows=p=>`$d=Join-Path $HOME .tmgo; New-Item -ItemType Directory -Force $d | Out-Null; irm ${SETUP}/tmgo-document-runner.mjs -OutFile $d/tmgo-runner.mjs; node $d/tmgo-runner.mjs ${p} --background`;
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 직접 연결한 폴더에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘. Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
-      t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 ~/.tmgo/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{p})];
-    // Everything above is the connection; what follows only matters for using tmgo in this chat (2026-11-22, found following
-    // the guide: the AI led its report with /mcp and “팀플 설정을 적용해 줘”, as if more were needed).
-    const chatStep=t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 내 AI 연결과 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 내 AI 연결이 켜졌는지, 팀 AI 설정이 적용됐는지, 바꾼 파일을 먼저 말하고, 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.');
-    const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
-    const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS, Linux, Windows PowerShell 순서)으로 설치해 줘. 내 AI 연결이 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];
-    const prompts={
-      claude:[repoIntro,repoCheck,t('팀 저장소에서 다음 명령으로 tmgo 플러그인을 프로젝트 범위로 설치해 줘. MCP 서버와 팀 결정 스킬이 함께 들어오고 .claude/settings.json에 기록돼. 기존 설정은 보존해 줘.'),addClaude,
-        t('claude plugin list로 tmgo 설치를 확인해 줘. 기존 MCP 연결과 팀 파일은 보존해 줘.'),
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('claude'),chatStep,verifyStep,teamStep],
-      codex:[repoIntro,repoCheck,t('이 컴퓨터에서 Codex CLI를 실행할 수 있으면 아래 ZIP을 내려받아 팀 저장소 밖의 계속 사용할 폴더에 풀어 줘. 그 폴더에서 다음 명령으로 플러그인을 설치해 줘. 기존 tmgo MCP 설정은 보존해 줘.'),codexZip,installCodex,
-        t('tmgo-codex 마켓플레이스가 이미 다른 위치로 등록돼 있으면 지우지 말고 그 마켓플레이스로 설치만 확인해 줘. codex plugin list --marketplace tmgo-codex로 설치를 확인해 줘. CLI로 설치할 수 없으면 Settings → MCP servers에서 tmgo를 Streamable HTTP로 직접 추가하는 방법을 알려 줘.'),MCP_URL,
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,
-        ...runnerStep('codex'),chatStep,verifyStep,teamStep],
-      antigravity:[repoIntro,repoCheck,...agyStep,t('아래 ZIP을 내려받아 팀 저장소의 .agents/plugins/tmgo에 풀어 줘. 그 폴더에 plugin.json, mcp_config.json과 skills/team-decisions/SKILL.md가 있어야 해. 같은 경로에 출처를 모르는 파일이 있으면 덮어쓰지 마. 기존 MCP 설정도 보존해 줘.'),antigravityZip,
-        agentsStep,`${SETUP}/tmgo-agents.md`,gitignoreStep,GITIGNORE,commitStep,...runnerStep('antigravity'),chatStep,
-        t('Antigravity CLI에서 저장소 플러그인이 보이지 않으면 agy plugin install .agents/plugins/tmgo를 안내해 줘. 이 명령은 사용자 전역에 설치하니 실행할지는 먼저 나에게 확인해 줘.'),
-        t('프로젝트를 다시 열었을 때 tmgo 플러그인과 팀 결정 스킬이 보이는지 확인해 줘. 현재 버전에서 플러그인을 읽을 수 없으면 직접 MCP 연결을 안내해 줘.'),verifyStep,teamStep],
-      other:[promptIntro,t('이 도구의 공식 설정 방법으로 서버를 추가해 줘. 연결 방식은 Streamable HTTP야. 기존 서버 설정은 보존하고 직접 설정해야 하는 단계가 있으면 알려 줘.'),MCP_URL,browserStep,t('브라우저 로그인을 지원하지 않으면 팀플에서 발급한 토큰을 입력할 위치만 알려 줘. 값은 내가 직접 넣을게.'),verifyStep]
-    };
     const manual={
-      claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(`curl -fsSL ${SETUP}/setup.sh | sh`)}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(`irm ${SETUP}/setup.ps1 | iex`)}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(addClaude)}<p class="ai-guide-text">${claudeAuth}</p>`,
-      codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 누르세요.')}</li></ol>${serverAddress}<p class="ai-setup-os">Codex CLI</p>${copyCommand(addCodex)}${copyCommand('codex mcp login tmgo')}`,
-      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo를 인증하고 팀플에서 작업할 프로젝트를 여세요.')}</li></ol><div class="ai-prompt"><pre>${esc(antigravityJson)}</pre>${copyButton('설정 JSON 복사',antigravityJson)}</div>`,
+      claude:`<p class="ai-guide-text">${t('tmgo 플러그인(서버와 팀 결정 스킬), AGENTS.md 안내를 설치하고 개인 설정과 비밀값을 .gitignore에 넣습니다. 사용 중인 터미널에 맞는 명령을 복사하세요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(spec.commands['setup-sh'],'명령 복사','setup-sh')}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(spec.commands['setup-ps1'],'명령 복사','setup-ps1')}<p class="ai-setup-os">${t('Claude Code 플러그인만')}</p>${copyCommand(spec.addClaude)}<p class="ai-guide-text">${claudeAuth}</p>`,
+      codex:`<ol class="ai-github-steps"><li>${t('Codex의 Settings → MCP servers → Add server에서 이름을 tmgo로 적고 Streamable HTTP를 선택하세요.')}</li><li>${t('아래 주소를 넣어 저장하고 Codex를 다시 시작한 뒤 Authenticate를 누르세요.')}</li></ol>${serverAddress}<p class="ai-setup-os">Codex CLI</p>${copyCommand(spec.addCodex)}${copyCommand('codex mcp login tmgo')}`,
+      antigravity:`<ol class="ai-github-steps"><li>${t('Antigravity IDE의 에이전트 패널에서 MCP Servers → Manage MCP Servers → View raw config를 여세요.')}</li><li>${t('아래 설정을 추가하세요. 이미 서버가 있으면 mcpServers 안에 tmgo 항목만 추가하세요.')}</li><li>${t('저장한 뒤 MCP 서버 목록에서 tmgo를 인증하고 팀플에서 작업할 프로젝트를 여세요.')}</li></ol><div class="ai-prompt"><pre>${esc(spec.antigravityJson)}</pre>${copyButton('설정 JSON 복사',spec.antigravityJson)}</div>`,
       other:`<p class="ai-guide-text">${t('아래 주소를 도구의 MCP 설정에 추가한 뒤 로그인하세요.')}</p>${serverAddress}`
     };
-    const client=aiClient;
-    // The steps one by one, with what each screen looks like (2026-11-22, user: "사진 같은 걸로 찍어서 인증은 어떻게 하는지 좀 더 친절하게").
-    // Pictures are of screens we could open ourselves; steps in another app's window follow its official guide and say so.
     const figure=(file,alt,vars={})=>`<figure class="ai-step-shot"><a href="./${file}" target="_blank" rel="noopener"><img src="./${file}" alt="${esc(t(alt,vars))}" loading="lazy"></a><figcaption>${t(alt,vars)}</figcaption></figure>`;
     const step=(title,body)=>`<li><strong>${title}</strong>${body}</li>`;
-    const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
     const tool=aiClients[client]||'AI';
+    const installBox=`<div class="ai-install-box">
+      <div class="ai-install-dir-head"><label for="ai-install-dir-${client}">${t('전역 설치 폴더')}</label><button type="button" class="text" data-workspace-action="ai-install-dir-reset"${spec.error||!spec.isDefault?'':' hidden'}>${t('기본값으로')}</button></div>
+      <div class="ai-install-dir-row"><input id="ai-install-dir-${client}" type="text" data-ai-install-dir autocomplete="off" spellcheck="false" value="${esc(installDirRaw)}" placeholder="${DEFAULT_INSTALL_DIR}"></div>
+      <p class="ai-install-dir-error" data-ai-install-error role="alert"${spec.error?'':' hidden'}>${spec.error?esc(t(spec.error)):''}</p>
+      <div class="ai-install-summary" data-ai-install-summary>${spec.summaryHtml}</div>
+    </div>`;
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
-        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고 이 컴퓨터의 ~/.tmgo/에 내 AI 연결을 켜요. Claude Code는 저장소의 .claude, Antigravity는 .agents, Codex는 전역 플러그인에 설치돼요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
+        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고 선택한 폴더에 내 AI 연결을 켜요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${installBox}${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',spec.promptText,true,'data-ai-prompt-copy')}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
         ${step(t('연결 확인'),`<p class="ai-guide-text">${t('인증을 마치면 위의 폴더 연결 관리에서 프로젝트 폴더를 연결하세요. 폴더를 연결할 때 맥락 파일(.tmgo/context)이 생성되고 이후 바뀐 부분만 동기화돼요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
         ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 AI 연결 탭에서 확인한 프로젝트 폴더의 결정을 읽어요. 다른 프로젝트로 바꾸려면 폴더 연결 관리에서 변경하세요.',{tool:esc(tool)})}</p>`)}
       </ol>
-      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(AGY_UNIX)}${copyCommand(AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 아래 명령으로 켜세요. AI 연결 탭에서 프로젝트 폴더를 직접 연결하면 팀 설정을 적용할 수 있어요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(runnerUnix(provider(client)))}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(runnerWindows(provider(client)))}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(`node ~/.tmgo/tmgo-runner.mjs ${provider(client)} --stop`)}</details>`:'';
-    const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}</div>`}
-        <details class="ai-shell"><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(prompts[client].join('\n\n'))}</pre></div></details>
+      <details class="ai-client-manual"><summary>${t('내 AI 연결 직접 켜고 끄기')}</summary>${client==='antigravity'?`<p class="ai-setup-os">${t('Antigravity CLI(agy) 설치')}</p>${copyCommand(spec.AGY_UNIX)}${copyCommand(spec.AGY_WINDOWS)}`:''}<p class="ai-guide-text">${t('내 AI 연결은 컴퓨터에 로그인할 때 스스로 켜져요. 꺼져 있으면 아래 명령으로 켜세요. AI 연결 탭에서 프로젝트 폴더를 직접 연결하면 팀 설정을 적용할 수 있어요.')}</p><p class="ai-setup-os">macOS, Linux</p>${copyCommand(spec.commands.unix,'명령 복사','unix')}<p class="ai-setup-os">Windows PowerShell</p>${copyCommand(spec.commands.windows,'명령 복사','windows')}<p class="ai-setup-os">${t('끄기')}</p>${copyCommand(spec.commands.stop,'명령 복사','stop')}<p class="ai-setup-os">${t('완전히 지우기 (이 도구)')}</p><p class="ai-guide-text">${t('실행기, 자동 실행 항목, 인증 정보와 기록을 지우고 남은 도구가 없으면 설치 폴더도 정리해요.')}</p>${copyCommand(spec.commands.uninstall,'명령 복사','uninstall')}<p class="ai-setup-os">${t('완전히 지우기 (전체)')}</p>${copyCommand(spec.commands['uninstall-all'],'명령 복사','uninstall-all')}<p class="ai-guide-note">${t('작업 기록 폴더(~/.tmgo-work)까지 지우려면 --with-work를 붙이세요. 저장소 안 파일(.tmgo/context, AGENTS.md 안내 블록)은 필요할 때 저장소에서 직접 정리할 수 있어요.')}</p></details>`:'';
+    const panel=`${guided||`<p class="ai-connect-hint">${icon('info')}<span>${t('팀 저장소를 연 AI 채팅에 붙여 넣어 연결을 맡기세요.')}</span></p><div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',spec.promptText,true,'data-ai-prompt-copy')}</div>`}
+        <details class="ai-shell" data-ai-prompt-box><summary>${t('연결 프롬프트 보기')}</summary><div class="ai-prompt"><pre>${esc(spec.promptText)}</pre></div></details>
         <details class="ai-client-manual"${client==='other'?' open':''}><summary>${t(['codex','antigravity'].includes(client)?'MCP만 연결하기':'직접 설정하기')}</summary>${manual[client]}${client==='other'?toolToken:''}</details>
     `;
     if(panelOnly)return panel;
@@ -2346,6 +2401,16 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       view.hidden=false;
       return;
     }
+    if(action==='ai-install-dir-reset'){
+      installDirRaw=DEFAULT_INSTALL_DIR;
+      try{globalThis.localStorage?.removeItem('tmgo.installDir');}catch{}
+      const activeView=button.closest?.('[data-ai-client-view]');
+      const input=activeView?.querySelector('[data-ai-install-dir]');
+      if(input)input.value=DEFAULT_INSTALL_DIR;
+      syncAiInstallUi(activeView);
+      input?.focus();
+      return;
+    }
     if(action==='mcp-deny'){try{const result=await call('mcp.approve',{requestId:mcpRequest,deny:true});location.assign(result.redirect);}catch(error){message(errorText(error));}return;}
     if(action==='mcp-token-revoke'){if(busy||!await confirmAiDisconnect(button)||busy||!button.isConnected)return;busy=true;try{for(const id of button.dataset.id.split(',').filter(Boolean))await call('mcp.tokens',{projectId:project.id,op:'revoke',id});}catch(error){message(errorText(error));}finally{busy=false;}await refresh();if(state.user)void paintAiMine();return;}
     if(action==='topic-decide'){const c=lobbyTopics().find(x=>'topic:'+x.id===button.dataset.id),decision=app.querySelector('[data-topic-decision]')?.value.trim(),reason=app.querySelector('[data-topic-reason]')?.value.trim();
@@ -2674,7 +2739,13 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       if(action==='copy-code'||action==='copy-link'){await copyValue(button,button.dataset.value);if(button.dataset.handoff!==undefined){const host=button.closest?.('li, .meeting-focus, .inspector-handoff, .nodify-form-actions, .qa-ai, .record-original header'),doc=globalThis.document;if(host&&doc){host.querySelector('.handoff-note')?.remove();const note=doc.createElement('p');note.className='handoff-note';note.setAttribute('role','status');note.textContent=t(button.dataset.handoff==='ingest'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 이 회의 문서를 읽고 맵에 없는 결정을 제안으로 올려요.':button.dataset.handoff==='questions'?'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 교수 피드백 관점으로 질문을 골라 이 탭에 올려요. 넣거나 무시하는 건 팀이 해요.':button.dataset.handoff==='record'?'복사했어요. 연결한 AI 채팅에 붙여 넣으면 AI가 기록에서 찾은 결정을 제안으로 올려요. AI 작업 탭이나 다음 회의에서 채택하거나 빼요.':'복사했어요. Claude Code나 Codex 채팅에 붙여 넣으면 AI가 이 결정대로 작업해요. 결과는 AI 작업 탭과 다음 회의의 정할 것으로 와요.');host.append(note);}}}
     } catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
   });
-  app.addEventListener('input',event=>{if(delegateEvent(event,app,t,{esc,icon}))return;if(prepWriting&&event.target.matches?.('textarea[data-prep-write], [data-prep-title]')){
+  app.addEventListener('input',event=>{if(delegateEvent(event,app,t,{esc,icon}))return;if(event.target.matches?.('[data-ai-install-dir]')){
+      installDirRaw=event.target.value;
+      const {dir,isDefault,error}=installDirState();
+      if(!error){try{isDefault?globalThis.localStorage?.removeItem('tmgo.installDir'):globalThis.localStorage?.setItem('tmgo.installDir',dir);}catch{}}
+      syncAiInstallUi(event.target.closest('[data-ai-client-view]'));
+      return;
+    }if(prepWriting&&event.target.matches?.('textarea[data-prep-write], [data-prep-title]')){
       const draft=prepDraft(prepWriting),page=draft.pages[draft.index];
       if(event.target.matches('textarea'))page.text=event.target.value;
       else{page.title=event.target.value;const tab=app.querySelector('.prep-document [data-workspace-action="prep-page"][aria-pressed="true"]');if(tab)tab.textContent=page.title||t('페이지 {n}',{n:draft.index+1});}
