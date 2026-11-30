@@ -64,5 +64,9 @@ team-project-must-go-on/venv/
 /outputs/
 /tmp/
 /.tmgo/
+/.agents/
+/labeling-site/
+/reports/
+/research_notes/
 .claude/settings.local.json
 CLAUDE.local.md
