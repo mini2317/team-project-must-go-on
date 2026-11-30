@@ -22,7 +22,7 @@ function fakeDb(seed){
     collection:name=>({doc:id=>doc(`${path}/${name}/${id}`),orderBy:()=>({limit:()=>({get:async()=>({docs:[...data.keys()].filter(k=>k.startsWith(`${path}/${name}/`)).map(k=>({id:k.split('/').at(-1),data:()=>structuredClone(data.get(k))})).sort((a,b)=>b.data().createdAt-a.data().createdAt)})})})})});
   // Top-level queries by membership (a runner looks for its next job across the person's projects).
   const collection=name=>({where:(field,_op,value)=>({get:async()=>({docs:[...data.keys()].filter(k=>k.split('/').length===2&&k.startsWith(name+'/')&&(data.get(k)[field]||[]).includes(value)).map(k=>({id:k.split('/')[1],data:()=>structuredClone(data.get(k)),ref:doc(k)}))})})});
-  return {data,doc,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v,o)=>r.set(v,o),update:(r,v)=>r.update(v)})};
+  return {data,doc,collection,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v,o)=>r.set(v,o),update:(r,v)=>r.update(v),delete:r=>r.delete()})};
 }
 
 test('the context an AI reads holds only decisions that stand, by 해결법 and kind, with ids', () => {
@@ -1592,4 +1592,40 @@ test('selective setupUpdate filters connections, targets, packages, and rules an
   assert.doesNotMatch(waiting,/<li class="is-active">/);
   const uploading=runTimeline({kind:'report',running:true,stage:'uploading',detail:'Antigravity'},s=>s);
   assert.match(uploading,/<li class="is-active">[\s\S]*결과물에 올리는 중이에요/);
+});
+
+test('decks.continue with branch:true starts a separate deliverable line and decks.delete enforces permissions and removes storage files',async()=>{
+  const {submitDeck}=await import('../functions/decks.mjs');
+  const {documentRun}=await import('../functions/mcp-work.mjs');
+  const {handleWorkspace}=await import('../functions/workspace.mjs');
+  const {default:JSZip}=await import('../functions/node_modules/jszip/lib/index.js');
+  const z=new JSZip();z.file('ppt/presentation.xml','<p/>');z.file('ppt/slides/slide1.xml','<s>1</s>');
+  const data=(await z.generateAsync({type:'nodebuffer'})).toString('base64');
+  const files=new Map(),bucket={file:path=>({save:async b=>{files.set(path,Buffer.from(b));},delete:async()=>{files.delete(path);}})};
+  const proj={...project(),memberIds:['owner','member','other'],mcpTokens:{m1:{uid:'member',label:'Claude Code',runner:'claude',write:true,lastUsedAt:100}}};
+  const d=fakeDb({[`tmgo_projects/${PID}`]:proj,'tmgo_profiles/owner':{name:'Owner',completedAt:1},'tmgo_profiles/member':{name:'Member',completedAt:1},'tmgo_profiles/other':{name:'Other',completedAt:1},'tmgo_private/member':{mcpTokens:{}}});
+  const pptx='application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const v1=(await submitDeck(d,PID,'member',{title:'원본 발표',type:pptx,data,bundle:{changes:'- 초안'},slides:[Buffer.from('PNG').toString('base64')]},{bucket})).deckId;
+  const branched=await workAction('decks.continue',{projectId:PID,deckId:v1,branch:true},{db:d,uid:'member'});
+  const job=d.data.get(`tmgo_projects/${PID}`).deckRequests[branched.id];
+  assert.equal(job.branch,true);assert.equal(job.from,v1);
+  // Queue a second branched run is deduplicated, distinct from a normal continuation on the same version.
+  const cont=await workAction('decks.continue',{projectId:PID,deckId:v1},{db:d,uid:'member'});
+  assert.notEqual(cont.id,branched.id);
+  const run=await documentRun(d,{uid:'member',projectId:PID,grant:'m1',runner:'claude',write:true},{request:branched.id},'claim');
+  const bDeck=(await submitDeck(d,PID,'member',{request:branched.id,run,title:'분기 발표',type:pptx,data},{bucket,recipient:'m1',runner:true})).deckId;
+  const pAfter=d.data.get(`tmgo_projects/${PID}`);
+  assert.equal(pAfter.decks[bDeck].root,undefined);
+  assert.equal(pAfter.decks[bDeck].version,undefined);
+  assert.deepEqual(pAfter.decks[bDeck].branchedFrom,{id:v1,title:'원본 발표',version:1});
+  assert.equal(pAfter.deckLines?.[v1],undefined);
+
+  // Another member cannot delete someone else's deliverable, but author and project owner can.
+  await assert.rejects(handleWorkspace({auth:{uid:'other'},data:{action:'decks.delete',expectedUid:'other',input:{projectId:PID,deckId:bDeck}}},d,{bucket:()=>bucket}),/올린 사람이나 프로젝트 소유자/);
+  assert.ok(files.has(pAfter.decks[bDeck].file.path));
+  await handleWorkspace({auth:{uid:'owner'},data:{action:'decks.delete',expectedUid:'owner',input:{projectId:PID,deckId:bDeck}}},d,{bucket:()=>bucket});
+  const pDeleted=d.data.get(`tmgo_projects/${PID}`);
+  assert.equal(pDeleted.decks[bDeck],undefined);
+  assert.equal(d.data.get(`tmgo_projects/${PID}/deckResults/${bDeck}`),undefined);
+  assert.equal([...files.keys()].some(k=>k.includes(bDeck)),false);
 });

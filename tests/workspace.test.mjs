@@ -233,12 +233,12 @@ async function projectFixture(openingOverride,uid='owner',options={}){
   const dataHandlers={},dataRoot={innerHTML:'',addEventListener:(name,fn)=>(dataHandlers[name]??=[]).push(fn),querySelectorAll:()=>[],querySelector:()=>null};
   const openingResponse=openingOverride&&new Proxy(openingOverride,{get:(o,key)=>key==='resources'?o.resources||graphResources(sharedGraph(o,'problem-solving')):o[key]});
   const scopeSummary={innerHTML:''},goalRoot={};
-  const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
+  const settings={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(){}};
   const aiPanel={set innerHTML(value){html=html.replace(/(data-ai-client-panel>)[\s\S]*?(<\/div><\/div>(?:<div class="settings-ai-mine"|<\/section>))/,(_match,open,close)=>open+value+close);},querySelectorAll:()=>[],querySelector:()=>null,ownerDocument:{createElement:()=>({dataset:{},innerHTML:'',hidden:false})},append(view){this.innerHTML=`<div data-ai-client-view="${view.dataset.aiClientView}">${view.innerHTML}</div>`;}};
   const teamPanel={set innerHTML(value){html=html.replace(/(data-team-setup-panel>)[\s\S]*?(<\/div><\/div>\s*<p class="workspace-status")/,(_match,open,close)=>open+value+close);}};
   const app={querySelectorAll:()=>[],addEventListener:(name,fn)=>listen(handlers,name,fn),querySelector:selector=>selector==='[data-team-setup-panel]'&&html.includes('data-team-setup-panel')?teamPanel:selector==='[data-ai-client-panel]'&&html.includes('data-ai-client-panel')?aiPanel:['#workspace-settings','#workspace-dialog'].includes(selector)?settings:selector==='dialog[open]'&&settings.open?settings:selector==='[data-scope-summary]'?scopeSummary:selector==='[data-project-data]'?dataRoot:selector==='[data-goal-planner]'&&options.onGoals&&html.includes('data-goal-planner')?goalRoot:null};
   Object.defineProperty(app,'innerHTML',{get:()=>html.replace('<div data-project-data></div>',dataRoot.innerHTML),set:value=>{options.onPaint?.(handlers);html=value;dataRoot.innerHTML='';settings.open=false;settings.innerHTML='';}});
-  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,openHelpGuide:()=>{},helpGuidePage,helpGuideContent,...delegateApi,runTimeline,outlineDocument,validOutlineId,TEAM_AI_CATALOG,AI_PURPOSES,renderValidityTable,renderImplementationTree,statusMark,judgmentControls,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,REVIEW_THEMES,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,meetingMarkdown,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project'+(options.defaultMap||options.search?.includes('&map=')?'':'&map=nodes')+(options.search||''),pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
+  const mount=runInNewContext(code+'\nmountWorkspace',{...locale,openHelpGuide:()=>{},helpGuidePage,helpGuideContent,...delegateApi,runTimeline,outlineDocument,validOutlineId,TEAM_AI_CATALOG,AI_PURPOSES,renderValidityTable,renderImplementationTree,statusMark,judgmentControls,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,REVIEW_THEMES,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,nodeTitle,mountNodePreviews,renderNodeDocument,mountRoutePlanner:(_root,props)=>{options.onGoals?.(props);return {dispose(){},dirty:()=>false};},clearTimeout,setTimeout,connectLiveProject:(root,o)=>{liveOptions=o;return {render(){},dispose(){}};},renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,mountImageEditor:(root,options)=>imageEditors.push(options),structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:options.projectFileUrl||(async()=>''),uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,meetingMarkdown,setTimeout:options.setTimeout||setTimeout,clearTimeout:options.clearTimeout||clearTimeout,navigator:options.navigator,crypto:{randomUUID},URL,URLSearchParams,fetch:(...a)=>globalThis.fetch(...a),FormData:class{constructor(form){return Object.entries(form.values);}},location:{search:'?workspace=project'+(options.defaultMap||options.search?.includes('&map=')?'':'&map=nodes')+(options.search||''),pathname:'/',origin:'http://localhost:4317',assign:value=>navigations.push(value)}});
   mount({classicDiscussion:!options.lobby,app,icon:()=>'',esc:value=>String(value).replaceAll('<','&lt;'),watch:fn=>{observer=fn;fn({ready:true,configured:true,user:{uid}});},call:async (action,input)=>{
     inputs.push({action,input});if(options.call&&action!=='account'&&action!=='projects.get'){calls.push(action);return options.call(action,input);}if(['projects.requirements','projects.start'].includes(action)){calls.push(action);return {phase:'active',requirements:{revision:3,items:input.items,startedAt:1}};}
     calls.push(action);return action==='account'?{profile:{name:'연락처 이름'},projects:[]}:{project:{id:'project',name:'게임 제목',projectType:options.projectType||'game',ownerId:'owner',accessRevision:6},members:options.members||[{uid:'owner',name:'연락처 이름',email:'owner@example.test',github:'owner',role:'owner'}],opening:openingOverride===undefined?{question:projectKind('game').question,answers:[{uid:'owner',content:'저장된 생각',revision:3}]}:openingResponse};
@@ -2243,4 +2243,50 @@ test('team setup apply button opens a single-screen dialog with connections, new
  const req=f.inputs.find(x=>x.action==='mcp.setupUpdate');
  assert.deepEqual(structuredClone(req.input),{projectId:'project',connections:['c-agy'],targets:['agents'],packages:['pptx'],includeRules:true});
  assert.equal(f.settings.open,false);
+});
+
+test('results keep 요청 취소 while running, offer Git-style branching from older versions and context modal, and allow X deletion',async()=>{
+ const baseTime=Date.UTC(2026,10,30);
+ const tokens=[{id:'r-agy',label:'Antigravity',runner:'antigravity',write:true,oauth:true,lastUsedAt:Date.now()}];
+ const decks={
+  d1:{title:'최종 발표',by:'owner',createdAt:baseTime,file:{path:'projects/project/files/ai-owner/d1.pptx',name:'최종.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'},bundle:{changes:'projects/project/files/ai-owner/d1-changes.md',plan:'projects/project/files/ai-owner/d1-plan.md',request:'projects/project/files/ai-owner/d1-req.json'}},
+  d2:{root:'d1',version:2,parent:'d1',title:'최종 발표',by:'owner',createdAt:baseTime+1000,file:{path:'projects/project/files/ai-owner/d2.pptx',name:'최종v2.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'},bundle:{changes:'projects/project/files/ai-owner/d2-changes.md',plan:'projects/project/files/ai-owner/d2-plan.md'}},
+  d3:{title:'별도 분기본',by:'member',branchedFrom:{id:'d1',title:'최종 발표',version:1},createdAt:baseTime+2000,file:{path:'projects/project/files/ai-member/d3.pptx',name:'분기.pptx',type:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}}
+ };
+ const runningJob={id:'j'.repeat(24),kind:'ppt',target:'result:d2',automatic:true,running:true,stage:'chatting',chat:'c1',provider:'antigravity',chatDir:'~/.tmgo-work/report-x'};
+ const work={revision:1,records:[],tokens,deckJobs:[runningJob],canSend:true,aiAllowed:true};
+ const f=await projectFixture({question:'질문',answers:[],decks,work},'member',{
+  projectFileUrl:async p=>`https://example.test/${p}`,
+  call:action=>{
+   if(action==='decks.continue')return {id:'k'.repeat(24)};
+   if(action==='decks.delete')return {deleted:true};
+   if(action==='decks.list')return {items:decks,next:null};
+   return {};
+  }
+ });
+ await f.click('project-tab','results');
+ assert.match(f.app.innerHTML,/data-workspace-action="ai-job-cancel" data-id="j{24}">요청 취소/);
+ assert.match(f.app.innerHTML,/최종 발표 버전 1에서 분기/);
+ assert.match(f.app.innerHTML,/data-workspace-action="deck-branch" data-id="result:d1"[^>]*>새 결과물로 분기/);
+ assert.match(f.app.innerHTML,/data-workspace-action="deck-delete" data-id="d3"/,'uploader sees delete X on own deliverable');
+ assert.doesNotMatch(f.app.innerHTML,/data-workspace-action="deck-delete" data-id="d2"/,'non-owner member cannot delete another member deliverable');
+
+ // Context modal offers "이 맥락에서 새 결과물로 분기" and sends { branch: true } to decks.continue.
+ const realFetch=globalThis.fetch;
+ globalThis.fetch=async()=>({ok:true,text:async()=>'- v1 작업 내용'});
+ try{
+  await f.click('deck-context',undefined,'d1',{name:'최종 발표',continuable:'true',changes:'projects/project/files/ai-owner/d1-changes.md',plan:'projects/project/files/ai-owner/d1-plan.md'});
+ }finally{globalThis.fetch=realFetch;}
+ assert.equal(f.settings.open,true);
+ assert.match(f.settings.innerHTML,/data-workspace-action="deck-branch" data-id="result:d1"[^>]*>.*이 맥락에서 새 결과물로 분기/);
+ await f.click('deck-branch',undefined,'result:d1');
+ const contReq=f.inputs.find(x=>x.action==='decks.continue');
+ assert.equal(contReq.input.deckId,'d1');
+ assert.equal(contReq.input.branch,true);
+ assert.equal(f.settings.open,false);
+
+ await f.click('deck-delete',undefined,'d3',{name:'별도 분기본'});
+ const delReq=f.inputs.find(x=>x.action==='decks.delete');
+ assert.equal(delReq.input.deckId,'d3');
+ assert.equal(decks.d3,undefined);
 });

@@ -2985,7 +2985,14 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .deck-list{margin:0 0 18px;display:grid;gap:10px}.deck-list h3{margin:0;font-size:14px;color:#4c5870}
 .deck-item{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 14px}
 .deck-item header{display:flex;justify-content:space-between;align-items:center;gap:12px}.deck-item header strong{display:block;font-size:15px}.deck-item header small{font-size:12px;color:var(--muted)}
-.deck-actions{display:flex;gap:8px;flex:none}.deck-actions .icon{width:15px;height:15px}.deck-actions a.button{display:inline-flex;align-items:center;padding:7px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:#25304a;font-size:13px}
+.deck-actions{display:flex;align-items:center;gap:8px;flex:none}.deck-actions .icon{width:15px;height:15px}.deck-actions a.button{display:inline-flex;align-items:center;padding:7px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:#25304a;font-size:13px}
+.deck-actions .deck-delete,.deck-version-actions .deck-delete{color:#6b7488}
+.deck-actions .deck-delete:hover:not(:disabled),.deck-version-actions .deck-delete:hover:not(:disabled){color:#b42318;background:#fef2f2;border-color:#f3c6c6}
+.deck-version-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.deck-version-branch-actions{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;flex-basis:100%}
+.deck-version-branch-actions button{display:inline-flex;align-items:center;gap:5px}
+.deck-context .deck-preview-dialog>header{gap:8px;flex-wrap:wrap}
+.deck-context .deck-preview-dialog>header>h2{margin-right:auto}
 .deck-note{margin:6px 0 0;font-size:13px;color:#4c5870}
 .deck-previews{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}.deck-previews img{height:110px;border:1px solid var(--line);border-radius:6px;flex:none;background:#f6f7fa}
 .deck-hint{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 14px}.deck-hint .icon{width:15px;height:15px}

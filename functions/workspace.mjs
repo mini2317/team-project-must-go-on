@@ -668,7 +668,7 @@ async function executeWorkspace(request,db,services={}) {
   }
   if(action==='discussions.ai'){object(input,['projectId','meetingId','recipient','model','effort']);projectId(input.projectId);return requestDiscussion(db,uid,input);}
   if(action==='ai.job')return agentRequest(db,uid,input);
-  if(WORK_ACTIONS.includes(action))return workAction(action,input,{db,uid});
+  if(WORK_ACTIONS.includes(action))return workAction(action,input,{db,uid,bucket:services.bucket?.()});
   // The owner can take an agenda out of the round being prepared; its card returns to the deck as 보류 and answers are kept.
   if(action==='agendas.drop'){
     object(input,['projectId','roundId','agendaId']);

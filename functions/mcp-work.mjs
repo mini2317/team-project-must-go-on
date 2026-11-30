@@ -20,7 +20,7 @@ import {runnerConnection,execution,queueJob} from './ai-jobs.mjs';
 import {deckExt,CONTINUABLE} from './decks.mjs';
 
 export const resultFiles=decks=>Object.fromEntries(Object.entries(decks||{}).map(([id,{canva,...deck}])=>[id,deck]));
-export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.runnerUpdate','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
+export const WORK_ACTIONS=['mcp.mine','mcp.access','mcp.runnerUpdate','mcp.teamSetup','mcp.teamCatalog','mcp.setupUpdate','decks.request','decks.list','decks.cancel','decks.openChat','decks.continue','decks.delete','mcp.tokens','work.decide','work.forward','work.done','work.assign','decks.brief','topics.mark','topics.prepare','topics.research'];
 export const TEAM_SETUP={
   skill:'작업 전 관련 맥락을 읽고 따른다. 근거가 없거나 다르면 원래 대화에서 먼저 묻고, 실제 답변을 받은 결정만 바로 반영한다.',
   rules:'사용자가 확인한 결정은 작성자와 함께 즉시 맥락에 반영한다. 팀은 논의에서 재확인하며, 사용자 한 명의 답변을 팀 전체의 합의로 표시하지 않는다.',
@@ -401,7 +401,7 @@ export async function submitResearch(db,projectId,uid,input,agent){
 
 // The team's choice on one proposal, in the service. adopt applies it to the map (new node, rewrite or rebuttal); discuss
 // opens a follow-up on the decision for the next meeting; exclude closes it. The decision before a rewrite stays in the map log.
-export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
+export async function workAction(action,input,{db,uid,fetch:fetchImpl,bucket}){
   // 내 AI 연결 (D329, user: "MCP는 사람마다 각자 설정에서 설정하고"): the account settings list every connection a person made,
   // their own login connection that follows the open project and the tokens they made in each project. Cutting one here uses
   // the same path as the project screen, so the project's team list loses it too.
@@ -473,13 +473,14 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
   // A failed request from the same result is replaced.
   if(action==='decks.continue'){
     if(typeof input.deckId!=='string'||!/^[a-f\d]{16}$/.test(input.deckId))error('invalid-argument','결과물을 확인해 주세요.');
+    const branch=input.branch===true;
     const ownRef=db.doc(`tmgo_private/${uid}`),archived=ref.collection('deckResults').doc(input.deckId);
     return db.runTransaction(async tx=>{
       const project=(await tx.get(ref)).data();joined(project,uid);
       const own=(await tx.get(ownRef)).data()||{},deck=(await tx.get(archived)).data()||project.decks?.[input.deckId];
       if(!deck)error('not-found','결과물을 찾지 못했어요.');
       const ext=deckExt(deck);if(!CONTINUABLE.includes(ext))error('failed-precondition','PPTX, DOCX, HWPX, Markdown 결과물에서 이어서 작업할 수 있어요.');
-      const current=project.deckRequests||{},mine=r=>r.uid===uid&&r.from===input.deckId,open=Object.values(current).find(r=>mine(r)&&!r.failure);
+      const current=project.deckRequests||{},mine=r=>r.uid===uid&&r.from===input.deckId&&!!r.branch===branch,open=Object.values(current).find(r=>mine(r)&&!r.failure);
       if(open)return {id:open.id};
       if(input.recipient!=null&&typeof input.recipient!=='string')error('invalid-argument','맡길 AI를 확인해 주세요.');
       const route=runnerConnection(project,ref.id,uid,own,input.recipient||undefined);
@@ -487,10 +488,31 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       const kept=Object.fromEntries(Object.entries(current).filter(([,r])=>!mine(r)));
       if(Object.keys(kept).length>=12)error('resource-exhausted','기다리는 요청이 많아요. 앞의 요청이 끝난 뒤 다시 해 주세요.');
       const id=randomBytes(12).toString('hex'),now=Date.now();
-      const job={id,uid,kind:deck.kind||'ppt',title:deck.title,named:true,outline:'',from:input.deckId,target:'result:'+input.deckId,brief:{...(deck.brief||{}),format:ext},recipient:route.id,runner:route.runner,...execution(input,route),createdAt:now};
+      const job={id,uid,kind:deck.kind||'ppt',title:deck.title,named:true,outline:'',from:input.deckId,...(branch?{branch:true}:{}),target:'result:'+input.deckId,brief:{...(deck.brief||{}),format:ext},recipient:route.id,runner:route.runner,...execution(input,route),createdAt:now};
       tx.update(ref,{deckRequests:{...kept,[id]:job},workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {id};
     });
+  }
+  if(action==='decks.delete'){
+    if(typeof input.deckId!=='string'||!/^[a-f\d]{16}$/.test(input.deckId))error('invalid-argument','결과물을 확인해 주세요.');
+    const archiveRef=ref.collection('deckResults').doc(input.deckId);
+    const removed=await db.runTransaction(async tx=>{
+      const project=(await tx.get(ref)).data();joined(project,uid);
+      const archived=(await tx.get(archiveRef)).data(),deck=archived||project.decks?.[input.deckId];
+      if(!deck)error('not-found','결과물을 찾지 못했어요.');
+      if(deck.by!==uid&&project.ownerId!==uid)error('permission-denied','올린 사람이나 프로젝트 소유자만 지울 수 있어요.');
+      if(archived)tx.delete(archiveRef);
+      const nextDecks={...project.decks};delete nextDecks[input.deckId];
+      const now=Date.now();
+      tx.update(ref,{decks:nextDecks,workRevision:(project.workRevision||0)+1,updatedAt:now,...logged(project,uid,now,{type:'deck.delete',deckId:input.deckId,summary:String(deck.title||'').slice(0,120)})});
+      return deck;
+    });
+    if(bucket){
+      const prefix=`projects/${ref.id}/files/`;
+      const paths=[removed.file?.path,removed.previewPdf,...(removed.previews||[]),removed.script,...Object.values(removed.bundle||{})].filter(p=>typeof p==='string'&&p.startsWith(prefix)&&!p.includes('..'));
+      await Promise.allSettled(paths.map(p=>bucket.file(p).delete({ignoreNotFound:true})));
+    }
+    return {deleted:true,deckId:input.deckId};
   }
   if(action==='decks.cancel')return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data();joined(project,uid);

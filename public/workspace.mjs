@@ -505,13 +505,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(!job)return myRunner()?button(ask):`<button type="button" class="text impl-fix" data-workspace-action="open-ai-settings">${icon('spark')}${t('내 AI 연결하고 맡기기')}</button>`;
     myRunner();const blocked=offReason(job,t);
     const owner=job.provider?`<p class="ai-job-owner">${aiMark(job.provider,icon)}<span>${esc(t(job.running||job.failure?'{ai}가 맡았어요':'{ai}에 보냈어요',{ai:receiverName({runner:job.provider})}))}</span></p>`:'';
-    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(blocked?{blocked,blockedFix:offFix(job,{t,esc,icon})}:{})})}${job.chat?chatButton(job,{t,esc,icon}):''}<div class="ai-job-actions">${job.failure&&kind!=='fix'?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}${job.failure||!job.running?`<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button>`:''}</div></div>`;
+    return `<div class="impl-fix-job ai-job">${owner}${runTimeline(job,t,Date.now(),{...JOB_STEPS[kind],...(blocked?{blocked,blockedFix:offFix(job,{t,esc,icon})}:{})})}${job.chat?chatButton(job,{t,esc,icon}):''}<div class="ai-job-actions">${job.failure&&kind!=='fix'?button('다시 맡기기'):resumeButton(sessionFor(kind,target),{t,esc,icon})}<button type="button" class="text" data-workspace-action="ai-job-cancel" data-id="${esc(job.id)}">${t(job.failure?'요청 지우기':'요청 취소')}</button></div></div>`;
   }
   const workButton=n=>aiJob('fix','node:'+n.id,{});
   // 결과물 이어서 작업 (functions/decks.mjs, slide-composer.mjs deckResultCards): the latest version of a line has the hand-off card;
   // an older one a short button, and the request in flight wherever it was asked from.
   const resultSlot=(kind,id,latest)=>latest||jobFor(kind,'result:'+id)?aiJob(kind,'result:'+id,{ask:'이어서 작업',action:'deck-continue'})
-    :myRunner()?`<button type="button" class="text" data-workspace-action="deck-continue" data-id="result:${esc(id)}">${icon('spark')}${t('이 버전에서 이어서 작업')}</button>`:'';
+    :myRunner()?`<span class="deck-version-branch-actions"><button type="button" class="text" data-workspace-action="deck-continue" data-id="result:${esc(id)}">${icon('spark')}${t('이 버전에서 이어서 작업')}</button><button type="button" class="text" data-workspace-action="deck-branch" data-id="result:${esc(id)}">${icon('branch')}${t('새 결과물로 분기')}</button></span>`:'';
   // AI text cites decisions as [id] for other AIs; people read the node's title instead (the stored text stays as written).
   const idRefs=text=>{const ns=new Map(sharedGraph(opening,project.projectType).nodes.map(n=>[n.id,n]));return String(text||'').replace(/\[([\w:.-]+)\]/g,(m,id)=>ns.has(id)?`「${nodeTitle(ns.get(id).content||'')}」`:m);};
   const topicResults=c=>(opening?.work?.records||[]).filter(r=>r.topic===c.id);
@@ -1308,7 +1308,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       }
     }
     if(!canvaChecked&&['outline','results'].includes(projectTab)&&state.user){canvaChecked=true;call('canva.status',{}).then(x=>{if(x?.configured){setCanvaReady(true);renderProject();}}).catch(()=>{});}
-    if(['materials','board','outline','results'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{resultSlot:projectTab==='results'?resultSlot:null,decks:dataTab==='outline'?Object.fromEntries(Object.entries(opening?.decks||{}).filter(([,deck])=>(deck.outlineId||'')===docId)):opening?.decks||{},deckBrief:currentBrief(),deckFiles:opening?.deckFiles||{},
+    if(['materials','board','outline','results'].includes(projectTab))projectDataController=mountProjectData(app.querySelector('[data-project-data]'),{resultSlot:projectTab==='results'?resultSlot:null,canDeleteDeck:d=>!!state.user&&(d.by===state.user.uid||project.ownerId===state.user.uid),decks:dataTab==='outline'?Object.fromEntries(Object.entries(opening?.decks||{}).filter(([,deck])=>(deck.outlineId||'')===docId)):opening?.decks||{},deckBrief:currentBrief(),deckFiles:opening?.deckFiles||{},
       saveBrief:async input=>{const id=project.id,result=await call('decks.brief',{projectId:id,...(docId?{outlineId:docId}:{}),...input});if(project?.id===id){if(docId)(opening.outlineBriefs||={})[docId]=result.deckBrief;else opening.deckBrief=result.deckBrief;}return result.deckBrief;},
       readTemplate:async path=>{const id=project.id,result=await call('templates.read',{projectId:id,path});if(project?.id===id)(opening.deckFiles||={})[path]=result;return result;},loadDecks:after=>call('decks.list',{projectId:project.id,...(after?{after}:{})}),
       automaticRun:true,pptJob:deckJob,reportJob,aiConnections:(opening?.work?.tokens||[]).filter(ai=>ai.write&&(ai.oauth||ai.lastUsedAt)),
@@ -2346,10 +2346,26 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       return;
     }
     // 이어서 작업 (functions/mcp-work.mjs decks.continue): the request goes to my runner with the AI, model and effort picked.
-    if(action==='deck-continue'){
+    if(action==='deck-continue'||action==='deck-branch'){
       if(busy)return;const version=epoch;busy=true;button.disabled=true;
-      try{await call('decks.continue',{projectId:project.id,deckId:String(button.dataset.id||'').replace(/^result:/,''),...chosen()});if(version===epoch){await refreshAiWork(project.id,version);renderProject();}}
+      try{
+        await call('decks.continue',{projectId:project.id,deckId:String(button.dataset.id||'').replace(/^result:/,''),...(action==='deck-branch'?{branch:true}:{}),...chosen()});
+        if(version===epoch){
+          const dlg=app.querySelector('#workspace-dialog');if(dlg?.open)dlg.close();
+          await refreshAiWork(project.id,version);renderProject();
+        }
+      }
       catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
+      return;
+    }
+    if(action==='deck-delete'){
+      if(busy)return;
+      if(globalThis.confirm&&!globalThis.confirm(t('「{name}」 결과물을 지울까요?',{name:button.dataset.name||''})))return;
+      const version=epoch,deckId=button.dataset.id;busy=true;button.disabled=true;
+      try{
+        await call('decks.delete',{projectId:project.id,deckId});
+        if(version===epoch){if(opening?.decks)delete opening.decks[deckId];renderProject();}
+      }catch(error){if(version===epoch){button.disabled=false;message(errorText(error));}}finally{busy=false;}
       return;
     }
     if(action==='ai-job'||action==='ai-job-cancel'){
@@ -2391,8 +2407,9 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       try{const read=async path=>{if(!path)return '';const response=await fetch(await projectFileUrl(path));if(!response.ok)throw Error(t('작업 맥락을 불러오지 못했어요.'));return response.text();};
         const [changes,plan]=await Promise.all([read(button.dataset.changes),read(button.dataset.plan)]),name=button.dataset.name||'';
         const part=(title,text)=>text.trim()?`<section><h3>${esc(t(title))}</h3>${renderMarkdown(text)}</section>`:'';
+        const branchButton=button.dataset.continuable==='true'&&myRunner()&&button.dataset.id?`<button type="button" class="primary" data-workspace-action="deck-branch" data-id="result:${esc(button.dataset.id)}">${icon('branch')} ${t('이 맥락에서 새 결과물로 분기')}</button>`:'';
         dialog.className='deck-preview deck-script deck-context';dialog.addEventListener('close',()=>{dialog.className='';},{once:true});
-        dialog.innerHTML=`<form method="dialog" class="deck-preview-dialog"><header><h2>${esc(t('{name} 작업 맥락',{name}))}</h2>${button.dataset.request?`<button type="button" data-workspace-action="material-download" data-id="${esc(button.dataset.request)}" data-tab="${esc(`${name} request.json`)}">${icon('download')} ${t('받은 요청')}</button>`:''}<button class="icon-button" aria-label="${t('닫기')}">${icon('close')}</button></header><article class="markdown-body deck-script-body">${part('바뀐 것',changes)+part('계획',plan)||`<p>${esc(t('이 결과물에는 바뀐 것과 계획 기록이 없어요. 받은 요청만 있어요.'))}</p>`}</article></form>`;dialog.showModal();}
+        dialog.innerHTML=`<form method="dialog" class="deck-preview-dialog"><header><h2>${esc(t('{name} 작업 맥락',{name}))}</h2>${branchButton}${button.dataset.request?`<button type="button" data-workspace-action="material-download" data-id="${esc(button.dataset.request)}" data-tab="${esc(`${name} request.json`)}">${icon('download')} ${t('받은 요청')}</button>`:''}<button class="icon-button" aria-label="${t('닫기')}">${icon('close')}</button></header><article class="markdown-body deck-script-body">${part('바뀐 것',changes)+part('계획',plan)||`<p>${esc(t('이 결과물에는 바뀐 것과 계획 기록이 없어요. 받은 요청만 있어요.'))}</p>`}</article></form>`;dialog.showModal();}
       catch(error){message(errorText(error));}return;}
     if(action==='deck-preview'){const dialog=app.querySelector('#workspace-dialog');if(!dialog||dialog.open)return;
       try{const url=await projectFileUrl(button.dataset.file);dialog.className='deck-preview';dialog.addEventListener('close',()=>{dialog.className='';},{once:true});dialog.innerHTML=`<form method="dialog" class="deck-preview-dialog"><header><h2>${esc(button.dataset.name||'')}</h2><button class="icon-button" aria-label="${t('닫기')}">${icon('close')}</button></header><iframe src="${esc(url)}#view=Fit&amp;toolbar=1" title="${esc(button.dataset.name||t('미리보기'))}"></iframe></form>`;dialog.showModal();}
