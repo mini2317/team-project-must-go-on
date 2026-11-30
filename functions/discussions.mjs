@@ -6,7 +6,7 @@ import {isReviewable,JUDGMENT_STATUS,IMPLEMENTATION_ROLES} from './project-schem
 import {materialUrl} from './preparation-graph.mjs';
 // 팀원 AI가 올린 판단 (D393, 한 사람 동의): shown at the end of a meeting so the meeting can settle them too.
 const personalOf=graph=>graph.nodes.filter(n=>n.personal&&isReviewable(n)&&!['rejected','alternative'].includes(n.decision?.status));
-export const DISCUSSION_ACTIONS=['discussions.start','discussions.result','discussions.finish','discussions.suggest'];
+export const DISCUSSION_ACTIONS=['discussions.start','discussions.result','discussions.finish','discussions.suggest','discussions.cancel'];
 const idOK=id=>typeof id==='string'&&!['__proto__','prototype','constructor'].includes(id)&&/^[a-zA-Z0-9:_-]{1,100}$/.test(id);
 const contentNode=(g,id)=>g.nodes.find(n=>n.id===id&&!n.temporary&&n.kind!=='memo');
 const MAX_RESULTS=30;
@@ -65,7 +65,7 @@ function storedResult(r,{old,graph,sources,now,uid,existing,pid=''}){
  return {id:r.id,kind:r.kind,...(links.length?{links}:{}),...(materials.length?{materials}:{}),text:r.text.trim(),quote:r.quote||'',nodeId,status:r.status||existing?.status||'confirmed',...(r.kind==='add'?{role:r.role}:{}),targetId:target?.id||null,...(target?{baseContent:target.content}:{}),...(connection?{connection}:{}),...(reason?{reason}:{}),by:uid,updatedAt:now};
 }
 export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
- object(input,['projectId','meetingId','expectedRevision','mapRevision',...(action==='discussions.start'?['question','targetId','questionId','method']:action==='discussions.result'?['result','removeId','judgment']:action==='discussions.finish'?['closeQuestion','notesRevision']:[])]);
+ object(input,['projectId','meetingId','expectedRevision',...(action==='discussions.cancel'?[]:['mapRevision']),...(action==='discussions.start'?['question','targetId','questionId','method']:action==='discussions.result'?['result','removeId','judgment']:action==='discussions.finish'?['closeQuestion','notesRevision']:[])]);
  const ref=db.doc(`tmgo_projects/${projectId(input.projectId)}`);
  // 판단 정리 (2026-11-28, user: "회의 문서에서 판단 찾기라는 어색한 말보단 더 좋은 방법이"): the page asks for it by itself once
  // the document rests; the server writes what it found straight into the meeting's results, once per document revision.
@@ -93,6 +93,7 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
  return db.runTransaction(async tx=>{
   const p=(await tx.get(ref)).data();joined(p,uid);const old=p.openingMeeting,now=Date.now(),graph=projectGraph(p);
   if(action==='discussions.finish'&&isDiscussion(old)&&old.phase==='completed'&&old.id===input.meetingId&&old.revision===input.expectedRevision+1)return {meeting:old,map:mapState(p)};
+  if(action==='discussions.cancel'&&isDiscussion(old)&&old.phase==='cancelled'&&old.id===input.meetingId&&old.revision===input.expectedRevision+1)return {meeting:old};
   // 블록 단위 합치기 (2026-11-28, user: "다른 두 사람이 동시에 뭔가 할 때 충돌할 일 없음?"): a result edit made against an older meeting
   // still applies when nobody touched that block (or that teammate judgment) since; only the same block written meanwhile is refused.
   const blockRev=()=>input.judgment!==undefined?old?.judgments?.[input.judgment?.nodeId]?.rev:input.removeId!==undefined?old?.results?.[input.removeId]?.rev:old?.results?.[input.result?.id]?.rev;
@@ -112,6 +113,10 @@ export async function discussionAction(action,input,{db,uid,suggest,verdicts}){
    const update={openingMeeting:meeting,meetingNotes:{meetingId:meeting.id,revision:0,text:''},updatedAt:now};meetingSize(p,update);tx.update(ref,update);return {meeting,notes:update.meetingNotes};
   }
   if(!isDiscussion(old)||old.id!==input.meetingId||old.phase!=='active')error('failed-precondition','진행 중인 논의를 확인해 주세요.');
+  if(action==='discussions.cancel'){
+   const cancelled={...old,phase:'cancelled',revision:old.revision+1,cancelledAt:now,cancelledBy:uid};
+   tx.update(ref,{openingMeeting:cancelled,meetingNotes:null,updatedAt:now});return {meeting:cancelled};
+  }
   const meeting={...old,revision:old.revision+1};
   if(action==='discussions.result'){
    const results={...old.results};

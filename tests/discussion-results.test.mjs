@@ -263,3 +263,14 @@ test('discussions.start replaces preparing meetings cleanly and only blocks whil
  assert.equal(started.meeting.phase,'active');assert.equal(started.meeting.revision,3);
  await assert.rejects(discussionAction('discussions.start',{projectId:id,expectedRevision:3,mapRevision:1,question:'새 회의',method:'explore'},{db,uid:'owner'}),/진행하던 회의를 먼저 마쳐 주세요/);
 });
+
+test('discussions.cancel leaves active meeting cleanly, is idempotent, and permits starting a fresh meeting',async()=>{
+ const f=fixture();let {meeting:m}=await start(f);f.notes('아무 글이나 작성');
+ const first=await f.call('discussions.cancel',{meetingId:m.id,expectedRevision:m.revision});
+ assert.equal(first.meeting.phase,'cancelled');assert.equal(first.meeting.revision,m.revision+1);
+ assert.equal(f.read().meetingNotes,null);assert.equal(f.read().openingMeetings,undefined);
+ const idem=await f.call('discussions.cancel',{meetingId:m.id,expectedRevision:m.revision});
+ assert.equal(idem.meeting.phase,'cancelled');assert.equal(idem.meeting.revision,m.revision+1);
+ const next=await f.call('discussions.start',{expectedRevision:first.meeting.revision,mapRevision:1,question:'다시 시작',method:'explore'});
+ assert.equal(next.meeting.phase,'active');assert.equal(next.meeting.revision,first.meeting.revision+1);
+});

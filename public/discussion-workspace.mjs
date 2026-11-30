@@ -14,7 +14,7 @@ export function discussionEntry(opening,{owner,t,esc,icon}){
  return `<section class="collaboration-entry"><button type="button" class="primary" data-workspace-action="discussion-open" ${owner?'':'disabled'}>${icon('subject')} ${t('함께 논의하기')}</button>${questions.length?`<div class="collaboration-followups"><h3>${t('다음에 확인할 질문')}</h3>${questions.map(q=>`<button type="button" data-workspace-action="discussion-open" data-question-id="${esc(q.id)}" ${owner?'':'disabled'}><span data-content-text>${esc(q.question)}</span>${icon('next')}</button>`).join('')}</div>`:''}</section>`;
 }
 export function renderDiscussionWorkspace(m,{owner,t,esc,icon}){
- return `<section class="collaboration-workspace"><header><h2 data-content-text>${esc(m.question)}</h2></header><div class="collaboration-content"><div data-meeting-notes-host></div><div data-discussion-results></div></div></section>`;
+ return `<section class="collaboration-workspace"><header class="collaboration-head">${owner?`<button type="button" class="text collaboration-back" data-workspace-action="discussion-cancel" data-id="${esc(m.id)}">${icon('back')} ${t('논의로 돌아가기')}</button>`:''}<h2 data-content-text>${esc(m.question)}</h2></header><div class="collaboration-content"><div data-meeting-notes-host></div><div data-discussion-results></div></div></section>`;
 }
 export function openDiscussionStart(root,{graph,questionId=null,question='',targetId='',t,esc,icon,start}){
  const nodes=graph.nodes.filter(n=>!n.temporary&&n.kind!=='memo'),dialog=document.createElement('dialog');dialog.className='collaboration-start';dialog.setAttribute('aria-label',t('함께 논의하기'));
