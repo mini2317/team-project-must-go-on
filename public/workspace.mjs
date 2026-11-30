@@ -677,6 +677,67 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const add=owner?`<form class="team-ai-add" data-workspace-form="team-catalog-add"><div class="team-ai-add-head"><strong>${t(addTitle)}</strong><span>${t('GitHub 저장소나 폴더 주소를 넣으면 팀 목록에 추가해요.')}</span></div><div class="team-ai-add-row"><div class="team-ai-url-wrap"><span class="team-ai-url-icon" aria-hidden="true">${icon('github')}</span><label class="sr-only" for="team-ai-url">${t('GitHub 주소')}</label><input id="team-ai-url" name="url" type="url" required maxlength="300" placeholder="https://github.com/${t('소유자')}/${t('저장소')}"></div><div class="team-ai-add-controls"><label class="team-ai-purpose-field"><span class="sr-only">${t('용도')}</span><select name="purpose" aria-label="${t('용도')}">${AI_PURPOSES.map(p=>`<option value="${esc(p)}">${esc(t(p))}</option>`).join('')}</select></label><button type="submit" class="team-ai-add-submit">${icon('plus')}${t('목록에 추가')}</button></div></div><p class="workspace-status" data-workspace-status role="status" hidden></p></form>`:'';
     return `${filters}<ul class="team-ai-catalog">${builtIn.filter(shown).map(row).join('')}${mine.length?`<li class="team-ai-divider" role="separator"><span>${t('팀이 추가한 도구')}</span></li>${mine.map(row).join('')}`:''}</ul>${add}`;
   }
+  function openSetupApplyDialog(w){
+    const dialog=app.querySelector('#workspace-dialog');
+    if(!dialog||dialog.open)return;
+    const update=w.setupUpdate||{},selectedIds=update.selected||[],customById=Object.fromEntries((w.customTools||[]).map(c=>[c.id,c]));
+    const pkgInfo=id=>TEAM_AI_CATALOG[id]||customById[id]||{id,name:id,category:'skill'};
+    const pkgDesc=id=>(TEAM_AI_DETAILS[id]?.[1])||(customById[id]?.description)||'';
+    const writable=(w.tokens||[]).filter(k=>k.write&&(k.oauth||k.lastUsedAt));
+    const groups=[...writable.reduce((m,k)=>{const key=connectedTool(k.label)||'other';(m.get(key)||m.set(key,[]).get(key)).push(k);return m;},new Map()).entries()];
+    const appliedConns=new Set(update.appliedConnections||[]);
+    const hasMatch=appliedConns.size&&groups.some(([,list])=>list.some(k=>appliedConns.has(k.id)));
+    const connRows=groups.map(([tool,list])=>{
+      const ids=list.map(x=>x.id),runner=list.filter(x=>x.runner).sort((a,b)=>(lastUse(b)||0)-(lastUse(a)||0))[0];
+      const folder=tool==='claude'?'.claude/skills':['codex','antigravity'].includes(tool)?'.agents/skills':'.claude/skills, .agents/skills';
+      const stateText=runner?(runner.lastUsedAt&&Date.now()-runner.lastUsedAt<300000?t('내 AI 연결 켜짐'):t('내 AI 연결 꺼짐')):t('채팅 연결');
+      const checked=!hasMatch||ids.some(id=>appliedConns.has(id));
+      return `<li><label class="setup-apply-conn"><input type="checkbox" name="connection" value="${esc(ids.join(','))}" data-tool="${esc(tool)}"${checked?' checked':''}><span class="int-tile is-${esc(tool)}" aria-hidden="true">${clientIcon(tool)}</span><span class="setup-apply-conn-copy"><strong>${esc(t(aiClients[tool]||list[0]?.label||tool))}</strong><small><code>${esc(folder)}</code><span>${esc(stateText)}</span></small></span></label></li>`;
+    }).join('');
+    const isFirst=!update.changes;
+    const addedSet=new Set(isFirst?selectedIds:(update.changes.added||[]));
+    const updatedSet=new Set(isFirst?[]:(update.changes.updated||[]));
+    const appliedSet=new Set(update.appliedPackages||[]);
+    const rulesText=(w.teamSetup?.rules?.text||'').trim();
+    const rulesChanged=isFirst?!!rulesText:!!update.changes.rules;
+    const hasRules=!!rulesText||rulesChanged;
+    const itemRow=({name,value,title,desc,badge,tone,checked})=>`<li class="setup-apply-item"><label><span class="setup-apply-item-copy"><span class="setup-apply-item-head"><strong>${esc(title)}</strong><span class="setup-apply-badge is-${tone}">${esc(badge)}</span></span>${desc?`<small>${esc(desc)}</small>`:''}</span><input type="checkbox" class="setup-apply-switch" name="${name}" value="${esc(value)}"${checked?' checked':''}></label></li>`;
+    const newRows=[],existingRows=[];
+    if(hasRules){
+      const row={name:'includeRules',value:'1',title:`AGENTS.md ${t('팀 지침')}`,desc:t('저장소에서 일하는 AI가 공통으로 읽는 팀 규칙을 반영해요.'),checked:true};
+      if(rulesChanged)newRows.push(itemRow({...row,badge:t(isFirst?'신규':'지침 변경'),tone:isFirst?'new':'updated'}));
+      else existingRows.push(itemRow({...row,badge:t('기존'),tone:'existing'}));
+    }
+    for(const id of selectedIds){
+      const info=pkgInfo(id),rawDesc=pkgDesc(id),desc=TEAM_AI_DETAILS[id]?t(rawDesc):rawDesc;
+      if(addedSet.has(id)||updatedSet.has(id)){
+        const isAdded=addedSet.has(id);
+        newRows.push(itemRow({name:'pkg',value:id,title:info.name,desc,badge:t(isAdded?'신규':'업데이트'),tone:isAdded?'new':'updated',checked:true}));
+      }else{
+        const isApplied=appliedSet.has(id);
+        existingRows.push(itemRow({name:'pkg',value:id,title:info.name,desc,badge:t(isApplied?'적용됨':'제외됨'),tone:isApplied?'applied':'skipped',checked:isApplied}));
+      }
+    }
+    const removed=update.changes?.removed||[];
+    const removedNote=removed.length?`<p class="setup-apply-removed">${esc(t('팀 목록에서 빠진 항목은 함께 정리돼요: {names}',{names:removed.map(id=>pkgInfo(id).name).join(', ')}))}</p>`:'';
+    dialog.classList?.add?.('setup-apply-dialog');
+    dialog.setAttribute?.('aria-labelledby','setup-apply-title');
+    dialog.innerHTML=`<form class="setup-apply-form" data-workspace-form="setup-apply">
+      <header class="setup-apply-head"><div><h2 id="setup-apply-title">${t('팀 AI 설정 적용')}</h2><p>${t('적용할 내 AI 연결과 반영할 항목을 고른 뒤 적용하세요.')}</p></div><button type="button" class="icon-button" data-workspace-action="modal-close" aria-label="${t('닫기')}">${icon('close')}</button></header>
+      <div class="setup-apply-body">
+        <section class="setup-apply-section"><h3>${t('적용할 내 AI 연결')}</h3>${connRows?`<ul class="setup-apply-conns">${connRows}</ul>`:`<p class="setup-apply-empty">${t('적용할 수 있는 AI 연결이 없어요.')}</p>`}</section>
+        <section class="setup-apply-section"><h3>${t('새로 바뀐 항목')}</h3>${newRows.length?`<ul class="setup-apply-items">${newRows.join('')}</ul>`:`<p class="setup-apply-empty">${t('새로 바뀐 항목이 없어요.')}</p>`}</section>
+        ${existingRows.length?`<details class="setup-apply-existing"${newRows.length?'':' open'}><summary>${esc(t('기존 항목 {n}개',{n:existingRows.length}))}</summary><ul class="setup-apply-items">${existingRows.join('')}</ul></details>`:''}
+        ${removedNote}
+        <p class="workspace-status" data-workspace-status role="status" hidden></p>
+      </div>
+      <footer class="setup-apply-foot"><button type="button" data-workspace-action="modal-close">${t('취소')}</button><button type="submit" class="primary"${groups.length?'':' disabled'}>${t('선택한 내용 적용하기')}</button></footer>
+    </form>`;
+    const onBackdrop=e=>{if(e.target===dialog&&!busy)dialog.close();};
+    dialog.addEventListener?.('click',onBackdrop);
+    dialog.addEventListener?.('close',()=>{dialog.classList?.remove?.('setup-apply-dialog');dialog.removeEventListener?.('click',onBackdrop);},{once:true});
+    dialog.showModal();
+  }
   function paintTeamAiStatus(w){
     const target=app.querySelector('[data-team-setup-status]');
     if(!target)return;
@@ -2133,19 +2194,23 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
     }
-    if(action==='team-catalog'||action==='team-setup-update'){
+    if(action==='team-setup-update'){
+      if(busy||!opening?.work)return;
+      openSetupApplyDialog(opening.work);
+      return;
+    }
+    if(action==='team-catalog'){
       if(busy)return;busy=true;button.disabled=true;
       const version=epoch;
       try{
-        const input={projectId:project.id,...(action==='team-catalog'?{id:button.dataset.id,enabled:button.getAttribute('aria-checked')!=='true'}:{})};
-        const result=await call(action==='team-catalog'?'mcp.teamCatalog':'mcp.setupUpdate',input);
+        const input={projectId:project.id,id:button.dataset.id,enabled:button.getAttribute('aria-checked')!=='true'};
+        const result=await call('mcp.teamCatalog',input);
         if(version===epoch){
           opening.work.setupUpdate=result.setupUpdate;
           for(const control of app.querySelectorAll('[data-workspace-action="team-catalog"]')){
             control.setAttribute('aria-checked',String(result.setupUpdate.selected.includes(control.dataset.id)));
           }
           paintTeamAiStatus(opening.work);
-          if(action==='team-setup-update')app.querySelector('[data-team-setup-status]')?.focus();
         }
       }catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;button.disabled=false;}
       return;
@@ -2533,6 +2598,46 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     const kind=form.dataset.workspaceForm,data=Object.fromEntries(new FormData(form));
     // The AI tool's sign-in page opens in its own window while the click still allows it, so this page can stay and say what happened.
     const handoff=kind==='mcp-approve'?globalThis.open?.('','_blank'):null;
+    if(kind==='setup-apply'){
+      if(!opening?.work)return;
+      const checkedConns=[...(form.querySelectorAll?.('input[name="connection"]:checked')||[])];
+      const connections=checkedConns.length?checkedConns.flatMap(el=>String(el.value||'').split(',').filter(Boolean)):(data.connection?String(data.connection).split(',').filter(Boolean):[]);
+      if(!connections.length){const s=form.querySelector?.('[data-workspace-status]');if(s){s.hidden=false;s.textContent=t('적용할 연결을 하나 이상 골라 주세요.');}return;}
+      const targetSet=new Set();
+      if(checkedConns.length){
+        for(const el of checkedConns){
+          const tool=el.dataset?.tool||'other';
+          if(tool==='claude')targetSet.add('claude');
+          else if(['codex','antigravity'].includes(tool))targetSet.add('agents');
+          else{targetSet.add('claude');targetSet.add('agents');}
+        }
+      }else{
+        for(const id of connections){
+          const tok=(opening.work.tokens||[]).find(k=>k.id===id),tool=tok?connectedTool(tok.label):'other';
+          if(tool==='claude')targetSet.add('claude');
+          else if(['codex','antigravity'].includes(tool))targetSet.add('agents');
+          else{targetSet.add('claude');targetSet.add('agents');}
+        }
+      }
+      const targets=targetSet.size?[...targetSet]:['claude','agents'];
+      const checkedPkgs=[...(form.querySelectorAll?.('input[name="pkg"]:checked')||[])];
+      const packages=checkedPkgs.length||form.querySelectorAll?.('input[name="pkg"]')?.length?checkedPkgs.map(el=>el.value).filter(Boolean):(Array.isArray(data.pkg)?data.pkg:data.pkg?[data.pkg]:[]);
+      const rulesBox=form.querySelector?.('input[name="includeRules"]');
+      const includeRules=rulesBox&&'checked' in rulesBox?!!rulesBox.checked:data.includeRules!==false&&data.includeRules!=='0';
+      const version=epoch,status=form.querySelector?.('[data-workspace-status]');
+      busy=true;form.querySelectorAll?.('button,input')?.forEach?.(b=>b.disabled=true);
+      try{
+        const result=await call('mcp.setupUpdate',{projectId:project.id,connections,targets,packages,includeRules});
+        if(version===epoch){
+          opening.work.setupUpdate=result.setupUpdate;
+          app.querySelector('#workspace-dialog')?.close?.();
+          paintTeamAiStatus(opening.work);
+          app.querySelector('[data-team-setup-status]')?.focus?.();
+        }
+      }catch(error){if(version===epoch){const text=errorText(error);if(status){status.hidden=false;status.textContent=text;}else message(text);}}
+      finally{busy=false;form.querySelectorAll?.('button,input')?.forEach?.(b=>b.disabled=false);}
+      return;
+    }
     if(kind==='outline-name'){
       const mode=outlineNaming;if(!mode||!data.name?.trim())return;
       busy=true;

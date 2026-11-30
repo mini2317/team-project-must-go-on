@@ -51,41 +51,41 @@ test('slides show roles and related problems, keep references, and save addition
  await click({slideNode:'s'});assert.equal(value.sections.length,0);assert.deepEqual(remembered.at(-1).sections[0].nodeIds,['s']);assert.match(root.innerHTML,/slide-node[\s\S]*비교 기준을 공유한다/);
  await click({slideNode:'p'});await click({composerMode:'report'});for(const fn of handlers.input||[])fn({target:{dataset:{sectionTitle:'0'},value:'정리한 논리',hasAttribute:()=>false}});assert.match(root.innerHTML,/data-composer-mode="report" aria-pressed="true"/);assert.match(root.innerHTML,/data-composer-mode="markdown"/);assert.match(preview.value,/정리한 논리/);await click({slideRemoveNode:'s'});await controller.flush();assert.deepEqual(saved[0].value.sections[0].nodeIds,['p']);assert.equal(saved[0].expectedRevision,4);assert.deepEqual(Object.keys(saved[0].value.sections[0]).sort(),['id','nodeIds','title']);assert.equal(remembered.at(-1),null);
 });
-test('PPT and report requests save the chosen format and presentation settings before sending',async()=>{
+test('PPT and report requests auto-save the chosen format and presentation settings and flush before sending',async()=>{
  const handlers={},saved=[],sent=[],value={revision:4,sections:[{id:'section:a',title:'발표 흐름',nodeIds:[]}]};
- const badges=[];
- const root={innerHTML:'',querySelector:s=>s==='[data-brief-auto-range]'?{set textContent(v){badges.push(v);}}:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
  const controller=mountProjectData(root,{...ui,t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??_):x,kind:'outline',value,graph:{nodes:[],edges:[]},
   outlineMode:'ppt',aiCanSend:true,saveBrief:async input=>{saved.push(input);return {revision:input.revision+1,[input.kind]:input.brief};},requestDeck:async input=>sent.push(input)});
  const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
  const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
  assert.match(root.innerHTML,/받을 형식[\s\S]*PPTX[\s\S]*PDF/);
  assert.match(root.innerHTML,/프로젝트 발표[\s\S]*문제와 해결법을 설명하는 발표[\s\S]*기술 실험 발표[\s\S]*방법과 비교 결과를 설명하는 발표/);
- assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*시간 맞춤 자동[\s\S]*약 7~10장[\s\S]*발표 대본/);assert.doesNotMatch(root.innerHTML,/data-brief-details|장 수를 비워/);
+ assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*시간 맞춤 자동[\s\S]*발표 대본/);
+ assert.doesNotMatch(root.innerHTML,/data-brief-details|장 수를 비워|data-brief-auto-range|약 7~10장|data-brief-save|요청 조건 저장/);
  await click([],{briefFormat:'pdf'});await click([],{briefStyle:'technical-presentation'});
  input('minutes','12');
- assert.equal(badges.at(-1),'약 8~12장');
  await click([],{briefSlidesMode:'custom'});
  assert.match(root.innerHTML,/data-brief-field="slideMin"[\s\S]*data-brief-field="slideMax"/);
  input('slideMin','6');input('slideMax','8');input('notes','',true);
  await click(['data-deck-request']);
- assert.deepEqual(saved[0],{kind:'ppt',revision:0,brief:{format:'pdf',style:'technical-presentation',template:null,minutes:12,slides:{min:6,max:8},notes:true}});
- assert.equal(sent[0].briefRevision,1);
+ assert.equal(saved.at(-1).kind,'ppt');
+ assert.deepEqual(saved.at(-1).brief,{format:'pdf',style:'technical-presentation',template:null,minutes:12,slides:{min:6,max:8},notes:true});
+ assert.equal(sent[0].briefRevision,saved.at(-1).revision+1);
+ const beforeAuto=saved.length;
  await click([],{briefSlidesMode:'auto'});
- assert.match(root.innerHTML,/data-brief-auto-range>약 8~12장/);
- await click(['data-brief-save']);
- assert.equal(saved[1].brief.slides,null);
+ assert.doesNotMatch(root.innerHTML,/data-brief-auto-range/);
+ assert.equal(saved.length,beforeAuto+1);
+ assert.equal(saved.at(-1).brief.slides,null);
  await click([],{composerMode:'report'});
  assert.match(root.innerHTML,/보고서 대상/);assert.doesNotMatch(root.innerHTML,/발표 대본/);assert.match(root.innerHTML,/data-brief-format="hwpx"[^>]*>HWPX<\/button>/);
  assert.match(root.innerHTML,/프로젝트 보고서[\s\S]*결론과 근거를 먼저 전하는 보고서[\s\S]*학술 보고서[\s\S]*문제, 방법, 결과를 설명하는 보고서/);
  assert.doesNotMatch(root.innerHTML,/발표 시간\(분\)/);
  await click([],{briefFormat:'hwpx'});await click([],{briefStyle:'academic-report'});await click(['data-deck-request']);
- assert.equal(saved[2].brief.format,'hwpx');assert.equal(saved[2].brief.style,'academic-report');
- assert.equal(sent[1].kind,'report');assert.equal(sent[1].briefRevision,3);
+ assert.equal(saved.at(-1).brief.format,'hwpx');assert.equal(saved.at(-1).brief.style,'academic-report');
+ assert.equal(sent[1].kind,'report');assert.equal(sent[1].briefRevision,saved.length);
  await click([],{briefStyle:'none'});
  assert.match(root.innerHTML,/aria-checked="true"[^>]*data-brief-style="none"/);
- await click(['data-brief-save']);
- assert.equal(saved[3].brief.style,'none');
+ assert.equal(saved.at(-1).brief.style,'none');
  controller.dispose();
 });
 

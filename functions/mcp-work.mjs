@@ -44,14 +44,14 @@ export const teamSkills=(project,{kind=null}={})=>setupManifest(project).package
 }).map(({id,name,repo,ref,path})=>({id,name,repo,ref,...(path?{path}:{})}));
 export function setupUpdate(project,own,id){
   const manifest=setupManifest(project),applied=own?.aiSetupApplied?.[id],requested=own?.aiSetupRequests?.[id];
-  const chosen=manifest.packages.map(p=>p.id),before=applied?.refs||{};
+  const chosen=manifest.packages.map(p=>p.id),before=applied?.refs||{},appliedPackages=applied?.packages||[],reviewed=new Set(applied?.reviewed||appliedPackages);
   const changes=applied?{
-    added:manifest.packages.filter(p=>!applied.packages.includes(p.id)).map(p=>p.id),
+    added:manifest.packages.filter(p=>!reviewed.has(p.id)).map(p=>p.id),
     updated:manifest.packages.filter(p=>before[p.id]&&before[p.id]!==p.ref).map(p=>p.id),
-    removed:applied.packages.filter(k=>!chosen.includes(k)),
+    removed:appliedPackages.filter(k=>!chosen.includes(k)),
     rules:applied.setupHash!==hash(JSON.stringify(manifest.setup))
   }:null;
-  return {version:manifest.version,selected:chosen,applied:applied?.version===manifest.version,pending:requested===manifest.version,changes};
+  return {version:manifest.version,selected:chosen,applied:applied?.version===manifest.version,pending:requested===manifest.version,changes,appliedPackages,appliedConnections:applied?.connections||[],appliedTargets:applied?.targets||[]};
 }
 export async function completeSetupUpdate(db,projectId,uid,version,preparedTools=[]){
   const ref=db.doc(`tmgo_projects/${projectId}`),pref=db.doc(`tmgo_private/${uid}`);
@@ -59,9 +59,14 @@ export async function completeSetupUpdate(db,projectId,uid,version,preparedTools
     const project=(await tx.get(ref)).data();joined(project,uid);
     const own=(await tx.get(pref)).data(),manifest=setupManifest(project);
     if(!aiAllowed(own,projectId)||version!==manifest.version||own?.aiSetupRequests?.[projectId]!==version)error('failed-precondition','최신 설정 업데이트 요청을 다시 확인해 주세요.');
-    const required=['team-decisions',...manifest.packages.map(p=>p.id)];
+    const choice=own?.aiSetupChoices?.[projectId]?.version===version?own.aiSetupChoices[projectId]:null;
+    const selectedPackages=choice?manifest.packages.map(p=>p.id).filter(id=>choice.packages.includes(id)):manifest.packages.map(p=>p.id);
+    const required=['team-decisions',...selectedPackages];
     if(!Array.isArray(preparedTools)||required.some(id=>!preparedTools.includes(id)))error('failed-precondition','선택한 스킬 파일과 하네스의 설치·실행 환경을 확인한 뒤 prepared_tools로 보고해 주세요. 내 AI 연결이 예전 버전이면 연결 프롬프트로 업데이트해 주세요.');
-    tx.set(pref,{aiSetupApplied:{[projectId]:{version,packages:manifest.packages.map(p=>p.id),refs:Object.fromEntries(manifest.packages.map(p=>[p.id,p.ref])),setupHash:hash(JSON.stringify(manifest.setup))}},aiSetupRequests:{[projectId]:null}},{merge:true});
+    const allIds=manifest.packages.map(p=>p.id);
+    const prevApplied=own?.aiSetupApplied?.[projectId];
+    const setupHash=choice?.includeRules===false?(prevApplied?.setupHash||''):hash(JSON.stringify(manifest.setup));
+    tx.set(pref,{aiSetupApplied:{[projectId]:{version,packages:selectedPackages,reviewed:allIds,skipped:allIds.filter(id=>!selectedPackages.includes(id)),refs:Object.fromEntries(manifest.packages.map(p=>[p.id,p.ref])),connections:choice?.connections||[],targets:choice?.targets||['claude','agents'],setupHash}},aiSetupRequests:{[projectId]:null},aiSetupChoices:{[projectId]:null}},{merge:true});
     tx.update(ref,{workRevision:(project.workRevision||0)+1,updatedAt:Date.now()});
     return {version};
   });
@@ -540,17 +545,44 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl}){
       const own=(await tx.get(ownRef)).data()||{};
       if(action==='mcp.setupUpdate'){
         if(!canSend(project,uid,own,ref.id))error('failed-precondition','이 프로젝트에 작업을 올릴 수 있는 AI를 연결해 주세요.');
-        const {version}=setupManifest(project);
-        tx.set(ownRef,{aiSetupRequests:{[ref.id]:version}},{merge:true});
+        const manifest=setupManifest(project),version=manifest.version,allIds=manifest.packages.map(p=>p.id);
+        let chosenPackages=allIds;
+        if(input.packages!==undefined){
+          if(!Array.isArray(input.packages)||input.packages.some(id=>!allIds.includes(id)))error('invalid-argument','적용할 스킬이나 도구를 다시 확인해 주세요.');
+          chosenPackages=[...new Set(input.packages)].sort();
+        }
+        const conns=mineConnections(project,uid,own).filter(t=>t.write&&(t.oauth||t.lastUsedAt));
+        let chosenConns=null;
+        if(input.connections!==undefined){
+          if(!Array.isArray(input.connections))error('invalid-argument','적용할 연결을 확인해 주세요.');
+          chosenConns=conns.filter(t=>input.connections.includes(t.id));
+          if(!chosenConns.length)error('invalid-argument','적용할 연결을 하나 이상 골라 주세요.');
+        }
+        let targets=['claude','agents'];
+        if(Array.isArray(input.targets)){
+          const filtered=[...new Set(input.targets.filter(t=>['claude','agents'].includes(t)))];
+          if(filtered.length)targets=filtered;
+        }else if(chosenConns){
+          const derived=new Set();
+          for(const t of chosenConns){
+            const tag=`${t.runner||''} ${t.label||''}`;
+            if(/claude/i.test(tag))derived.add('claude');
+            if(/codex|antigravity|gemini/i.test(tag))derived.add('agents');
+          }
+          if(derived.size)targets=[...derived];
+        }
+        const choice={version,packages:chosenPackages,includeRules:input.includeRules!==false,connections:chosenConns?chosenConns.map(t=>t.id):[],targets};
+        tx.set(ownRef,{aiSetupRequests:{[ref.id]:version},aiSetupChoices:{[ref.id]:choice}},{merge:true});
         // The runner applies it without a word from the person (ai-jobs.mjs AGENT_KINDS setup); one waiting setup per person.
         // A setup that failed before is replaced by the new one.
-        const route=runnerConnection(project,ref.id,uid,own),mine=r=>r.uid===uid&&r.kind==='setup';
+        const route=chosenConns?(chosenConns.filter(t=>t.runner).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||(b.createdAt||0)-(a.createdAt||0))[0]||null):runnerConnection(project,ref.id,uid,own);
+        const mine=r=>r.uid===uid&&r.kind==='setup';
         const kept=Object.fromEntries(Object.entries(project.deckRequests||{}).filter(([,r])=>!(mine(r)&&r.failure)));
         if(route&&!Object.values(kept).some(mine)){
           if(Object.keys(kept).length!==Object.keys(project.deckRequests||{}).length)tx.update(ref,{deckRequests:kept});
           queueJob(tx,ref,{...project,deckRequests:kept},{uid,kind:'setup',title:'팀 AI 설정 적용',target:'setup:'+version,recipient:route.id,runner:route.runner});
         }
-        return {setupUpdate:setupUpdate(project,{...own,aiSetupRequests:{[ref.id]:version}},ref.id)};
+        return {setupUpdate:setupUpdate(project,{...own,aiSetupRequests:{[ref.id]:version},aiSetupChoices:{[ref.id]:choice}},ref.id)};
       }
       if(action==='mcp.access'){
         if(typeof input.enabled!=='boolean')error('invalid-argument','AI 접근 설정을 확인해 주세요.');

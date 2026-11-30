@@ -2221,3 +2221,26 @@ test('usage guide opens inline inside main on the home screen and switches back 
  await handlers.click({preventDefault(){},target:{closest:sel=>sel==='[data-workspace-action]'?{dataset:{workspaceAction:'home'}}:null}});
  assert.match(app.innerHTML,/home-projects[\s\S]*프로젝트 1/);
 });
+
+test('team setup apply button opens a single-screen dialog with connections, new items on top, collapsed existing items, and submits selective choices',async()=>{
+ const tokens=[
+  {id:'c-claude',label:'Claude Code',runner:'claude',write:true,oauth:true,lastUsedAt:Date.now()},
+  {id:'c-agy',label:'Antigravity IDE',runner:'antigravity',write:true,oauth:true,lastUsedAt:Date.now()}
+ ];
+ const work={records:[],tokens,aiAllowed:true,canSend:true,teamSetup:{rules:{enabled:true,text:'테스트 먼저'}},setupUpdate:{version:'v2',selected:['pptx','docx','inspector'],applied:false,appliedPackages:['docx'],appliedConnections:['c-agy'],changes:{rules:true,added:['inspector'],updated:['pptx'],removed:[]}}};
+ const f=await projectFixture({question:'질문',answers:[],work},'owner',{call:(action,input)=>{
+  if(action==='mcp.setupUpdate')return {setupUpdate:{...work.setupUpdate,pending:true,appliedPackages:input.packages,appliedConnections:input.connections}};
+  return {connections:[],projects:[]};
+ }});
+ await f.click('project-tab','ai');await f.click('ai-panel',undefined,'team-setup');
+ await f.click('team-setup-update');
+ assert.equal(f.settings.open,true);
+ assert.match(f.settings.innerHTML,/data-workspace-form="setup-apply"/);
+ assert.match(f.settings.innerHTML,/적용할 내 AI 연결[\s\S]*Claude Code[\s\S]*\.claude\/skills[\s\S]*Antigravity[\s\S]*\.agents\/skills/);
+ assert.match(f.settings.innerHTML,/새로 바뀐 항목[\s\S]*AGENTS\.md 팀 지침[\s\S]*PPTX[\s\S]*MCP Inspector/);
+ assert.match(f.settings.innerHTML,/<details class="setup-apply-existing"><summary>기존 항목 1개<\/summary>[\s\S]*DOCX/);
+ await f.submitProject('setup-apply',{connection:'c-agy',pkg:'pptx',includeRules:'1'});
+ const req=f.inputs.find(x=>x.action==='mcp.setupUpdate');
+ assert.deepEqual(structuredClone(req.input),{projectId:'project',connections:['c-agy'],targets:['agents'],packages:['pptx'],includeRules:true});
+ assert.equal(f.settings.open,false);
+});

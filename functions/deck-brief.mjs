@@ -77,7 +77,7 @@ export function briefInput(kind,input,saved={},projectId){
 export function briefSnapshot(kind,brief={}){
   const b=brief[kind];
   if(!b)return {style:defaultDocumentStyle(kind)};
-  const slides=b.slides||suggestedSlides(b.minutes);
+  const slides=b.slides||null;
   return {format:b.format||DECK_FORMATS[kind][0],style:b.style===NO_DOCUMENT_STYLE?NO_DOCUMENT_STYLE:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
     ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};

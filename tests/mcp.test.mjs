@@ -1554,3 +1554,42 @@ test('workLocation uses bound repo .tmgo/work with readable name and flushReadyC
     assert.equal(second,0);
   }finally{await rm(temp,{recursive:true,force:true});}
 });
+
+test('selective setupUpdate filters connections, targets, packages, and rules and stops re-prompting intentionally skipped skills',async()=>{
+  const {handleWorkspace}=await import('../functions/workspace.mjs');
+  const {setupUpdate}=await import('../functions/mcp-work.mjs');
+  const project={id:PID,ownerId:'owner',memberIds:['owner'],name:'팀플',aiTeamPackages:['pptx','docx'],aiTeamSetup:{rules:{enabled:true,text:'테스트 먼저'}},workRevision:1,mcpTokens:{t1:{uid:'owner',label:'Claude Code',runner:'claude',write:true,lastUsedAt:100},t2:{uid:'owner',label:'Antigravity IDE',runner:'antigravity',write:true,lastUsedAt:200}}};
+  const own={mcpTokens:{},aiSetupApplied:{}};
+  const d=fakeDb({[`tmgo_projects/${PID}`]:project,'tmgo_profiles/owner':{name:'Owner',completedAt:1},'tmgo_private/owner':own});
+  const updated=await handleWorkspace({auth:{uid:'owner'},data:{action:'mcp.setupUpdate',expectedUid:'owner',input:{projectId:PID,connections:['t2'],packages:['pptx'],includeRules:false}}},d);
+  assert.deepEqual(updated.setupUpdate.appliedPackages,[]);
+  const updatedOwn=(await d.doc('tmgo_private/owner').get()).data();
+  const fetched=JSON.parse((await mcpCall({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_setup_update',arguments:{version:updated.setupUpdate.version}}},{db:d,token:{uid:'owner',projectId:PID,write:true},own:updatedOwn})).content[0].text);
+  assert.deepEqual(fetched.packages.map(p=>p.id),['pptx']);
+  assert.deepEqual(fetched.targets,['agents']);
+  assert.equal(fetched.includeRules,false);
+  assert.equal(fetched.claude,undefined);
+  await mcpCall({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'complete_setup_update',arguments:{version:updated.setupUpdate.version,prepared_tools:['team-decisions','pptx']}}},{db:d,token:{uid:'owner',projectId:PID,write:true},own:updatedOwn});
+  const after=setupUpdate((await d.doc(`tmgo_projects/${PID}`).get()).data(),(await d.doc('tmgo_private/owner').get()).data(),PID);
+  assert.equal(after.applied,true);
+  assert.deepEqual(after.appliedPackages,['pptx']);
+  assert.deepEqual(after.appliedTargets,['agents']);
+  assert.deepEqual(after.changes.added,[]);
+  assert.equal(after.changes.rules,true);
+
+  const {repositorySkills}=await import('../public/tmgo-document-runner.mjs');
+  const {mkdtemp,rm}=await import('node:fs/promises'),{existsSync}=await import('node:fs'),{join}=await import('node:path'),{tmpdir}=await import('node:os');
+  const repo=await mkdtemp(join(tmpdir(),'tmgo-targets-'));
+  try{
+    await repositorySkills(repo,[],{targets:['agents'],core:'# Team',setupVersion:'v1'});
+    assert.equal(existsSync(join(repo,'.agents','skills','tmgo-team-decisions','SKILL.md')),true);
+    assert.equal(existsSync(join(repo,'.claude','skills','tmgo-team-decisions','SKILL.md')),false);
+  }finally{await rm(repo,{recursive:true,force:true});}
+
+  const {runTimeline}=await import('../public/slide-composer.mjs');
+  const waiting=runTimeline({kind:'report',running:true,detail:'Antigravity'},s=>s);
+  assert.match(waiting,/<li class="is-waiting">[\s\S]*결과물에 올라옴/);
+  assert.doesNotMatch(waiting,/<li class="is-active">/);
+  const uploading=runTimeline({kind:'report',running:true,stage:'uploading',detail:'Antigravity'},s=>s);
+  assert.match(uploading,/<li class="is-active">[\s\S]*결과물에 올리는 중이에요/);
+});
