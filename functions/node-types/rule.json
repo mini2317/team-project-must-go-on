@@ -1,7 +1,7 @@
 {
   "role": "rule",
   "about": "꼭 지킬 것이나 하지 않기로 한 것이다.",
-  "label": "규칙",
+  "label": "지킬 조건",
   "relation": "sets_rule",
   "next": [
     "feature",

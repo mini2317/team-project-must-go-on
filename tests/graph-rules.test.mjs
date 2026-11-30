@@ -53,7 +53,7 @@ test('retired roles stay readable but are never offered to grow; every v6 type b
  const {NODE_TYPES,claimOf}=await import('../functions/project-types.mjs');
  for(const r of ['importance','reality','benefit','technologyReason','flow','dataPlan','contribution','criterion']){assert.ok(NODE_TYPES.nodes[r]?.retired,r);assert.deepEqual(NODE_TYPES.nodes[r].next,[]);}
  for(const n of Object.values(NODE_TYPES.nodes))for(const r of n.next||[])assert.ok(!NODE_TYPES.nodes[r].retired,`${n.role} → ${r}`);
- assert.deepEqual(['feature','rule','issue'].map(r=>NODE_TYPES.nodes[r].label),['기능','규칙','개발 중 이슈']);
+ assert.deepEqual(['feature','rule','issue'].map(r=>NODE_TYPES.nodes[r].label),['기능','지킬 조건','개발 중 이슈']);
  for(const r of ['audience','problem','difference','solution','feature','mechanism','technology','rule','effect','feasibility','verification','result','issue'])assert.ok(claimOf(r),r);
 });
 

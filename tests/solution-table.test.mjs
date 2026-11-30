@@ -172,3 +172,15 @@ test('evidence exposes its title, usage, content and source without a second gen
   const tree=renderImplementationTree({nodes:[attachmentOnly],edges:[]},{},ui);
   assert.match(tree,/검증.pdf/);assert.match(tree,/material-download/,'a file-only source must not disappear because it has no description');
 });
+
+test('both validity table and implementation tree render 자료 추가 button when editable and omit when read-only',async()=>{
+  const {renderValidityTable,renderImplementationTree}=await import('../public/idea-context.mjs');
+  const graph={nodes:[{id:'p',role:'problem',content:'문제'},{id:'s',role:'solution',content:'해결법'},{id:'f',role:'feature',content:'기능'}],edges:[{from:'s',to:'f'}]};
+  const ui={t:s=>s,esc:String,icon:()=>'',markdown:s=>s,nodeButton:(n,l)=>l,canReview:()=>true};
+  const table=renderValidityTable(graph,{map:{}},'all',ui),tree=renderImplementationTree(graph,{map:{}},ui);
+  assert.match(table,/class="idea-add-material" data-workspace-action="source-create" data-id="p">[^<]*<span>자료 추가<\/span>/);
+  assert.match(tree,/class="idea-add-material" data-workspace-action="source-create" data-id="s">[^<]*<span>자료 추가<\/span>/);
+  assert.match(tree,/class="idea-add-material" data-workspace-action="source-create" data-id="f">[^<]*<span>자료 추가<\/span>/);
+  assert.doesNotMatch(renderValidityTable(graph,{map:{}},'all',{...ui,canReview:()=>false}),/source-create/);
+  assert.doesNotMatch(renderImplementationTree(graph,{map:{}},{...ui,canReview:()=>false}),/source-create/);
+});

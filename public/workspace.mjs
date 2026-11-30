@@ -19,6 +19,7 @@ import {unansweredQuestions} from './presentation-questions.mjs';
 import {mountWeightTriangle} from './weight-triangle.mjs';
 import {mountQaDocument} from './qa-document.mjs';
 import {mountMeetingNotes} from './meeting-notes.mjs';
+import {MEETING_FILE_ACCEPT,readMeetingFile} from './meeting-import.mjs';
 import {mountMeetingWorkbench,renderWorkbench,workbenchKinds} from './meeting-workbench.mjs';
 import {mountSharedPreparation} from './shared-preparation.mjs';
 import {mountGoalPlanner} from './goal-planner.mjs';
@@ -124,7 +125,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
   let state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
-  let localFolder={state:'idle'},folderConnection=null;
+  let localFolder={state:'idle'},folderConnection=null,lobbyImportStatus='';
   let aiPanel=null,aiClient='claude',aiMine=null,teamSetupTab='rules',catalogPurpose='all',outlineMode='nodes',aiIntro=false,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
   // Codex mark from the official desktop app. Antigravity mark from https://antigravity.google/press.
@@ -810,7 +811,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     value.textContent=localFolder.state==='connected'?localFolder.folder:t(text[localFolder.state]||text.idle);
     if(localFolder.state==='connected'){value.classList.add('is-connected');value.title=localFolder.folder;}
     target.append(value);
-    const note=document.createElement('small');note.textContent=t('폴더 경로는 이 컴퓨터에서만 표시돼요.');target.append(note);
+    const note=document.createElement('small');note.textContent=t('폴더 경로는 이 컴퓨터에만 저장되고 맥락(.tmgo/context)이 동기화돼요. 해제해도 사본을 남기면 다시 연결할 때 이어 쓸 수 있어요.');target.append(note);
   }
   function renderAiConnection(panelOnly=false,token){
     const fresh=aiTokenValue(token),SETUP=MCP_URL.replace(/\/mcp$/,'');
@@ -894,9 +895,9 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const docsNote=(url,screen=true)=>`<p class="ai-guide-note">${screen?t('이 앱 화면은 직접 확인하지 못해 공식 안내를 따라 적었어요. 버전에 따라 메뉴 이름이 다를 수 있어요.'):t('공식 설치 안내를 따랐어요.')} <a href="${url}" target="_blank" rel="noopener noreferrer">${t('공식 안내')}</a></p>`;
     const tool=aiClients[client]||'AI';
     const guided=['claude','codex','antigravity'].includes(client)?`<ol class="ai-connect-steps">
-        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고, 이 컴퓨터에서 내 AI 연결을 켜요. 내 AI 연결은 팀이 고른 AI 설정을 이 저장소에 적용하고, 팀플에서 맡긴 일을 {tool}로 바로 처리해요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
+        ${step(t('팀 저장소를 연 AI 채팅에 연결 프롬프트 붙여 넣기'),`<p class="ai-guide-text">${t('{tool}가 플러그인(팀 결정 도구와 스킬)을 설치하고 이 컴퓨터의 ~/.tmgo/에 내 AI 연결을 켜요. Claude Code는 저장소의 .claude, Antigravity는 .agents, Codex는 전역 플러그인에 설치돼요. 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져요.',{tool:esc(tool)})}</p>${figure(`setup-run-${client}.png`,'{tool}에 프롬프트를 넣었을 때의 실제 실행 기록(줄여 옮김)',{tool:esc(tool)})}<div class="ai-setup-actions">${copyButton('연결 프롬프트 복사',prompts[client].join('\n\n'),true)}${client==='codex'?`<a class="button-link" href="./plugins/tmgo-codex.zip" download>${icon('download')} ${t('Codex 플러그인 받기')}</a>`:''}${client==='antigravity'?`<a class="button-link" href="./plugins/tmgo-antigravity.zip" download>${icon('download')} ${t('Antigravity 플러그인 받기')}</a>`:''}</div>`)}
         ${step(t('브라우저에서 팀플 연결 승인'),`<p class="ai-guide-text">${t('내 AI 연결이 브라우저에 아래 화면을 열어요. 연결하기를 한 번 누르면 끝이에요. 승인은 이 컴퓨터에 저장돼 다음에 켤 때는 다시 묻지 않아요.')}</p>${figure(`setup-consent-${client}.png`,'팀플 승인 화면: 연결하기를 누르세요')}`)}
-        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('인증을 마치면 위의 폴더 연결 관리에서 프로젝트 폴더를 선택하세요. 현재 연결된 폴더는 이 컴퓨터의 연결 화면에서 확인할 수 있어요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 켜짐')}`)}
+        ${step(t('연결 확인'),`<p class="ai-guide-text">${t('인증을 마치면 위의 폴더 연결 관리에서 프로젝트 폴더를 연결하세요. 폴더를 연결할 때 맥락 파일(.tmgo/context)이 생성되고 이후 바뀐 부분만 동기화돼요.')}</p>${figure('setup-runner-on.png','팀원 연결 목록: 내 AI 연결 켜짐')}`)}
         ${step(t('맡기면 이렇게 보여요'),`<p class="ai-guide-text">${t('보고서 / PPT 탭에서 발표 자료나 보고서를, 기록 탭에서 회의 기록 정리를 맡기면 따로 입력할 것 없이 내 AI가 가져가고, 맡긴 자리에 진행 과정이 바로 보여요.')}</p>`)}
         ${step(t('{tool} 채팅에서도 같은 연결',{tool:esc(tool)}),`<p class="ai-guide-text">${t('{tool}를 다시 열면 채팅에서도 tmgo 도구로 팀 결정을 읽고 작업을 올려요. 내 AI 연결과 같은 승인을 쓰니 따로 로그인하지 않아요. 팀원 연결 목록에도 한 줄로 보여요.',{tool:esc(tool)})}</p><p class="ai-guide-text">${t('{tool}는 AI 연결 탭에서 확인한 프로젝트 폴더의 결정을 읽어요. 다른 프로젝트로 바꾸려면 폴더 연결 관리에서 변경하세요.',{tool:esc(tool)})}</p>`)}
       </ol>
@@ -1613,20 +1614,23 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   function renderLobby(){
     const savedTopics=lobbyTopics(),writing=savedTopics.find(c=>c.id===prepWriting&&opening.prepTopics?.[c.id]);
     if(writing)return renderPrepDocument(writing,lobbyTopics(true));
-    const graph=sharedGraph(opening,project.projectType),pending=graph.nodes.filter(n=>n.personal&&!n.temporary&&!n.removed&&nodeRole(n)!=='evidence');
+    const graph=sharedGraph(opening,project.projectType);
+    const statusOfNode=n=>isReviewable(n)?judgmentStatus(n,opening.map?.judgments?.[n.id]):'accepted';
+    const pending=graph.nodes.filter(n=>!n.temporary&&!n.removed&&nodeRole(n)!=='evidence'&&(n.personal||statusOfNode(n)==='pending'));
+    const openQuestions=Object.values(opening.map?.questions||{}).filter(q=>q.status==='open');
     // 비어 있는 타당성 (2026-11-28, user: "비어있는 타당성은 안건 주제 추천으로 그냥 띄워놓자"): a topic for each validity kind the map has none of.
     const have=new Set(graph.nodes.filter(n=>!n.temporary&&!n.removed&&n.content?.trim()).map(nodeRole));
     const missing=[['audience','누가 쓰나요?'],['problem','무엇이 불편한가요?'],['difference','이미 있는 것과 무엇이 다른가요?'],['effect','무엇이 좋아지나요?'],['feasibility','이번에 어디까지 하나요?'],['verification','무엇을 어떻게 확인하나요?']].filter(([r])=>!have.has(r));
-    // 회의 문서가 첫 행동 (2026-11-28, user: "회의 문서라고만 적어두면 뭔 소린지 모를 거 같아 좀 더 친절하고 저 버튼이 메인으로 올 필요가 있어").
-    return `<section class="context-review">${state.user?`<button type="button" class="lobby-start" data-workspace-action="meeting-doc"><span class="lobby-start-icon" aria-hidden="true">${icon('file')}</span><span><strong>${t('회의 시작하기')}</strong><small>${t('팀이 함께 적는 회의 문서를 열어요. 회의를 마치면 적은 내용에서 정한 것을 찾아 아이디어 맵에 담아요.')}</small></span>${icon('next')}</button>`:''}
-      ${pending.length?`<header><div><h2>${t('팀이 함께 확인할 결정')}</h2></div></header>`:''}
-      ${Object.keys(opening.prepTopics||{}).length?`<details class="lobby-fold"><summary>${t('회의 준비 자료')}</summary>${renderPrepTopics(savedTopics.filter(c=>opening.prepTopics?.[c.id]))}</details>`:''}
-      ${pending.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card is-person" data-judgment-row="${esc(n.id)}"><header>${judgmentAuthor(n)}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'결정'))}</small><div class="review-actions">${judgmentControls(n,'pending',{t,esc,toggle:isReviewable(n),before:isReviewable(n)?'':`<button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('채택')}</button>`})}</div></header>
+    const questionCard=q=>{const target=q.nodeId||q.targetId?graph.nodes.find(n=>n.id===(q.nodeId||q.targetId)):null;
+      return `<li class="context-review-card is-question"><header><span class="neighbor-symbol role-${esc(nodeRole(target)||'problem')}" aria-hidden="true">${icon('question')}</span><small>${esc(t(target?NODE_TYPES.nodes[nodeRole(target)]?.label||'열린 질문':'열린 질문'))}</small><div class="review-actions"><button type="button" class="text" data-workspace-action="discussion-open" data-question-id="${esc(q.id)}">${t('회의에서 다루기')}</button></div></header><p class="lobby-question-text">${esc(q.question||q.text||'')}</p>${target?.content?`<p class="lobby-question-target">${esc(nodeTitle(target.content))}</p>`:''}</li>`;};
+    const uploadSection=state.user?`<section class="lobby-entry" aria-label="${t('회의록 파일 올리기')}"><label class="lobby-upload-drop" data-lobby-drop><span class="lobby-upload-icon" aria-hidden="true">${icon('file')}</span><span class="lobby-upload-copy"><strong>${t('회의록 파일 올리기')}</strong><small>${t('PDF, DOCX, TXT, MD 파일 (10MB 이하)')}</small></span><input type="file" class="sr-only" data-lobby-meeting-file multiple accept="${MEETING_FILE_ACCEPT}" ${busy?'disabled':''}></label><p class="lobby-import-status" data-lobby-import-status role="status" aria-live="polite" ${lobbyImportStatus?'':'hidden'}>${esc(lobbyImportStatus)}</p><button type="button" class="lobby-start" data-workspace-action="meeting-doc"><span class="lobby-start-icon" aria-hidden="true">${icon('edit')}</span><span><strong>${t('빈 회의 문서 쓰기')}</strong><small>${t('파일 없이 팀이 함께 회의 문서를 적고, 마치면 정한 것을 아이디어 맵에 담아요.')}</small></span>${icon('next')}</button></section>`:'';
+    const pendingList=`<section class="lobby-section"><h2>${t('지금 논의가 필요한 결정')}</h2>${pending.length||openQuestions.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><header>${n.personal?judgmentAuthor(n):''}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'결정'))}</small><div class="review-actions">${judgmentControls(n,statusOfNode(n),{t,esc,editable:!!state.user,toggle:isReviewable(n),before:isReviewable(n)||!n.personal?'':`<button type="button" class="review-confirm" data-workspace-action="context-review" data-id="${esc(n.id)}" data-choice="confirm">${icon('check')}${t('채택')}</button>`})}</div></header>
         <textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('결정 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>
         ${n.reason?`<div class="review-reason"><small>${t('정한 이유')}</small><article class="markdown-body">${renderMarkdown(n.reason)}</article></div>`:''}
         ${(()=>{const related=[...(n.evidence||[]).map(e=>e.material).filter(Boolean),...graph.nodes.filter(e=>nodeRole(e)==='evidence'&&graph.edges.some(x=>x.from===e.id&&x.to===n.id)).map(e=>e.material).filter(Boolean)];return related.length?`<div class="review-evidence">${related.map(material=>renderMaterials(material,{t,esc,icon})).join('')}</div>`:'';})()}
-        <button type="button" class="text review-locate" data-workspace-action="node-locate" data-id="${esc(n.id)}">${icon('link')}${t('연결된 맥락 보기')}</button></li>`).join('')}</ul>`:missing.length?'':`<p class="context-review-empty">${t('함께 확인할 새 결정이 없어요.')}</p>`}
-      ${missing.length?`<section class="lobby-suggest"><h3>${t('아직 비어 있는 주제')}</h3><div class="lobby-suggest-list">${missing.map(([r,q])=>`<div class="lobby-suggest-card"><span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span><span><strong>${esc(t(NODE_TYPES.nodes[r]?.label||r))}</strong><small>${esc(t(q))}</small></span></div>`).join('')}</div></section>`:''}
+        <button type="button" class="text review-locate" data-workspace-action="node-locate" data-id="${esc(n.id)}">${icon('link')}${t('연결된 맥락 보기')}</button></li>`).join('')}${openQuestions.map(questionCard).join('')}</ul>`:`<p class="context-review-empty">${t('함께 확인할 새 결정이 없어요.')}</p>`}</section>`;
+    const emptySection=missing.length?`<section class="lobby-suggest"><h2>${t('지금 비어 있는 곳')}</h2><div class="lobby-suggest-list">${missing.map(([r,q])=>`<div class="lobby-suggest-card"><span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span><span><strong>${esc(t(NODE_TYPES.nodes[r]?.label||r))}</strong><small>${esc(t(q))}</small></span></div>`).join('')}</div></section>`:'';
+    return `<section class="context-review">${uploadSection}${pendingList}${emptySection}
     ${removeDialog(pending.find(n=>n.id===mapRemoving))}</section>`;
   }
   function renderDiscussion(){
@@ -1714,7 +1718,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(formControllers[0]?.flush&&formControllers[0].dirty())try{await formControllers[0].flush();}catch{return;}
     if(projectDataController?.flush&&projectDataController.dirty())try{await projectDataController.flush();}catch{return;}
     const version=++epoch;
-    folderConnection?.close();folderConnection=null;localFolder={state:'idle'};
+    folderConnection?.close();folderConnection=null;localFolder={state:'idle'};lobbyImportStatus='';
     loading=true;
     if(state.error){loading=false;paint(refresh,t('계정'),`<h2>${t('계정을 확인하지 못했습니다.')}</h2><p>${esc(t(state.error))}</p>`);return;}
     if(!state.ready){let signedIn=true;try{if(globalThis.localStorage)signedIn=globalThis.localStorage.getItem('tmgo.signedIn')==='1';}catch{}if(!signedIn&&!workspaceId&&!invitation&&!mcpRequest&&view!=='settings'){loading=false;renderWelcome();}else renderPending();return;}
@@ -1913,8 +1917,43 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     try{const result=await call('map.material',{projectId:project.id,nodeId,material,expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});if(version===epoch){if(result.map)opening.map=result.map;if(result.meeting)opening.meeting=result.meeting;renderProject();}}
     catch(error){if(version===epoch)message(errorText(error));}finally{busy=false;}
   });
+  async function startLobbyMeeting(question){
+    try{
+      return await call('discussions.start',{projectId:project.id,expectedRevision:opening.meeting?.revision||0,mapRevision:opening.map?.revision||0,question:question||t('{date} 회의',{date:new Date().toLocaleDateString(language(),{month:'long',day:'numeric'})}),targetId:null,questionId:null,method:'explore'});
+    }catch(error){
+      if(/진행하던 회의를 먼저 마쳐 주세요/.test(error?.message||'')){await refresh();if(opening?.meeting?.phase==='active')return {meeting:opening.meeting,notes:opening.meetingNotes};}
+      throw error;
+    }
+  }
+  async function uploadLobbyMeetingFiles(files){
+    const picked=[...(files||[])].filter(Boolean);if(!picked.length||busy||!state.user)return;
+    const exts=MEETING_FILE_ACCEPT.split(',');
+    for(const file of picked){
+      if(!Number.isSafeInteger(file?.size)||file.size<1||file.size>10*1024*1024)return message(t('회의록 파일은 10MB까지 가져올 수 있어요.'));
+      if(!exts.includes('.'+String(file.name||'').split('.').at(-1).toLowerCase()))return message(t('PDF, DOCX 또는 텍스트 회의록 파일을 선택해 주세요.'));
+    }
+    busy=true;const version=epoch,projectId=project.id;
+    lobbyImportStatus=t('{title} 읽는 중…',{title:picked[0].name});renderProject();
+    try{
+      const started=await startLobbyMeeting();if(version!==epoch||project?.id!==projectId)return;
+      const meetingId=started.meeting.id;let revision=started.notes?.revision||0;
+      for(const file of picked){
+        lobbyImportStatus=t('{title} 읽는 중…',{title:file.name});
+        const note=app.querySelector('[data-lobby-import-status]');if(note){note.hidden=false;note.textContent=lobbyImportStatus;}
+        const imported=await readMeetingFile(file,{readDocument:async f=>{const source=await uploadProjectFile(projectId,f);return call('templates.meeting',{projectId,meetingId,path:source.path,name:source.name});},t});
+        if(version!==epoch||project?.id!==projectId)return;
+        const saved=await call('meetings.document',{projectId,meetingId,revision,op:'add',documentId:crypto.randomUUID(),title:imported.title,text:imported.text,source:'file',...(imported.sourceFile?{sourceFile:imported.sourceFile}:{})});
+        revision=saved.notes?.revision??revision+1;
+      }
+      planningAgenda=false;meetingPreparing=false;lobbyImportStatus='';busy=false;await refresh();
+    }catch(error){lobbyImportStatus='';busy=false;if(version===epoch){renderProject();message(errorText(error));}}
+  }
+  app.addEventListener('dragover',event=>{const drop=event.target.closest?.('[data-lobby-drop]');if(!drop)return;event.preventDefault();drop.classList.add('is-dragover');});
+  app.addEventListener('dragleave',event=>{const drop=event.target.closest?.('[data-lobby-drop]');if(drop&&!drop.contains(event.relatedTarget))drop.classList.remove('is-dragover');});
+  app.addEventListener('drop',event=>{const drop=event.target.closest?.('[data-lobby-drop]');if(!drop)return;event.preventDefault();drop.classList.remove('is-dragover');void uploadLobbyMeetingFiles(event.dataTransfer?.files);});
   app.addEventListener('change',event=>{
     if(delegateEvent(event,app,t,{esc,icon}))return;
+    if(event.target.dataset?.lobbyMeetingFile!==undefined){const files=[...(event.target.files||[])];event.target.value='';void uploadLobbyMeetingFiles(files);return;}
     if(event.target.dataset?.validityKind!==undefined){
       validityKind=event.target.value;renderProject();app.querySelector('[data-validity-kind]')?.focus({preventScroll:true});return;
     }
@@ -1980,7 +2019,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // 회의 문서 (2026-11-28, user: "회의 문서 누르면 … 그냥 문서 올리는게 나와야지"): opens the shared meeting document at once.
     if(action==='meeting-doc'){
       if(busy)return;busy=true;button.disabled=true;
-      try{await call('discussions.start',{projectId:project.id,expectedRevision:opening.meeting?.revision||0,mapRevision:opening.map?.revision||0,question:button.dataset.question||t('{date} 회의',{date:new Date().toLocaleDateString(language(),{month:'long',day:'numeric'})}),targetId:null,questionId:null,method:'explore'});planningAgenda=false;meetingPreparing=false;}
+      try{await startLobbyMeeting(button.dataset.question);planningAgenda=false;meetingPreparing=false;}
       catch(error){busy=false;button.disabled=false;message(errorText(error));return;}
       busy=false;await refresh();return;
     }
@@ -2149,7 +2188,8 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     if(action==='source-create'||action==='source-edit'){
       evidenceController?.dispose();evidenceController=null;
       const node=sharedGraph(opening,project.projectType).nodes.find(n=>n.id===button.dataset.id&&!n.temporary),source=action==='source-edit'&&opening.resources?.find(s=>s.id===button.dataset.source);if(!node||action==='source-edit'&&!source)return;
-      const dialog=document.createElement('dialog');dialog.className='source-editor';dialog.setAttribute('aria-label',t(source?'자료 수정':'관련 자료 추가'));dialog.innerHTML=`<header><h3>${t(source?'자료 수정':'관련 자료 추가')}</h3><button type="button" class="icon-button" data-evidence-close aria-label="${t('닫기')}">${icon('close')}</button></header><p class="evidence-target">${esc(node.content)}</p><div data-evidence-form></div>`;app.append(dialog);dialog.showModal();dialog.querySelector('[data-evidence-close]').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove());
+      const used=new Set(node.evidence?.map(e=>e.id)),reusable=!source?(opening.resources||[]).filter(s=>!used.has(s.id)):[];
+      const dialog=document.createElement('dialog');dialog.className='source-editor';dialog.setAttribute('aria-label',t(source?'자료 수정':'관련 자료 추가'));dialog.innerHTML=`<header><h3>${t(source?'자료 수정':'관련 자료 추가')}</h3>${reusable.length?`<button type="button" class="text source-editor-pick" data-evidence-pick>${icon('link')} ${t('자료실에서 가져오기')}</button>`:''}<button type="button" class="icon-button" data-evidence-close aria-label="${t('닫기')}">${icon('close')}</button></header><p class="evidence-target">${esc(node.content)}</p><div data-evidence-form></div>`;app.append(dialog);dialog.showModal();dialog.querySelector('[data-evidence-close]').addEventListener('click',()=>dialog.close());dialog.querySelector('[data-evidence-pick]')?.addEventListener('click',()=>{dialog.close();pickSource(app,reusable,{t,esc,icon,rendered:loadImages},async picked=>{await saveProjectData('sources.attach',{nodeId:node.id,sourceId:picked.id,sourceRevision:picked.revision,expectedRevision:opening.map?.revision||0});renderProject();});});dialog.addEventListener('close',()=>dialog.remove());
       const d=formDraft(null,null,{role:'evidence'});d.materials=[source?structuredClone(source.material):{text:'',blocks:[]}];let savedSource=source||null;
       const editor=mountPreparationForm(dialog.querySelector('[data-evidence-form]'),d,{t,esc,icon,sourceMode:true,agenda:{role:'evidence'},classify:classifyEvidence,linkPreview,targets:[{label:node.label||'',content:node.content||''}],upload:file=>uploadProjectFile(project.id,file),imageUrl:projectFileUrl,rendered:loadImages,save:async input=>{
         const material=input.preparation.materials?.[0];if(!material)throw Error(t('자료를 넣어 주세요.'));
@@ -2817,6 +2857,6 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
       if([...(app.querySelectorAll?.('.ppt-request [data-claim-at]')||[])].some(claimExpired)&&!app.ownerDocument?.activeElement?.matches?.('input,textarea,select')&&project&&opening&&view==='project')renderProject();
     }
   },5000);
-  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){folderConnection?.close();folderConnection=null;localFolder={state:'idle'};aiMine=null;aiClient='claude';prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();outlineMode='nodes';outlineId=validOutlineId(new URLSearchParams(location.search).get('outline'))?new URLSearchParams(location.search).get('outline'):'';outlineNaming=null;prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'minutes';profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
+  const stopAccount=watch(next=>{if(next.user?.uid!==state?.user?.uid){folderConnection?.close();folderConnection=null;localFolder={state:'idle'};lobbyImportStatus='';aiMine=null;aiClient='claude';prepWriting=null;prepDrafts=Object.create(null);prepReading.clear();outlineMode='nodes';outlineId=validOutlineId(new URLSearchParams(location.search).get('outline'))?new URLSearchParams(location.search).get('outline'):'';outlineNaming=null;prepWriter?.dispose();prepWriter=null;discussionResults?.dispose();discussionResults=null;meetingNotes?.dispose();meetingNotes=null;meetingWorkbench?.dispose();meetingWorkbench=null;liveProject?.dispose();liveProject=null;liveProjectKey='';clearTimeout(liveRefresh);translationEnabled=false;translationDraft=null;contentTranslations.clear();projectDataController?.dispose?.();projectDataController=null;evidenceController?.dispose();evidenceController=null;for(const form of formControllers)form?.dispose?.();formControllers=[];materialEditing=null;adding=null;memoLinking=null;addMenu=false;mapEditing=null;mapDrafts={};dataDrafts={};goalController?.dispose();goalController=null;mapRemoving=null;memoPlanning=null;planningAgenda=false;removeMember='';recordPreview=false;selectedAgenda='';selectedProposal='';proposalDrafts={};proposalsLoaded=false;graphView={};meetingView={};meetingSelection=null;meetingEditing=null;meetingPositions={};meetingDrafts={};meetingPreparing=false;meetingConfirming=false;mapPreview=false;agendaIndex=0;const recordParams=new URLSearchParams(location.search);recordMeeting=recordParams.get('meeting');recordSelection=recordParams.get('node');recordView=recordSelection?'graph':'minutes';profile=null;accountLoaded=false;project=null;members=[];projects=[];projectDanger=null;transferTarget='';opening=null;firstDraft=null;requirementsDraft=null;editingRequirements=false;graphPositions={};graphSelection=null;creation=null;projectNameDraft=null;inviteResult=null;activeDialog=null;answerDraft=null;settingsDraft=null;}const accountChanged=next.user?.uid!==state?.user?.uid;state=next;if(accountChanged)translationEnabled=savedTranslation();editing=false;if(next.ready)try{next.user?globalThis.localStorage?.setItem('tmgo.signedIn','1'):globalThis.localStorage?.removeItem('tmgo.signedIn');}catch{}void refresh();});
   return ()=>{folderConnection?.close();globalThis.clearInterval?.(beats);prepWriter?.dispose();discussionResults?.dispose();meetingNotes?.dispose();liveProject?.dispose();clearTimeout(liveRefresh);projectDataController?.dispose?.();goalController?.dispose();contentTranslations.dispose();evidenceController?.dispose();for(const form of formControllers)form?.dispose?.();stopLanguage();stopAccount?.();navMedia?.removeEventListener?.('change',navigationResize);globalThis.document?.removeEventListener?.('keydown',navigationKey);};
 }

@@ -40,6 +40,7 @@ export function judgmentControls(n,status,{t,esc,editable=true,toggle=true,befor
 }
 const decidedOut=n=>n.rejectedPreview||['rejected','alternative'].includes(n.decision?.status);
 const kindChip=(r,icon)=>`<span class="neighbor-symbol idea-kind role-${r}" aria-hidden="true">${icon(NODE_TYPES.nodes[r]?.icon||'problem')}</span>`;
+const addMaterialButton=(n,editable,{t,esc,icon})=>editable?`<button type="button" class="idea-add-material" data-workspace-action="source-create" data-id="${esc(n.id)}">${icon('plus')}<span>${esc(t('자료 추가'))}</span></button>`:'';
 
 // ── 타당성: a checklist table ────────────────────────────────────────────────────────────────────────────────────────────
 // Sources a judgment rests on, each for or against it (D195: 뒷받침 / 반박·한계).
@@ -78,7 +79,7 @@ export function renderValidityTable(graph,opening,filter,ui){
     const evidence=sources.length||n.reason?`<details class="idea-evidence" open><summary><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${sources.length?`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
       ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`:'';
     const meta=[evidence,relations.length?`<details class="idea-related"><summary class="idea-related-label"><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${icon('link')}<span>${esc(t('연결된 결정'))}</span><span class="idea-related-count">${relations.length}</span></summary><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></details>`:'',
-      talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:''].filter(Boolean).join('');
+      talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:'',addMaterialButton(n,editable,ui)].filter(Boolean).join('');
     const control=`<div class="idea-row-controls">${judgmentControls(n,status,{t,esc,editable})}</div>`;
     return `<tr class="is-${status}${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><td class="idea-judgment-cell">
       <div class="idea-judgment-text">${n.personal?ui.personMark?.(n)||'':''}${editable?`<textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${esc(t('결정 내용'))}" hidden>${esc(n.content||'')}</textarea>`:`<article class="markdown-body">${markdown(n.content)}</article>`}</div>
@@ -120,16 +121,19 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
   const filtering=filter!=='all'||kinds.includes(kindFilter);
   const prune=i=>{const children=i.children.map(prune).filter(Boolean);return match(i.node)||children.length?{...i,children}:null;};
   const solutions=tree.solutions.map(s=>({...s,items:s.items.map(prune).filter(Boolean)})).filter(s=>!filtering||match(s.node)||s.items.length),loose=tree.loose.map(prune).filter(Boolean);
-  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes),questions=openTalks(opening.map,n.id);
+  const editable=n=>!decidedOut(n)&&!!ui.canReview?.(n);
+  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes),questions=openTalks(opening.map,n.id),addMaterial=addMaterialButton(n,editable(n),ui);
     // 한 사람 동의 (D393): a judgment only the person whose AI sent it agreed to says so here too, where the team reads the tree.
     const person=n.personal?ui.personMark?.(n)||'':'';
     return `<li class="impl-node${n.personal?' is-person':''} is-${statusOf(n)}"><div class="impl-node-head" data-judgment-row="${esc(n.id)}">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}${person}</small>${ui.nodeText?ui.nodeText(n):nodeButton(n,n.content)}</span>${controls(n)}</div>
       ${n.reason?`<p class="impl-context-reason">${esc(n.reason)}</p>`:''}
       ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}
+      ${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}
       ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
       ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
-  const branch=(label,items,show=false)=>items.length||show?`<li class="impl-root"><header>${label}</header><ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';
-  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}${s.node.personal?ui.personMark?.(s.node)||'':''}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
+  const branch=(label,node,items,show=false)=>{const sources=sourcesOf(node,graph,nodes),addMaterial=addMaterialButton(node,editable(node),ui);
+    return items.length||show?`<li class="impl-root"><header>${label}</header>${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}<ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';};
+  const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}${s.node.personal?ui.personMark?.(s.node)||'':''}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.node,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
   return `<section class="idea-implementation">${filterBar(counts,filter,kinds,kindFilter,ui)}
     ${roots.length?`<div class="idea-panel"><ul class="impl-tree impl-context-tree">${roots.join('')}</ul></div>`:`<div class="idea-context-empty idea-panel"><p>${esc(t(filtering?'이 상태의 결정이 없어요.':'아직 구현에 관한 결정이 없어요.'))}</p></div>`}</section>`;
 }
