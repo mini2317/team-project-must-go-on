@@ -136,3 +136,65 @@ test('a decision record lists its meetings and map changes, newest first', async
   assert.deepEqual(rows.map(r=>[r.type,r.at]),[['status',40],['meeting-change',30],['edit',20],['meeting',10]]);
   assert.equal(rows[2].before,'회의 글');assert.equal(rows[2].text,'고친 글');
 });
+
+test('registerInstallDir writes pointer for custom dirs and uninstallRunner cleanly removes providers while sparing unrelated files', async () => {
+  const {registerInstallDir,unregisterInstallDir,installPointerPath,registerStartup,uninstallRunner}=await import('../public/tmgo-document-runner.mjs');
+  const userHome=await mkdtemp(join(tmpdir(),'tmgo-uninstall-home-'));
+  const xdg=join(userHome,'.config'),env={XDG_CONFIG_HOME:xdg};
+  const customDir=join(userHome,'custom-tmgo'),defaultDir=join(userHome,'.tmgo');
+  await mkdir(join(customDir,'plugins','tmgo-codex'),{recursive:true});
+  await mkdir(join(customDir,'runtimes','abc'),{recursive:true});
+  await mkdir(join(userHome,'.tmgo-work','job-1'),{recursive:true});
+
+  // Custom install dir creates pointer; default ~/.tmgo clears it.
+  const ptr=await registerInstallDir(defaultDir,{platform:'darwin',userHome,env});
+  assert.equal(ptr,null);
+  const writtenPtr=await registerInstallDir(customDir,{platform:'darwin',userHome,env});
+  assert.equal(writtenPtr,installPointerPath({platform:'darwin',userHome,env}));
+  assert.equal((await readFile(writtenPtr,'utf8')).trim(),customDir);
+
+  await registerStartup('codex',{platform:'darwin',userHome,file:join(customDir,'tmgo-runner.mjs'),node:'/n/node',cwd:'/tmp',path:'/bin'});
+  await registerStartup('claude',{platform:'darwin',userHome,file:join(customDir,'tmgo-runner.mjs'),node:'/n/node',cwd:'/tmp',path:'/bin'});
+  await writeFile(join(customDir,'tmgo-runner.mjs'),'// runner');
+  await writeFile(join(customDir,'runner-codex.json'),'{}');
+  await writeFile(join(customDir,'runner-codex.log'),'log');
+  await writeFile(join(customDir,'runner-claude.json'),'{}');
+  await writeFile(join(customDir,'runner-project-folder.json'),'{}');
+  await writeFile(join(customDir,'plugins','tmgo-codex','manifest.json'),'{}');
+  await writeFile(join(customDir,'keep-me.txt'),'user note');
+
+  // Uninstalling codex alone keeps claude, shared runner/pointer, work dir, and user file intact.
+  const logs=[];
+  const first=await uninstallRunner({providers:['codex'],dir:customDir,userHome,platform:'darwin',env,log:m=>logs.push(m)});
+  assert.equal(existsSync(join(customDir,'runner-codex.json')),false);
+  assert.equal(existsSync(join(customDir,'runner-codex.log')),false);
+  assert.equal(existsSync(join(customDir,'plugins','tmgo-codex')),false);
+  assert.equal(existsSync(join(customDir,'runner-claude.json')),true);
+  assert.equal(existsSync(join(customDir,'tmgo-runner.mjs')),true);
+  assert.equal(existsSync(writtenPtr),true);
+  assert.deepEqual(first.remainingProviders,['claude']);
+  assert.equal(first.dirRemoved,false);
+  assert.equal(first.workDirExists,true);
+
+  // Uninstalling the remaining provider (claude) removes shared TMGO files + pointer, but preserves keep-me.txt and non-empty dir.
+  const second=await uninstallRunner({providers:['claude'],dir:customDir,userHome,platform:'darwin',env,log:m=>logs.push(m)});
+  assert.equal(existsSync(join(customDir,'runner-claude.json')),false);
+  assert.equal(existsSync(join(customDir,'runner-project-folder.json')),false);
+  assert.equal(existsSync(join(customDir,'tmgo-runner.mjs')),false);
+  assert.equal(existsSync(join(customDir,'runtimes')),false);
+  assert.equal(existsSync(writtenPtr),false);
+  assert.deepEqual(second.remainingProviders,[]);
+  assert.equal(second.dirRemoved,false);
+  assert.equal(await readFile(join(customDir,'keep-me.txt'),'utf8'),'user note');
+
+  // Removing keep-me.txt leaves dir empty; full uninstall removes empty dir and --with-work removes .tmgo-work.
+  await unregisterInstallDir({platform:'darwin',userHome,env});
+  const emptyDir=join(userHome,'empty-tmgo');
+  await mkdir(emptyDir,{recursive:true});
+  await writeFile(join(emptyDir,'tmgo-runner.mjs'),'// runner');
+  const third=await uninstallRunner({dir:emptyDir,userHome,platform:'darwin',env,removeWork:true,log:m=>logs.push(m)});
+  assert.equal(third.dirRemoved,true);
+  assert.equal(existsSync(emptyDir),false);
+  assert.equal(third.workDirExists,false);
+  assert.equal(existsSync(join(userHome,'.tmgo-work')),false);
+});

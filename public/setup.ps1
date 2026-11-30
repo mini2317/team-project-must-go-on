@@ -17,10 +17,10 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE -ne 0) { throw 'Claude Code could not install the tmgo plugin.' }
   Write-Host 'OK Claude Code: tmgo plugin (.claude/settings.json)'
   # The plugin's MCP server is the connector in the runner file; it signs in once in the browser for chat and runner alike.
-  $runnerDir = Join-Path $HOME '.tmgo'
+  $runnerDir = if ($env:TMGO_INSTALL_DIR) { $env:TMGO_INSTALL_DIR } else { Join-Path $HOME '.tmgo' }
   New-Item -ItemType Directory -Force $runnerDir | Out-Null
   Invoke-WebRequest "$base/tmgo-document-runner.mjs" -OutFile (Join-Path $runnerDir 'tmgo-runner.mjs') -UseBasicParsing
-  Write-Host 'OK Teamflow connector: ~/.tmgo/tmgo-runner.mjs'
+  Write-Host "OK Teamflow connector: $runnerDir/tmgo-runner.mjs"
 } else {
   $mcpName = 'tmgo'
   if (-not (Test-Path "$skill/SKILL.md")) {

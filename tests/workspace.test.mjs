@@ -2351,3 +2351,96 @@ test('service brand uses horizontal tmgo-logo-wide.png on welcome and wide sideb
  const f=await projectFixture({schema:'purpose-v1',answers:[],map:{revision:0,nodes:{}},work:{records:[],tokens:[]}},'owner');
  assert.match(f.app.innerHTML,/class="workspace-brand"[^>]*><img class="brand-wordmark" src="\.\/tmgo-logo-wide\.png"[^>]*><span class="brand-symbol"[^>]*><img class="brand-logo" src="\.\/tmgo-logo\.png"/);
 });
+
+test('AI setup prompts require pre-install confirmation and manual panel exposes --uninstall commands',async()=>{
+ const f=await projectFixture({question:'질문',answers:[],work:{records:[],tokens:[]}});
+ await f.click('project-tab','ai');
+ for(const [id,provider] of [['claude','claude'],['codex','codex'],['antigravity','antigravity']]){
+  if(id!=='claude')await f.click('ai-client',undefined,id);
+  const html=f.app.innerHTML;
+  assert.match(html,/data-ai-install-dir[^>]*value="~\/\.tmgo"/,id);
+  assert.match(html,/설치할 위치 안내와 사용자 확인:/,id);
+  assert.match(html,/확인하기 전에는 어떤 파일도 만들거나 수정하지 마/,id);
+  assert.match(html,new RegExp(`node ~\\/\\.tmgo\\/tmgo-runner\\.mjs ${provider} --uninstall`),id);
+  assert.match(html,/node ~\/\.tmgo\/tmgo-runner\.mjs --uninstall/,id);
+  if(id==='codex')assert.match(html,/~\/\.tmgo\/plugins\/tmgo-codex/,id);
+ }
+});
+
+test('editing 전역 설치 폴더 updates prompts and commands locally without server calls and resets cleanly',async()=>{
+ const locale=localeFixture(),handlers={},storage=new Map(),serverCalls=[];
+ let html='',focused=false;
+ const makeBtn=(val='')=>({dataset:{workspaceAction:'copy-code',value:val}});
+ const stateDom={
+  reset:{hidden:true},
+  err:{textContent:'',hidden:true},
+  summary:{innerHTML:''},
+  promptCopy:makeBtn(''),
+  promptPre:{textContent:''},
+  cmds:{unix:{code:{textContent:''},btn:makeBtn('')},windows:{code:{textContent:''},btn:makeBtn('')},stop:{code:{textContent:''},btn:makeBtn('')},uninstall:{code:{textContent:''},btn:makeBtn('')},'uninstall-all':{code:{textContent:''},btn:makeBtn('')},'setup-sh':{code:{textContent:''},btn:makeBtn('')},'setup-ps1':{code:{textContent:''},btn:makeBtn('')}},
+  input:{value:'~/.tmgo',matches:s=>s==='[data-ai-install-dir]',closest:s=>s==='[data-ai-client-view]'?activeView:null,focus(){focused=true;}}
+ };
+ for(const box of Object.values(stateDom.cmds))box.querySelector=s=>s==='code'?box.code:s==='[data-workspace-action="copy-code"]'?box.btn:null;
+ const activeView={
+  dataset:{aiClientView:'codex'},
+  hidden:false,
+  querySelector(s){
+   if(s==='[data-workspace-action="ai-install-dir-reset"]')return stateDom.reset;
+   if(s==='[data-ai-install-error]')return stateDom.err;
+   if(s==='[data-ai-install-summary]')return stateDom.summary;
+   if(s==='[data-ai-prompt-copy]')return stateDom.promptCopy;
+   if(s==='[data-ai-prompt-box] pre')return stateDom.promptPre;
+   if(s==='[data-ai-install-dir]')return stateDom.input;
+   const m=s.match(/^\[data-ai-cmd="([^"]+)"\]$/);
+   return m?stateDom.cmds[m[1]]||null:null;
+  }
+ };
+ const panel={
+  innerHTML:'',
+  querySelectorAll:s=>s==='[data-ai-client-view]'?[activeView]:[],
+  querySelector:s=>s==='[data-ai-client-view="codex"]'?activeView:null,
+  ownerDocument:{createElement:()=>({dataset:{},hidden:false,set innerHTML(v){html=v;}})},
+  append(){html=panel.innerHTML;}
+ };
+ const app={
+  addEventListener:(name,fn)=>listen(handlers,name,fn),
+  querySelectorAll:()=>[],
+  querySelector:s=>s==='[data-ai-client-panel]'&&html.includes('data-ai-client-panel')?panel:null
+ };
+ Object.defineProperty(app,'innerHTML',{get:()=>html,set:v=>{html=v;}});
+ const localStorage={getItem:k=>storage.has(k)?storage.get(k):null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ const runMount=runInNewContext(code+'\nmountWorkspace',{...locale,localStorage,openHelpGuide:()=>{},helpGuidePage,helpGuideContent,...delegateApi,runTimeline,outlineDocument,validOutlineId,TEAM_AI_CATALOG,AI_PURPOSES,renderValidityTable,renderImplementationTree,statusMark,judgmentControls,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,withSlots,owners,REVIEW_THEMES,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,MEETING_FILE_ACCEPT,readMeetingFile,nodeTitle,mountNodePreviews,renderNodeDocument,clearTimeout,setTimeout,connectLiveProject:()=>({render(){},dispose(){}}),connectLocalFolder:()=>({close(){},disconnect:async()=>{}}),renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,meetingMarkdown,URL,URLSearchParams,location:{search:'?workspace=project&tab=ai'}});
+ runMount({classicDiscussion:true,app,icon:()=>'',esc:v=>String(v).replaceAll('<','&lt;'),watch:fn=>fn({ready:true,configured:true,user:{uid:'owner'}}),call:async action=>{serverCalls.push(action);if(action==='account')return {profile:{name:'이름'},projects:[]};if(action==='projects.get')return {project:{id:'project',name:'팀고',projectType:'problem-solving',ownerId:'owner',accessRevision:1},members:[{uid:'owner',name:'이름',role:'owner'}],opening:{answers:[],map:{revision:0,nodes:{}},work:{records:[],tokens:[]}}};return {};}});
+ await new Promise(r=>setImmediate(r));
+ const beforeInputCalls=serverCalls.length;
+
+ stateDom.input.value='~/tools/tmgo';
+ await handlers.input({target:stateDom.input});
+ assert.equal(serverCalls.length,beforeInputCalls,'custom install dir stays local only');
+ assert.equal(storage.get('tmgo.installDir'),'~/tools/tmgo');
+ assert.equal(stateDom.reset.hidden,false);
+ assert.equal(stateDom.err.hidden,true);
+ assert.match(stateDom.promptCopy.dataset.value,/D=~\/tools\/tmgo; mkdir -p "\$D" && curl/);
+ assert.match(stateDom.promptCopy.dataset.value,/~\/tools\/tmgo\/plugins\/tmgo-codex/);
+ assert.equal(stateDom.promptPre.textContent,stateDom.promptCopy.dataset.value);
+ assert.equal(stateDom.cmds.stop.btn.dataset.value,'node ~/tools/tmgo/tmgo-runner.mjs codex --stop');
+ assert.equal(stateDom.cmds.uninstall.code.textContent,'node ~/tools/tmgo/tmgo-runner.mjs codex --uninstall');
+ assert.equal(stateDom.cmds['uninstall-all'].btn.dataset.value,'node ~/tools/tmgo/tmgo-runner.mjs --uninstall');
+
+ stateDom.input.value='../bad';
+ await handlers.input({target:stateDom.input});
+ assert.equal(stateDom.err.hidden,false);
+ assert.match(stateDom.err.textContent,/\.\.이나 최상위 폴더만 쓸 수 없어요/);
+ assert.equal(storage.get('tmgo.installDir'),'~/tools/tmgo','invalid path never overwrites stored valid path');
+ assert.equal(stateDom.cmds.uninstall.code.textContent,'node ~/.tmgo/tmgo-runner.mjs codex --uninstall','invalid path falls back safely to ~/.tmgo');
+
+ const resetTarget={dataset:{workspaceAction:'ai-install-dir-reset'},closest:s=>s==='[data-ai-client-view]'?activeView:null};
+ await handlers.click({preventDefault(){},target:{closest:s=>s==='[data-workspace-action]'?resetTarget:null}});
+ assert.equal(stateDom.input.value,'~/.tmgo');
+ assert.equal(storage.has('tmgo.installDir'),false);
+ assert.equal(stateDom.reset.hidden,true);
+ assert.equal(stateDom.err.hidden,true);
+ assert.equal(focused,true);
+ assert.equal(stateDom.cmds.uninstall.btn.dataset.value,'node ~/.tmgo/tmgo-runner.mjs codex --uninstall');
+ assert.equal(serverCalls.length,beforeInputCalls,'reset triggers no server call');
+});

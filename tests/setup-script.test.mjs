@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {mkdirSync,symlinkSync,writeFileSync} from 'node:fs';
 import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -56,8 +57,8 @@ test('the Antigravity package contains its own manifest, remote MCP and shared s
   assert.equal(files['skills/team-decisions/SKILL.md'],'# skill');
 });
 
-const pub=fileURLToPath(new URL('../public',import.meta.url)),script=join(pub,'setup.sh');
-const run=cwd=>execFileSync('sh',[script],{cwd,env:{PATH:'/usr/bin:/bin',TMGO_BASE:`file://${pub}`},encoding:'utf8'});
+const pubUrl=new URL('../public',import.meta.url),pub=fileURLToPath(pubUrl),script=join(pub,'setup.sh');
+const run=cwd=>execFileSync('sh',[script],{cwd,env:{PATH:'/usr/bin:/bin',TMGO_BASE:pubUrl.href},encoding:'utf8'});
 
 test('setup.sh replaces an older tmgo block, keeps the rest, and adds the .gitignore lines once',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'tmgo-setup-'));
@@ -81,4 +82,35 @@ test('the plugin loader starts the connector from ~/.tmgo on any system, and Ant
   const home=await mkdtemp(join(tmpdir(),'tmgo-home-'));
   let err='';try{execFileSync(process.execPath,['-e',MCP_LOADER,'claude'],{env:{HOME:home,USERPROFILE:home},encoding:'utf8',stdio:['ignore','pipe','pipe']});}catch(e){err=e.stderr;assert.equal(e.stdout,'');}
   assert.match(err,/연결 프롬프트를 다시 실행/);
+});
+
+test('MCP_LOADER resolves custom install dir via pointer file, ignores symlinks and stale pointers, and honors TMGO_STATE_DIR', async()=>{
+  const home=await mkdtemp(join(tmpdir(),'tmgo-ptr-home-'));
+  const xdg=join(home,'.config'),customDir=join(home,'tools','tmgo'),defaultDir=join(home,'.tmgo');
+  mkdirSync(join(xdg,'tmgo'),{recursive:true});
+  mkdirSync(customDir,{recursive:true});
+  mkdirSync(defaultDir,{recursive:true});
+  writeFileSync(join(customDir,'tmgo-runner.mjs'),"export function serveMcp(p){process.stdout.write('CUSTOM:'+p+'\\n');}\n");
+  writeFileSync(join(defaultDir,'tmgo-runner.mjs'),"export function serveMcp(p){process.stdout.write('DEFAULT:'+p+'\\n');}\n");
+  const ptr=join(xdg,'tmgo','install-dir');
+  writeFileSync(ptr,customDir+'\n');
+  const outCustom=execFileSync(process.execPath,['-e',MCP_LOADER,'claude'],{env:{HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:xdg},encoding:'utf8'});
+  assert.equal(outCustom,'CUSTOM:claude\n');
+
+  // Symlinked pointer is ignored for safety.
+  const alt=join(home,'alt-target');writeFileSync(alt,customDir+'\n');
+  execFileSync('rm',['-f',ptr]);symlinkSync(alt,ptr);
+  const outSym=execFileSync(process.execPath,['-e',MCP_LOADER,'claude'],{env:{HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:xdg},encoding:'utf8'});
+  assert.equal(outSym,'DEFAULT:claude\n');
+
+  // Stale pointer (missing tmgo-runner.mjs) falls back to default ~/.tmgo.
+  execFileSync('rm',['-f',ptr,join(customDir,'tmgo-runner.mjs')]);
+  writeFileSync(ptr,customDir+'\n');
+  const outStale=execFileSync(process.execPath,['-e',MCP_LOADER,'codex'],{env:{HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:xdg},encoding:'utf8'});
+  assert.equal(outStale,'DEFAULT:codex\n');
+
+  // Explicit TMGO_STATE_DIR wins over pointer and default.
+  writeFileSync(join(customDir,'tmgo-runner.mjs'),"export function serveMcp(p){process.stdout.write('ENV:'+p+'\\n');}\n");
+  const outEnv=execFileSync(process.execPath,['-e',MCP_LOADER,'antigravity'],{env:{HOME:home,USERPROFILE:home,XDG_CONFIG_HOME:xdg,TMGO_STATE_DIR:customDir},encoding:'utf8'});
+  assert.equal(outEnv,'ENV:antigravity\n');
 });

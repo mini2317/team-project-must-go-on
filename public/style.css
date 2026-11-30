@@ -2941,6 +2941,17 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-client-settings.is-single .ai-client-manual{border-left:0;padding-left:0}
 .ai-client-settings.is-single .ai-client-manual[open]>summary{margin-bottom:6px}
 .ai-client-settings.is-single .ai-client-manual .ai-setup-actions,.ai-client-settings.is-single .mcp-new-token{margin-top:12px}
+.ai-install-box{margin:12px 0 4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#f7f8fb;display:grid;gap:8px}
+.ai-install-dir-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ai-install-dir-head label{font-size:13px;font-weight:600;color:#25304a;margin:0}
+.ai-install-dir-head .text{padding:2px 6px;font-size:12px;color:var(--muted)}
+.ai-install-dir-row input{width:100%;min-width:0;margin:0;padding:8px 10px;border:1px solid #cbd2dd;border-radius:8px;background:#fff;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:#1f2433}
+.ai-install-dir-error{margin:0;font-size:12px;color:#b42318;line-height:1.45}
+.ai-install-summary{display:grid;gap:4px;font-size:12.5px;line-height:1.55;color:#4c5870}
+.ai-install-summary p{margin:0;overflow-wrap:anywhere}
+.ai-install-summary strong{color:#25304a;font-weight:600}
+.ai-install-summary code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#25304a}
+.ai-install-summary .ai-install-note{margin-top:2px;color:var(--muted)}
 .ai-clients{display:flex;flex-wrap:wrap;gap:8px}
 /* Right under 내 AI에게 맡기기 after the copy (2026-11-20): where to paste, where the result comes back. */
 .handoff-note{grid-column:2/-1;margin:6px 0 0;font-size:13px;line-height:1.55;color:#367058}
