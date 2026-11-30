@@ -2347,7 +2347,7 @@
   "팀의 결과나 맵이 바뀌었어요. 미리보기를 다시 확인해 주세요.": "The outcomes or map changed. Please review the preview again.",
   "이 해결법을 어떻게 구현할지 함께 검토해 볼까요?": "How should we implement this solution?",
   "회의 문서 저장을 먼저 마쳐 주세요.": "Wait for the discussion document to save first.",
-  "논의로 돌아가기": "Back to discussion",
+  "논의로 돌아가기": "Back to discussions",
   "같은 결정의 수정안은 하나만 남겨 주세요.": "Keep one revision for each decision.",
   "결과 정리를 불러오지 못했어요. 직접 결과를 남길 수 있어요.": "Couldn't organize the results. You can add them yourself.",
   "결과는 30개까지 담을 수 있어요.": "You can keep up to 30 results.",
@@ -3577,5 +3577,6 @@
   "빈 회의 문서 쓰기": "Write blank meeting doc",
   "파일 없이 팀이 함께 회의 문서를 적고, 마치면 정한 것을 아이디어 맵에 담아요.": "Write a shared meeting document without uploading a file, then add decided items to the idea map.",
   "지금 논의가 필요한 결정": "Decisions needing discussion",
-  "지금 비어 있는 곳": "Open gaps to fill"
+  "지금 비어 있는 곳": "Open gaps to fill",
+  "작성 중인 회의 내용을 저장하지 않고 나갈까요?": "Leave without saving the meeting notes?"
 }

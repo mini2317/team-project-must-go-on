@@ -2023,6 +2023,15 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       catch(error){busy=false;button.disabled=false;message(errorText(error));return;}
       busy=false;await refresh();return;
     }
+    if(action==='discussion-cancel'){
+      if(busy||!opening?.meeting||opening.meeting.phase!=='active')return;
+      const hasContent=!!(meetingNotes?.dirty?.()||meetingNotes?.text?.().trim()||meetingNotes?.documents?.().some(d=>d.text?.trim()||d.sourceFile)||Object.keys(opening.meeting.results||{}).length);
+      if(hasContent&&!globalThis.confirm(t('작성 중인 회의 내용을 저장하지 않고 나갈까요?')))return;
+      busy=true;button.disabled=true;
+      try{await call('discussions.cancel',{projectId:project.id,meetingId:opening.meeting.id,expectedRevision:opening.meeting.revision});meetingNotes?.dispose();meetingNotes=null;discussionResults?.dispose();discussionResults=null;}
+      catch(error){busy=false;button.disabled=false;message(errorText(error));return;}
+      busy=false;await refresh();return;
+    }
     if(action==='discussion-open'){
       const q=opening.map?.questions?.[button.dataset.questionId],targetId=button.dataset.targetId||q?.targetId||'',target=sharedGraph(opening,project.projectType).nodes.find(n=>n.id===targetId);
       openDiscussionStart(app,{graph:sharedGraph(opening,project.projectType),questionId:q?.id||null,question:q?.question||button.dataset.question||(target?t('이 해결법을 어떻게 구현할지 함께 검토해 볼까요?'):''),targetId,t,esc,icon,start:async input=>{

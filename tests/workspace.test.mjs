@@ -10,7 +10,7 @@ import {isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS} from '..
 import {withSlots,SLOTS,owners} from '../functions/project-schema.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
 import {REVIEW_THEMES} from '../functions/review-guide.mjs';
-import {isDiscussion} from '../functions/discussion-results.mjs';
+import {isDiscussion,DISCUSSION_SCHEMA} from '../functions/discussion-results.mjs';
 import {discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from '../public/discussion-workspace.mjs';
 import {nodeProse,mountNodePreviews,nodeTitle} from '../public/node-preview.mjs';
 import {mapMarkdown} from '../public/map-markdown.mjs';
@@ -2324,4 +2324,21 @@ test('discussion lobby shows upload dropzone, pending decisions and open questio
  assert.match(f.app.innerHTML,/data-lobby-meeting-file/);assert.match(f.app.innerHTML,/회의록 파일 올리기/);assert.match(f.app.innerHTML,/빈 회의 문서 쓰기/);
  assert.match(f.app.innerHTML,/지금 논의가 필요한 결정/);assert.match(f.app.innerHTML,/data-judgment-row="added:p"/);assert.match(f.app.innerHTML,/API 비용을 어떻게 줄일까요\?/);assert.match(f.app.innerHTML,/회의에서 다루기/);
  assert.match(f.app.innerHTML,/지금 비어 있는 곳/);assert.match(f.app.innerHTML,/<strong>대상 사용자<\/strong>/);assert.doesNotMatch(f.app.innerHTML,/<strong>누구<\/strong>/);
+});
+
+test('active discussion shows 논의로 돌아가기 and cancels empty meeting without confirm prompt',async()=>{
+ const html=renderDiscussionWorkspace({id:'m1',question:'빈 회의'},{owner:true,t:x=>x,esc:String,icon:n=>`[${n}]`});
+ assert.match(html,/data-workspace-action="discussion-cancel" data-id="m1">/);assert.match(html,/논의로 돌아가기/);
+ assert.doesNotMatch(renderDiscussionWorkspace({id:'m1',question:'빈 회의'},{owner:false,t:x=>x,esc:String,icon:()=>''}),/discussion-cancel/);
+ const meeting={schema:DISCUSSION_SCHEMA,id:'m1',phase:'active',revision:2,question:'빈 회의',method:'explore',candidates:[],decisions:{},results:{}};
+ let confirmCount=0;const realConfirm=globalThis.confirm;globalThis.confirm=()=>{confirmCount++;return true;};
+ try{
+  const f=await projectFixture({schema:'purpose-v1',phase:'active',answers:[],sharedMappings:[],mappings:[],meeting,meetingNotes:{meetingId:'m1',revision:0,text:''},work:{records:[],tokens:[]}},'owner',{projectType:'problem-solving',lobby:true,call:(action,input)=>{if(action==='discussions.cancel'){meeting.phase='cancelled';return {meeting};}return {};}});
+  await f.click('project-tab','sessions');
+  assert.match(f.app.innerHTML,/data-workspace-action="discussion-cancel" data-id="m1"/);
+  await f.click('discussion-cancel',undefined,'m1');
+  const cancelCall=f.inputs.find(x=>x.action==='discussions.cancel');
+  assert.deepEqual(structuredClone(cancelCall.input),{projectId:'project',meetingId:'m1',expectedRevision:2});
+  assert.equal(confirmCount,0,'empty meeting exits immediately without confirm');
+ }finally{globalThis.confirm=realConfirm;}
 });
