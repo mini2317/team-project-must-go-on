@@ -105,6 +105,6 @@ test('confirmed context travels from MCP to direct team review and incremental l
  const sync2=JSON.parse((await tool('sync_context',{known})).content[0].text);assert.ok(Object.values(sync2.files).some(t=>t.includes('현재 프로젝트의 자료 제목에서 검색한다')));assert.ok(Object.keys(sync2.files).length<Object.keys(sync1.files).length,'only changed files return');
  const second={...input,request_id:randomUUID().replaceAll('-','').slice(0,24),confirmation:'태그도 검색합시다',new_judgments:[{kind:'기능',text:'태그에서도 검색한다'}]};await tool('submit_work',second);view=await call(owner,'projects.get',{projectId:id});
  const excluded=Object.entries(view.opening.map.nodes).find(([,n])=>n.content==='태그에서도 검색한다')[0];await call(owner,'map.review',{projectId:id,nodeId:excluded,choice:'exclude',...rev()});
- view=await call(owner,'projects.get',{projectId:id});assert.ok(view.opening.map.removals[excluded]);assert.equal(view.opening.map.nodes[excluded].content,'태그에서도 검색한다');assert.doesNotMatch((await tool('get_context',{})).content[0].text.split('## 버리거나')[0],/태그에서도 검색한다/);
+ view=await call(owner,'projects.get',{projectId:id});assert.equal(view.opening.map.removals?.[excluded],undefined);assert.equal(view.opening.map.judgments[excluded].status,'excluded');assert.equal(view.opening.map.nodes[excluded].content,'태그에서도 검색한다');assert.doesNotMatch((await tool('get_context',{})).content[0].text.split('## 버리거나')[0],/태그에서도 검색한다/);
 });
 function awaitHash(text){return createHash('sha256').update(text).digest('hex');}
