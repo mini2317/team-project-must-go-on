@@ -185,3 +185,39 @@ test('both validity table and implementation tree render 자료 추가 button wh
   assert.doesNotMatch(renderValidityTable(graph,{map:{}},'all',{...ui,canReview:()=>false}),/source-create/);
   assert.doesNotMatch(renderImplementationTree(graph,{map:{}},{...ui,canReview:()=>false}),/source-create/);
 });
+
+test('discussion review offers a fresh adopt/exclude choice even for an active personal decision',async()=>{
+ const {judgmentControls}=await import('../public/idea-context.mjs');
+ const ui={t:s=>s,esc:String,review:true};
+ for(const [node,status] of [[{id:'p',content:'개인 결정',personal:true},'confirmed'],[{id:'f',content:'재검토할 결정'},'pending'],[{id:'r',content:'지킬 조건',personal:true},'accepted']]){
+  const html=judgmentControls(node,status,ui);
+  assert.equal((html.match(/data-workspace-action="context-review"/g)||[]).length,2);
+  assert.match(html,/aria-pressed="false" data-workspace-action="context-review" data-id="[^"]+" data-choice="confirm">채택/);
+  assert.match(html,/data-choice="exclude">제외/);
+  assert.doesNotMatch(html,/검토 필요|data-status=|aria-pressed="true"/);
+ }
+});
+
+test('discussion adoption confirms an already active personal decision and resolves pending decisions without removing them',async()=>{
+ const {handleWorkspace}=await import('../functions/workspace.mjs');
+ const id='c'.repeat(32),key=`tmgo_projects/${id}`,data=new Map([['tmgo_profiles/owner',{completedAt:1}],['tmgo_profiles/member',{completedAt:1}],['tmgo_profiles/outsider',{completedAt:1}],[key,{name:'앱',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:0,
+  mapNodes:{'added:s':{role:'solution',content:'주문 앱',from:[],to:[],by:'owner',createdAt:1},'added:f':{role:'feature',content:'문자를 보낸다',from:['added:s'],to:[],by:'member',uid:'member',personal:true,createdAt:2},'added:p':{role:'problem',content:'주문 누락',from:[],to:[],by:'owner',createdAt:3}},mapJudgments:{'added:p':{status:'pending'}}}]]);
+ const db={doc:path=>({path,get:async()=>({data:()=>structuredClone(data.get(path))})}),runTransaction:async fn=>fn({get:ref=>ref.get(),set:(ref,value)=>data.set(ref.path,value),update:(ref,value)=>data.set(ref.path,{...data.get(ref.path),...value})})};
+ const review=(nodeId,choice,uid='owner',expectedRevision=data.get(key).mapRevision||0)=>handleWorkspace({auth:{uid},data:{expectedUid:uid,action:'map.review',input:{projectId:id,nodeId,choice,expectedRevision,expectedMeetingRevision:0}}},db,{});
+ await assert.rejects(review('added:f','confirm','outsider'),/프로젝트/);
+ await assert.rejects(review('added:f','pending'),/이미 확인/);
+ await review('added:f','confirm');
+ let p=data.get(key);assert.equal(p.mapEdits['added:f'].personal,false);assert.equal(p.mapJudgments['added:f'].status,'confirmed');assert.equal(p.mapRevision,1);
+ await assert.rejects(review('added:p','exclude','owner',0),/맵이나 회의/);
+ await review('added:p','exclude','member');p=data.get(key);
+ assert.equal(p.mapJudgments['added:p'].status,'excluded');assert.equal(p.mapJudgments['added:p'].by,'member');assert.equal(p.mapRemovals?.['added:p'],undefined,'exclusion preserves the node for state changes');
+ await assert.rejects(review('added:f','confirm'),/이미 확인/);
+});
+
+test('existing unparented conditions can be attached to a solution without rewriting their content',async()=>{
+ const {renderImplementationTree}=await import('../public/idea-context.mjs'),{owners}=await import('../functions/project-schema.mjs');
+ const graph={nodes:[{id:'s',role:'solution',content:'주문 앱'},{id:'r',role:'rule',content:'개인 정보 저장 금지'}],edges:[]};
+ const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''),esc:String,icon:()=>'',nodeButton:(n,l)=>l,canReview:()=>true};
+ assert.match(renderImplementationTree(graph,{map:{}},ui),/data-rule-solution="r"[^]*<option value="s">주문 앱/);
+ const linked={...graph,edges:[{from:'s',to:'r'}]};assert.equal(owners(linked).get('r'),'s');assert.doesNotMatch(renderImplementationTree(linked,{map:{}},ui),/data-rule-solution=/);
+});

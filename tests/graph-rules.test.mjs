@@ -29,7 +29,7 @@ test('the server check refuses plans that break the type order or fill a slot th
 test('v6 links: 만들 것 grows 기능 and 작동 방식, a problem found while building is 만들다 생긴 문제, never a loop',()=>{
   const two={nodes:[node('p','problem','회의 시간이 안 맞는다'),node('s','solution','투표 앱'),node('f','feature','투표를 연다'),node('m','mechanism','마감 시간에 자동으로 닫는다'),node('x','issue','알림이 늦게 간다')],
     edges:[{from:'p',to:'s'},{from:'s',to:'f'},{from:'f',to:'m'}]};
-  assert.deepEqual(nextRoles('solution'),['feature','difference','effect','feasibility','mechanism','screen','data']);
+  assert.deepEqual(nextRoles('solution'),['feature','difference','effect','feasibility','mechanism','screen','data','rule']);
   assert.ok(!nextRoles('solution').includes('problem'),'a 만들 것 no longer leads to a new 불편 (v6 uses 만들다 생긴 문제)');
   const plan=additionPlan(two,{mode:'append',from:'m',role:'issue'});
   assert.ok(checkPlan(two,plan));assert.equal(plan.drafts[0].role,'issue');assert.deepEqual(plan.drafts[0].from,['m']);
@@ -62,4 +62,13 @@ test('manual judgments can start a new root while invalid and retired kinds rema
  const empty={nodes:[],edges:[]},plan=additionPlan(empty,{mode:'root',role:'problem'});assert(checkPlan(empty,plan));assert.deepEqual(plan.drafts,[{role:'problem',from:[],to:[]}]);
  for(const role of ['missing','empty','evidence','importance'])assert.equal(additionPlan(empty,{mode:'root',role}),null);
  assert.equal(additionPlan(model,{mode:'root',role:'problem',from:'p'}),null);
+});
+
+test('a new condition belongs under a solution, directly or through its verification method',()=>{
+ const model={nodes:[{id:'s',role:'solution',content:'앱'},{id:'v',role:'verification',content:'실험'},{id:'free',role:'verification',content:'프로젝트 검증'}],edges:[{from:'s',to:'v'}]};
+ assert.deepEqual(additionPlan(model,{mode:'append',from:'s',role:'rule'}).drafts,[{role:'rule',from:['s'],to:[]}]);
+ assert.ok(additionPlan(model,{mode:'append',from:'v',role:'rule'}));
+ assert.equal(additionPlan(model,{mode:'root',role:'rule'}),null);
+ assert.equal(additionPlan(model,{mode:'append',from:'free',role:'rule'}),null);
+ assert.ok(linkPlan({...model,nodes:[...model.nodes,{id:'old',role:'rule',content:'기존 조건'}]},'s','old'),'an existing unlinked condition can be attached without rewriting it');
 });

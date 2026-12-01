@@ -494,12 +494,12 @@ async function executeWorkspace(request,db,services={}) {
       const project=(await tx.get(ref)).data();check(project);const pending=activeTarget(project,input.nodeId||input.memoId);const graph=editGraph(project,input.nodeId||input.memoId),now=Date.now(),next=(project.mapRevision||0)+1;
       let update;
       if(action==='map.review'){
-        const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&n.personal);
+        const node=graph.nodes.find(n=>n.id===input.nodeId&&!n.temporary&&!n.removed&&(n.personal||isReviewable(n)&&judgmentStatus(n,project.mapJudgments?.[n.id])==='pending'));
         if(!node||!['confirm','exclude'].includes(input.choice))error('failed-precondition','이미 확인했거나 없는 결정이에요.');
         if(pending)error('failed-precondition','진행 중인 회의의 결정은 회의에서 확인해 주세요.');
-        const review={by:uid,at:now,choice:input.choice};
+        const review={by:uid,at:now,choice:input.choice},status=input.choice==='confirm'?'confirmed':'excluded';
         update={mapEdits:{...project.mapEdits,[node.id]:{...project.mapEdits?.[node.id],personal:false,review}},
-          ...(input.choice==='exclude'?{mapRemovals:{...project.mapRemovals,[node.id]:{label:node.label||'',content:node.content,by:uid,updatedAt:now}}}:{}),
+          ...(isReviewable(node)?{mapJudgments:{...project.mapJudgments,[node.id]:{status,by:uid,at:now}}}:input.choice==='exclude'?{mapRemovals:{...project.mapRemovals,[node.id]:{label:node.label||'',content:node.content,by:uid,updatedAt:now}}}:{}),
           ...logged(project,uid,now,{type:'node.review',choice:input.choice,before:snapshot(node),author:node.uid})};
       }else if(action==='map.judgment'){
 

@@ -1660,3 +1660,12 @@ test('folder readiness replies reject paths and require the exact requester, pro
  const token={uid:'member',runner:'codex',follow:true,grant:'g'},args={nonce,project:PID,port:45678},invoke=a=>mcpCall({method:'tools/call',params:{name:'runner_folder_reply',arguments:a}},{db,token,deps:{live:{folderReply:async(...a)=>sent.push(a)}}});
  await invoke(args);assert.equal(sent.length,1);assert.deepEqual(Object.keys(sent[0][1]).sort(),['at','nonce','port','project']);await assert.rejects(invoke({...args,path:'/private'}));await assert.rejects(invoke({...args,nonce:'e'.repeat(32)}));
 });
+
+test('AI conditions require a solution when several solutions exist, and retain single-solution inference',async()=>{
+ const {submitWork}=await import('../functions/mcp-work.mjs'),key=`tmgo_projects/${PID}`,p=project();
+ p.mapNodes['added:s2']={role:'solution',content:'두 번째 해결법',from:[],to:[],by:'owner',createdAt:1};
+ const input={request_id:'e'.repeat(24),summary:'지킬 조건',confirmation:'이 조건을 적용해 주세요.',new_judgments:[{kind:'rule',text:'개인 정보는 기록하지 않는다'}]};
+ const db=fakeDb({[key]:p});await assert.rejects(submitWork(db,PID,'member',input),/지킬 조건을 적용할 해결법/);
+ const single=fakeDb({[key]:project()});await submitWork(single,PID,'member',input);
+ const added=Object.values(single.data.get(key).mapNodes).find(n=>n.content==='개인 정보는 기록하지 않는다');assert.deepEqual(added.from,['added:s']);
+});

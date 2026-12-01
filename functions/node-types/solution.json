@@ -11,7 +11,8 @@
     "feasibility",
     "mechanism",
     "screen",
-    "data"
+    "data",
+    "rule"
   ],
   "icon": "solution",
   "colors": {
