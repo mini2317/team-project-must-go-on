@@ -1,6 +1,6 @@
 {
   "role": "rule",
-  "about": "꼭 지킬 것이나 하지 않기로 한 것이다.",
+  "about": "해결법을 구현할 때 꼭 지킬 것이나 하지 않기로 한 것이다.",
   "label": "지킬 조건",
   "relation": "sets_rule",
   "next": [

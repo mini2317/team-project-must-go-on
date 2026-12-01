@@ -2201,7 +2201,7 @@ test('personal judgment review uses the existing author avatar, while old privat
  const rec={id:'a'.repeat(24),by:'owner',summary:'예전 제안',items:[{type:'new',kind:'rule',text:'예전 대기 항목',status:'open',forwarded:false}]};
  const map={revision:2,nodes:{'added:r':{role:'rule',content:'잘린 그림은 다시 촬영한다',by:'owner',from:[],to:[],personal:true}}};
  const f=await projectFixture({schema:'purpose-v1',answers:[],map,work:{records:[rec],tokens:[]}},'owner',{projectType:'problem-solving',lobby:true});await f.click('project-tab','sessions');
- assert.match(f.app.innerHTML,/잘린 그림은 다시 촬영한다/);assert.match(f.app.innerHTML,/judgment-author project-peer-avatar/);assert.doesNotMatch(f.app.innerHTML,/한 사람이 처리함|팀 확인 전|예전 대기 항목|work-forward/);assert.equal(rec.items[0].text,'예전 대기 항목');
+ assert.match(f.app.innerHTML,/잘린 그림은 다시 촬영한다/);const card=f.app.innerHTML.match(/<li class="context-review-card[^]*?<\/li>/)[0];assert.match(card,/data-choice="confirm">채택/);assert.match(card,/data-choice="exclude">제외/);assert.doesNotMatch(card,/검토 필요|aria-pressed="true"/);assert.match(f.app.innerHTML,/judgment-author project-peer-avatar/);assert.doesNotMatch(f.app.innerHTML,/한 사람이 처리함|팀 확인 전|예전 대기 항목|work-forward/);assert.equal(rec.items[0].text,'예전 대기 항목');
 });
 
 test('usage guide opens inline inside main on the home screen and switches back to projects',async()=>{

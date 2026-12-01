@@ -870,6 +870,7 @@ function placeItem(project,work,it,{uid,now,workId,target,edited=null,option,per
     // A worker's implementation record goes under what that work implemented (a 기술 under its 기능), so the 구현 tree nests.
     const built=it.status==='recorded'?work.items.map(x=>x.relation==='implements'&&ds.find(d=>d.id===x.decision)).find(d=>d&&d.kind!=='solution'):null;
     const id='added:'+randomBytes(12).toString('hex'),role=it.type==='claim'?target.kind:it.kind,from=it.type==='claim'?[target.id]:built?[built.id]:(role==='solution'?[]:solutionOf?[solutionOf]:[]),content=it.type==='choice'?`${edited||it.options[option]}\n\n${it.text.trim()}`:edited||it.text;
+    if(role==='rule'&&!solutionOf)error('invalid-argument','지킬 조건을 적용할 해결법을 지정해 주세요.');
     if(Object.keys(project.mapNodes||{}).length>=300)error('resource-exhausted','맵에 추가한 노드가 너무 많습니다.');
     update={mapNodes:{...project.mapNodes,[id]:{role,content,from,to:[],by:uid,createdAt:now,work:workId,...(it.reason?{reason:it.reason}:{}),...(personal?{personal:true}:{})}},mapRevision,...logged(project,uid,now,{type:'node.add',mode:'work',after:[{id,label:role,content:content.slice(0,120)}]})};adopted=id;
   }else{

@@ -89,6 +89,7 @@ export const siblingLinks=(model,id)=>({from:model.edges.filter(e=>!e.memo&&e.to
 // What one map addition creates before anything is saved: drafts in order (draft:0, draft:1, …) with their links,
 // and for an appended node the empty slot after it that a later agenda fills. The server saves the same plan.
 export function additionPlan(model,{mode,from,target,role}={}){
+  if(role==='rule'&&(mode!=='append'||!model.nodes.some(n=>nodeRole(n)==='solution'&&!n.temporary&&reaches(model,n.id,from))))return null;
   if(mode==='root')return !from&&!target&&NODES[role]&&!NODES[role].retired&&!['empty','evidence'].includes(role)?{drafts:[{role,from:[],to:[]}]}:null;
   const node=find(model,from);if(!addable(node))return null;
   if(mode==='link'){
