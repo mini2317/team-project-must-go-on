@@ -2184,6 +2184,22 @@ test('the idea workspace opens on validity, saves the selected row status and op
  assert.match(f.app.innerHTML,/idea-implementation/);assert.doesNotMatch(f.app.innerHTML,/PR 자료|work-done|work-assign/,'unadopted work is not context');
 });
 
+test('solutions stay out of the project table and keep their review state in the implementation tree',async()=>{
+ for(const status of ['confirmed','excluded','pending']){
+  const id='added:solution',node={role:'solution',content:'연결 위치 확인용 해결법',from:[],to:[],by:'owner'};
+  assert.equal(isValidityJudgment(node),false);
+  assert.equal(isReviewable(node),true);
+  const map={revision:2,nodes:{[id]:node,'added:p':{role:'problem',content:'프로젝트 문제',from:[],to:[],by:'owner'}},judgments:{[id]:{status}}};
+  const f=await projectFixture({schema:'purpose-v1',answers:[],map},'owner',{defaultMap:true,projectType:'problem-solving'});
+  assert.match(f.app.innerHTML,/프로젝트 문제/);
+  assert.doesNotMatch(f.app.innerHTML,/연결 위치 확인용 해결법/);
+  const tabs={querySelectorAll:()=>[{getAttribute:()=> 'true'}]};
+  await f.handlers.click({target:{closest:selector=>selector==='[data-idea-tab]'?{dataset:{ideaTab:'implementation'},parentElement:tabs}:null}});
+  assert.match(f.app.innerHTML,/연결 위치 확인용 해결법/);
+  assert.match(f.app.innerHTML,new RegExp(`class="is-${status}" aria-pressed="true"[^>]*data-id="${id}"`));
+ }
+});
+
 
 test('a decision opens in my own AI session; a fix sent before stays until cleared, without reloading',async()=>{
  const runner={id:'u:g',runner:'codex',write:true,oauth:true,lastUsedAt:Date.now()},opening={schema:'purpose-v1',answers:[],map:{revision:1,nodes:{'added:f':{role:'feature',content:'주문 버튼',from:[],to:[]}}},work:{revision:1,records:[],tokens:[runner],deckJobs:[{id:'r'.repeat(24),kind:'fix',target:'node:added:f',automatic:true,running:false}]}};
