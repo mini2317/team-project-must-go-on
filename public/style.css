@@ -4596,25 +4596,12 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .how-part.is-flip{margin-top:96px}
 .how-copy h3{margin:0;font-size:24px;line-height:1.35;font-weight:600}
 .how-copy>p{margin:12px 0 0;font-size:15.5px;line-height:1.7;color:var(--wl-text2)}
-.how-kinds{margin-top:20px}
-.how-kinds small{display:block;margin:12px 0 8px;font-size:12px;font-weight:600;color:var(--wl-muted)}
-.how-kinds ul,.fl-map ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
-.how-kinds li,.fl-map li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:8px;background:#fff;border:1px solid var(--wl-line);font-size:12.5px}
-.how-kinds li span,.fl-map li span{width:20px;height:20px;border-radius:6px;background:var(--head);color:var(--ink);display:grid;place-items:center}
-.how-kinds li .icon,.fl-map li .icon{width:13px;height:13px}
-.fl-map li.more{padding:4px 10px;color:var(--wl-muted)}
-.how-points{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:10px}
-.how-points li{display:flex;gap:10px;align-items:center;font-size:15px}
-.how-points .icon{width:18px;height:18px;flex:none;color:var(--wl-text)}
 .how-visual{background:var(--wl-raised);border-radius:20px;padding:40px 28px 24px}
 .how-caps{display:grid;margin-top:16px;min-height:52px}
 .how-caps .cap{grid-area:1/1;margin:0;text-align:center;font-size:clamp(22px,2.3vw,30px);letter-spacing:-.01em;line-height:1.4;font-weight:600;color:var(--wl-text);opacity:0;transform:translateY(4px);transition:opacity .4s var(--wl-ease),transform .4s var(--wl-ease)}
 .flow[data-seg="0"]~.how-caps .cap0,.flow[data-seg="1"]~.how-caps .cap1,.flow[data-seg="2"]~.how-caps .cap2,.flow[data-seg="3"]~.how-caps .cap3{opacity:1;transform:none}
 .how-visual>.how-caps{order:-1;margin:0 0 36px;min-height:44px}
 .how-visual{display:flex;flex-direction:column}
-.fl-icons{list-style:none;margin:0;padding:0;display:flex;gap:6px;justify-content:center}
-.fl-icons li{width:28px;height:28px;border-radius:8px;background:var(--head);color:var(--ink);display:grid;place-items:center}
-.fl-icons .icon{width:16px;height:16px}
 .fl-ask{top:-34px!important;right:50%!important;transform:translateX(50%);width:26px;height:26px;padding:0!important;border-radius:50%!important;display:grid;place-items:center;font-weight:700;font-size:14px!important}
 .flow{position:relative;display:grid;align-items:center;font-size:13px}
 .flow [data-at]{opacity:.18;transition:opacity .6s var(--wl-ease),transform .6s var(--wl-ease),box-shadow .6s var(--wl-ease)}
@@ -4630,7 +4617,6 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .fl-arrow.is-back span{bottom:auto;top:8px}
 .flow-index{grid-template-columns:16% 12% 44% 12% 16%;grid-template-rows:auto auto auto;row-gap:0}
 .flow-index .fl-user{grid-column:1;grid-row:1}.flow-index .fl-map{grid-column:3;grid-row:1;background:#171717;border-color:#171717;color:#fff;padding:16px 12px}
-.flow-index .fl-map li{background:#fff;color:var(--wl-text);border:0}
 .flow-index>.fl-arrow:nth-of-type(1){grid-column:2;grid-row:1}
 .flow-index .fl-ai{grid-column:5;grid-row:1;position:relative}
 .flow-index>.fl-arrow[data-at="2"]{grid-column:4;grid-row:1}
@@ -4657,3 +4643,8 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 @media(max-width:960px){.welcome-contrast,.how-part{grid-template-columns:1fr}.how-part{gap:24px}.how-visual{padding:32px 12px 20px;overflow-x:auto}.flow{min-width:560px}}
 @media(max-width:560px){.wc-panel{padding:20px}.ws-segments span{font-size:11px}.welcome-scroll-cue{left:50%}}
 @media(prefers-reduced-motion:reduce){.wc-doc,.fl-ask{animation:none!important}}
+
+.how-roles{margin:24px 0 0;display:grid;gap:0;border-top:1px solid var(--wl-line)}
+.how-roles>div{display:grid;grid-template-columns:88px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--wl-line)}
+.how-roles dt{font-size:13px;font-weight:600;color:var(--wl-muted);padding-top:2px}
+.how-roles dd{margin:0;font-size:16px;line-height:1.5;color:var(--wl-text)}
