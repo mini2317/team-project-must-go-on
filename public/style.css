@@ -4293,6 +4293,20 @@ button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){b
 .help-example figcaption{padding:12px 14px;color:#526179;font-size:13px;line-height:1.65;border-top:1px solid #dfe5ee}
 .help-example figcaption>span{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:3px;font-weight:650;color:#27344a}.help-steps+.help-example{margin-top:26px}
 .help-note{margin:26px 0 0;padding-top:16px;border-top:1px solid #e7ebf1;font-size:13px;color:#637087}
+.help-mark{flex:none;display:block}
+.help-layout>nav button{display:flex;align-items:center;gap:9px}
+.help-title{display:flex;align-items:center;gap:12px}
+.help-quick{list-style:none;margin:0 0 26px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.help-quick-card{width:100%;height:100%;display:grid;grid-template-columns:auto 1fr;align-content:start;gap:4px 10px;padding:18px 16px;border:1.5px solid #dce2eb;border-radius:12px;background:#fff;box-shadow:none;text-align:left;color:#27344a;cursor:pointer}
+.help-quick-card:hover,.help-quick-card:focus-visible{border-color:#27344a}
+.help-quick-card .help-mark{grid-row:span 2;margin-bottom:10px}
+.help-quick-card small{align-self:end;font-size:13px;font-weight:700;color:#8a95a8}
+.help-quick-card strong{grid-column:1/-1;font-size:17px;line-height:1.35}
+.help-quick-card p{grid-column:1/-1;margin:0;font-size:13.5px;line-height:1.55;color:#526179}
+.help-quick-where{grid-column:1/-1;margin-top:8px;font-size:12.5px;font-weight:650;color:#425e95}
+.help-quick-where::after{content:" →"}
+@media(max-width:860px){.help-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.help-quick{gap:8px}.help-quick-card{padding:14px 12px}.help-quick-card .help-mark{width:34px;height:34px;margin-bottom:6px}.help-quick-card strong{font-size:15px}}
 .meeting-import-help,.meeting-import-status{margin:8px 0;font-size:13px;line-height:1.6;color:#657389}.meeting-import-status{color:#365ea0}
 .meeting-document-source{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 12px;font-size:13px;color:#637087;flex-wrap:wrap}.meeting-document-source>span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}.meeting-document-source .icon{width:16px;height:16px;flex:none}.meeting-document-source button{display:inline-flex;align-items:center;gap:5px}
 .collaboration-content{grid-template-columns:minmax(0,1fr)}.collaboration-content>*{min-width:0}.meeting-notes,.meeting-document-tabs,.meeting-document-page{min-width:0;max-width:100%}

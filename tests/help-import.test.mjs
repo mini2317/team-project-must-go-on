@@ -59,8 +59,10 @@ test('source file references survive edits and removal snapshots, with project i
  assert.throws(()=>changeDocument(n,{...add,documentId:'other',sourceFile:{...sourceFile,path:path.replace(pid,'b'.repeat(32))}}),/프로젝트/);
 });
 test('help covers the whole path and escapes translated text',()=>{
- assert.equal(HELP_GUIDE.start.steps.length,5);
- for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.doesNotMatch(html,/undefined/);}
+ const quick=helpGuideContent('start');assert.equal(HELP_GUIDE.start.quick.length,4);
+ for(const [id] of HELP_GUIDE.start.quick){assert.ok(HELP_GUIDE[id].mark,id);assert.ok(quick.includes(`data-help-topic="${id}"`),'each quick card opens its topic');}
+ assert.deepEqual(HELP_GUIDE.start.quick.map(([id])=>HELP_GUIDE[id].mark),['t','m','g','o'],'the four logo pieces in order');
+ for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.match(html,/help-mark/);assert.doesNotMatch(html,/undefined/);}
  assert.equal(helpGuideContent('unknown'),helpGuideContent('start'));
  assert.doesNotMatch(helpGuideContent('start',{t:()=>'<script>x</script>'}),/<script>/);
 });
@@ -68,8 +70,8 @@ test('help covers the whole path and escapes translated text',()=>{
 test('each guide topic has a shipped example screenshot, caption and translations',()=>{
  for(const topic of Object.keys(HELP_GUIDE)){
   const example=HELP_EXAMPLES[topic];assert.ok(existsSync(new URL('../public/'+example.file,import.meta.url)));
-  const html=helpGuideContent(topic);assert.equal(html.indexOf('help-steps')<html.indexOf('help-example'),topic==='start');assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));
-  for(const lang of ['ko','en','ja','zh']){const dictionary=JSON.parse(readFileSync(new URL('../public/locales/'+lang+'.json',import.meta.url)));for(const key of [example.alt,example.caption,'예시 화면 크게 보기','크게 보기','예시 화면'])assert.ok(dictionary[key],lang+': '+key);}
+  const html=helpGuideContent(topic);assert.ok(html.indexOf(topic==='start'?'help-quick':'help-example')<html.indexOf(topic==='start'?'help-example':'help-steps'));assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));
+  for(const lang of ['ko','en','ja','zh']){const dictionary=JSON.parse(readFileSync(new URL('../public/locales/'+lang+'.json',import.meta.url)));for(const key of [example.alt,example.caption,'예시 화면 크게 보기','크게 보기','예시 화면',HELP_GUIDE[topic].label,HELP_GUIDE[topic].title,...(HELP_GUIDE[topic].quick||[]).flatMap(([,...text])=>text)])assert.ok(dictionary[key],lang+': '+key);}
  }
 });
 

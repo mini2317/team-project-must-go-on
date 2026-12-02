@@ -3603,5 +3603,19 @@
   "완전히 지우기 (이 도구)": "Uninstall completely (this tool)",
   "실행기, 자동 실행 항목, 인증 정보와 기록을 지우고 남은 도구가 없으면 설치 폴더도 정리해요.": "Removes the runner, login auto-start item, credentials, and logs, and removes the install folder if no other tools remain.",
   "완전히 지우기 (전체)": "Uninstall completely (all tools)",
-  "작업 기록 폴더(~/.tmgo-work)까지 지우려면 --with-work를 붙이세요. 다른 폴더에 설치했으면 ~/.tmgo 대신 그 폴더 경로를 쓰세요. 저장소 안 파일(.tmgo/context, AGENTS.md 안내 블록)은 필요할 때 저장소에서 직접 정리할 수 있어요.": "Add --with-work to also remove the work history folder (~/.tmgo-work). If you installed in a different folder, use that path instead of ~/.tmgo. Repository files (.tmgo/context, AGENTS.md guide block) can be cleaned up in the repository whenever you want."
+  "작업 기록 폴더(~/.tmgo-work)까지 지우려면 --with-work를 붙이세요. 다른 폴더에 설치했으면 ~/.tmgo 대신 그 폴더 경로를 쓰세요. 저장소 안 파일(.tmgo/context, AGENTS.md 안내 블록)은 필요할 때 저장소에서 직접 정리할 수 있어요.": "Add --with-work to also remove the work history folder (~/.tmgo-work). If you installed in a different folder, use that path instead of ~/.tmgo. Repository files (.tmgo/context, AGENTS.md guide block) can be cleaned up in the repository whenever you want.",
+  "빠른 시작": "Quick start",
+  "네 단계로 시작해요": "Get started in four steps",
+  "프로젝트를 만들거나 초대 코드로 들어온 뒤 차례로 해 보세요.": "Create a project or join with an invite code, then go through these in order.",
+  "회의를 모아요": "Bring in meetings",
+  "회의록을 적거나 파일, 노션에서 가져와요.": "Write notes or import them from a file or Notion.",
+  "논의 › 함께 논의하기": "Discussions › Discuss together",
+  "결정을 골라요": "Choose decisions",
+  "정리된 후보를 채택하거나 제외해요.": "Adopt or exclude the extracted candidates.",
+  "논의 › 회의 내용 정리": "Discussions › Organize the meeting",
+  "내 AI를 연결해요": "Connect your AI",
+  "AI가 팀 결정을 읽고 작업해요.": "Your AI reads team decisions as it works.",
+  "AI 연결": "AI connection",
+  "결과물을 받아요": "Get the results",
+  "보고서와 PPT를 맡기고 파일로 받아요.": "Request reports and slides and get them as files."
 }

@@ -2210,7 +2210,7 @@ test('usage guide opens inline inside main on the home screen and switches back 
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(app.innerHTML,/home-projects[\s\S]*프로젝트 1/);
  await handlers.click({preventDefault(){},target:{closest:sel=>sel==='[data-workspace-action]'?{dataset:{workspaceAction:'help',topic:'start'}}:null}});
- assert.match(app.innerHTML,/data-help-inline[\s\S]*처음 시작하기/);
+ assert.match(app.innerHTML,/data-help-inline[\s\S]*빠른 시작/);
  assert.match(app.innerHTML,/data-workspace-action="help"[^>]*aria-current="page"/);
  await handlers.click({preventDefault(){},target:{closest:sel=>sel==='[data-help-inline] [data-help-topic]'?{dataset:{helpTopic:'documents'}}:null}});
  assert.match(app.innerHTML,/data-help-inline[\s\S]*개요와 근거를 정하고 파일로 받아요/);
