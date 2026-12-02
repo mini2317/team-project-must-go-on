@@ -4589,7 +4589,7 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-contrast:is([data-seg="1"],[data-seg="2"]) .bp1{transform:translate(40px,116px)}
 .welcome-contrast:is([data-seg="1"],[data-seg="2"]) .bp2{transform:translate(40px,186px)}
 .welcome-contrast[data-seg="0"] .sc0,.welcome-contrast[data-seg="1"] .sc1,.welcome-contrast[data-seg="2"] .sc2{opacity:1}
-.wc-caps{display:grid;min-height:30px;margin-top:8px}
+.wc-caps{display:grid;min-height:52px;margin-top:8px}
 .wc-caps .cap{grid-area:1/1;margin:0;display:flex;gap:8px;align-items:flex-start;font-size:17px;font-weight:500;line-height:1.5;opacity:0;transform:translateY(4px);transition:opacity .4s var(--wl-ease),transform .4s var(--wl-ease)}
 .welcome-contrast[data-seg="0"] .cap0,.welcome-contrast[data-seg="1"] .cap1,.welcome-contrast[data-seg="2"] .cap2{opacity:1;transform:none}
 .is-before .cap{color:var(--wl-text2)}
@@ -4599,6 +4599,8 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .wc-doc.on path:first-child{stroke:#171717;stroke-width:2}.wc-doc.on path+path{stroke:#171717}
 .wc-pill rect{fill:#171717}.wc-pill text{font-size:11.5px;fill:#fff;font-family:inherit}
 #welcome-why>.ws-segments,.how-visual>.ws-segments{max-width:560px;margin:24px auto 0}
+#welcome-why>.ws-segments{max-width:760px}
+#welcome-why>.ws-segments span{white-space:nowrap}
 .ws-chat{display:flex;flex-direction:column;gap:8px}
 .ws-chat p{margin:0;padding:8px 12px;border-radius:12px;font-size:12.5px;line-height:1.5;max-width:90%}
 .ws-chat .me{align-self:flex-end;background:#171717;color:#fff;border-bottom-right-radius:4px}
@@ -4662,3 +4664,13 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 @media(prefers-reduced-motion:reduce){.wc-doc,.fl-ask{animation:none!important}}
 
 
+
+/* 초대 링크, 로그인 전 */
+.welcome-invite{min-height:100vh;display:flex;flex-direction:column}
+.welcome-invite-card{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;max-width:520px;margin:0 auto;padding:48px 24px}
+.welcome-invite-card h1{margin:8px 0 0;font-size:32px;line-height:1.3;font-weight:600}
+.welcome-invite-card>p{margin:0;font-size:16px;line-height:1.65;color:#525252}
+.welcome-invite-card .google-signin{margin-top:8px}
+.welcome-invite-note{font-size:13.5px!important;color:#737373!important;margin-top:8px!important}
+.welcome-invite-card>.text{color:#525252;text-decoration:underline;text-underline-offset:3px}
+.welcome-invite-icon{width:56px;height:56px;border-radius:16px;background:#f1f1f2;color:#171717;display:grid;place-items:center}.welcome-invite-icon .icon{width:28px;height:28px}
