@@ -4426,6 +4426,9 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-scroll-cue svg{animation:wl-nudge 1.8s var(--wl-ease) infinite}
 @keyframes wl-nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 .welcome-sheet{position:relative;z-index:1;background:#fafafa;border-radius:24px;box-shadow:0 -1px 0 var(--wl-line),0 -16px 40px rgba(23,23,23,.06),0 24px 48px rgba(23,23,23,.1)}
+/* The hero and the sheet sit on one layer above the finale, so the finale (stuck to the bottom) only shows once the sheet has gone by. */
+.welcome-stack{position:relative;z-index:1}
+.welcome-stack .welcome-hero{background:#fafafa}
 .welcome-finale{position:sticky;bottom:0;z-index:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;background:#f1f1f2}
 .welcome-finale .welcome-closing{transform:scale(calc(.94 + var(--reveal,1) * .06));opacity:calc(.3 + var(--reveal,1) * .7);transform-origin:50% 60%}
 .welcome-finale .welcome-legal{position:absolute!important;left:0;right:0;bottom:0}
