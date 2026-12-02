@@ -70,7 +70,7 @@ test('help covers the whole path and escapes translated text',()=>{
 test('each guide topic has a shipped example screenshot, caption and translations',()=>{
  for(const topic of Object.keys(HELP_GUIDE)){
   const example=HELP_EXAMPLES[topic];assert.ok(existsSync(new URL('../public/'+example.file,import.meta.url)));
-  const html=helpGuideContent(topic);assert.ok(html.indexOf(topic==='start'?'help-quick':'help-example')<html.indexOf(topic==='start'?'help-example':'help-steps'));assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));
+  const html=helpGuideContent(topic);if(topic==='start'){assert.doesNotMatch(html,/help-example/,'the quick start is the four cards only');}else{assert.ok(html.indexOf('help-example')<html.indexOf('help-steps'));assert.match(html,/<figure class="help-example">/);assert.match(html,/target="_blank" rel="noopener"/);assert.ok(html.includes(example.file));}
   for(const lang of ['ko','en','ja','zh']){const dictionary=JSON.parse(readFileSync(new URL('../public/locales/'+lang+'.json',import.meta.url)));for(const key of [example.alt,example.caption,'예시 화면 크게 보기','크게 보기','예시 화면',HELP_GUIDE[topic].label,HELP_GUIDE[topic].title,...(HELP_GUIDE[topic].quick||[]).flatMap(([,...text])=>text)])assert.ok(dictionary[key],lang+': '+key);}
  }
 });
