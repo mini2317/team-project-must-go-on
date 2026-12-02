@@ -5,7 +5,7 @@ import {readMeetingImport} from '../functions/templates.mjs';
 import {changeDocument,meetingDocuments} from '../functions/meeting-documents.mjs';
 import {readMeetingFile,MEETING_FILE_ACCEPT} from '../public/meeting-import.mjs';
 import {existsSync,readFileSync} from 'node:fs';
-import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent,openHelpGuide} from '../public/help-guide.mjs';
+import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent,helpGuidePage,openHelpGuide} from '../public/help-guide.mjs';
 const require=createRequire(new URL('../functions/package.json',import.meta.url)),JSZip=require('jszip');
 const pid='a'.repeat(32),path=`projects/${pid}/files/member/회의록.pdf`;
 function fixture({markdown='회의에서 정한 내용',buffer=Buffer.from('%PDF-1.7\n%%EOF'),size=buffer.length}={}){
@@ -61,8 +61,8 @@ test('source file references survive edits and removal snapshots, with project i
 test('help covers the whole path and escapes translated text',()=>{
  const quick=helpGuideContent('start');assert.equal(HELP_GUIDE.start.quick.length,4);
  for(const [id] of HELP_GUIDE.start.quick){assert.ok(HELP_GUIDE[id].mark,id);assert.ok(quick.includes(`data-help-topic="${id}"`),'each quick card opens its topic');}
- assert.deepEqual(HELP_GUIDE.start.quick.map(([id])=>HELP_GUIDE[id].mark),['t','m','g','o'],'the four logo pieces in order');
- for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.match(html,/help-mark/);assert.doesNotMatch(html,/undefined/);}
+ assert.deepEqual(HELP_GUIDE.start.quick.map(([id])=>HELP_GUIDE[id].mark),['session','solution','spark','document-outline'],'the sidebar tab icons');
+ for(const key of Object.keys(HELP_GUIDE)){const html=helpGuideContent(key);assert.match(html,/<ol/);assert.match(helpGuidePage({topic:key}),/help-mark/);assert.doesNotMatch(html,/undefined/);}
  assert.equal(helpGuideContent('unknown'),helpGuideContent('start'));
  assert.doesNotMatch(helpGuideContent('start',{t:()=>'<script>x</script>'}),/<script>/);
 });
