@@ -67,7 +67,8 @@ const localeDictionaries=Object.fromEntries(await Promise.all(['ko','en','zh','j
 const localeCode=(await readFile(new URL('../public/locale.mjs',import.meta.url),'utf8')).replace('__LOCALE_DICTIONARIES__',JSON.stringify(localeDictionaries)).replace(/^export /gm,'');
 const localeFixture=()=>({...runInNewContext(localeCode+'\n({t,language,setLanguage,watchLanguage,dateLabel,timeLabel,LANGUAGES})'),...delegateApi,activateWorkspaceTab,tabKey,workspaceTabs,kindLabel});
 const fields=runInNewContext(code+'\nprofileFields');
-const mount=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),openHelpGuide:()=>{},helpGuidePage,helpGuideContent,outlineDocument,validOutlineId,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,MEETING_FILE_ACCEPT,readMeetingFile,mountNodePreviews,renderNodeDocument,clearTimeout,setTimeout,connectLiveProject:()=>({render(){},dispose(){}}),renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,meetingMarkdown,URL,URLSearchParams,location:{search:''}});
+const mountFor=(search='',checkInvite=()=>assert.fail('signed-out invite probe'))=>runInNewContext(code+'\nmountWorkspace',{...localeFixture(),openHelpGuide:()=>{},helpGuidePage,helpGuideContent,outlineDocument,validOutlineId,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,MEETING_FILE_ACCEPT,readMeetingFile,mountNodePreviews,renderNodeDocument,clearTimeout,setTimeout,connectLiveProject:()=>({render(){},dispose(){}}),renderProblemChoice:()=>'problem choice',mountSharedPreparation,mountContentTranslation,mountProjectData,moveItem,mountReordering,structuredClone,mountEvidenceTypes,setAccountProfile,isSolutionTopology,PROJECT_TYPES,NODE_TYPES,scheduleLines,projectKind,PREPARATION_ITEMS,PREPARATION_MODES,preparationItems,openingQuestion,translateQuestion,questionMarkup,personalQuestion,answerKey,FORM_ITEMS,FORM_TOPOLOGY,formItems,formPreparationItems,qrcode,openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph,firstSessionDraft,mountFirstSession,meetingGraph,renderMeeting,meetingFocus,decisionMark,memoParents,addable,linkPlan,nextRoles,previousRoles,nodeRole,additionPlan,draftPrompt,retargetable,suggestedLinks,linkOptions,renderMaterial,renderMaterials,nodeDescription,renderNodeAssets,renderNodeContent,nodeText,formSubmission,projectFileUrl:async()=>'',uploadProjectFile:async()=>({}),downloadProjectFile:async()=>{},agendaCards,preparationCards,MEMO_TOPICS,meetingMappings,renderAgendaDeck,renderAgendaContext,historyGraph,renderHistory,meetingMarkdown,URL,URLSearchParams,location:{search},checkInvite});
+const mount=mountFor();
 const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'),boot=html.match(/<script data-workspace-boot>([\s\S]*?)<\/script>/)[1];
 test('a returning guest never flashes the signed-in sidebar while auth is still restoring',()=>{
  const run=runInNewContext(code+'\nmountWorkspace',{...localeFixture(),openHelpGuide:()=>{},helpGuidePage,helpGuideContent,outlineDocument,validOutlineId,isDiscussion,discussionLook,DISCUSSION_LOOKS,discussionEntry,renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults,GOAL_PRESETS,nodeProse,mountMeetingWorkbench,renderWorkbench,workbenchKinds,mapMarkdown,sourceView,sourceRanges,nodifyPicks:()=>null,clearNodifyPicks:()=>{},mountNodify:()=>{},nodifyAdditions:()=>({nodes:{},memos:{}}),reviewRelations,methodsFor,isProblemTopology,sharedPreparation,mountMethodPreparation,renderMarkdown,presentationQuestions,unansweredQuestions,deckCards,capacityReview,openRebuttals,rebuttalIds,peerColor,PROFILE_COLORS,setWriterTranslation,mountDocumentWriters,setWriterImporter,notionStatus,connectNotion,disconnectNotion,pickNotionPage,importNotionPage,exportToNotion,setNotionContext,mountWeightTriangle,mountQaDocument,mountMeetingNotes,MEETING_FILE_ACCEPT,readMeetingFile,mountNodePreviews,renderNodeDocument,mountContentTranslation,PREPARATION_MODES,mountReordering,location:{search:''},URLSearchParams,localStorage:{getItem:()=>null}}),app={innerHTML:'',addEventListener(){},querySelector:()=>null};
@@ -118,6 +119,24 @@ test('signed-out transition clears rendered project contacts immediately',()=>{
   assert.ok(!app.innerHTML.includes('비공개 연락처'));assert.match(app.innerHTML,/Google 계정으로 로그인/);
   observer({ready:false,configured:true,user:null});assert.match(app.innerHTML,/workspace-skeleton/);
 });
+test('signed-out invite links show login without checking or promising validity',()=>{
+  for(const invite of ['bad','x'.repeat(22)]){
+    let observer,probes=0;
+    const app={innerHTML:'',addEventListener(){}};
+    const stop=mountFor(`?invite=${invite}`,()=>{probes++;return Promise.resolve({status:'missing'});})({
+      classicDiscussion:true,app,icon:()=>'',esc:x=>x,
+      watch:next=>{observer=next;next({ready:true,configured:true,user:null});},
+      call:()=>assert.fail('signed out must not query the workspace')
+    });
+    observer({ready:false,configured:true,user:null});
+    observer({ready:true,configured:true,user:null});
+    assert.equal(probes,0);
+    assert.match(app.innerHTML,/프로젝트 초대를 열려면 로그인해 주세요/);
+    assert.match(app.innerHTML,/Google 계정으로 로그인/);
+    assert.doesNotMatch(app.innerHTML,/유효|확인하고|초대받았어요|aria-busy="true"/);
+    stop();
+  }
+});
 test('a late account response cannot display a previous account after signout',async()=>{
   let observer,complete;
   const app={innerHTML:'',addEventListener(){}};
@@ -160,6 +179,22 @@ async function creationFixture(create=async()=>({project:{id:'created'}}),reduce
     submit:(values,starting=false)=>handlers.submit({preventDefault(){},target:{closest:()=>({dataset:{workspaceForm:'create',requestId},values,querySelector:()=>status,querySelectorAll:()=>[]})}})
   };
 }
+test('signed-in invite links still request the authenticated preview',async()=>{
+  const f=await creationFixture(async()=>({project:{id:'invited',name:'초대된 팀'}}),false,undefined,[],`?invite=${'x'.repeat(22)}`);
+  await new Promise(setImmediate);
+  assert.deepEqual(f.calls.map(x=>x.action),['account','invites.preview']);
+  assert.equal(f.calls[1].input.code,'x'.repeat(22));
+  assert.match(f.app.innerHTML,/초대된 팀/);
+  assert.match(f.app.innerHTML,/프로젝트 참여하기/);
+});
+test('signed-in invalid invite links keep the join error instead of retrying',async()=>{
+  const f=await creationFixture(async()=>{throw {code:'functions/not-found'};},false,undefined,[],`?invite=${'x'.repeat(22)}`);
+  await new Promise(setImmediate);
+  assert.deepEqual(f.calls.map(x=>x.action),['account','invites.preview']);
+  assert.match(f.app.innerHTML,/초대를 열 수 없어요/);
+  assert.match(f.app.innerHTML,/다른 코드 입력/);
+  assert.doesNotMatch(f.app.innerHTML,/프로젝트 참여하기/);
+});
 test('a title creates the project and goes straight to the invitation (no schedule step)',async()=>{
   const f=await creationFixture();await f.click('create');await f.submit({name:'  '});assert.match(f.status.textContent,/이름을 입력/);
   await f.submit({name:'우리 팀'});await new Promise(r=>setImmediate(r));

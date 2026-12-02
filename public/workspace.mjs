@@ -43,7 +43,7 @@ import {firstSessionDraft,mountFirstSession} from './first-session.mjs';
 import qrcode from './qrcode.mjs';
 import {withSlots,owners,isValidityJudgment,isReviewable,judgmentStatus,JUDGMENT_STATUS} from '../functions/project-schema.mjs';
 import {openingGraph,sharedGraph,mountOpeningGraph,mapControls,nodeCard,nodeIcon,futureDiscussionGraph} from './workspace-graph.mjs';
-import {watchAccount,callWorkspace,checkInvite,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
+import {watchAccount,callWorkspace,setAccountProfile,uploadProjectFile,downloadProjectFile,projectFileUrl} from './account.mjs';
 import {cachedProjectFileUrl,collectProjectImagePaths,preloadProjectFiles,preloadStaticImages} from './image-cache.mjs';
 const STATIC_IMAGES=['./tmgo-logo.png','./tmgo-logo-wide.png','./help-review.webp','./help-meeting.webp','./help-decisions.webp','./help-ai.webp','./help-documents.webp','./setup-run-claude.png','./setup-run-codex.png','./setup-run-antigravity.png','./setup-consent-claude.png','./setup-consent-codex.png','./setup-consent-antigravity.png','./setup-runner-on.png','./setup-timeline.png','./codex-mark.png','./antigravity-mark.svg','./inspector-mark.svg','./promptfoo-mark.svg','./spec-kit-mark.webp','./ponytail-mark.png'];
 import {mountDocumentWriters,setWriterTranslation,setWriterImporter} from './document-writer.mjs';
@@ -125,7 +125,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   const scopeRank=id=>{const i=SCOPE_ORDER.indexOf(id);return i<0?SCOPE_ORDER.length:i;};
   // Keep existing links to team and sources working inside their new homes.
   let projectTab=params.get('tab')==='goals'?'board':['reports','materials'].includes(params.get('tab'))||params.get('panel')==='materials'?'materials':params.get('tab')==='team'?'settings':projectTabs.some(([id])=>id===params.get('tab'))?params.get('tab'):'ideas',answerDraft=null;
-  let inviteLanding=false,inviteState=null,state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
+  let inviteLanding=false,state=null,profile=null,accountLoaded=false,projects=[],project=null,members=[],opening=null,epoch=0,busy=false,editing=false,inviteResult=null,creation=null;
   let localFolder={state:'idle'},folderConnection=null,lobbyImportStatus='';
   let aiPanel=null,aiClient='claude',aiMine=null,teamSetupTab='rules',catalogPurpose='all',outlineMode='nodes',aiIntro=false,meetingAi=null;
   const aiClients={claude:'Claude Code',codex:'Codex',antigravity:'Antigravity',other:'다른 AI 도구'};
@@ -389,16 +389,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
       if(globalThis.document){document.documentElement.lang=language();document.title=t('팀고');}
       return;
     }
-    // 초대 링크로 들어왔는데 로그인 전 (2026-12-03): the code can only be checked after login (invites.preview needs it),
-    // so say what will happen instead of showing the landing page. After login the invite or the invalid screen follows.
     if(invitation&&!inviteLanding){
-      // Checked once without login (inviteCheck): only whether the link still works.
-      if(inviteState===null&&state.configured&&typeof checkInvite==='function'){inviteState='checking';checkInvite(invitation).then(r=>r?.status||'unknown',e=>e?.code==='functions/invalid-argument'?'missing':'unknown').then(next=>{inviteState=next;if(!state?.user&&currentRender===renderWelcome)renderWelcome();});}
-      const closed=['expired','full','missing'].includes(inviteState);
-      const why={expired:'초대 기간이 지났어요.',full:'이 초대로 참여할 수 있는 인원이 다 찼어요.',missing:'초대 코드가 틀렸거나, 더 이상 쓸 수 없는 초대예요.'}[inviteState];
-      const body=closed?`<span class="welcome-invite-icon is-closed" aria-hidden="true">${icon('close')}</span><h1>${t('초대를 열 수 없어요')}</h1><p>${t(why)}</p><p class="welcome-invite-note">${t('초대한 팀원에게 새 초대 링크를 요청해 주세요.')}</p><button type="button" class="welcome-invite-primary" data-workspace-action="invite-landing">${t('팀고가 어떤 서비스인지 보기')}</button>`
-        :`<span class="welcome-invite-icon" aria-hidden="true">${icon('subject')}</span><h1>${t('프로젝트에 초대받았어요')}</h1><p>${t(inviteState==='active'?'아직 쓸 수 있는 초대예요. 로그인하면 바로 팀 프로젝트에 참여해요.':'로그인하면 초대가 아직 유효한지 확인하고, 바로 팀 프로젝트에 참여해요.')}</p>${start}${state.configured===false?`<p class="welcome-note">${t('Firebase 웹 설정 후 로그인할 수 있습니다.')}</p>`:''}<button type="button" class="text" data-workspace-action="invite-landing">${t('팀고가 어떤 서비스인지 보기')}</button>`;
-      app.innerHTML=`<div class="welcome-page welcome-invite"><header class="welcome-brand"><img class="brand-wordmark" src="./tmgo-logo-wide.png" alt="${esc(t('팀고'))}" height="30"></header><main class="welcome-invite-card" aria-busy="${inviteState==='checking'}">${body}</main><footer class="welcome-legal">${legalLinks()}</footer><div class="welcome-account"></div></div>`;
+      app.innerHTML=`<div class="welcome-page welcome-invite"><header class="welcome-brand"><img class="brand-wordmark" src="./tmgo-logo-wide.png" alt="${esc(t('팀고'))}" height="30"></header><main class="welcome-invite-card"><span class="welcome-invite-icon" aria-hidden="true">${icon('subject')}</span><h1>${t('프로젝트 초대')}</h1><p>${t('프로젝트 초대를 열려면 로그인해 주세요.')}</p>${start}${state.configured===false?`<p class="welcome-note">${t('Firebase 웹 설정 후 로그인할 수 있습니다.')}</p>`:''}<button type="button" class="text" data-workspace-action="invite-landing">${t('팀고가 어떤 서비스인지 보기')}</button></main><footer class="welcome-legal">${legalLinks()}</footer><div class="welcome-account"></div></div>`;
       if(accountRoot)app.querySelector('.welcome-account').append(accountRoot);
       if(globalThis.document){document.documentElement.lang=language();document.title=t('팀고');}
       return;

@@ -53,13 +53,6 @@ export async function downloadProjectFile(path,name) {
   const {sdk,bucket}=await storage(),blob=await sdk.getBlob(sdk.ref(bucket,path)),url=URL.createObjectURL(blob),link=Object.assign(document.createElement('a'),{href:url,download:name||'file'});
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-// 로그인 전 초대 확인: only the invite's state ('active', 'expired', 'full', 'missing'); works without an account.
-export async function checkInvite(code){
-  if(!client)throw new Error('Firebase 설정 후 확인할 수 있습니다.');
-  const sdk=await import('./firebase-functions.js'),functions=sdk.getFunctions(client.app,'asia-northeast3');
-  if(client.runtime.emulators)sdk.connectFunctionsEmulator(functions,'127.0.0.1',5001);
-  return (await sdk.httpsCallable(functions,'inviteCheck',{timeout:10000})({code})).data;
-}
 export async function callWorkspace(action,input={}) {
   const uid=accountState.user?.uid;
   if(!uid||!client)throw new Error('Google 로그인이 필요합니다.');
