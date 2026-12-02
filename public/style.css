@@ -4674,3 +4674,6 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-invite-note{font-size:13.5px!important;color:#737373!important;margin-top:8px!important}
 .welcome-invite-card>.text{color:#525252;text-decoration:underline;text-underline-offset:3px}
 .welcome-invite-icon{width:56px;height:56px;border-radius:16px;background:#f1f1f2;color:#171717;display:grid;place-items:center}.welcome-invite-icon .icon{width:28px;height:28px}
+.welcome-invite-icon.is-closed{background:#fdecec;color:#b42318}
+.welcome-invite-primary{margin-top:8px;height:44px;padding:0 20px;border-radius:10px;border:0;background:#171717;color:#fff;font-size:15px;font-weight:500}
+.welcome-invite-primary:hover{background:#2a2a2a}

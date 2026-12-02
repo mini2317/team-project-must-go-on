@@ -3707,6 +3707,10 @@
   "필요한 문서를 어떻게 찾나요": "How do you find the documents you need?",
   "프로젝트에 초대받았어요": "You've been invited to a project",
   "로그인하면 초대가 아직 유효한지 확인하고, 바로 팀 프로젝트에 참여해요.": "Sign in to check the invite is still valid and join the team project right away.",
-  "초대 링크가 오래됐거나 인원이 다 찼다면, 로그인한 뒤 알려 드려요. 그때는 초대한 팀원에게 새 링크를 요청해 주세요.": "If the link has expired or the team is full, we'll tell you after you sign in. Then ask the teammate who invited you for a new link.",
-  "팀고가 어떤 서비스인지 보기": "See what TMGO is"
+  "팀고가 어떤 서비스인지 보기": "See what TMGO is",
+  "초대 기간이 지났어요.": "This invite has expired.",
+  "이 초대로 참여할 수 있는 인원이 다 찼어요.": "This invite has reached its member limit.",
+  "초대 코드가 틀렸거나, 더 이상 쓸 수 없는 초대예요.": "The invite code is wrong, or the invite can no longer be used.",
+  "초대한 팀원에게 새 초대 링크를 요청해 주세요.": "Ask the teammate who invited you for a new invite link.",
+  "아직 쓸 수 있는 초대예요. 로그인하면 바로 팀 프로젝트에 참여해요.": "This invite still works. Sign in to join the team project right away."
 }
