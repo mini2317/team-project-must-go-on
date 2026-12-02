@@ -2,10 +2,10 @@
 // when its task differs, the team answers. Steps are CSS classes s1..s10 on the stage. The scene runs in four segments
 // shown as progress bars under it; clicking a segment replays the scene from there. After the last one it starts over.
 export const WELCOME_SEGMENTS=[
- {label:'회의록 올리기',steps:[[300,1]],hold:1000},
- {label:'결정 확인',steps:[[0,2],[450,3],[450,4],[450,5],[900,6]],hold:1300},
- {label:'AI가 읽기',steps:[[0,7]],hold:2200},
- {label:'다르면 확인',steps:[[0,8],[2200,9],[1400,10]],hold:2600}
+ {label:'회의록 올리기',steps:[[400,1]],hold:1800},
+ {label:'결정 확인',steps:[[0,2],[800,3],[800,4],[800,5],[1500,6]],hold:2200},
+ {label:'AI가 읽기',steps:[[0,7]],hold:3600},
+ {label:'다르면 확인',steps:[[0,8],[3400,9],[2200,10]],hold:4000}
 ];
 const first=i=>WELCOME_SEGMENTS[i].steps[0][1];
 const length=seg=>seg.steps.reduce((sum,[wait])=>sum+wait,0)+seg.hold;
@@ -40,7 +40,7 @@ export function playWelcomeScene(stage,{bar=null,still=globalThis.matchMedia?.('
 }
 // Other drawings on the page (2026-12-03): a root whose data-seg moves 0..count-1 on a timer, with the same progress bar
 // under it ([data-seg-button]); clicking a segment jumps there. Reduced motion: no timer, the segments still click.
-export function cycleSegments(root,{bar=null,count,ms=4200,still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches}={}){
+export function cycleSegments(root,{bar=null,count,ms=7000,still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches}={}){
  if(!root)return ()=>{};
  const buttons=[...(bar?.querySelectorAll('[data-seg-button]')||[])];let timer=null;
  const go=i=>{
