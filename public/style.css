@@ -4416,7 +4416,8 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-top .welcome-account{margin-left:auto}
 .welcome-top-login{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--wl-line2);background:#fff;font-size:14px;font-weight:500;color:var(--wl-text)}
 .welcome-top-login:hover{background:var(--wl-raised)}
-.welcome-hero{position:sticky;top:0;display:grid;grid-template-columns:1fr 1fr;height:100vh;min-height:680px;padding-top:64px;box-sizing:border-box;transform:scale(calc(1 - var(--cover,0) * .05));opacity:calc(1 - var(--cover,0) * .5);transform-origin:50% 30%}
+.welcome-hero{position:sticky;top:0;display:grid;grid-template-columns:1fr 1fr;height:100vh;min-height:680px;padding-top:64px;box-sizing:border-box;transform-origin:50% 30%}
+.welcome-hero[style*="--cover"]{transform:scale(calc(1 - var(--cover) * .05));opacity:calc(1 - var(--cover) * .5)}
 .welcome-stage-side{background:var(--wl-raised);display:grid;place-items:center;padding:40px 32px;overflow:hidden}
 .welcome-copy{display:flex;flex-direction:column;justify-content:center;padding:48px clamp(32px,6vw,96px)}
 .welcome-copy h1{margin:0;font-size:clamp(40px,4.4vw,60px);line-height:1.12;font-weight:600;letter-spacing:-.02em}
@@ -4432,7 +4433,7 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-up[hidden]{display:none}
 .welcome-up:hover{background:#2e2e2e}.welcome-up:active{transform:scale(.96)}
 .welcome-up svg{display:block}
-@media(prefers-reduced-motion:reduce){.welcome-scroll-cue svg{animation:none}.welcome-hero,.welcome-finale .welcome-closing{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.welcome-scroll-cue svg{animation:none}.welcome-hero,.welcome-hero[style*="--cover"],.welcome-finale .welcome-closing{transform:none;opacity:1}}
 .welcome-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--wl-line2);background:#fff;font-size:13px;font-weight:600;color:var(--wl-text2);font-variant-numeric:tabular-nums;flex:none}
 .welcome-copy h1{margin:0;font-size:clamp(40px,4.4vw,60px);line-height:1.12;font-weight:600;letter-spacing:-.02em}
 .welcome-lede{margin:24px 0 0;max-width:28em;font-size:18px;line-height:1.65;color:var(--wl-text2)}
@@ -4520,7 +4521,8 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-landing .welcome-legal{position:static;display:flex;justify-content:flex-end;padding:0 88px 40px 32px;max-width:1200px;margin:0 auto;width:100%;box-sizing:border-box}
 @media(max-width:960px){
  .welcome-hero{position:relative;grid-template-columns:1fr;height:auto;min-height:0;transform:none;opacity:1}
- .welcome-copy{order:-1;padding:56px 32px 48px}
+ .welcome-hero[style*="--cover"]{transform:none;opacity:1}
+ .welcome-copy{padding:40px 32px 48px}
  .welcome-stage-side{padding:48px 20px 72px}
  .welcome-sheet{border-radius:0;box-shadow:none}
  .welcome-finale{position:relative;min-height:0;padding-bottom:64px}
@@ -4531,7 +4533,7 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 @media(max-width:560px){
  .welcome-top{padding:0 16px;gap:16px}.welcome-top nav{display:none}
  .welcome-sections{padding:0 16px}
- .welcome-copy{padding:40px 16px}
+ .welcome-copy{order:-1;padding:40px 16px}
  .welcome-copy h1{font-size:36px}.welcome-lede{font-size:16px}
  .welcome-actions{flex-direction:column;align-items:flex-start;gap:16px}
  .welcome-tools{margin-top:40px}
