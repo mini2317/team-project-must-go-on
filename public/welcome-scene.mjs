@@ -38,11 +38,21 @@ export function playWelcomeScene(stage,{bar=null,still=globalThis.matchMedia?.('
  play(0);
  return ()=>{stop();bar?.removeEventListener('click',onClick);};
 }
-// 작동 방식: three steps with the real connection screens; picking a step shows its screen.
-export function mountWelcomeHow(root){
- root?.addEventListener('click',e=>{
-  const b=e.target.closest?.('[data-how-step]');if(!b)return;
-  root.querySelectorAll('[data-how-step]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
-  root.querySelectorAll('[data-how-shot]').forEach(x=>{x.hidden=x.dataset.howShot!==b.dataset.howStep;});
- });
+// Other drawings on the page (2026-12-03): a root whose data-seg moves 0..count-1 on a timer, with the same progress bar
+// under it ([data-seg-button]); clicking a segment jumps there. Reduced motion: no timer, the segments still click.
+export function cycleSegments(root,{bar=null,count,ms=4200,still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches}={}){
+ if(!root)return ()=>{};
+ const buttons=[...(bar?.querySelectorAll('[data-seg-button]')||[])];let timer=null;
+ const go=i=>{
+  clearTimeout(timer);if(!root.isConnected)return;
+  root.dataset.seg=String(i);
+  buttons.forEach((button,j)=>{
+   button.classList.toggle('is-done',j<i);button.classList.toggle('is-current',j===i);button.setAttribute('aria-current',j===i?'step':'false');
+   const fill=button.querySelector('i b');if(!fill)return;
+   fill.style.animation='none';void fill.offsetWidth;fill.style.animation=j===i&&!still?`ws-fill ${ms}ms linear forwards`:'';
+  });
+  if(!still)timer=setTimeout(()=>go((i+1)%count),ms);
+ };
+ bar?.addEventListener('click',e=>{const b=e.target.closest?.('[data-seg-button]');if(b)go(Number(b.dataset.segButton));});
+ go(0);return ()=>clearTimeout(timer);
 }
