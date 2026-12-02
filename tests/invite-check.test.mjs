@@ -27,3 +27,11 @@ test('signed-out invite checks are limited per caller address',async()=>{
  await assert.rejects(call(db,'C'.repeat(22),'9.9.9.9'),/요청이 많습니다/);
  assert.equal((await call(db,'C'.repeat(22),'8.8.8.8')).status,'missing','another address is not blocked');
 });
+
+test('changing an untrusted forwarded prefix cannot reset the invite limit',async()=>{
+ const db=fakeDb({});
+ const forwarded=(prefix,peer='203.0.113.8')=>checkInvite({data:{code},rawRequest:{ip:prefix,get:name=>name==='x-forwarded-for'?`${prefix}, ${peer}`:undefined}},db);
+ for(let i=1;i<=20;i++)assert.equal((await forwarded(`198.51.100.${i}`)).status,'missing');
+ await assert.rejects(forwarded('198.51.100.21'),/요청이 많습니다/);
+ assert.equal((await forwarded('198.51.100.21','203.0.113.9')).status,'missing');
+});
