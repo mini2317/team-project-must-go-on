@@ -27,6 +27,7 @@ import {recommendMemo} from './memo-suggestions.mjs';
 import {onCall,onRequest,HttpsError} from 'firebase-functions/v2/https';
 import {handleNotion,handleNotionCallback} from './notion.mjs';
 import {handleWorkspace} from './workspace.mjs';
+import {checkInvite} from './invite-check.mjs';
 import {readTemplate,readMeetingImport} from './templates.mjs';
 import {handleNodify,nodifyDeps} from './nodify-handler.mjs';
 
@@ -37,6 +38,8 @@ const live=liveMirror(()=>emulatedDatabase?getDatabaseWithUrl(`http://${emulated
 const jevKey=defineSecret('TYPESAFE_API_KEY');
 // Display generation uses runtime credentials and never becomes a team decision.
 const workspaceHandler=request=>handleWorkspace(request,getFirestore(),{live,bucket:()=>getStorage().bucket(),judgeDiscussion:task=>judgeDiscussion(task,jevKey.value()),suggestDiscussionResults:async task=>suggestDiscussionResults(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),summarizeAnswers:async items=>summarizeAnswers(items,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),extractElements:async task=>extractElements(task,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),structure:async(text,role)=>structureText(text,role,process.env.STRUCTURE_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token),translate:async(texts,language)=>translateTexts(texts,language,process.env.TRANSLATION_PROJECT_ID||process.env.GCLOUD_PROJECT,(await applicationDefault().getAccessToken()).access_token)});
+// Signed out: whether an invite link still works (invite-check.mjs). No login, no project details.
+export const inviteCheck=onCall({region:'asia-northeast3',maxInstances:2,minInstances:0,memory:'256MiB',timeoutSeconds:10},request=>checkInvite(request,getFirestore()));
 export const workspace=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},workspaceHandler);
 // Preview only (2026-11-10): the preview build calls these, so the v6 node types run without changing production.
 export const workspacePreview=onCall({region:'asia-northeast3',maxInstances:3,minInstances:0,memory:'256MiB',timeoutSeconds:30,secrets:[jevKey]},workspaceHandler);
