@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {Readable} from 'node:stream';
-import {readProjectFolder,setProjectFolder,projectFolderFor,folderManager,serveMcp,statePath,syncContext,runDocumentQueue,submitChat,flushReadyChats,applySetup,repositorySkills,failureReason} from '../public/tmgo-document-runner.mjs';
+import {readProjectFolder,setProjectFolder,projectFolderFor,folderManager,serveMcp,statePath,syncContext,runDocumentQueue,failureReason} from '../public/tmgo-document-runner.mjs';
 import {createServer,request as httpRequest} from 'node:http';
 const A='a'.repeat(32),B='b'.repeat(32),origin='https://x.test';
 async function fixture(t){const dir=await mkdtemp(join(tmpdir(),'tmgo-folder-')),repo=join(dir,'repo');await mkdir(repo);execFileSync('git',['init','-q'],{cwd:repo});t.after(()=>rm(dir,{recursive:true,force:true}));return {dir,repo};}
@@ -83,23 +83,10 @@ test('an unbound request is failed clearly without reading context or executing 
 });
 
 
-test('disconnect blocks both direct and pending uploads from old conversation folders',async t=>{
- const {dir,repo}=await fixture(t),work=join(repo,'.tmgo','work','report');const a=await setProjectFolder({dir,origin,project:A,path:repo});
- await mkdir(work,{recursive:true});const job={request:'c'.repeat(24),run:'d'.repeat(24),project:A,provider:'codex',format:'md',kind:'report'};
- await writeFile(join(work,'.tmgo-job.json'),JSON.stringify(job));await writeFile(join(work,'result.md'),'# Report');await writeFile(join(work,'.tmgo-submit'),'{}');
- await writeFile(join(dir,'work-dirs.json'),JSON.stringify({[job.request+'-'+job.run]:{dir:work,provider:'codex',chatting:true,format:'md'}}));
- await setProjectFolder({dir,origin,project:A,path:null,revision:a.revision});
- await assert.rejects(submitChat({provider:'codex',origin,dir:work,stateDir:dir,auth:{access_token:'test'}}),/폴더 연결/);
- let calls=0;assert.equal(await flushReadyChats({provider:'codex',origin,stateDir:dir,settleMs:0,call:async()=>calls++}),1);assert.equal(calls,0);
-});
 
 
-test('team settings and skills cannot follow repository symlinks into personal files',async t=>{
- const {dir,repo}=await fixture(t),privateFile=join(dir,'private.txt');await writeFile(privateFile,'private');await symlink(privateFile,join(repo,'AGENTS.md'));
- await assert.rejects(applySetup(repo,{version:'test',setup:{}}),/심볼릭/);assert.equal(await readFile(privateFile,'utf8'),'private');
- const outside=join(dir,'outside');await mkdir(outside);await symlink(outside,join(repo,'.agents'));
- await assert.rejects(repositorySkills(repo,[],{targets:['agents'],core:'# instructions'}),/심볼릭/);assert.equal(await readFile(privateFile,'utf8'),'private');
-});
+
+
 
 
 test('a context response arriving after disconnect cannot restore the deleted cache',async t=>{
@@ -153,5 +140,5 @@ test('browser loopback disconnect requires origin and CSRF, rejects paths, and d
 
 
 test('job failure messages redact the confirmed repository path before reaching the server',()=>{
- const repo='/Users/example/private/team';const reason=failureReason(Error(`EACCES: open '${repo}/.tmgo/result.md'`),'codex',{repo});assert.ok(!reason.includes(repo));assert.match(reason,/프로젝트 폴더/);
+ const repo='/Users/example/private/team';const reason=failureReason(Error(`EACCES: open '${repo}/.tmgo/result.md'`),'codex',{repo});assert.ok(!reason.includes(repo));assert.match(reason,/AI 도구/);
 });

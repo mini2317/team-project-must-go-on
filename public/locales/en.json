@@ -3706,5 +3706,8 @@
   "AI는 무엇을 보고 일하나요": "What does the AI work from?",
   "필요한 문서를 어떻게 찾나요": "How do you find the documents you need?",
   "팀고가 어떤 서비스인지 보기": "See what TMGO is",
-  "프로젝트 초대를 열려면 로그인해 주세요.": "Sign in to open the project invitation."
+  "프로젝트 초대를 열려면 로그인해 주세요.": "Sign in to open the project invitation.",
+  "팀 지침과 선택한 도구는 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해. ‘적용하기’ 요청은 AI 도구가 받아 처리하며, AI 권한과 개인 설정은 사용자가 관리해. 연결 프로그램은 이 설정을 직접 바꾸지 않아.": "Apply team instructions and selected tools only in the explicitly connected project folder. The AI tool handles Apply requests. The user manages AI permissions and personal settings; the connector does not change them.",
+  "이 컴퓨터에서 내 AI 연결을 켜 줘. 연결 프로그램은 팀플의 요청을 확인한 프로젝트 폴더의 AI 도구로 전달해. 파일 읽기와 제작, 결과 제출은 AI 도구가 사용자 설정대로 처리해. 새 버전은 스스로 받고 로그인하면 자동으로 켜져. 아래 명령은 팀 저장소에서 실행하고, 다른 설치 폴더를 골랐으면 그 위치로 바꿔 줘. Windows는 두 번째 명령이며 Node.js 24 이상이 필요해.": "Start my AI connection. The connector passes requests to the AI tool in the confirmed project folder. The AI tool reads files, creates documents and submits results using user settings. The connector updates itself and starts at login. Run the command from the team repository, using my chosen install location if different. The second command is for Windows. Node.js 24 or later is required.",
+  "브라우저에 팀플 승인 화면이 열리면 내가 연결하기를 누를게. {dir}/runner-{p}.log에서 ‘내 AI 연결이 켜졌어요’를 확인하고, 브라우저가 열리지 않으면 기록의 승인 주소를 보여 줘. 연결 성공과 팀 지침 적용은 구분하고, 지침 적용 여부는 도구 응답으로 확인해. 예전 버전은 새 연결 프로그램이 교체해.": "I will approve the browser connection. Check {dir}/runner-{p}.log for the connection startup message. If the browser does not open, show the approval URL from the log. Distinguish connection success from team instruction setup, and verify setup using tool responses. The new connector replaces the older version."
 }

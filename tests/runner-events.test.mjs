@@ -123,33 +123,18 @@ test('a request signaled during another request is drained before the runner wai
    if(!id)stop.abort();reply(JSON.stringify(id?[{id,project,kind:'report',title:'보고서',brief:{format:'md'},outline:'# 개요'}]:[]));
   }else if(name==='claim_deck_request'){claimed.add(a.request);reply(JSON.stringify({run:runs[ids.indexOf(a.request)]}));}
     else if(name==='get_context'&&available===1){available=2;events.onSignal({at:Date.now()});setTimeout(()=>reply('팀 맥락'),25);}
-  else{if(name==='progress_deck_request'&&a.stage==='chatting')received.push(a.request);reply(name==='get_context'?'팀 맥락':'{}');}
+  else{if(name==='progress_deck_request'&&a.stage==='chatting'){received.push(a.request);if(available===1){available=2;events.onSignal({at:Date.now()});}}reply(name==='get_context'?'팀 맥락':'{}');}
  });});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  try{
   await confirmedFolder(dir,`http://127.0.0.1:${server.address().port}`,project);
   await runDocumentQueue({provider:'codex',origin:`http://127.0.0.1:${server.address().port}`,auth:{access_token:'test',expires_in:3600},cwd:dir,stateDir:dir,signal:stop.signal,listen:async opts=>{events=opts;}});
   assert.deepEqual(received,ids);assert.equal(lists,3,'two requests followed by one empty response, with no timer');
-  for(let i=0;i<2;i++){const reg=JSON.parse(await readFile(join(dir,'work-dirs.json'),'utf8'));assert.equal(JSON.parse(await readFile(join(reg[`${ids[i]}-${runs[i]}`].dir,'request.json'),'utf8')).context,'팀 맥락');}
+  for(let i=0;i<2;i++){const reg=JSON.parse(await readFile(join(dir,'work-dirs.json'),'utf8'));assert.equal((await readFile(join(reg[`${ids[i]}-${runs[i]}`].dir,'chat.md'),'utf8')).includes(ids[i]),true);}
  }finally{stop.abort();server.closeAllConnections();server.close();try{const reg=JSON.parse(await readFile(join(dir,'work-dirs.json'),'utf8'));for(const e of Object.values(reg))await rm(e.dir,{recursive:true,force:true});}catch{}await rm(dir,{recursive:true,force:true});}
 });
 
 
-test('report completion is detected by local file events without reading the server on a timer',async()=>{
- const {watchReadyChats}=await import('../public/tmgo-document-runner.mjs');
- const {mkdir}=await import('node:fs/promises');
- const dir=await mkdtemp(join(tmpdir(),'tmgo-chat-watch-')),job=join(dir,'job'),stop=new AbortController();
- await mkdir(job);await writeFile(join(dir,'work-dirs.json'),JSON.stringify({job:{provider:'codex',chatting:true,dir:job}}));
- let notifications=0;
- const watched=await watchReadyChats({provider:'codex',stateDir:dir,signal:stop.signal,settleMs:20,onReady:()=>notifications++});
- const wait=ms=>new Promise(r=>setTimeout(r,ms));
- try{
-  await wait(60);const initial=notifications;await wait(50);assert.equal(notifications,initial,'an idle folder causes no work');
-  await writeFile(join(job,'draft.md'),'not ready');await wait(50);assert.equal(notifications,initial,'draft writes do not submit');
-  await writeFile(join(job,'result.md'),'ready');await wait(80);assert.ok(notifications>initial);const afterResult=notifications;
-  await writeFile(join(job,'.tmgo-submit'),'ready');await wait(50);assert.ok(notifications>afterResult);const beforeStop=notifications;
-  stop.abort();await writeFile(join(job,'result.md'),'after close');await wait(50);assert.equal(notifications,beforeStop);
- }finally{watched.close();await rm(dir,{recursive:true,force:true});}
-});
+
 
 test('a manual update signal retries a failed release without starting an update timer',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'tmgo-update-retry-')),file=join(dir,'runner.mjs'),stop=new AbortController();

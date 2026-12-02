@@ -99,7 +99,8 @@ export const RUN_STAGES=['reading','writing','chatting','uploading'];
 // say so (public/tmgo-document-runner.mjs submitChat). A conversation takes as long as it takes, so the run holds for a week
 // instead of lapsing back to the queue, and the requester sees the command to open it (jobView chat).
 export const CHAT_HOLD=7*24*3600000;
-// A run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
+// Legacy runners report periodic activity. Relay-only runners report stage changes and hold a bounded lease.
+// A legacy run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
 //없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
 // 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
 // session id; the person's last session per hand-off spot (kind:target) is kept, newest 20, for the 이어서 대화하기 command.
@@ -124,7 +125,7 @@ export async function documentRun(db,token,{request,run,failure,stage,detail,act
     if((action==='fail'||action==='progress')&&(!job.run||job.run.id!==run))return null;
     if(action==='progress'&&!RUN_STAGES.includes(stage))error('invalid-argument','진행 단계를 확인해 주세요.');
     const safeDir=action==='progress'?validWorkDir(workDir):'';
-    const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+15*60000,startedAt:now,stage:'reading',stageAt:now}:null;
+    const claimed=action==='claim'?{id:randomBytes(12).toString('hex'),until:now+30*60000,startedAt:now,stage:'reading',stageAt:now}:null;
     const next=action==='claim'?{...job,run:claimed,seenAt:now}:action==='progress'?{...job,run:{...job.run,stage,stageAt:stage===job.run.stage?job.run.stageAt||now:now,beatAt:now,until:stage==='chatting'?Math.max(job.run.until,now+CHAT_HOLD):Math.max(job.run.until,now+5*60000),...(stage==='chatting'?{provider:token.runner}:{}),...(safeDir?{workDir:safeDir}:{}),...(typeof detail==='string'&&detail.trim()?{detail:detail.trim().slice(0,200)}:{}),...(typeof activity==='string'&&activity.trim()?{activity:activity.trim().slice(0,120)}:{})}}:{...job,run:null,failure:failure==='no-file'?'no-file':'run-failed',failureReason:typeof reason==='string'&&reason.trim()?reason.trim().slice(0,200):null};
     const resumable=action==='progress'&&typeof session==='string'&&/^[\w-]{6,100}$/.test(session)&&['claude','codex','antigravity'].includes(token.runner)&&p.aiSessions?.[token.uid]?.[sessionKey(job)]?.id!==session;
     tx.update(ref,{[`deckRequests.${request}`]:next,...(resumable?{[`aiSessions.${token.uid}`]:keepSession(p.aiSessions?.[token.uid],next,token.runner,session,now)}:{}),workRevision:(p.workRevision||0)+1,updatedAt:now});
