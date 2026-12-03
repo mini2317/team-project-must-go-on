@@ -15,6 +15,8 @@ const one=t=>String(t||'').replace(/\s+/g,' ').trim();
 
 export function wikiInput(input,project){
   if(!WIKI_SLUG.test(input?.page||''))error('invalid-argument','page는 영문 소문자, 숫자, -로 2~60자예요(예: timetable-ocr-parser).');
+  // wiki/index.md is the page list in the local copy; a page by that name would take its place.
+  if(input.page==='index')error('invalid-argument','index는 작업 위키 목록 파일 이름이라 page로 쓸 수 없어요. 주제를 나타내는 다른 이름을 써 주세요.');
   if(!str(input.title,LIMITS.title))error('invalid-argument',`title을 ${LIMITS.title}자 이내로 적어 주세요.`);
   if(!str(input.body,LIMITS.body,20))error('invalid-argument',`body에 지금 상태, 확인한 것, 확인하지 못한 것, 남은 한계를 ${LIMITS.body.toLocaleString()}자 이내로 적어 주세요.`);
   if(!str(input.change,LIMITS.change))error('invalid-argument',`change에 이번에 바뀐 것을 한 줄(${LIMITS.change}자 이내)로 적어 주세요.`);

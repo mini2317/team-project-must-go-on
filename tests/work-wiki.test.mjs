@@ -40,7 +40,7 @@ test('a page is written from the revision it was read at; a stale writer is stop
 
 test('a page needs a topic id, a title, a real body and one changed line; only decisions on the map; members only',async()=>{
   const db=fakeDb({[`tmgo_projects/${PID}`]:project()});
-  for(const [input,error] of [[{...page,page:'Timetable OCR'},/page는 영문 소문자/],[{...page,page:'a'},/page는/],[{...page,title:''},/title/],[{...page,body:'짧다'},/body에/],
+  for(const [input,error] of [[{...page,page:'Timetable OCR'},/page는 영문 소문자/],[{...page,page:'index'},/index는 작업 위키 목록/],[{...page,page:'a'},/page는/],[{...page,title:''},/title/],[{...page,body:'짧다'},/body에/],
     [{...page,change:undefined},/change/],[{...page,change:'x'.repeat(301)},/change/],[{...page,base_revision:-1},/base_revision/],[{...page,base_revision:1.5},/base_revision/],
     [{...page,decisions:['added:zz']},/지금 맵에 없는 결정 id예요: added:zz/],[{...page,decisions:'added:f'},/decisions/],[{...page,request_id:'nothex'},/request_id/]])
     await assert.rejects(updateWorkPage(db,PID,'member',input),error,JSON.stringify(input).slice(0,60));
