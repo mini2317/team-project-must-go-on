@@ -870,6 +870,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     value.textContent=localFolder.state==='connected'?localFolder.folder:t(text[localFolder.state]||text.idle);
     if(localFolder.state==='connected'){value.classList.add('is-connected');value.title=localFolder.folder;}
     target.append(value);
+    // 저장소 세팅 (tmgo-document-runner.mjs repoSetupMissing): what this folder still lacks, and one button that adds it.
+    if(localFolder.state==='connected'&&localFolder.setup){
+      const names={plugin:t('{tool} 플러그인',{tool:aiClients[localFolder.provider]||'AI'}),agents:t('AGENTS.md 안내'),gitignore:t('.gitignore 보호 줄')};
+      const row=document.createElement('div');row.className='ai-folder-setup'+(localFolder.setup.length?'':' is-done');
+      const text=document.createElement('span');text.textContent=localFolder.setup.length?t('이 폴더에 아직 없는 팀고 세팅: {items}',{items:localFolder.setup.map(x=>names[x]).join(', ')}):t('이 폴더는 팀고 세팅이 되어 있어요.');row.append(text);
+      if(localFolder.setup.length){const setup=document.createElement('button');setup.type='button';setup.dataset.workspaceAction='project-folder-setup';setup.textContent=t('세팅하기');row.append(setup);}
+      target.append(row);
+    }
     const note=document.createElement('small');note.textContent=t('폴더 경로는 이 컴퓨터에만 저장되고 맥락(.tmgo/context)이 동기화돼요. 해제해도 사본을 남기면 다시 연결할 때 이어 쓸 수 있어요.');target.append(note);
   }
   function renderAiConnection(panelOnly=false,token){
@@ -2492,6 +2500,16 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
         if(version!==epoch||project?.id!==id||state.user?.uid!==uid)return;
         localFolder=value;paintLocalFolder();
       }});
+      return;
+    }
+    if(action==='project-folder-setup'){
+      if(busy||localFolder.state!=='connected'||!folderConnection?.setup)return;
+      busy=true;button.disabled=true;button.textContent=t('세팅하고 있어요');
+      try{
+        const changed=await folderConnection.setup();
+        message(t('세팅했어요: {files}. 커밋은 확인한 뒤 직접 하세요. {tool}를 다시 열면 tmgo 도구가 보여요.',{files:changed.join(', ')||'-',tool:aiClients[localFolder.provider]||'AI'}),true);
+      }catch(error){if(button.isConnected){button.disabled=false;button.textContent=t('세팅하기');}message(errorText(error));}
+      finally{busy=false;}
       return;
     }
     if(action==='project-folder-disconnect'){
