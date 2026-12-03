@@ -1,5 +1,6 @@
 
 <!-- tmgo:start v34 -->
+- 대화를 시작하면 먼저 tmgo 도구(`get_context` 등)가 보이는지 확인한다. 보이지 않으면 설치 상태부터 확인한다. Claude Code는 `claude plugin list`에서 `tmgo@tmgo`가 enabled인지 보고, 없으면 사용자에게 알린 뒤 `claude plugin install tmgo@tmgo --scope project`로 설치한다. Codex는 `codex plugin list --marketplace tmgo-codex`, Antigravity는 `.agents/plugins/tmgo`가 있는지 확인한다. 설치한 도구는 새 대화에서만 보이므로 이 폴더에서 새 대화를 열라고 안내하고, 그 전까지는 `.tmgo/context` 사본만 읽고 서비스에 올리지 않는다.
 - AI 연결 탭의 폴더 연결 관리에서 사용자가 확인한 프로젝트 폴더만 사용한다. 실행한 폴더나 마지막으로 연 프로젝트로 연결을 추측하지 않는다. 연결이 바뀌면 새 AI 대화를 연다.
 ## 팀 결정 (팀고(TMGO))
 
