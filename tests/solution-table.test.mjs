@@ -225,12 +225,13 @@ test('existing unparented conditions can be attached to a solution without rewri
 test('the tree folds a judgment\'s reason and materials like the table, and a fold stays as it was left through a re-render',async()=>{
  const {renderImplementationTree,renderValidityTable,rememberFold}=await import('../public/idea-context.mjs');
  const graph={nodes:[{id:'s',role:'solution',content:'시간표 OCR'},{id:'r',role:'mechanism',content:'가로선을 정각으로 잡는다',reason:'50분 수업도 맞게 나온다',personal:true,uid:'u1'},
-  {id:'e',role:'evidence',content:'실제 스크린샷 검증',from:['r']}],edges:[{from:'s',to:'r'},{from:'e',to:'r'}]};
+  {id:'e',role:'evidence',content:'실제 스크린샷 검증',from:['r'],material:{text:'실제 스크린샷 검증',blocks:[]}}],edges:[{from:'s',to:'r'},{from:'e',to:'r'}]};
  const ui={t:(s,v={})=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]),esc:String,icon:()=>'',nodeButton:(n,l)=>`<b>${l}</b>`,markdown:x=>`<p>${x}</p>`,canReview:()=>false};
  const tree=()=>renderImplementationTree(graph,{},ui),row=tree().slice(tree().indexOf('가로선을'));
- assert.match(row,/<details class="idea-evidence" data-fold="evidence:r" open>[^]*정한 이유[^]*50분 수업도 맞게 나온다/);assert.doesNotMatch(tree(),/impl-context-reason/,'no loose reason paragraph');
+ assert.match(row,/<details class="idea-evidence" data-fold="reason:r" open><summary>[^]*정한 이유<\/span><\/summary><article[^>]*><p>50분 수업도 맞게 나온다/,'the reason folds on its own');
+ assert.match(row,/<details class="idea-evidence" data-fold="evidence:r" open><summary>[^]*자료[^]*<\/summary><div class="idea-evidence-list">/,'and the materials on their own');assert.doesNotMatch(row,/data-fold="evidence:r"[^]*?<\/summary>(?:(?!<\/details>)[^])*정한 이유/,'the reason is not inside the materials fold');assert.doesNotMatch(tree(),/impl-context-reason/,'no loose reason paragraph');
  rememberFold('evidence:r',false);
- assert.match(tree(),/data-fold="evidence:r">/,'closed stays closed in the tree');
+ assert.match(tree(),/data-fold="evidence:r">/,'closed stays closed in the tree');assert.match(tree(),/data-fold="reason:r" open>/,'closing the materials leaves the reason open');
  rememberFold('evidence:r',true);assert.match(tree(),/data-fold="evidence:r" open>/);
  rememberFold('related:r',true);assert.doesNotMatch(renderValidityTable(graph,{},'all',ui),/data-fold="related:r">/,'an opened related list is not closed again');
 });

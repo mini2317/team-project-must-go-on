@@ -4115,7 +4115,7 @@ button.lobby-start:hover,button.lobby-start:hover:not(:disabled){border-color:#9
 .project-home .idea-add-material:hover:not(:disabled){border-color:#c6d0df;background:#f5f7fa;color:#1f2a40}
 .project-home .idea-add-material .icon{width:13px;height:13px}
 .impl-node-meta{margin-top:8px}
-.impl-node-meta.impl-node-fold{margin:2px 0 10px 38px}
+.impl-node-meta.impl-node-fold{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 8px;margin:2px 0 10px 38px}.impl-node-fold>.idea-evidence{margin:0}.impl-node-fold>.idea-evidence[open]{flex-basis:100%}
 /* 혼자 확인한 결정의 이름 표시가 편집 손잡이 자리 앞에 붙어 글이 다른 줄보다 밀려 보이던 공백 (2026-12-03): 이름 뒤에 바로 글이 온다. */
 .idea-table-wrap tr.is-person .idea-judgment-text{gap:6px}
 .idea-table-wrap tr.is-person .document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding-left:6px}
@@ -4230,7 +4230,7 @@ tr.decision-placement-slot td{padding:0;height:0;border-top:3px solid #5367df}
    node outside a branch has no stray stub. 2px in a darker grey. */
 .impl-branches,.impl-works{border-left:0;margin-left:12px;padding-left:24px}
 .impl-root>.impl-branches{margin-top:6px}
-.impl-root>header{align-items:flex-start;padding:12px 14px;background:#f3f8f5;border:1px solid #d4e4db;border-left:3px solid #3b9b6a;border-radius:10px}
+.impl-root>header{align-items:flex-start;padding:12px 14px;background:#f3f8f5;border:1px solid #d4e4db;border-radius:10px}
 
 .impl-root-label{display:flex;align-items:center;gap:8px;margin-bottom:3px;font-size:12px;font-weight:700;line-height:1.3;color:#246b47}
 .impl-context-tree .impl-root-text .ProseMirror,.impl-context-tree .impl-root-text .idea-node-link{font-size:17px;font-weight:650;color:#1a2433;line-height:1.5}

@@ -18,10 +18,12 @@ const folded=(key,open=true)=>!(folds.get(key)??open);
 // A judgment's reason and materials fold the same way in the table and in the tree (2026-12-03, user: "혼자 확인한 결정에 달린
 // 자료들도 그냥 다른 것들처럼 접을 수 있으면", "AI가 올린 자료들도 마찬가지로").
 function evidenceFold(n,sources,ui){
-  const {t,esc,icon,markdown}=ui,against=sources.filter(s=>s.against).length,key=`evidence:${n.id}`;
-  if(!sources.length&&!n.reason)return '';
-  return `<details class="idea-evidence" data-fold="${esc(key)}"${folded(key)?'':' open'}><summary><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${sources.length?`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
-      ${n.reason?`<article class="markdown-body idea-reason">${(markdown||renderMarkdown)(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`;
+  // 정한 이유와 자료는 따로 접는다 (2026-12-03, user: "정한 이유랑 자료는 따로따로 접고 펼 수 있게 해라").
+  const {t,esc,icon,markdown}=ui,against=sources.filter(s=>s.against).length,caret=`<span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>`;
+  const fold=(key,summary,body)=>`<details class="idea-evidence" data-fold="${esc(key)}"${folded(key)?'':' open'}><summary>${caret}${summary}</summary>${body}</details>`;
+  return (sources.length?fold(`evidence:${n.id}`,`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}`,
+    `<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`):'')
+   +(n.reason?fold(`reason:${n.id}`,`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`,`<article class="markdown-body idea-reason">${(markdown||renderMarkdown)(n.reason)}</article>`):'');
 }
 export const kindLabel=r=>NODE_TYPES.nodes[r]?.label||'결정';
 const openTalks=(map,id)=>[...Object.values(map?.rebuttals||{}).filter(q=>q.outcome==='discuss'&&q.nodeId===id),...Object.values(map?.questions||{}).filter(q=>q.status==='open'&&(q.nodeId||q.targetId)===id),
