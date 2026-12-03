@@ -1849,7 +1849,7 @@ test('empty AI work shows team connections, setup, and commands for the selected
  assert.match(html,/<details class="ai-client-manual"><summary>직접 설정하기<\/summary>\s*<p/,'manual setup is folded away for a tool that signs in');assert.doesNotMatch(html,/ai-setup-steps/);
  assert.match(html,/data-workspace-action="copy-code" data-value="curl -fsSL https:\/\/team-project-must-go-on.web.app\/setup.sh \| sh"/);
  assert.match(html,/class="ai-prompt"><pre>[^<]*claude plugin marketplace add https:\/\/team-project-must-go-on.web.app\/marketplace.json --scope project\nclaude plugin install tmgo@tmgo --scope project/);
- assert.match(html,/class="ai-prompt"><pre>[^<]*버전이 더 낮을 때만[^<]*\.claude\/settings\.local\.json\n[^<]*팀이 고른 AI 설정을 직접 연결한 폴더에 적용해[^<]*팀 AI 설정은 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해/,'one prompt sets up the whole repository: the runner applies the team setup itself');assert.doesNotMatch(html,/팀플 설정을 적용해 줘|코드 고치기/,'nothing is left to say to the AI afterwards');
+ assert.match(html,/class="ai-prompt"><pre>[^<]*버전이 더 낮을 때만[^<]*\.claude\/settings\.local\.json\n[^<]*파일 읽기와 제작, 결과 제출은 AI 도구가 사용자 설정대로[^<]*AI 권한과 개인 설정은 사용자가 관리해/,'the connector delegates work and preserves user-owned AI settings');assert.doesNotMatch(html,/팀이 고른 AI 설정을 직접 연결한 폴더에 적용해|팀 AI 설정을 … 적용했어요/,'the connector no longer claims to apply or verify AI settings itself');
  assert.match(html,/<img class="ai-tool-mark" src="\.\/codex-mark\.png" alt=""/);
  assert.match(html,/<img class="ai-tool-mark" src="\.\/antigravity-mark\.svg" alt=""/);
  assert.match(html,/irm https:\/\/team-project-must-go-on.web.app\/setup.ps1 \| iex/);

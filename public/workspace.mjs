@@ -898,7 +898,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const repoCheck=t('시작하기 전에 git rev-parse --show-toplevel로 이 폴더가 Git 저장소인지 확인해 줘. 저장소가 아니면 더 진행하지 말고, 팀 저장소가 있으면 받을 주소를, 없으면 이 폴더에서 git init으로 새로 시작할지 나에게 물어 줘. 인증이 끝나면 팀플에서 작업할 프로젝트의 AI 연결 탭을 열고 폴더 연결 관리에서 이 저장소를 직접 선택하라고 알려 줘. 폴더를 확인하기 전에는 프로젝트 맥락이나 팀 AI 설정이 적용되지 않아. 경로는 이 컴퓨터에만 저장돼.');
     const agentsStep=t('AGENTS.md에 아래 안내를 넣어 줘. tmgo:start 표시가 없으면 끝에 추가하고, 있으면 버전이 더 낮을 때만 tmgo:start~tmgo:end 블록 안을 바꿔 줘. 블록 밖은 그대로 둬.');
     const gitignoreStep=t('.gitignore에 아래 줄 중 없는 것만 추가해 줘. 개인 설정과 비밀값이 커밋되지 않게 하려는 거야. .gitignore가 AGENTS.md나 .claude/settings.json을 막고 있으면 바꾸지 말고 팀원에게 공유되지 않는다고 알려 줘.');
-    const teamStep=t('팀 AI 설정은 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해(AGENTS.md 팀 블록, .claude/settings.json). 팀이 설정을 바꾸면 팀플에서 ‘적용하기’만 누르면 되니 이 채팅에서 따로 적용할 필요는 없다고 알려 줘.');
+    const teamStep=t('팀 지침과 선택한 도구는 AI 연결 탭에서 직접 연결한 프로젝트 폴더에만 적용해. ‘적용하기’ 요청은 AI 도구가 받아 처리하며, AI 권한과 개인 설정은 사용자가 관리해. 연결 프로그램은 이 설정을 직접 바꾸지 않아.');
     const commitStep=t('바꾼 파일을 알려 주고 커밋은 내가 결정할게.');
     const browserStep=t('채팅 연결의 브라우저 로그인과 승인은 내가 직접 할게. 그 승인 화면에서는 작업 올리기 허용을 선택하고, 승인한 뒤 팀플에서 작업할 프로젝트를 열라고 알려 줘. 토큰이나 승인 코드는 채팅이나 저장소에 넣지 마.');
     const verifyStep=t('인증한 뒤 내가 연결을 확인해 달라고 하면 tmgo의 get_context를 실제로 호출해 연결한 프로젝트 이름을 확인해 줘. 설치와 인증 성공은 구분해서 알려 줘. 도구 호출이 안 되면 연결됐다고 말하지 마.');
@@ -920,8 +920,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
         t('실제로 파일을 만들거나 명령을 실행하기 전에, 위 설치 위치를 나에게 먼저 보여 주고 이대로 진행할지(또는 전역 설치 폴더를 다른 곳으로 바꿀지) 확인을 받아 줘. 내가 확인하기 전에는 어떤 파일도 만들거나 수정하지 마. 내가 다른 전역 설치 폴더를 말하면 {dir} 대신 그 폴더에 설치하고 실행해 줘.',{dir:'~/.tmgo'})
       ].join('\n');
     };
-    const runnerStep=p=>[t('이제 이 컴퓨터에서 내 AI 연결을 켜 줘. 팀플에서 내 AI에 맡긴 일(PPT와 보고서, 회의 기록 정리)을 내 AI 연결이 받아 이 AI로 바로 처리하고, 팀이 고른 AI 설정을 직접 연결한 폴더에 적용해. 이후 새 버전은 스스로 받고, 컴퓨터를 다시 켜도 로그인하면 스스로 켜져. 꼭 팀 저장소 폴더에서 아래 명령을 실행해 줘(내가 다른 전역 폴더를 골랐으면 그 폴더로 바꿔 실행해 줘). Windows에서는 두 번째 PowerShell 명령이야. Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
-      t('내 AI 연결이 브라우저에 팀플 승인 화면을 열면 내가 연결하기를 누를게. 명령을 실행한 뒤 {dir}/runner-{p}.log를 10초마다 최대 3분 확인해서 ‘내 AI 연결이 켜졌어요’가 보이면 연결이 끝난 거고, 이어서 ‘팀 AI 설정을 … 적용했어요’가 보이면 팀 설정까지 끝난 거라고 알려 줘. 브라우저가 열리지 않았으면 그 기록에 있는 승인 주소를 보여 줘. 예전 버전이 켜져 있으면 스스로 끄고 새로 켜니 그대로 두면 돼.',{dir:'~/.tmgo',p})];
+    const runnerStep=p=>[t('이 컴퓨터에서 내 AI 연결을 켜 줘. 연결 프로그램은 팀플의 요청을 확인한 프로젝트 폴더의 AI 도구로 전달해. 파일 읽기와 제작, 결과 제출은 AI 도구가 사용자 설정대로 처리해. 새 버전은 스스로 받고 로그인하면 자동으로 켜져. 아래 명령은 팀 저장소에서 실행하고, 다른 설치 폴더를 골랐으면 그 위치로 바꿔 줘. Windows는 두 번째 명령이며 Node.js 24 이상이 필요해.'),runnerUnix(p),runnerWindows(p),
+      t('브라우저에 팀플 승인 화면이 열리면 내가 연결하기를 누를게. {dir}/runner-{p}.log에서 ‘내 AI 연결이 켜졌어요’를 확인하고, 브라우저가 열리지 않으면 기록의 승인 주소를 보여 줘. 연결 성공과 팀 지침 적용은 구분하고, 지침 적용 여부는 도구 응답으로 확인해. 예전 버전은 새 연결 프로그램이 교체해.',{dir:'~/.tmgo',p})];
     const chatStep=p=>t('여기까지가 연결이야. 이 채팅의 tmgo 도구도 내 AI 연결과 같은 승인을 쓰니까 따로 로그인할 필요 없어. 결과를 알려 줄 때는 내 AI 연결이 켜졌는지, 팀 AI 설정이 적용됐는지, 바꾼 파일을 컴퓨터 전역과 팀 저장소로 나누어 전체 경로로 먼저 말하고, 지우는 명령(이 도구만: `node {runner} {p} --uninstall`, 전체 삭제: `node {runner} --uninstall`)도 함께 알려 줘. 이 앱을 다시 열면 채팅에서도 tmgo 도구가 보인다고 알려 줘.',{runner:'~/.tmgo/tmgo-runner.mjs',p});
     const AGY_UNIX='curl -fsSL https://antigravity.google/cli/install.sh | bash',AGY_WINDOWS='irm https://antigravity.google/cli/install.ps1 | iex';
     const agyStep=[t('먼저 Antigravity CLI(agy)가 있는지 agy --version으로 확인해 줘. 명령이 없으면 ~/.local/bin/agy나 ~/.gemini/bin/agy가 있는지 보고, 둘 다 없으면 아래 공식 설치 명령(macOS, Linux, Windows PowerShell 순서)으로 설치해 줘. 내 AI 연결이 이 CLI로 일을 처리해. 설치한 뒤 agy를 처음 실행할 때 브라우저의 Google 로그인은 내가 할게.'),AGY_UNIX,AGY_WINDOWS];

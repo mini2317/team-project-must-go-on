@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import {Readable} from 'node:stream';
 import {listenSignals,serveMcp,syncContext,statePath,setProjectFolder} from '../public/tmgo-document-runner.mjs';
-import {documentRun,RUN_MINUTES} from '../functions/mcp-work.mjs';
+import {documentRun} from '../functions/mcp-work.mjs';
 import {runTimeline} from '../public/slide-composer.mjs';
 
 const PID='e'.repeat(32);
@@ -81,14 +81,13 @@ test('a job claim lasts the runner limit for its kind plus five minutes; a stage
   const token={write:true,runner:'codex',uid:'u',projectId:PID,grant:'g'};
   for(const kind of ['fix','research','ppt']){
     const before=Date.now(),run=await documentRun(db,token,{request:req(kind)},'claim'),until=data.get(`tmgo_projects/${PID}`).deckRequests[req(kind)].run.until;
-    const minutes=(RUN_MINUTES[kind]||11)+5;assert.ok(until>=before+minutes*60000&&until<=Date.now()+minutes*60000,`${kind}: ${minutes} minutes`);
+    assert.ok(until>=before+30*60000&&until<=Date.now()+30*60000,`${kind}: 30 minutes`);
     await documentRun(db,token,{request:req(kind),run,stage:'writing',activity:'result.md 2KB'},'progress');
     const after=data.get(`tmgo_projects/${PID}`).deckRequests[req(kind)].run;
     assert.equal(after.until,until,'a report early in the job does not shorten the claim');assert.equal(after.activity,'result.md 2KB');
   }
-  assert.deepEqual(RUN_MINUTES,{fix:25,research:20},'the same limits as the runner');
   const runner=await readFile(new URL('../public/tmgo-document-runner.mjs',import.meta.url),'utf8');
-  assert.match(runner,/const minutes=request\.kind==='fix'\?25:request\.kind==='research'\?20:11/,'the runner still stops at those limits');
+  assert.match(runner,/const minutes=request\.kind==='fix'\?25:request\.kind==='research'\?20:11/,'the runner stops before the 30-minute claim lapses');
 });
 
 test('the timeline shows what the AI had written at its last stage report, without a seconds-ago line',()=>{

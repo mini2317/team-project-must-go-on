@@ -196,7 +196,7 @@ export async function finishAgent(db,token,{request,run}){
   return db.runTransaction(async tx=>{
     const project=(await tx.get(ref)).data(),own=(await tx.get(db.doc(`tmgo_private/${token.uid}`))).data();
     if(!project?.deckRequests?.[request])return {done:true};
-    const job=claimedJob(project,own,token,request,run,AGENT_KINDS),now=Date.now();
+    const job=claimedJob(project,own,token,request,run,RUNNER_KINDS),now=Date.now();
     if(job.run.results?.length){tx.update(ref,{deckRequests:done(project,request),workRevision:(project.workRevision||0)+1,updatedAt:now});return {done:true,results:job.run.results};}
     tx.update(ref,{[`deckRequests.${request}`]:{...job,run:null,failure:'no-result',failureReason:'AI가 결과를 올리지 않고 끝났어요. 다시 맡겨 주세요.'},workRevision:(project.workRevision||0)+1,updatedAt:now});
     return {done:false};
