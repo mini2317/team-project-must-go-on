@@ -182,7 +182,7 @@ async function pdfPreview(dir,out,signal){
   }
   return null;
 }
-// What the AI has done so far, sent with every beat (2026-11-22, user: "제대로 되고 있는건지 … 알 길이 없는"): the newest file it
+// What the AI has done so far, sent with each stage report (2026-11-22, user: "제대로 되고 있는건지 … 알 길이 없는"): the newest file it
 // wrote in the work folder (not the request or attachments the runner put there), or for a fix how many files it changed.
 const kb=n=>n<1024?`${n}B`:n<1048576?`${Math.round(n/1024)}KB`:`${(n/1048576).toFixed(1)}MB`;
 export async function workActivity(dir,repo=false){
@@ -205,7 +205,7 @@ export function failureReason(error,provider,{timedOut=false,stopped=false,limit
   if(repo)message=message.replaceAll(repo,'[프로젝트 폴더]');
   return message.replaceAll(homedir(),'~').slice(0,200)||'실행 중 오류가 났어요.';
 }
-// One line of the AI's event stream (Claude stream-json, Codex --json) → what it is doing now ({action}, sent with the beat)
+// One line of the AI's event stream (Claude stream-json, Codex --json) → what it is doing now ({action}, sent with the next stage report)
 // or its final answer ({said}); folders are cut to the last name. Antigravity's stream includes the conversation id and result.
 const toolAction=(name,input={})=>{
   const file=basename(String(input.file_path||input.path||'')),command=String(input.command||'').replace(/^\/bin\/(z|ba)?sh -lc /,'').replace(/^["']|["']$/g,'').replace(/\S*\/(?=[^\s/]+)/g,'').replace(/\s+/g,' ').trim().slice(0,70);
@@ -277,7 +277,7 @@ async function writeWorkRegistry(stateDir,data){await mkdir(stateDir,{recursive:
 async function recordWorkDir(stateDir,entry){const reg=await readWorkRegistry(stateDir);reg[`${entry.request}-${entry.run}`]=entry;const trimmed=Object.fromEntries(Object.entries(reg).sort((a,b)=>(b[1].at||0)-(a[1].at||0)).slice(0,50));await writeWorkRegistry(stateDir,trimmed);}
 async function untrackWorkDir(stateDir,key){const reg=await readWorkRegistry(stateDir);if(!reg[key])return;delete reg[key];await writeWorkRegistry(stateDir,reg);}
 async function findWorkDir(stateDir,request,run,root=workRoot()){const reg=await readWorkRegistry(stateDir),hit=reg[`${request}-${run}`]?.dir;if(hit&&existsSync(hit))return hit;return join(root,`${request}-${run}`);}
-// said: the AI's final answer (the report of a fix). live.action: its last step, for the beat.
+// said: the AI's final answer (the report of a fix). live.action: its last step, for the stage report.
 async function invoke(provider,execution,cwd,prompt,signal,out,live=null,tools={}){
   await fontEnv();
   const [command,args,env]=documentCommand(provider,execution,cwd,{...tools,prompt});
@@ -978,11 +978,11 @@ export function credentialStore({provider,origin,dir=home(),auth=null,log=consol
 // first copy when it binds a repository; after that the chat's connector syncs it when a conversation opens (serveMcp). Each sync sends the
 // hashes of the files it has and writes only what changed; manifest.json, written last, names the project, the hashes and when
 // it last synced. A project the person can no longer read (not a member, AI access off, deleted) takes its copy away.
-const COPY_PATH=/^(index|sources)\.md$|^(decisions|sources)\/[\w-]{1,120}\.md$/,sha=t=>createHash('sha256').update(t).digest('hex');
+const COPY_PATH=/^(index|sources|log)\.md$|^(decisions|sources|wiki)\/[\w-]{1,120}\.md$/,sha=t=>createHash('sha256').update(t).digest('hex');
 export async function syncContext(call,project,repo,now=Date.now(),scope=null){
   await safeLocalPath(repo,join(repo,'.tmgo','context','manifest.json'));
   await safeLocalPath(repo,join(repo,'.tmgo','context','.gitignore'));
-  for(const sub of ['decisions','sources'])await safeLocalPath(repo,join(repo,'.tmgo','context',sub));
+  for(const sub of ['decisions','sources','wiki'])await safeLocalPath(repo,join(repo,'.tmgo','context',sub));
   const dir=join(repo,'.tmgo','context'),manifest=join(dir,'manifest.json'),old=JSON.parse(await readFile(manifest,'utf8').catch(()=>'{}'));
   const mutate=fn=>scope?withLock('project-folder',scope.dir,async()=>{
     if((await readProjectFolder(scope))?.revision!==scope.revision)throw Error('프로젝트 폴더 연결이 바뀌어 맥락 갱신을 중단했어요.');
@@ -999,17 +999,18 @@ export async function syncContext(call,project,repo,now=Date.now(),scope=null){
     for(const [path,body] of Object.entries(got.files||{})){if(!COPY_PATH.test(path)||typeof body!=='string')continue;
       await safeLocalPath(repo,join(dir,path));await mkdir(dirname(join(dir,path)),{recursive:true});await writeFile(join(dir,path),body);files[path]=sha(body);changed.push(path);}
     await mkdir(dir,{recursive:true});await writeFile(join(dir,'.gitignore'),'*\n');
-    await writeFile(manifest,JSON.stringify({project,files,syncedAt:now},null,1)+'\n');
+    await writeFile(manifest,JSON.stringify({project,files,syncedAt:now,...(typeof got.version==='string'?{version:got.version}:{})},null,1)+'\n');
     return changed;
   });
 }
 // What the AI in a chat is told about the copy: where it is and when it was last synced (initialize), and which files changed
 // since it last heard (at the end of the next tool reply). It is not pushed into a chat between tool calls.
 // 대화할 때 받기 (2026-11-26, user: "1분마다 갱신이 아니라 그냥 사용자가 대화할 때 갱신을 시키면 되지 않음?" → "고치고"): the chat's
-// connector syncs the copy of the repository it was started in when the conversation opens (waiting up to 8 seconds) and again
-// at a tool call once a minute has passed. It names the repository's project and says it is a chat, so the service counts it as
+// connector syncs the copy of the repository it was started in when the conversation opens (waiting up to 8 seconds).
+// 시간 대신 변경으로 (2026-12-03, user: "왜 자꾸 시간 단위로 뭐 하는게 남아있는거야?"): after that it syncs again only when a tool
+// reply says the project's version (_meta tmgo/context) differs from the one it last synced, never on elapsed time. It names the repository's project and says it is a chat, so the service counts it as
 // use, not as the runner being on.
-const copyGuide=(dir,m)=>`\n\n로컬 사본: 이 저장소의 ${dir}에 결정 맵과 LLM Wiki의 사본이 있다(마지막으로 받은 시각 ${new Date(m.syncedAt).toLocaleString('ko-KR')}). index.md부터 읽고, 결정 하나로 일하면 decisions/<id>.md, 원자료는 sources/를 읽는다. 대화를 열 때와 대화 중 도구를 부를 때(1분에 한 번까지) 바뀐 파일만 받는다. 사본이 없거나 받지 못했으면 get_context로 서버에서 읽는다. 사본이 바뀌면 도구 응답 끝에 바뀐 파일을 알린다.`;
+const copyGuide=(dir,m)=>`\n\n로컬 사본: 이 저장소의 ${dir}에 결정 맵과 LLM Wiki의 사본이 있다(마지막으로 받은 시각 ${new Date(m.syncedAt).toLocaleString('ko-KR')}). index.md부터 읽고, 결정 하나로 일하면 decisions/<id>.md, 원자료는 sources/를 읽는다. 대화를 열 때, 그리고 도구를 부른 뒤 서비스의 프로젝트가 바뀌었을 때만 바뀐 파일을 받는다. wiki/는 AI가 한 작업의 지금 상태(작업 위키), log.md는 그 갱신 기록이다. 사본이 없거나 받지 못했으면 get_context로 서버에서 읽는다. 사본이 바뀌면 도구 응답 끝에 바뀐 파일을 알린다.`;
 
 // The plugin's MCP server (stdio): every message goes to the service with the shared approval. In a chat it says so
 // (x-tmgo-client: chat), which the service shows as use, not as the runner being on. Inside a job the runner started, the AI's
@@ -1029,7 +1030,7 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
     if(!response.ok&&!text.trim().startsWith('{'))throw Error(`서비스 응답 ${response.status}`);
     return text.trim()?JSON.parse(text):null;
   };
-  const root=gitRoot(cwd),copy=root.then(r=>r&&join(r,'.tmgo','context'));let seen=null,lastSync=0,syncing=null,n=0;
+  const root=gitRoot(cwd),copy=root.then(r=>r&&join(r,'.tmgo','context'));let seen=null,copyVersion=null,syncing=null,n=0;
   // The project this repository is bound to. Every call of a chat here goes to it, so what the AI reads (the copy) and what it
   // reads or submits through the tools are the same project (QA 2026-11-26: the copy was A, tool calls followed the browser's B).
   let sessionBinding;
@@ -1046,7 +1047,8 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   };
   const sync=()=>syncing??=(async()=>{
     const repo=await root,project=await bound();
-    if(pin||!project)return;lastSync=Date.now();await syncContext(callTool,project,repo,Date.now(),{dir,origin,revision:sessionBinding.revision});
+    if(pin||!project)return;await syncContext(callTool,project,repo,Date.now(),{dir,origin,revision:sessionBinding.revision});
+    copyVersion=JSON.parse(await readFile(join(repo,'.tmgo','context','manifest.json'),'utf8').catch(()=>'{}')).version||null;
   })().catch(()=>{}).finally(()=>{syncing=null;});
   const soon=(job,ms)=>Promise.race([job,delay(ms,undefined,{ref:false})]);
   const copyNote=async(message,result)=>{
@@ -1059,8 +1061,10 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
   const handle=async line=>{
     let message;try{message=JSON.parse(line);}catch{return;}
     let project;try{project=await bound();}catch(error){if(!['initialize','ping','tools/list','resources/list','prompts/list','notifications/initialized','notifications/cancelled'].includes(message?.method)){if(message.id!==undefined)output.write(JSON.stringify({jsonrpc:'2.0',id:message.id,error:{code:-32001,message:error.message}})+'\n');return;}}
-    const fresh=message?.method==='initialize'?soon(sync(),8000):message?.method==='tools/call'&&Date.now()-lastSync>60000?soon(sync(),5000):null;
+    const fresh=message?.method==='initialize'?soon(sync(),8000):null;
     const [reply]=await Promise.all([(async()=>send(message,false,project||null))().catch(error=>message?.id!==undefined?{jsonrpc:'2.0',id:message.id,error:{code:-32603,message:error.message}}:null),fresh]);
+    const version=message?.method==='tools/call'&&reply?.result?._meta?.['tmgo/context'];
+    if(typeof version==='string'&&version!==copyVersion)await soon(sync(),5000);
     if(reply?.result&&project){try{await bound();}catch(error){output.write(JSON.stringify({jsonrpc:'2.0',id:message.id,error:{code:-32001,message:error.message}})+'\n');return;}await copyNote(message,reply.result).catch(()=>{});}
     if(reply)output.write(JSON.stringify(reply)+'\n');
   };
@@ -1093,7 +1097,9 @@ export async function replaceRunner(origin,self,{get=fetch,release}={}){
 // 맡긴 일 알림 (functions/live.mjs SIGNAL_ACTIONS, 2026-11-26, user: "몇 분마다 AI가 확인하게 하는 것보다 hook 걸어두는게 더 좋은 거
 // 아님?"): the runner listens to its person's runnerSignals entry in the Realtime Database (a sign-in from runner_signal that can
 // read only that entry and release metadata, renewed before its hour ends). Job requests are never polled.
-export async function listenSignals({origin,call,signal,onSignal,onUpdate=()=>{},onState=()=>{},get=fetch,renewAfter=50*60000}){
+// No renewal timer (2026-12-03): the database ends the stream with auth_revoked when the sign-in token expires, and the loop
+// signs in again at once; a reconnect checks the waiting jobs (onState).
+export async function listenSignals({origin,call,signal,onSignal,onUpdate=()=>{},onState=()=>{},get=fetch}){
   let retry=1000;
   while(!signal?.aborted){
     let connected=false;
@@ -1103,7 +1109,7 @@ export async function listenSignals({origin,call,signal,onSignal,onUpdate=()=>{}
       if(!grant?.token||!grant.path||!config?.apiKey||!config?.databaseURL)throw Error('no signal');
       const login=await (await get(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${encodeURIComponent(config.apiKey)}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:grant.token,returnSecureToken:true}),signal})).json();
       if(!login?.idToken)throw Error('sign-in failed');
-      const stop=new AbortController(),renew=setTimeout(()=>stop.abort(),renewAfter);
+      const stop=new AbortController();
       try{
         const stream=async(path,accept,jobs=false)=>{
           const response=await get(`${config.databaseURL}/${path}.json?auth=${encodeURIComponent(login.idToken)}`,{headers:{accept:'text/event-stream'},signal:signal?AbortSignal.any([signal,stop.signal]):stop.signal});
@@ -1121,7 +1127,7 @@ export async function listenSignals({origin,call,signal,onSignal,onUpdate=()=>{}
           throw Error('signal stream ended');
         };
         await Promise.all([stream(grant.path,onSignal,true),...(grant.releasePath==='runnerRelease'?[stream(grant.releasePath,onUpdate)]:[])]);
-      }finally{clearTimeout(renew);stop.abort();}
+      }finally{stop.abort();}
     }catch{if(signal?.aborted)break;}
     onState(false);
     if(!signal?.aborted)await delay(retry,undefined,{signal}).catch(()=>{});
@@ -1302,14 +1308,15 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
       const {run}=JSON.parse(await jobCall('claim_deck_request',{request:request.id}));
       if(run){
         jobsPending=true;
-        // The run beats every 20 seconds with its stage and what the AI is doing, so the requester sees it is alive
+        // 단계가 바뀔 때만 (2026-12-03, user: "왜 자꾸 시간 단위로 뭐 하는게 남아있는거야?"; D439): the run reports when it is
+        // claimed, when its stage changes (with what the AI has written so far) and when the AI's session id appears. No beat.
         // (and the claim does not lapse). The tasks name their work folder in live.dir; their stage calls go through tracked.
         const live={stage:'reading',dir:null,display:'',repo:false,action:''};
-        const tracked=async(name,args)=>{if(activeJob?.signal.aborted||(await readProjectFolder({dir:stateDir,origin}))?.revision!==valid?.revision)throw Error('프로젝트 폴더 연결이 바뀌어 작업을 중단했어요.');if(name==='progress_deck_request')live.stage=args.stage;if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
+        const tracked=async(name,args)=>{if(activeJob?.signal.aborted||(await readProjectFolder({dir:stateDir,origin}))?.revision!==valid?.revision)throw Error('프로젝트 폴더 연결이 바뀌어 작업을 중단했어요.');if(name==='progress_deck_request'){live.stage=args.stage;args={...args,activity:args.activity||live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중'),...(live.session?{session:live.session}:{}),...(live.display&&!args.workDir?{workDir:live.display}:{})};}if(name.startsWith('submit_')||name==='finish_deck_request')await live.reporting;return jobCall(name,args);};
         const pulse=async()=>{const activity=live.action||(live.dir?await workActivity(live.dir,live.repo):'요청 읽는 중');await jobCall('progress_deck_request',{request:request.id,run,stage:live.stage,activity,...(live.session?{session:live.session}:{}),...(live.display?{workDir:live.display}:{})}).catch(()=>{});};
-        // The AI's session id goes up as soon as it starts, so 이어서 대화하기 works even for a job shorter than a beat.
+        // The AI's session id goes up as soon as it starts, so 이어서 대화하기 works at once.
         live.report=()=>live.reporting=pulse();
-        const beat=setInterval(pulse,20000);void pulse();
+        void pulse();
         activeJob=new AbortController();
         const minutes=request.kind==='fix'?25:request.kind==='research'?20:11,timer=AbortSignal.timeout(minutes*60000),stop=AbortSignal.any([...(signal?[signal]:[]),timer,activeJob.signal]);
         try{
@@ -1327,12 +1334,11 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
             else console.log('문서 한 건을 자료실에 보냈어요.');
           }
         }catch(error){
-          clearInterval(beat);
           await live.reporting;
           if(!error.reported)await jobCall('fail_deck_request',{request:request.id,run,failure:error.noFile?'no-file':'run-failed',reason:failureReason(error,provider,{stopped:!!signal?.aborted,timedOut:timer.aborted,limit:minutes,repo:bound[pin]})}).catch(()=>{});
           console.error(error.message);
           if(once)throw error;
-        }finally{clearInterval(beat);activeJob=null;}
+        }finally{activeJob=null;}
       }
     }
     failed='';
@@ -1364,7 +1370,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
 // 18: caches shared document runtimes under ~/.tmgo/runtimes, restores Antigravity IDE open, and clarifies --submit in chat.md.
 // 19: applies team skills and settings selectively to chosen client folders (.claude/skills vs .agents/skills).
 // 28: supports custom install directories with a config pointer and clean --uninstall removal.
-export const RUNNER_VERSION='28';
+export const RUNNER_VERSION='32';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file

@@ -108,3 +108,28 @@ test('confirmed context travels from MCP to direct team review and incremental l
  view=await call(owner,'projects.get',{projectId:id});assert.equal(view.opening.map.removals?.[excluded],undefined);assert.equal(view.opening.map.judgments[excluded].status,'excluded');assert.equal(view.opening.map.nodes[excluded].content,'태그에서도 검색한다');assert.doesNotMatch((await tool('get_context',{})).content[0].text.split('## 버리거나')[0],/태그에서도 검색한다/);
 });
 function awaitHash(text){return createHash('sha256').update(text).digest('hex');}
+
+// 작업 위키 on the emulators (2026-12-03): a write connection rewrites a page from the revision it read, a stale writer and a
+// read-only connection are stopped, the team sees the page in projects.get, and the copy carries it.
+test('work wiki: write, conflict, read-only refusal, team view and copy through the real functions',async()=>{
+  const owner=await user('owner'),member=await user('member');
+  for(const who of [owner,member])await call(who,'profile.save',{name:'팀원',email:'t@example.test',github:'team-x',phone:'',visibility:{name:true,email:true,github:true,phone:true}});
+  const id=(await call(owner,'projects.create',{name:'시간표 OCR',projectType:'problem-solving',requestId:randomUUID()})).project.id;
+  await call(member,'invites.accept',{code:(await call(owner,'invites.create',{projectId:id})).code});
+  const {token}=await call(member,'mcp.tokens',{projectId:id,op:'create',label:'Claude Code',write:true});
+  const {token:reader}=await call(owner,'mcp.tokens',{projectId:id,op:'create',label:'읽기',write:false});
+  const tool=async(t,name,args)=>rpc(t,'tools/call',{name,arguments:args});
+  const tools=(await rpc(token,'tools/list')).tools.map(t=>t.name);assert.ok(tools.includes('update_work_page')&&tools.includes('read_work_page'));
+  assert.ok(!(await rpc(reader,'tools/list')).tools.some(t=>t.name==='update_work_page'),'a read-only connection is not offered the write');
+  const page={page:'timetable-ocr-parser',title:'시간표 OCR 파서',body:'## 지금 상태\n48장 중 46장에서 강의를 찾는다.\n## 확인한 것\nflutter test 47개 통과.',change:'ML Kit 결과로 파서를 고쳤다',base_revision:0};
+  assert.match((await tool(token,'update_work_page',page)).content[0].text,/r1으로 고쳤어요/);
+  const stale=await tool(token,'update_work_page',{...page,change:'옛 내용으로 덮기'});assert.equal(stale.isError,true);assert.match(stale.content[0].text,/지금 revision 1/);
+  assert.match((await tool(token,'update_work_page',{...page,body:page.body+'\n## 남은 한계\n방 이름이 두 줄이면 나뉜다.',change:'한계 추가',base_revision:1})).content[0].text,/r2/);
+  assert.match((await tool(reader,'update_work_page',{...page,base_revision:2})).content[0].text,/읽기 전용/);
+  assert.match((await tool(reader,'read_work_page',{page:page.page})).content[0].text,/revision 2[\s\S]*남은 한계[\s\S]*한계 추가/,'anyone on the team can read it');
+  const view=await call(owner,'projects.get',{projectId:id}),shown=view.opening.work.wikiPages;
+  assert.equal(shown.length,1);assert.equal(shown[0].revision,2);assert.equal(shown[0].updatedBy,member.uid);assert.equal(shown[0].agent,'Claude Code');
+  const copy=JSON.parse((await tool(token,'sync_context',{known:{}})).content[0].text);
+  assert.match(copy.files['wiki/timetable-ocr-parser.md'],/# 시간표 OCR 파서/);assert.match(copy.files['log.md'],/r2: 한계 추가[\s\S]*r1: ML Kit/);assert.equal(copy.version,String(view.project.updatedAt||copy.version));
+  const outsider=await user('outsider');await assert.rejects(call(outsider,'projects.get',{projectId:id}));
+});

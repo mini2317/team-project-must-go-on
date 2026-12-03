@@ -583,17 +583,15 @@ test('document runs report their stage and start, and the screen says where a ru
   assert.equal(await settledFile(join(dir,'r.pptx'),{every:5,stable:2}),3,'a file that stopped growing counts as done');
 });
 
-test('a run beats with what the AI wrote, goes stale without beats, and says why it stopped', async () => {
-  const {runTimeline,beatText}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
+test('a run shows what the AI wrote at its last stage report, and says why it stopped', async () => {
+  const {runTimeline}=await import('../public/slide-composer.mjs');const t=(x,v={})=>x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
   const {workActivity,failureReason,aiEvent}=await import('../public/tmgo-document-runner.mjs');const {mkdtemp,writeFile}=await import('node:fs/promises');const {join}=await import('node:path');const {tmpdir}=await import('node:os');
   const dir=await mkdtemp(join(tmpdir(),'beat-'));await writeFile(join(dir,'request.json'),'{}');
   assert.equal(await workActivity(dir),'아직 쓴 파일 없음','the request the runner put there is not the AI\'s work');
   await writeFile(join(dir,'make.py'),'x'.repeat(3000));
   assert.equal(await workActivity(dir),'make.py 3KB');
-  assert.equal(beatText(1000,t,13000),'12초 전 신호');
-  assert.match(beatText(1000,t,1000+3*60000),/3분째 없어요/);
   const live=runTimeline({automatic:true,seen:true,running:true,stage:'writing',startedAt:1,activity:'make.py 3KB',beatAt:1000},t,101000);
-  assert.match(live,/make\.py 3KB, <span[^>]*>내 AI 연결 신호가 1분째 없어요/);assert.match(live,/run-now is-stale/);
+  assert.match(live,/<p class="run-now">make\.py 3KB<\/p>/);assert.doesNotMatch(live,/is-stale|신호/,'no beat to age (2026-12-03)');
   const failed=runTimeline({automatic:true,seen:true,failure:'run-failed',stage:'writing',failureReason:'11분 안에 끝나지 않아 멈췄어요.'},t);
   assert.match(failed,/is-failed[^]*11분 안에 끝나지 않아 멈췄어요/);
   assert.match(runTimeline({automatic:true,seen:false},t),/is-active[^]*켜 둔 내 AI가 가져가기를 기다리고 있어요/);
@@ -755,11 +753,14 @@ test('a chat on the runner\'s approval follows the open project, without the run
   // A chat that names its repository's project syncs the local copy, still as chat use (2026-11-26).
   const copy=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'sync_context',arguments:{known:{}}}}})).body;
   assert.ok(JSON.parse(copy.result.content[0].text).files['index.md'],'the copy comes back');
+  // 시간 대신 변경으로 (2026-12-03): a chat's tool reply names the project's version; the sync says the version it reflects.
+  const now=String(db.data.get(`tmgo_projects/${PID}`).updatedAt||0);
+  assert.equal(copy.result._meta['tmgo/context'],now);assert.equal(JSON.parse(copy.result.content[0].text).version,now);
   const named=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'runner_project',arguments:{}}}})).body;
   assert.ok(named.error||named.result?.isError,'naming a project does not give a chat the runner\'s job tools');
   await new Promise(r=>setTimeout(r,20));assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt,undefined,'still not the runner\'s light');
   // The runner's own check-in still lights it.
-  await call('runner_project',false);await new Promise(r=>setTimeout(r,20));
+  assert.equal((await call('runner_project',false)).result?._meta,undefined,'the runner itself gets no version stamp');await new Promise(r=>setTimeout(r,20));
   assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt);assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].chatUsedAt,'chat use kept');
 });
 
@@ -894,6 +895,7 @@ test('a quick AI job saves its session before its result clears the request',asy
   if(name==='list_deck_requests')answer=JSON.stringify([{id,project:PID,kind:'ppt',title:'Quick',outline:'# brief',brief:{format:'md'}}]);
   else if(name==='claim_deck_request')answer=JSON.stringify({run});
   else if(name==='get_context')answer='Team context';
+  else if(name==='progress_deck_request'&&!args.activity)throw Error('every stage report carries what the AI has done (2026-12-03)');
   else if(name==='progress_deck_request'&&args.session){setTimeout(()=>{reported=true;res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:JSON.stringify({run})}]}}));},120);return;}
   else if(name==='submit_deck'){submitted=reported;answer='saved';}
   else answer=JSON.stringify({run});

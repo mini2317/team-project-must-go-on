@@ -19,24 +19,15 @@ export function runTimeline(job,t,now=Date.now(),labels={}){
   const label=talk?{sent:'요청 보냄',claimed:job.running?'내 AI가 받음':'내 AI가 받기',back:'결과물에 올라옴'}
     :{sent:'요청 보냄',claimed:'내 AI가 가져감',reading:'요청과 팀 결정 읽기',writing:'문서 만들기',uploading:'자료실에 올리기',...labels,...(chat?{writing:'대화하며 만들기'}:{})};
   const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
-  // Under the step it is on: what the AI has written so far and when the runner last beat; under a failed step, why.
+  // Under the step it is on: what the AI had written at its last stage report; under a failed step, why.
   const under=state=>state==='failed'?`<p class="run-now is-failed">${esc(blocked||job.failureReason||t(job.failure==='no-file'?'요청한 형식의 파일을 만들지 못했어요.':'내 AI 연결 창에서 오류를 확인해 주세요.'))}</p>${blocked&&labels.blockedFix||''}`
     :state==='active'&&!job.running?`<p class="run-now"${labels.waiting||!job.createdAt?'':` data-claim-at="${Number(job.createdAt)}"`}>${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
     :state==='waiting'?`<p class="run-now">${t('대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
     :state==='active'&&talk?`<p class="run-now">${t('결과물에 올리는 중이에요.')}</p>`
-    :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)}, <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
+    :state==='active'&&job.activity&&!chat?`<p class="run-now">${esc(job.activity)}</p>`:'';
   return `<ol class="run-timeline">${order.map((k,i)=>{const waiting=talk&&k==='back'&&i===at&&!failed&&job.stage!=='uploading';
     const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':waiting?'waiting':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
-}
-// How fresh the runner's last beat is (it beats every 20 seconds): past a minute and a half it has probably stopped.
-export function beatText(at,t,now=Date.now()){
-  const s=Math.max(0,Math.round((now-(Number(at)||now))/1000));
-  return s>=90?t('내 AI 연결 신호가 {n}분째 없어요. 내 AI 연결 창을 확인해 주세요.',{n:Math.max(1,Math.floor(s/60))}):s<5?t('방금 신호'):t('{n}초 전 신호',{n:s});
-}
-// The beat ages on screen between refreshes.
-export function tickBeats(root,t,now=Date.now()){
-  for(const el of root.querySelectorAll?.('[data-run-beat]')||[]){const at=Number(el.dataset.runBeat),text=beatText(at,t,now);if(el.textContent!==text)el.textContent=text;el.closest('.run-now')?.classList.toggle('is-stale',now-at>=90000);}
 }
 // Where a running document is (2026-11-22, user: "어디까지 했는지 못 보나?"): the runner's stage and how long ago it began.
 export function runningStatus(job,t,now=Date.now()){

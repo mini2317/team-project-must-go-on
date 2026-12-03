@@ -20,13 +20,13 @@ const sync=async(p,known,own={})=>JSON.parse((await mcpCall({jsonrpc:'2.0',id:1,
 
 test('the server sends the copy files the runner does not have, and the paths that are gone', async () => {
   const p=project(),first=await sync(p,{});
-  assert.deepEqual(Object.keys(first.files).sort(),['decisions/added-f.md','decisions/added-s.md','index.md','sources.md','sources/meeting-m1.md']);
+  assert.deepEqual(Object.keys(first.files).sort(),['decisions/added-f.md','decisions/added-s.md','index.md','log.md','sources.md','sources/meeting-m1.md','wiki/index.md']);
   assert.match(first.files['index.md'],/로컬 사본[\s\S]*\[added:f\] 말로 메뉴를 주문한다/);
   assert.match(first.files['decisions/added-f.md'],/# 결정 \[added:f\]/);
   assert.match(first.files['sources/meeting-m1.md'],/음성 주문으로 정했다/);
   assert.match(first.files['sources.md'],/\[meeting:m1\] \(회의 문서\) 무엇을 만들까.*sources\/meeting-m1\.md/);
   const known=Object.fromEntries(Object.entries(first.files).map(([path,body])=>[path,hash(body)]));
-  assert.deepEqual(await sync(p,known),{files:{},removed:[]},'nothing changed: nothing comes back');
+  assert.deepEqual(await sync(p,known),{files:{},removed:[],version:'0'},'nothing changed: nothing comes back but the version it reflects');
   // One decision changes and one goes: its file and the index come back, and the gone file is named.
   p.mapNodes['added:f'].content='말로 메뉴를 고른다';
   const s2=project();s2.mapNodes={'added:s':p.mapNodes['added:s']};

@@ -1977,6 +1977,22 @@ test('자료실 has its own shelves for meeting records and what AI sent back, r
  await f.dataClick({sourceSection:'work'});assert.match(f.app.innerHTML,/음성 주문 구현/);
  await f.dataClick({sourceToggle:'raw:work:'+'r'.repeat(24)});const after=f.app.innerHTML;assert.match(after,/class="markdown-body library-minutes"><p>Whisper로 받아쓰기를 붙였다\./);assert.doesNotMatch(after.slice(after.indexOf('library-detail')),/data-source-edit="|data-source-field=/,'raw material has no edit');assert.doesNotMatch(after,/AI 작업에서 보기/);
 });
+test('자료실: the AI shelf puts work wiki pages first as living documents, then the records as they came',async()=>{
+ const rid='r'.repeat(24),work={revision:1,records:[{id:rid,by:'owner',summary:'음성 주문 구현',details:'Whisper로 받아쓰기를 붙였다.',createdAt:2,artifacts:[],items:[]}],conflicts:{},summary:{},tokens:[],
+  wikiPages:[{slug:'voice-order',title:'음성 주문',body:'## 지금 상태\n받아쓰기가 된다.',revision:3,updatedAt:Date.UTC(2026,11,3),updatedBy:'owner',agent:'Codex',decisions:['added:nope'],
+   history:[{revision:2,at:1,by:'owner',agent:'Claude Code',change:'첫 구현'},{revision:3,at:2,by:'owner',agent:'Codex',change:'잡음 제거'}]}]};
+ const f=await projectFixture({question:'질문',answers:[],work,history:[]});await f.click('project-tab','materials');
+ const html=f.app.innerHTML;assert.match(html,/data-source-section="work"[^]*?AI가 올린 자료<\/span><small>2<\/small>/,'one shelf holds both');assert.doesNotMatch(html,/data-source-section="wiki"/,'no separate wiki shelf');
+ await f.dataClick({sourceSection:'work'});const list=f.app.innerHTML.slice(f.app.innerHTML.indexOf('class="source-list"'));
+ assert.ok(list.indexOf('지금 상태')<list.indexOf('음성 주문</strong>')&&list.indexOf('음성 주문</strong>')<list.indexOf('받은 원문')&&list.indexOf('받은 원문')<list.indexOf('음성 주문 구현'),'page first, then the records');
+ assert.match(list,/<small>r3 · /);
+ const page=f.app.innerHTML.slice(f.app.innerHTML.indexOf('library-detail'));
+ assert.match(page,/class="wiki-meta">마지막 갱신 [^<]+ · Codex · r3</);assert.match(page,/<h2>지금 상태<\/h2>/);
+ assert.match(page,/바뀐 기록 2<\/summary><ol><li><span>r3 [^<]+Codex<\/span>잡음 제거<\/li><li><span>r2 /,'newest change first');
+ assert.doesNotMatch(page,/이 문서가 따르는 결정/,'an id no longer on the map shows nothing');
+ await f.dataClick({sourceToggle:'raw:work:'+rid});const raw=f.app.innerHTML.slice(f.app.innerHTML.indexOf('library-detail'));
+ assert.doesNotMatch(raw,/wiki-meta|wiki-changes/,'a record stays as it came');assert.match(raw,/Whisper로 받아쓰기를 붙였다\./);
+});
 test('editing the preparation scope keeps a single save as the main button',async()=>{
  const items=formPreparationItems(null,FORM_TOPOLOGY),opening={phase:'preparing',schema:'purpose-v1',requirements:{revision:2,topology:FORM_TOPOLOGY,items},answers:[],sharedMappings:[],mappings:[]};
  const f=await projectFixture(opening,'owner',{projectType:'problem-solving'});await f.click('project-tab','sessions');await f.click('requirements-edit');

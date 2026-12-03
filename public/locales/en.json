@@ -2971,9 +2971,6 @@
   "켜 둔 내 AI가 가져가기를 기다리고 있어요.": "Waiting for your AI connection to pick it up.",
   "내 AI가 다시 가져가기를 기다리고 있어요.": "Waiting for your AI connection to pick it up again.",
   "내 AI 연결 창에서 오류를 확인해 주세요.": "Check the error in your AI connection window.",
-  "내 AI 연결 신호가 {n}분째 없어요. 내 AI 연결 창을 확인해 주세요.": "No signal from your AI connection for {n} min. Check your AI connection window.",
-  "방금 신호": "Signal just now",
-  "{n}초 전 신호": "Signal {n}s ago",
   "AI 연결 설정에서 내 AI를 한 번 연결하면, 여기서 요청한 문서를 이 컴퓨터의 AI가 바로 만들어 자료실에 돌려줘요.": "Connect your AI once in AI connection settings, and the AI on your computer makes the documents you request here and returns them to the library.",
   "Antigravity CLI(agy) 설치": "Install the Antigravity CLI (agy)",
   "Antigravity 앱의 Customizations 페이지 → Installed 탭 → MCP Servers에서 tmgo_team(직접 추가했다면 tmgo) 옆의 Authenticate를 누르세요.": "In the Antigravity app, open Customizations → Installed → MCP Servers and press Authenticate next to tmgo_team (tmgo if you added it yourself).",
@@ -3706,5 +3703,11 @@
   "AI는 무엇을 보고 일하나요": "What does the AI work from?",
   "필요한 문서를 어떻게 찾나요": "How do you find the documents you need?",
   "팀고가 어떤 서비스인지 보기": "See what TMGO is",
-  "프로젝트 초대를 열려면 로그인해 주세요.": "Sign in to open the project invitation."
+  "프로젝트 초대를 열려면 로그인해 주세요.": "Sign in to open the project invitation.",
+  "마지막 갱신": "Last updated",
+  "지금 상태": "Current state",
+  "받은 원문": "As received",
+  "이 문서가 따르는 결정": "Decisions this page follows",
+  "바뀐 기록 {n}": "Changes {n}",
+  "{name}만 확인한 결정": "Confirmed only by {name}"
 }

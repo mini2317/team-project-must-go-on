@@ -1,5 +1,5 @@
 import {connectLocalFolder} from './local-project-folder.mjs';
-import {setCanvaReady,runTimeline,tickBeats} from './slide-composer.mjs';
+import {setCanvaReady,runTimeline} from './slide-composer.mjs';
 import {CLAIM_TIMEOUT_MS,delegateButton,delegateOptions,resumeButton,chatButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
@@ -509,6 +509,11 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   // 원자료 for 자료실: each finished meeting's document and each AI work record, as they were put in.
   const rawSources=()=>[...(opening?.history||[]).map(m=>({id:`raw:meeting:${m.id}`,raw:'meeting',title:nodeTitle(m.question||'')||t('회의'),
     text:meetingMarkdown(m,opening.history,{members,t,dateLabel,timeLabel}),at:m.completedAt})),
+    // 작업 위키 (functions/work-wiki.mjs): each topic's current state as the AIs last wrote it. It sits on the AI shelf first;
+    // the records after it are what the AIs sent, kept as they came (2026-12-03, user: "AI가 올린 자료쪽이 LLM WIKI … 그냥 자료들은 RAW").
+    ...(opening?.work?.wikiPages||[]).map(p=>{const who=uid=>members.find(m=>m.uid===uid)?.name||t('팀원');
+      return {id:`raw:wiki:${p.slug}`,raw:'wiki',title:p.title,text:p.body,at:p.updatedAt,wiki:{revision:p.revision,who:who(p.updatedBy),agent:p.agent||'',decisions:p.decisions||[],
+        changes:[...(p.history||[])].reverse().map(h=>({at:h.at,who:who(h.by),agent:h.agent||'',change:h.change,revision:h.revision}))}};}),
     ...(opening?.work?.records||[]).map(r=>({id:`raw:work:${r.id}`,raw:'work',title:r.summary,text:r.details||'',links:r.artifacts||[],at:r.createdAt}))];
   // 담당자 먼저 (functions/mcp-work.mjs submitWork): the team sees what the assignee passed on; held items wait with the assignee.
   const openWork=()=>(opening?.work?.records||[]).flatMap(rec=>(rec.items||[]).map((it,i)=>({rec,it,i})).filter(x=>x.it.status==='open'&&x.it.type!=='audience'&&x.it.forwarded!==false));
@@ -1655,7 +1660,10 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function judgmentAuthor(n){
     const person=members.find(m=>m.uid===n.uid),name=person?.name||t('팀원');
-    return `<span class="judgment-author project-peer-avatar" style="--peer:${esc(peerColor(n.uid,person?.color))}" title="${esc(name)}" aria-label="${esc(name)}">${esc([...name.replace(/\s/g,'')].slice(0,3).join(''))}</span>`;
+    // One small initial, like the people in the header; the name and what it means are in its title (2026-12-03, user: "사용자 한 명이
+    // 승인한 결정들에 대해서는 너무 덕지덕지"). No dashed frame around the decision.
+    const label=t('{name}만 확인한 결정',{name});
+    return `<span class="judgment-author project-peer-avatar" style="--peer:${esc(peerColor(n.uid,person?.color))}" title="${esc(label)}" aria-label="${esc(label)}">${esc([...name.trim()][0]||'?')}</span>`;
   }
   function renderLobby(){
     const savedTopics=lobbyTopics(),writing=savedTopics.find(c=>c.id===prepWriting&&opening.prepTopics?.[c.id]);
@@ -2912,7 +2920,6 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
   const stopLanguage=watchLanguage(localize);
   app.addEventListener?.('nodify-picks',()=>{if(meetingConfirming)renderProject();});
   const beats=globalThis.setInterval?.(()=>{
-    tickBeats(app,t);
     const now=Date.now(),claimExpired=el=>{const at=Number(el?.dataset?.claimAt);return at>0&&now-at>=CLAIM_TIMEOUT_MS;};
     if([...(app.querySelectorAll?.('[data-claim-at]')||[])].some(claimExpired)){
       if([...(app.querySelectorAll?.('[data-ai-job] [data-claim-at]')||[])].some(claimExpired))paintAiJobs();
