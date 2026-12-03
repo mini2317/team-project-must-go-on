@@ -10,6 +10,21 @@ import {NODE_TYPES,nodeTitle} from '../functions/project-types.mjs';
 const role=n=>n?.span?.label||n?.role;
 const content=n=>typeof n?.content==='string'&&n.content.trim()&&!n.temporary&&!n.removed&&!['memo','question','draft','future-discussion'].includes(n.kind);
 const title=n=>nodeTitle(n.content)||n.label;
+// 접은 상태 (2026-12-03, user: "접었던 게 탭 전환만 해도 풀려버림"): what someone folded or opened stays that way while the page is
+// open, in both views. The workspace records each toggle (rememberFold).
+const folds=new Map();
+export const rememberFold=(key,open)=>{if(key)folds.set(key,!!open);};
+const folded=(key,open=true)=>!(folds.get(key)??open);
+// A judgment's reason and materials fold the same way in the table and in the tree (2026-12-03, user: "혼자 확인한 결정에 달린
+// 자료들도 그냥 다른 것들처럼 접을 수 있으면", "AI가 올린 자료들도 마찬가지로").
+function evidenceFold(n,sources,ui){
+  // 정한 이유와 자료는 따로 접는다 (2026-12-03, user: "정한 이유랑 자료는 따로따로 접고 펼 수 있게 해라").
+  const {t,esc,icon,markdown}=ui,against=sources.filter(s=>s.against).length,caret=`<span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>`;
+  const fold=(key,summary,body)=>`<details class="idea-evidence" data-fold="${esc(key)}"${folded(key)?'':' open'}><summary>${caret}${summary}</summary>${body}</details>`;
+  return (sources.length?fold(`evidence:${n.id}`,`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}`,
+    `<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`):'')
+   +(n.reason?fold(`reason:${n.id}`,`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`,`<article class="markdown-body idea-reason">${(markdown||renderMarkdown)(n.reason)}</article>`):'');
+}
 export const kindLabel=r=>NODE_TYPES.nodes[r]?.label||'결정';
 const openTalks=(map,id)=>[...Object.values(map?.rebuttals||{}).filter(q=>q.outcome==='discuss'&&q.nodeId===id),...Object.values(map?.questions||{}).filter(q=>q.status==='open'&&(q.nodeId||q.targetId)===id),
   ...Object.values(map?.checks||{}).filter(c=>c.outcome==='open'&&c.nodeId===id)];
@@ -73,13 +88,12 @@ export function renderValidityTable(graph,opening,filter,ui){
   for(const n of matching)counts[statusOf(n)]++;
   const row=n=>{
     const status=statusOf(n),editable=!decidedOut(n)&&ui.canReview(n);
-    const sources=sourcesOf(n,graph,nodes),against=sources.filter(s=>s.against).length;
+    const sources=sourcesOf(n,graph,nodes);
     const relations=[...new Map(graph.edges.filter(e=>!e.memo&&!e.alt&&(e.to===n.id||e.from===n.id)).map(e=>nodes.get(e.to===n.id?e.from:e.to))
       .filter(o=>o&&isValidityJudgment(o)&&!decidedOut(o)&&statusOf(o)!=='excluded').map(o=>[o.id,o])).values()];
     const talks=openTalks(opening.map,n.id).length;
-    const evidence=sources.length||n.reason?`<details class="idea-evidence" open><summary><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${sources.length?`<span class="idea-ev is-materials">${icon('evidence')}<span>${esc(t('자료'))}</span><span class="idea-related-count">${sources.length}</span></span>`:''}${against?`<span class="idea-ev is-against">${icon('warning')}${esc(t('반박/한계 {n}',{n:against}))}</span>`:''}${n.reason?`<span class="idea-ev">${icon('quote')}${esc(t('정한 이유'))}</span>`:''}</summary>
-      ${n.reason?`<article class="markdown-body idea-reason">${markdown(n.reason)}</article>`:''}${sources.length?`<div class="idea-evidence-list">${sources.map(s=>evidenceBody(s,ui)).join('')}</div>`:''}</details>`:'';
-    const meta=[evidence,relations.length?`<details class="idea-related"><summary class="idea-related-label"><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${icon('link')}<span>${esc(t('연결된 결정'))}</span><span class="idea-related-count">${relations.length}</span></summary><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></details>`:'',
+    const evidence=evidenceFold(n,sources,ui);
+    const meta=[evidence,relations.length?`<details class="idea-related" data-fold="related:${esc(n.id)}"${folded(`related:${n.id}`,false)?'':' open'}><summary class="idea-related-label"><span class="idea-fold-caret" aria-hidden="true">${icon('down')}</span>${icon('link')}<span>${esc(t('연결된 결정'))}</span><span class="idea-related-count">${relations.length}</span></summary><ul class="idea-related-links">${relations.map(o=>`<li data-related-decision="${esc(o.id)}"><span class="idea-related-kind">${kindChip(role(o),icon)}${esc(t(kindLabel(role(o))))}</span>${nodeButton(o,title(o))}</li>`).join('')}</ul></details>`:'',
       talks?`<button type="button" class="idea-talk" data-workspace-action="project-tab" data-tab="sessions">${icon('session')}${esc(t('논의 중 {n}',{n:talks}))}</button>`:'',addMaterialButton(n,editable,ui)].filter(Boolean).join('');
     const control=`<div class="idea-row-controls">${judgmentControls(n,status,{t,esc,editable})}</div>`;
     return `<tr class="is-${status}${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><td class="idea-judgment-cell">
@@ -123,18 +137,17 @@ export function renderImplementationTree(graph,opening,ui,filter='all'){
   const prune=i=>{const children=i.children.map(prune).filter(Boolean);return match(i.node)||children.length?{...i,children}:null;};
   const solutions=tree.solutions.map(s=>({...s,items:s.items.map(prune).filter(Boolean)})).filter(s=>!filtering||match(s.node)||s.items.length),loose=tree.loose.map(prune).filter(Boolean);
   const editable=n=>!decidedOut(n)&&!!ui.canReview?.(n);
-  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes),questions=openTalks(opening.map,n.id),addMaterial=addMaterialButton(n,editable(n),ui);
+  const row=i=>{const n=i.node,sources=sourcesOf(n,graph,nodes),fold=evidenceFold(n,sources,ui),questions=openTalks(opening.map,n.id),addMaterial=addMaterialButton(n,editable(n),ui);
     // 한 사람 동의 (D393): a judgment only the person whose AI sent it agreed to says so here too, where the team reads the tree.
     const person=n.personal?ui.personMark?.(n)||'':'';
     return `<li class="impl-node${n.personal?' is-person':''} is-${statusOf(n)}"><div class="impl-node-head" data-judgment-row="${esc(n.id)}">${kindChip(role(n),icon)}<span class="impl-node-text"><small>${esc(t(kindLabel(role(n))))}${person}</small>${ui.nodeText?ui.nodeText(n):nodeButton(n,n.content)}</span>${controls(n)}</div>
-      ${n.reason?`<p class="impl-context-reason">${esc(n.reason)}</p>`:''}
+      ${fold?`<div class="impl-node-meta impl-node-fold">${fold}</div>`:''}
       ${role(n)==='rule'&&editable(n)&&tree.loose.some(item=>item.node.id===n.id)?`<div class="impl-node-meta"><label>${esc(t('해결법에 연결'))} <select data-rule-solution="${esc(n.id)}" aria-label="${esc(t('{title} 연결할 해결법',{title:nodeTitle(n.content)}))}"><option value="">${esc(t('해결법 선택'))}</option>${tree.solutions.filter(s=>statusOf(s.node)!=='excluded').map(s=>`<option value="${esc(s.node.id)}">${esc(nodeTitle(s.node.content))}</option>`).join('')}</select></label></div>`:''}
-      ${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}
       ${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}
       ${questions.length?`<div class="impl-context-questions">${questions.map(q=>`<p>${icon('question')}<span>${esc(q.question||q.text||'')}</span></p>`).join('')}<button type="button" class="text" data-workspace-action="project-tab" data-tab="sessions">${esc(t('논의 탭에서 정하기'))}</button></div>`:''}
       ${i.children.length?`<ul class="impl-branches">${i.children.map(row).join('')}</ul>`:''}</li>`;};
   const branch=(label,node,items,show=false)=>{const sources=sourcesOf(node,graph,nodes),addMaterial=addMaterialButton(node,editable(node),ui);
-    return items.length||show?`<li class="impl-root"><header>${label}</header>${sources.length?`<ul class="impl-context-sources">${sources.map(s=>`<li>${evidenceBody(s,ui)}</li>`).join('')}</ul>`:''}${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}<ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';};
+    return items.length||show?`<li class="impl-root"><header>${label}</header>${sources.length?`<div class="impl-node-meta impl-node-fold">${evidenceFold({...node,reason:''},sources,ui)}</div>`:''}${addMaterial?`<div class="impl-node-meta">${addMaterial}</div>`:''}<ul class="impl-branches">${items.map(row).join('')}</ul></li>`:'';};
   const rootLabel=node=>`<small class="impl-root-label">${esc(t(kindLabel('solution')))}${node.personal?ui.personMark?.(node)||'':''}</small>`;
   const roots=[...solutions.map(s=>branch(`${kindChip('solution',icon)}<div class="impl-root-text is-${statusOf(s.node)}" data-judgment-row="${esc(s.node.id)}">${rootLabel(s.node)}${ui.nodeText?ui.nodeText(s.node):nodeButton(s.node,s.node.content)}</div>${controls(s.node)}`,s.node,s.items,true)),...loose.map(i=>row(i))].filter(Boolean);
   return `<section class="idea-implementation">${filterBar(counts,filter,kinds,kindFilter,ui)}

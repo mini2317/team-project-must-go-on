@@ -1,4 +1,5 @@
 import {SETUP_VERSION} from './tmgo-plugin.mjs';
+import {readWiki} from './work-wiki.mjs';
 import {documentProvider,modelAllowed,sanitizeModels} from './document-models.mjs';
 import {outlineDocument,validOutlineId} from './outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES,CUSTOM_LIMIT,parseGithubUrl} from './team-ai-catalog.mjs';
@@ -99,9 +100,9 @@ export const RUN_STAGES=['reading','writing','chatting','uploading'];
 // say so (public/tmgo-document-runner.mjs submitChat). A conversation takes as long as it takes, so the run holds for a week
 // instead of lapsing back to the queue, and the requester sees the command to open it (jobView chat).
 export const CHAT_HOLD=7*24*3600000;
-// Legacy runners report periodic activity. Relay-only runners report stage changes and hold a bounded lease.
-// A legacy run is alive while it beats (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
-//없는 게 답답"): the runner sends its stage with what the AI has written so far (activity) every 20 seconds, and why it stopped.
+// A run shows where it is (2026-11-22, user: "작업이 돌아가는동안 이게 제대로 되고 있는건지 얘가 받았는데 안하고 있는 건지 알 길이
+//없는 게 답답"): the runner sends its stage, with what the AI is doing, when the stage changes, and why it stopped. Runners before
+// 31 also beat every 20 seconds; the lease below does not depend on beats.
 // 작업 세션 이어 대화 (2026-11-22, user: "그 작업한 세션을 사용자가 이어서 채팅하거나 그렇게 할 수 있게"): the runner reports the AI's
 // session id; the person's last session per hand-off spot (kind:target) is kept, newest 20, for the 이어서 대화하기 command.
 // The folder is .tmgo/work/{slug} or ~/.tmgo-work/{slug}; the person's absolute machine path is never sent.
@@ -111,6 +112,8 @@ export function keepSession(sessions={},job,provider,id,now){
   const next={...sessions,[sessionKey(job)]:{provider,id,dir,title:String(job.title||'').slice(0,80),at:now}};
   return Object.fromEntries(Object.entries(next).sort((a,b)=>b[1].at-a[1].at).slice(0,20));
 }
+// No beats (2026-12-03): a claim holds 30 minutes, longer than the runner's own limits (tmgo-document-runner.mjs: fix 25,
+// research 20, others 11 minutes), and every stage report keeps it at least 5 minutes ahead. A runner that dies frees it after that.
 export async function documentRun(db,token,{request,run,failure,stage,detail,activity,reason,session,workDir},action){
   if(!token.write||!token.runner||!(/^[a-f\d]{24}$/.test(request||'')))error('permission-denied','문서 자동 실행 연결을 확인해 주세요.');
   const ref=db.doc(`tmgo_projects/${token.projectId}`);
@@ -894,7 +897,7 @@ export function mineConnections(project,uid,own={}){
 
 // For projects.get: the latest work records, their conflicts and summary, and the caller's own connections (no secrets).
 export async function workView(db,id,project,uid,own={}){
-  const snap=await db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get();
+  const [snap,wiki]=await Promise.all([db.doc(`tmgo_projects/${id}`).collection('workRecords').orderBy('createdAt','desc').limit(40).get(),readWiki(db,id)]);
   // An AI audience question is settled in the 예상 질문 tab: added to the document, or dismissed there.
   const added=new Set((project.qa?.items||[]).map(i=>i.from)),dismissed=new Set(project.dismissedQuestions||[]);
   const records=snap.docs.map(d=>({id:d.id,...d.data()})).map(r=>({...r,items:(r.items||[]).map((it,i)=>it.type!=='audience'?it:{...it,status:added.has(`ai:${r.id}.${i}`)?'adopted':dismissed.has(`ai:${r.id}.${i}`)?'excluded':'open'})}));
@@ -902,5 +905,5 @@ export async function workView(db,id,project,uid,own={}){
   const titles=new Map(topics(project).map(c=>[c.id,c.title]));
   const queued=Object.values(project.deckRequests||{}).filter(r=>r.uid===uid),pending=queued.filter(r=>!r.outlineId&&!r.from),deck=pending.find(r=>(r.kind||'ppt')==='ppt'),report=pending.find(r=>r.kind==='report');
   for(const r of records){r.stale=staleBasis(r,project);if(r.topic)r.topicTitle=titles.get(r.topic)||null;}
-  return {revision:project.workRevision||0,records,conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt)};
+  return {revision:project.workRevision||0,records,wikiPages:wiki.pages.map(({history,...p})=>({...p,history:(history||[]).slice(-5)})),conflicts:conflicts(records),summary:workSummary(records),aiAllowed:aiAllowed(own,id),canSend:canSend(project,uid,own,id),teamSetup:teamSetup(project),customTools:Object.values(project.aiCustomPackages||{}),setupUpdate:setupUpdate(project,own,id),deckJobs:queued.map(jobView),sessions:project.aiSessions?.[uid]||{},deckRequest:deck?.id||null,reportRequest:report?.id||null,deckRequestSeen:!!project.deckRequests?.[deck?.id]?.seenAt,reportRequestSeen:!!project.deckRequests?.[report?.id]?.seenAt,me:Object.keys(own.mcpTokens||{}).length>0,tokens:mineConnections(project,uid,own),research:researchRequests(project,uid),team:[...Object.entries(project.mcpTokens||{}),...Object.entries(own.mcpTokens||{}).filter(([g])=>!project.mcpTokens?.['u:'+g]).map(([g,t])=>['u:'+g,{...t,uid}])].map(([tid,t])=>({...connection(tid,t),uid:t.uid})).sort((a,b)=>(b.lastUsedAt||0)-(a.lastUsedAt||0)||b.createdAt-a.createdAt)};
 }

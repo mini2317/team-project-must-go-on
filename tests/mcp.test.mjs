@@ -731,11 +731,14 @@ test('a chat on the runner\'s approval follows the open project, without the run
   // A chat that names its repository's project syncs the local copy, still as chat use (2026-11-26).
   const copy=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'sync_context',arguments:{known:{}}}}})).body;
   assert.ok(JSON.parse(copy.result.content[0].text).files['index.md'],'the copy comes back');
+  // 시간 대신 변경으로 (2026-12-03): a chat's tool reply names the project's version; the sync says the version it reflects.
+  const now=String(db.data.get(`tmgo_projects/${PID}`).updatedAt||0);
+  assert.equal(copy.result._meta['tmgo/context'],now);assert.equal(JSON.parse(copy.result.content[0].text).version,now);
   const named=(await http('POST','/mcp',{auth:tok.access_token,chat:true,pin:PID,body:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'runner_project',arguments:{}}}})).body;
   assert.ok(named.error||named.result?.isError,'naming a project does not give a chat the runner\'s job tools');
   await new Promise(r=>setTimeout(r,20));assert.equal(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt,undefined,'still not the runner\'s light');
   // The runner's own check-in still lights it.
-  await call('runner_project',false);await new Promise(r=>setTimeout(r,20));
+  assert.equal((await call('runner_project',false)).result?._meta,undefined,'the runner itself gets no version stamp');await new Promise(r=>setTimeout(r,20));
   assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].lastUsedAt);assert.ok(db.data.get('tmgo_private/member').mcpTokens[grant].chatUsedAt,'chat use kept');
 });
 
