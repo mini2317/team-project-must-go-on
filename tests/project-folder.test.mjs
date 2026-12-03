@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {Readable} from 'node:stream';
-import {readProjectFolder,setProjectFolder,projectFolderFor,folderManager,serveMcp,statePath,syncContext,runDocumentQueue,failureReason} from '../public/tmgo-document-runner.mjs';
+import {readProjectFolder,setProjectFolder,projectFolderFor,folderManager,serveMcp,statePath,syncContext,runDocumentQueue,failureReason,repoSetupMissing,applyRepoSetup} from '../public/tmgo-document-runner.mjs';
 import {createServer,request as httpRequest} from 'node:http';
 const A='a'.repeat(32),B='b'.repeat(32),origin='https://x.test';
 async function fixture(t){const dir=await mkdtemp(join(tmpdir(),'tmgo-folder-')),repo=join(dir,'repo');await mkdir(repo);execFileSync('git',['init','-q'],{cwd:repo});t.after(()=>rm(dir,{recursive:true,force:true}));return {dir,repo};}
@@ -141,4 +141,55 @@ test('browser loopback disconnect requires origin and CSRF, rejects paths, and d
 
 test('job failure messages redact the confirmed repository path before reaching the server',()=>{
  const repo='/Users/example/private/team';const reason=failureReason(Error(`EACCES: open '${repo}/.tmgo/result.md'`),'codex',{repo});assert.ok(!reason.includes(repo));assert.match(reason,/AI 도구/);
+});
+
+// 저장소 세팅: the three things the connect prompt puts in a repository, checked and applied from the folder page.
+const AGENTS='# 안내\n\n<!-- tmgo:start v35 -->\n팀 결정을 읽는다.\n<!-- tmgo:end -->\n';
+const served=async url=>url.endsWith('/tmgo-agents.md')?new Response(AGENTS):new Response('',{status:404});
+const fakeClaude=repo=>{const calls=[];return {calls,run:async(cmd,args,opts)=>{calls.push([cmd,...args].join(' '));assert.equal(opts.cwd,repo);
+  if(args[1]==='install'){await mkdir(join(repo,'.claude'),{recursive:true});await writeFile(join(repo,'.claude','settings.json'),JSON.stringify({enabledPlugins:{'tmgo@tmgo':true}}));}}};};
+
+test('repository setup adds only what is missing, keeps the rest of each file, and runs again as a no-op',async t=>{
+ const {repo}=await fixture(t);
+ await writeFile(join(repo,'AGENTS.md'),'# 우리 규칙\n- 테스트를 돌린다\n<!-- tmgo:start v3 -->\n옛 안내\n<!-- tmgo:end -->\n- 끝 규칙');
+ await writeFile(join(repo,'.gitignore'),'node_modules\n.env');
+ assert.deepEqual(await repoSetupMissing(repo,'claude',AGENTS),['plugin','agents','gitignore']);
+ assert.deepEqual(await repoSetupMissing(repo,'codex',AGENTS),['agents','gitignore'],'Codex installs its plugin for the whole computer');
+ const claude=fakeClaude(repo);
+ assert.deepEqual(await applyRepoSetup(repo,'claude',{origin,get:served,run:claude.run}),['.claude/settings.json','AGENTS.md','.gitignore']);
+ assert.deepEqual(claude.calls,[`claude plugin marketplace add ${origin}/marketplace.json --scope project`,'claude plugin install tmgo@tmgo --scope project']);
+ assert.equal(await readFile(join(repo,'AGENTS.md'),'utf8'),'# 우리 규칙\n- 테스트를 돌린다\n<!-- tmgo:start v35 -->\n팀 결정을 읽는다.\n<!-- tmgo:end -->\n- 끝 규칙','only the tmgo block changes');
+ const ignore=await readFile(join(repo,'.gitignore'),'utf8');
+ assert.ok(ignore.startsWith('node_modules\n.env\n'));for(const line of ['.claude/settings.local.json','CLAUDE.local.md','.env.*','!.env.example'])assert.equal(ignore.split('\n').filter(l=>l===line).length,1,line);
+ assert.equal(ignore.split('\n').filter(l=>l==='.env').length,1,'a line already there is not added twice');
+ assert.deepEqual(await repoSetupMissing(repo,'claude',AGENTS),[]);
+ assert.deepEqual(await applyRepoSetup(repo,'claude',{origin,get:served,run:claude.run}),[]);assert.equal(claude.calls.length,2,'nothing runs again');
+});
+
+test('repository setup appends the guide to a repository without one and says when the AI tool is not installed',async t=>{
+ const {repo}=await fixture(t);
+ const missingTool=async()=>{throw Object.assign(Error('spawn claude ENOENT'),{code:'ENOENT'});};
+ await assert.rejects(applyRepoSetup(repo,'claude',{origin,get:served,run:missingTool}),/claude 명령을 찾지 못했어요/);
+ assert.deepEqual(await applyRepoSetup(repo,'codex',{origin,get:served}),['AGENTS.md','.gitignore']);
+ assert.equal(await readFile(join(repo,'AGENTS.md'),'utf8'),AGENTS);
+ await assert.rejects(applyRepoSetup(repo,'codex',{origin,get:async()=>new Response('',{status:500})}),/세팅 파일을 받지 못했어요/);
+});
+
+test('the folder page shows what is missing and sets the folder up only with the service origin, CSRF and current revision',async t=>{
+ const {dir,repo}=await fixture(t),nonce='c'.repeat(32);
+ const binding=await setProjectFolder({dir,origin,project:A,path:repo}),claude=fakeClaude(binding.repo);
+ const page=await folderManager({dir,origin,project:A,browserNonce:nonce,openPage:null,log:()=>{},provider:'claude',get:served,run:claude.run});t.after(page.close);
+ const status=await (await fetch(page.url+'status',{headers:{origin}})).json();
+ assert.equal(status.provider,'claude');assert.deepEqual(status.setup,['plugin','agents','gitignore']);
+ assert.match(await (await fetch(page.url)).text(),/Claude Code 플러그인, AGENTS.md 안내, .gitignore 보호 줄[\s\S]*id="setup"/);
+ const post=(body,headers={})=>fetch(page.url+'setup',{method:'POST',headers:{origin,'content-type':'application/json','x-tmgo-csrf':status.csrf,...headers},body:JSON.stringify(body)});
+ assert.equal((await post({revision:binding.revision},{'x-tmgo-csrf':'bad'})).status,403);
+ assert.equal((await post({revision:binding.revision},{origin:'https://evil.test'})).status,403);
+ assert.equal((await post({revision:'stale'})).status,400,'a stale tab cannot set up a folder it did not see');
+ assert.equal((await post({revision:binding.revision,path:'/tmp'})).status,400,'no path from the page');
+ assert.equal(claude.calls.length,0);
+ const done=await post({revision:binding.revision});assert.equal(done.status,200);
+ assert.deepEqual((await done.json()).changed,['.claude/settings.json','AGENTS.md','.gitignore']);
+ assert.deepEqual((await (await fetch(page.url+'status',{headers:{origin}})).json()).setup,[]);
+ assert.match(await (await fetch(page.url)).text(),/팀고 세팅이 되어 있어요/);
 });

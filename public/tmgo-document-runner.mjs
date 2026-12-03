@@ -350,12 +350,75 @@ async function pickProjectFolder(){
   const cmd=process.platform==='darwin'?['osascript',['-e','POSIX path of (choose folder with prompt "팀플에 연결할 프로젝트 폴더")']]:process.platform==='win32'?['powershell.exe',['-NoProfile','-STA','-Command','Add-Type -AssemblyName System.Windows.Forms;$d=New-Object System.Windows.Forms.FolderBrowserDialog;if($d.ShowDialog() -eq "OK"){$d.SelectedPath}']]:['zenity',['--file-selection','--directory','--title=프로젝트 폴더 선택']];
   return new Promise((resolve,reject)=>{const child=spawn(cmd[0],cmd[1],{stdio:['ignore','pipe','ignore']});let out='';child.stdout.on('data',d=>{if(out.length<8192)out+=d;});child.once('error',()=>reject(Error('폴더 경로를 직접 입력해 주세요.')));child.once('close',code=>resolve(code===0?out.trim():''));});
 }
+// 저장소 세팅 (2026-12-03, user: "사용자가 폴더 지정하는 곳에서 그 사실을 확인하고 세팅 버튼 같은 걸 누를 수 있게 해줘", 세팅은
+// 연결 프로그램이 직접 하기로 확인): what the connect prompt puts in a team repository, so a folder connected from the service gets
+// it with one button: the AI tool's tmgo plugin, the AGENTS.md block (public/tmgo-agents.md) and the .gitignore lines (public/setup.sh).
+// Only these change, everything else in the files stays, and nothing is committed.
+const IGNORE_LINES=['.claude/settings.local.json','CLAUDE.local.md','.env','.env.*','!.env.example'];
+const AGENTS_BLOCK=/<!-- tmgo:start[^\n]*-->[\s\S]*?<!-- tmgo:end -->\n?/;
+const agentsVersion=text=>Number(/<!-- tmgo:start v(\d+) -->/.exec(text||'')?.[1]||0);
+const textOf=path=>readFile(path,'utf8').catch(error=>{if(error.code==='ENOENT')return '';throw error;});
+const download=async(get,url)=>{const r=await get(url,{redirect:'error',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error(`세팅 파일을 받지 못했어요(${r.status}).`);return r;};
+export async function repoSetupMissing(repo,provider,agents=''){
+  const missing=[];
+  if(provider==='claude'){let on=false;try{on=JSON.parse(await textOf(join(repo,'.claude','settings.json'))||'{}')?.enabledPlugins?.['tmgo@tmgo']===true;}catch{}if(!on)missing.push('plugin');}
+  if(provider==='antigravity'&&!existsSync(join(repo,'.agents','plugins','tmgo','plugin.json')))missing.push('plugin');
+  if(agentsVersion(await textOf(join(repo,'AGENTS.md')))<Math.max(1,agentsVersion(agents)))missing.push('agents');
+  const ignored=new Set((await textOf(join(repo,'.gitignore'))).split(/\r?\n/).map(line=>line.trim()));
+  if(IGNORE_LINES.some(line=>!ignored.has(line)))missing.push('gitignore');
+  return missing;
+}
+export async function applyRepoSetup(repo,provider,{origin=site,get=fetch,run=runCmd}={}){
+  for(const path of ['AGENTS.md','.gitignore','.claude/settings.json','.agents/plugins/tmgo'])await safeLocalPath(repo,join(repo,path));
+  const agents=await (await download(get,origin+'/tmgo-agents.md')).text(),block=AGENTS_BLOCK.exec(agents)?.[0];
+  if(!block)throw Error('AGENTS.md 안내를 받지 못했어요.');
+  const missing=await repoSetupMissing(repo,provider,agents),changed=[],tool=(cmd,args)=>run(cmd,args,{cwd:repo,timeout:120000}).catch(error=>{
+    throw error.code==='ENOENT'?Error(`${cmd} 명령을 찾지 못했어요. ${labels[provider]}를 설치한 뒤 다시 눌러 주세요.`):error;});
+  if(missing.includes('plugin')&&provider==='claude'){
+    await tool('claude',['plugin','marketplace','add',origin+'/marketplace.json','--scope','project']).catch(()=>tool('claude',['plugin','marketplace','update','tmgo']));
+    await tool('claude',['plugin','install','tmgo@tmgo','--scope','project']).catch(()=>tool('claude',['plugin','update','tmgo@tmgo','--scope','project']));
+    changed.push('.claude/settings.json');
+  }
+  if(missing.includes('plugin')&&provider==='antigravity'){
+    const dest=join(repo,'.agents','plugins','tmgo');
+    if(existsSync(dest))throw Error('.agents/plugins/tmgo 폴더가 이미 있어요. 출처를 확인한 뒤 직접 정리해 주세요.');
+    const zip=join(tmpdir(),`tmgo-antigravity-${key()}.zip`);
+    try{
+      await writeFile(zip,Buffer.from(await (await download(get,origin+'/plugins/tmgo-antigravity.zip')).arrayBuffer()));
+      await mkdir(dest,{recursive:true});
+      // ponytail: the system's unzip (Linux) or bsdtar (macOS, Windows 10+); a zip reader if a machine has neither.
+      await (process.platform==='linux'?tool('unzip',['-q',zip,'-d',dest]):tool('tar',['-xf',zip,'-C',dest]));
+    }catch(error){await rm(dest,{recursive:true,force:true});throw error;}finally{await rm(zip,{force:true});}
+    changed.push('.agents/plugins/tmgo');
+  }
+  if(missing.includes('agents')){
+    const path=join(repo,'AGENTS.md'),current=await textOf(path);
+    await writeFile(path,AGENTS_BLOCK.test(current)?current.replace(AGENTS_BLOCK,block.endsWith('\n')?block:block+'\n'):current+(current&&!current.endsWith('\n')?'\n':'')+(current?'\n':'')+agents);
+    changed.push('AGENTS.md');
+  }
+  if(missing.includes('gitignore')){
+    const path=join(repo,'.gitignore'),current=await textOf(path),have=new Set(current.split(/\r?\n/).map(line=>line.trim()));
+    await writeFile(path,current+(current&&!current.endsWith('\n')?'\n':'')+(current?'\n':'')+'# tmgo: 개인 설정과 비밀값은 커밋하지 않아요\n'+IGNORE_LINES.filter(line=>!have.has(line)).join('\n')+'\n');
+    changed.push('.gitignore');
+  }
+  return changed;
+}
+
 // A short-lived loopback page handles the path. The remote site receives no URL, path or local status response.
-export async function folderManager({project,name='',origin=site,dir=home(),onChange=()=>{},pick=pickProjectFolder,signal,openPage=openLink,log=console.log,ttl=600000,browserNonce=null}={}){
+export async function folderManager({project,name='',origin=site,dir=home(),onChange=()=>{},pick=pickProjectFolder,signal,openPage=openLink,log=console.log,ttl=600000,browserNonce=null,provider=null,get=fetch,run=runCmd}={}){
   if(!/^[a-f\d]{32}$/.test(project||''))throw Error('프로젝트를 확인해 주세요.');
   if(browserNonce!==null&&!/^[a-f\d]{32}$/.test(browserNonce))throw Error('폴더 연결 요청을 확인해 주세요.');
-  const capability=browserNonce||key(),csrf=key(),nonce=key(),clients=new Set();let address,selecting=false;
-  const snapshot=async()=>{const current=await readProjectFolder({dir,origin}),same=current?.project===project;return {project,connected:!!same,folder:same?current.repo:null,otherProject:current&&!same?current.name:null,revision:same?current.revision||null:null};};
+  const capability=browserNonce||key(),csrf=key(),nonce=key(),clients=new Set();let address,selecting=false,setting=false,agents=null;
+  // The repository's setup, for the runner's own AI tool only (repoSetupMissing): which of the three are still missing.
+  const missing=async repo=>{if(!Object.hasOwn(labels,provider))return null;if(agents==null)agents=await download(get,origin+'/tmgo-agents.md').then(r=>r.text()).catch(()=>null);return repoSetupMissing(repo,provider,agents||'').catch(()=>null);};
+  const snapshot=async()=>{const current=await readProjectFolder({dir,origin}),same=current?.project===project,setup=same?await missing(current.repo):null;return {project,connected:!!same,folder:same?current.repo:null,otherProject:current&&!same?current.name:null,revision:same?current.revision||null:null,...(setup?{provider,setup}:{})};};
+  const setUp=async revision=>{
+    const current=await readProjectFolder({dir,origin});
+    if(current?.project!==project||(current.revision||null)!==revision)throw Error('폴더 연결이 바뀌었어요. 연결 확인을 다시 눌러 주세요.');
+    if(!Object.hasOwn(labels,provider))throw Error('내 AI 연결을 최신 버전으로 다시 켜 주세요.');
+    if(setting)throw Error('세팅하고 있어요. 잠시만 기다려 주세요.');
+    setting=true;try{return await applyRepoSetup(current.repo,provider,{origin,get,run});}finally{setting=false;agents=null;}
+  };
   const push=async()=>{const value=await snapshot();for(const client of clients)client.write('data: '+JSON.stringify(value)+'\n\n');};
   const server=createServer(async(req,res)=>{
     const headers={'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-frame-options':'DENY','content-security-policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`};
@@ -368,7 +431,7 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
       res.writeHead(200,{...headers,'content-type':'text/event-stream','access-control-allow-origin':origin,'vary':'Origin','connection':'keep-alive'});clients.add(res);req.on('close',()=>clients.delete(res));await push();return;
       }catch{if(res.headersSent)res.end();else respond(503,{},true);return;}
     }
-    if(browserNonce&&req.url===`/${capability}/disconnect`&&['OPTIONS','POST'].includes(req.method)){
+    if(browserNonce&&[`/${capability}/disconnect`,`/${capability}/setup`].includes(req.url)&&['OPTIONS','POST'].includes(req.method)){
       if(req.headers.origin!==origin)return respond(403,'');
       const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin'};
       if(req.method==='OPTIONS'){
@@ -381,6 +444,7 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
         let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>1024)return respond(413,'');}
         const input=JSON.parse(raw);
         if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['removeCopy','revision'].includes(k)))return respond(400,{error:'요청을 확인해 주세요.'},true);
+        if(req.url.endsWith('/setup')){const changed=await setUp(input.revision??null);await push();return respond(200,{ok:true,changed},true);}
         await setProjectFolder({dir,origin,project,name,path:null,revision:input.revision??null,removeCopy:input.removeCopy===true});
         await onChange();await push();return respond(200,{ok:true},true);
       }catch(error){return respond(400,{error:error.message},true);}
@@ -396,12 +460,14 @@ export async function folderManager({project,name='',origin=site,dir=home(),onCh
           if(selecting)return respond(409,{error:'폴더 선택 창을 확인해 주세요.'},true);
           selecting=true;try{return respond(200,{path:await pick()},true);}finally{selecting=false;}
         }
+        if(input.action==='setup'){const changed=await setUp(input.revision??null);await push();return respond(200,{ok:true,changed},true);}
         if(!['connect','disconnect'].includes(input.action))return respond(400,{},true);
         await setProjectFolder({dir,origin,project,name,path:input.action==='disconnect'?null:input.path,revision:input.revision,removeCopy:input.removeCopy===true});
         await onChange();return respond(200,{ok:true},true);
       }
-      const current=await readProjectFolder({dir,origin}),same=current?.project===project;
-      respond(200,`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>프로젝트 폴더 연결</title><style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#202938;font:15px/1.6 system-ui,sans-serif}main{max-width:620px;margin:64px auto;padding:32px;background:white;border:1px solid #e0e4ea;border-radius:16px}h1{font-size:23px;margin:0 0 8px}p{margin:8px 0 24px;color:#5d6878}.current{padding:16px;background:#f4f6f8;border-radius:10px;margin:24px 0;overflow-wrap:anywhere}label{display:block;margin:16px 0 8px}input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #bdc6d2;border-radius:8px}button{font:inherit;cursor:pointer;padding:10px 16px;border:1px solid #cbd2dd;border-radius:8px;background:white;color:inherit}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.primary{background:#233548;color:white;border-color:#233548}#status{margin-top:16px}small{color:#5d6878}</style><main><h1>프로젝트 폴더</h1><p>${html(name)}에서 사용할 폴더를 연결하세요.<br>폴더 경로는 이 컴퓨터에만 저장돼요.</p><div class="current"><strong>현재 연결</strong><br>${current?`${html(current.name)}<br><code>${html(current.repo)}</code>`:'연결된 폴더가 없어요.'}</div><form id="form"><label for="path">연결할 폴더</label><input id="path" type="text" autocomplete="off" placeholder="프로젝트 폴더 경로" value="${same?html(current.repo):''}"><div class="actions"><button id="pick" type="button">폴더 선택</button><button class="primary" type="submit">${current?'연결 변경':'연결하기'}</button></div>${current&&!same?'<p>새로 연결하면 이 컴퓨터의 기존 프로젝트 연결을 해제해요.</p>':''}<p id="status" role="status"></p></form></main><script nonce="${nonce}">const $=id=>document.getElementById(id);const revision=${JSON.stringify(current?.revision||null)};async function send(data){for(const b of document.querySelectorAll('button'))b.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json','x-tmgo-csrf':${JSON.stringify(csrf)}},body:JSON.stringify({...data,revision})});const v=await r.json();if(!r.ok)throw Error(v.error||'요청을 처리하지 못했어요.');return v;}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}$('pick').onclick=async()=>{try{const v=await send({action:'pick'});if(v.path)$('path').value=v.path;}catch(e){$('status').textContent=e.message;}};$('form').onsubmit=async e=>{e.preventDefault();${current?'if(!confirm("현재 연결을 이 폴더로 바꿀까요?"))return;':''}try{await send({action:'connect',path:$('path').value});location.reload();}catch(e){$('status').textContent=e.message;}};</script></html>`);
+      const current=await readProjectFolder({dir,origin}),same=current?.project===project,setup=same?await missing(current.repo):null;
+      const setupNames={plugin:`${labels[provider]} 플러그인`,agents:'AGENTS.md 안내',gitignore:'.gitignore 보호 줄'};
+      respond(200,`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>프로젝트 폴더 연결</title><style nonce="${nonce}">*{box-sizing:border-box}body{margin:0;background:#f6f7f9;color:#202938;font:15px/1.6 system-ui,sans-serif}main{max-width:620px;margin:64px auto;padding:32px;background:white;border:1px solid #e0e4ea;border-radius:16px}h1{font-size:23px;margin:0 0 8px}p{margin:8px 0 24px;color:#5d6878}.current{padding:16px;background:#f4f6f8;border-radius:10px;margin:24px 0;overflow-wrap:anywhere}label{display:block;margin:16px 0 8px}input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid #bdc6d2;border-radius:8px}button{font:inherit;cursor:pointer;padding:10px 16px;border:1px solid #cbd2dd;border-radius:8px;background:white;color:inherit}button:disabled{opacity:.5;cursor:wait}.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.primary{background:#233548;color:white;border-color:#233548}#status{margin-top:16px}small{color:#5d6878}</style><main><h1>프로젝트 폴더</h1><p>${html(name)}에서 사용할 폴더를 연결하세요.<br>폴더 경로는 이 컴퓨터에만 저장돼요.</p><div class="current"><strong>현재 연결</strong><br>${current?`${html(current.name)}<br><code>${html(current.repo)}</code>`:'연결된 폴더가 없어요.'}</div>${setup?.length?`<div class="current"><strong>이 폴더에 아직 없는 팀고 세팅</strong><br>${setup.map(x=>html(setupNames[x])).join(', ')}<div class="actions"><button id="setup" class="primary" type="button">세팅하기</button></div><small>바꾼 파일은 커밋하지 않아요. 확인한 뒤 직접 커밋하세요.</small></div>`:setup?'<div class="current">이 폴더는 팀고 세팅이 되어 있어요.</div>':''}<form id="form"><label for="path">연결할 폴더</label><input id="path" type="text" autocomplete="off" placeholder="프로젝트 폴더 경로" value="${same?html(current.repo):''}"><div class="actions"><button id="pick" type="button">폴더 선택</button><button class="primary" type="submit">${current?'연결 변경':'연결하기'}</button></div>${current&&!same?'<p>새로 연결하면 이 컴퓨터의 기존 프로젝트 연결을 해제해요.</p>':''}<p id="status" role="status"></p></form></main><script nonce="${nonce}">const $=id=>document.getElementById(id);const revision=${JSON.stringify(current?.revision||null)};async function send(data){for(const b of document.querySelectorAll('button'))b.disabled=true;try{const r=await fetch(location.pathname,{method:'POST',headers:{'content-type':'application/json','x-tmgo-csrf':${JSON.stringify(csrf)}},body:JSON.stringify({...data,revision})});const v=await r.json();if(!r.ok)throw Error(v.error||'요청을 처리하지 못했어요.');return v;}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}$('pick').onclick=async()=>{try{const v=await send({action:'pick'});if(v.path)$('path').value=v.path;}catch(e){$('status').textContent=e.message;}};${setup?.length?`$('setup').onclick=async()=>{try{await send({action:'setup'});location.reload();}catch(e){$('status').textContent=e.message;}};`:''}$('form').onsubmit=async e=>{e.preventDefault();${current?'if(!confirm("현재 연결을 이 폴더로 바꿀까요?"))return;':''}try{await send({action:'connect',path:$('path').value});location.reload();}catch(e){$('status').textContent=e.message;}};</script></html>`);
     }catch(error){respond(400,{error:error.message},true);}
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
@@ -558,7 +624,7 @@ export async function serveMcp(provider,{origin=site,dir=home(),input=process.st
 
 // A release signal supplies the expected version and digest. Only between jobs does the runner fetch and validate that file.
 // A failed download/check keeps the running version; another release event or reconnect can retry it.
-const runCmd=(cmd,args,options={})=>new Promise((resolve,reject)=>{const child=spawn(cmd,args,{stdio:'ignore',...options});child.once('error',reject);child.once('exit',code=>code?reject(Error(`${cmd} ${code}`)):resolve());});
+const runCmd=(cmd,args,options={})=>new Promise((resolve,reject)=>{const child=spawn(cmd,args,{stdio:'ignore',...options});child.once('error',reject);child.once('exit',(code,sig)=>code===0?resolve():reject(Error(`${cmd} ${code??sig}`)));});
 export async function replaceRunner(origin,self,{get=fetch,release}={}){
   try{
     const response=await get(origin+'/tmgo-document-runner.mjs',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -749,7 +815,7 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
   const showFolder=async value=>{
     if(value?.provider!==provider||!value?.project?.match(/^[a-f\d]{32}$/))return;
     folderPage?.close();
-    folderPage=await folderManager({project:value.project,name:value.name,origin,dir:stateDir,signal:listenFor,browserNonce:value.nonce||null,...(value.mode==='status'?{openPage:null}:{}),onChange:()=>{
+    folderPage=await folderManager({project:value.project,name:value.name,origin,dir:stateDir,signal:listenFor,browserNonce:value.nonce||null,provider,...(value.mode==='status'?{openPage:null}:{}),onChange:()=>{
       copied.clear();notify();readProjectFolder({dir:stateDir,origin}).then(binding=>{if(binding?.project===value.project)return call('request_setup',{},binding.project);}).catch(()=>{});
     }});
     if(value.nonce)await call('runner_folder_reply',{nonce:value.nonce,project:value.project,port:folderPage.port});
@@ -842,7 +908,8 @@ export async function runDocumentQueue({provider,origin=site,auth,signal,once=fa
 // 28: supports custom install directories with a config pointer and clean --uninstall removal.
 // 31: relays requests to user-configured AI tools; no local output collection or automatic submissions.
 // 32: syncs the context copy when the service's version changes (no minute timer), signs in again without a renewal timer, copies the work wiki.
-export const RUNNER_VERSION='32';
+// 33: the folder page checks the connected repository's setup (plugin, AGENTS.md, .gitignore) and applies it on 세팅하기.
+export const RUNNER_VERSION='33';
 // 재부팅 뒤에도 (2026-11-28, user: "재부팅하면 다시 켜야해서 재부팅 한 다음에는 작동 안 하는 문제"): every start makes sure the
 // person's own login item runs the same command the setup prompt ran (this file, --background) in the same team repository,
 // with the PATH it has now (the AI CLIs live there). Per user only, nothing system-wide; --stop removes it again. The file

@@ -44,3 +44,18 @@ test('connectLocalFolder().disconnect sends loopback CSRF POST with removeCopy a
  assert.equal(states.at(-1).state,'unbound');
  c.close();
 });
+
+test('connectLocalFolder passes the folder setup state through and setup() posts with CSRF and the revision it saw',async()=>{
+ const states=[],requests=[];let receive;
+ const c=connectLocalFolder({uid:'me',project,nonce,call:async()=>{},onState:v=>states.push(v),subscribe:async(_uid,next)=>{receive=next;return ()=>{};},
+  get:async(url,init)=>{requests.push({url,init});return url.endsWith('/status')?new Response(JSON.stringify({project,connected:true,folder,revision:'rev1',csrf:'tok123',provider:'claude',setup:['plugin','agents','evil']})):new Response(JSON.stringify({ok:true,changed:['AGENTS.md']}));},
+  events:()=>({close(){}})
+ });
+ await tick();await receive({project,nonce,port:45678,at:Date.now()});
+ assert.deepEqual(states.at(-1).setup,['plugin','agents'],'unknown items are dropped');assert.equal(states.at(-1).provider,'claude');
+ assert.deepEqual(await c.setup(),['AGENTS.md']);
+ const post=requests.find(r=>r.url.endsWith('/setup'));
+ assert.equal(post.url,`http://127.0.0.1:45678/${nonce}/setup`);assert.equal(post.init.headers['x-tmgo-csrf'],'tok123');assert.deepEqual(JSON.parse(post.init.body),{revision:'rev1'});
+ c.close();
+ await assert.rejects(c.setup(),/연결 확인을 먼저/);
+});
