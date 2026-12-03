@@ -4115,6 +4115,11 @@ button.lobby-start:hover,button.lobby-start:hover:not(:disabled){border-color:#9
 .project-home .idea-add-material:hover:not(:disabled){border-color:#c6d0df;background:#f5f7fa;color:#1f2a40}
 .project-home .idea-add-material .icon{width:13px;height:13px}
 .impl-node-meta{margin-top:8px}
+.impl-node-meta.impl-node-fold{margin:2px 0 10px 38px}
+/* 혼자 확인한 결정의 이름 표시가 편집 손잡이 자리 앞에 붙어 글이 다른 줄보다 밀려 보이던 공백 (2026-12-03): 이름 뒤에 바로 글이 온다. */
+.idea-table-wrap tr.is-person .idea-judgment-text{gap:6px}
+.idea-table-wrap tr.is-person .document-writer:has(>textarea[data-inline-judgment]) .writing-page{padding-left:6px}
+.idea-table-wrap tr.is-person .document-writer:has(>textarea[data-inline-judgment]) .writing-handles{display:none!important}
 .result-source{margin:0 0 16px;border:1px solid #dfe4ec;border-radius:10px;background:#fff}
 .result-source>summary{display:flex;align-items:center;gap:6px;padding:12px 16px;font-weight:700;color:#1f2a40;cursor:pointer}
 .result-source-doc{max-height:320px;overflow:auto;padding:4px 16px 16px;white-space:pre-wrap;font-size:14px;line-height:1.8;color:#25304a}

@@ -3,7 +3,7 @@ import {setCanvaReady,runTimeline} from './slide-composer.mjs';
 import {CLAIM_TIMEOUT_MS,delegateButton,delegateOptions,resumeButton,chatButton,delegateEvent,setReceivers,chosenReceiver,chosenInput,aiMark,receiverName,offReason,offFix,receiverOld,runnerCommand} from './delegate-control.mjs';
 import {outlineDocument,validOutlineId} from '../functions/outline-merge.mjs';
 import {TEAM_AI_CATALOG,AI_PURPOSES} from '../functions/team-ai-catalog.mjs';
-import {renderValidityTable,renderImplementationTree,statusMark,kindLabel,judgmentControls} from './idea-context.mjs';
+import {renderValidityTable,renderImplementationTree,statusMark,kindLabel,judgmentControls,rememberFold} from './idea-context.mjs';
 import {activateWorkspaceTab,tabKey,workspaceTabs} from './workspace-tabs.mjs';
 import {isDiscussion} from '../functions/discussion-results.mjs';
 import {renderDiscussionWorkspace,openDiscussionStart,mountDiscussionResults} from './discussion-workspace.mjs';
@@ -2044,6 +2044,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     // A blur can repaint the canvas before pointerup; the app keeps this blank click until the edit has saved.
     blankPress=(mapEditing||meetingEditing)&&event.button===0&&event.target.closest?.('[data-cloud-map],[data-meeting-map]')&&!event.target.closest('[data-cloud-node],button,a,input,textarea,select')?{x:event.clientX,y:event.clientY,tab:projectTab,id:mapEditing||meetingEditing,version:epoch}:null;
     pressed=event.target.closest?.('[data-workspace-action]')||null;clicked=false;const text=event.target.closest?.('[data-meeting-text],[data-map-text]');textPress=text?.closest('[data-cloud-node]')?.dataset.cloudNode||null;pressCaret=text?caretOffset(text,event):null;});
+  // A fold someone opened or closed stays that way through re-renders (toggle does not bubble, so listen while capturing).
+  app.addEventListener('toggle',event=>{const fold=event.target?.dataset?.fold;if(fold)rememberFold(fold,event.target.open);},true);
   app.addEventListener('click',async event=>{
     if(delegateEvent(event,app,t,{esc,icon}))return;
     const tab=event.target.closest?.('[data-idea-tab]');
