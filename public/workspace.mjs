@@ -1660,10 +1660,7 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
   }
   function judgmentAuthor(n){
     const person=members.find(m=>m.uid===n.uid),name=person?.name||t('팀원');
-    // One small initial, like the people in the header; the name and what it means are in its title (2026-12-03, user: "사용자 한 명이
-    // 승인한 결정들에 대해서는 너무 덕지덕지"). No dashed frame around the decision.
-    const label=t('{name}만 확인한 결정',{name});
-    return `<span class="judgment-author project-peer-avatar" style="--peer:${esc(peerColor(n.uid,person?.color))}" title="${esc(label)}" aria-label="${esc(label)}">${esc([...name.trim()][0]||'?')}</span>`;
+    return `<span class="judgment-author project-peer-avatar" style="--peer:${esc(peerColor(n.uid,person?.color))}" title="${esc(name)}" aria-label="${esc(name)}">${esc([...name.replace(/\s/g,'')].slice(0,3).join(''))}</span>`;
   }
   function renderLobby(){
     const savedTopics=lobbyTopics(),writing=savedTopics.find(c=>c.id===prepWriting&&opening.prepTopics?.[c.id]);
