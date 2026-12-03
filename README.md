@@ -4,7 +4,9 @@
 
 [서비스 사용하기](https://team-project-must-go-on.web.app/) · 동국대학교 2026년 2학기 공개SW프로젝트(CSC4004) 4조
 
-<p align="center"><img src=".github/readme/scene.gif" width="360" alt="회의록에서 나온 결정을 채택하면 팀원 세 명의 AI가 그 결정을 읽고, 결정과 다른 작업을 받은 AI가 먼저 사용자에게 묻는 장면"></p>
+| **1. 회의록 올리기** | **2. 결정 확인** | **3. AI가 읽기** | **4. 다르면 확인** |
+|---|---|---|---|
+| <img src=".github/readme/scene-1.gif" width="200" alt="회의록 파일이 들어온다"> | <img src=".github/readme/scene-2.gif" width="200" alt="회의록에서 나온 결정 후보를 채택하거나 제외한다"> | <img src=".github/readme/scene-3.gif" width="200" alt="팀원 세 명의 AI가 팀 결정을 읽는다"> | <img src=".github/readme/scene-4.gif" width="200" alt="결정과 다른 작업을 받은 AI가 먼저 사용자에게 묻고, 결정대로 작업한다"> |
 
 ## 만들게 된 배경
 
@@ -12,7 +14,9 @@
 
 팀고는 팀의 결정과 근거를 공동 맥락으로 관리합니다. 회의와 작업에서 나온 결정은 사람이 확인하고, 각자의 AI는 이 결정을 읽으며 작업합니다. 기존 결정과 다른 선택이 필요하면 AI가 사용자에게 먼저 묻고, 사용자가 확인한 새 결정도 공동 맥락에 들어갑니다.
 
-<p align="center"><img src=".github/readme/contrast.gif" width="600" alt="지금까지의 방식과 팀고를 쓸 때를 세 장면으로 비교하는 그림"></p>
+| **1. 정한 내용 공유** | **2. AI가 보는 것** | **3. 문서 찾기** |
+|---|---|---|
+| <img src=".github/readme/contrast-1.gif" width="280" alt="지금까지는 각자 자기 AI와만 일하고, 팀고에서는 모두 같은 결정을 본다"> | <img src=".github/readme/contrast-2.gif" width="280" alt="지금까지는 AI마다 다시 설명하고, 팀고에서는 모든 AI가 결정을 읽는다"> | <img src=".github/readme/contrast-3.gif" width="280" alt="지금까지는 문서를 뒤지고, 팀고에서는 결정에서 바로 문서를 찾는다"> |
 
 ## 사용 흐름
 
@@ -38,11 +42,23 @@
 
 공동 맥락에는 무엇을 정했는지, 왜 정했는지, 어떤 자료에 근거했는지, 다른 결정과 어떻게 이어지는지가 들어갑니다. 아이디어 맵, 프로젝트 표, 구현 트리, Markdown 사본은 같은 맥락을 서로 다른 방식으로 보여 줍니다.
 
-<p align="center"><img src=".github/readme/flow-index.gif" width="560" alt="팀이 결정을 종류별로 정리하고 관련 문서를 결정에 붙이면, 내 AI는 문서 대신 이 목록을 읽고 기준과 다르면 나에게 묻는 흐름"></p>
+| **1. 정리** | **2. 문서 연결** |
+|---|---|
+| <img src=".github/readme/flow-index-1.gif" width="400" alt="팀이 결정을 종류별로 정리해요"> | <img src=".github/readme/flow-index-2.gif" width="400" alt="관련 문서는 결정에 붙어요"> |
+
+| **3. AI가 읽기** | **4. 다르면 질문** |
+|---|---|
+| <img src=".github/readme/flow-index-3.gif" width="400" alt="내 AI는 문서 대신 이 목록을 읽어요"> | <img src=".github/readme/flow-index-4.gif" width="400" alt="기준과 다르면 AI가 나에게 물어요"> |
 
 AI 도구의 플러그인과 연결 프로그램은 MCP로 프로젝트 맥락과 요청을 주고받습니다. 서버는 요청만 보내고, 실제 작업은 사용자 컴퓨터의 AI가 합니다.
 
-<p align="center"><img src=".github/readme/flow-sec.gif" width="560" alt="서버는 요청만 보내고, 연결 프로그램이 내가 확인한 폴더를 찾아 내 AI가 그 안에서 일하며, 내가 확인한 것만 팀고로 돌아가는 흐름"></p>
+| **1. 요청** | **2. 연결 확인** |
+|---|---|
+| <img src=".github/readme/flow-sec-1.gif" width="400" alt="서버는 요청만 보내요"> | <img src=".github/readme/flow-sec-2.gif" width="400" alt="연결 프로그램이 내가 확인한 폴더를 찾아요"> |
+
+| **3. 내 AI와 작업** | **4. 내가 확인** |
+|---|---|
+| <img src=".github/readme/flow-sec-3.gif" width="400" alt="내 AI가 내 폴더 안에서 나와 함께 일해요"> | <img src=".github/readme/flow-sec-4.gif" width="400" alt="내가 확인한 것만 팀고로 돌아가요"> |
 
 로컬 사본은 연결한 저장소의 다음 위치에 둡니다.
 
