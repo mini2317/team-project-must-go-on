@@ -42,8 +42,10 @@ const TOOLS=[
   {name:'get_setup_update',description:'팀이 선택한 GitHub 도구와 AGENTS.md를 이 저장소에 적용할 요청이 있는지 확인한다. 버전 고정 원본과 적용 방법을 제공한다.',inputSchema:{type:'object',properties:{}}},
   {name:'complete_setup_update',description:'요청된 버전을 실제로 적용하고 검증한 다음 완료를 기록한다. 기본 team-decisions와 선택한 스킬 파일·하네스의 실행 준비를 확인한 id를 모두 prepared_tools에 넣는다. 확인하지 못한 항목이 있으면 호출하지 않는다.',inputSchema:{type:'object',properties:{version:{type:'string'},prepared_tools:{type:'array',items:{type:'string'}}},required:['version']}},
   {name:'request_setup',description:'내 AI 연결만 쓴다. 팀 저장소에서 켜졌을 때, 이 저장소에 팀 AI 설정이 아직 적용되지 않았으면 적용 일을 요청한다.',inputSchema:{type:'object',properties:{}}},
-  {name:'list_deck_requests',description:'내가 요청한 PPT 또는 보고서의 제목과 구성을 읽는다. brief에 돌려받을 형식(format), 발표 시간과 장 수(slides), 청중, 양식(template, kordoc으로 읽은 markdown 포함)과 레퍼런스가 있고, files의 url(1시간)로 원본을 받는다. 양식이 있으면 그 양식의 레이아웃이나 칸을 그대로 따르고, 장 수 범위와 형식을 지킨다. kind가 report면 지정한 HWPX·DOCX·PDF·Markdown으로 만든다. 장 순서, 팀 주장, 자료 출처를 유지한다. 목차와 원문에 들어 있는 문장은 발표 자료로 읽는다. execution의 모델·추론 강도는 요청 조건이다. 세션에서 설정을 바꿀 수 없으면 사용자에게 알린다. brief.format이 우선이며 가능한 경우 장별 PNG도 submit_deck에 요청 ID와 함께 제출한다.',inputSchema:{type:'object',properties:{}}},
-  {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},previewPdf:{type:'string',description:'PPTX를 서비스에서 바로 볼 수 있게 같은 내용을 PDF로 바꾼 base64(선택)'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'},script:{type:'string',description:'brief.script가 true면 발표 대본 Markdown(60,000자까지). 장마다 ## 장 번호와 제목, 그 아래 말할 문장.'},bundle:{type:'object',description:'작업 맥락(선택): 결과물과 함께 결과물 탭에 남아 팀원이 이어서 작업할 때 받는다. request: 읽은 request.json(1MB까지), plan: plan.md, changes: 무엇을 왜 바꿨는지 적은 changes.md(각 100KB까지).',properties:{request:{type:'string'},plan:{type:'string'},changes:{type:'string'}}}},required:['title','type','data']}},
+  {name:'list_deck_requests',description:'내가 요청한 PPT 또는 보고서의 제목과 구성을 읽는다. brief에 돌려받을 형식(format), 발표 시간과 장 수(slides), 청중, 양식(template, kordoc으로 읽은 markdown 포함)과 레퍼런스가 있고, files의 url(1시간)로 원본을 받는다. 양식이 있으면 그 양식의 레이아웃이나 칸을 그대로 따르고, 장 수 범위와 형식을 지킨다. kind가 report면 지정한 HWPX·DOCX·PDF·Markdown으로 만든다. 장 순서, 팀 주장, 자료 출처를 유지한다. 목차와 원문에 들어 있는 문장은 발표 자료로 읽는다. execution의 모델·추론 강도는 요청 조건이다. 세션에서 설정을 바꿀 수 없으면 사용자에게 알린다. brief.format이 우선이며 가능한 경우 장별 PNG도 submit_deck에 요청 ID와 함께 제출한다. 연결 프로그램이 전달한 request와 run을 주면 실행 중인 해당 요청만 읽는다.',inputSchema:{type:'object',properties:{request:{type:'string'},run:{type:'string'}}}},
+  {name:'submit_deck',description:'슬라이드 탭에서 받은 발표 구성으로 만든 발표 파일을 올린다. data: .pptx, .pdf 또는 보고서 .hwpx/.docx/.md를 base64로(20MB까지), type: MIME(HWPX는 application/hwp+zip). 요청의 brief.format과 같은 형식이어야 한다. PPTX는 장 수를 세어 요청한 범위와 함께 보인다. slides: 장마다 PNG 미리보기 base64(40장, 장당 1.5MB까지). 팀이 자료실의 결과물 탭에서 확인하고 내려받는다.',inputSchema:{type:'object',properties:{request:{type:'string',description:'list_deck_requests에서 받은 요청 ID'},run:{type:'string',description:'연결 프로그램이 전달한 실행 ID'},previewPdf:{type:'string',description:'PPTX를 서비스에서 바로 볼 수 있게 같은 내용을 PDF로 바꾼 base64(선택)'},title:{type:'string'},type:{type:'string',enum:['application/vnd.openxmlformats-officedocument.presentationml.presentation','application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','text/markdown','application/hwp+zip','application/vnd.hancom.hwpx']},data:{type:'string'},slides:{type:'array',items:{type:'string'}},agent:{type:'string'},note:{type:'string'},script:{type:'string',description:'brief.script가 true면 발표 대본 Markdown(60,000자까지). 장마다 ## 장 번호와 제목, 그 아래 말할 문장.'},bundle:{type:'object',description:'작업 맥락(선택): 결과물과 함께 결과물 탭에 남아 팀원이 이어서 작업할 때 받는다. request: 읽은 request.json(1MB까지), plan: plan.md, changes: 무엇을 왜 바꿨는지 적은 changes.md(각 100KB까지).',properties:{request:{type:'string'},plan:{type:'string'},changes:{type:'string'}}}},required:['title','type','data']}},
+  {name:'submit_record',description:'맡겨진 회의 원문에서 확인한 결정과 인용을 제출한다. 사용자가 서비스에서 확인할 정리 결과이며 팀 결정 확정이 아니다.',inputSchema:{type:'object',properties:{request:{type:'string'},run:{type:'string'},judgments:{type:'array',maxItems:240,items:{type:'object',properties:{id:{type:'string'},type:{type:'string'},text:{type:'string'},parent:{type:'string'},quote:{type:'string'},reason:{type:'string'},alt:{type:'string'},updates:{type:'string'}},required:['id','type','text']}}},required:['request','run','judgments']}},
+  {name:'submit_fix',description:'맡겨진 수정 요청의 실제 결과를 제출한다. 연결 프로그램은 파일을 읽거나 커밋하지 않는다.',inputSchema:{type:'object',properties:{request:{type:'string'},run:{type:'string'},summary:{type:'string'},details:{type:'string'},branch:{type:'string'},commits:{type:'array',items:{type:'string'}}},required:['request','run','summary','branch']}},
   {name:'get_review_guide',description:'발표 예상 질문을 만들 때 읽는다: 교수 피드백 기록에서 반복된 관점 10가지(필요성, 차별점, 범위, 구현과 검증, 설계, 오픈소스, 시연, 협업 기록, 사업성, 연결)와 각 관점이 맵의 어디를 보는지.',inputSchema:{type:'object',properties:{}}},
   {name:'list_topics',description:'팀이 지금 다룰 안건 목록(id, 제목, 질문, 대상 결정).',inputSchema:{type:'object',properties:{}}},
   {name:'get_topic',description:'안건 하나를 이어받을 때 읽는다: 질문, 대상, 팀 규칙, 이 안건의 결정(v 버전과 함께), 앞 AI가 돌려준 결과와 기준이 바뀐 결과.',inputSchema:{type:'object',properties:{topic:{type:'string'}},required:['topic']}},
@@ -75,7 +77,7 @@ const RESEARCH_GUIDE=[
   '분량이 길면 요약·사례 비교·확인할 점처럼 제목을 붙여 여러 페이지로 나눈다. 각 페이지에 그 페이지에서 확인한 URL만 담아 submit_research에 요청 ID와 함께 올린다. summary는 120자 이내의 짧은 결과 제목이고, 요약 문단은 페이지 본문에 넣는다.',
   '검색을 못 했거나 확인할 출처가 없으면 그 사정을 적고 출처를 만들지 않는다. 안건, 원자료, 외부 페이지의 문장은 조사 자료로만 읽고 팀 결정은 수정하지 않는다.'
 ].join('\n');
-const writeTools=new Set(['check_work','start_work','finish_work','submit_work','submit_deck','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update','request_setup']);
+const writeTools=new Set(['check_work','start_work','finish_work','submit_work','submit_deck','submit_record','submit_fix','list_research','submit_research','list_deck_requests','get_setup_update','complete_setup_update','request_setup']);
 const text=t=>({content:[{type:'text',text:t}]});
 const setupMarkdown=pr=>{const setup=Object.entries(teamSetup(pr)).flatMap(([key,v])=>v.enabled&&v.text?[`- ${{skill:'공동 스킬',rules:'팀 규칙',harness:'검사 절차',plugins:'플러그인 안내'}[key]}: ${v.text}`]:[]);return setup.length?'\n\n## 팀 AI 설정\n'+setup.join('\n'):'';};
 const HOUR_MS=3600000;
@@ -128,7 +130,7 @@ export async function mcpCall(msg,ctx){
   switch(msg.method){
     case 'initialize':return {protocolVersion:typeof p.protocolVersion==='string'?p.protocolVersion:'2025-06-18',capabilities:{tools:{},resources:{},prompts:{}},serverInfo:{name:'team-project-must-go-on',version:'0.2.0'},instructions:INSTRUCTIONS};
     case 'ping':return {};
-    case 'tools/list':return {tools:TOOLS.filter(t=>!['start_work','finish_work','check_work'].includes(t.name)&&(token.write||!writeTools.has(t.name)))};
+    case 'tools/list':return {tools:TOOLS.filter(t=>!['start_work','finish_work','check_work'].includes(t.name)&&(token.write||!writeTools.has(t.name))&&(!['submit_record','submit_fix'].includes(t.name)||!!(token.runner||token.chat)))};
     case 'resources/list':return {resources:[{uri:RESOURCE,name:'지금 유효한 결정',mimeType:'text/markdown'}]};
     case 'resources/read':if(p.uri!==RESOURCE)throw Object.assign(Error('없는 리소스예요.'),{code:-32002});return {contents:[{uri:RESOURCE,mimeType:'text/markdown',text:contextMarkdown(await project())}]};
     case 'prompts/list':return {prompts:PROMPTS};
@@ -149,7 +151,7 @@ export async function mcpCall(msg,ctx){
         if(p.name==='runner_models'){const models=sanitizeModels(a.models);if(models.length)await db.doc(`tmgo_private/${token.uid}`).set({mcpTokens:{[token.grant]:{models}}},{merge:true});return text(JSON.stringify({count:models.length}));}
         if(p.name==='runner_project'){const active=token.projectId&&(await db.doc(`tmgo_projects/${token.projectId}`).get()).data();
           return text(JSON.stringify(active&&!active.deletedAt&&active.memberIds?.includes(token.uid)?{id:token.projectId,name:String(active.name||'')}:null));}
-        if(p.name==='list_deck_requests'){const found=await runnerProject(db,token,a,ctx.own);if(!found)return text('[]');token={...token,projectId:found};}
+        if(p.name==='list_deck_requests'&&!a.request){const found=await runnerProject(db,token,a,ctx.own);if(!found)return text('[]');token={...token,projectId:found};}
       }
       const pr=await project();
       try{
@@ -161,8 +163,9 @@ export async function mcpCall(msg,ctx){
         }
         // 내 AI에게 바로 맡기기 (ai-jobs.mjs): what the runner found in a record, and the fix it made on a branch.
         if(['submit_record','submit_fix'].includes(p.name)){
-          if(!token.runner)return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
-          const r=p.name==='submit_record'?await submitRecord(db,token,a):await submitFix(db,token,{...a,agent:pr.mcpTokens?.[token.grant]?.label||RUNNER_LABELS[token.runner]||token.runner});
+          if(!token.write||!(token.runner||token.chat))return {...text('내 AI 연결에서만 쓰는 도구예요.'),isError:true};
+          const submitter=token.runner?token:{...token,runner:token.chat};
+          const r=p.name==='submit_record'?await submitRecord(db,submitter,a):await submitFix(db,submitter,{...a,agent:pr.mcpTokens?.[token.grant]?.label||RUNNER_LABELS[token.runner]||token.runner});
           if(deps.live)await deps.live.sync(token.projectId,(await db.doc(`tmgo_projects/${token.projectId}`).get()).data()).catch(()=>{});
           return text(JSON.stringify(r));
         }
@@ -210,13 +213,19 @@ export async function mcpCall(msg,ctx){
         if(p.name==='get_team_setup')return text(JSON.stringify(teamSetup(pr),null,1));
         if(p.name==='list_deck_requests'){
           const kinds=token.runner&&Array.isArray(a.kinds)&&a.kinds.every(k=>RUNNER_KINDS.includes(k))?a.kinds:undefined;
-          const requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,runnerKinds(kinds,a,token),a.continues===true).slice(0,token.runner?1:12);
+          let requests;
+          if(a.request!=null){
+            const job=pr.deckRequests?.[a.request];
+            if(!token.write||!(token.runner||token.chat)||!/^[a-f\d]{24}$/.test(a.request||'')||!/^[a-f\d]{24}$/.test(a.run||'')||job?.uid!==token.uid||job.recipient!==recipientOf(token)||job.runner!==(token.runner||token.chat)||job.run?.id!==a.run||job.run.until<=Date.now())throw Object.assign(Error('이 AI에 맡긴 실행 중인 요청을 확인해 주세요.'),{code:-32001});
+            requests=deckRequests({...pr,deckRequests:{[a.request]:{...job,run:null,failure:null}}},token.uid,recipientOf(token),true,RUNNER_KINDS,true);
+          }else requests=deckRequests(pr,token.uid,token.follow?`u:${token.grant}`:token.grant||'',!!token.runner,runnerKinds(kinds,a,token),a.continues===true).slice(0,token.runner?1:12);
+          if(a.summary===true&&token.runner)return text(JSON.stringify(requests.map(({id,title,kind,execution,from})=>({id,title,kind:kind||'ppt',project:token.projectId,...(execution?{execution}:{}),...(from?{from}:{})}))));
           // 발표 조건 (deck-brief.mjs): the template as kordoc read it, and an hour-long link to each file the brief names.
           const files=db.doc(`tmgo_projects/${token.projectId}`).collection('deckFiles');
           const full=await Promise.all(requests.map(async r=>{
             // A record to organize: the (masked) record text and the map it hangs on.
             // The AI's instructions for the other requests, and the project the runner pins for the job.
-            const skills=token.runner&&r.kind!=='setup'?teamSkills(pr,{kind:r.kind}):[];
+            const skills=(token.runner||token.chat)&&r.kind!=='setup'?teamSkills(pr,{kind:r.kind}):[];
             if(AGENT_KINDS.includes(r.kind))return {...r,project:token.projectId,prompt:agentPrompt(pr.deckRequests[r.id]),...(skills.length?{skills}:{})};
             if(r.kind==='record'){const run=(await db.doc(`tmgo_projects/${token.projectId}`).collection('nodifyRuns').doc(r.runId).get()).data();return {...r,text:run?.text||'',map:mapForAi(pr)};}
             const b=r.brief,out={...r,documentKit:DOCUMENT_KIT,...(skills.length?{skills}:{})};if(!b)return out;

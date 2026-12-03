@@ -24,7 +24,7 @@ export function runTimeline(job,t,now=Date.now(),labels={}){
     :state==='active'&&!job.running?`<p class="run-now"${labels.waiting||!job.createdAt?'':` data-claim-at="${Number(job.createdAt)}"`}>${labels.waiting?esc(labels.waiting):t(job.seen?'내 AI가 다시 가져가기를 기다리고 있어요.':'켜 둔 내 AI가 가져가기를 기다리고 있어요.')}</p>`
     :state==='waiting'?`<p class="run-now">${t('대화하며 고친 뒤 AI에게 올려 달라고 하면 결과물에 올라와요.')}</p>`
     :state==='active'&&talk?`<p class="run-now">${t('결과물에 올리는 중이에요.')}</p>`
-    :state==='active'&&job.activity&&!chat?`<p class="run-now${now-(Number(job.beatAt)||now)>=90000?' is-stale':''}">${esc(job.activity)}, <span aria-live="off" data-run-beat="${Number(job.beatAt)||0}">${beatText(job.beatAt,t,now)}</span></p>`:'';
+    :state==='active'&&job.activity&&!chat?`<p class="run-now">${esc(job.activity)}</p>`:'';
   return `<ol class="run-timeline">${order.map((k,i)=>{const waiting=talk&&k==='back'&&i===at&&!failed&&job.stage!=='uploading';
     const state=i<at||(i===at&&k==='sent')?'done':i===at?(failed?'failed':waiting?'waiting':'active'):'todo';
     return `<li class="is-${state}"><span aria-hidden="true"></span><div>${t(label[k])}${k==='claimed'&&state==='done'&&job.detail?` <small>${esc(job.detail)}</small>`:''}${state==='active'&&k==='writing'&&minutes!==null?` <small>${minutes<1?t('방금 시작'):t('{n}분째',{n:minutes})}</small>`:''}${under(state)}</div></li>`;}).join('')}</ol>`;
@@ -36,7 +36,7 @@ export function beatText(at,t,now=Date.now()){
 }
 // The beat ages on screen between refreshes.
 export function tickBeats(root,t,now=Date.now()){
-  for(const el of root.querySelectorAll?.('[data-run-beat]')||[]){const at=Number(el.dataset.runBeat),text=beatText(at,t,now);if(el.textContent!==text)el.textContent=text;el.closest('.run-now')?.classList.toggle('is-stale',now-at>=90000);}
+  for(const el of root.querySelectorAll?.('[data-run-beat]')||[]){const at=Number(el.dataset.runBeat),text=beatText(at,t,now);if(el.textContent!==text)el.textContent=text;}
 }
 // Where a running document is (2026-11-22, user: "어디까지 했는지 못 보나?"): the runner's stage and how long ago it began.
 export function runningStatus(job,t,now=Date.now()){

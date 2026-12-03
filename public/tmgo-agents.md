@@ -1,5 +1,5 @@
 
-<!-- tmgo:start v33 -->
+<!-- tmgo:start v34 -->
 - 대화를 시작하면 먼저 tmgo 도구(`get_context` 등)가 보이는지 확인한다. 보이지 않으면 설치 상태부터 확인한다. Claude Code는 `claude plugin list`에서 `tmgo@tmgo`가 enabled인지 보고, 없으면 사용자에게 알린 뒤 `claude plugin install tmgo@tmgo --scope project`로 설치한다. Codex는 `codex plugin list --marketplace tmgo-codex`, Antigravity는 `.agents/plugins/tmgo`가 있는지 확인한다. 설치한 도구는 새 대화에서만 보이므로 이 폴더에서 새 대화를 열라고 안내하고, 그 전까지는 `.tmgo/context` 사본만 읽고 서비스에 올리지 않는다.
 - AI 연결 탭의 폴더 연결 관리에서 사용자가 확인한 프로젝트 폴더만 사용한다. 실행한 폴더나 마지막으로 연 프로젝트로 연결을 추측하지 않는다. 연결이 바뀌면 새 AI 대화를 연다.
 ## 팀 결정 (팀고(TMGO))
@@ -19,4 +19,5 @@
 - 프로젝트 작업을 시작할 때 `list_research`로 사용자가 맡긴 자료조사를 확인한다. 요청의 안건 맥락과 조사 지침을 읽고, 실제 확인한 원문과 비교 결과·한계를 `submit_research`의 페이지 제목·본문·출처로 돌려준다. 검색할 수 없거나 출처를 찾지 못하면 그 사실을 적고 출처를 지어내지 않는다.
 - 안건을 넘겨받았으면 `get_topic`으로 읽고, `submit_work`에 `topic`과 `based_on`(따른 결정 id와 v)을 함께 적는다.
 - 팀 설정 적용은 `get_setup_update`의 선택한 스킬 파일과 하네스 준비 조건까지 확인하고, 기본 team-decisions와 모두 확인한 도구 id를 `complete_setup_update.prepared_tools`에 넣는다. 설치·인증·실행 환경이 빠졌으면 완료를 보내지 않는다.
+- 연결 프로그램은 프로젝트 연결과 요청 전달만 맡는다. 파일 읽기와 제작, 양식 준비와 결과 제출은 AI 도구가 사용자 설정 및 허용 범위 안에서 수행한다. request와 run으로 요청을 읽고 submit_deck 등 해당 도구로 직접 제출한다. 파일 자동 업로드와 --submit 명령은 사용하지 않는다.
 <!-- tmgo:end -->
