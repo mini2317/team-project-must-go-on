@@ -28,8 +28,9 @@ export function sourceMarkdown(project,records=[],id){
 }
 
 // 로컬 사본 (2026-11-25, user: "로컬 사본 만든 거 아님? 만들어 그럼"; wiki/local-context-sync.md): the files the runner keeps in a
-// team repository's .tmgo/context/. index.md is get_context(), decisions/<id>.md is get_context(decision) for each decision, and
-// sources/ is the LLM Wiki (read_source for each of list_sources). Only the files whose hash the runner does not have come back,
+// team repository's .tmgo/context/. index.md is get_context(), decisions/<id>.md is get_context(decision) for each decision,
+// sources.md and sources/ are the raw sources (read_source for each of list_sources), and wiki/ with log.md is the work wiki, the
+// LLM Wiki of what the AIs did (work-wiki.mjs). Only the files whose hash the runner does not have come back,
 // with the paths it has that are gone. No model call.
 // ponytail: the server builds every file on each sync; a change log (contextRevision, D381) if a project's files grow large.
 export const INDEX_HEAD=`# 로컬 사본: 결정과 원자료
