@@ -4676,3 +4676,11 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-invite-card .google-signin{margin-top:8px}
 .welcome-invite-card>.text{color:#525252;text-decoration:underline;text-underline-offset:3px}
 .welcome-invite-icon{width:56px;height:56px;border-radius:16px;background:#f1f1f2;color:#171717;display:grid;place-items:center}.welcome-invite-icon .icon{width:28px;height:28px}
+/* 랜딩 폰트 (2026-12-03, user: "모바일에서 랜딩페이지에서의 폰트 적용이 안되는 경우" → "Pretendard 직접 올리기"): Apple 기기는 지금처럼
+   시스템 글꼴을 쓰고, Apple 글꼴이 없는 기기(안드로이드, 윈도우)는 기기 기본 글꼴 대신 서비스가 올린 Pretendard(OFL, KS X 1001 부분 글꼴)를
+   쓴다. 쓰는 굵기만 받는다. */
+@font-face{font-family:Pretendard;font-weight:400;font-display:swap;src:url(./pretendard-400.woff2) format("woff2")}
+@font-face{font-family:Pretendard;font-weight:500;font-display:swap;src:url(./pretendard-500.woff2) format("woff2")}
+@font-face{font-family:Pretendard;font-weight:600;font-display:swap;src:url(./pretendard-600.woff2) format("woff2")}
+@font-face{font-family:Pretendard;font-weight:700;font-display:swap;src:url(./pretendard-700.woff2) format("woff2")}
+.welcome-page{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",Pretendard,"Noto Sans KR",sans-serif}
