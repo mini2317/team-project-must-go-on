@@ -1,24 +1,14 @@
-# 팀고 (TMGO)
+<p align="center"><img src="public/tmgo-logo-wide.png" width="220" alt="팀고 (TMGO)"></p>
 
-**팀이 정한 결정과 그 근거를 한곳에 모아, 팀원 각자의 AI가 같은 맥락으로 작업하게 하는 SW 팀 프로젝트 서비스입니다.** 이름은 Team Project Must Go On에서 왔습니다.
+<p align="center">팀고(Team Project Must Go On)는 팀이 정한 결정과 그 근거를 한곳에 모아,<br>팀원 각자의 AI가 같은 맥락으로 작업하게 하는 SW 팀 프로젝트 서비스입니다.</p>
 
-[서비스 사용하기](https://team-project-must-go-on.web.app/) · 동국대학교 2026년 2학기 공개SW프로젝트(CSC4004) 4조
-
-| **1. 회의록 올리기** | **2. 결정 확인** | **3. AI가 읽기** | **4. 다르면 확인** |
-|---|---|---|---|
-| <img src=".github/readme/scene-1.png" width="200" alt=""> | <img src=".github/readme/scene-2.png" width="200" alt=""> | <img src=".github/readme/scene-3.png" width="200" alt=""> | <img src=".github/readme/scene-4.png" width="200" alt=""> |
-| 회의록 파일에서 결정을 찾습니다. | 결정 후보를 채택하거나 제외합니다. | 팀원마다 쓰는 AI가 같은 결정을 읽습니다. | 결정과 다른 작업이면 AI가 먼저 묻습니다. |
+<p align="center"><a href="https://team-project-must-go-on.web.app/">서비스 사용하기</a> · 동국대학교 2026년 2학기 공개SW프로젝트(CSC4004) 4조</p>
 
 ## 만들게 된 배경
 
 팀원이 각자의 AI로 작업하면, 무엇을 왜 그렇게 만들었는지도 각자의 대화에만 쌓입니다. 회의에서 정한 내용은 회의록에, 작업하다 새로 정한 내용은 개인 AI 대화에 남습니다. 그래서 다른 팀원과 그 사람의 AI에게 같은 설명을 다시 해야 합니다.
 
 팀고는 팀의 결정과 근거를 공동 맥락으로 관리합니다. 회의와 작업에서 나온 결정은 사람이 확인하고, 각자의 AI는 이 결정을 읽으며 작업합니다. 기존 결정과 다른 선택이 필요하면 AI가 사용자에게 먼저 묻고, 사용자가 확인한 새 결정도 공동 맥락에 들어갑니다.
-
-| **1. 정한 내용 공유** | **2. AI가 보는 것** | **3. 문서 찾기** |
-|---|---|---|
-| <img src=".github/readme/contrast-1.png" width="280" alt=""> | <img src=".github/readme/contrast-2.png" width="280" alt=""> | <img src=".github/readme/contrast-3.png" width="280" alt=""> |
-| 정한 내용이 한곳에 모여, 팀원 모두가 같은 결정을 봅니다. | 팀원 모두의 AI가 팀고의 결정을 읽고 일하고, 다르면 먼저 묻습니다. | 결정마다 관련 문서가 붙어 있어, 결정에서 바로 문서를 찾습니다. |
 
 ## 사용 흐름
 
@@ -44,27 +34,7 @@
 
 공동 맥락에는 무엇을 정했는지, 왜 정했는지, 어떤 자료에 근거했는지, 다른 결정과 어떻게 이어지는지가 들어갑니다. 아이디어 맵, 프로젝트 표, 구현 트리, Markdown 사본은 같은 맥락을 서로 다른 방식으로 보여 줍니다.
 
-| **1. 정리** | **2. 문서 연결** |
-|---|---|
-| <img src=".github/readme/flow-index-1.png" width="400" alt=""> | <img src=".github/readme/flow-index-2.png" width="400" alt=""> |
-| 팀이 결정을 종류별로 정리합니다. | 관련 문서는 결정에 붙습니다. |
-
-| **3. AI가 읽기** | **4. 다르면 질문** |
-|---|---|
-| <img src=".github/readme/flow-index-3.png" width="400" alt=""> | <img src=".github/readme/flow-index-4.png" width="400" alt=""> |
-| 내 AI는 문서 대신 이 목록을 읽습니다. | 기준과 다르면 AI가 나에게 묻습니다. |
-
 AI 도구의 플러그인과 연결 프로그램은 MCP로 프로젝트 맥락과 요청을 주고받습니다.
-
-| **1. 요청** | **2. 연결 확인** |
-|---|---|
-| <img src=".github/readme/flow-sec-1.png" width="400" alt=""> | <img src=".github/readme/flow-sec-2.png" width="400" alt=""> |
-| 서버는 요청만 보냅니다. | 연결 프로그램이 내가 확인한 폴더를 찾습니다. |
-
-| **3. 내 AI와 작업** | **4. 내가 확인** |
-|---|---|
-| <img src=".github/readme/flow-sec-3.png" width="400" alt=""> | <img src=".github/readme/flow-sec-4.png" width="400" alt=""> |
-| 내 AI가 내 폴더 안에서 나와 함께 일합니다. | 내가 확인한 것만 팀고로 돌아갑니다. |
 
 로컬 사본은 연결한 저장소의 다음 위치에 둡니다.
 
@@ -72,7 +42,9 @@ AI 도구의 플러그인과 연결 프로그램은 MCP로 프로젝트 맥락�
 .tmgo/context/
 ├── index.md       # 결정 목록과 맥락을 찾는 시작점
 ├── decisions/     # 결정별 상세 맥락과 연결
-└── sources/       # 접근이 허용된 원자료 사본
+├── sources/       # 접근이 허용된 원자료 사본
+├── wiki/          # 작업 위키: AI가 한 작업의 지금 상태, 주제마다 한 페이지
+└── log.md         # 작업 위키가 바뀐 기록, 최신부터
 ```
 
 로컬 사본은 Git에 커밋되지 않게 막아 둡니다. 동기화된 사본이 있으면 AI는 필요한 파일부터 읽고, 새 결정이나 바뀐 점은 MCP로 서비스에 보냅니다. 기존 결정과 대조하고 사용자에게 묻는 일은 팀 스킬이 안내하고, 서비스는 제출 권한, 참조, 버전을 검사한 뒤 반영합니다.
