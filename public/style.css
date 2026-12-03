@@ -4287,6 +4287,13 @@ button.select-to-decision:hover,button.select-to-decision:hover:not(:disabled){b
 .help-note{margin:26px 0 0;padding-top:16px;border-top:1px solid #e7ebf1;font-size:13px;color:#637087}
 .help-mark{flex:none;display:block}
 .help-layout>nav button{display:flex;align-items:center;justify-content:flex-start;gap:9px}
+/* 사용 안내 첫 화면: the landing's scene, played by welcome-scene.mjs */
+.help-scene{background:var(--wl-raised);border-radius:14px;padding:28px 24px 12px;margin:0 0 24px;display:grid;justify-items:center;line-height:normal;overflow-wrap:normal;word-break:keep-all;container-type:inline-size}
+.help-scene .welcome-stage,.help-scene .ws-segments{width:min(520px,100%)}
+.help-scene .ws-segments{margin-top:16px}
+/* Narrow guide: drop the kind words and tool names so each row keeps its sentence */
+@container (max-width:500px){.help-scene .ws-row{grid-template-columns:24px minmax(0,1fr) auto;padding:9px 12px}.help-scene .ws-kind,.help-scene .ws-agent small{display:none}.help-scene .ws-agent{padding:8px 10px;gap:8px}.help-scene .ws-head{padding:14px 12px}.help-scene .ws-file{right:12px}}
+@media(max-width:600px){.help-scene{padding:20px 12px 8px}}
 .help-quick{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .help-quick-card{width:100%;height:100%;min-height:168px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:20px;border:1px solid #dce2eb;border-radius:14px;background:#fff;box-shadow:none;text-align:left;color:#27344a;cursor:pointer;transition:border-color .15s,transform .15s}
 .help-quick-card:hover,.help-quick-card:focus-visible{border-color:#27344a;transform:translateY(-2px)}
@@ -4409,7 +4416,8 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .ai-add-connection{margin-top:20px}.ai-add-connection>summary{cursor:pointer;font-size:14px;color:var(--muted,#657188);padding:12px 0}.ai-add-connection[open]>summary{margin-bottom:12px}
 
 /* 첫 화면 (2026-12-02): fixed top bar, split first screen with the scene, then why and how */
-.welcome-landing{padding:0;background:#fafafa;--wl-line:rgba(23,23,23,.08);--wl-line2:rgba(23,23,23,.14);--wl-text:#171717;--wl-text2:#525252;--wl-muted:#737373;--wl-raised:#f1f1f2;--wl-ok:#16a34a;--wl-ease:cubic-bezier(.2,.7,.2,1);color:var(--wl-text)}
+.welcome-landing,.help-scene{--wl-line:rgba(23,23,23,.08);--wl-line2:rgba(23,23,23,.14);--wl-text:#171717;--wl-text2:#525252;--wl-muted:#737373;--wl-raised:#f1f1f2;--wl-ok:#16a34a;--wl-ease:cubic-bezier(.2,.7,.2,1);color:var(--wl-text)}
+.welcome-landing{padding:0;background:#fafafa}
 .welcome-top{position:fixed;inset:0 0 auto;z-index:20;height:64px;display:flex;align-items:center;gap:32px;padding:0 32px;background:#fafafa;border-bottom:1px solid transparent;transition:border-color .2s var(--wl-ease)}
 .welcome-top.scrolled{border-bottom-color:var(--wl-line)}
 .welcome-top .brand-wordmark{height:24px;width:auto;display:block}

@@ -5,7 +5,7 @@ import {readMeetingImport} from '../functions/templates.mjs';
 import {changeDocument,meetingDocuments} from '../functions/meeting-documents.mjs';
 import {readMeetingFile,MEETING_FILE_ACCEPT} from '../public/meeting-import.mjs';
 import {existsSync,readFileSync} from 'node:fs';
-import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent,helpGuidePage,openHelpGuide} from '../public/help-guide.mjs';
+import {HELP_EXAMPLES,HELP_GUIDE,helpGuideContent,helpGuidePage,openHelpGuide,setHelpScene} from '../public/help-guide.mjs';
 const require=createRequire(new URL('../functions/package.json',import.meta.url)),JSZip=require('jszip');
 const pid='a'.repeat(32),path=`projects/${pid}/files/member/회의록.pdf`;
 function fixture({markdown='회의에서 정한 내용',buffer=Buffer.from('%PDF-1.7\n%%EOF'),size=buffer.length}={}){
@@ -89,4 +89,12 @@ test('clicking the usage guide backdrop closes the dialog while clicking inside 
  assert.equal(closed,0);
  listeners.click.forEach(fn=>fn({target:dialog,clientX:20,clientY:20}));
  assert.equal(closed,1);assert.equal(removed,1);
+});
+test('the guide start page shows the landing scene once it is registered, and only there',()=>{
+ setHelpScene(()=>'<div class="welcome-stage" data-welcome-stage></div>');
+ try{
+  assert.match(helpGuideContent('start'),/<div class="help-scene" data-help-scene><div class="welcome-stage" data-welcome-stage><\/div><\/div><ol class="help-quick">/);
+  assert.doesNotMatch(helpGuideContent('meeting'),/data-help-scene/);
+ }finally{setHelpScene(null);}
+ assert.doesNotMatch(helpGuideContent('start'),/data-help-scene/);
 });
