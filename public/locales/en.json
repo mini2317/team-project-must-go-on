@@ -3715,11 +3715,12 @@
   "세팅하기": "Set up",
   "세팅하고 있어요": "Setting up",
   "세팅했어요: {files}. 커밋은 확인한 뒤 직접 하세요. {tool}를 다시 열면 tmgo 도구가 보여요.": "Set up: {files}. Review and commit them yourself. Reopen {tool} to see the tmgo tools.",
-  "저울이 AI 이전에는 네 명이 함께 하는 쪽으로, 지금은 한 명과 AI 쪽으로, 팀고와 함께면 다시 네 명이 함께 하는 쪽으로 기울어요": "A scale that tips toward four people working together before AI, toward one person and AI now, and back toward the team of four with TMGO",
-  "네 명이 함께": "Four together",
-  "한 명과 AI": "One person + AI",
-  "AI가 나오고,": "Since AI arrived,",
-  "혼자 하는 쪽이 더 싸졌어요": "going solo got cheaper",
   "AI 이전": "Before AI",
-  "AI 전에는 네 명이 함께 만드는 편이 쌌어요. 지금은 한 명이 AI와 만드는 편이 더 싸고 편해요. 하지만 혼자 할수록 맥락은 그 사람의 AI에만 쌓이고, 그 사람이 멈추면 프로젝트도 멈춰요. 팀고는 팀이 정한 결정을 팀원 모두의 AI에 이어서, 함께 하는 쪽이 다시 해 볼 만한 선택이 되게 해요.": "Before AI, building as a team of four was cheaper. Now one person working with AI is cheaper and easier. But the longer you work alone, the more the context piles up in that one person's AI, and when that person stops, the project stops too. TMGO connects the decisions your team made to every teammate's AI, so working together is worth choosing again."
+  "저울이 AI 이전에는 4명 쪽, 지금은 1명과 AI 쪽, 팀고와 함께면 다시 4명 쪽으로 기울어요": "A scale that tips to the team of four before AI, to one person and AI now, and back to the four with TMGO",
+  "4명": "4 people",
+  "1명 + AI": "1 person + AI",
+  "AI가 생기고 나니": "Now that there is AI,",
+  "혼자 하는 게 더 싸요": "going solo is cheaper",
+  "그런데 혼자 하면, 그 사람이 멈출 때 프로젝트도 같이 멈춰요.": "But when one person carries it, the project stops when they do.",
+  "팀고는 팀이 정한 것을 팀원 모두의 AI에 이어 줘요.": "TMGO connects what your team decided to everyone's AI."
 }

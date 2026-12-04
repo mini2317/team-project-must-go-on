@@ -4510,7 +4510,7 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 /* 왜 팀인가 (2026-12-04): big centered line, a scale that tips per segment, one note below */
 .welcome-sections>section.welcome-scale{display:flex;flex-direction:column;align-items:center;text-align:center;padding:120px 0 104px}
 .welcome-sections .welcome-scale h2{font-size:clamp(36px,5vw,64px);line-height:1.15;letter-spacing:-.025em;font-weight:700;word-break:keep-all}
-.scale-stage{width:min(620px,100%);margin-top:48px}
+.scale-stage{width:min(620px,100%);margin-top:40px}
 .sk-art{display:block;width:100%;height:auto;overflow:visible}
 .sk-post{stroke:#171717;stroke-width:4;stroke-linecap:round}.sk-base,.sk-pivot{fill:#171717}
 .sk-beam{fill:#171717;transform-box:view-box;transform-origin:280px 92px;transition:transform .9s var(--wl-ease)}
@@ -4519,7 +4519,10 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .sk-plate{stroke:#171717;stroke-width:5;stroke-linecap:round}
 .sk-art .wc-person{fill:#3d475b;transition:fill .6s var(--wl-ease)}
 .sk-ai{fill:#fff;stroke:#171717;stroke-width:1.5}.sk-ai-text{font:700 11px/1 inherit;fill:#171717}
-.sk-label{font-size:15px;font-weight:600;fill:var(--wl-text2)}
+.sk-label{font-size:18px;font-weight:600;fill:var(--wl-text)}.sk-floor{fill:rgba(23,23,23,.06)}
+.sk-ai,.sk-ai-text,.sk-right .wc-person{transition:opacity .6s var(--wl-ease)}
+.scale-stage[data-seg="0"] :is(.sk-ai,.sk-ai-text){opacity:.15}
+.scale-stage[data-seg="2"] .sk-right :is(.wc-person,.sk-ai,.sk-ai-text){opacity:.35}
 .sk-pick{opacity:0;transition:opacity .5s var(--wl-ease)}.sk-pick circle{fill:#16a34a}.sk-pick path{stroke:#fff;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .sk-tmgo{opacity:0;transition:opacity .6s var(--wl-ease) .3s}.sk-tmgo rect{fill:#fff;stroke:rgba(23,23,23,.2)}.sk-link{stroke:#2563eb;stroke-width:1.5;fill:none}
 .scale-stage[data-seg="0"] .sk-beam,.scale-stage[data-seg="2"] .sk-beam{transform:rotate(-8.8deg)}
@@ -4529,9 +4532,10 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .scale-stage:is([data-seg="0"],[data-seg="2"]) .sk-left .sk-pick,.scale-stage[data-seg="1"] .sk-right .sk-pick,.scale-stage[data-seg="2"] .sk-tmgo{opacity:1}
 .scale-stage[data-seg="1"] .sk-left .wc-person{fill:#b9bec8}
 .welcome-scale>.ws-segments{grid-template-columns:repeat(3,1fr);width:min(520px,100%);margin-top:24px}
-.welcome-scale>.ws-segments span{white-space:nowrap}
-.scale-note{max-width:640px;margin:32px 0 0;font-size:18px;line-height:1.7;color:var(--wl-text2);word-break:keep-all}
-@media(max-width:640px){.welcome-sections>section.welcome-scale{padding:72px 0 64px}.scale-stage{margin-top:32px}.scale-note{font-size:16px}}
+.welcome-scale>.ws-segments span{white-space:nowrap;text-align:center}
+.scale-note{max-width:640px;margin:36px 0 0;font-size:18px;line-height:1.6;color:var(--wl-text2);word-break:keep-all}
+.scale-note strong{display:block;margin-top:6px;font-size:21px;font-weight:600;color:var(--wl-text)}
+@media(max-width:640px){.welcome-sections>section.welcome-scale{padding:72px 0 64px}.scale-stage{margin-top:28px}.scale-note{font-size:16px}.scale-note strong{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.sk-beam,.sk-pan,.sk-pick,.sk-tmgo,.sk-art .wc-person{transition:none}}
 .welcome-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:40px}
 .welcome-step{background:#fff;border:1px solid var(--wl-line2);border-radius:16px;overflow:hidden}
