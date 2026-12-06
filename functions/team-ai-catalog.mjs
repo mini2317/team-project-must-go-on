@@ -10,11 +10,14 @@ const entries=[
   ['docx','skill','DOCX','보고서','report','Word 보고서를 만들고 페이지 서식을 확인해요.',...anthropic,'skills/docx'],
   ['frontend-design','skill','Frontend Design','디자인','solution','서비스에 맞는 화면 구성과 시각 방향을 잡아요.',...anthropic,'skills/frontend-design'],
   ['unslop','skill','Unslop','디자인','edit','장식과 자주 반복되는 AI 디자인 패턴을 점검해요.','heydamir/unslop','620163eedb3529d9cd23a3994ed8d287d06f760d','skills/unslop'],
-  ['ponytail','plugins','Ponytail','개발','link','필요한 변경과 검증에 집중하는 개발 플러그인이에요.','DietrichGebert/ponytail','96608e078b2d5ea607c5c3b8b5a54d1c1fba6846']
+  ['ponytail','plugins','Ponytail','개발','link','필요한 변경과 검증에 집중하는 개발 플러그인이에요.','DietrichGebert/ponytail','96608e078b2d5ea607c5c3b8b5a54d1c1fba6846'],
+  // 글 다듬기와 Overleaf (2026-12-07, user: "팀 AI 설정에 /humanize-writing:humanize-writing 이랑 overleaf... 관련 스킬 넣자").
+  ['humanize-writing','skill','Humanize Writing','글 다듬기','edit','초안에 없는 내용을 더하지 않고, 기계적으로 쓴 티가 나는 문장을 사람이 쓴 글처럼 다듬어요.','Traction-AI-Labs/skills','a74d98b04a9b15610c07a2550ea90c94a68f0b7c','plugins/humanize-writing/skills/humanize-writing'],
+  ['overleaf','skill','Overleaf','LaTeX 문서','book','Overleaf 프로젝트의 LaTeX 파일을 고치고 컴파일해 PDF를 받아요. Node.js 18.17 이상과 Overleaf 계정 인증이 필요해요.','qinshengqian/overleaf-remote-skills','238800b034d75b10b1a5694d0d878d6196c7e4df']
 ];
 // 어디에 쓰나 (2026-11-23, user: "필터별로 뭐 어디에 쓰는 애들인지 볼 수 있게"): the purposes the catalog tab filters by.
 export const AI_PURPOSES=['발표','보고서','디자인','개발','검사','조사','기타'];
-const PURPOSE={'visual-explainer':'보고서',inspector:'검사',promptfoo:'검사','spec-kit':'개발','paper-orchestra':'보고서',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발'};
+const PURPOSE={'visual-explainer':'보고서',inspector:'검사',promptfoo:'검사','spec-kit':'개발','paper-orchestra':'보고서',pptx:'발표',docx:'보고서','frontend-design':'디자인',unslop:'디자인',ponytail:'개발','humanize-writing':'보고서',overleaf:'보고서'};
 const paperOrchestraSetup={
   requirements:['Python 3.11','Gemini API 또는 Vertex AI 인증(개요 단계에서 필요)','pdflatex와 BibTeX(PDF 생성)'],
   instructions:[

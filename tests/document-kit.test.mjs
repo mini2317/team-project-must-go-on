@@ -45,6 +45,11 @@ test('the brief snapshots default styles without requiring a form and rejects cr
  assert.equal(briefSnapshot('report',{report:saved}).style,'academic-report');
  assert.throws(()=>briefInput('ppt',{style:'academic-report'},undefined,'p'),/문서 종류/);
  assert.equal(briefInput('report',{style:null},saved,'p').style,'project-report');
+ const limited=briefInput('report',{length:{unit:'chars',max:8000}},saved,'p');
+ assert.deepEqual(briefSnapshot('report',{report:limited}).length,{unit:'chars',max:8000});
+ assert.equal(limited.audience,'팀원','fields left out keep their saved value');
+ assert.throws(()=>briefInput('report',{length:{unit:'pages',max:500}},saved,'p'),/분량/);
+ assert.equal(briefInput('report',{length:null},limited,'p').length,null);
 });
 
 
