@@ -1,3 +1,4 @@
+import {demoMode} from './demo-mode.mjs';
 import {mountDecisionPlacement} from './decision-placement.mjs';
 import {renderValidityTable,renderImplementationTree} from './idea-context.mjs';
 import {workspaceTabs,activateWorkspaceTab} from './workspace-tabs.mjs';
@@ -105,7 +106,7 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
   ${step==='write'?methodPicker():''}${working?progressView(job):''}
   ${error||job?.failure?`<p role="alert">${esc(error||job.failureReason||t('AI 정리가 끝나지 않았어요. 다시 시도해 주세요.'))}</p>`:''}
   ${step!=='write'&&!working?`<div class="${review?'review-layout':''}"><div>${cards.length?`<ol class="collaboration-result-list decision-cards">${cards.join('')}</ol>`:`<p class="collaboration-empty">${t('찾은 결정이 없어요. 회의 문서에서 문장을 골라 담거나 직접 추가할 수 있어요.')}</p>`}${personalList()}</div>${review?`<section class="review-map-panel"><h4>${t('아이디어 맵 미리보기')}</h4><p class="connection-guide" data-placement-status role="status" aria-live="polite">${t('회의에서 나온 항목을 트리의 원하는 부모 아래로 끌어 놓으세요.')}</p>${previewList()}</section>`:''}</div>`:''}
-  <footer>${step!=='write'?`<button type="button" data-result="${review?'results-back':'back'}">${t('이전 단계')}</button>`:''}${!working?`<button type="button" class="primary" data-result="${step==='write'?'organize':review?'finish':'review'}" ${busy||!owner||step==='write'&&method==='mine'&&!aiReady()?'disabled':''}>${t(review?'맵에 넣고 마치기':'다음 단계')}</button>`:''}${review&&m.questionId?`<label><input type="checkbox" data-close-question> ${t('처음의 질문을 해결했어요')}</label>`:''}</footer></section>`;
+  <footer>${review&&owner&&!working&&demoMode()?`<button type="button" class="demo-shortcut" data-result="demo-place">빈 자리 자동으로 채우기 (시연)</button>`:''}${step!=='write'?`<button type="button" data-result="${review?'results-back':'back'}">${t('이전 단계')}</button>`:''}${!working?`<button type="button" class="primary" data-result="${step==='write'?'organize':review?'finish':'review'}" ${busy||!owner||step==='write'&&method==='mine'&&!aiReady()?'disabled':''}>${t(review?'맵에 넣고 마치기':'다음 단계')}</button>`:''}${review&&m.questionId?`<label><input type="checkbox" data-close-question> ${t('처음의 질문을 해결했어요')}</label>`:''}</footer></section>`;
   if(review)decoratePreview();
   if(!review)placement?.cancel();else placement?.refresh();
   resultWriters=mountDocumentWriters(host,{t,esc,icon,selector:'textarea.decision-text,textarea.decision-reason'});
@@ -158,6 +159,8 @@ export function mountDiscussionResults(host,{meeting,graph,mapRevision,notes={},
   const b=e.target.closest('[data-result]');if(!b||busy)return;const a=b.dataset.result;await pendingEdits;if(pendingWrites||busy||placement.saving())return;if(editError&&!['source','remove'].includes(a)){error=editError;render();return;}error='';
   if(a==='layout'){render();return;}if(a==='back'){step='write';review=false;render();return;}if(a==='results-back'){step='results';review=false;render();return;}if(a==='organize'){await read();return;}if(a==='source'){const r=m.results[b.dataset.key],d=r?.sources?.find(d=>d.id===b.dataset.document);if(d)showSource(d);return;}if(a==='cancel-ai'){await run(async()=>{await cancelAi(jobId);jobId=null;step='write';await receiveLatest();});return;}
   if(a==='retry'){read();return;}
+  // 시연 모드: 연결할 결정을 아직 고르지 않은 구현 결정마다 첫 해결법(없으면 첫 후보) 아래에 둔다.
+  if(a==='demo-place'){await run(async()=>{for(const r of Object.values(m.results||{}).filter(needsSolution)){const target=links(r).find(n=>n.role==='solution')||links(r)[0];if(target)await send({result:wire({...r,targetId:target.id})});}});return;}
   if(a==='draft-cancel'){draft=null;render();return;}
   if(a==='new'){draft={id:'outcome:'+crypto.randomUUID(),kind:'add',role:'feature',targetId:null,text:'',quote:'',status:'confirmed'};render();host.querySelector('[data-block="draft"] textarea.decision-text')?.focus();return;}
   if(a==='unlink'){const r=m.results?.[b.dataset.key];if(r)await run(()=>send({result:wire({...r,targetId:null})}));return;}

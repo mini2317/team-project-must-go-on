@@ -4768,3 +4768,9 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 @font-face{font-family:Pretendard;font-weight:500;font-display:swap;src:url(./pretendard-500.woff2) format("woff2")}
 @font-face{font-family:Pretendard;font-weight:600;font-display:swap;src:url(./pretendard-600.woff2) format("woff2")}
 @font-face{font-family:Pretendard;font-weight:700;font-display:swap;src:url(./pretendard-700.woff2) format("woff2")}
+
+/* 시연 모드 임시 버튼 (public/demo-mode.mjs, ?demo=1). 시연 뒤 지운다. */
+.demo-shortcut{display:inline-flex;align-items:center;gap:6px;margin:8px 0;padding:6px 12px;border:1.5px dashed #d9480f;border-radius:8px;background:#fff;color:#d9480f;font-weight:600;cursor:pointer}
+.demo-shortcut:hover{background:#d9480f;color:#fff}
+.demo-shortcut:disabled{opacity:.5;cursor:default}
+.lobby-section>h2+.demo-shortcut{margin-top:0}
