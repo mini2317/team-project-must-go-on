@@ -2784,6 +2784,13 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-nav button .icon{width:17px;height:17px;flex:none}
 .ai-nav button:hover,.ai-nav button[aria-current="page"]{background:var(--surface);border-color:var(--line);color:#263149}
 .ai-nav button[aria-current="page"]{font-weight:650}
+/* 화면 폭이 아니라 AI 작업 영역의 폭으로 판단한다. 사이드바나 옆 패널로 좁아져도 안쪽 탭을 위로 올린다. */
+.ai-work-frame{container-type:inline-size}
+@container(max-width:820px){
+ .ai-work{grid-template-columns:minmax(0,1fr);gap:20px}
+ .ai-nav{display:flex;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}
+ .ai-nav button{font-size:13px;padding:8px 10px}
+}
 .ai-panel{min-width:0}
 .ai-panel h2{font-size:24px;margin:0 0 18px;letter-spacing:-.4px}
 .ai-work-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:18px}
@@ -2807,9 +2814,6 @@ h1[data-translation]::after{font-size:13px;margin-top:0}
 .ai-records-filter{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}
 .ai-records-filter h3{font-size:15px;margin:0}
 @media(max-width:700px){
- .ai-work{grid-template-columns:minmax(0,1fr);gap:20px}
- .ai-nav{display:flex;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:0 0 8px}
- .ai-nav button{font-size:13px;padding:8px 10px}
  .ai-clients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .ai-clients button{padding:9px 10px}
  .ai-client-settings{padding:16px}
