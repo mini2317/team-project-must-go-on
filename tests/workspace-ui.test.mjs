@@ -351,3 +351,32 @@ test('the slides tab lists decks AI made from the outline, with download and Can
  assert.match(root.innerHTML,/<img data-storage-src="p1\.png"/);
  assert.match(documentPrompt({format:'ppt',markdown:'# x',deliver:true}),/<deliver>[^]*submit_deck/);assert.doesNotMatch(documentPrompt({format:'report',markdown:'# x',deliver:true}),/submit_deck/);
 });
+
+
+test('document demo fill preserves uploaded templates and written content, attaches real materials and persists Overleaf without sending a request',async()=>{
+ const {mountSlideComposer}=await import('../public/slide-composer.mjs');
+ const beforeLocation=globalThis.location,beforeStorage=globalThis.localStorage;globalThis.location={search:'?demo=1'};globalThis.localStorage={getItem:()=>null,setItem(){}};
+ const handlers={},saved=[],sent=[],template={path:'projects/p/files/u/template.hwp',name:'template.hwp',size:81920};let brief={revision:0,report:{format:'hwpx',template,audience:'기존 청중',note:'기존 요청'}};
+ const original={id:'existing',title:'직접 쓴 장',memo:'이 본문은 유지한다.',nodeIds:[]};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const controller=mountSlideComposer(root,{...ui,title:'우리 프로젝트',outlineMode:'report',value:{revision:0,sections:[original]},graph:{nodes:[{id:'n',role:'feature',content:'기록 화면',kind:'element'},{id:'excluded',role:'feature',content:'버린 내용',decision:{status:'excluded'}}],edges:[]},sources:[{id:'material',material:{text:'실제 관련 자료',blocks:[]}}],deckBrief:brief,saveBrief:async input=>{brief={...brief,revision:brief.revision+1,[input.kind]:{...brief[input.kind],...input.brief}};return structuredClone(brief);},save:async input=>{saved.push(structuredClone(input));return {outline:{...input.value,revision:input.expectedRevision+1}};},requestDeck:async input=>sent.push(input)});
+ const button={dataset:{},hasAttribute:name=>name==='data-demo-fill'};
+ const click=async()=>{for(const fn of handlers.click||[])await fn({target:{closest:selector=>selector==='button'?button:null}});};
+ try{
+  await click();const result=saved.at(-1).value.sections;
+  assert.deepEqual(result[0],original);assert.ok(result.some(s=>s.nodeIds.includes('n')&&s.memo==='기록 화면'));
+  assert.ok(!result.some(s=>s.nodeIds.includes('excluded')));assert.ok(result.some(s=>s.sourceIds?.includes('material')));
+  assert.deepEqual(brief.report.template,template);assert.equal(brief.report.overleafFigures,true);assert.equal(brief.report.audience,'기존 청중');assert.equal(brief.report.note,'기존 요청');assert.equal(sent.length,0);
+  const count=result.length;await click();assert.equal(saved.at(-1).value.sections.length,count,'repeated clicks do not duplicate sections or sources');
+ }finally{controller.dispose();globalThis.location=beforeLocation;globalThis.localStorage=beforeStorage;}
+});
+
+test('document demo fill gives an empty outline labeled example content and data',async()=>{
+ const {mountSlideComposer}=await import('../public/slide-composer.mjs');const old=globalThis.location,storage=globalThis.localStorage;globalThis.location={search:'?demo=1'};globalThis.localStorage={getItem:()=>null,setItem(){}};
+ const handlers={},saved=[];let brief={revision:0};
+ const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
+ const controller=mountSlideComposer(root,{...ui,value:{revision:0,sections:[]},graph:{nodes:[],edges:[]},saveBrief:async input=>{brief={...brief,revision:brief.revision+1,[input.kind]:{...brief[input.kind],...input.brief}};return structuredClone(brief);},save:async input=>{saved.push(input);return {outline:{...input.value,revision:input.expectedRevision+1}};}});
+ try{const button={dataset:{},hasAttribute:k=>k==='data-demo-fill'};for(const fn of handlers.click||[])await fn({target:{closest:s=>s==='button'?button:null}});
+ assert.ok(saved.at(-1).value.sections.some(s=>s.memo.includes('시연용 예시')));assert.ok(saved.at(-1).value.sections.some(s=>s.title==='시연용 자료'&&s.memo.includes('| 화면 |')));assert.equal(brief.ppt.overleafFigures,true);assert.equal(brief.ppt.minutes,5);
+ }finally{controller.dispose();globalThis.location=old;globalThis.localStorage=storage;}
+});
