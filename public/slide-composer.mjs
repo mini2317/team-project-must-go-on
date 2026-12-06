@@ -118,7 +118,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
  const shape=v=>({order:v.sections.map(s=>s.id),pages:Object.fromEntries(v.sections.map(s=>[s.id,s]))}),restore=v=>v.order.filter(id=>v.pages[id]).map(id=>v.pages[id]),keep=()=>remember(dirty?{...structuredClone(draft),baseline:structuredClone(baseline)}:null);
  let others=[],tell=()=>{},pointer={},queuedRemote=null,writers=null,pendingSentAt=new Map();
  const briefDrafts={},referenceLinks={},dirtyBriefs=new Set(),execution={ppt:{},report:{}};
- let briefBusy=false,briefStatus='',briefError='',advancedOpen=false,figureHelp=false,customSlides=null,briefTimer=null,briefSaving=null,briefEditSeq=0;
+ let briefBusy=false,briefStatus='',briefError='',advancedOpen=false,customSlides=null,briefTimer=null,briefSaving=null,briefEditSeq=0;
  const receivers=automaticRun?aiConnections.filter(ai=>ai.runner):aiConnections;
  // The AI picked on the hand-off card (public/delegate-control.mjs), remembered on this browser.
  const receiver=()=>(setReceivers(receivers),chosenReceiver());
@@ -205,7 +205,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const lengthControl=`<div class="brief-metrics"><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('분량'))}">${lengthUnits.map(([unit,label])=>`<button type="button" class="brief-format-option" role="radio" aria-checked="${(reportLength?.unit||'')===unit}" data-brief-length="${unit}">${t(label)}</button>`).join('')}</div>${reportLength?`<label class="brief-metric"><span>${t('최대')}</span>${number('lengthMax',reportLength.unit==='pages'?'최대 쪽 수':'최대 글자 수',reportLength.max,reportLength.unit==='pages'?200:200000,reportLength.unit==='pages'?'10':'5000')}<span>${t(reportLength.unit==='pages'?'쪽':'자')}</span></label>`:''}</div>`;
   // 시각화 (2026-12-07, user: "보고서랑 PPT 쪽에 시각화라는 거 만들어서... 거기에 Overleaf를 넣으란 소리였어... 토글 스위치랑 설명하는 ? 버튼"):
   // with it on, the AI draws the document's figures in Overleaf (LaTeX) so every chart and diagram shares one look.
-  const figures=`<div class="brief-figures"><button type="button" class="ai-switch" role="switch" aria-checked="${!!b.overleafFigures}" aria-labelledby="brief-overleaf-${kind}" data-brief-overleaf></button><span id="brief-overleaf-${kind}">${t('Overleaf로 그리기')}</span><button type="button" class="brief-figure-help" aria-expanded="${figureHelp}" aria-controls="brief-figure-help-${kind}" aria-label="${esc(t('Overleaf로 그리기 설명'))}" data-brief-figure-help>?</button></div><p class="brief-help" id="brief-figure-help-${kind}" ${figureHelp?'':'hidden'}>${t('켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.')}</p>`;
+  const figures=`<div class="brief-figures"><button type="button" class="ai-switch" role="switch" aria-checked="${!!b.overleafFigures}" aria-labelledby="brief-overleaf-${kind}" data-brief-overleaf></button><span id="brief-overleaf-${kind}">${t('Overleaf로 그리기')}</span><span class="help-tip"><button type="button" class="icon-button" aria-label="${esc(t('Overleaf로 그리기 설명'))}" aria-describedby="brief-figure-help-${kind}">${icon('question')}</button><span class="method-tip" role="tooltip" id="brief-figure-help-${kind}">${t('켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.')}</span></span></div>`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
    ${isPpt?row('발표 시간',minutesControl)+row('장 수',slidesControl):row('분량',lengthControl,reportLength?'':'정하지 않으면 개요에 맞는 분량으로 써요.')}
@@ -384,7 +384,6 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(el.hasAttribute('data-outline-preview-toggle')){preview=!preview;render();return;}
   if(el.dataset.briefFormat){updateBrief(mode,{format:el.dataset.briefFormat});scheduleBriefSave(mode,true);render();return;}
   if(el.hasAttribute('data-brief-overleaf')){updateBrief(mode,{overleafFigures:!briefFor(mode).overleafFigures});scheduleBriefSave(mode,true);render();root.querySelector('[data-brief-overleaf]')?.focus?.();return;}
-  if(el.hasAttribute('data-brief-figure-help')){figureHelp=!figureHelp;render();root.querySelector('[data-brief-figure-help]')?.focus?.();return;}
   if(el.dataset.briefLength!==undefined){const unit=el.dataset.briefLength,old=briefFor('report').length;if((old?.unit||'')===unit)return;updateBrief('report',{length:unit?{unit,max:unit==='pages'?10:5000}:null});scheduleBriefSave('report',true);render();if(unit)root.querySelector('[data-brief-field="lengthMax"]')?.select?.();return;}
   if(el.dataset.briefSlidesMode){customSlides=el.dataset.briefSlidesMode==='custom';if(!customSlides)updateBrief('ppt',{slideMin:null,slideMax:null,slides:null});scheduleBriefSave('ppt',true);render();if(customSlides)root.querySelector('[data-brief-field="slideMin"]')?.focus?.();return;}
   if(el.dataset.briefStyle){updateBrief(mode,{style:el.dataset.briefStyle,template:null});scheduleBriefSave(mode,true);render();return;}
