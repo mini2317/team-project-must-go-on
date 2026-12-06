@@ -703,8 +703,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const w=opening?.work||{records:[],tokens:[]};
     if(!['tools','team-setup'].includes(aiPanel))aiPanel='tools';
     const tab=(id,name,symbol)=>`<button type="button" data-workspace-action="ai-panel" data-id="${id}" aria-current="${aiPanel===id?'page':'false'}">${icon(symbol)}<span>${t(name)}</span></button>`;
-    return `<section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('team-setup','팀 AI 설정','settings')}</nav>
-      <div class="ai-panel">${aiPanel==='team-setup'?renderTeamAiSetup(w):renderTeamAiConnections(w)}</div></section>`;
+    return `<div class="ai-work-frame"><section class="ai-work"><nav class="ai-nav" aria-label="${t('AI 작업 메뉴')}">${tab('tools','팀 연결','link')}${tab('team-setup','팀 AI 설정','settings')}</nav>
+      <div class="ai-panel">${aiPanel==='team-setup'?renderTeamAiSetup(w):renderTeamAiConnections(w)}</div></section></div>`;
   }
   const verifiedConnections=()=> (opening?.work?.tokens||[]).filter(k=>k.lastUsedAt);
   function connectedTool(label){
