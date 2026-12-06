@@ -2008,14 +2008,13 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     lobbyImportStatus=t('{title} 읽는 중…',{title:picked[0].name});renderProject();
     try{
       const started=await startLobbyMeeting();if(version!==epoch||project?.id!==projectId)return;
-      const meetingId=started.meeting.id;let revision=started.notes?.revision||0;
+      const meetingId=started.meeting.id;
       for(const file of picked){
         lobbyImportStatus=t('{title} 읽는 중…',{title:file.name});
         const note=app.querySelector('[data-lobby-import-status]');if(note){note.hidden=false;note.textContent=lobbyImportStatus;}
         const imported=await readMeetingFile(file,{readDocument:async f=>{const source=await uploadProjectFile(projectId,f);return call('templates.meeting',{projectId,meetingId,path:source.path,name:source.name});},t});
         if(version!==epoch||project?.id!==projectId)return;
-        const saved=await call('meetings.document',{projectId,meetingId,revision,op:'add',documentId:crypto.randomUUID(),title:imported.title,text:imported.text,source:'file',...(imported.sourceFile?{sourceFile:imported.sourceFile}:{})});
-        revision=saved.notes?.revision??revision+1;
+        await call('meetings.document',{projectId,meetingId,op:'add',documentId:crypto.randomUUID(),title:imported.title,text:imported.text,source:'file',...(imported.sourceFile?{sourceFile:imported.sourceFile}:{})});
       }
       planningAgenda=false;meetingPreparing=false;lobbyImportStatus='';busy=false;await refresh();
     }catch(error){lobbyImportStatus='';busy=false;if(version===epoch){renderProject();message(errorText(error));}}
