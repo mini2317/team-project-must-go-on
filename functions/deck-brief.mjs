@@ -57,6 +57,8 @@ export function briefInput(kind,input,saved={},projectId){
     out.style=input.style||defaultDocumentStyle(kind);
   }
   if(has('note'))out.note=text(input.note,4000);
+  // 시각화 (2026-12-07): draw the figures in Overleaf (LaTeX) for one consistent look.
+  if(has('overleafFigures')){if(typeof input.overleafFigures!=='boolean')error('invalid-argument','시각화 설정을 확인해 주세요.');out.overleafFigures=input.overleafFigures;}
   if(kind==='ppt'){
     if(has('minutes')){if(input.minutes!=null&&!int(input.minutes,1,60))error('invalid-argument','발표 시간은 1~60분이에요.');out.minutes=input.minutes??null;}
     if(has('slides')){
@@ -86,7 +88,7 @@ export function briefSnapshot(kind,brief={}){
   const slides=b.slides||null;
   return {format:b.format||DECK_FORMATS[kind][0],style:b.style===NO_DOCUMENT_STYLE?NO_DOCUMENT_STYLE:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
-    ...(kind==='report'&&b.length?{length:b.length}:{}),
+    ...(kind==='report'&&b.length?{length:b.length}:{}),...(b.overleafFigures?{overleafFigures:true}:{}),
     ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};
 }
 

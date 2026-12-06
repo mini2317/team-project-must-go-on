@@ -93,6 +93,10 @@ test('PPT and report requests auto-save the chosen format and presentation setti
  await click([],{briefLength:'pages'});input('lengthMax','15');await new Promise(r=>setTimeout(r,700));
  assert.deepEqual(store.report.length,{unit:'pages',max:15});
  await click([],{briefLength:''});assert.equal(store.report.length,null);
+ // 시각화: Overleaf 토글과 ? 설명 (2026-12-07).
+ assert.match(root.innerHTML,/>시각화<[\s\S]*role="switch" aria-checked="false"[^>]*data-brief-overleaf[\s\S]*data-brief-figure-help[\s\S]*id="brief-figure-help-report" hidden/);
+ await click(['data-brief-figure-help']);assert.match(root.innerHTML,/id="brief-figure-help-report" >/);
+ await click(['data-brief-overleaf']);assert.equal(store.report.overleafFigures,true);
  controller.dispose();
 });
 
