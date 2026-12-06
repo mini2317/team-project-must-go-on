@@ -3686,9 +3686,12 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .brief-metric>span:first-child{padding-left:6px}
 .deck-brief.brief-form .brief-metric .brief-number[data-brief-field="lengthMax"]{width:72px}
 .brief-figures{display:flex;align-items:center;gap:10px;min-height:38px;font-size:14px;color:#1d263b}
-.brief-figure-help{display:inline-grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;border:1px solid #cfd8e6;border-radius:50%;background:#fff;color:#56637a;font-size:12.5px;font-weight:650;line-height:1;cursor:pointer}
-.brief-figure-help[aria-expanded=true]{border-color:#6375e7;color:#3f51c9}
-.brief-figure-help:focus-visible{outline:2px solid #6275e8;outline-offset:2px}
+/* ? 도움말: 아이콘 버튼에 마우스를 올리거나 키보드로 가면 method-tip 카드가 뜬다 (2026-12-07, user: "호버링했을 때 툴팁처럼"). */
+.help-tip{position:relative;display:inline-flex}
+.help-tip>.icon-button{width:30px;height:30px;min-height:0}
+.help-tip>.method-tip{left:calc(100% + 6px);top:-4px}
+.help-tip:hover>.method-tip,.help-tip:focus-within>.method-tip{visibility:visible;opacity:1;transform:none}
+@media(max-width:900px){.help-tip>.method-tip{left:auto;right:0;top:calc(100% + 6px);width:min(300px,80vw)}}
 .brief-auto-slides{font-size:13.5px;color:#627086;font-variant-numeric:tabular-nums}
 .deck-brief.brief-form input:not([type=checkbox],[type=file]),.deck-brief.brief-form select,.deck-brief.brief-form textarea{margin:0}
 .deck-brief.brief-form input:not([type=checkbox],[type=file]),.deck-brief.brief-form select{min-height:38px;padding:8px 12px;font-size:14px;border-color:#d8e0ec;border-radius:7px}
