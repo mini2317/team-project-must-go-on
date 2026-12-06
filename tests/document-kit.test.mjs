@@ -50,6 +50,8 @@ test('the brief snapshots default styles without requiring a form and rejects cr
  assert.equal(limited.audience,'팀원','fields left out keep their saved value');
  assert.throws(()=>briefInput('report',{length:{unit:'pages',max:500}},saved,'p'),/분량/);
  assert.equal(briefInput('report',{length:null},limited,'p').length,null);
+ assert.equal(briefSnapshot('ppt',{ppt:briefInput('ppt',{overleafFigures:true},undefined,'p')}).overleafFigures,true);
+ assert.throws(()=>briefInput('ppt',{overleafFigures:'yes'},undefined,'p'),/시각화/);
 });
 
 

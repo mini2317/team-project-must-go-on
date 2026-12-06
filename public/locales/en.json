@@ -3741,5 +3741,9 @@
   "글 다듬기": "Writing polish",
   "LaTeX 문서": "LaTeX documents",
   "초안에 없는 내용을 더하지 않고, 기계적으로 쓴 티가 나는 문장을 사람이 쓴 글처럼 다듬어요.": "Rewrites machine-sounding sentences so they read as a person wrote them, adding nothing the draft did not say.",
-  "Overleaf 프로젝트의 LaTeX 파일을 고치고 컴파일해 PDF를 받아요. Node.js 18.17 이상과 Overleaf 계정 인증이 필요해요.": "Edits and compiles the LaTeX files of an Overleaf project and fetches the PDF. Needs Node.js 18.17 or later and an Overleaf sign-in."
+  "Overleaf 프로젝트의 LaTeX 파일을 고치고 컴파일해 PDF를 받아요. Node.js 18.17 이상과 Overleaf 계정 인증이 필요해요.": "Edits and compiles the LaTeX files of an Overleaf project and fetches the PDF. Needs Node.js 18.17 or later and an Overleaf sign-in.",
+  "시각화": "Figures",
+  "Overleaf로 그리기": "Draw in Overleaf",
+  "Overleaf로 그리기 설명": "About drawing in Overleaf",
+  "켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.": "When on, the AI draws charts, graphs and flow diagrams in Overleaf (LaTeX). Every figure uses the same font, colors and line weights, so the whole document looks like one set. Prepare the Overleaf skill in Team AI settings and connect an Overleaf account."
 }

@@ -3742,5 +3742,9 @@
   "글 다듬기": "润色文字",
   "LaTeX 문서": "LaTeX 文档",
   "초안에 없는 내용을 더하지 않고, 기계적으로 쓴 티가 나는 문장을 사람이 쓴 글처럼 다듬어요.": "不添加草稿中没有的内容，把机械感的句子改写得像人写的一样。",
-  "Overleaf 프로젝트의 LaTeX 파일을 고치고 컴파일해 PDF를 받아요. Node.js 18.17 이상과 Overleaf 계정 인증이 필요해요.": "修改并编译 Overleaf 项目的 LaTeX 文件并取回 PDF。需要 Node.js 18.17 以上版本和 Overleaf 账号认证。"
+  "Overleaf 프로젝트의 LaTeX 파일을 고치고 컴파일해 PDF를 받아요. Node.js 18.17 이상과 Overleaf 계정 인증이 필요해요.": "修改并编译 Overleaf 项目的 LaTeX 文件并取回 PDF。需要 Node.js 18.17 以上版本和 Overleaf 账号认证。",
+  "시각화": "可视化",
+  "Overleaf로 그리기": "用 Overleaf 绘制",
+  "Overleaf로 그리기 설명": "关于用 Overleaf 绘制",
+  "켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.": "开启后，AI 会用 Overleaf（LaTeX）绘制表格、图表和流程图。所有图使用相同的字体、颜色和线宽，整份文档风格统一。请在团队 AI 设置中准备 Overleaf 技能并连接 Overleaf 账号。"
 }
