@@ -68,6 +68,12 @@ export function briefInput(kind,input,saved={},projectId){
     // 발표 대본 (2026-11-23, user: "PPT면 대본도 받을 수 있게"): the AI also writes the spoken script, returned beside the file.
     if(has('script')){if(typeof input.script!=='boolean')error('invalid-argument','발표 대본 여부를 확인해 주세요.');out.script=input.script;}
   }
+  // 보고서 분량 (2026-12-07): at most N pages or N characters, or null for no limit.
+  if(kind==='report'&&has('length')){
+    const l=input.length,max=l?.unit==='pages'?200:200000;
+    if(l!=null&&!(['pages','chars'].includes(l.unit)&&int(l.max,1,max)))error('invalid-argument','분량은 1~200쪽 또는 1~200,000자예요.');
+    out.length=l?{unit:l.unit,max:l.max}:null;
+  }
   if(!out.format)out.format=DECK_FORMATS[kind][0];
   if(!out.style)out.style=defaultDocumentStyle(kind);
   return out;
@@ -80,6 +86,7 @@ export function briefSnapshot(kind,brief={}){
   const slides=b.slides||null;
   return {format:b.format||DECK_FORMATS[kind][0],style:b.style===NO_DOCUMENT_STYLE?NO_DOCUMENT_STYLE:DOCUMENT_STYLES[b.style]?.kind===kind?b.style:defaultDocumentStyle(kind),...(b.template?{template:{path:b.template.path,name:b.template.name,ext:b.template.ext}}:{}),
     ...(b.references?.length?{references:b.references}:{}),...(b.audience?{audience:b.audience}:{}),...(b.note?{note:b.note}:{}),
+    ...(kind==='report'&&b.length?{length:b.length}:{}),
     ...(kind==='ppt'?{...(b.minutes?{minutes:b.minutes}:{}),...(slides?{slides}:{}),notes:!!b.notes,script:!!b.script}:{})};
 }
 

@@ -7,4 +7,4 @@ export const DOCUMENT_STYLES={
 export const NO_DOCUMENT_STYLE='none';
 export const defaultDocumentStyle=kind=>kind==='report'?'project-report':'project-presentation';
 export const documentStyle=(kind,id)=>id===NO_DOCUMENT_STYLE?NO_DOCUMENT_STYLE:DOCUMENT_STYLES[id]?.kind===kind?id:defaultDocumentStyle(kind);
-export const DOCUMENT_KIT={version:'1',url:'https://team-project-must-go-on.web.app/tmgo-document-kit-v1.json',sha256:'eb800461aca83f1f057263598e22c43bcb8d475d5927d6fbfe4df19c57faa535',skill:'https://team-project-must-go-on.web.app/tmgo-document-writing.md'};
+export const DOCUMENT_KIT={version:'1',url:'https://team-project-must-go-on.web.app/tmgo-document-kit-v1.json',sha256:'e010162076d2fae1a822a9512d05a4cca0866bc3c8a142f9c7c667794e0e23bf',skill:'https://team-project-must-go-on.web.app/tmgo-document-writing.md'};

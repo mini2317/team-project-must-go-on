@@ -138,8 +138,13 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
     const min=slideMin===undefined?range.min:slideMin,max=slideMax===undefined?range.max:slideMax;
     brief.slides=min==null&&max==null?null:{min,max};
    }
+   // Only the fields changed since the last read go out and the server keeps the rest (2026-12-07, user: "빨간 글씨 쫙 넣는건
+   // 좀.."): two people editing different conditions, or PPT and 보고서 at once, no longer collide on one revision.
+   const full={...brief,format:brief.format||formats[kind][0]},last=deckBrief[kind];
+   const changes=last?Object.fromEntries(Object.entries(full).filter(([k,v])=>JSON.stringify(v??null)!==JSON.stringify(last[k]??null))):full;
    const run=(async()=>{
-    deckBrief=await saveBrief({kind,revision:deckBrief.revision||0,brief:{...brief,format:brief.format||formats[kind][0]}});
+    if(last&&!Object.keys(changes).length){if(briefEditSeq===seq){briefDrafts[kind]=structuredClone(last);dirtyBriefs.delete(kind);}return;}
+    deckBrief=await saveBrief({kind,revision:deckBrief.revision||0,merge:true,brief:changes});
     if(briefEditSeq===seq){briefDrafts[kind]=structuredClone(deckBrief[kind]);dirtyBriefs.delete(kind);}
    })();
    briefSaving=run;
@@ -191,10 +196,16 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   const hasSlides=(b.slideMin===undefined?b.slides?.min:b.slideMin)!=null||(b.slideMax===undefined?b.slides?.max:b.slideMax)!=null;
   const manualSlides=customSlides!==null?customSlides:hasSlides;
   const autoMins=Number(b.minutes)||10,autoMin=Math.max(1,Math.round(autoMins/1.5)),autoMax=autoMins;
-  const lengthControl=`<div class="brief-metrics"><label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('장 수 정하기'))}"><button type="button" class="brief-format-option" role="radio" aria-checked="${!manualSlides}" data-brief-slides-mode="auto">${t('시간 맞춤 자동')}</button><button type="button" class="brief-format-option" role="radio" aria-checked="${manualSlides}" data-brief-slides-mode="custom">${t('장 수 직접 지정')}</button></div>${manualSlides?`<div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,String(autoMin))}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,String(autoMax))}<span>${t('장')}</span></div>`:''}</div>`;
+  // 발표 시간과 장 수는 따로 묻는다 (2026-12-07, user: "시간 옆에 덩그러니 저렇게만 있으니까 저게 몇 장으로 할 지를 묻는 건지 잘 모를 거 같음").
+  const autoLabel=t('약 {min}~{max}장',{min:autoMin,max:autoMax});
+  const minutesControl=`<label class="brief-metric">${number('minutes','발표 시간(분)',b.minutes,60,'10')}<span>${t('분')}</span></label>`;
+  const slidesControl=`<div class="brief-metrics"><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('장 수'))}"><button type="button" class="brief-format-option" role="radio" aria-checked="${!manualSlides}" data-brief-slides-mode="auto">${t('발표 시간에 맞춰')}</button><button type="button" class="brief-format-option" role="radio" aria-checked="${manualSlides}" data-brief-slides-mode="custom">${t('직접 정하기')}</button></div>${manualSlides?`<div class="brief-metric is-range">${number('slideMin','최소 장 수',b.slideMin===undefined?b.slides?.min:b.slideMin,80,String(autoMin))}<span class="brief-sep">~</span>${number('slideMax','최대 장 수',b.slideMax===undefined?b.slides?.max:b.slideMax,80,String(autoMax))}<span>${t('장')}</span></div>`:`<span class="brief-auto-slides" data-auto-slides>${esc(autoLabel)}</span>`}</div>`;
+  // 보고서 분량 (2026-12-07, user: "보고서도 분량 제한 넣을 수 있게 하자 물론 없을 수도 있지"): none, or at most N pages or N characters.
+  const reportLength=b.length||null,lengthUnits=[['','정하지 않음'],['pages','쪽 수'],['chars','글자 수']];
+  const lengthControl=`<div class="brief-metrics"><div class="brief-format-group brief-length-mode" role="radiogroup" aria-label="${esc(t('분량'))}">${lengthUnits.map(([unit,label])=>`<button type="button" class="brief-format-option" role="radio" aria-checked="${(reportLength?.unit||'')===unit}" data-brief-length="${unit}">${t(label)}</button>`).join('')}</div>${reportLength?`<label class="brief-metric"><span>${t('최대')}</span>${number('lengthMax',reportLength.unit==='pages'?'최대 쪽 수':'최대 글자 수',reportLength.max,reportLength.unit==='pages'?200:200000,reportLength.unit==='pages'?'10':'5000')}<span>${t(reportLength.unit==='pages'?'쪽':'자')}</span></label>`:''}</div>`;
   return `<fieldset class="deck-brief brief-form" ${requestingDeck||briefBusy?'disabled':''}>
    ${row('받을 형식',formatControl)}
-   ${isPpt?row('발표 길이',lengthControl):''}
+   ${isPpt?row('발표 시간',minutesControl)+row('장 수',slidesControl):row('분량',lengthControl,reportLength?'':'정하지 않으면 개요에 맞는 분량으로 써요.')}
    ${row(isPpt?'발표 대상':'보고서 대상',`<input type="text" data-brief-field="audience" maxlength="120" placeholder="${t(isPpt?'예: 지도교수와 수강생':'예: 팀원과 지도교수')}" value="${esc(b.audience||'')}">`,'',true)}
    ${isPpt?row('함께 받기',`<span class="brief-checks">${check('notes','장마다 발표자 노트')}${check('script','발표 대본 (따로 읽는 글)')}</span>`):''}
    ${row('양식',stylePicker,source?(isPpt?'학교나 팀이 정한 PPT가 있으면 넣어 주세요. 그 배치와 글꼴을 따라요.':'정해진 보고서 양식이 있으면 넣어 주세요. 그 칸과 순서를 따라요.'):noneSelected?'기본 양식을 넣지 않아요. 개요와 요청 조건만 보고 AI가 구성을 자유롭게 잡아요.':'양식이 없으면 기본 양식을 적용하고, 읽는 사람에 맞춰 결론과 근거를 정리해요.',true)}
@@ -349,11 +360,13 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   }
   if(e.target.hasAttribute?.('data-brief-link'))referenceLinks[mode]=value;
   if(!field)return;
+  if(field==='lengthMax'){const length=briefFor(mode).length;if(!length)return;const max=Number(value);if(!Number.isSafeInteger(max)||max<1)return;updateBrief(mode,{length:{...length,max}});scheduleBriefSave(mode);return;}
   updateBrief(mode,{[field]:['notes','script'].includes(field)?e.target.checked:['minutes','slideMin','slideMax'].includes(field)?value===''?null:Number(value):value});
   if(field==='minutes'){
    const mins=Number(value)||10,autoMin=Math.max(1,Math.round(mins/1.5));
    const [min,max]=['slideMin','slideMax'].map(k=>root.querySelector(`[data-brief-field="${k}"]`));
    if(min&&max){min.placeholder=String(autoMin);max.placeholder=String(mins);}
+   const auto=root.querySelector('[data-auto-slides]');if(auto)auto.textContent=t('약 {min}~{max}장',{min:autoMin,max:mins});
   }
   scheduleBriefSave(mode,['notes','script'].includes(field));
  });
@@ -366,6 +379,7 @@ export function mountSlideComposer(root,{decks={},deckBrief={},deckFiles={},save
   if(el.dataset.composerMode){const before=tabPosition(el);mode=el.dataset.composerMode;rememberOutlineMode(mode);render(before);return;}
   if(el.hasAttribute('data-outline-preview-toggle')){preview=!preview;render();return;}
   if(el.dataset.briefFormat){updateBrief(mode,{format:el.dataset.briefFormat});scheduleBriefSave(mode,true);render();return;}
+  if(el.dataset.briefLength!==undefined){const unit=el.dataset.briefLength,old=briefFor('report').length;if((old?.unit||'')===unit)return;updateBrief('report',{length:unit?{unit,max:unit==='pages'?10:5000}:null});scheduleBriefSave('report',true);render();if(unit)root.querySelector('[data-brief-field="lengthMax"]')?.select?.();return;}
   if(el.dataset.briefSlidesMode){customSlides=el.dataset.briefSlidesMode==='custom';if(!customSlides)updateBrief('ppt',{slideMin:null,slideMax:null,slides:null});scheduleBriefSave('ppt',true);render();if(customSlides)root.querySelector('[data-brief-field="slideMin"]')?.focus?.();return;}
   if(el.dataset.briefStyle){updateBrief(mode,{style:el.dataset.briefStyle,template:null});scheduleBriefSave(mode,true);render();return;}
   if(el.hasAttribute('data-brief-read')){

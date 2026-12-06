@@ -52,16 +52,17 @@ test('slides show roles and related problems, keep references, and save addition
  await click({slideNode:'p'});await click({composerMode:'report'});for(const fn of handlers.input||[])fn({target:{dataset:{sectionTitle:'0'},value:'정리한 논리',hasAttribute:()=>false}});assert.match(root.innerHTML,/data-composer-mode="report" aria-pressed="true"/);assert.match(root.innerHTML,/data-composer-mode="markdown"/);assert.match(preview.value,/정리한 논리/);await click({slideRemoveNode:'s'});await controller.flush();assert.deepEqual(saved[0].value.sections[0].nodeIds,['p']);assert.equal(saved[0].expectedRevision,4);assert.deepEqual(Object.keys(saved[0].value.sections[0]).sort(),['id','nodeIds','title']);assert.equal(remembered.at(-1),null);
 });
 test('PPT and report requests auto-save the chosen format and presentation settings and flush before sending',async()=>{
- const handlers={},saved=[],sent=[],value={revision:4,sections:[{id:'section:a',title:'발표 흐름',nodeIds:[]}]};
+ const handlers={},saved=[],sent=[],value={revision:4,sections:[{id:'section:a',title:'발표 흐름',nodeIds:[]}]};let store={};
  const root={innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(name,fn)=>(handlers[name]??=[]).push(fn)};
  const controller=mountProjectData(root,{...ui,t:(x,v)=>v?x.replace(/\{(\w+)\}/g,(_,k)=>v[k]??_):x,kind:'outline',value,graph:{nodes:[],edges:[]},
-  outlineMode:'ppt',aiCanSend:true,saveBrief:async input=>{saved.push(input);return {revision:input.revision+1,[input.kind]:input.brief};},requestDeck:async input=>sent.push(input)});
+  outlineMode:'ppt',aiCanSend:true,saveBrief:async input=>{saved.push(input);store={...store,revision:(store.revision||0)+1,[input.kind]:{...store[input.kind],...input.brief}};return store;},requestDeck:async input=>sent.push(input)});
  const input=(field,value,checked)=>{for(const handler of handlers.input)handler({target:{dataset:{briefField:field},value,checked,hasAttribute:()=>false}});};
  const click=async(attrs=[],dataset={})=>{for(const handler of handlers.click)await handler({target:{closest:kind=>kind==='button'?{hasAttribute:key=>attrs.includes(key),dataset}:null}});};
  assert.match(root.innerHTML,/받을 형식[\s\S]*PPTX[\s\S]*PDF/);
  assert.match(root.innerHTML,/프로젝트 발표[\s\S]*문제와 해결법을 설명하는 발표[\s\S]*기술 실험 발표[\s\S]*방법과 비교 결과를 설명하는 발표/);
- assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*시간 맞춤 자동[\s\S]*발표 대본/);
- assert.doesNotMatch(root.innerHTML,/data-brief-details|장 수를 비워|data-brief-auto-range|약 7~10장|data-brief-save|요청 조건 저장/);
+ // 발표 시간과 장 수는 따로 묻고, 자동이면 몇 장이 되는지 보인다 (2026-12-07).
+ assert.match(root.innerHTML,/class="deck-brief brief-form"[\s\S]*발표 시간\(분\)[\s\S]*>장 수<[\s\S]*발표 시간에 맞춰[\s\S]*약 7~10장[\s\S]*발표 대본/);
+ assert.doesNotMatch(root.innerHTML,/data-brief-details|장 수를 비워|data-brief-auto-range|data-brief-save|요청 조건 저장/);
  await click([],{briefFormat:'pdf'});await click([],{briefStyle:'technical-presentation'});
  input('minutes','12');
  await click([],{briefSlidesMode:'custom'});
@@ -69,7 +70,8 @@ test('PPT and report requests auto-save the chosen format and presentation setti
  input('slideMin','6');input('slideMax','8');input('notes','',true);
  await click(['data-deck-request']);
  assert.equal(saved.at(-1).kind,'ppt');
- assert.deepEqual(saved.at(-1).brief,{format:'pdf',style:'technical-presentation',template:null,minutes:12,slides:{min:6,max:8},notes:true});
+ assert.equal(saved.at(-1).merge,true);
+ assert.deepEqual(store.ppt,{format:'pdf',style:'technical-presentation',minutes:12,slides:{min:6,max:8},notes:true});
  assert.equal(sent[0].briefRevision,saved.at(-1).revision+1);
  const beforeAuto=saved.length;
  await click([],{briefSlidesMode:'auto'});
@@ -81,11 +83,16 @@ test('PPT and report requests auto-save the chosen format and presentation setti
  assert.match(root.innerHTML,/프로젝트 보고서[\s\S]*결론과 근거를 먼저 전하는 보고서[\s\S]*학술 보고서[\s\S]*문제, 방법, 결과를 설명하는 보고서/);
  assert.doesNotMatch(root.innerHTML,/발표 시간\(분\)/);
  await click([],{briefFormat:'hwpx'});await click([],{briefStyle:'academic-report'});await click(['data-deck-request']);
- assert.equal(saved.at(-1).brief.format,'hwpx');assert.equal(saved.at(-1).brief.style,'academic-report');
+ assert.equal(store.report.format,'hwpx');assert.equal(store.report.style,'academic-report');
  assert.equal(sent[1].kind,'report');assert.equal(sent[1].briefRevision,saved.length);
  await click([],{briefStyle:'none'});
  assert.match(root.innerHTML,/aria-checked="true"[^>]*data-brief-style="none"/);
  assert.equal(saved.at(-1).brief.style,'none');
+ // 보고서 분량은 없을 수도, 쪽 수나 글자 수로 정할 수도 있다 (2026-12-07).
+ assert.match(root.innerHTML,/>분량<[\s\S]*정하지 않음[\s\S]*쪽 수[\s\S]*글자 수/);
+ await click([],{briefLength:'pages'});input('lengthMax','15');await new Promise(r=>setTimeout(r,700));
+ assert.deepEqual(store.report.length,{unit:'pages',max:15});
+ await click([],{briefLength:''});assert.equal(store.report.length,null);
  controller.dispose();
 });
 

@@ -801,7 +801,8 @@ export async function workAction(action,input,{db,uid,fetch:fetchImpl,bucket}){
       const outlineId=input.outlineId||'';
       if(outlineId&&(!validOutlineId(outlineId)||!outlineDocument(project.outline,outlineId)))error('not-found','개요를 찾지 못했어요.');
       const saved=(outlineId?project.outlineBriefs?.[outlineId]:project.deckBrief)||{};
-      if(input.revision!==(saved.revision||0))error('failed-precondition','다른 팀원이 발표 조건을 바꿨어요. 새로고침한 뒤 다시 저장해 주세요.');
+      // merge: the client sends only the fields it changed, and briefInput keeps every other saved field, so no revision check.
+      if(input.merge!==true&&input.revision!==(saved.revision||0))error('failed-precondition','다른 팀원이 발표 조건을 바꿨어요. 새로고침한 뒤 다시 저장해 주세요.');
       const now=Date.now(),deckBrief={...saved,[kind]:briefInput(kind,input.brief,saved[kind],ref.id),revision:(saved.revision||0)+1,updatedBy:uid,updatedAt:now};
       tx.update(ref,{[outlineId?'outlineBriefs.'+outlineId:'deckBrief']:deckBrief,workRevision:(project.workRevision||0)+1,updatedAt:now});
       return {deckBrief};
