@@ -3548,6 +3548,9 @@ label.idea-kind-filter{display:inline-flex;align-items:center;gap:7px;margin:0 4
 .run-timeline li>span{margin-top:2px}
 .run-now{margin:2px 0 0;font-size:13px;font-weight:400;line-height:1.5;color:#5f6b80}
 .run-now.is-failed{color:#b42318}
+/* 안내 문구 뒤의 밑줄 버튼: AI 작업 탭으로 간다 (2026-12-07, user: "밑줄 버튼으로 AI작업으로 가는 버튼 하나 만들어"). */
+.run-now-link{display:inline;min-height:0;margin:0 0 0 4px;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-weight:600;color:#3f51c9;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.run-now-link:hover{color:#2c3aa3}
 .run-timeline li>span{width:16px;height:16px;border-radius:50%;border:1.5px solid #c5ccd8;flex:none;position:relative}
 .run-timeline li.is-done{color:#35415a}.run-timeline li.is-done>span{background:#1d7a4d;border-color:#1d7a4d}
 .run-timeline li.is-done>span::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}

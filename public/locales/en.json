@@ -3745,5 +3745,6 @@
   "시각화": "Figures",
   "Overleaf로 그리기": "Draw in Overleaf",
   "Overleaf로 그리기 설명": "About drawing in Overleaf",
-  "켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.": "When on, the AI draws charts, graphs and flow diagrams in Overleaf (LaTeX). Every figure uses the same font, colors and line weights, so the whole document looks like one set. Prepare the Overleaf skill in Team AI settings and connect an Overleaf account."
+  "켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.": "When on, the AI draws charts, graphs and flow diagrams in Overleaf (LaTeX). Every figure uses the same font, colors and line weights, so the whole document looks like one set. Prepare the Overleaf skill in Team AI settings and connect an Overleaf account.",
+  "AI 작업에서 연결하기": "Connect in AI work"
 }
