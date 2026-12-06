@@ -10,6 +10,8 @@ export function demoMode(){
   return localStorage.getItem(KEY)==='1';
  }catch{return false;}
 }
+// 페이지를 열 때 바로 읽어 둔다. 로그인 뒤 주소가 바뀌어도 ?demo=1을 놓치지 않는다.
+demoMode();
 export const DEMO_PROJECT_NAME='시간표 OCR 라이브러리';
 // 시연용 회의록: 시간표 OCR 라이브러리 첫 회의. 강의 시간 계산과 요일 머리줄 처리는 일부러 정하지 않아, 구현 중 AI가 묻게 한다.
 export const DEMO_MEETING_TITLE='회의록_20261207_시간표OCR';
