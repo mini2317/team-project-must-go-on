@@ -21,6 +21,9 @@ import {mountWeightTriangle} from './weight-triangle.mjs';
 import {mountQaDocument} from './qa-document.mjs';
 import {mountMeetingNotes} from './meeting-notes.mjs';
 import {MEETING_FILE_ACCEPT,readMeetingFile} from './meeting-import.mjs';
+import {demoMode,DEMO_PROJECT_NAME,DEMO_MEETING_TITLE,DEMO_MEETING_TEXT} from './demo-mode.mjs';
+// 테스트는 import 줄을 빼고 이 파일을 실행하므로, 시연 모드가 없는 곳에서는 꺼진 것으로 본다.
+const demoOn=()=>typeof demoMode==='function'&&demoMode();
 import {mountMeetingWorkbench,renderWorkbench,workbenchKinds} from './meeting-workbench.mjs';
 import {mountSharedPreparation} from './shared-preparation.mjs';
 import {mountGoalPlanner} from './goal-planner.mjs';
@@ -1691,8 +1694,8 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     const missing=[['audience','누가 쓰나요?'],['problem','무엇이 불편한가요?'],['difference','이미 있는 것과 무엇이 다른가요?'],['effect','무엇이 좋아지나요?'],['feasibility','이번에 어디까지 하나요?'],['verification','무엇을 어떻게 확인하나요?']].filter(([r])=>!have.has(r));
     const questionCard=q=>{const target=q.nodeId||q.targetId?graph.nodes.find(n=>n.id===(q.nodeId||q.targetId)):null;
       return `<li class="context-review-card is-question"><header><span class="neighbor-symbol role-${esc(nodeRole(target)||'problem')}" aria-hidden="true">${icon('question')}</span><small>${esc(t(target?NODE_TYPES.nodes[nodeRole(target)]?.label||'열린 질문':'열린 질문'))}</small><div class="review-actions"><button type="button" class="text" data-workspace-action="discussion-open" data-question-id="${esc(q.id)}">${t('회의에서 다루기')}</button></div></header><p class="lobby-question-text">${esc(q.question||q.text||'')}</p>${target?.content?`<p class="lobby-question-target">${esc(nodeTitle(target.content))}</p>`:''}</li>`;};
-    const uploadSection=state.user?`<section class="lobby-entry" aria-label="${t('회의록 파일 올리기')}"><label class="lobby-upload-drop" data-lobby-drop><span class="lobby-upload-icon" aria-hidden="true">${icon('file')}</span><span class="lobby-upload-copy"><strong>${t('회의록 파일 올리기')}</strong><small>${t('PDF, DOCX, TXT, MD 파일 (10MB 이하)')}</small></span><input type="file" class="sr-only" data-lobby-meeting-file multiple accept="${MEETING_FILE_ACCEPT}" ${busy?'disabled':''}></label><p class="lobby-import-status" data-lobby-import-status role="status" aria-live="polite" ${lobbyImportStatus?'':'hidden'}>${esc(lobbyImportStatus)}</p><button type="button" class="lobby-start" data-workspace-action="meeting-doc"><span class="lobby-start-icon" aria-hidden="true">${icon('edit')}</span><span><strong>${t('빈 회의 문서 쓰기')}</strong><small>${t('파일 없이 팀이 함께 회의 문서를 적고, 마치면 정한 것을 아이디어 맵에 담아요.')}</small></span>${icon('next')}</button></section>`:'';
-    const pendingList=`<section class="lobby-section"><h2>${t('지금 논의가 필요한 결정')}</h2>${pending.length||openQuestions.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><header>${n.personal?judgmentAuthor(n):''}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'결정'))}</small><div class="review-actions">${judgmentControls(n,statusOfNode(n),{t,esc,editable:!!state.user,review:true})}</div></header>
+    const uploadSection=state.user?`<section class="lobby-entry" aria-label="${t('회의록 파일 올리기')}"><label class="lobby-upload-drop" data-lobby-drop><span class="lobby-upload-icon" aria-hidden="true">${icon('file')}</span><span class="lobby-upload-copy"><strong>${t('회의록 파일 올리기')}</strong><small>${t('PDF, DOCX, TXT, MD 파일 (10MB 이하)')}</small></span><input type="file" class="sr-only" data-lobby-meeting-file multiple accept="${MEETING_FILE_ACCEPT}" ${busy?'disabled':''}></label>${demoOn()?`<button type="button" class="demo-shortcut" data-workspace-action="demo-meeting" ${busy?'disabled':''}>${icon('file')} 시연 회의록 넣기</button>`:''}<p class="lobby-import-status" data-lobby-import-status role="status" aria-live="polite" ${lobbyImportStatus?'':'hidden'}>${esc(lobbyImportStatus)}</p><button type="button" class="lobby-start" data-workspace-action="meeting-doc"><span class="lobby-start-icon" aria-hidden="true">${icon('edit')}</span><span><strong>${t('빈 회의 문서 쓰기')}</strong><small>${t('파일 없이 팀이 함께 회의 문서를 적고, 마치면 정한 것을 아이디어 맵에 담아요.')}</small></span>${icon('next')}</button></section>`:'';
+    const pendingList=`<section class="lobby-section"><h2>${t('지금 논의가 필요한 결정')}</h2>${demoOn()&&state.user&&pending.length?`<button type="button" class="demo-shortcut" data-workspace-action="demo-confirm-all">${icon('check')} 모두 채택 (시연)</button>`:''}${pending.length||openQuestions.length?`<ul class="context-review-list">${pending.map(n=>`<li class="context-review-card${n.personal?' is-person':''}" data-judgment-row="${esc(n.id)}"><header>${n.personal?judgmentAuthor(n):''}<span class="neighbor-symbol role-${esc(nodeRole(n))}">${icon(NODE_TYPES.nodes[nodeRole(n)]?.icon||'problem')}</span><small>${esc(t(NODE_TYPES.nodes[nodeRole(n)]?.label||'결정'))}</small><div class="review-actions">${judgmentControls(n,statusOfNode(n),{t,esc,editable:!!state.user,review:true})}</div></header>
         <textarea data-inline-judgment="${esc(n.id)}" maxlength="4000" aria-label="${t('결정 내용')}" hidden>${esc(mapDrafts[n.id]??n.content??'')}</textarea>
         ${n.reason?`<div class="review-reason"><small>${t('정한 이유')}</small><article class="markdown-body">${renderMarkdown(n.reason)}</article></div>`:''}
         ${(()=>{const related=[...(n.evidence||[]).map(e=>e.material).filter(Boolean),...graph.nodes.filter(e=>nodeRole(e)==='evidence'&&graph.edges.some(x=>x.from===e.id&&x.to===n.id)).map(e=>e.material).filter(Boolean)];return related.length?`<div class="review-evidence">${related.map(material=>renderMaterials(material,{t,esc,icon})).join('')}</div>`:'';})()}
@@ -2183,6 +2186,14 @@ export function mountWorkspace({app,icon,esc,watch=watchAccount,call=callWorkspa
     if(action==='validity-filter'){validityFilter=button.dataset.id;renderProject();app.querySelector('.idea-segments [aria-pressed=true]')?.focus?.({preventScroll:true});return;}
     // 채택, 제외, 검토 필요 (idea-context.mjs judgmentControls) all go through map.judgment; the X beside them is map-remove.
     // Discussion review always asks for a fresh adopt/exclude choice, even when a personal decision is already active.
+    // 시연 모드 (demo-mode.mjs): 파일 고르기 없이 시연 회의록을 올리고, 논의가 필요한 결정을 한 번에 채택한다.
+    if(action==='demo-meeting'){void uploadLobbyMeetingFiles([new File([DEMO_MEETING_TEXT],DEMO_MEETING_TITLE+'.md',{type:'text/markdown'})]);return;}
+    if(action==='demo-confirm-all'){
+      if(busy)return;busy=true;button.disabled=true;const version=epoch,graph=sharedGraph(opening,project.projectType);
+      const ids=graph.nodes.filter(n=>!n.temporary&&!n.removed&&nodeRole(n)!=='evidence'&&(n.personal||(isReviewable(n)?judgmentStatus(n,opening.map?.judgments?.[n.id]):'accepted')==='pending')).map(n=>n.id);
+      try{while(inlineSavePending)await inlineSaveQueue;for(const nodeId of ids){const result=await call('map.review',{projectId:project.id,nodeId,choice:'confirm',expectedRevision:opening.map?.revision||0,expectedMeetingRevision:opening.meeting?.revision||0});if(version!==epoch)return;opening.map=result.map;}renderProject();}
+      catch(error){if(version===epoch){renderProject();message(errorText(error));}}finally{busy=false;}return;
+    }
     if(action==='context-review'){
       if(busy)return;busy=true;button.disabled=true;const version=epoch;
       try{while(inlineSavePending)await inlineSaveQueue;const area=[...app.querySelectorAll('textarea[data-inline-judgment]')].find(a=>a.dataset.inlineJudgment===button.dataset.id);
@@ -2689,7 +2700,7 @@ if(busy||button.getAttribute?.('aria-pressed')==='true')return;const id=button.d
     if(action==='back-to-invite'){backToInvite();return;}
     if(action==='profile-cancel'){editing=false;await refresh();return;}
     if(action==='goal-setup'){projectTab='board';globalThis.history?.replaceState(null,'',`?workspace=${project.id}&tab=board`);renderProject();return;}
-    if(action==='create'){creation??={name:'',step:0,requestId:crypto.randomUUID(),goalDraft:null};renderCreation();return;}
+    if(action==='create'){creation??={name:demoOn()?DEMO_PROJECT_NAME:'',step:0,requestId:crypto.randomUUID(),goalDraft:null};renderCreation();return;}
     if(action==='creation-back'){creation.step=0;renderCreation();return;}
     if(action==='join'){modal();return;}
     if(action==='modal-close'){app.querySelector('#workspace-dialog').close();return;}
