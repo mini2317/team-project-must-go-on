@@ -8,8 +8,8 @@ import {handleMcp as handleMcpRaw,mcpCall} from '../functions/mcp.mjs';
 const handleMcp=(req,res,db,deps={})=>handleMcpRaw(req,res,db,{inspectWork:async()=>({verdict:'continue',summary:'Unit transport fixture',questions:[]}),workReviewModel:'test-fixture',...deps});
 import {hash} from '../functions/workspace-common.mjs';
 
-const documentKitFixture=await (await import('node:fs/promises')).readFile(new URL('../public/tmgo-document-kit-v1.json',import.meta.url));
-const kitResponse=(req,res)=>{if(req.url!=='/tmgo-document-kit-v1.json')return false;res.writeHead(200,{'content-type':'application/json'}).end(documentKitFixture);return true;};
+const documentKitFixture=await (await import('node:fs/promises')).readFile(new URL('../public/tmgo-document-kit-v2.json',import.meta.url));
+const kitResponse=(req,res)=>{if(req.url!=='/tmgo-document-kit-v2.json')return false;res.writeHead(200,{'content-type':'application/json'}).end(documentKitFixture);return true;};
 const PID='c'.repeat(32);
 const project=()=>({name:'음성 주문',ownerId:'owner',memberIds:['owner','member'],projectType:'problem-solving',mapRevision:0,
   mapNodes:{'added:s':{role:'solution',content:'음성으로 주문하는 앱',from:[],to:[],by:'owner',createdAt:1},'added:f':{role:'feature',content:'말로 메뉴를 주문한다',from:['added:s'],to:[],by:'owner',createdAt:1},
