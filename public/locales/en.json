@@ -3756,16 +3756,11 @@
   "열린 창에서 폴더를 연결한 뒤 다시 요청해 주세요.": "Connect the folder in the window that opened, then request again.",
   "폴더를 연결한 뒤 다시 요청해 주세요.": "Connect the folder, then request again.",
   "첨부 양식 원본을 열어 렌더링하고, 그 원본을 복사해 내용을 채우세요. 추출 텍스트만 보고 새 양식으로 만들지 마세요. 글꼴과 크기, 여백, 제목 정렬, 표의 위치와 병합, 선과 배경색을 원본과 결과를 나란히 놓고 대조한 뒤 불일치를 수정하세요. 원본을 확인하지 못했으면 디자인 검증 완료로 보고하지 마세요.": "Open and render the original attached template, then fill a copy of that file. Do not create a new template from extracted text alone. Compare the original and result side by side for fonts, sizes, margins, title alignment, table positions and merged cells, borders, and background colors, then fix differences. Do not report design verification as complete if you could not inspect the original.",
-  "LLM Wiki에서는 AI 작업이 index.md로 올라가고, 팀고에서는 팀이 정한 결정이 결정 목록을 거쳐 각자의 AI로 내려가요": "In LLM Wiki, the AI's work flows up into index.md. In TMGO, the team's decisions flow down through the decision list to each member's AI",
-  "회의와 작업": "Meetings and work",
-  "정한 결정": "Decisions made",
-  "AI가 정리": "AI summarizes",
-  "읽고 작업": "Read, then work",
-  "각자의 AI": "Each member's AI",
-  "팀고의 화면은 사실상": "Every screen in TMGO",
-  "결정 목록 하나를 관리해요": "manages one decision list",
-  "LLM Wiki": "LLM Wiki",
-  "LLM Wiki에서는 AI가 작업에서 나온 내용을 정리해 index.md를 만들어요": "In LLM Wiki, the AI summarizes what came out of the work into index.md",
-  "팀고에서는 팀이 정한 결정이 그 자리에 들어가고, 각자의 AI가 그 목록을 읽고 작업해요": "In TMGO, the team's decisions take that place, and each member's AI reads the list before working",
-  "결정은 종류별로 묶고 번호를 붙여 두어, 팀원은 읽기 쉽고 AI는 그 결정의 이유와 원자료를 찾아갈 수 있어요.": "Decisions are grouped by kind and numbered, so teammates can read them easily and the AI can find each decision's reasons and sources."
+  "index.md를 AI 작업 앞에 뒀어요": "We put index.md before the AI's work",
+  "index.md는 팀플의 주요 결정을 이슈 트래킹하듯 관리하는 목록이에요. 팀고의 화면은 사실상 이 목록을 관리해요.": "index.md is a list where the team project's main decisions are tracked like issues. TMGO's screens effectively manage this list.",
+  "사람 → AI → 작업 → index.md": "People → AI → work → index.md",
+  "사람 → index.md → AI → 작업": "People → index.md → AI → work",
+  "사람이 AI와 작업하고, 작업에서 나온 내용을 index.md로 정리해요.": "People work with AI, and what comes out of the work is summarized into index.md.",
+  "사람이 회의와 작업에서 정한 결정이 index.md에 먼저 들어가고, 각자의 AI가 그 목록을 읽고 작업해요.": "Decisions people make in meetings and work go into index.md first, and each member's AI reads that list before working.",
+  "LLM Wiki": "LLM Wiki"
 }
