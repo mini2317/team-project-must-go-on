@@ -4554,6 +4554,27 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .welcome-scale>.ws-segments span{white-space:nowrap;text-align:center}
 .scale-note{max-width:560px;margin:28px 0 0;font-size:16px;line-height:1.6;color:var(--wl-text2);word-break:keep-all;text-wrap:balance}
 .scale-note strong{display:block;margin-top:6px;font-size:18px;font-weight:600;color:var(--wl-text)}
+/* LLM Wiki vs TMGO: the AI's work flows up into index.md, or the team's decisions flow down through the decision list. */
+.ix-art{display:block;width:100%;height:auto;overflow:visible}.scale-stage.ix-stage{width:min(460px,100%)}
+.ix-art .wc-person{fill:#3d475b;transition:opacity .5s var(--wl-ease)}
+.ix-doc rect{fill:#fff;stroke:#171717;stroke-width:1.5}
+.ix-t0,.ix-t1{font-size:16px;fill:var(--wl-text);transition:opacity .5s var(--wl-ease)}.ix-t0{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.ix-t1{font-weight:700}
+.ix-row{stroke:#d4d4d8;stroke-width:6;stroke-linecap:round}
+.ix-kind{fill:#d4d4d8;transition:fill .5s var(--wl-ease)}
+.ix-ok{fill:none;stroke:var(--wl-ok);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ix-ai{fill:#fff;stroke:#e4e4e7}
+.ix-flow{fill:none;stroke:#171717;stroke-width:1.6;stroke-dasharray:4 4;animation:ix-flow .8s linear infinite}
+@keyframes ix-flow{to{stroke-dashoffset:-8}}
+.ix-label{font-size:14px;font-weight:600;fill:var(--wl-text2)}.ix-foot{fill:var(--wl-text)}
+.ix-up,.ix-down,.ix-l0,.ix-l1,.ix-ok{transition:opacity .5s var(--wl-ease)}
+.ix-stage[data-seg="0"] :is(.ix-down,.ix-l1,.ix-t1,.ix-ok),.ix-stage[data-seg="1"] :is(.ix-up,.ix-l0,.ix-t0),.ix-stage:not([data-seg]) :is(.ix-down,.ix-l1,.ix-t1,.ix-ok){opacity:0}
+.ix-stage[data-seg="0"] .ix-team,.ix-stage:not([data-seg]) .ix-team{opacity:.18}
+.ix-stage[data-seg="1"] .ix-k0{fill:#2563eb}.ix-stage[data-seg="1"] .ix-k1{fill:#16a34a}.ix-stage[data-seg="1"] .ix-k2{fill:#d97706}
+.welcome-index>.ws-segments{grid-template-columns:repeat(2,1fr);width:min(360px,100%)}
+.welcome-index>.how-caps{width:min(720px,100%);margin-top:28px}.welcome-index>.how-caps .cap{font-size:clamp(18px,1.9vw,24px);word-break:keep-all;text-wrap:balance}
+.ix-stage[data-seg="0"]~.how-caps .cap0,.ix-stage[data-seg="1"]~.how-caps .cap1{opacity:1;transform:none}
+.welcome-index>.scale-note{margin-top:20px}
+@media(prefers-reduced-motion:reduce){.ix-flow{animation:none}}
 @media(max-width:640px){.welcome-sections>section.welcome-scale{padding:72px 0 64px}.scale-stage{margin-top:28px}.scale-note{font-size:15px}.scale-note strong{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.sk-beam,.sk-pan,.sk-pick,.sk-tmgo,.sk-solo,.sk-art .wc-person{transition:none}}
 .welcome-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:40px}
