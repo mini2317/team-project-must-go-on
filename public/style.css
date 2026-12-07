@@ -4555,7 +4555,6 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .scale-note{max-width:560px;margin:28px 0 0;font-size:16px;line-height:1.6;color:var(--wl-text2);word-break:keep-all;text-wrap:balance}
 .scale-note strong{display:block;margin-top:6px;font-size:18px;font-weight:600;color:var(--wl-text)}
 /* LLM Wiki vs TMGO: people → AI → work → index.md, or people → index.md → AI → work. Drawing left, words right. */
-.ix-eyebrow{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--wl-muted)}
 .ix-split{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:56px;align-items:center;margin-top:40px}
 .ix-left>.ws-segments{grid-template-columns:repeat(2,1fr);margin-top:16px}.ix-left>.ws-segments span{white-space:nowrap}
 .ix-art{display:block;width:100%;height:auto;overflow:visible}
@@ -4565,6 +4564,9 @@ dialog.folder-disconnect-dialog label.folder-disconnect-option input[type=checkb
 .ix-page{fill:#fff;stroke:#171717;stroke-width:1.6;stroke-linejoin:round}
 .ix-line{stroke:#d4d4d8;stroke-width:3.5;stroke-linecap:round}
 .ix-kind{fill:#d4d4d8;transition:fill .5s var(--wl-ease)}
+.ix-frame{fill:#fff;stroke:#171717;stroke-width:1.6}.ix-edge{fill:none;stroke:#a1a1aa;stroke-width:1.4}
+.ix-map,.ix-doc{transition:opacity .4s var(--wl-ease)}.ix-stage:not([data-seg="1"]) .ix-map,.ix-stage[data-seg="1"] .ix-doc{opacity:0}
+.ix-stage[data-seg="1"] .ix-map{transition-delay:.3s}
 .ix-flow{fill:none;stroke:#171717;stroke-width:1.3;stroke-dasharray:3 3;animation:ix-flow .8s linear infinite}
 @keyframes ix-flow{to{stroke-dashoffset:-6}}
 .ix-col{transition:transform .7s var(--wl-ease)}
