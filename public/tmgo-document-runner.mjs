@@ -790,7 +790,10 @@ async function openBoundChat(value,options){
   const dir=await findWorkDir(options.stateDir,value.open?.request,value.open?.run);
   if(!dir)return false;
   const job=JSON.parse(await readFile(join(dir,'.tmgo-job.json'),'utf8').catch(()=>'null'));
-  if(!job||!await projectFolderFor(dir,{dir:options.stateDir,origin:options.origin,project:job.project}))throw Error('이 프로젝트의 폴더 연결을 먼저 확인해 주세요.');
+  const binding=job&&await projectFolderFor(dir,{dir:options.stateDir,origin:options.origin,project:job.project});
+  if(!binding)throw Error('이 프로젝트의 폴더 연결을 먼저 확인해 주세요.');
+  // A folder made before the plugin lines were copied (mirrorClaudePlugins) gets them when its chat opens again.
+  if((value.open.provider||job.provider||options.provider)==='claude')await mirrorClaudePlugins(binding.repo,dir).catch(()=>{});
   return openChatApp(value,options);
 }
 // One tool call to the service with the saved approval; a refused token is renewed once (ready: how to get a new approval).
