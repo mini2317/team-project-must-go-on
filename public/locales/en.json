@@ -3761,7 +3761,7 @@
   "LLM Wiki 기반 공동 맥락": "Shared context built on LLM Wiki",
   "사람이 AI와 작업하면, AI가 작업에서 나온 내용을 index.md로 정리해요.": "When people work with AI, the AI summarizes what came out of the work into index.md.",
   "LLM Wiki 기반 공동 맥락 서비스와 다른 점": "How it differs from shared-context services built on LLM Wiki",
-  "팀고에서는 index.md 자리에 아이디어 맵이 있어요. 팀플의 주요 결정을 이슈 트래킹하듯 사람이 직접 관리하고, 팀고의 화면은 사실상 이 맵을 관리해요.": "In TMGO, the idea map takes the place of index.md. People manage the team project's main decisions there directly, like tracking issues, and TMGO's screens effectively manage this map.",
   "사람 → 아이디어 맵 → AI → 작업": "People → idea map → AI → work",
-  "사람이 회의와 작업에서 정한 주요 결정을 아이디어 맵에서 직접 관리하고, 각자의 AI가 그 맵을 읽고 작업해요.": "People manage the main decisions from meetings and work directly in the idea map, and each member's AI reads the map before working."
+  "사람이 회의와 작업에서 정한 주요 결정을 아이디어 맵에서 직접 관리하고, 각자의 AI가 그 맵을 읽고 작업해요.": "People manage the main decisions from meetings and work directly in the idea map, and each member's AI reads the map before working.",
+  "팀고에서는 index.md 자리에 아이디어 맵이 있어요. 대상 사용자, 해결할 문제, 해결법, 지킬 조건처럼 팀플에서 정해야 하는 결정을 종류별로 나눠 이슈처럼 추적하고, 팀고의 화면은 사실상 이 맵을 관리해요.": "In TMGO, the idea map takes the place of index.md. Decisions a team project has to make, such as target users, the problem to address, the approach and constraints, are sorted by kind and tracked like issues, and TMGO's screens effectively manage this map."
 }
