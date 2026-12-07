@@ -3747,5 +3747,12 @@
   "Overleaf로 그리기 설명": "About drawing in Overleaf",
   "켜면 자료를 표, 그래프, 흐름도로 보여 줄 때 AI가 Overleaf(LaTeX)로 그려요. 모든 그림이 같은 글꼴, 색, 선 굵기를 써서 문서 전체가 한 벌로 보여요. 팀 AI 설정에서 Overleaf 스킬을 준비하고 Overleaf 계정을 연결해 두세요.": "When on, the AI draws charts, graphs and flow diagrams in Overleaf (LaTeX). Every figure uses the same font, colors and line weights, so the whole document looks like one set. Prepare the Overleaf skill in Team AI settings and connect an Overleaf account.",
   "AI 작업에서 연결하기": "Connect in AI work",
-  "시연용으로 채우기": "Fill for demo"
+  "시연용으로 채우기": "Fill for demo",
+  "이 프로젝트의 작업 폴더가 연결되지 않았어요": "This project has no work folder connected",
+  "그대로 요청하기": "Request anyway",
+  "폴더 연결하기": "Connect folder",
+  "이 컴퓨터는 지금 다른 프로젝트({name})의 폴더에 연결되어 있어요. 내 AI가 이 요청을 받아도 작업할 폴더가 없어 실패해요.": "This computer is connected to the folder of another project ({name}). Your AI would receive this request but fail without a folder to work in.",
+  "내 AI가 이 요청을 받아도 작업할 폴더가 없어 실패해요.": "Your AI would receive this request but fail without a folder to work in.",
+  "열린 창에서 폴더를 연결한 뒤 다시 요청해 주세요.": "Connect the folder in the window that opened, then request again.",
+  "폴더를 연결한 뒤 다시 요청해 주세요.": "Connect the folder, then request again."
 }

@@ -80,3 +80,15 @@ test('local MCP relay pins an automatic AI job without giving the AI connection 
 test('retired uploader, file scanner, dependency installer and AI configuration writers are absent',()=>{
  for(const name of ['submitChat','flushReadyChats','watchReadyChats','workActivity','workingContext','documentExtras','prepareDocumentRuntime','applySetup','repositorySkills','writeDocument'])assert.equal(runner[name],undefined,name);
 });
+
+test('a Claude work folder gets only the repository plugin lines so its chat sees the tmgo tools',async t=>{
+ const repo=await scratch(t),stateDir=join(repo,'state');await mkdir(stateDir);await mkdir(join(repo,'.claude'));
+ const settings={enabledPlugins:{'tmgo@tmgo':true},extraKnownMarketplaces:{tmgo:{source:{source:'url',url:'https://x.test/marketplace.json'}}},permissions:{allow:['Bash(rm:*)']}};
+ await writeFile(join(repo,'.claude','settings.json'),JSON.stringify(settings));
+ const live={};
+ assert.equal(await runner.relayTask('claude',{id:request,project,kind:'report',title:'Report'},run,async()=>{},undefined,live,{repo,stateDir}),'chat');
+ assert.deepEqual(JSON.parse(await readFile(join(live.dir,'.claude','settings.json'),'utf8')),{enabledPlugins:settings.enabledPlugins,extraKnownMarketplaces:settings.extraKnownMarketplaces});
+ assert.deepEqual(JSON.parse(await readFile(join(repo,'.claude','settings.json'),'utf8')),settings,'the repository settings stay as they were');
+ const codex={};await runner.relayTask('codex',{id:request,project,kind:'report',title:'Other'},'c'.repeat(24),async()=>{},undefined,codex,{repo,stateDir});
+ assert.deepEqual(await readdir(codex.dir).then(n=>n.includes('.claude')),false,'other tools do not get Claude settings');
+});

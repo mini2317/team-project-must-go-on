@@ -193,3 +193,13 @@ test('the folder page shows what is missing and sets the folder up only with the
  assert.deepEqual((await (await fetch(page.url+'status',{headers:{origin}})).json()).setup,[]);
  assert.match(await (await fetch(page.url)).text(),/팀고 세팅이 되어 있어요/);
 });
+
+test('connection status says connected only when jobs can use the folder',async t=>{
+ const {dir,repo}=await fixture(t),nonce='d'.repeat(32);await setProjectFolder({dir,origin,project:A,name:'Project A',path:repo});
+ const page=await folderManager({dir,origin,project:A,browserNonce:nonce,openPage:null,log:()=>{}});t.after(page.close);
+ const status=async()=>(await fetch(page.url+'status',{headers:{origin}})).json();
+ assert.equal((await status()).connected,true);
+ await rm(join(repo,'.git'),{recursive:true,force:true});
+ const stale=await status();assert.equal(stale.connected,false);assert.equal(stale.otherProject,null,'not shown as another project');
+ assert.equal(await projectFolderFor(repo,{dir,origin,project:A}),null,'jobs reject the same binding');
+});
