@@ -217,11 +217,11 @@ def main():
         name = id + (".docx" if style["kind"] == "report" else ".pptx")
         files[name] = report(id == "academic-report") if style["kind"] == "report" else presentation(id == "technical-presentation")
         style["template"] = name
-    result = {"version": "1", "styles": styles, "files": {
+    result = {"version": "2", "styles": styles, "files": {
         name: {"sha256": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()}
         for name, data in files.items()}}
     data = (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
-    (ROOT / "public/tmgo-document-kit-v1.json").write_bytes(data)
+    (ROOT / "public/tmgo-document-kit-v2.json").write_bytes(data)
     runner = ROOT / "public/tmgo-document-runner.mjs"
     text = runner.read_text()
     text = re.sub(r"DOCUMENT_KIT_SHA='[^']*'", "DOCUMENT_KIT_SHA='" + hashlib.sha256(data).hexdigest() + "'", text)

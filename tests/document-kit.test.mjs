@@ -7,8 +7,9 @@ import {join} from 'node:path';
 import {DOCUMENT_KIT,DOCUMENT_STYLES} from '../functions/document-styles.mjs';
 import {briefInput,briefSnapshot} from '../functions/deck-brief.mjs';
 import {pluginFiles,codexPluginFiles,antigravityPluginFiles} from '../functions/tmgo-plugin.mjs';
+import {documentPrompt} from '../public/document-prompt.mjs';
 
-const body=await readFile(new URL('../public/tmgo-document-kit-v1.json',import.meta.url));
+const body=await readFile(new URL('../public/tmgo-document-kit-v2.json',import.meta.url));
 const get=async()=>new Response(body);
 
 test('all three client plugins contain the same audience-writing skill',async()=>{
@@ -17,6 +18,17 @@ test('all three client plugins contain the same audience-writing skill',async()=
   const files=make('team skill','runner',writing),path=Object.keys(files).find(p=>p.endsWith('skills/audience-document/SKILL.md'));
   assert.ok(path);assert.equal(files[path],writing);
  }
+});
+
+test('a copied request with an uploaded template requires the original design comparison, while free layout stays free',()=>{
+ const t=x=>x,base={format:'report',markdown:'## 개요\n팀이 정한 내용',t};
+ const template=documentPrompt({...base,brief:{template:{path:'projects/p/files/u/form.hwp',name:'form.hwp'}}});
+ assert.match(template,/첨부 양식 원본을 열어 렌더링/);
+ assert.match(template,/표의 위치와 병합, 선과 배경색/);
+ assert.match(template,/원본을 확인하지 못했으면 디자인 검증 완료로 보고하지/);
+ const free=documentPrompt({...base,brief:{style:'none'}});
+ assert.match(free,/고정 양식을 선택하지 않았어요/);
+ assert.doesNotMatch(free,/첨부 양식 원본을 열어 렌더링/);
 });
 
 test('the server and packaged document assets name the same verified kit',async()=>{
